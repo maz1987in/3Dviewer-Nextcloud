@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- "Send to slicer" opens BambuStudio again instead of only downloading the file. On macOS BambuStudio answers only its own `bambustudioopen://` link, which it was never sent, so the viewer saw no slicer open and downloaded the file. BambuStudio also opens nothing but a 3MF from a link, and names the download from the link itself, so it is now sent a 3MF, named in the link: the file as it is when it is already a 3MF, and otherwise a copy of the model in millimetres, whichever of STL, OBJ or PLY was picked. BambuStudio still asks whether to open a file that is not from MakerWorld, and saves it in its download folder.
+- "Send to slicer" sends every other slicer a file it opens:
+  - **Cura** saves every file from a Nextcloud link as an STL, because it does not read the name Nextcloud gives the file. It is now always sent an STL.
+  - **OrcaSlicer** cannot open a PLY, so it is sent an STL instead. It is still sent an OBJ, 3MF, AMF or G-code file as it is.
+  - **eufyMake Studio** opens only STL, OBJ and 3MF files, so it is sent one of those.
+  - **PrusaSlicer** downloads a file from a link only when it comes from Printables, Thingiverse or Cults3D, and **Simplify3D** documents no link that opens a file. For these two, the button now reads Download: the viewer saves the file and says to open it in the slicer. Before, PrusaSlicer opened but showed an error.
+  - A file's extension is sent in lower case, because eufyMake Studio does not open a `.3MF` file and BambuStudio does not open a `.3Mf` file.
+  - A model with no surface to convert, such as G-code a slicer cannot open, now stops with a message instead of sending an empty file.
+
 ### Security
 - DOMPurify 3.4.17 → 3.5.1 ([GHSA-qm7q-q8h9-jg8q](https://github.com/advisories/GHSA-qm7q-q8h9-jg8q), [GHSA-hrxw-jjj6-2g2j](https://github.com/advisories/GHSA-hrxw-jjj6-2g2j), high). The advisories cover a `SAFE_FOR_TEMPLATES` bypass when sanitized output is parsed again. The app ships DOMPurify through `@nextcloud/vue` and `@nextcloud/l10n`.
 - The `minimatch` under `webdav` 11.0.3 → 11.0.10 ([GHSA-cf2h-pxjq-68xw](https://github.com/advisories/GHSA-cf2h-pxjq-68xw), [GHSA-c859-jr93-m5j4](https://github.com/advisories/GHSA-c859-jr93-m5j4), [GHSA-hqmv-qgp3-jx75](https://github.com/advisories/GHSA-hqmv-qgp3-jx75), high). The advisories cover slow compiling of long patterns, inexact `escape()`, and an unbounded pattern cache. The version is still within `overrides.webdav.minimatch` `^11.0.1`.
