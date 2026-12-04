@@ -3,7 +3,7 @@
  * passed on, and a cancelled call ends its worker and rejects as an AbortError; one worker
  * per open Print check for everything else, sent the model once.
  */
-import { analyzeParts, measureThickness, openSurfaceSession, repairParts } from '../../../src/printCheck/printCheckClient.js'
+import { analyzeParts, measureChanges, measureThickness, openSurfaceSession, repairParts } from '../../../src/printCheck/printCheckClient.js'
 import { createPrintCheckWorker } from '../../../src/printCheck/createPrintCheckWorker.js'
 
 jest.mock('../../../src/printCheck/createPrintCheckWorker.js', () => ({ createPrintCheckWorker: jest.fn() }))
@@ -191,6 +191,34 @@ test('cancelling the mesh analysis ends its worker', async () => {
 	createPrintCheckWorker.mockReturnValue(worker)
 	const controller = new AbortController()
 	const running = analyzeParts([PART], { scales: [1], signal: controller.signal })
+	controller.abort()
+	await expect(running).rejects.toMatchObject({ name: 'AbortError' })
+	expect(worker.terminated).toBe(true)
+})
+
+test('a change measurement sends both versions as copies, the open one first, and says where they split', async () => {
+	const result = { distance: [new Float32Array(3)], largestAdded: 0, largestRemoved: 0 }
+	const worker = fakeWorker(() => [{ type: 'progress', done: 3, total: 3 }, { type: 'result', result }])
+	createPrintCheckWorker.mockReturnValue(worker)
+	const current = { positions: new Float32Array([1, 2, 3, 4, 5, 6, 7, 8, 9]), index: null }
+	const earlier = [{ positions: new Float32Array(9), index: null }, { positions: new Float32Array(18), index: null }]
+	const progress = []
+
+	await expect(measureChanges([current], earlier, { onProgress: (done, total) => progress.push([done, total]) })).resolves.toBe(result)
+
+	const { message } = worker.posted[0]
+	expect(message).toMatchObject({ type: 'changes', split: 1 })
+	expect(message.parts.map((part) => part.positions.length)).toEqual([9, 9, 18])
+	expect(message.parts[0].positions).not.toBe(current.positions)
+	expect(progress).toEqual([[3, 3]])
+	expect(worker.terminated).toBe(true)
+})
+
+test('a cancelled change measurement ends its worker', async () => {
+	const worker = fakeWorker(() => [])
+	createPrintCheckWorker.mockReturnValue(worker)
+	const controller = new AbortController()
+	const running = measureChanges([PART], [PART], { signal: controller.signal })
 	controller.abort()
 	await expect(running).rejects.toMatchObject({ name: 'AbortError' })
 	expect(worker.terminated).toBe(true)

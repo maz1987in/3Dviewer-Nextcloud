@@ -51,3 +51,17 @@ test('a job that fails answers with its message', () => {
 	send({ id: 5, type: 'nonsense' })
 	expect(posted.find(({ message }) => message.id === 5).message).toMatchObject({ type: 'error', message: 'Unknown print-check job: nonsense' })
 })
+
+test('changes answers with a signed distance per vertex of the open version, and transfers them', () => {
+	// The open version is the earlier one moved 1 up: its bottom sits 1 inside, its top 1 outside
+	const earlier = openCube()
+	const current = { positions: earlier.positions.map((value, i) => (i % 3 === 2 ? value + 1 : value)), index: earlier.index }
+	send({ id: 6, type: 'changes', parts: [current, { positions: earlier.positions, index: earlier.index }], split: 1 })
+	const progress = posted.filter(({ message }) => message.id === 6 && message.type === 'progress')
+	expect(progress.at(-1).message).toMatchObject({ done: 8, total: 8 })
+	const { message, transfer } = posted.find(({ message: m }) => m.id === 6 && m.type === 'result')
+	const [distance] = message.result.distance
+	expect(distance).toHaveLength(8)
+	expect(message.result.largestAdded).toBeGreaterThan(0)
+	expect(transfer).toEqual([distance.buffer])
+})

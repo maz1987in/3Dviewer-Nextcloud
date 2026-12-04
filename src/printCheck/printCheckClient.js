@@ -145,6 +145,22 @@ export function repairParts(parts, { millimetresPerUnit, signal, onProgress }) {
 }
 
 /**
+ * How far each vertex of the open version of a model is from an earlier version's surface
+ * (compare/versionChanges.measureChanges), off the page's thread.
+ *
+ * @param {Array<{positions: Float32Array, index: ?Uint32Array}>} current - The open
+ *   version's parts, in the space both versions share
+ * @param {Array<{positions: Float32Array, index: ?Uint32Array}>} earlier - The earlier
+ *   version's parts, in the same space
+ * @param {object} [options] - `signal`, `onProgress` (in vertices)
+ * @return {Promise<{distance: Float32Array[], largestAdded: number, largestRemoved: number}>}
+ *   A signed distance per vertex of each part of `current`, positive where material was added
+ */
+export function measureChanges(current, earlier, { signal, onProgress } = {}) {
+	return run('changes', [...current, ...earlier], { signal, onProgress, extra: { split: current.length } })
+}
+
+/**
  * A worker that keeps one model for Print check's measurements.
  *
  * @param {Array<object>} parts - The model's parts, in their own space: `positions`

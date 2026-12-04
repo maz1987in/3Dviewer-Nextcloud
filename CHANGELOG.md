@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Comparing a model with an earlier version of its file now offers **Changes**, which colours the model where the two differ: orange where material was added and purple where it was taken away, stronger the larger the change. The diff panel shows the largest change of each kind, and pointing at the model reads the change there. Changes smaller than 0.05% of the model's diagonal (at least 0.01 mm) are not coloured, so the small differences between two exports of the same CAD model stay plain. The colours work beside the earlier version or with Overlay on, and are measured in a background worker that can be stopped with the same button.
+
 ## [3.15.0] - 2026-12-04
 
 Print check's Repair now separates the parts of a model that touch along an edge, the non-manifold edges a slicer complains about, so the saved STL reads as closed. "Send to slicer" opens BambuStudio again, and sends every slicer a file it can open: the ones that cannot open a file from a link get a download instead.
