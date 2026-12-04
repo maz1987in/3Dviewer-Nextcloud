@@ -207,6 +207,19 @@ test('a face the wrong way beside a touching edge is turned as well', () => {
 	expect(Math.abs(volumeOf(result) - 2000)).toBeLessThan(0.1)
 })
 
+test('holes that met only where two parts touched are counted as the separated parts have them', () => {
+	// Both cubes are open at the top; before the edge is separated, the two top holes meet at
+	// its upper end and read as one complex hole
+	const openTop = (at) => cube(10, at).filter((triangle) => !triangle.every((corner) => corner[2] === 10))
+	const triangles = together(openTop([0, 0, 0]), openTop([10, 10, 0]))
+	const result = repair(triangles)
+	expect(result.summary).toMatchObject({ splitEdges: 1, filledHoles: 2, leftTooLarge: 0, leftComplex: 0, leftUnfillable: 0 })
+	expect(result.after.closed).toBe(true)
+	// Too large for the limit, each separated hole is left, and said to be
+	const small = repair(triangles, { maxHoleEdges: 3 })
+	expect(small.summary).toMatchObject({ splitEdges: 1, filledHoles: 0, leftTooLarge: 2, leftComplex: 0 })
+})
+
 test('an edge three faces share is left, and reported', () => {
 	const spine = [[0, 0, 0], [0, 0, 1]]
 	const page = (x, y) => [spine[0], spine[1], [x, y, 0.5]]

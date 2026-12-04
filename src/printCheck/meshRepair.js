@@ -321,9 +321,10 @@ export function repairMesh(part, { onProgress } = {}) {
 		splitEdges,
 		filledHoles: filled,
 		addedFaces: patches.length / 3,
-		// What the repair met and left: holes it would not or could not fill
-		leftTooLarge: before.holes.tooLarge,
-		leftComplex: before.holes.complex,
+		// What the repair met and left: holes it would not or could not fill. Counted on the mesh
+		// it mended, as separating parts can part two holes that met where the parts touched
+		leftTooLarge: holes.loops.filter((loop) => loop.simple && loop.vertices.length > maxHoleEdges).length,
+		leftComplex: holes.loops.filter((loop) => !loop.simple).length,
 		leftUnfillable: failed,
 	}
 	// Corners an STL gives every face of its own are joined without it being a change
