@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Print check's Repair now mends edges where two parts of a model touch: an edge shared by four faces, as where two bones of a sculpted model meet at a crease, or two surfaces cross each other along an edge. Bambu Studio, PrusaSlicer and online fixers call these non-manifold edges, and until now Repair listed them as left as they were. Each part now gets that edge to itself, and its vertices there move a hair into the part (twice the distance vertices are joined by: 2 µm on a model between 10 cm and 1 m across, less on a smaller one), because an STL does not record which faces share a corner and a slicer that joins corners by place would otherwise find the shared edge again. The repair says how many it separated ("Separated 27 edges where two parts touched"), and a model whose only fault is such edges now offers Repair. Edges shared by an odd number of faces (three, five) are still left and reported. On a 245,000-triangle model with 27 such edges, Repair takes about a quarter of a second and the saved STL reads as closed.
+
+### Fixed
+- A face thinner than the distance vertices are joined by (a micron, or less on a small part) but with a real area was counted as a face with no area and removed by Repair, which opened a gap that Repair then could not fill: a model a slicer reads as closed could come out of Repair with holes. A face now has no area only when it is no thicker than a tenth of that distance.
+- Repair could say "Filled 7 holes" when the only way to fill them was with the same faces with no area it had just removed, and the repaired model still had the holes. Such a hole is now left, and counted as one that could not be filled without a guess.
+
 ## [3.14.1] - 2026-11-25
 
 Print check looks for mesh problems on a large model as soon as it opens, as it does on a smaller one, without holding up the measurements: a new overhang angle or up axis is answered while the check runs.
