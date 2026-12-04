@@ -40,7 +40,7 @@ A comprehensive 3D model viewer application for Nextcloud that supports multiple
 - **Parts**: A tree of the model's parts to hide, isolate, zoom to and find by name; IFC elements by storey with their properties
 - **3D Camera Controller**: Intuitive circular controller for precise camera navigation
 - **Face Labels**: Orientation markers on model faces (TOP, BOTTOM, FRONT, BACK, LEFT, RIGHT)
-- **Print check and repair**: Fit to a printer, overhangs, a filament estimate and wall thickness, and the mesh problems that stop a model printing (holes, flipped faces, inside-out parts, duplicate or zero-area faces), with a repair that saves the repaired STL or 3MF next to the model
+- **Print check and repair**: Fit to a printer, overhangs, a filament estimate and wall thickness, and the mesh problems that stop a model printing (holes, flipped faces, inside-out parts, duplicate or zero-area faces, parts that touch along an edge), with a repair that saves the repaired STL or 3MF next to the model
 - **Export functionality**: Export models to GLB, STL, OBJ, 3MF, PLY and USDZ formats, as a download or saved next to the model in Nextcloud
 - **View in AR**: Put the model in your room at its real size on an iPhone, iPad or Android phone, also from a public link
 - **Camera projection toggle**: Switch between perspective and orthographic views
@@ -51,7 +51,7 @@ A comprehensive 3D model viewer application for Nextcloud that supports multiple
 - **Dual-mode architecture**: Quick preview (Files app) + Full-featured standalone viewer
 - **Multi-file loading**: Automatic MTL/texture loading for OBJ models
 - **Performance monitoring**: Real-time FPS, memory usage, quality settings
-- **Slicer Integration**: Open models directly in desktop slicing software (Cura, PrusaSlicer, etc.)
+- **Slicer Integration**: Open models directly in desktop slicing software (Cura, BambuStudio, OrcaSlicer, etc.), each sent in a format it opens; PrusaSlicer and Simplify3D, which cannot open a file from a link, get a download
 - **Link previews**: Links to a model show as a card in Talk, Text, Collectives and Deck, and the Smart Picker can insert one
 - **Note notifications**: The owner and earlier note authors are notified of a new note, and the Activity stream records note changes
 - **Personal Settings**: Customize appearance, controls, and performance preferences

@@ -727,8 +727,10 @@ console.log('Current FPS:', this.currentFPS);
 #### Solutions
 
 **Check Installed Software:**
-- Ensure a compatible slicer (Cura, PrusaSlicer, Bambu Studio) is installed.
+- Ensure a compatible slicer (Cura, BambuStudio, OrcaSlicer) is installed.
 - Verify the slicer supports URL schemes (e.g., `cura://`).
+- PrusaSlicer and Simplify3D cannot open a file from a Nextcloud link: their button reads **Download**, and the file is saved for you to open in the slicer.
+- BambuStudio asks before it opens a file that is not from MakerWorld, and saves it in its download folder.
 
 **Check Browser Permissions:**
 - Browsers often block external app launches. Check the address bar for a "Pop-up blocked" or "Application launch blocked" icon.

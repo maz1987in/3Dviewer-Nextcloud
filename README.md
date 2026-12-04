@@ -1,6 +1,6 @@
 # 3D Viewer for Nextcloud
 
-[![Version](https://img.shields.io/badge/version-3.14.1-blue)](https://github.com/maz1987in/3Dviewer-Nextcloud/releases)
+[![Version](https://img.shields.io/badge/version-3.15.0-blue)](https://github.com/maz1987in/3Dviewer-Nextcloud/releases)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-orange)](LICENSE)
 [![Nextcloud](https://img.shields.io/badge/Nextcloud-31--35-0082c9)](https://nextcloud.com)
 [![Update nextcloud/ocp](https://github.com/maz1987in/3Dviewer-Nextcloud/actions/workflows/update-nextcloud-ocp-matrix.yml/badge.svg)](https://github.com/maz1987in/3Dviewer-Nextcloud/actions/workflows/update-nextcloud-ocp-matrix.yml)
@@ -44,7 +44,7 @@ A comprehensive 3D model viewer application for Nextcloud that supports multiple
     <td align="center">
       <img src="img/screenshots/06-send-to-slicer.png" alt="The Send to Slicer dialog with an STL/OBJ/PLY format selector and a list of slicer applications" width="400"/><br/>
       <b>Send to Slicer</b><br/>
-      Hand a model to PrusaSlicer, Cura, BambuStudio and others over a temporary share link
+      Hand a model to Cura, BambuStudio, OrcaSlicer and others over a temporary share link
     </td>
   </tr>
   <tr>
@@ -98,7 +98,7 @@ A comprehensive 3D model viewer application for Nextcloud that supports multiple
 - **Dynamic Grid System** - Automatically adapts to model size and position
 - **Model Comparison** - Side-by-side model viewing with synchronized controls, against another file or an earlier version of the same file
 - **Compare with an Earlier Version** - Pick one of the versions Nextcloud kept and see it beside the current model with what changed, or as a see-through ghost over it
-- **Print Check** - See whether a model fits your printer's build volume (common printers or your own size), which surfaces overhang past an angle you choose, roughly how much filament it needs, and which walls are thinner than a minimum you set, and what is wrong with the mesh (holes, flipped faces, inside-out parts, duplicate or zero-area faces) with a Repair that fixes it and saves the repaired STL or 3MF next to the model; for G-code, the print time and filament the slicer worked out
+- **Print Check** - See whether a model fits your printer's build volume (common printers or your own size), which surfaces overhang past an angle you choose, roughly how much filament it needs, and which walls are thinner than a minimum you set, and what is wrong with the mesh (holes, flipped faces, inside-out parts, duplicate or zero-area faces, parts that touch along an edge) with a Repair that fixes it and saves the repaired STL or 3MF next to the model; for G-code, the print time and filament the slicer worked out
 - **View in AR** - On an iPhone or iPad in Safari (AR Quick Look) or an Android phone with Chrome (a live camera view), put the open model in your room at its real size, from the file's unit: a 100 mm part is 100 mm on your table. The button shows only on phones and tablets (in Brave, Chrome or Firefox on an iPhone or iPad it says to open the page in Safari): in the full viewer's toolbar and its tools panel, and beside Screenshot in the viewer that public links and the Files preview open, so someone you share a model with can see it in their room without an account (not in embeds on other websites). It is off for scans and splats, and refuses models too heavy for a phone
 - **Turntable Video** - Record one full turn around the model (4–15 s, at 720p, 1080p or your window's size) and download it as WebM or MP4, or save it next to the model in your Nextcloud
 - **Links to a View** - "Copy link to this view" (or the L key) copies a link that reopens the model as you see it: the same camera, shading, lighting, cross-section and exploded view. Notes and bookmarks have links of their own. The link points at the file, so only people who can open it see it
@@ -114,7 +114,7 @@ A comprehensive 3D model viewer application for Nextcloud that supports multiple
 - **Screenshot Capture** - Take high-quality PNG/JPEG screenshots of 3D models
 - **Export Functionality** - Export models to GLB, STL, OBJ, 3MF, PLY and USDZ formats, as a download or saved next to the model in your Nextcloud (a STEP file saved as STL beside it, say)
 - **Render Modes** - Clay, Normals and X-ray shading to inspect surface form, flipped faces and assembly interiors
-- **Slicer Integration** - Send models directly to PrusaSlicer, Cura, BambuStudio, OrcaSlicer, Simplify3D, Eufy Studio, and AnycubicSlicer with enhanced security (file size limits, MIME validation, rolling expiration)
+- **Slicer Integration** - Send models directly to Cura, BambuStudio, OrcaSlicer, Eufy Studio and AnycubicSlicer, each in a format it opens, or download them for PrusaSlicer and Simplify3D, which cannot open a file from a link; with enhanced security (file size limits, MIME validation, rolling expiration)
 - **Camera Projection Toggle** - Switch between perspective and orthographic views
 - **Enhanced Camera Controls** - Improved camera composable with additional functionality and better user experience
 - **Progressive Texture Loading** - Background loading for improved performance
@@ -265,17 +265,27 @@ This project is licensed under the **AGPL-3.0 License**. See [LICENSE](LICENSE) 
 
 ## 📊 Version
 
-**Current Version**: 3.14.1
-**Released**: November 25, 2026
+**Current Version**: 3.15.0
+**Released**: December 4, 2026
 **Requires**: Nextcloud 31 -- 35
 
-### What's New in 3.14.1
+### What's New in 3.15.0
 
-- Print check looks for mesh problems on a large model as soon as it opens, as it does on a smaller one; "Check the mesh for problems" no longer has to be pressed on a model of more than 100,000 triangles
-- The check runs beside the measurements, so a new overhang angle or up axis is answered at once while it works, and a check that fails can be tried again
+**Repair for printing:**
+- Repair now separates parts that touch along an edge (the non-manifold edges Bambu Studio and PrusaSlicer warn about), so the saved STL reads as closed
+- A thin face with a real area is no longer removed as one with no area, and Repair no longer claims to fill a hole it could only fill with such faces
+
+**Send to slicer:**
+- BambuStudio opens again instead of the file only being downloaded, and is sent a 3MF
+- Every slicer is sent a file it opens: Cura an STL, OrcaSlicer no PLY, Eufy Studio an STL, OBJ or 3MF
+- PrusaSlicer and Simplify3D cannot open a file from a Nextcloud link, so their button now reads Download and says to open the file in the slicer
+
+**Also:**
+- DOMPurify and the minimatch under webdav are updated for security advisories
 
 ### Recent releases
 
+- **3.14.1:** Print check looks for mesh problems on a large model as soon as it opens, beside the measurements
 - **3.14.0:** note review (resolve, reply and @mention), repair for printing from Print check, and a 3D tab in the Files sidebar
 - **3.13.0:** save an export next to the model in Nextcloud, and a View in AR button in other iPhone browsers that points to Safari
 - **3.12.0:** View in AR on public links and in the Files preview, an AR button in the phone toolbar, Print check that opens at once on large models, and in-app help for the tools added since 3.8

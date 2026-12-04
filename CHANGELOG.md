@@ -7,8 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.15.0] - 2026-12-04
+
+Print check's Repair now separates the parts of a model that touch along an edge, the non-manifold edges a slicer complains about, so the saved STL reads as closed. "Send to slicer" opens BambuStudio again, and sends every slicer a file it can open: the ones that cannot open a file from a link get a download instead.
+
 ### Added
 - Print check's Repair now mends edges where two parts of a model touch: an edge shared by four faces, as where two bones of a sculpted model meet at a crease, or two surfaces cross each other along an edge. Bambu Studio, PrusaSlicer and online fixers call these non-manifold edges, and until now Repair listed them as left as they were. Each part now gets that edge to itself, and its vertices there move a hair into the part (twice the distance vertices are joined by: 2 µm on a model between 10 cm and 1 m across, less on a smaller one), because an STL does not record which faces share a corner and a slicer that joins corners by place would otherwise find the shared edge again. The repair says how many it separated ("Separated 27 edges where two parts touched"), and a model whose only fault is such edges now offers Repair. Edges shared by an odd number of faces (three, five) are still left and reported. On a 245,000-triangle model with 27 such edges, Repair takes about a quarter of a second and the saved STL reads as closed.
+
+### Changed
+- vue 3.5.45 → 3.5.46, web-ifc 0.0.79 → 0.0.81 (the IFC loader) and three-mesh-bvh 0.9.18 → 0.10.0 (the ray casts behind Print check's wall thickness).
 
 ### Fixed
 - "Send to slicer" opens BambuStudio again instead of only downloading the file. On macOS BambuStudio answers only its own `bambustudioopen://` link, which it was never sent, so the viewer saw no slicer open and downloaded the file. BambuStudio also opens nothing but a 3MF from a link, and names the download from the link itself, so it is now sent a 3MF, named in the link: the file as it is when it is already a 3MF, and otherwise a copy of the model in millimetres, whichever of STL, OBJ or PLY was picked. BambuStudio still asks whether to open a file that is not from MakerWorld, and saves it in its download folder.

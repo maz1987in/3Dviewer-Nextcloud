@@ -477,8 +477,9 @@ The Slicer Integration feature allows users to directly open 3D models in their 
 ### Implementation Details
 
 1.  **Protocol Handlers**:
-    - The feature relies on custom URL schemes registered by slicing software on the user's OS (e.g., `cura://`, `prusa-slicer://`).
-    - The web application triggers these schemes to launch the desktop application.
+    - The feature relies on custom URL schemes registered by slicing software on the user's OS (e.g., `cura://`, `orcaslicer://`, and `bambustudioopen://` for BambuStudio on macOS).
+    - The web application triggers these schemes to launch the desktop application. `slicerLink` in `useSlicerIntegration.js` builds the link each slicer reads, and `linkFormats` lists the formats it opens from a link.
+    - PrusaSlicer downloads only from Printables, Thingiverse and Cults3D, and Simplify3D documents no link, so for these two the dialog downloads the file instead (`supportLevel: 'download-only'`).
 
 2.  **Temporary File Handling**:
     - Slicers often require a local file path or a direct download URL.

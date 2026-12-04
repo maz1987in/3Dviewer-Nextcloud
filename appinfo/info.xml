@@ -55,7 +55,7 @@
 - 📐 Overhangs: Surfaces that overhang past an angle you choose are shaded, with their share of the surface
 - 🧵 Filament estimate: Roughly how many grams and metres a closed model needs, for your infill and material
 - 🧱 Wall thickness: Walls thinner than a minimum you set are coloured
-- 🩹 Repair: Holes, flipped faces, inside-out parts and duplicate or zero-area faces are listed and mended, and the repaired STL or 3MF is saved next to the model or downloaded
+- 🩹 Repair: Holes, flipped faces, inside-out parts, duplicate or zero-area faces and parts that touch along an edge are listed and mended, and the repaired STL or 3MF is saved next to the model or downloaded
 - ⏱️ G-code: The print time and filament the slicer worked out
 
 **⚡ Export & Tools:**
@@ -63,7 +63,7 @@
 - 🎥 Turntable video: Record one full turn around the model and download it, or save it next to the model in your Nextcloud
 - 🥽 View in AR: Put the open model in your room at its real size, on an iPhone or iPad in Safari (AR Quick Look) or an Android phone with Chrome, in the full viewer, on public links and in the Files preview (other iPhone browsers point to Safari)
 - 💾 Export models to GLB, STL, OBJ, 3MF, PLY and USDZ formats, as a download or saved next to the model in your Nextcloud
-- 🖨️ Slicer integration: Send models directly to PrusaSlicer, Cura, BambuStudio, OrcaSlicer, Simplify3D, Eufy Studio, and AnycubicSlicer with enhanced security (file size limits, MIME validation, rolling expiration)
+- 🖨️ Slicer integration: Send models directly to Cura, BambuStudio, OrcaSlicer, Eufy Studio and AnycubicSlicer, each in a format it opens, or download them for PrusaSlicer and Simplify3D; with enhanced security (file size limits, MIME validation, rolling expiration)
 - 📊 Model statistics panel with detailed information
 - 🔲 Wireframe and bounding box visualization
 - 📐 Dynamic grid system that adapts to model size and position
@@ -85,7 +85,7 @@
 - ♿ Accessibility features with keyboard navigation and ARIA labels
 
 Built with Three.js for high-performance WebGL rendering. ✨]]></description>
-	<version>3.14.1</version>
+	<version>3.15.0</version>
 	<licence>agpl</licence>
 	<author mail="maz1987in@gmail.com" homepage="https://github.com/maz1987in">Mazin Al Saadi</author>
 	<namespace>ThreeDViewer</namespace>
