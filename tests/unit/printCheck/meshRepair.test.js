@@ -172,6 +172,14 @@ test('a thin sliver is kept, and the cube comes out as it went in', () => {
 	expect(volumeOf(result)).toBeCloseTo(1000, 3)
 })
 
+test('a hole that only a face with no area could close is left, and not counted as filled', () => {
+	// The sliver is 5e-6 mm high, under the 1e-5 mm thinness: it is dropped, and the
+	// three-edge hole it leaves is not refilled with the same sliver
+	const result = repair(cubeWithSliver(5e-6))
+	expect(result.summary).toMatchObject({ removedDegenerateFaces: 1, filledHoles: 0, leftUnfillable: 1 })
+	expect(result.changed).toBe(true)
+})
+
 test('an indexed mesh keeps its shape, and a Float64 mesh stays Float64', () => {
 	const { positions, index } = indexed(cube().filter((_, i) => i !== 2 && i !== 3))
 	const result = repairMesh({ positions: Float64Array.from(positions), index })
@@ -272,6 +280,12 @@ describe('fillHole', () => {
 			return sum + (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
 		}, 0)
 		expect(normalZ).toBeLessThan(0)
+	})
+
+	test('refuses a loop that only a face thinner than the thinness could close', () => {
+		const sliver = Float64Array.from([0, 0, 0, 10, 0, 0, 5, 1e-6, 0])
+		expect(fillHole(Int32Array.from([0, 1, 2]), sliver, none, 3, 1e-5)).toBeNull()
+		expect(fillHole(Int32Array.from([0, 1, 2]), sliver, none, 3, 0)).not.toBeNull()
 	})
 
 	test('refuses a loop with no area', () => {
