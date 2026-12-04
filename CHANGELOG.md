@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- DOMPurify 3.4.17 → 3.5.1 ([GHSA-qm7q-q8h9-jg8q](https://github.com/advisories/GHSA-qm7q-q8h9-jg8q), [GHSA-hrxw-jjj6-2g2j](https://github.com/advisories/GHSA-hrxw-jjj6-2g2j), high). The advisories cover a `SAFE_FOR_TEMPLATES` bypass when sanitized output is parsed again. The app ships DOMPurify through `@nextcloud/vue` and `@nextcloud/l10n`.
+- The `minimatch` under `webdav` 11.0.3 → 11.0.10 ([GHSA-cf2h-pxjq-68xw](https://github.com/advisories/GHSA-cf2h-pxjq-68xw), [GHSA-c859-jr93-m5j4](https://github.com/advisories/GHSA-c859-jr93-m5j4), [GHSA-hqmv-qgp3-jx75](https://github.com/advisories/GHSA-hqmv-qgp3-jx75), high). The advisories cover slow compiling of long patterns, inexact `escape()`, and an unbounded pattern cache. The version is still within `overrides.webdav.minimatch` `^11.0.1`.
+- `npm audit --omit=dev` now reports nothing.
+- Only the lockfile changes. `npm audit fix` also moved create-ecdh, cross-spawn, glob and ws by a patch or minor version.
+
 ## [3.14.1] - 2026-11-25
 
 Print check looks for mesh problems on a large model as soon as it opens, as it does on a smaller one, without holding up the measurements: a new overhang angle or up axis is answered while the check runs.
