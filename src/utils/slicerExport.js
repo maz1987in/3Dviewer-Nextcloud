@@ -39,3 +39,25 @@ export function sendsFileAsIs({ extension, passthroughFormats, fileId, unitChose
 	}
 	return !unitChosen || millimetresPerUnit === 1
 }
+
+/**
+ * What to send a slicer: the format picked and the file as it is, unless the slicer opens
+ * only some formats from a link (BambuStudio: 3MF). Such a slicer gets the file as it is
+ * only when it is in one of those formats, and otherwise a copy in the first of them.
+ *
+ * @param {object} choice - What is known
+ * @param {?string[]} choice.linkFormats - The formats the slicer opens from a link, if limited
+ * @param {string} choice.selected - The format picked in the dialog
+ * @param {string} choice.extension - The open file's extension
+ * @param {boolean} choice.asIs - Whether the file would be sent as it is (sendsFileAsIs)
+ * @return {{format: string, asIs: boolean}}
+ */
+export function sendFormat({ linkFormats, selected, extension, asIs }) {
+	if (!Array.isArray(linkFormats) || linkFormats.length === 0) {
+		return { format: selected, asIs }
+	}
+	if (asIs && linkFormats.includes(String(extension).toLowerCase())) {
+		return { format: String(extension).toLowerCase(), asIs: true }
+	}
+	return { format: linkFormats.includes(selected) ? selected : linkFormats[0], asIs: false }
+}

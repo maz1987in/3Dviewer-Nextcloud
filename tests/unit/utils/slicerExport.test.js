@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three'
 import { STLExporter } from 'three/examples/jsm/exporters/STLExporter.js'
-import { parseInMillimetres, sendsFileAsIs } from '../../../src/utils/slicerExport.js'
+import { parseInMillimetres, sendsFileAsIs, sendFormat } from '../../../src/utils/slicerExport.js'
 
 const passthrough = { extension: 'stl', passthroughFormats: ['stl', '3mf'], fileId: 7, unitChosen: false, millimetresPerUnit: 1 }
 
@@ -36,4 +36,22 @@ test('converts anything not on the passthrough list, or with no file to send', (
 	expect(sendsFileAsIs({ ...passthrough, fileId: null })).toBe(false)
 	expect(sendsFileAsIs({ ...passthrough, extension: '' })).toBe(false)
 	expect(sendsFileAsIs({ ...passthrough, passthroughFormats: ['STL'] })).toBe(true)
+})
+
+test('a slicer that opens only 3MF from a link is sent a 3MF, whatever format was picked', () => {
+	const bambu = ['3mf']
+	expect(sendFormat({ linkFormats: bambu, selected: 'stl', extension: 'stl', asIs: true })).toEqual({ format: '3mf', asIs: false })
+	expect(sendFormat({ linkFormats: bambu, selected: 'obj', extension: 'obj', asIs: false })).toEqual({ format: '3mf', asIs: false })
+	// G-code cannot become a 3MF: a copy is made of the model, which says so if it has no mesh
+	expect(sendFormat({ linkFormats: bambu, selected: 'stl', extension: 'gcode', asIs: true })).toEqual({ format: '3mf', asIs: false })
+})
+
+test('a 3MF is still sent as it is to a slicer that opens only 3MF', () => {
+	expect(sendFormat({ linkFormats: ['3mf'], selected: 'stl', extension: '3mf', asIs: true })).toEqual({ format: '3mf', asIs: true })
+	expect(sendFormat({ linkFormats: ['3mf'], selected: 'stl', extension: '3MF', asIs: true })).toEqual({ format: '3mf', asIs: true })
+})
+
+test('other slicers get the picked format, and a passthrough file as it is', () => {
+	expect(sendFormat({ linkFormats: undefined, selected: 'obj', extension: 'stl', asIs: false })).toEqual({ format: 'obj', asIs: false })
+	expect(sendFormat({ linkFormats: undefined, selected: 'stl', extension: 'gcode', asIs: true })).toEqual({ format: 'stl', asIs: true })
 })

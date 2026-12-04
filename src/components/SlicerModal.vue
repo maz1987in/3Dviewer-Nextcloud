@@ -159,7 +159,7 @@ import { useSlicerIntegration } from '../composables/useSlicerIntegration.js'
 import { useFocusTrap } from '../composables/useFocusTrap.js'
 import { logger } from '../utils/logger.js'
 import { uploadTempFile, deleteTempFile } from '../utils/slicerApi.js'
-import { parseInMillimetres, sendsFileAsIs } from '../utils/slicerExport.js'
+import { parseInMillimetres, sendsFileAsIs, sendFormat } from '../utils/slicerExport.js'
 
 export default {
 	name: 'SlicerModal',
@@ -307,7 +307,7 @@ export default {
 
 		/**
 		 * Export model in specified format and return blob
-		 * @param {string} format - Export format ('stl', 'obj', or 'ply')
+		 * @param {string} format - Export format ('stl', 'obj', 'ply' or '3mf')
 		 * @return {Promise<Blob>} Exported blob
 		 */
 		const exportModel = async (format = 'stl') => {
@@ -352,6 +352,15 @@ export default {
 					exportMessage.value = t('threedviewer', 'Creating file...')
 					await new Promise(resolve => setTimeout(resolve, 100))
 					exportedBlob = new Blob([result], { type: 'application/octet-stream' })
+				} else if (format === '3mf') {
+					exportMessage.value = t('threedviewer', 'Converting to 3MF format…')
+					const { build3MF } = await import('../utils/threeMFWriter.js')
+					// Written in millimetres, as the other formats; null when there is no mesh to write
+					const result = await build3MF(props.modelObject, { millimetresPerUnit: props.millimetresPerUnit })
+					if (!result) {
+						throw new Error(t('threedviewer', 'This model has no surface to write to a 3MF file'))
+					}
+					exportedBlob = new Blob([result], { type: 'model/3mf' })
 				} else {
 					throw new Error(`Unsupported export format: ${format}`)
 				}
@@ -424,10 +433,16 @@ export default {
 				copied.value = false
 
 				let blob
-				const fmt = selectedFormat.value
+				// BambuStudio opens only a 3MF from a link, so it gets one whatever was picked
+				const { format: fmt, asIs } = sendFormat({
+					linkFormats: slicer.linkFormats,
+					selected: selectedFormat.value,
+					extension: sourceExtension.value,
+					asIs: isPassthrough.value,
+				})
 				let filename = `${props.modelName}_for_${slicer.name.replace(/\s+/g, '_')}.${fmt}`
 
-				if (isPassthrough.value) {
+				if (asIs) {
 					blob = await fetchOriginalFile()
 					filename = props.filename || filename
 				} else {
@@ -465,7 +480,7 @@ export default {
 
 					// Try to open in slicer with public Nextcloud URL
 					// This will trigger the URL scheme and set up error detection
-					slicerIntegration.openInSlicer(slicerId, data.downloadUrl)
+					slicerIntegration.openInSlicer(slicerId, data.downloadUrl, data.filename || filename)
 
 					// Wait for the error detection timeout (2 seconds in useSlicerIntegration)
 					await new Promise(resolve => setTimeout(resolve, 2500))

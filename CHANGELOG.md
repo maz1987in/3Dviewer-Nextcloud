@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- "Send to slicer" opens BambuStudio again instead of only downloading the file. On macOS BambuStudio answers only its own `bambustudioopen://` link, which it was never sent, so the viewer saw no slicer open and downloaded the file. BambuStudio also opens nothing but a 3MF from a link, and names the download from the link itself, so it is now sent a 3MF, named in the link: the file as it is when it is already a 3MF, and otherwise a copy of the model in millimetres, whichever of STL, OBJ or PLY was picked. BambuStudio still asks whether to open a file that is not from MakerWorld, and saves it in its download folder.
+
 ## [3.14.1] - 2026-11-25
 
 Print check looks for mesh problems on a large model as soon as it opens, as it does on a smaller one, without holding up the measurements: a new overhang angle or up axis is answered while the check runs.

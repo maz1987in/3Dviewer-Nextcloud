@@ -34,9 +34,11 @@ const SLICER_CONFIGS = [
 		name: 'BambuStudio',
 		icon: imagePath('threedviewer', 'slicers/bambu.png'),
 		urlScheme: 'bambustudio',
-		description: 'Slicer for Bambu Lab printers',
+		description: 'Slicer for Bambu Lab printers (sent as 3MF)',
 		supportLevel: 'full',
 		color: '#00AE42', // Bambu green
+		// Its link import refuses anything else before downloading (Plater::import_model_id)
+		linkFormats: ['3mf'],
 	},
 	{
 		id: 'orca',
@@ -77,6 +79,61 @@ const SLICER_CONFIGS = [
 	},
 	*/
 ]
+
+/**
+ * Whether the browser runs on macOS, where BambuStudio registers a link of its own.
+ *
+ * @return {boolean}
+ */
+function isMac() {
+	const platform = navigator.userAgentData?.platform || navigator.platform || navigator.userAgent || ''
+	return /mac/i.test(platform)
+}
+
+/**
+ * The link that opens a file in a slicer.
+ *
+ * BambuStudio reads a different link on each system (src/slic3r/GUI/GUI_App.cpp): on macOS
+ * it registers only `bambustudioopen://`, followed by the encoded address; on Windows and
+ * Linux it is started with `bambustudio://open?file=`. Either way it names the download by
+ * what follows `&name=`, or else by the last part of the path, which for a Nextcloud share
+ * is "download", and it opens nothing but a .3mf.
+ *
+ * @param {object} slicer - Its configuration from SLICER_CONFIGS
+ * @param {string} fileUrl - Where the slicer downloads the file
+ * @param {object} [options] - How to send it
+ * @param {string} [options.filename] - The file's name, with its extension
+ * @param {boolean} [options.mac] - Whether the browser runs on macOS
+ * @return {string}
+ */
+export function slicerLink(slicer, fileUrl, { filename = '', mac = false } = {}) {
+	const file = encodeURIComponent(fileUrl)
+	switch (slicer.id) {
+	case 'bambu': {
+		const named = filename ? `${fileUrl}&name=${filename}` : fileUrl
+		return mac
+			? `bambustudioopen://${encodeURIComponent(named)}`
+			: `${slicer.urlScheme}://open?file=${encodeURIComponent(named)}`
+	}
+	case 'simplify3d':
+		return `${slicer.urlScheme}://import?file=${file}`
+	case 'eufystudio': {
+		let name = filename
+		if (!name) {
+			try {
+				const parsed = new URL(fileUrl)
+				name = parsed.searchParams.get('filename') || parsed.pathname.split('/').filter(Boolean).pop()
+			} catch {
+				name = fileUrl.split('/').pop()
+			}
+		}
+		return `${slicer.urlScheme}://open/?file=${file}&name=${encodeURIComponent(name || 'model')}`
+	}
+	default:
+		// PrusaSlicer, Cura, OrcaSlicer
+		return `${slicer.urlScheme}://open?file=${file}`
+	}
+}
 
 export function useSlicerIntegration() {
 	// State
@@ -205,9 +262,10 @@ export function useSlicerIntegration() {
 	 * Attempt to open file in slicer using URL scheme
 	 * @param {string} slicerId - Slicer ID
 	 * @param {string} filePath - Path or URL to the STL file
+	 * @param {string} [filename] - The file's name, with its extension
 	 * @return {Promise<boolean>} True if successful, false if needs fallback
 	 */
-	const openInSlicer = async (slicerId, filePath) => {
+	const openInSlicer = async (slicerId, filePath, filename = '') => {
 		const slicer = getSlicerById(slicerId)
 		if (!slicer) {
 			logger.error('useSlicerIntegration', 'Unknown slicer', { slicerId })
@@ -222,53 +280,7 @@ export function useSlicerIntegration() {
 		processing.value = true
 		error.value = null
 
-		// Construct URL scheme based on slicer
-		let url
-		switch (slicerId) {
-		case 'prusaslicer':
-			// PrusaSlicer: prusaslicer://open?file=path
-			url = `${slicer.urlScheme}://open?file=${encodeURIComponent(filePath)}`
-			break
-		case 'cura':
-			// Cura: cura://open?file=path
-			url = `${slicer.urlScheme}://open?file=${encodeURIComponent(filePath)}`
-			break
-		case 'bambu':
-			// BambuStudio: bambustudio://open?file=path
-			url = `${slicer.urlScheme}://open?file=${encodeURIComponent(filePath)}`
-			break
-		case 'orca':
-			// OrcaSlicer: orcaslicer://open?file=path
-			url = `${slicer.urlScheme}://open?file=${encodeURIComponent(filePath)}`
-			break
-		case 'simplify3d':
-			// Simplify3D: simplify3d://import?file=path
-			url = `${slicer.urlScheme}://import?file=${encodeURIComponent(filePath)}`
-			break
-		case 'eufystudio': {
-			// EufyStudio: eufystudio://open/?file=url&name=filename
-			let eufyName = 'model'
-			try {
-				const parsed = new URL(filePath)
-				eufyName = parsed.searchParams.get('filename')
-					|| parsed.pathname.split('/').filter(Boolean).pop()
-					|| 'model'
-			} catch {
-				eufyName = filePath.split('/').pop() || 'model'
-			}
-			url = `${slicer.urlScheme}://open/?file=${encodeURIComponent(filePath)}&name=${encodeURIComponent(eufyName)}`
-			break
-		}
-		/*
-		case 'anycubicslicer':
-			// AnycubicSlicer: anycubicslicer://open?file=path
-			url = `${slicer.urlScheme}://open?file=${encodeURIComponent(filePath)}`
-			break
-		*/
-		default:
-			// Generic format
-			url = `${slicer.urlScheme}://open?file=${encodeURIComponent(filePath)}`
-		}
+		const url = slicerLink(slicer, filePath, { filename, mac: isMac() })
 
 		logger.info('useSlicerIntegration', 'Attempting to open in slicer', { slicerId, url })
 
