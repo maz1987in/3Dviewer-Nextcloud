@@ -13,20 +13,56 @@
  */
 
 /**
+ * How thin a face may be, as a share of the weld tolerance, and still count as a face. A
+ * sliver thinner than the tolerance can be a real part of a closed surface: dropping it
+ * opens a hole that nothing then closes.
+ */
+export const THIN_SHARE_OF_TOLERANCE = 0.1
+
+/**
+ * Whether a triangle is no thicker than `thinness`: its height over its longest edge.
+ *
+ * @param {ArrayLike<number>} points - xyz per vertex
+ * @param {number} a - A vertex id
+ * @param {number} b - Another
+ * @param {number} c - The third
+ * @param {number} thinness - How thin counts as no area
+ * @return {boolean} True for a triangle with no area to speak of
+ */
+export function isThin(points, a, b, c, thinness) {
+	const pa = a * 3
+	const pb = b * 3
+	const pc = c * 3
+	const ux = points[pb] - points[pa]
+	const uy = points[pb + 1] - points[pa + 1]
+	const uz = points[pb + 2] - points[pa + 2]
+	const wx = points[pc] - points[pa]
+	const wy = points[pc + 1] - points[pa + 1]
+	const wz = points[pc + 2] - points[pa + 2]
+	const cx = uy * wz - uz * wy
+	const cy = uz * wx - ux * wz
+	const cz = ux * wy - uy * wx
+	const longest = Math.max(ux * ux + uy * uy + uz * uz, wx * wx + wy * wy + wz * wz,
+		(wx - ux) * (wx - ux) + (wy - uy) * (wy - uy) + (wz - uz) * (wz - uz))
+	return cx * cx + cy * cy + cz * cz <= thinness * thinness * longest
+}
+
+/**
  * Which triangles can be used, and the welded corners of those that can.
  *
  * Left out, and counted: a triangle with a vertex that has a non-finite coordinate or that
- * uses one welded vertex twice or is thinner than the tolerance (degenerate), and a
+ * uses one welded vertex twice or is no thicker than the thinness (degenerate), and a
  * triangle on the same three welded vertices as an earlier one (duplicate).
  *
  * @param {Float32Array|Float64Array} positions - xyz per vertex
  * @param {?(Uint16Array|Uint32Array)} index - Three vertex indices per triangle, or null
  * @param {{ids: Int32Array, representative: Int32Array}} weld - From weldVertices
- * @param {number} tolerance - Thinner than this is degenerate
+ * @param {number} thinness - No thicker than this is degenerate: a share of the weld
+ *   tolerance (THIN_SHARE_OF_TOLERANCE), so a sliver that is thin but has an area stays
  * @return {{tri: Int32Array, source: Int32Array, degenerate: number, duplicate: number}} The kept
  *   triangles' welded corners, the input triangle each came from, and what was left out
  */
-export function usableTriangles(positions, index, weld, tolerance) {
+export function usableTriangles(positions, index, weld, thinness) {
 	const { ids, representative } = weld
 	const total = Math.floor((index ? index.length : ids.length) / 3)
 	const tri = new Int32Array(total * 3)
@@ -40,7 +76,6 @@ export function usableTriangles(positions, index, weld, tolerance) {
 	let kept = 0
 	let degenerate = 0
 	let duplicate = 0
-	const limit = tolerance * tolerance
 
 	for (let t = 0; t < total; t++) {
 		const a = ids[index ? index[t * 3] : t * 3]
@@ -50,22 +85,7 @@ export function usableTriangles(positions, index, weld, tolerance) {
 			degenerate++
 			continue
 		}
-		// Thinner than the tolerance: the height over the longest edge is below it
-		const pa = representative[a] * 3
-		const pb = representative[b] * 3
-		const pc = representative[c] * 3
-		const ux = positions[pb] - positions[pa]
-		const uy = positions[pb + 1] - positions[pa + 1]
-		const uz = positions[pb + 2] - positions[pa + 2]
-		const wx = positions[pc] - positions[pa]
-		const wy = positions[pc + 1] - positions[pa + 1]
-		const wz = positions[pc + 2] - positions[pa + 2]
-		const cx = uy * wz - uz * wy
-		const cy = uz * wx - ux * wz
-		const cz = ux * wy - uy * wx
-		const longest = Math.max(ux * ux + uy * uy + uz * uz, wx * wx + wy * wy + wz * wz,
-			(wx - ux) * (wx - ux) + (wy - uy) * (wy - uy) + (wz - uz) * (wz - uz))
-		if (cx * cx + cy * cy + cz * cz <= limit * longest) {
+		if (isThin(positions, representative[a], representative[b], representative[c], thinness)) {
 			degenerate++
 			continue
 		}

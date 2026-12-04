@@ -14,7 +14,7 @@
  */
 
 import { measureBounds, weldTolerance, weldVertices } from './meshWeld.js'
-import { usableTriangles, buildEdges, orientFaces, partVolumes, boundaryLoops } from './meshTopology.js'
+import { usableTriangles, buildEdges, orientFaces, partVolumes, boundaryLoops, THIN_SHARE_OF_TOLERANCE } from './meshTopology.js'
 import { MAX_HOLE_EDGES } from './meshReport.js'
 
 /**
@@ -29,8 +29,8 @@ import { MAX_HOLE_EDGES } from './meshReport.js'
  *   from its size and unit (meshWeld.weldTolerance) when not given
  * @param {number} [part.maxHoleEdges] - Holes with more edges than this are too large to fill
  * @return {object} `report`: what analyzeMesh returns; and the working data: `bounds`,
- *   `tolerance`, `weld`, `points` (xyz of each welded vertex), `tri`, `source`, `edges`,
- *   `orientation`, `volumes` and `holes`
+ *   `tolerance`, `thinness` (no thicker than this is a face with no area), `weld`, `points`
+ *   (xyz of each welded vertex), `tri`, `source`, `edges`, `orientation`, `volumes` and `holes`
  */
 export function inspectMesh({ positions, index = null, millimetresPerUnit = 1, tolerance = 0, maxHoleEdges = MAX_HOLE_EDGES }) {
 	const bounds = measureBounds(positions)
@@ -43,7 +43,8 @@ export function inspectMesh({ positions, index = null, millimetresPerUnit = 1, t
 		points[id * 3 + 1] = positions[r + 1]
 		points[id * 3 + 2] = positions[r + 2]
 	}
-	const { tri, source, degenerate, duplicate } = usableTriangles(positions, index, weld, tol)
+	const thinness = tol * THIN_SHARE_OF_TOLERANCE
+	const { tri, source, degenerate, duplicate } = usableTriangles(positions, index, weld, thinness)
 	const edges = buildEdges(tri)
 	const orientation = orientFaces(tri, edges)
 	const volumes = partVolumes(points, tri, orientation.flip, orientation.part, orientation.parts, bounds.extent)
@@ -94,7 +95,7 @@ export function inspectMesh({ positions, index = null, millimetresPerUnit = 1, t
 	report.fixable = report.nearVertices > 0 || report.degenerateFaces > 0 || report.duplicateFaces > 0
 		|| report.flippedFaces > 0 || report.insideOutParts > 0 || fillable > 0
 
-	return { report, bounds, tolerance: tol, weld, points, tri, source, edges, orientation, volumes, holes, turned }
+	return { report, bounds, tolerance: tol, thinness, weld, points, tri, source, edges, orientation, volumes, holes, turned }
 }
 
 /**

@@ -8,7 +8,7 @@ import { repairMesh, fillHole } from '../../../src/printCheck/meshRepair.js'
 import { analyzeMesh } from '../../../src/printCheck/meshAnalysis.js'
 import { MAX_HOLE_EDGES } from '../../../src/printCheck/meshReport.js'
 import { buildEdges } from '../../../src/printCheck/meshTopology.js'
-import { cube, soup, indexed, flipped, together, tube, signedVolume, trianglesOf } from './meshFixtures.js'
+import { cube, cubeWithSliver, soup, indexed, flipped, together, tube, signedVolume, trianglesOf } from './meshFixtures.js'
 
 const repair = (triangles, extra = {}) => repairMesh({ positions: soup(triangles), index: null, ...extra })
 const volumeOf = (result) => signedVolume(trianglesOf(result))
@@ -162,6 +162,14 @@ test('duplicate and zero-area faces are left out, and counted', () => {
 	expect(result.index.length / 3).toBe(12)
 	expect(result.after).toMatchObject({ closed: true, duplicateFaces: 0, degenerateFaces: 0 })
 	expect(volumeOf(result)).toBeCloseTo(1000, 4)
+})
+
+test('a thin sliver is kept, and the cube comes out as it went in', () => {
+	const result = repair(cubeWithSliver(5e-5))
+	expect(result.summary.removedDegenerateFaces).toBe(0)
+	expect(result.index.length / 3).toBe(14)
+	expect(result.after.closed).toBe(true)
+	expect(volumeOf(result)).toBeCloseTo(1000, 3)
 })
 
 test('an indexed mesh keeps its shape, and a Float64 mesh stays Float64', () => {

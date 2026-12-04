@@ -6,7 +6,7 @@
 import { analyzeMesh } from '../../../src/printCheck/meshAnalysis.js'
 import { combineReports, MAX_HOLE_EDGES } from '../../../src/printCheck/meshReport.js'
 import { measureBounds, weldTolerance, weldVertices } from '../../../src/printCheck/meshWeld.js'
-import { cube, soup, indexed, flipped, together, tube } from './meshFixtures.js'
+import { cube, cubeWithSliver, soup, indexed, flipped, together, tube } from './meshFixtures.js'
 
 const analyze = (triangles, extra = {}) => analyzeMesh({ positions: soup(triangles), index: null, ...extra })
 
@@ -116,6 +116,15 @@ test('zero-area faces are counted: a repeated vertex, three on a line, and a bro
 	expect(report.degenerateFaces).toBe(3)
 	expect(report.closed).toBe(true)
 	expect(report.fixable).toBe(true)
+})
+
+test('a sliver thinner than the weld tolerance but with real area is a face, and the cube stays closed', () => {
+	// 10 mm cube: tolerance 1e-4 mm, thinness 1e-5 mm; the sliver is 5e-5 mm high
+	const report = analyze(cubeWithSliver(5e-5))
+	expect(report.degenerateFaces).toBe(0)
+	expect(report.openEdges).toBe(0)
+	expect(report.closed).toBe(true)
+	expect(report.fixable).toBe(false)
 })
 
 test('an edge three faces share is non-manifold, wherever the faces come from', () => {
