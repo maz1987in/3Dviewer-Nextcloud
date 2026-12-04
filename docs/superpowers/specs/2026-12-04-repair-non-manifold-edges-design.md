@@ -73,8 +73,15 @@ is unchanged.
    pair forms a proper fold of one solid. Give every pair but one its own copies of the
    edge's two vertices. Carry the copies to the faces fanned around those vertices on the
    same side, so the vertices do not become non-manifold in turn. A face left unpaired (an
-   odd count, as on the 18 three-face edges) leaves an open edge. The hole fill that follows
-   closes it.
+   odd count) leaves an open edge. The hole fill that follows closes it.
+
+   Found while planning: a slicer joins STL vertices by position, so copies left in the same
+   place would be joined again on loading. Each copy therefore moves
+   2 × max(weld tolerance, extent × 1e-6) (a few microns at most) into its own solid, along
+   the bisector of its wedge. At the correct thinness, all 27 of the dragon's edges have
+   four faces, with no endpoint shared between them, and some of those faces point the
+   wrong way (Formware's 33 inverted normals). So edges with an odd number of faces are left
+   and reported, not split.
 3. **Order of steps.** Weld, drop truly degenerate and duplicate faces, split non-manifold
    edges, then orient faces and parts and fill holes (as today). Orientation runs after the
    split, so it reaches the faces it could not reach before.
