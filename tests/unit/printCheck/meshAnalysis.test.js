@@ -6,7 +6,7 @@
 import { analyzeMesh } from '../../../src/printCheck/meshAnalysis.js'
 import { combineReports, MAX_HOLE_EDGES } from '../../../src/printCheck/meshReport.js'
 import { measureBounds, weldTolerance, weldVertices } from '../../../src/printCheck/meshWeld.js'
-import { cube, soup, indexed, flipped, together, tube } from './meshFixtures.js'
+import { cube, cubeWithSliver, soup, indexed, flipped, together, tube } from './meshFixtures.js'
 
 const analyze = (triangles, extra = {}) => analyzeMesh({ positions: soup(triangles), index: null, ...extra })
 
@@ -118,6 +118,15 @@ test('zero-area faces are counted: a repeated vertex, three on a line, and a bro
 	expect(report.fixable).toBe(true)
 })
 
+test('a sliver thinner than the weld tolerance but with real area is a face, and the cube stays closed', () => {
+	// 10 mm cube: tolerance 1e-4 mm, thinness 1e-5 mm; the sliver is 5e-5 mm high
+	const report = analyze(cubeWithSliver(5e-5))
+	expect(report.degenerateFaces).toBe(0)
+	expect(report.openEdges).toBe(0)
+	expect(report.closed).toBe(true)
+	expect(report.fixable).toBe(false)
+})
+
 test('an edge three faces share is non-manifold, wherever the faces come from', () => {
 	// Three pages of a book on one spine
 	const spine = [[0, 0, 0], [0, 0, 1]]
@@ -125,6 +134,13 @@ test('an edge three faces share is non-manifold, wherever the faces come from', 
 	const report = analyze([page(1, 0), page(-1, 1), page(-1, -1)])
 	expect(report.nonManifoldEdges).toBe(1)
 	expect(report.closed).toBe(false)
+})
+
+test('cubes touching along an edge can be repaired; three faces on one edge cannot', () => {
+	expect(analyze(together(cube(10), cube(10, [10, 10, 0])))).toMatchObject({ nonManifoldEdges: 1, splittableEdges: 1, fixable: true })
+	const spine = [[0, 0, 0], [0, 0, 1]]
+	const page = (x, y) => [spine[0], spine[1], [x, y, 0.5]]
+	expect(analyze([page(1, 0), page(-1, 1), page(-1, -1)])).toMatchObject({ nonManifoldEdges: 1, splittableEdges: 0, fixable: false })
 })
 
 test('a T-junction, a vertex on another face\'s edge, leaves open edges rather than a closed shell', () => {

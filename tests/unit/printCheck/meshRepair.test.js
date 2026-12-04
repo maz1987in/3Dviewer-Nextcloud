@@ -8,7 +8,7 @@ import { repairMesh, fillHole } from '../../../src/printCheck/meshRepair.js'
 import { analyzeMesh } from '../../../src/printCheck/meshAnalysis.js'
 import { MAX_HOLE_EDGES } from '../../../src/printCheck/meshReport.js'
 import { buildEdges } from '../../../src/printCheck/meshTopology.js'
-import { cube, soup, indexed, flipped, together, tube, signedVolume, trianglesOf } from './meshFixtures.js'
+import { cube, cubeWithSliver, soup, indexed, flipped, together, tube, signedVolume, trianglesOf } from './meshFixtures.js'
 
 const repair = (triangles, extra = {}) => repairMesh({ positions: soup(triangles), index: null, ...extra })
 const volumeOf = (result) => signedVolume(trianglesOf(result))
@@ -164,6 +164,22 @@ test('duplicate and zero-area faces are left out, and counted', () => {
 	expect(volumeOf(result)).toBeCloseTo(1000, 4)
 })
 
+test('a thin sliver is kept, and the cube comes out as it went in', () => {
+	const result = repair(cubeWithSliver(5e-5))
+	expect(result.summary.removedDegenerateFaces).toBe(0)
+	expect(result.index.length / 3).toBe(14)
+	expect(result.after.closed).toBe(true)
+	expect(volumeOf(result)).toBeCloseTo(1000, 3)
+})
+
+test('a hole that only a face with no area could close is left, and not counted as filled', () => {
+	// The sliver is 5e-6 mm high, under the 1e-5 mm thinness: it is dropped, and the
+	// three-edge hole it leaves is not refilled with the same sliver
+	const result = repair(cubeWithSliver(5e-6))
+	expect(result.summary).toMatchObject({ removedDegenerateFaces: 1, filledHoles: 0, leftUnfillable: 1 })
+	expect(result.changed).toBe(true)
+})
+
 test('an indexed mesh keeps its shape, and a Float64 mesh stays Float64', () => {
 	const { positions, index } = indexed(cube().filter((_, i) => i !== 2 && i !== 3))
 	const result = repairMesh({ positions: Float64Array.from(positions), index })
@@ -172,7 +188,39 @@ test('an indexed mesh keeps its shape, and a Float64 mesh stays Float64', () => 
 	expect(result.after.closed).toBe(true)
 })
 
-test('edges shared by more than two faces are left, and reported', () => {
+test('two cubes touching along an edge come out as two closed cubes, and the repair says it separated the edge', () => {
+	const result = repair(together(cube(10), cube(10, [10, 10, 0])))
+	expect(result.summary.splitEdges).toBe(1)
+	expect(result.changed).toBe(true)
+	expect(result.after).toMatchObject({ nonManifoldEdges: 0, openEdges: 0, closed: true, parts: 2 })
+	// Each cube's corner edge moves a fraction of a micron in, which takes a few hundredths of a mm³
+	expect(Math.abs(volumeOf(result) - 2000)).toBeLessThan(0.1)
+})
+
+test('a face the wrong way beside a touching edge is turned as well', () => {
+	const triangles = together(cube(10), cube(10, [10, 10, 0]))
+	triangles[6] = flipped(triangles[6])
+	const result = repair(triangles)
+	expect(result.summary).toMatchObject({ splitEdges: 1, turnedFaces: 1 })
+	expect(result.after.closed).toBe(true)
+	// Each cube's corner edge moves a fraction of a micron in, which takes a few hundredths of a mm³
+	expect(Math.abs(volumeOf(result) - 2000)).toBeLessThan(0.1)
+})
+
+test('holes that met only where two parts touched are counted as the separated parts have them', () => {
+	// Both cubes are open at the top; before the edge is separated, the two top holes meet at
+	// its upper end and read as one complex hole
+	const openTop = (at) => cube(10, at).filter((triangle) => !triangle.every((corner) => corner[2] === 10))
+	const triangles = together(openTop([0, 0, 0]), openTop([10, 10, 0]))
+	const result = repair(triangles)
+	expect(result.summary).toMatchObject({ splitEdges: 1, filledHoles: 2, leftTooLarge: 0, leftComplex: 0, leftUnfillable: 0 })
+	expect(result.after.closed).toBe(true)
+	// Too large for the limit, each separated hole is left, and said to be
+	const small = repair(triangles, { maxHoleEdges: 3 })
+	expect(small.summary).toMatchObject({ splitEdges: 1, filledHoles: 0, leftTooLarge: 2, leftComplex: 0 })
+})
+
+test('an edge three faces share is left, and reported', () => {
 	const spine = [[0, 0, 0], [0, 0, 1]]
 	const page = (x, y) => [spine[0], spine[1], [x, y, 0.5]]
 	const result = repair([page(1, 0), page(-1, 1), page(-1, -1)])
@@ -264,6 +312,12 @@ describe('fillHole', () => {
 			return sum + (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
 		}, 0)
 		expect(normalZ).toBeLessThan(0)
+	})
+
+	test('refuses a loop that only a face thinner than the thinness could close', () => {
+		const sliver = Float64Array.from([0, 0, 0, 10, 0, 0, 5, 1e-6, 0])
+		expect(fillHole(Int32Array.from([0, 1, 2]), sliver, none, 3, 1e-5)).toBeNull()
+		expect(fillHole(Int32Array.from([0, 1, 2]), sliver, none, 3, 0)).not.toBeNull()
 	})
 
 	test('refuses a loop with no area', () => {

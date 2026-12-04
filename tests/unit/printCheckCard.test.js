@@ -47,7 +47,7 @@ function report(changes = {}) {
 }
 
 const SUMMARY = {
-	joinedVertices: 1204, removedDegenerateFaces: 0, removedDuplicateFaces: 0, turnedFaces: 36, turnedParts: 0, filledHoles: 3, addedFaces: 9,
+	joinedVertices: 1204, removedDegenerateFaces: 0, removedDuplicateFaces: 0, turnedFaces: 36, turnedParts: 0, splitEdges: 0, filledHoles: 3, addedFaces: 9,
 	leftTooLarge: 0, leftComplex: 0, leftUnfillable: 0,
 }
 
@@ -327,6 +327,16 @@ describe('mesh problems and repair', () => {
 		expect(button('Undo repair')).toBeDefined()
 		// The problems found before are not listed again
 		expect(text()).not.toContain('faces turned the wrong way')
+	})
+
+	test('a repair that separated touching parts says so, before the holes it filled', () => {
+		mount(meshState({
+			closed: 'closed',
+			problems: { state: 'done', report: report({ fixable: true, flippedFaces: 36 }) },
+			repair: { state: 'done', progress: 1, summary: { ...SUMMARY, splitEdges: 27 }, after: report(), highlight: true, holeLimit: 500 },
+		}))
+		const lines = [...document.querySelectorAll('.print-check-lines li')].map((li) => li.textContent.trim())
+		expect(lines).toEqual(['Joined 1,204 vertices', 'Turned 36 faces the right way', 'Separated 27 edges where two parts touched', 'Filled 3 holes'])
 	})
 
 	test('says what is left and why', () => {

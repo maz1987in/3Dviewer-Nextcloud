@@ -92,6 +92,9 @@ export function doneLines(summary, { n }) {
 	if (summary.turnedParts > 0) {
 		lines.push(n('threedviewer', 'Turned {count} part right side out', 'Turned {count} parts right side out', summary.turnedParts, { count: formatCount(summary.turnedParts) }))
 	}
+	if (summary.splitEdges > 0) {
+		lines.push(n('threedviewer', 'Separated {count} edge where two parts touched', 'Separated {count} edges where two parts touched', summary.splitEdges, { count: formatCount(summary.splitEdges) }))
+	}
 	if (summary.filledHoles > 0) {
 		lines.push(n('threedviewer', 'Filled {count} hole', 'Filled {count} holes', summary.filledHoles, { count: formatCount(summary.filledHoles) }))
 	}

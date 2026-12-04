@@ -5,11 +5,12 @@
  * Mend a mesh for printing, and say what was done and what was not.
  *
  * In this order: join vertices within a tolerance that comes from the part's size and unit
- * (meshWeld.weldTolerance), leave out zero-area and duplicate faces, turn faces to agree
- * with their neighbours and turn a part that is inside out, and fill the holes whose edge
- * is a simple loop, up to a size. Nothing here removes self-intersections or remeshes: a
- * face that passes through another is left as it is, and so is any edge shared by more than
- * two faces, and both are reported.
+ * (meshWeld.weldTolerance), leave out faces with no area (no thicker than a tenth of that
+ * tolerance) and duplicate faces, separate solids that touch along an edge (meshSplit), turn
+ * faces to agree with their neighbours and turn a part that is inside out, and fill the
+ * holes whose edge is a simple loop, up to a size. Nothing here removes self-intersections
+ * or remeshes: a face that passes through another is left as it is, and so is an edge shared
+ * by an odd number of faces, and both are reported.
  *
  * A hole is filled by cutting ears off the loop, on the plane that fits it best; where that
  * finds no ear, by a fan from the loop's centre, but only when every face of the fan faces
@@ -18,8 +19,17 @@
  * Plain module, no DOM and no three.js, so the print-check worker can import it.
  */
 
-import { analyzeMesh, inspectMesh } from './meshAnalysis.js'
+import { analyzeMesh, inspectMesh, topologyOf } from './meshAnalysis.js'
 import { MAX_HOLE_EDGES } from './meshReport.js'
+import { isThin } from './meshTopology.js'
+import { splitNonManifoldEdges } from './meshSplit.js'
+
+/**
+ * Separated vertices move twice the larger of the weld tolerance and this share of the
+ * model's size: beyond what the weld here joins and what the closed check
+ * (closedMesh.edgeReport) counts as one place, and still a few microns at most.
+ */
+const SEPARATION_SHARE_OF_EXTENT = 1e-6
 
 /**
  * Fill one hole.
@@ -29,11 +39,14 @@ import { MAX_HOLE_EDGES } from './meshReport.js'
  * @param {{find: function(number, number): number}} edges - From buildEdges, to keep a new edge
  *   from doubling one the mesh already has
  * @param {number} nextVertex - The id the first vertex this adds takes
+ * @param {number} [thinness] - A face no thicker than this has no area (meshAnalysis'
+ *   `thinness`): a hole only such faces could close is left, as filling it would add back a
+ *   face the repair leaves out
  * @return {?{triangles: number[], centre: ?number[]}} The faces, three vertex ids each, facing
  *   the way the mesh's other faces do, and the new vertex's place when it had to add one; null
  *   when the hole could not be filled safely
  */
-export function fillHole(loop, points, edges, nextVertex) {
+export function fillHole(loop, points, edges, nextVertex, thinness = 0) {
 	const n = loop.length
 	if (n < 3) {
 		return null
@@ -97,7 +110,7 @@ export function fillHole(loop, points, edges, nextVertex) {
 	}
 	const small = perimeter * perimeter * 1e-12
 
-	const triangles = earClip(ring, X, Y, points, edges, small)
+	const triangles = earClip(ring, X, Y, points, edges, small, thinness)
 	if (triangles) {
 		return { triangles, centre: null }
 	}
@@ -110,7 +123,14 @@ export function fillHole(loop, points, edges, nextVertex) {
 		}
 	}
 	const fan = []
+	const face = new Float64Array(9)
+	face.set([cx, cy, cz])
 	for (let i = 0; i < n; i++) {
+		face.set(points.subarray(ring[i] * 3, ring[i] * 3 + 3), 3)
+		face.set(points.subarray(ring[(i + 1) % n] * 3, ring[(i + 1) % n] * 3 + 3), 6)
+		if (isThin(face, 0, 1, 2, thinness)) {
+			return null
+		}
 		fan.push(nextVertex, ring[i], ring[(i + 1) % n])
 	}
 	return { triangles: fan, centre: [cx, cy, cz] }
@@ -125,9 +145,10 @@ export function fillHole(loop, points, edges, nextVertex) {
  * @param {Float64Array} points - xyz of each welded vertex
  * @param {{find: function(number, number): number}} edges - The mesh's edges
  * @param {number} small - What a face must be larger than to count, as twice its area
+ * @param {number} thinness - What a face must be thicker than to count
  * @return {?number[]} The faces, three vertex ids each; null when an ear cannot be found
  */
-function earClip(ring, X, Y, points, edges, small) {
+function earClip(ring, X, Y, points, edges, small, thinness) {
 	const n = ring.length
 	const previous = new Int32Array(n)
 	const next = new Int32Array(n)
@@ -147,7 +168,7 @@ function earClip(ring, X, Y, points, edges, small) {
 		for (let k = 0; k < remaining && cut === -1; k++, i = next[i]) {
 			const p = previous[i]
 			const q = next[i]
-			if (!(cross(p, i, q) > small)) {
+			if (!(cross(p, i, q) > small) || isThin(points, ring[p], ring[i], ring[q], thinness)) {
 				continue
 			}
 			// The edge it would make must not be one the mesh has already
@@ -179,7 +200,7 @@ function earClip(ring, X, Y, points, edges, small) {
 	}
 	const p = previous[at]
 	const q = next[at]
-	if (!(cross(p, at, q) > small)) {
+	if (!(cross(p, at, q) > small) || isThin(points, ring[p], ring[at], ring[q], thinness)) {
 		return null
 	}
 	out.push(ring[p], ring[at], ring[q])
@@ -206,8 +227,23 @@ export function repairMesh(part, { onProgress } = {}) {
 	const maxHoleEdges = part.maxHoleEdges ?? MAX_HOLE_EDGES
 	onProgress?.(0)
 	const inspected = inspectMesh({ ...part, maxHoleEdges })
+	const { report: before, bounds, tolerance } = inspected
+
+	// Solids that touch along an edge are separated first, so that the faces turned and the
+	// holes filled are those of the separated mesh
+	let mesh = inspected
+	let splitEdges = 0
+	if (before.splittableEdges > 0) {
+		const separation = 2 * Math.max(tolerance, bounds.extent * SEPARATION_SHARE_OF_EXTENT)
+		const split = splitNonManifoldEdges(inspected.points, inspected.tri, inspected.edges, separation)
+		splitEdges = split.split
+		if (splitEdges > 0) {
+			mesh = { points: split.points, tri: split.tri, ...topologyOf(split.points, split.tri, bounds.extent, split.points.length / 3) }
+		}
+	}
+	const { points, tri, orientation, volumes, holes, turned, edges } = mesh
+	const vertexCount = points.length / 3
 	onProgress?.(0.5)
-	const { report: before, points, tri, weld, orientation, holes, turned } = inspected
 
 	// The kept faces, each turned the way it has to face
 	const kept = tri.length / 3
@@ -219,7 +255,7 @@ export function repairMesh(part, { onProgress } = {}) {
 		if (!loop.simple || loop.vertices.length > maxHoleEdges) {
 			continue
 		}
-		const result = fillHole(loop.vertices, points, inspected.edges, weld.count + centres.length)
+		const result = fillHole(loop.vertices, points, edges, vertexCount + centres.length, inspected.thinness)
 		if (!result) {
 			failed++
 			continue
@@ -233,7 +269,7 @@ export function repairMesh(part, { onProgress } = {}) {
 	onProgress?.(0.7)
 
 	// Only the vertices that a face uses stay
-	const total = weld.count + centres.length
+	const total = vertexCount + centres.length
 	const renumber = new Int32Array(total).fill(-1)
 	let used = 0
 	const use = (v) => {
@@ -261,12 +297,12 @@ export function repairMesh(part, { onProgress } = {}) {
 		if (to === -1) {
 			continue
 		}
-		if (v < weld.count) {
+		if (v < vertexCount) {
 			positions[to * 3] = points[v * 3]
 			positions[to * 3 + 1] = points[v * 3 + 1]
 			positions[to * 3 + 2] = points[v * 3 + 2]
 		} else {
-			const centre = centres[v - weld.count]
+			const centre = centres[v - vertexCount]
 			positions[to * 3] = centre[0]
 			positions[to * 3 + 1] = centre[1]
 			positions[to * 3 + 2] = centre[2]
@@ -281,16 +317,18 @@ export function repairMesh(part, { onProgress } = {}) {
 		removedDegenerateFaces: before.degenerateFaces,
 		removedDuplicateFaces: before.duplicateFaces,
 		turnedFaces: orientation.flipped,
-		turnedParts: before.insideOutParts,
+		turnedParts: volumes.insideOut.reduce((sum, flag) => sum + flag, 0),
+		splitEdges,
 		filledHoles: filled,
 		addedFaces: patches.length / 3,
-		// What the repair met and left: holes it would not or could not fill
-		leftTooLarge: before.holes.tooLarge,
-		leftComplex: before.holes.complex,
+		// What the repair met and left: holes it would not or could not fill. Counted on the mesh
+		// it mended, as separating parts can part two holes that met where the parts touched
+		leftTooLarge: holes.loops.filter((loop) => loop.simple && loop.vertices.length > maxHoleEdges).length,
+		leftComplex: holes.loops.filter((loop) => !loop.simple).length,
 		leftUnfillable: failed,
 	}
 	// Corners an STL gives every face of its own are joined without it being a change
 	const changed = before.nearVertices > 0 || before.degenerateFaces > 0 || before.duplicateFaces > 0
-		|| orientation.flipped > 0 || before.insideOutParts > 0 || filled > 0
+		|| orientation.flipped > 0 || summary.turnedParts > 0 || splitEdges > 0 || filled > 0
 	return { positions, index, patchStart: kept, changed, summary, before, after }
 }

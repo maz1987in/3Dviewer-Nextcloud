@@ -119,3 +119,19 @@ export function trianglesOf({ positions, index }) {
 	}
 	return out
 }
+
+/**
+ * A cube whose top is a fan round a point `offset` in from its front edge, so one top face
+ * is a sliver that high: thin, but with an area.
+ *
+ * @param {number} offset - How far the point is from the edge, in mm
+ * @param {number} [size] - Edge length
+ * @return {number[][][]} Its fourteen triangles, facing out
+ */
+export function cubeWithSliver(offset, size = 10) {
+	const all = cube(size)
+	const [c4, c5, c6] = all[2]
+	const c7 = all[3][2]
+	const q = [size / 2, offset, size]
+	return [...all.slice(0, 2), ...all.slice(4), [c4, c5, q], [c5, c6, q], [c6, c7, q], [c7, c4, q]]
+}
