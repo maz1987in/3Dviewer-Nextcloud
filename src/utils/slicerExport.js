@@ -42,7 +42,7 @@ export function sendsFileAsIs({ extension, passthroughFormats, fileId, unitChose
 
 /**
  * What to send a slicer: the format picked and the file as it is, unless the slicer opens
- * only some formats from a link (BambuStudio: 3MF). Such a slicer gets the file as it is
+ * only some formats from a link (BambuStudio: 3MF; Cura: STL). Such a slicer gets the file as it is
  * only when it is in one of those formats, and otherwise a copy in the first of them.
  *
  * @param {object} choice - What is known
@@ -60,4 +60,34 @@ export function sendFormat({ linkFormats, selected, extension, asIs }) {
 		return { format: String(extension).toLowerCase(), asIs: true }
 	}
 	return { format: linkFormats.includes(selected) ? selected : linkFormats[0], asIs: false }
+}
+
+/**
+ * Whether the model has a face to write: a mesh with triangles. G-code is loaded as lines.
+ *
+ * @param {THREE.Object3D} object - The model
+ * @return {boolean}
+ */
+export function hasSurface(object) {
+	let found = false
+	object?.traverse?.((child) => {
+		const geometry = child.isMesh ? child.geometry : null
+		const count = geometry?.index ? geometry.index.count : geometry?.attributes?.position?.count
+		if (count >= 3) {
+			found = true
+		}
+	})
+	return found
+}
+
+/**
+ * The file name to send a slicer, its extension in lower case: eufyMake Studio opens a
+ * ".3mf" but not a ".3MF", and BambuStudio neither a ".3Mf".
+ *
+ * @param {string} name - The file's name
+ * @return {string}
+ */
+export function sentName(name) {
+	const dot = name.lastIndexOf('.')
+	return dot < 0 ? name : name.slice(0, dot) + name.slice(dot).toLowerCase()
 }

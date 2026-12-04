@@ -16,8 +16,11 @@ const SLICER_CONFIGS = [
 		name: 'PrusaSlicer',
 		icon: imagePath('threedviewer', 'slicers/prusaslicer.png'),
 		urlScheme: 'prusaslicer',
-		description: 'Open-source slicer from Prusa Research',
-		supportLevel: 'full', // full, partial, download-only
+		description: 'Open-source slicer from Prusa Research (the file is downloaded)',
+		// full: opened by a link; download-only: the file is downloaded to open by hand.
+		// Its link downloads only from printables.com, thingiverse.com and cults3d.com
+		// (Downloader::start_download), so a Nextcloud link opens it to an error
+		supportLevel: 'download-only',
 		color: '#FA6831', // Prusa orange
 	},
 	{
@@ -25,8 +28,12 @@ const SLICER_CONFIGS = [
 		name: 'UltiMaker Cura',
 		icon: imagePath('threedviewer', 'slicers/cura.png'),
 		urlScheme: 'cura',
-		description: 'Popular open-source slicer',
+		description: 'Popular open-source slicer (sent as STL)',
 		supportLevel: 'full',
+		// It names a download from `attachment; filename=`, but Nextcloud sends `filename*=`
+		// first, so every download is saved as "download.stl" and read as an STL
+		// (CuraApplication._openUrl)
+		linkFormats: ['stl'],
 		color: '#0E8EE9', // Cura blue
 	},
 	{
@@ -37,7 +44,8 @@ const SLICER_CONFIGS = [
 		description: 'Slicer for Bambu Lab printers (sent as 3MF)',
 		supportLevel: 'full',
 		color: '#00AE42', // Bambu green
-		// Its link import refuses anything else before downloading (Plater::import_model_id)
+		// The formats it opens from a link: its link import refuses anything else before
+		// downloading (Plater::import_model_id)
 		linkFormats: ['3mf'],
 	},
 	{
@@ -47,6 +55,8 @@ const SLICER_CONFIGS = [
 		urlScheme: 'orcaslicer',
 		description: 'Fork of BambuStudio with advanced features',
 		supportLevel: 'full',
+		// What Plater::load_files opens from a download: no PLY
+		linkFormats: ['stl', '3mf', 'obj', 'amf', 'gcode', 'g'],
 		color: '#7B2CBF', // Orca purple
 	},
 	{
@@ -54,8 +64,9 @@ const SLICER_CONFIGS = [
 		name: 'Simplify3D',
 		icon: imagePath('threedviewer', 'slicers/simplify3d.png'),
 		urlScheme: 'simplify3d',
-		description: 'Professional 3D printing software',
-		supportLevel: 'partial',
+		description: 'Professional 3D printing software (the file is downloaded)',
+		// It documents no link that opens a file
+		supportLevel: 'download-only',
 		color: '#E85D25', // Simplify3D orange-red
 	},
 	{
@@ -65,6 +76,8 @@ const SLICER_CONFIGS = [
 		urlScheme: 'eufystudio',
 		description: 'Slicer for Eufy 3D printers',
 		supportLevel: 'full',
+		// What Plater::priv::on_download_complete opens
+		linkFormats: ['stl', '3mf', 'obj'],
 		color: '#E91E63', // Eufy pink
 	},
 	/*

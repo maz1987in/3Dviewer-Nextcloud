@@ -31,7 +31,7 @@
 				<!-- Modal Content -->
 				<div class="modal-content">
 					<p class="modal-description">
-						{{ t('threedviewer', 'Send your model to a slicer. Formats you mark as passthrough are sent as-is; everything else is converted to STL.') }}
+						{{ t('threedviewer', 'Send your model to a slicer. Formats you mark as passthrough are sent as-is when the slicer opens them; everything else is converted.') }}
 					</p>
 
 					<!-- Export Format Selector -->
@@ -108,7 +108,17 @@
 									row has in common. The accessible name keeps the slicer, since
 									nothing places it next to the button for a screen reader.
 								-->
-								<button class="slicer-btn primary"
+								<!-- A slicer no link opens from Nextcloud is given the file to open by hand -->
+								<button v-if="slicer.supportLevel === 'download-only'"
+									class="slicer-btn primary"
+									:disabled="!modelObject"
+									:aria-label="t('threedviewer', 'Download for {name}', { name: slicer.name })"
+									:title="t('threedviewer', 'Download the file to open in {name}', { name: slicer.name })"
+									@click="handleOpenInSlicer(slicer.id)">
+									{{ t('threedviewer', 'Download') }}
+								</button>
+								<button v-else
+									class="slicer-btn primary"
 									:disabled="!modelObject"
 									:aria-label="t('threedviewer', 'Open in {name}', { name: slicer.name })"
 									:title="t('threedviewer', 'Open directly in {name}', { name: slicer.name })"
@@ -159,7 +169,7 @@ import { useSlicerIntegration } from '../composables/useSlicerIntegration.js'
 import { useFocusTrap } from '../composables/useFocusTrap.js'
 import { logger } from '../utils/logger.js'
 import { uploadTempFile, deleteTempFile } from '../utils/slicerApi.js'
-import { parseInMillimetres, sendsFileAsIs, sendFormat } from '../utils/slicerExport.js'
+import { parseInMillimetres, sendsFileAsIs, sendFormat, hasSurface, sentName } from '../utils/slicerExport.js'
 
 export default {
 	name: 'SlicerModal',
@@ -420,6 +430,26 @@ export default {
 		}
 
 		/**
+		 * Save a file through the browser.
+		 *
+		 * @param {Blob} blob - The file
+		 * @param {string} filename - Its name
+		 */
+		const downloadBlob = (blob, filename) => {
+			const url = URL.createObjectURL(blob)
+			const link = document.createElement('a')
+			link.href = url
+			link.download = filename
+			link.style.display = 'none'
+			document.body.appendChild(link)
+			link.click()
+			setTimeout(() => {
+				document.body.removeChild(link)
+				URL.revokeObjectURL(url)
+			}, 100)
+		}
+
+		/**
 		 * Handle opening model in slicer
 		 * @param {string} slicerId - Slicer ID
 		 */
@@ -433,7 +463,7 @@ export default {
 				copied.value = false
 
 				let blob
-				// BambuStudio opens only a 3MF from a link, so it gets one whatever was picked
+				// A slicer that opens only some formats from a link (BambuStudio: 3MF) gets one of them
 				const { format: fmt, asIs } = sendFormat({
 					linkFormats: slicer.linkFormats,
 					selected: selectedFormat.value,
@@ -444,9 +474,27 @@ export default {
 
 				if (asIs) {
 					blob = await fetchOriginalFile()
-					filename = props.filename || filename
+					filename = sentName(props.filename || filename)
 				} else {
+					// G-code is lines, and a point cloud has no faces: either would be an empty file
+					if (!hasSurface(props.modelObject)) {
+						throw new Error(isPassthrough.value
+							? t('threedviewer', '{name} cannot open a {format} file from a link, and this model has no surface to convert', { name: slicer.name, format: sourceExtension.value.toUpperCase() })
+							: t('threedviewer', 'This model has no surface to write to a {format} file', { format: fmt.toUpperCase() }))
+					}
 					blob = await exportModel(fmt)
+				}
+
+				if (slicer.supportLevel === 'download-only') {
+					exporting.value = true
+					downloadBlob(blob, filename)
+					slicerIntegration.saveLastUsedSlicer(slicerId)
+					exportMessage.value = t('threedviewer', '{name} cannot open a file from a Nextcloud link, so it was downloaded. Open it in {name}.', { name: slicer.name })
+					logger.info('SlicerModal', 'Downloaded for a slicer no link opens', { slicerId, filename })
+					await new Promise(resolve => setTimeout(resolve, 3500))
+					emit('success', { slicerId, method: 'download' })
+					exporting.value = false
+					return
 				}
 
 				// Check size before uploading
@@ -547,19 +595,7 @@ export default {
 					exportMessage.value = t('threedviewer', 'Downloading file...')
 					await new Promise(resolve => setTimeout(resolve, 200))
 
-					const url = URL.createObjectURL(blob)
-					const link = document.createElement('a')
-					link.href = url
-					link.download = filename
-					link.style.display = 'none'
-					document.body.appendChild(link)
-					link.click()
-
-					// Cleanup
-					setTimeout(() => {
-						document.body.removeChild(link)
-						URL.revokeObjectURL(url)
-					}, 100)
+					downloadBlob(blob, filename)
 
 					slicerIntegration.saveLastUsedSlicer(slicerId)
 

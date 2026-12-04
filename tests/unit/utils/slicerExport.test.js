@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three'
 import { STLExporter } from 'three/examples/jsm/exporters/STLExporter.js'
-import { parseInMillimetres, sendsFileAsIs, sendFormat } from '../../../src/utils/slicerExport.js'
+import { parseInMillimetres, sendsFileAsIs, sendFormat, hasSurface, sentName } from '../../../src/utils/slicerExport.js'
 
 const passthrough = { extension: 'stl', passthroughFormats: ['stl', '3mf'], fileId: 7, unitChosen: false, millimetresPerUnit: 1 }
 
@@ -54,4 +54,36 @@ test('a 3MF is still sent as it is to a slicer that opens only 3MF', () => {
 test('other slicers get the picked format, and a passthrough file as it is', () => {
 	expect(sendFormat({ linkFormats: undefined, selected: 'obj', extension: 'stl', asIs: false })).toEqual({ format: 'obj', asIs: false })
 	expect(sendFormat({ linkFormats: undefined, selected: 'stl', extension: 'gcode', asIs: true })).toEqual({ format: 'stl', asIs: true })
+})
+
+test('a slicer that opens some formats from a link gets a copy in one of them', () => {
+	const orca = ['stl', '3mf', 'obj', 'amf', 'gcode', 'g']
+	expect(sendFormat({ linkFormats: orca, selected: 'ply', extension: 'ply', asIs: false })).toEqual({ format: 'stl', asIs: false })
+	expect(sendFormat({ linkFormats: orca, selected: 'stl', extension: 'gcode', asIs: true })).toEqual({ format: 'gcode', asIs: true })
+	expect(sendFormat({ linkFormats: orca, selected: 'stl', extension: 'gco', asIs: true })).toEqual({ format: 'stl', asIs: false })
+	expect(sendFormat({ linkFormats: ['stl'], selected: 'obj', extension: '3mf', asIs: true })).toEqual({ format: 'stl', asIs: false })
+})
+
+test('the name a slicer is sent ends in a lower-case extension', () => {
+	// eufyMake Studio opens ".3mf" but not ".3MF", and BambuStudio neither ".3Mf"
+	expect(sentName('Bracket v2.3MF')).toBe('Bracket v2.3mf')
+	expect(sentName('part.Stl')).toBe('part.stl')
+	expect(sentName('part.stl')).toBe('part.stl')
+	expect(sentName('README')).toBe('README')
+})
+
+test('a model has a surface only when a mesh in it has a face', () => {
+	const root = new THREE.Group()
+	expect(hasSurface(root)).toBe(false)
+	// G-code is loaded as lines
+	const path = new THREE.BufferGeometry()
+	path.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0], 3))
+	root.add(new THREE.LineSegments(path, new THREE.LineBasicMaterial()))
+	expect(hasSurface(root)).toBe(false)
+	root.add(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial()))
+	expect(hasSurface(root)).toBe(false)
+	const group = new THREE.Group()
+	group.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial()))
+	root.add(group)
+	expect(hasSurface(root)).toBe(true)
 })

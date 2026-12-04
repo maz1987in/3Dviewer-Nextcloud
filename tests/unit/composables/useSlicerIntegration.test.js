@@ -51,15 +51,78 @@ test('BambuStudio on Windows and Linux is sent its open link, and downloads the 
 	expect(bambuReads(slicerLink(slicer('bambu'), FILE, { filename: NAME, mac: false }), false)).toEqual({ url: FILE, name: NAME })
 })
 
-test('BambuStudio opens a link only to a 3MF', () => {
-	expect(slicer('bambu').linkFormats).toEqual(['3mf'])
-	expect(slicer('prusaslicer').linkFormats).toBeUndefined()
+/**
+ * What OrcaSlicer downloads (Downloader::start_download): the link after
+ * `orcaslicer://open?file=`, decoded. It names the file from the server's
+ * Content-Disposition, so the link carries no name.
+ *
+ * @param {string} link - The link the viewer opens
+ * @return {?string}
+ */
+function orcaReads(link) {
+	const match = link.match(/^(orcaslicer|prusaslicer|bambustudio|cura):\/\/open\/?\?file=/i)
+	return match ? decodeURIComponent(link.slice(match[0].length)) : null
+}
+
+/**
+ * What Cura downloads (CuraApplication._openUrl): the decoded `file` item of a
+ * `cura://open` link.
+ *
+ * @param {string} link - The link the viewer opens
+ * @return {?string}
+ */
+function curaReads(link) {
+	const url = new URL(link)
+	if (url.protocol !== 'cura:' || !['open', 'open/'].includes(url.host + url.pathname)) return null
+	return url.searchParams.get('file')
+}
+
+/**
+ * What eufyMake Studio downloads and the name it gives the file (WebDownload::Init): the
+ * link must start `eufystudio://open`; decoded as a whole, the part after `file=` that is an
+ * address, then the name after `&name=`.
+ *
+ * @param {string} link - The link the viewer opens
+ * @return {?{url: string, name: string}}
+ */
+function eufyReads(link) {
+	if (!link.startsWith('eufystudio://open')) return null
+	const address = decodeURIComponent(link).split('file=').find((part) => /^https?:\/\//.test(part))
+	if (!address) return null
+	const at = address.indexOf('&name=')
+	return at < 0 ? { url: address, name: address.split('/').pop() } : { url: address.slice(0, at), name: address.slice(at + '&name='.length) }
+}
+
+test('OrcaSlicer downloads the file the link names', () => {
+	expect(orcaReads(slicerLink(slicer('orca'), FILE, { filename: NAME, mac: true }))).toBe(FILE)
 })
 
-test('the other slicers are sent the links they were sent before', () => {
-	expect(slicerLink(slicer('prusaslicer'), FILE, { filename: NAME, mac: true })).toBe(`prusaslicer://open?file=${encodeURIComponent(FILE)}`)
-	expect(slicerLink(slicer('orca'), FILE, { filename: NAME, mac: true })).toBe(`orcaslicer://open?file=${encodeURIComponent(FILE)}`)
-	expect(slicerLink(slicer('simplify3d'), FILE, { filename: NAME, mac: false })).toBe(`simplify3d://import?file=${encodeURIComponent(FILE)}`)
-	expect(slicerLink(slicer('eufystudio'), FILE, { filename: NAME, mac: false }))
-		.toBe(`eufystudio://open/?file=${encodeURIComponent(FILE)}&name=${encodeURIComponent(NAME)}`)
+test('Cura downloads the file the link names', () => {
+	expect(curaReads(slicerLink(slicer('cura'), FILE, { filename: NAME, mac: true }))).toBe(FILE)
+})
+
+test('eufyMake Studio downloads the file the link names, under its name', () => {
+	expect(eufyReads(slicerLink(slicer('eufystudio'), FILE, { filename: NAME, mac: true }))).toEqual({ url: FILE, name: NAME })
+})
+
+test('each slicer is sent only formats it opens from a link', () => {
+	// Plater::import_model_id: nothing but a 3MF
+	expect(slicer('bambu').linkFormats).toEqual(['3mf'])
+	// Nextcloud names the file in `filename*=`, which Cura does not read: it saves every
+	// download as <last part of the path>.stl and reads it as an STL
+	expect(slicer('cura').linkFormats).toEqual(['stl'])
+	// Plater::load_files takes these, and no PLY
+	expect(slicer('orca').linkFormats).toEqual(['stl', '3mf', 'obj', 'amf', 'gcode', 'g'])
+	// Plater::priv::on_download_complete opens .3mf, .stl and .obj
+	expect(slicer('eufystudio').linkFormats).toEqual(['stl', '3mf', 'obj'])
+})
+
+test('PrusaSlicer and Simplify3D are given the file to download, as no link of theirs opens one from Nextcloud', () => {
+	// Downloader::start_download refuses all but printables.com, thingiverse.com and cults3d.com;
+	// Simplify3D documents no link at all
+	expect(slicer('prusaslicer').supportLevel).toBe('download-only')
+	expect(slicer('simplify3d').supportLevel).toBe('download-only')
+	for (const id of ['bambu', 'cura', 'orca', 'eufystudio']) {
+		expect(slicer(id).supportLevel).toBe('full')
+	}
 })
