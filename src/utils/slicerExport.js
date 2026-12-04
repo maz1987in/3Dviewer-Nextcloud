@@ -39,3 +39,55 @@ export function sendsFileAsIs({ extension, passthroughFormats, fileId, unitChose
 	}
 	return !unitChosen || millimetresPerUnit === 1
 }
+
+/**
+ * What to send a slicer: the format picked and the file as it is, unless the slicer opens
+ * only some formats from a link (BambuStudio: 3MF; Cura: STL). Such a slicer gets the file as it is
+ * only when it is in one of those formats, and otherwise a copy in the first of them.
+ *
+ * @param {object} choice - What is known
+ * @param {?string[]} choice.linkFormats - The formats the slicer opens from a link, if limited
+ * @param {string} choice.selected - The format picked in the dialog
+ * @param {string} choice.extension - The open file's extension
+ * @param {boolean} choice.asIs - Whether the file would be sent as it is (sendsFileAsIs)
+ * @return {{format: string, asIs: boolean}}
+ */
+export function sendFormat({ linkFormats, selected, extension, asIs }) {
+	if (!Array.isArray(linkFormats) || linkFormats.length === 0) {
+		return { format: selected, asIs }
+	}
+	if (asIs && linkFormats.includes(String(extension).toLowerCase())) {
+		return { format: String(extension).toLowerCase(), asIs: true }
+	}
+	return { format: linkFormats.includes(selected) ? selected : linkFormats[0], asIs: false }
+}
+
+/**
+ * Whether the model has a face to write: a mesh with triangles. G-code is loaded as lines.
+ *
+ * @param {THREE.Object3D} object - The model
+ * @return {boolean}
+ */
+export function hasSurface(object) {
+	let found = false
+	object?.traverse?.((child) => {
+		const geometry = child.isMesh ? child.geometry : null
+		const count = geometry?.index ? geometry.index.count : geometry?.attributes?.position?.count
+		if (count >= 3) {
+			found = true
+		}
+	})
+	return found
+}
+
+/**
+ * The file name to send a slicer, its extension in lower case: eufyMake Studio opens a
+ * ".3mf" but not a ".3MF", and BambuStudio neither a ".3Mf".
+ *
+ * @param {string} name - The file's name
+ * @return {string}
+ */
+export function sentName(name) {
+	const dot = name.lastIndexOf('.')
+	return dot < 0 ? name : name.slice(0, dot) + name.slice(dot).toLowerCase()
+}
