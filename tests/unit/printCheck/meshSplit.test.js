@@ -8,6 +8,66 @@ import { inspectMesh } from '../../../src/printCheck/meshAnalysis.js'
 import { buildEdges, orientFaces } from '../../../src/printCheck/meshTopology.js'
 import { cube, soup, flipped, together } from './meshFixtures.js'
 
+/**
+ * A convex solid from its faces as polygons: each is turned to face away from the solid's
+ * centre and cut into a fan from its first corner.
+ *
+ * @param {number[][][]} polygons - Each a list of [x, y, z] corners, the first off any straight run
+ * @return {number[][][]} Triangles, facing out
+ */
+function solid(polygons) {
+	const corners = polygons.flat(1)
+	const centre = [0, 1, 2].map((k) => corners.reduce((sum, c) => sum + c[k], 0) / corners.length)
+	const out = []
+	for (const polygon of polygons) {
+		const normal = [0, 0, 0]
+		polygon.forEach((a, i) => {
+			const b = polygon[(i + 1) % polygon.length]
+			normal[0] += (a[1] - b[1]) * (a[2] + b[2])
+			normal[1] += (a[2] - b[2]) * (a[0] + b[0])
+			normal[2] += (a[0] - b[0]) * (a[1] + b[1])
+		})
+		const mid = [0, 1, 2].map((k) => polygon.reduce((sum, c) => sum + c[k], 0) / polygon.length - centre[k])
+		const ring = normal[0] * mid[0] + normal[1] * mid[1] + normal[2] * mid[2] > 0 ? polygon : [polygon[0], ...polygon.slice(1).reverse()]
+		for (let i = 1; i + 1 < ring.length; i++) {
+			out.push([ring[0], ring[i], ring[i + 1]])
+		}
+	}
+	return out
+}
+
+/**
+ * Two blocks whose surfaces cross along one shared edge, from (0, 5, 10) to (10, 5, 10): the
+ * top of a 10 mm cube, creased there, and the bottom of a block above it that slopes by
+ * `slope` through the same line, so each surface runs straight on through the edge.
+ *
+ * @param {number} slope - Rise of the upper block's bottom per mm of y
+ * @return {number[][][]} The triangles of both
+ */
+function crossingBlocks(slope) {
+	const lower = solid([
+		[[0, 0, 0], [0, 10, 0], [10, 10, 0], [10, 0, 0]],
+		[[0, 0, 10], [10, 0, 10], [10, 5, 10], [0, 5, 10]],
+		[[0, 5, 10], [10, 5, 10], [10, 10, 10], [0, 10, 10]],
+		[[0, 0, 0], [10, 0, 0], [10, 0, 10], [0, 0, 10]],
+		[[0, 10, 0], [0, 10, 10], [10, 10, 10], [10, 10, 0]],
+		[[0, 0, 0], [0, 0, 10], [0, 5, 10], [0, 10, 10], [0, 10, 0]],
+		[[10, 0, 0], [10, 0, 10], [10, 5, 10], [10, 10, 10], [10, 10, 0]],
+	])
+	const low = 10 - 5 * slope
+	const high = 10 + 5 * slope
+	const upper = solid([
+		[[0, 0, low], [10, 0, low], [10, 5, 10], [0, 5, 10]],
+		[[0, 5, 10], [10, 5, 10], [10, 10, high], [0, 10, high]],
+		[[0, 0, 20], [10, 0, 20], [10, 10, 20], [0, 10, 20]],
+		[[0, 0, low], [10, 0, low], [10, 0, 20], [0, 0, 20]],
+		[[0, 10, high], [10, 10, high], [10, 10, 20], [0, 10, 20]],
+		[[0, 0, 20], [0, 0, low], [0, 5, 10], [0, 10, high], [0, 10, 20]],
+		[[10, 0, 20], [10, 0, low], [10, 5, 10], [10, 10, high], [10, 10, 20]],
+	])
+	return together(lower, upper)
+}
+
 /** The mesh as inspected, and split with the separation the repair uses. */
 function splitOf(triangles) {
 	const m = inspectMesh({ positions: soup(triangles), index: null })
@@ -71,6 +131,28 @@ test('no vertex moves further than the separation, and each copy moves into its 
 	expect(corners).toHaveLength(2)
 	const [p, q] = corners
 	expect(Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])).toBeGreaterThan(m.tolerance)
+})
+
+test('two blocks whose surfaces cross along a shared edge are paired by how each surface runs on, not by angle', () => {
+	const { result, m } = splitOf(crossingBlocks(0.1))
+	expect(m.edges.nonManifold).toBe(1)
+	const edges = buildEdges(result.tri)
+	expect(result.split).toBe(1)
+	expect(edges.nonManifold).toBe(0)
+	expect(edges.boundary).toBe(0)
+	expect(orientFaces(result.tri, edges).parts).toBe(2)
+	// The copies of each end of the edge are further apart than the weld joins
+	for (const x of [0, 10]) {
+		const copies = []
+		for (let v = 0; v < result.points.length / 3; v++) {
+			if (Math.hypot(result.points[v * 3] - x, result.points[v * 3 + 1] - 5, result.points[v * 3 + 2] - 10) < 1e-2) {
+				copies.push([0, 1, 2].map((k) => result.points[v * 3 + k]))
+			}
+		}
+		expect(copies).toHaveLength(2)
+		const [p, q] = copies
+		expect(Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])).toBeGreaterThan(m.tolerance)
+	}
 })
 
 test('an edge with three faces is left, and counted', () => {
