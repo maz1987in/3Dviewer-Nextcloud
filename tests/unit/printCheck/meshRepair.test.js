@@ -188,7 +188,26 @@ test('an indexed mesh keeps its shape, and a Float64 mesh stays Float64', () => 
 	expect(result.after.closed).toBe(true)
 })
 
-test('edges shared by more than two faces are left, and reported', () => {
+test('two cubes touching along an edge come out as two closed cubes, and the repair says it separated the edge', () => {
+	const result = repair(together(cube(10), cube(10, [10, 10, 0])))
+	expect(result.summary.splitEdges).toBe(1)
+	expect(result.changed).toBe(true)
+	expect(result.after).toMatchObject({ nonManifoldEdges: 0, openEdges: 0, closed: true, parts: 2 })
+	// Each cube's corner edge moves a fraction of a micron in, which takes a few hundredths of a mm³
+	expect(Math.abs(volumeOf(result) - 2000)).toBeLessThan(0.1)
+})
+
+test('a face the wrong way beside a touching edge is turned as well', () => {
+	const triangles = together(cube(10), cube(10, [10, 10, 0]))
+	triangles[6] = flipped(triangles[6])
+	const result = repair(triangles)
+	expect(result.summary).toMatchObject({ splitEdges: 1, turnedFaces: 1 })
+	expect(result.after.closed).toBe(true)
+	// Each cube's corner edge moves a fraction of a micron in, which takes a few hundredths of a mm³
+	expect(Math.abs(volumeOf(result) - 2000)).toBeLessThan(0.1)
+})
+
+test('an edge three faces share is left, and reported', () => {
 	const spine = [[0, 0, 0], [0, 0, 1]]
 	const page = (x, y) => [spine[0], spine[1], [x, y, 0.5]]
 	const result = repair([page(1, 0), page(-1, 1), page(-1, -1)])

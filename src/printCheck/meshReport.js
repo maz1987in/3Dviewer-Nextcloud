@@ -29,6 +29,7 @@ export function combineReports(reports) {
 		openEdges: 0,
 		holes: { count: 0, fillable: 0, tooLarge: 0, complex: 0 },
 		nonManifoldEdges: 0,
+		splittableEdges: 0,
 		flippedFaces: 0,
 		twistedEdges: 0,
 		insideOutParts: 0,
@@ -40,7 +41,7 @@ export function combineReports(reports) {
 	}
 	for (const report of reports) {
 		for (const key of ['triangles', 'vertices', 'joinableVertices', 'nearVertices', 'degenerateFaces', 'duplicateFaces', 'openEdges',
-			'nonManifoldEdges', 'flippedFaces', 'twistedEdges', 'insideOutParts', 'parts', 'volume', 'area']) {
+			'nonManifoldEdges', 'splittableEdges', 'flippedFaces', 'twistedEdges', 'insideOutParts', 'parts', 'volume', 'area']) {
 			total[key] += report[key]
 		}
 		for (const key of ['count', 'fillable', 'tooLarge', 'complex']) {
@@ -65,6 +66,7 @@ export function combineSummaries(summaries) {
 		removedDuplicateFaces: 0,
 		turnedFaces: 0,
 		turnedParts: 0,
+		splitEdges: 0,
 		filledHoles: 0,
 		addedFaces: 0,
 		leftTooLarge: 0,

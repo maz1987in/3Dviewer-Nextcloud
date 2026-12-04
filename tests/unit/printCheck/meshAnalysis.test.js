@@ -136,6 +136,13 @@ test('an edge three faces share is non-manifold, wherever the faces come from', 
 	expect(report.closed).toBe(false)
 })
 
+test('cubes touching along an edge can be repaired; three faces on one edge cannot', () => {
+	expect(analyze(together(cube(10), cube(10, [10, 10, 0])))).toMatchObject({ nonManifoldEdges: 1, splittableEdges: 1, fixable: true })
+	const spine = [[0, 0, 0], [0, 0, 1]]
+	const page = (x, y) => [spine[0], spine[1], [x, y, 0.5]]
+	expect(analyze([page(1, 0), page(-1, 1), page(-1, -1)])).toMatchObject({ nonManifoldEdges: 1, splittableEdges: 0, fixable: false })
+})
+
 test('a T-junction, a vertex on another face\'s edge, leaves open edges rather than a closed shell', () => {
 	// A square of two triangles, and a third triangle hung off the middle of one edge
 	const square = [[[0, 0, 0], [2, 0, 0], [2, 2, 0]], [[0, 0, 0], [2, 2, 0], [0, 2, 0]]]
