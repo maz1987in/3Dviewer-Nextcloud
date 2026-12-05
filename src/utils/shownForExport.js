@@ -64,11 +64,14 @@ function swap(node, other) {
 
 /**
  * @param {THREE.Mesh} mesh - A mesh drawn without its own geometry
- * @return {THREE.Object3D} A node with its name and transform, to hold its children
+ * @return {THREE.Object3D} A node with its name, transform (its pivot too: GLTFExporter
+ *   and the 3MF writer recompute matrices with it) and userData, to hold its children
  */
 function standInFor(mesh) {
 	const standIn = new Object3D()
 	standIn.name = mesh.name
+	standIn.userData = mesh.userData
+	standIn.pivot = mesh.pivot ? mesh.pivot.clone() : null
 	standIn.position.copy(mesh.position)
 	standIn.quaternion.copy(mesh.quaternion)
 	standIn.scale.copy(mesh.scale)

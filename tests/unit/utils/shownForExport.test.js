@@ -71,6 +71,31 @@ describe('withShownOnly', () => {
 		expect(wheel.parent).toBe(body)
 	})
 
+	it('gives the stand-in the mesh\'s pivot and userData, so a writer that recomputes matrices puts its children where they were', () => {
+		const wheel = mesh('Wheel')
+		wheel.position.set(2, 0, 0)
+		const body = mesh('Body')
+		body.pivot = new THREE.Vector3(1, 0, 0)
+		body.rotation.z = Math.PI / 2
+		body.userData = { partNumber: 'B-1' }
+		body.add(wheel)
+		const root = group('Root', body)
+		root.updateMatrixWorld(true)
+		const before = new THREE.Vector3().setFromMatrixPosition(wheel.matrixWorld)
+		setOwnGeometryOff(body, true)
+
+		withShownOnly(root, () => {
+			const standIn = root.children[0]
+			// As the 3MF writer and GLTFExporter do: matrices from position, rotation, scale and pivot
+			root.updateMatrixWorld(true)
+			const after = new THREE.Vector3().setFromMatrixPosition(wheel.matrixWorld)
+			expect(after.distanceTo(before)).toBeLessThan(1e-9)
+			expect(standIn.pivot).not.toBe(body.pivot)
+			expect(standIn.pivot.toArray()).toEqual([1, 0, 0])
+			expect(standIn.userData).toBe(body.userData)
+		})
+	})
+
 	it('puts everything back when the call throws', () => {
 		const hidden = mesh('Hidden')
 		hidden.visible = false
