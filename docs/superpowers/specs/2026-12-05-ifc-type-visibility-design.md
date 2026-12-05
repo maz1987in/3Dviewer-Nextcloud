@@ -29,7 +29,8 @@ element of one type. The filter matches types, but it lists at most 300 rows by 
 - Types for other formats (a Rhino layer, a glTF material). Rhino layers are done in
   `2026-12-05-rhino-layers-design.md`, through the same list.
 - Hiding by storey: a storey is already a row with Hide and Isolate.
-- Tinting a whole storey past the 400-mesh tint limit, which stays a follow-up.
+- Tinting a whole storey past the 400-mesh tint limit. Done in
+  `2026-12-05-batched-part-tint-design.md`.
 - Remembering which types are hidden apart from the elements: there is no state of its own.
 
 ## Anti-goals

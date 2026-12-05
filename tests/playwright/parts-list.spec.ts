@@ -63,6 +63,35 @@ function assemblyGltf() {
 
 const ASSEMBLY = { id: 8101, name: 'assembly.gltf', body: assemblyGltf() }
 
+/**
+ * Grid > 450 red cubes, and Other > one green cube: a part with more meshes than the tint
+ * draws one by one
+ */
+function gridGltf() {
+	const positions = new Float32Array(CUBE.flat())
+	const buffer = Buffer.from(positions.buffer)
+	const unlit = (r: number, g: number, b: number) => ({ pbrMetallicRoughness: { baseColorFactor: [r, g, b, 1] }, extensions: { KHR_materials_unlit: {} }, doubleSided: true })
+	const cubes = Array.from({ length: 450 }, (_, i) => ({ name: `Cube ${i + 1}`, mesh: 0, translation: [(i % 30) * 1.5, Math.floor(i / 30) * 1.5, 0] }))
+	return JSON.stringify({
+		asset: { version: '2.0' },
+		extensionsUsed: ['KHR_materials_unlit'],
+		buffers: [{ uri: `data:application/octet-stream;base64,${buffer.toString('base64')}`, byteLength: buffer.length }],
+		bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: buffer.length, target: 34962 }],
+		accessors: [{ bufferView: 0, componentType: 5126, count: 36, type: 'VEC3', min: [-0.5, -0.5, -0.5], max: [0.5, 0.5, 0.5] }],
+		materials: [unlit(1, 0, 0), unlit(0, 1, 0)],
+		meshes: [0, 1].map((material) => ({ primitives: [{ attributes: { POSITION: 0 }, material }] })),
+		nodes: [
+			{ name: 'Model', children: [1, 2] },
+			{ name: 'Grid', children: cubes.map((_, i) => i + 4) },
+			{ name: 'Other', children: [3] },
+			{ name: 'Green cube', mesh: 1, translation: [22, -3, 0] },
+			...cubes,
+		],
+		scenes: [{ nodes: [0] }],
+		scene: 0,
+	})
+}
+
 /** Three thousand one-triangle objects: a model whose list could not be built row by row */
 const MANY = {
 	id: 8102,
@@ -374,6 +403,47 @@ test.describe('the Parts panel', () => {
 		await expect(filter).toHaveValue('')
 		await expect(panel(page)).toBeVisible()
 		await expect(tree(page).getByRole('treeitem')).toHaveCount(5)
+		expect(errors).toEqual([])
+	})
+})
+
+test.describe('a large part', () => {
+	const GRID = { id: 8106, name: 'grid.gltf', body: gridGltf() }
+
+	test('is tinted whole, in one batch, and the tint hides with it', async ({ page }) => {
+		const { errors } = await openViewer(page, server.url, GRID)
+		await openParts(page)
+		await expect.poll(async () => (await colours(page)).red).toBeGreaterThan(2000)
+		const wholeRed = (await colours(page)).red
+		const batch = () => page.evaluate(() => {
+			const viewer = (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer
+			const tint = viewer.scene.children.find((child: any) => child.name === 'parts-highlight')
+			const batched = tint?.children.find((child: any) => child.isBatchedMesh)
+			return batched ? { instances: batched.instanceCount, drawn: tint.children.length } : null
+		})
+
+		await row(page, /^Grid/).click()
+		await expect(row(page, /^Grid/)).toHaveAttribute('aria-selected', 'true')
+		// Every cube is under the accent colour: drawn one by one, 50 would be left red
+		await expect.poll(async () => (await colours(page)).red).toBeLessThan(wholeRed * 0.02)
+		expect(await batch()).toEqual({ instances: 450, drawn: 1 })
+
+		await action(page, 'Hide').click()
+		await expect.poll(async () => (await colours(page)).red).toBe(0)
+		// The tint went with the cubes, though it is in no colour the count knows
+		expect(await page.evaluate(() => {
+			const viewer = (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer
+			const tint = viewer.scene.children.find((child: any) => child.name === 'parts-highlight')
+			const batched = tint.children.find((child: any) => child.isBatchedMesh)
+			return Array.from({ length: batched.instanceCount }, (_, i) => batched.getVisibleAt(i)).filter(Boolean).length
+		})).toBe(0)
+		await action(page, 'Show').click()
+		await expect.poll(async () => (await colours(page)).red).toBeLessThan(wholeRed * 0.02)
+
+		// Another part chosen: the batch goes
+		await row(page, /^Other/).click()
+		expect(await batch()).toBeNull()
+		await expect.poll(async () => (await colours(page)).red).toBeGreaterThan(wholeRed * 0.9)
 		expect(errors).toEqual([])
 	})
 })
