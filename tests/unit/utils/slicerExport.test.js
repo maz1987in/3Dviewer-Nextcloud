@@ -87,3 +87,41 @@ test('a model has a surface only when a mesh in it has a face', () => {
 	root.add(group)
 	expect(hasSurface(root)).toBe(true)
 })
+
+describe('Send to Slicer of only the parts showing', () => {
+	const scene = () => {
+		const root = new THREE.Group()
+		const shown = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial())
+		const hidden = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial())
+		hidden.position.x = 3
+		hidden.visible = false
+		root.add(shown, hidden)
+		root.updateMatrixWorld(true)
+		return { root, hidden }
+	}
+	const triangles = (stl) => (stl.match(/facet normal/g) ?? []).length
+
+	it('writes only the parts showing, in millimetres, and leaves the model as it was', () => {
+		const { root, hidden } = scene()
+
+		const all = parseInMillimetres(root, 10, () => new STLExporter().parse(root))
+		const shown = parseInMillimetres(root, 10, () => new STLExporter().parse(root), { shownOnly: true })
+
+		expect(triangles(all)).toBe(24)
+		expect(triangles(shown)).toBe(12)
+		expect(shown).toContain('vertex 5 5 5')
+		expect(root.children[1]).toBe(hidden)
+	})
+
+	it('finds no surface when none is showing', () => {
+		const { root } = scene()
+		root.children[0].visible = false
+
+		expect(hasSurface(root)).toBe(true)
+		expect(hasSurface(root, { shownOnly: true })).toBe(false)
+	})
+
+	it('never sends the file as it is, which holds every part', () => {
+		expect(sendsFileAsIs({ ...passthrough, shownOnly: true })).toBe(false)
+	})
+})

@@ -64,6 +64,7 @@
 					:export-format="slicerExportFormat"
 					:millimetres-per-unit="getModelMillimetresPerUnit()"
 					:unit-chosen="getModelUnitChosen()"
+					:shown-only="slicerShownOnly"
 					@close="showSlicerModal = false"
 					@success="onSlicerSuccess"
 					@error="onSlicerError" />
@@ -455,6 +456,8 @@ export default {
 			animationActiveClipIndex: 0,
 			// The Parts panel's state (usePartsTree's API), once the viewer has loaded it
 			partsApi: null,
+			// Whether Send to Slicer was asked for only the parts showing
+			slicerShownOnly: false,
 			// Exploded view
 			explodedViewActive: false,
 			explodedViewAvailable: false,
@@ -1064,26 +1067,28 @@ export default {
 			this.$refs.viewer?.toggleModelStats?.()
 		},
 
-		async onExportModel(format, { save = false } = {}) {
+		async onExportModel(format, { save = false, shownOnly = false } = {}) {
 			// Trigger export on the viewer. The format menu is disabled until it is done, so a
-			// second export cannot start under the first.
+			// second export cannot start under the first. With shownOnly, only the parts
+			// showing are written (the panel asks only while the Parts panel hides some).
 			if (this.exporting) return
 			if (save && !this.canSaveExport) return
 			this.exporting = true
 			try {
-				await this.$refs.viewer?.handleExport?.(format, { save })
+				await this.$refs.viewer?.handleExport?.(format, { save, shownOnly })
 			} finally {
 				this.exporting = false
 			}
 		},
-		onSaveExport(format) {
-			return this.onExportModel(format, { save: true })
+		onSaveExport(format, { shownOnly = false } = {}) {
+			return this.onExportModel(format, { save: true, shownOnly })
 		},
 
-		onSendToSlicer() {
+		onSendToSlicer({ shownOnly = false } = {}) {
 			if (this.isOff('export')) return
-			// Open the slicer modal
+			// Open the slicer modal, for only the parts showing when the panel asks
 			if (this.modelLoaded) {
+				this.slicerShownOnly = shownOnly
 				this.showSlicerModal = true
 			} else {
 				this.pushToast({

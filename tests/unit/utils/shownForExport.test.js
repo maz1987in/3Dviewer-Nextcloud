@@ -4,7 +4,7 @@
  * viewer draws without it while a part inside it is isolated.
  */
 import * as THREE from 'three'
-import { planShownOnly, withPlan, withShownOnly } from '../../../src/utils/shownForExport.js'
+import { offersShownOnly, planShownOnly, withPlan, withShownOnly } from '../../../src/utils/shownForExport.js'
 import { isOwnGeometryOff, setOwnGeometryOff } from '../../../src/utils/viewerHidden.js'
 import { createPartsModel, createPartsVisibility } from '../../../src/utils/partsTree.js'
 
@@ -117,5 +117,19 @@ describe('the Parts panel and meshes drawn without their geometry', () => {
 
 		visibility.unisolate()
 		expect(isOwnGeometryOff(body)).toBe(false)
+	})
+})
+
+describe('offersShownOnly', () => {
+	it('offers the parts showing while the Parts panel hides or isolates something', () => {
+		expect(offersShownOnly({ hidden: 2, isolated: false }, 'stl')).toBe(true)
+		expect(offersShownOnly({ hidden: 0, isolated: true }, 'glb')).toBe(true)
+	})
+
+	it('does not while nothing is hidden, before the panel is loaded, or for a ZIP of the source files', () => {
+		expect(offersShownOnly({ hidden: 0, isolated: false }, 'stl')).toBe(false)
+		expect(offersShownOnly(null, 'stl')).toBe(false)
+		expect(offersShownOnly(undefined, 'stl')).toBe(false)
+		expect(offersShownOnly({ hidden: 3, isolated: true }, 'zip')).toBe(false)
 	})
 })
