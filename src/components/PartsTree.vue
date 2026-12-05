@@ -24,13 +24,14 @@
 			</p>
 
 			<!--
-				An IFC model's element types, closed until opened: each switch hides or shows
-				every element of its type, as Hide does each, and is on while any is shown.
-				A summary is a button to a screen reader and opens with Enter or Space.
+				An IFC model's element types, or a Rhino model's layers, closed until opened:
+				each switch hides or shows every element of its type or object on its layer,
+				as Hide does each, and is on while any is shown. A summary is a button to a
+				screen reader and opens with Enter or Space.
 			-->
 			<details v-if="types.length > 0" class="parts-types">
 				<summary>
-					{{ t('threedviewer', 'IFC types') }}
+					{{ typesKind === 'layers' ? t('threedviewer', 'Layers') : t('threedviewer', 'IFC types') }}
 				</summary>
 				<ToggleSwitchRow v-for="type in types"
 					:key="type.label"
@@ -274,10 +275,11 @@ export default {
 		// Every part chosen, which the buttons act on
 		const chosen = computed(() => props.parts?.chosen ?? { count: 0, ids: [], names: [], more: 0, hidden: false, covered: false, isolated: false })
 		const several = computed(() => chosen.value.count > 1)
-		// An IFC model's element types; none for any other model
+		// An IFC model's element types, or a Rhino model's layers; none for any other model
 		const types = computed(() => props.parts?.types ?? [])
+		const typesKind = computed(() => props.parts?.typesKind ?? null)
 		/**
-		 * @param {{label: string, count: number, shown: number}} type - An element type
+		 * @param {{label: string, count: number, shown: number}} type - An element type or a layer
 		 * @return {string} Its switch's name: the type and how many, and how many are shown
 		 *   when only some are
 		 */
@@ -576,6 +578,7 @@ export default {
 			chosen,
 			several,
 			types,
+			typesKind,
 			typeText,
 			fileFacts,
 			propertySets,

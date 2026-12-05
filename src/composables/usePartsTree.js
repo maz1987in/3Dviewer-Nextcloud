@@ -21,7 +21,7 @@ import { logger } from '../utils/logger.js'
 import { VIEWER_CONFIG } from '../config/viewer-config.js'
 import { clearRaycastCache, isHelperMesh, raycastObject } from '../utils/modelScaleUtils.js'
 import { createPartHighlight } from '../utils/partHighlight.js'
-import { createPartsModel, createPartsVisibility, ifcElementOf, ifcTypesOf, isRenderable } from '../utils/partsTree.js'
+import { createPartsModel, createPartsVisibility, ifcElementOf, ifcTypesOf, isRenderable, rhinoLayersOf } from '../utils/partsTree.js'
 import { applyPartsShown, capturePartsShown, partNumbers } from '../utils/partsInView.js'
 import { partPropertiesOf } from '../utils/partProperties.js'
 
@@ -98,8 +98,10 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 	let settleReady = () => {}
 
 	let model = null
-	// An IFC model's elements by type (ifcTypesOf), listed once when the model is taken over
+	// An IFC model's elements by type (ifcTypesOf), or a Rhino model's objects by layer
+	// (rhinoLayersOf), listed once when the model is taken over; which of the two it is
 	let typeList = []
+	const typesKind = ref(null)
 	let visibility = null
 	let highlight = null
 	let sceneRef = null
@@ -509,8 +511,8 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 	}
 
 	/**
-	 * An IFC model's element types: each with how many elements it has and how many of
-	 * them are shown, read from the elements themselves, so it is never out of step with
+	 * An IFC model's element types, or a Rhino model's layers: each with how many elements
+	 * or objects it has and how many of them are shown, read from the elements themselves, so it is never out of step with
 	 * Hide, Show all, isolating or a view link.
 	 */
 	const types = computed(() => {
@@ -523,9 +525,10 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 	})
 
 	/**
-	 * Hide or show every element of an IFC type, as Hide does each.
+	 * Hide or show every element of an IFC type, or every object on a Rhino layer, as Hide
+	 * does each.
 	 *
-	 * @param {string} label - The type
+	 * @param {string} label - The type or layer
 	 * @param {boolean} hidden - The state to put them in
 	 */
 	const setTypeHidden = (label, hidden) => {
@@ -603,6 +606,11 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 		model = createPartsModel(root)
 		visibility = createPartsVisibility(model)
 		typeList = ifcTypesOf(root)
+		typesKind.value = typeList.length > 0 ? 'ifc' : null
+		if (typeList.length === 0) {
+			typeList = rhinoLayersOf(root)
+			typesKind.value = typeList.length > 0 ? 'layers' : null
+		}
 		highlight = createPartHighlight(scene)
 		// Collapsed, except that a model with a single first row opens on its children
 		const first = model.topLevel()
@@ -618,6 +626,7 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 	function clear() {
 		settleReady(false)
 		typeList = []
+		typesKind.value = null
 		generation++
 		preparing.value = false
 		closeProperties()
@@ -757,6 +766,7 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 		isolate,
 		showAll,
 		types,
+		typesKind,
 		setTypeHidden,
 		zoomToPart,
 		setFilter,
