@@ -283,13 +283,16 @@ describe('indexing every element, for the filter', () => {
 		expect(await reader.index([26])).toEqual(new Map())
 	})
 
-	it('keeps the sets the panel shows: 40 of the element\'s own and 40 of its type\'s', async () => {
-		// The North wall has 85 sets of its own, each with one property, and its type one set
+	/**
+	 * The North wall with `count` sets of its own, each with one property ("P3: v3"), but for
+	 * those in `empty`, which have none; its type has one set
+	 */
+	const withOwnSets = (count, empty = []) => {
 		const api = fakeApi()
-		const own = Array.from({ length: 85 }, (_, i) => i)
+		const own = Array.from({ length: count }, (_, i) => i)
 		const lines = Object.fromEntries(own.flatMap((i) => [
 			[2000 + i, { Name: wrap(`P${i}`), NominalValue: wrap(`v${i}`) }],
-			[1000 + i, { Name: wrap(`Set ${i}`), HasProperties: [{ value: 2000 + i }] }],
+			[1000 + i, { Name: wrap(`Set ${i}`), HasProperties: empty.includes(i) ? [] : [{ value: 2000 + i }] }],
 			[3000 + i, { RelatingPropertyDefinition: { value: 1000 + i }, RelatedObjects: [{ value: 26 }] }],
 		]))
 		const base = api.GetLine.getMockImplementation()
@@ -298,7 +301,11 @@ describe('indexing every element, for the filter', () => {
 			const list = type === 2 ? own.map((i) => 3000 + i) : type === 3 ? [71] : []
 			return { size: () => list.length, get: (i) => list[i] }
 		})
-		createIfcApi.mockResolvedValue(api)
+		return api
+	}
+
+	it('keeps the sets the panel shows: 40 of the element\'s own and 40 of its type\'s', async () => {
+		createIfcApi.mockResolvedValue(withOwnSets(85))
 		const reader = await openIfcProperties(file())
 		const found = flat((await reader.index([26])).get(26))
 
@@ -306,5 +313,14 @@ describe('indexing every element, for the filter', () => {
 		expect(found).toContain('P39: v39')
 		expect(found).not.toContain('P40: v40')
 		expect(found).toContain('Width: 0.2')
+	})
+
+	it('counts a set with nothing to show among the 40, as the panel does', async () => {
+		createIfcApi.mockResolvedValue(withOwnSets(45, [2]))
+		const reader = await openIfcProperties(file())
+		const found = flat((await reader.index([26])).get(26))
+
+		expect(found).toContain('P39: v39')
+		expect(found).not.toContain('P40: v40')
 	})
 })

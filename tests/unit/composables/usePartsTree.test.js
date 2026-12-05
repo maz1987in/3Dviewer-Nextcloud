@@ -143,6 +143,16 @@ describe('the rows', () => {
 			jest.advanceTimersByTime(1)
 			expect(labels(parts)).toEqual(['Pin'])
 
+			// A quick search, such as one that stops at the limit, does not end the waiting
+			step = 1
+			parts.setFilter('ri')
+			jest.advanceTimersByTime(150)
+			expect(labels(parts)).toEqual(['Right'])
+			parts.setFilter('e')
+			expect(labels(parts)).toEqual(['Right'])
+			jest.advanceTimersByTime(150)
+			expect(labels(parts)).toEqual(['Assembly', 'Left'])
+
 			// Emptying the filter is never kept waiting
 			parts.setFilter('')
 			expect(labels(parts)).toEqual(['Assembly', 'Pin'])

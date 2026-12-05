@@ -20,7 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - Choosing a part with more than 400 meshes in Parts, such as a storey of a building, tinted only its first 400, so part of the storey lit up and the rest looked unchosen. The whole part is now tinted, drawn as one batch so a phone does not draw each mesh separately; the tint still follows Exploded view and hides with the part. A part too large to copy (roughly 2 million points) is shown by a box around it instead.
-- The Parts filter stopped working on a model with a row holding more than about 120,000 parts, and so did the Layers list of a Rhino model with a block of that many objects. Both now go through the rows one at a time.
+- The Parts filter stopped working on a model with a row holding more than about 120,000 parts, and so did the Layers list of a Rhino model with a block of that many objects. A view link that hides parts hid nothing when opened on a public link or embed of a model with a group of that many parts, such as a large IFC building. All three now go through the parts one at a time.
 - Opening another IFC model just as the last one's file failed to open could open the new model's file twice and keep one copy in memory until the page was closed. The new model's file is now opened once.
 
 ## [3.15.0] - 2026-12-04

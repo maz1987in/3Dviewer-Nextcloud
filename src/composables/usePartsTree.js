@@ -58,7 +58,8 @@ function isInside(node, root) {
 
 /** How far a pointer may move between going down and coming up and still be a click. */
 const CLICK_SLOP_PX = 5
-// Once a search has taken longer than a frame, the next waits for this long a pause in typing
+// Once a search of a model has taken longer than a frame, every later one waits for this long
+// a pause in typing
 const SLOW_SEARCH_MS = 16
 const TYPING_PAUSE_MS = 150
 
@@ -89,7 +90,7 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 	// What is searched: the filter's text, once typing pauses on a model slow to search
 	const query = ref('')
 	let queryTimer = null
-	let lastSearchMs = 0
+	let slowToSearch = false
 	// The parts chosen, in the order they were; `selectedId` is the last one chosen, which
 	// the list scrolls to, or null once that one is taken out
 	const selectedIds = ref([])
@@ -201,7 +202,9 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 		}
 		const start = performance.now()
 		const result = searchParts(model, query.value, propertiesOf)
-		lastSearchMs = performance.now() - start
+		// Kept until the model goes: a quick search, such as one stopped by the limit, can be
+		// followed by a slow one
+		slowToSearch ||= performance.now() - start > SLOW_SEARCH_MS
 		return result
 	})
 
@@ -652,7 +655,7 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 		filter.value = typeof text === 'string' ? text : ''
 		clearTimeout(queryTimer)
 		queryTimer = null
-		if (filter.value.trim() === '' || lastSearchMs <= SLOW_SEARCH_MS) {
+		if (filter.value.trim() === '' || !slowToSearch) {
 			query.value = filter.value
 		} else {
 			queryTimer = setTimeout(() => {
@@ -754,7 +757,7 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 		clearTimeout(queryTimer)
 		queryTimer = null
 		query.value = ''
-		lastSearchMs = 0
+		slowToSearch = false
 		ifc.value = { id: null, state: 'idle', data: null }
 		described = new WeakMap()
 		searchables = new WeakMap()

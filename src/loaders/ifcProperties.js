@@ -229,24 +229,30 @@ export async function openIfcProperties(file) {
 				sliceStart = performance.now()
 				resolve(open)
 			}, 0))
-			// As `read` keeps them: the attributes, then up to MAX_SETS of the element's own
-			// sets and MAX_SETS of its type's, so the filter finds what the panel shows
+			// As `read` keeps them: the attributes, then the first MAX_SETS of the element's own
+			// sets and of its type's, empty ones counted, so the filter finds what the panel shows
 			const counts = new Map()
 			const add = (expressID, list, kind) => {
-				if (!wanted.has(expressID) || list.length === 0) {
+				if (!wanted.has(expressID)) {
+					return
+				}
+				if (kind !== 'attributes') {
+					if (!counts.has(expressID)) {
+						counts.set(expressID, { own: 0, type: 0 })
+					}
+					const count = counts.get(expressID)
+					if (count[kind] >= MAX_SETS) {
+						return
+					}
+					count[kind]++
+				}
+				if (list.length === 0) {
 					return
 				}
 				if (!index.has(expressID)) {
 					index.set(expressID, [])
-					counts.set(expressID, { own: 0, type: 0 })
 				}
-				const count = counts.get(expressID)
-				if (kind === 'attributes' || count[kind] < MAX_SETS) {
-					if (kind !== 'attributes') {
-						count[kind]++
-					}
-					index.get(expressID).push(list)
-				}
+				index.get(expressID).push(list)
 			}
 			const refs = (field) => (Array.isArray(field) ? field : field ? [field] : [])
 				.map((ref) => ref?.value)

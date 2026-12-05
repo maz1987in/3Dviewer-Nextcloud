@@ -71,7 +71,7 @@ objects that carry a user text value. The part-properties design left this as a 
 | IFC: which elements | Every IFC id the model holds (`userData.ifc.expressID`), storeys and buildings included: they can have property sets too. The Global ID comes from `userData.ifc`, with no reading. |
 | When the IFC reading starts | The first time the filter holds text for a model that has IFC elements and a file to read. A model replaced meanwhile drops what was read. |
 | What the count says | "{count} matches, searching properties…" while reading; "{count} matches, properties could not be searched" after a failure; as now otherwise. |
-| Typing on a large model | Once a search has taken longer than a frame (16 ms), the next waits for a 150 ms pause in typing; the box shows what is typed meanwhile, and the list the last search. Emptying the filter, and a new model's first search, never wait. |
+| Typing on a large model | Once a search of the model has taken longer than a frame (16 ms), every later one waits for a 150 ms pause in typing, until the model goes; the box shows what is typed meanwhile, and the list the last search. Emptying the filter, and a new model's first search, never wait. |
 | A test's own reading | `usePartsTree({ indexIfcProperties })`, beside `readIfcProperties`. |
 
 ## Testing
