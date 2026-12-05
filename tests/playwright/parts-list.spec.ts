@@ -792,7 +792,20 @@ test.describe('Rhino layers', () => {
 		expect(await chairs()).toEqual([['Corner chair', false], ['', false], ['', false], ['', false]])
 		await furniture.click()
 		expect(await chairs()).toEqual([['Corner chair', true], ['', true], ['', true], ['', false]])
-		await expect(panel(page).getByRole('treeitem', { name: /Corner chair/ })).toHaveCount(1)
+
+		// A block of one object is one row, described by its instance
+		await row(page, /^Corner chair/).click()
+		const facts = panel(page).locator('.parts-detail .parts-facts')
+		await expect(facts).toContainText('InstanceReference')
+		await expect(facts).toContainText('Furniture')
+
+		// The chair on the hidden layer, switched on, goes back to hidden with Show all
+		await layers.getByRole('switch', { name: 'Stored, 1' }).click()
+		expect(await chairs()).toEqual([['Corner chair', true], ['', true], ['', true], ['', true]])
+		await furniture.click()
+		await action(page, 'Show all').click()
+		await expect(layers.getByRole('switch', { name: 'Stored, 1' })).toHaveAttribute('aria-checked', 'false')
+		expect(await chairs()).toEqual([['Corner chair', true], ['', true], ['', true], ['', false]])
 		expect(errors).toEqual([])
 	})
 })

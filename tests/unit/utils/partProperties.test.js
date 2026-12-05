@@ -125,6 +125,18 @@ describe('Rhino 3DM', () => {
 		expect(partPropertiesOf(row(rhinoFile({ layerIndex: 1 }, null))).facts).toEqual([{ name: 'Type', value: 'Brep' }])
 	})
 
+	it('describes a block by its instance, not the one object inside it', () => {
+		const mesh = rhinoFile({ layerIndex: 0, userStrings: [['Part', 'seat']] })
+		const block = new THREE.Object3D()
+		block.userData = { objectType: 'InstanceReference', attributes: { layerIndex: 1, userStrings: [['Asset', 'C-12']] } }
+		mesh.parent.add(block)
+		block.add(mesh)
+
+		const result = partPropertiesOf(row(block, mesh))
+		expect(result.facts).toEqual([{ name: 'Type', value: 'InstanceReference' }, { name: 'Layer', value: 'Level 1::Walls' }])
+		expect(result.sets).toEqual([{ name: 'User text', properties: [{ name: 'Asset', value: 'C-12' }] }])
+	})
+
 	it('names a layer without a full path by its name', () => {
 		const result = partPropertiesOf(row(rhinoFile({ layerIndex: 0 })))
 		expect(result.facts).toContainEqual({ name: 'Layer', value: 'Default' })

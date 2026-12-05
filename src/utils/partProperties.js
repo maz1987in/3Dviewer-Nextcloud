@@ -277,7 +277,8 @@ function describeNode(node) {
 
 /**
  * What the file says about a row of the Parts list: that of the innermost node of the
- * row's chain that has anything, as for an IFC element.
+ * row's chain that has anything, as for an IFC element. A Rhino block is the exception: a
+ * block of one object is one row, and is described by its instance, as Rhino describes it.
  *
  * @param {{chain: THREE.Object3D[]}} record - A row
  * @return {?{facts: {name: string, value: string, mono?: boolean}[], sets: {name: string, properties: {name: string, value: string}[]}[]}}
@@ -285,8 +286,10 @@ function describeNode(node) {
  *   null when the file says nothing about it
  */
 export function partPropertiesOf(record) {
-	for (let i = record.chain.length - 1; i >= 0; i--) {
-		const described = describeNode(record.chain[i])
+	const block = record.chain.find((node) => node.userData?.objectType === 'InstanceReference')
+	const order = block ? [block] : [...record.chain].reverse()
+	for (const node of order) {
+		const described = describeNode(node)
 		if (!described) {
 			continue
 		}

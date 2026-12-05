@@ -8,7 +8,10 @@ import { Matrix4 } from 'three'
  * block's objects under the layers inside its definition. The loader adds the instances
  * last: for each InstanceDefinition in the worker's objects, each InstanceReference that
  * places it. They are matched up in that order, and only after each is checked to be a
- * bare Object3D placed where its reference says; if any is not, nothing is changed.
+ * bare Object3D placed where its reference says, holding only objects of its definition;
+ * if any is not, nothing is changed. An instance with nothing in it (a block of text, which
+ * the worker drops, or of other blocks, which the loader does not put inside it) draws
+ * nothing and is left as the loader built it, so Parts does not count it.
  *
  * @param {import('three').Object3D} object - What Rhino3dmLoader's _createGeometry returned
  * @param {object} data - The worker's message it was built from
@@ -24,7 +27,7 @@ export function keepInstanceAttributes(object, data) {
 		}
 		for (const reference of references) {
 			if (reference.geometry?.parentIdefId === definition.attributes?.id) {
-				placed.push(reference)
+				placed.push({ reference, inside: new Set(definition.attributes?.objectIds ?? []) })
 			}
 		}
 	}
@@ -34,11 +37,13 @@ export function keepInstanceAttributes(object, data) {
 
 	const built = object.children.slice(-placed.length)
 	const matches = built.length === placed.length && built.every((node, i) => {
-		const xform = placed[i].geometry.xform?.array
+		const { reference, inside } = placed[i]
+		const xform = reference.geometry.xform?.array
 		return node.type === 'Object3D'
 			&& node.userData.attributes === undefined
-			&& Array.isArray(xform) && xform.length === 16
+			&& xform?.length === 16
 			&& new Matrix4().set(...xform).equals(node.matrix)
+			&& node.children.every((child) => inside.has(child.userData.attributes?.id))
 	})
 	if (!matches) {
 		return false
@@ -46,7 +51,10 @@ export function keepInstanceAttributes(object, data) {
 
 	const layers = Array.isArray(data.layers) ? data.layers : []
 	built.forEach((node, i) => {
-		const { attributes } = placed[i]
+		if (node.children.length === 0) {
+			return
+		}
+		const { attributes } = placed[i].reference
 		node.userData.attributes = attributes
 		node.userData.objectType = 'InstanceReference'
 		if (attributes?.name) {
