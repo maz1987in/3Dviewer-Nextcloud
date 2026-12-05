@@ -16,6 +16,8 @@
  */
 
 import { computed, reactive, ref, shallowRef } from 'vue'
+// eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
+import { translate as t } from '@nextcloud/l10n'
 import { Box3, MathUtils, Vector3 } from 'three'
 import { logger } from '../utils/logger.js'
 import { VIEWER_CONFIG } from '../config/viewer-config.js'
@@ -24,6 +26,7 @@ import { createPartHighlight } from '../utils/partHighlight.js'
 import { createPartsModel, createPartsVisibility, ifcElementOf, ifcTypesOf, isRenderable, rhinoLayersOf } from '../utils/partsTree.js'
 import { applyPartsShown, capturePartsShown, partNumbers } from '../utils/partsInView.js'
 import { partPropertiesOf } from '../utils/partProperties.js'
+import { searchable, searchParts } from '../utils/partSearch.js'
 
 /**
  * @param {THREE.Object3D} root - A model
@@ -66,11 +69,14 @@ const CLICK_SLOP_PX = 5
  *   element's properties from
  * @param {(expressID: number) => Promise<object>} [options.readIfcProperties] - Reads an
  *   IFC element's properties, in place of opening `sourceFile` (a test's)
+ * @param {(expressIDs: number[]) => Promise<Map<number, Array>>} [options.indexIfcProperties]
+ *   - Reads every IFC element's properties for the filter, in place of opening `sourceFile`
+ *   (a test's)
  * @param {(box: THREE.Box3) => void} [options.zoomTo] - Moves the camera to a box, in place
  *   of the viewer's own way (a test's)
  * @return {object} The panel's API
  */
-export function usePartsTree({ camera = null, animateCamera = null, sourceFile = null, readIfcProperties = null, zoomTo = null } = {}) {
+export function usePartsTree({ camera = null, animateCamera = null, sourceFile = null, readIfcProperties = null, indexIfcProperties = null, zoomTo = null } = {}) {
 	// Bumped when anything the rows or the summary show has changed
 	const revision = ref(0)
 	// Bumped when the model is replaced: a search is of one model, and hiding changes no match
@@ -120,6 +126,37 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 		return described.get(record)
 	}
 
+	// An IFC model's elements, and every element's properties for the filter to search, read
+	// from the file the first time something is typed in it (ifcProperties.js `index`)
+	let ifcIds = []
+	const propertyIndex = shallowRef({ state: 'idle', map: null })
+	// What the filter searches of each row, worked out the first time a search reaches it
+	let searchables = new WeakMap()
+
+	/**
+	 * @param {PartRecord} record - A row
+	 * @return {?Array} What the filter searches of it besides its name: what its file says
+	 *   about it, as the panel shows it when it is chosen
+	 */
+	const propertiesOf = (record) => {
+		const element = ifcElementOf(record)
+		if (!searchables.has(record)) {
+			let own
+			if (element) {
+				own = element.globalId ? [searchable(t('threedviewer', 'Global ID'), element.globalId)] : []
+			} else {
+				const file = describedFile(record)
+				own = file
+					? [...file.facts, ...file.sets.flatMap((set) => set.properties)].map((row) => searchable(row.name, row.value))
+					: null
+			}
+			searchables.set(record, own)
+		}
+		const own = searchables.get(record)
+		const read = element ? propertyIndex.value.map?.get(element.expressID) : null
+		return read ? [own, read] : own
+	}
+
 	/**
 	 * @param {PartRecord} record - A row
 	 * @param {number} posInSet - Its place among its siblings, from 1
@@ -148,7 +185,8 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 
 	const searchResult = computed(() => {
 		modelRevision.value
-		return model && filter.value.trim() !== '' ? model.search(filter.value) : null
+		propertyIndex.value
+		return model && filter.value.trim() !== '' ? searchParts(model, filter.value, propertiesOf) : null
 	})
 
 	const rows = computed(() => {
@@ -158,12 +196,14 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 		}
 		if (searchResult.value) {
 			const { matches } = searchResult.value
-			return matches.map((record, i) => describe(record, i + 1, matches.length, {
+			return matches.map(({ record, property }, i) => describe(record, i + 1, matches.length, {
 				level: 1,
 				expandable: false,
 				expanded: false,
 				// Where it is, since the tree is not shown
 				path: pathLabel(record),
+				// The property it was found by; null for a match by name
+				matched: property ? { name: property.name, value: property.value } : null,
 			}))
 		}
 		const out = []
@@ -202,6 +242,8 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 			searching: searchResult.value !== null,
 			matches: searchResult.value ? searchResult.value.matches.length : 0,
 			truncated: searchResult.value ? searchResult.value.truncated : false,
+			// Whether an IFC model's properties are being read for the filter, or could not be
+			propertySearch: propertyIndex.value.state,
 		}
 	})
 
@@ -317,6 +359,29 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 		const pending = opening
 		opening = null
 		pending?.then((reader) => reader.dispose(), () => {})
+	}
+
+	/** Read an IFC model's properties for the filter, once a search needs them. */
+	const indexProperties = () => {
+		if (propertyIndex.value.state !== 'idle' || ifcIds.length === 0 || !(indexIfcProperties || sourceFile)) {
+			return
+		}
+		const token = generation
+		propertyIndex.value = { state: 'reading', map: null }
+		const read = indexIfcProperties ?? (async (ids) => (await getReader()).index(ids))
+		read(ifcIds).then(
+			(map) => {
+				if (token === generation) {
+					propertyIndex.value = { state: 'ready', map }
+				}
+			},
+			(error) => {
+				logger.warn('usePartsTree', 'Could not read the IFC properties to search', error)
+				if (token === generation) {
+					propertyIndex.value = { state: 'failed', map: null }
+				}
+			},
+		)
 	}
 
 	/**
@@ -563,6 +628,9 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 
 	const setFilter = (text) => {
 		filter.value = typeof text === 'string' ? text : ''
+		if (filter.value.trim() !== '') {
+			indexProperties()
+		}
 	}
 
 	/**
@@ -608,6 +676,13 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 		sceneRef = scene
 		model = createPartsModel(root)
 		visibility = createPartsVisibility(model)
+		ifcIds = []
+		root.traverse((node) => {
+			if (Number.isFinite(node.userData?.ifc?.expressID)) {
+				ifcIds.push(node.userData.ifc.expressID)
+			}
+		})
+		ifcIds = [...new Set(ifcIds)]
 		typeList = ifcTypesOf(root)
 		typesKind.value = typeList.length > 0 ? 'ifc' : null
 		if (typeList.length === 0) {
@@ -646,6 +721,9 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 		filter.value = ''
 		ifc.value = { id: null, state: 'idle', data: null }
 		described = new WeakMap()
+		searchables = new WeakMap()
+		ifcIds = []
+		propertyIndex.value = { state: 'idle', map: null }
 		clearRaycastCache()
 		modelRevision.value += 1
 		touch()

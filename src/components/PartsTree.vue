@@ -11,7 +11,7 @@
 			<input :value="parts.filter"
 				type="search"
 				class="parts-filter"
-				:aria-label="t('threedviewer', 'Filter parts by name')"
+				:aria-label="t('threedviewer', 'Filter parts by name or property')"
 				:placeholder="t('threedviewer', 'Filter parts')"
 				autocomplete="off"
 				@input="parts.setFilter($event.target.value)"
@@ -42,7 +42,7 @@
 			</details>
 
 			<p v-if="rows.length === 0" class="tdv-secondary parts-note">
-				{{ summary.searching ? t('threedviewer', 'No part has that name.') : t('threedviewer', 'This model has no parts to list.') }}
+				{{ summary.searching ? t('threedviewer', 'No part has that name or property.') : t('threedviewer', 'This model has no parts to list.') }}
 			</p>
 
 			<div v-show="rows.length > 0"
@@ -95,7 +95,9 @@
 						</span>
 						<span class="parts-name" aria-hidden="true">
 							<span class="parts-label">{{ item.row.label }}</span>
-							<span v-if="item.row.path" class="parts-secondary">{{ item.row.path }}</span>
+							<!-- Found by a property: the property, which says why it is listed -->
+							<span v-if="item.row.matched" class="parts-secondary">{{ propertyText(item.row.matched) }}</span>
+							<span v-else-if="item.row.path" class="parts-secondary">{{ item.row.path }}</span>
 							<span v-else-if="item.row.secondary" class="parts-secondary">{{ item.row.secondary }}</span>
 						</span>
 						<span v-if="item.row.expandable" class="parts-badge" aria-hidden="true">{{ item.row.parts }}</span>
@@ -357,9 +359,17 @@ export default {
 				return ''
 			}
 			if (summary.value.searching) {
-				return summary.value.truncated
+				const matches = summary.value.truncated
 					? t('threedviewer', 'The first {count} matches', { count: summary.value.matches })
 					: n('threedviewer', '%n match', '%n matches', summary.value.matches)
+				// An IFC model's properties are read from its file on the first search
+				if (summary.value.propertySearch === 'reading') {
+					return t('threedviewer', '{matches}, searching properties…', { matches })
+				}
+				if (summary.value.propertySearch === 'failed') {
+					return t('threedviewer', '{matches}, properties could not be searched', { matches })
+				}
+				return matches
 			}
 			const total = n('threedviewer', '%n part', '%n parts', summary.value.parts)
 			return summary.value.hidden > 0
@@ -368,11 +378,20 @@ export default {
 		})
 
 		/**
+		 * @param {{name: string, value: string}} property - What a row was found by
+		 * @return {string} It, as "name: value": text, which Vue escapes as it draws it
+		 */
+		const propertyText = (property) => t('threedviewer', '{name}: {value}', { name: property.name, value: property.value }, undefined, { escape: false })
+
+		/**
 		 * @param {object} row - A row
 		 * @return {string} What a screen reader says for it: its name and what is true of it
 		 */
 		const rowName = (row) => {
 			const said = [row.label]
+			if (row.matched) {
+				said.push(propertyText(row.matched))
+			}
 			if (row.path) {
 				said.push(row.path)
 			} else if (row.secondary) {
@@ -682,6 +701,7 @@ export default {
 			countText,
 			domId,
 			rowName,
+			propertyText,
 			focusTree,
 			onFocus,
 			onKeydown,
