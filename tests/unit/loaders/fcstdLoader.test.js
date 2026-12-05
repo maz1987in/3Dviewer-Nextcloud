@@ -488,6 +488,92 @@ describe('FreeCAD names and properties', () => {
 		expect(kept(result).Housing.groups[0].properties).toContainEqual({ name: 'Tip', value: { text: 'Pocket001' } })
 	})
 
+	test('names only a Body\'s solid after the Body: the tip\'s cutting tool keeps the feature\'s name', async () => {
+		const doc = documentXml([
+			{ name: 'Body', type: 'PartDesign::Body', group: ['Pocket'], links: { Tip: 'Pocket' }, label: 'Housing' },
+			{ name: 'Pocket', type: 'PartDesign::Pocket', shapes: { AddSubShape: 'Pocket.AddSubShape.brp', Shape: 'Pocket.Shape.brp' }, label: 'Pocket001' },
+		])
+		// No GuiDocument.xml, as FreeCADCmd saves: every shape is drawn
+		const archive = fcstd({ 'Document.xml': doc, 'Pocket.AddSubShape.brp': 'pocket tool', 'Pocket.Shape.brp': 'pocket result' })
+
+		const result = await new FcstdLoader().loadModel(archive, {})
+
+		expect(result.object3D.children.map(group => group.name).sort()).toEqual(['Housing', 'Pocket001'])
+		expect(kept(result).Pocket001).toMatchObject({ type: 'PartDesign::Pocket' })
+	})
+
+	test('leaves out a quantity whose unit it does not know, rather than show a bare number', async () => {
+		const doc = documentXml([{
+			name: 'Box',
+			type: 'Part::Box',
+			shapes: { Shape: 'PartShape.brp' },
+			properties: '<Property name="Pressure" type="App::PropertyPressure"><Float value="1000"/></Property>'
+				+ '<Property name="Ratio" type="App::PropertyFloat"><Float value="0.5"/></Property>'
+				+ '<Property name="Steps" type="App::PropertyIntegerConstraint"><Integer value="4"/></Property>',
+		}])
+		const archive = fcstd({ 'Document.xml': doc, 'PartShape.brp': 'box' })
+
+		const result = await new FcstdLoader().loadModel(archive, {})
+
+		expect(kept(result).Box.groups[0].properties).toEqual([
+			{ name: 'Ratio', value: { number: 0.5 } },
+			{ name: 'Steps', value: { number: 4 } },
+		])
+	})
+
+	/**
+	 * Run a load while watching each read of a property's type, which only describing an
+	 * object's properties makes, and optionally failing it.
+	 *
+	 * @param {ArrayBuffer} archive - The FCStd
+	 * @param {boolean} fail - Whether a read throws
+	 * @return {Promise<{result: object, described: Set<string>}>} The load, and the objects described
+	 */
+	async function watchingDescription(archive, fail = false) {
+		const described = new Set()
+		const original = Element.prototype.getAttribute
+		const spy = jest.spyOn(Element.prototype, 'getAttribute').mockImplementation(function(name) {
+			if (name === 'type' && this.nodeName === 'Property') {
+				described.add(original.call(this.parentNode.parentNode, 'name'))
+				if (fail) {
+					throw new Error('broken document')
+				}
+			}
+			return original.call(this, name)
+		})
+		try {
+			return { result: await new FcstdLoader().loadModel(archive, {}), described }
+		} finally {
+			spy.mockRestore()
+		}
+	}
+
+	test('describes only the bodies it draws', async () => {
+		// PART_DESIGN, each object with a property of its own to describe
+		const length = '<Property name="Length" type="App::PropertyLength"><Float value="1"/></Property>'
+		const doc = documentXml([
+			{ name: 'Body', type: 'PartDesign::Body', shapes: { Shape: 'Body.Shape.brp' }, properties: length },
+			{ name: 'Sketch', type: 'Sketcher::SketchObject', shapes: { Shape: 'Sketch.Shape.brp' }, properties: length },
+			{ name: 'Pad', type: 'PartDesign::Pad', shapes: { AddSubShape: 'Pad.AddSubShape.brp', Shape: 'Pad.Shape.brp' }, properties: length },
+			{ name: 'Pocket', type: 'PartDesign::Pocket', shapes: { AddSubShape: 'Pocket.AddSubShape.brp', Shape: 'Pocket.Shape.brp' }, properties: length },
+		])
+		const archive = fcstd({ 'Document.xml': doc, 'GuiDocument.xml': PART_DESIGN_GUI, ...PART_DESIGN_BODIES })
+
+		const { described } = await watchingDescription(archive)
+
+		expect(described).toEqual(new Set(['Pocket']))
+	})
+
+	test('still loads, with the files\' names, when Document.xml cannot be described', async () => {
+		const archive = fcstd({ 'Document.xml': boxDocument(), 'GuiDocument.xml': guiDocumentXml({ Box: { visible: true } }), 'PartShape.brp': 'box' })
+
+		const { result } = await watchingDescription(archive, true)
+
+		expect(readEntries()).toEqual(['box'])
+		expect(result.object3D.children.map(group => group.name)).toEqual(['PartShape'])
+		expect(kept(result).PartShape).toBeNull()
+	})
+
 	test('reads a label with escaped characters as the text it is', async () => {
 		const archive = fcstd({ 'Document.xml': boxDocument('Bolt &amp; nut &lt;M8&gt;'), 'GuiDocument.xml': guiDocumentXml({ Box: { visible: true } }), 'PartShape.brp': 'box' })
 

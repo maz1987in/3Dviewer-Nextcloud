@@ -205,6 +205,24 @@ const UNITS = {
 	'App::PropertyPercent': '%',
 }
 
+/**
+ * Number types shown as they are. Any other quantity (a pressure, a mass, a speed) is
+ * stored in a FreeCAD internal unit not named here, and a bare number would mislead.
+ */
+const PLAIN_NUMBERS = new Set(['App::PropertyFloat', 'App::PropertyFloatConstraint', 'App::PropertyPrecision', 'App::PropertyInteger', 'App::PropertyIntegerConstraint'])
+
+/**
+ * @param {string} type - A property's type
+ * @param {number} number - Its value
+ * @return {?object} The value with its unit, or as it is; null for a unit not known
+ */
+function quantity(type, number) {
+	if (UNITS[type]) {
+		return { number, unit: UNITS[type] }
+	}
+	return PLAIN_NUMBERS.has(type) ? { number } : null
+}
+
 /** Properties FreeCAD's property view does not list, or the Parts panel shows elsewhere. */
 const NOT_LISTED = new Set(['Label', 'Label2', 'Visibility', 'ExpressionEngine', 'Proxy', 'Shape', 'AddSubShape', 'SuppressedShape', 'Group', 'Origin'])
 
@@ -281,7 +299,7 @@ function readValue(property, labelOf) {
 		return attribute ? { text: attribute } : null
 	case 'Float': {
 		const number = Number.parseFloat(attribute)
-		return Number.isFinite(number) ? { number, ...(UNITS[type] ? { unit: UNITS[type] } : {}) } : null
+		return Number.isFinite(number) ? quantity(type, number) : null
 	}
 	case 'Integer': {
 		const number = Number.parseInt(attribute, 10)
@@ -293,7 +311,7 @@ function readValue(property, labelOf) {
 			const names = childElements(childElements(property, 'CustomEnumList')[0], 'Enum').map((entry) => entry.getAttribute('value'))
 			return names[number] ? { text: names[number] } : null
 		}
-		return { number, ...(UNITS[type] ? { unit: UNITS[type] } : {}) }
+		return quantity(type, number)
 	}
 	case 'Bool':
 		return attribute === 'true' || attribute === 'false' ? { bool: attribute === 'true' } : null
@@ -327,17 +345,21 @@ function isHidden(property) {
 }
 
 /**
- * What Document.xml says about the objects whose shapes are stored in the archive: for
- * each shape file, the label of the object it is, and its type, description and
- * properties. A PartDesign Body's tip is the Body: its solid is what a user named.
+ * What Document.xml says about the objects whose shapes are stored in the archive: for a
+ * shape file, the label of the object it is, and its type, description and properties.
+ * The solid of a PartDesign Body's tip is the Body: that is what a user named. The tip's
+ * other shapes (the tool it cut with) stay the feature's.
+ *
+ * The document is indexed once; an object is described only when one of its files is
+ * asked for, so a document of a thousand features costs the few that are drawn.
  *
  * @param {?Document} doc - Document.xml
- * @return {Map<string, {label: string, data: object}>} By shape file
+ * @return {(file: string) => ?{label: string, data: object}} By shape file; null for a
+ *   file no object names
  */
 export function describeShapeFiles(doc) {
-	const described = new Map()
 	if (!doc) {
-		return described
+		return () => null
 	}
 	const types = new Map()
 	for (const list of doc.getElementsByTagName('Objects')) {
@@ -362,47 +384,56 @@ export function describeShapeFiles(doc) {
 		}
 	}
 
-	const cache = new Map()
-	const describe = (name) => {
-		if (!cache.has(name)) {
-			const groups = new Map([[null, []]])
-			let kept = 0
-			for (const property of properties(objects.get(name))) {
-				const propertyName = property.getAttribute('name')
-				if (kept === MAX_PROPERTIES || !propertyName || NOT_LISTED.has(propertyName) || propertyName.startsWith('_') || isHidden(property)) {
-					continue
-				}
-				const value = readValue(property, labelOf)
-				if (value) {
-					const group = property.getAttribute('group') || null
-					if (!groups.has(group)) {
-						groups.set(group, [])
-					}
-					groups.get(group).push({ name: propertyName, value })
-					kept += 1
-				}
-			}
-			cache.set(name, {
-				kind: 'freecad',
-				type: types.get(name) || '',
-				description: propertyValue(objects.get(name), 'Label2')?.getAttribute('value') || '',
-				groups: [...groups].filter(([, list]) => list.length > 0).map(([group, list]) => ({ name: group, properties: list })),
-			})
-		}
-		return cache.get(name)
-	}
-
+	// Each shape file's object: the Body for its tip's own solid
+	const ownerOf = new Map()
 	for (const [name, object] of objects) {
 		for (const property of properties(object)) {
 			const value = firstElement(property)
 			const file = value?.nodeName === 'Part' ? value.getAttribute('file') : null
-			if (file && !described.has(file)) {
-				const owner = bodyOfTip.get(name) ?? name
-				described.set(file, { label: labelOf(owner), data: describe(owner) })
+			if (file && !ownerOf.has(file)) {
+				const isSolid = property.getAttribute('name') === 'Shape'
+				ownerOf.set(file, (isSolid && bodyOfTip.get(name)) || name)
 			}
 		}
 	}
-	return described
+
+	const describe = (name) => {
+		const groups = new Map([[null, []]])
+		let kept = 0
+		for (const property of properties(objects.get(name))) {
+			const propertyName = property.getAttribute('name')
+			if (kept === MAX_PROPERTIES || !propertyName || NOT_LISTED.has(propertyName) || propertyName.startsWith('_') || isHidden(property)) {
+				continue
+			}
+			const value = readValue(property, labelOf)
+			if (value) {
+				const group = property.getAttribute('group') || null
+				if (!groups.has(group)) {
+					groups.set(group, [])
+				}
+				groups.get(group).push({ name: propertyName, value })
+				kept += 1
+			}
+		}
+		return {
+			kind: 'freecad',
+			type: types.get(name) || '',
+			description: propertyValue(objects.get(name), 'Label2')?.getAttribute('value') || '',
+			groups: [...groups].filter(([, list]) => list.length > 0).map(([group, list]) => ({ name: group, properties: list })),
+		}
+	}
+
+	const cache = new Map()
+	return (file) => {
+		const owner = ownerOf.get(file)
+		if (owner === undefined) {
+			return null
+		}
+		if (!cache.has(owner)) {
+			cache.set(owner, { label: labelOf(owner), data: describe(owner) })
+		}
+		return cache.get(owner)
+	}
 }
 
 /**
@@ -443,7 +474,21 @@ class FcstdLoader extends BaseLoader {
 
 		const doc = parseXml(entries['Document.xml'])
 		const shown = shownShapeFiles(doc, parseXml(entries['GuiDocument.xml']))
-		const described = describeShapeFiles(doc)
+		// Names and properties are extras: a document they cannot be read from still draws
+		let describeFile = () => null
+		try {
+			describeFile = describeShapeFiles(doc)
+		} catch (error) {
+			this.logWarning('FCSTD: could not read names from Document.xml', { error: error.message })
+		}
+		const about = (name) => {
+			try {
+				return describeFile(name)
+			} catch (error) {
+				this.logWarning('FCSTD: could not describe body', { name, error: error.message })
+				return null
+			}
+		}
 		const visibleNames = shown ? brepNames.filter(name => shown.has(name)) : []
 
 		const occt = await getOcct()
@@ -453,7 +498,7 @@ class FcstdLoader extends BaseLoader {
 		let totalMeshes = 0
 		const draw = (names) => {
 			for (const name of names) {
-				totalMeshes += this.addBody(occt, entries, name, root, described.get(name))
+				totalMeshes += this.addBody(occt, entries, name, root, about(name))
 			}
 		}
 		draw(visibleNames.length > 0 ? visibleNames : brepNames)

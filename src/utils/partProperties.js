@@ -35,10 +35,14 @@ function cut(text) {
 
 /**
  * @param {number} value - A number
- * @return {string} It to six significant figures, as IFC values are shown
+ * @return {string} A whole number as it is, since it may be an ID or a part number;
+ *   any other to six significant figures, as IFC values are shown
  */
 function formatNumber(value) {
-	return Number.isFinite(value) ? String(Number(value.toPrecision(6))) : String(value)
+	if (Number.isSafeInteger(value) || !Number.isFinite(value)) {
+		return String(value)
+	}
+	return String(Number(value.toPrecision(6)))
 }
 
 /**

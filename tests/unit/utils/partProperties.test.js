@@ -53,6 +53,16 @@ describe('glTF extras', () => {
 		])
 	})
 
+	it('shows a whole number as it is, however long', () => {
+		const node = new THREE.Group()
+		setFileProperties(node, { kind: 'gltf', node: { partId: 1234567890, list: [9876543210, 1.23456789] }, mesh: null })
+
+		expect(partPropertiesOf(row(node)).sets[0].properties).toEqual([
+			{ name: 'partId', value: '1234567890' },
+			{ name: 'list', value: '9876543210, 1.23457' },
+		])
+	})
+
 	it('leaves out empty values', () => {
 		const node = new THREE.Group()
 		setFileProperties(node, { kind: 'gltf', node: { a: null, b: '', c: [], d: 'kept', e: {} }, mesh: null })
