@@ -762,6 +762,52 @@ test.describe('Rhino layers', () => {
 		expect(await objects()).toEqual([true, true, true, false])
 		expect(errors).toEqual([])
 	})
+
+	const BLOCKS = { id: 8105, name: 'blocks.3dm', body: fs.readFileSync(path.join(FIXTURES, 'blocks.3dm')) }
+
+	test('lists a block under its own layer, starts it hidden on a hidden layer, and hides it by that layer', async ({ page }) => {
+		const { errors } = await openViewer(page, server.url, BLOCKS)
+		await openParts(page)
+		// The chairs, from left to right: shown or not, and named
+		const chairs = () => page.evaluate(() => {
+			const viewer = (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer
+			const found = []
+			viewer.modelRoot.traverse((node) => {
+				if (node.userData.objectType === 'InstanceReference') {
+					found.push(node)
+				}
+			})
+			return found.sort((a, b) => a.position.x - b.position.x).map((node) => [node.name, node.visible])
+		})
+
+		const layers = panel(page).locator('.parts-types')
+		await layers.locator('summary').click()
+		await expect(layers.getByRole('switch')).toHaveText(['Furniture, 3', 'Stored, 1', 'Walls, 1'])
+		await expect(layers.getByRole('switch', { name: 'Stored, 1' })).toHaveAttribute('aria-checked', 'false')
+		expect(await chairs()).toEqual([['Corner chair', true], ['', true], ['', true], ['', false]])
+
+		const furniture = layers.getByRole('switch', { name: 'Furniture, 3' })
+		await furniture.click()
+		await expect(furniture).toHaveAttribute('aria-checked', 'false')
+		expect(await chairs()).toEqual([['Corner chair', false], ['', false], ['', false], ['', false]])
+		await furniture.click()
+		expect(await chairs()).toEqual([['Corner chair', true], ['', true], ['', true], ['', false]])
+
+		// A block of one object is one row, described by its instance
+		await row(page, /^Corner chair/).click()
+		const facts = panel(page).locator('.parts-detail .parts-facts')
+		await expect(facts).toContainText('InstanceReference')
+		await expect(facts).toContainText('Furniture')
+
+		// The chair on the hidden layer, switched on, goes back to hidden with Show all
+		await layers.getByRole('switch', { name: 'Stored, 1' }).click()
+		expect(await chairs()).toEqual([['Corner chair', true], ['', true], ['', true], ['', true]])
+		await furniture.click()
+		await action(page, 'Show all').click()
+		await expect(layers.getByRole('switch', { name: 'Stored, 1' })).toHaveAttribute('aria-checked', 'false')
+		expect(await chairs()).toEqual([['Corner chair', true], ['', true], ['', true], ['', false]])
+		expect(errors).toEqual([])
+	})
 })
 
 test.describe('where there are no parts', () => {

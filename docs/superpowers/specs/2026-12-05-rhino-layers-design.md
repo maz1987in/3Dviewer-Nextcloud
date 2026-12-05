@@ -41,7 +41,7 @@ non-goals named Rhino layers as next.
 - **`partsTree.js`**: `rhinoLayersOf(root)` finds the node the 3DM loader marks
   `userData.objectType === 'File3dm'`, whose `userData.layers` is the file's layer table,
   and lists the outermost nodes under it with an integer `userData.attributes.layerIndex`
-  by their layer (a block instance's objects carry their own layers). Label: the layer's
+  by their layer. Label: the layer's
   `fullPath` (else `name`) with `::` shown as ` › `. A layer index the table does not have
   is left out. Sorted by label (`localeCompare`).
 - **`usePartsTree`**: the list is `ifcTypesOf(root)`, or `rhinoLayersOf(root)` when that is
@@ -52,9 +52,8 @@ non-goals named Rhino layers as next.
 
 - **Block instances.** Rhino3dmLoader builds each block instance as a bare `Object3D`, with
   none of the instance's attributes: its layer, and whether that layer is shown, are lost
-  before Parts sees the model. A block's objects therefore count under their own layers,
-  and a layer holding only block instances is not listed. Keeping the instance's layer
-  needs the loader changed; a follow-up.
+  before Parts sees the model. Kept by a follow-up
+  (`2026-12-05-rhino-block-layers-design.md`): an instance now lists under its own layer.
 - **Lights and text dots** carry a layer too and are listed under it, though they are not
   parts; hiding a layer of text dots counts them as hidden parts. Left as it is.
 - **Switching on a layer the file hides** is not kept by a view link when nothing else is

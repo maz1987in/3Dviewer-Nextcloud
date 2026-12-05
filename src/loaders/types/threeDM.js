@@ -1,6 +1,7 @@
 import { Rhino3dmLoader } from 'three/examples/jsm/loaders/3DMLoader.js'
 import { appAssetPath } from '../appAssetPath.js'
 import { BaseLoader } from '../BaseLoader.js'
+import { keepInstanceAttributes } from '../rhinoBlocks.js'
 
 /**
  * Rhinoceros 3DM loader.
@@ -14,7 +15,8 @@ import { BaseLoader } from '../BaseLoader.js'
  *
  * The loader handles: meshes, NURBS curves (tessellated to lines), points,
  * SubD objects (approximated), per-layer colors, and basic materials.
- * Rhino blocks (instances) are expanded automatically.
+ * Rhino blocks (instances) are expanded automatically, and each instance is given the
+ * attributes the loader leaves off it (its layer, name, and whether that layer is shown).
  */
 /**
  * How long a decode may take before it is treated as a worker that will never answer.
@@ -37,6 +39,29 @@ function toError(reason) {
 	return new Error(message ? `3DM decoding failed: ${message}` : String(reason))
 }
 
+/**
+ * Rhino3dmLoader, with each block instance it builds given its own attributes.
+ */
+class BlockLayerRhino3dmLoader extends Rhino3dmLoader {
+
+	/**
+	 * @param {() => void} onUnmatched - Called when the instances could not be matched
+	 */
+	constructor(onUnmatched) {
+		super()
+		this.onUnmatched = onUnmatched
+	}
+
+	_createGeometry(data) {
+		const object = super._createGeometry(data)
+		if (!keepInstanceAttributes(object, data)) {
+			this.onUnmatched()
+		}
+		return object
+	}
+
+}
+
 class ThreeDMLoader extends BaseLoader {
 
 	constructor() {
@@ -45,7 +70,9 @@ class ThreeDMLoader extends BaseLoader {
 	}
 
 	async loadModel(arrayBuffer, context) {
-		this.loader = new Rhino3dmLoader()
+		this.loader = new BlockLayerRhino3dmLoader(() => {
+			this.logWarning('3DM block instances could not be matched to the file; they keep no layer')
+		})
 		// Point at the bundled rhino3dm assets served by the Nextcloud app.
 		// Trailing slash required — rhino3dm's internal loader appends the
 		// filename directly.
