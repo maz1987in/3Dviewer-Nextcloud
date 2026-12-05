@@ -487,6 +487,17 @@ describe('what the file says about a part', () => {
 	})
 })
 
+describe('element types of a model that is not an IFC', () => {
+	it('lists none', () => {
+		const { world, root } = scene()
+		const parts = usePartsTree()
+		parts.init(root, world)
+		expect(parts.types).toEqual([])
+		parts.setTypeHidden('Wall', true)
+		expect(parts.summary.hidden).toBe(0)
+	})
+})
+
 describe('an IFC model drawn from geometry alone', () => {
 	const drawn = () => {
 		const root = new THREE.Group()
@@ -541,6 +552,56 @@ describe('an IFC model drawn from geometry alone', () => {
 		parts.clear()
 		await new Promise((resolve) => setTimeout(resolve))
 		expect(r.dispose).toHaveBeenCalled()
+	})
+
+	it('lists the element types, and hides and shows a type\'s elements together', async () => {
+		openIfcProperties.mockResolvedValue(reader())
+		const { world, root } = drawn()
+		const parts = usePartsTree({ sourceFile: () => ({}) })
+		parts.init(root, world)
+		await new Promise((resolve) => setTimeout(resolve))
+
+		expect(parts.types).toEqual([
+			{ label: 'Slab', count: 1, shown: 1 },
+			{ label: 'Wall', count: 2, shown: 2 },
+		])
+
+		parts.setTypeHidden('Wall', true)
+		expect(parts.types[1]).toEqual({ label: 'Wall', count: 2, shown: 0 })
+		expect(parts.summary.hidden).toBe(2)
+		expect(root.getObjectByName('North wall').visible).toBe(false)
+		// Its rows say so, as for a part hidden with Hide
+		parts.toggleExpanded(parts.rows[1].id, true)
+		expect(parts.rows.filter((row) => row.hidden).map((row) => row.label)).toEqual(['North wall', 'South wall'])
+
+		// One wall shown again with its row: the type is partly shown
+		parts.toggleHidden(parts.rows.find((row) => row.label === 'North wall').id)
+		expect(parts.types[1].shown).toBe(1)
+
+		parts.showAll()
+		expect(parts.types[1].shown).toBe(2)
+		parts.setTypeHidden('Wall', true)
+		parts.setTypeHidden('Wall', false)
+		expect(parts.types[1].shown).toBe(2)
+		expect(parts.summary.hidden).toBe(0)
+	})
+
+	it('tints the chosen element again when its type is hidden and shown', async () => {
+		openIfcProperties.mockResolvedValue(reader())
+		const { world, root } = drawn()
+		const parts = usePartsTree({ sourceFile: () => ({}) })
+		parts.init(root, world)
+		await new Promise((resolve) => setTimeout(resolve))
+		parts.toggleExpanded(parts.rows[1].id, true)
+		parts.select(parts.rows.find((row) => row.label === 'North wall').id)
+		// The tint of a hidden part is kept and not drawn, as for a part hidden with Hide
+		const tinted = () => world.children.filter((child) => child.name === 'parts-highlight').reduce((n, g) => n + g.children.filter((overlay) => overlay.visible).length, 0)
+		expect(tinted()).toBe(1)
+
+		parts.setTypeHidden('Wall', true)
+		expect(tinted()).toBe(0)
+		parts.setTypeHidden('Wall', false)
+		expect(tinted()).toBe(1)
 	})
 
 	it('shows the elements by their express IDs when the file cannot be read', async () => {
