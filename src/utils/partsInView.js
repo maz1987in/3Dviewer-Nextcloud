@@ -202,8 +202,10 @@ export function hidePartsOf(root, shown) {
  * Show what a link shows through the Parts panel's own hiding (`createPartsVisibility`),
  * so its rows, Isolate and Show all are as the sender left them. The deepest row holding
  * every part to show is isolated, when there is something outside it to hide; inside it,
- * a row with nothing to show is hidden, and a row with some is opened up. A mesh hidden
- * while a part it holds is shown is the one thing rows cannot say, and it stays shown.
+ * a row with nothing to show is hidden, and a row with some is opened up. A mesh not
+ * drawn while parts it holds are, as isolating several of them leaves it, is said by
+ * isolating those parts' rows together; any other mesh hidden while a part it holds is
+ * shown is the one thing rows cannot say, and it stays shown.
  *
  * @param {object} model - From `createPartsModel`
  * @param {object} visibility - From `createPartsVisibility`
@@ -241,23 +243,44 @@ export function applyPartsShown(model, visibility, shown) {
 		return false
 	}
 
-	let inside = null
-	for (let level = model.topLevel(); ;) {
-		const holding = level.filter((record) => tally(record).show > 0)
-		if (holding.length !== 1) {
-			break
-		}
-		inside = holding[0]
+	// The rows to isolate. A row holding every part to show is isolated whole, or the one
+	// row inside it that holds them all, and so on down. A row whose own mesh is not drawn
+	// cannot be isolated whole: the rows inside it that hold parts to show are, together
+	const ownUndrawn = (record) => record.chain.some((node) => want.get(node) === false)
+	const holdingIn = (records) => records.filter((record) => tally(record).show > 0)
+	const rowsFor = (record) => {
 		// A part to show in the row's own chain (a mesh holding others) is in no one child
-		if (!inside.expandable || inside.chain.some((node) => want.get(node) === true)) {
-			break
+		if (!record.expandable || record.chain.some((node) => want.get(node) === true)) {
+			return [record]
 		}
-		level = model.childrenOf(inside)
+		const holding = holdingIn(model.childrenOf(record))
+		if (ownUndrawn(record)) {
+			return holding.flatMap(rowsFor)
+		}
+		return holding.length === 1 ? rowsFor(holding[0]) : [record]
 	}
-	if (inside && toHide > tally(inside).hide) {
-		visibility.isolate(inside)
-	} else {
-		inside = null
+	const top = holdingIn(model.topLevel())
+	const rows = top.length === 1
+		? rowsFor(top[0])
+		: top.flatMap((record) => (ownUndrawn(record) ? rowsFor(record) : [record]))
+	// What isolating them draws without its own geometry: the meshes above them
+	let undrawnAbove = false
+	let drawnAbove = false
+	rows.forEach((record) => {
+		for (let node = record.head.parent; node; node = node.parent) {
+			if (isRenderable(node)) {
+				undrawnAbove = undrawnAbove || want.get(node) === false
+				drawnAbove = drawnAbove || want.get(node) === true
+			}
+			if (node === root) {
+				break
+			}
+		}
+	})
+	const isolating = rows.length > 0 && !drawnAbove
+		&& (undrawnAbove || (rows.length === 1 && toHide > tally(rows[0]).hide))
+	if (isolating) {
+		visibility.isolate(rows)
 	}
 
 	const hideIn = (records) => records.forEach((record) => {
@@ -271,6 +294,10 @@ export function applyPartsShown(model, visibility, shown) {
 			hideIn(model.childrenOf(record))
 		}
 	})
-	hideIn(inside ? model.childrenOf(inside) : model.topLevel())
+	if (isolating) {
+		rows.forEach((record) => hideIn(record.expandable ? model.childrenOf(record) : []))
+	} else {
+		hideIn(model.topLevel())
+	}
 	return true
 }

@@ -222,3 +222,60 @@ describe('the Parts panel, as the link\'s sender left it', () => {
 		expect(drawn(receiver.root)).toEqual(['Lid', 'Base', 'Bolt', 'Gear', 'Washer'])
 	})
 })
+
+describe('several parts isolated inside a mesh, as the link\'s sender left them', () => {
+	/**
+	 * Scene > [ Body > [Wheel, Door, Hood], Bolt ], Body a mesh, as a glTF export often has
+	 * it; or, with `alone`, Scene > Body, whose rows are then Wheel, Door and Hood.
+	 */
+	function car({ alone = false } = {}) {
+		const body = mesh('Body')
+		body.add(mesh('Wheel'), mesh('Door'), mesh('Hood'))
+		const root = alone ? group('Scene', body) : group('Scene', body, mesh('Bolt'))
+		root.updateMatrixWorld(true)
+		const model = createPartsModel(root)
+		const visibility = createPartsVisibility(model)
+		const row = (label) => {
+			const find = (records) => {
+				for (const record of records) {
+					if (record.label === label) return record
+					if (record.expandable) {
+						const inside = find(model.childrenOf(record))
+						if (inside) return inside
+					}
+				}
+				return null
+			}
+			return find(model.topLevel())
+		}
+		return { root, model, visibility, row }
+	}
+
+	function sendAndOpen(options, arrange) {
+		const sender = car(options)
+		arrange(sender)
+		const shown = capturePartsShown(sender.root)
+		const receiver = car(options)
+		applyPartsShown(receiver.model, receiver.visibility, shown)
+		return { sender, receiver }
+	}
+
+	test('two parts of a mesh row are isolated again, the mesh not drawn', () => {
+		const { sender, receiver } = sendAndOpen({}, ({ visibility, row }) => visibility.isolate([row('Wheel'), row('Door')]))
+		expect(drawn(sender.root)).toEqual(['Wheel', 'Door'])
+		expect(drawn(receiver.root)).toEqual(['Wheel', 'Door'])
+		expect(receiver.visibility.isolatedIds).toEqual([receiver.row('Wheel').id, receiver.row('Door').id])
+	})
+
+	test('two parts of a model whose top is one mesh are isolated again, the mesh not drawn', () => {
+		const { sender, receiver } = sendAndOpen({ alone: true }, ({ visibility, row }) => visibility.isolate([row('Wheel'), row('Door')]))
+		expect(drawn(sender.root)).toEqual(['Wheel', 'Door'])
+		expect(drawn(receiver.root)).toEqual(['Wheel', 'Door'])
+	})
+
+	test('a mesh drawn with one of its parts hidden stays drawn, and nothing is isolated', () => {
+		const { receiver } = sendAndOpen({}, ({ visibility, row }) => visibility.setHidden(row('Hood'), true))
+		expect(drawn(receiver.root)).toEqual(['Body', 'Wheel', 'Door', 'Bolt'])
+		expect(receiver.visibility.isolatedIds).toEqual([])
+	})
+})

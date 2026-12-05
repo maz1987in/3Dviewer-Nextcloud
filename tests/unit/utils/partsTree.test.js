@@ -508,6 +508,95 @@ describe('hiding and isolating', () => {
 	})
 })
 
+describe('isolating several rows', () => {
+	it('shows only the rows chosen, wherever they are, and puts everything back after', () => {
+		const { root, housing, lid, base, bolt, shaft, gear } = assembly()
+		const model = createPartsModel(root)
+		const visibility = createPartsVisibility(model)
+		const [housingRow, boltRow, shaftRow] = model.topLevel()
+		const [lidRow] = model.childrenOf(housingRow)
+		const before = [housing, lid, base, bolt, shaft, gear].map((node) => node.visible)
+
+		visibility.isolate([lidRow, boltRow])
+
+		expect([lid.visible, housing.visible, bolt.visible]).toEqual([true, true, true])
+		expect([base.visible, shaft.visible]).toEqual([false, false])
+		expect(visibility.isolatedIds).toEqual([lidRow.id, boltRow.id])
+		expect(visibility.isIsolated(lidRow)).toBe(true)
+		expect(visibility.isIsolated(boltRow)).toBe(true)
+		expect(visibility.isIsolated(housingRow)).toBe(false)
+		expect(visibility.isIsolated(shaftRow)).toBe(false)
+
+		visibility.unisolate()
+		expect([housing, lid, base, bolt, shaft, gear].map((node) => node.visible)).toEqual(before)
+		expect(visibility.isolatedIds).toEqual([])
+		expect(visibility.isolatedId).toBe(null)
+	})
+
+	it('takes a row inside another chosen row as part of it', () => {
+		const { root, lid, base, bolt, shaft } = assembly()
+		const model = createPartsModel(root)
+		const visibility = createPartsVisibility(model)
+		const [housingRow] = model.topLevel()
+		const [lidRow] = model.childrenOf(housingRow)
+
+		visibility.isolate([lidRow, housingRow])
+
+		expect([lid.visible, base.visible]).toEqual([true, true])
+		expect([bolt.visible, shaft.visible]).toEqual([false, false])
+		expect(visibility.isolatedIds).toEqual([housingRow.id])
+		expect(visibility.isolatedId).toBe(housingRow.id)
+	})
+
+	it('brings back what the user hid inside each chosen row', () => {
+		const { root, base, bolt } = assembly()
+		const model = createPartsModel(root)
+		const visibility = createPartsVisibility(model)
+		const [housingRow, boltRow] = model.topLevel()
+		const baseRow = model.childrenOf(housingRow)[1]
+
+		visibility.setHidden(baseRow, true)
+		visibility.setHidden(boltRow, true)
+		visibility.isolate([housingRow, boltRow])
+
+		expect([base.visible, bolt.visible]).toEqual([true, true])
+	})
+
+	it('draws a mesh above the chosen rows without its own geometry', () => {
+		const wheel = mesh('Wheel')
+		const door = mesh('Door')
+		const hood = mesh('Hood')
+		const body = mesh('Body')
+		body.add(wheel, door, hood)
+		const root = group('', body)
+		const model = createPartsModel(root)
+		const visibility = createPartsVisibility(model)
+		const row = (label) => model.topLevel().find((entry) => entry.label === label)
+		const camera = new THREE.PerspectiveCamera()
+		const drawn = (node) => node.visible && node.layers.test(camera.layers)
+
+		visibility.isolate([row('Wheel'), row('Door')])
+
+		expect([drawn(body), drawn(wheel), drawn(door), drawn(hood)]).toEqual([false, true, true, false])
+		visibility.unisolate()
+		expect([drawn(body), drawn(wheel), drawn(door), drawn(hood)]).toEqual([true, true, true, true])
+	})
+
+	it('keeps what was hidden during it hidden once it ends', () => {
+		const { root, base } = assembly()
+		const model = createPartsModel(root)
+		const visibility = createPartsVisibility(model)
+		const [housingRow, boltRow] = model.topLevel()
+		const [lidRow] = model.childrenOf(housingRow)
+
+		visibility.isolate([lidRow, boltRow])
+		visibility.setNodesHidden([base], true)
+		visibility.unisolate()
+
+		expect(base.visible).toBe(false)
+	})
+})
+
 describe('an IFC model\'s element types', () => {
 	/** Level 1 > [North wall, South wall (two meshes)], Level 2 > [Front door], and a Slab no storey holds */
 	const building = () => {

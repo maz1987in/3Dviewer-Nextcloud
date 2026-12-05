@@ -48,6 +48,7 @@
 				ref="tree"
 				class="parts-tree"
 				role="tree"
+				aria-multiselectable="true"
 				tabindex="0"
 				:aria-label="t('threedviewer', 'Parts')"
 				:aria-activedescendant="activeDomId"
@@ -73,7 +74,7 @@
 						:aria-expanded="item.row.expandable ? String(item.row.expanded) : undefined"
 						:aria-selected="item.row.selected ? 'true' : 'false'"
 						:aria-label="rowName(item.row)"
-						@click="onRowClick(item.row)"
+						@click="onRowClick(item.row, $event)"
 						@dblclick="parts.zoomToPart(item.row.id)">
 						<!-- The state is in the row's name, and the actions are in the group
 						     below the list: what is drawn here is for a pointer -->
@@ -102,30 +103,31 @@
 				</div>
 			</div>
 
-			<div class="parts-actions" role="group" :aria-label="t('threedviewer', 'Selected part')">
+			<!-- Each button acts on every part chosen -->
+			<div class="parts-actions" role="group" :aria-label="several ? t('threedviewer', 'Selected parts') : t('threedviewer', 'Selected part')">
 				<button type="button"
 					class="parts-btn"
-					:disabled="!selection || selection.covered"
-					:title="selection && selection.covered ? t('threedviewer', 'A part above this one is hidden') : ''"
-					@click="parts.toggleHidden(selection.id)">
-					<ViewerIcon :name="selection && selection.hidden ? 'visibility' : 'visibilityOff'" :size="16" />
-					{{ selection && selection.hidden ? t('threedviewer', 'Show') : t('threedviewer', 'Hide') }}
+					:disabled="chosen.count === 0 || chosen.covered"
+					:title="chosen.covered ? (several ? t('threedviewer', 'The parts above these are hidden') : t('threedviewer', 'A part above this one is hidden')) : ''"
+					@click="parts.toggleHidden(chosen.ids)">
+					<ViewerIcon :name="chosen.hidden ? 'visibility' : 'visibilityOff'" :size="16" />
+					{{ chosen.hidden ? t('threedviewer', 'Show') : t('threedviewer', 'Hide') }}
 				</button>
 				<button type="button"
 					class="parts-btn"
-					:class="{ active: selection && selection.isolated }"
-					:disabled="!selection"
-					:aria-pressed="selection && selection.isolated ? 'true' : 'false'"
-					:title="t('threedviewer', 'Show only this part')"
-					@click="parts.isolate(selection.id)">
+					:class="{ active: chosen.isolated }"
+					:disabled="chosen.count === 0"
+					:aria-pressed="chosen.isolated ? 'true' : 'false'"
+					:title="several ? t('threedviewer', 'Show only these parts') : t('threedviewer', 'Show only this part')"
+					@click="parts.isolate(chosen.ids)">
 					<ViewerIcon name="isolate" :size="16" />
 					{{ t('threedviewer', 'Isolate') }}
 				</button>
 				<button type="button"
 					class="parts-btn"
-					:disabled="!selection"
-					:title="t('threedviewer', 'Move the camera to this part')"
-					@click="parts.zoomToPart(selection.id)">
+					:disabled="chosen.count === 0"
+					:title="several ? t('threedviewer', 'Move the camera to these parts') : t('threedviewer', 'Move the camera to this part')"
+					@click="parts.zoomToPart(chosen.ids)">
 					<ViewerIcon name="zoomIn" :size="16" />
 					{{ t('threedviewer', 'Zoom to') }}
 				</button>
@@ -199,6 +201,20 @@
 					</details>
 				</div>
 			</div>
+			<!-- Several chosen: how many, and which, in place of one part's properties -->
+			<div v-else-if="several" class="parts-detail">
+				<p class="parts-detail-name">
+					{{ n('threedviewer', '%n part chosen', '%n parts chosen', chosen.count) }}
+				</p>
+				<ul class="parts-chosen">
+					<li v-for="(name, i) in chosen.names" :key="`chosen-${i}`">
+						{{ name }}
+					</li>
+					<li v-if="chosen.more > 0" class="tdv-secondary">
+						{{ n('threedviewer', 'and %n more', 'and %n more', chosen.more) }}
+					</li>
+				</ul>
+			</div>
 		</template>
 	</div>
 </template>
@@ -228,6 +244,11 @@ const VISIBLE_ROWS_MOBILE = 5
  * move, Right and Left open and close, Home and End jump, Enter and Space choose; H, I
  * and Z hide, isolate and zoom, and the buttons under the list do the same for a
  * pointer or a screen reader's own commands.
+ *
+ * Several parts can be chosen, as the pattern's multi-select tree has it: Ctrl-click
+ * (⌘-click) or Ctrl+Space adds a row or takes it out, Shift-click or Shift+Space chooses
+ * the rows from the last one chosen, and Shift+Down and Shift+Up add the row they reach.
+ * The buttons act on every part chosen; H, I and Z on the row the keyboard is on.
  */
 export default {
 	name: 'PartsTree',
@@ -250,6 +271,9 @@ export default {
 		const rows = computed(() => props.parts?.rows ?? [])
 		const summary = computed(() => props.parts?.summary ?? { preparing: false, hidden: 0, isolated: false, searching: false, matches: 0, truncated: false, parts: 0 })
 		const selection = computed(() => props.parts?.selection ?? null)
+		// Every part chosen, which the buttons act on
+		const chosen = computed(() => props.parts?.chosen ?? { count: 0, ids: [], names: [], more: 0, hidden: false, covered: false, isolated: false })
+		const several = computed(() => chosen.value.count > 1)
 		// An IFC model's element types; none for any other model
 		const types = computed(() => props.parts?.types ?? [])
 		/**
@@ -379,15 +403,38 @@ export default {
 
 		const activeRow = () => rows.value[activeIndex.value] ?? null
 
+		/** Move with Shift held: the row reached is added to the parts chosen. */
+		const extendTo = (index) => {
+			moveTo(index)
+			const row = activeRow()
+			if (row && !row.selected) {
+				props.parts.select(row.id, 'toggle')
+			}
+		}
+
 		const onKeydown = (event) => {
-			if (event.ctrlKey || event.metaKey || event.altKey) {
+			const command = event.ctrlKey || event.metaKey
+			// Ctrl+Space adds or takes out a row; other keys with Ctrl, ⌘ or Alt are not the tree's
+			if (event.altKey || (command && event.key !== ' ')) {
 				return
 			}
 			const row = activeRow()
 			let handled = true
 			switch (event.key) {
-			case 'ArrowDown': moveTo(activeIndex.value + 1); break
-			case 'ArrowUp': moveTo(activeIndex.value - 1); break
+			case 'ArrowDown':
+				if (event.shiftKey) {
+					extendTo(activeIndex.value + 1)
+				} else {
+					moveTo(activeIndex.value + 1)
+				}
+				break
+			case 'ArrowUp':
+				if (event.shiftKey) {
+					extendTo(activeIndex.value - 1)
+				} else {
+					moveTo(activeIndex.value - 1)
+				}
+				break
 			case 'Home': moveTo(0); break
 			case 'End': moveTo(rows.value.length - 1); break
 			case 'PageDown': moveTo(activeIndex.value + VISIBLE_ROWS - 1); break
@@ -413,9 +460,13 @@ export default {
 				}
 				break
 			case 'Enter':
-			case ' ':
 				if (row) {
 					props.parts.select(row.id)
+				}
+				break
+			case ' ':
+				if (row) {
+					props.parts.select(row.id, selectMode(event))
 				}
 				break
 			case 'h':
@@ -447,9 +498,21 @@ export default {
 			}
 		}
 
-		const onRowClick = (row) => {
+		/**
+		 * @param {MouseEvent|KeyboardEvent} event - A click or a key
+		 * @return {'only'|'toggle'|'range'} How it chooses: a run of rows with Shift, one
+		 *   added or taken out with Ctrl or ⌘, and otherwise that row alone
+		 */
+		const selectMode = (event) => {
+			if (event.shiftKey) {
+				return 'range'
+			}
+			return event.ctrlKey || event.metaKey ? 'toggle' : 'only'
+		}
+
+		const onRowClick = (row, event) => {
 			activeId.value = row.id
-			props.parts.select(row.id)
+			props.parts.select(row.id, selectMode(event))
 		}
 		const onTwistyClick = (row) => {
 			activeId.value = row.id
@@ -510,6 +573,8 @@ export default {
 			rows,
 			summary,
 			selection,
+			chosen,
+			several,
 			types,
 			typeText,
 			fileFacts,
@@ -591,6 +656,11 @@ export default {
 	color: var(--tdv-color-text);
 	font-size: var(--tdv-font-size-secondary);
 	cursor: pointer;
+}
+
+.parts-row {
+	/* A Shift-click chooses rows, not text */
+	user-select: none;
 }
 
 .parts-row:hover {
@@ -757,6 +827,17 @@ export default {
 
 .parts-mono {
 	font-family: var(--tdv-font-mono);
+}
+
+.parts-chosen {
+	margin: 0 0 6px;
+	padding-inline-start: 18px;
+	font-size: var(--tdv-font-size-secondary);
+	list-style: disc;
+}
+
+.parts-chosen li {
+	overflow-wrap: anywhere;
 }
 
 .parts-sets {
