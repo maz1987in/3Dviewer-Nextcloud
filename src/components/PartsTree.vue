@@ -133,6 +133,12 @@
 						<dt>{{ t('threedviewer', 'Storey') }}</dt>
 						<dd>{{ selection.ifc.storey }}</dd>
 					</template>
+					<template v-for="(fact, i) in fileFacts" :key="`fact-${i}`">
+						<dt>{{ fact.name }}</dt>
+						<dd :class="{ 'parts-mono': fact.mono }">
+							{{ fact.value }}
+						</dd>
+					</template>
 					<template v-if="selection.kind === 'group'">
 						<dt>{{ t('threedviewer', 'Contains') }}</dt>
 						<dd>{{ n('threedviewer', '%n part', '%n parts', selection.parts) }}</dd>
@@ -158,23 +164,23 @@
 					<p v-else-if="selection.ifc.state === 'none'" class="tdv-secondary parts-note" role="status">
 						{{ t('threedviewer', 'This element has no properties in the file.') }}
 					</p>
-					<div v-else class="parts-sets">
-						<details v-for="(set, i) in selection.ifc.sets"
-							:key="`${i}-${set.name}`"
-							class="parts-set"
-							:open="i === 0">
-							<summary>
-								{{ set.name }}<span v-if="set.fromType" class="tdv-secondary"> · {{ t('threedviewer', 'from its type') }}</span>
-							</summary>
-							<dl class="parts-facts">
-								<template v-for="(property, j) in set.properties" :key="j">
-									<dt>{{ property.name }}</dt>
-									<dd>{{ property.value }}</dd>
-								</template>
-							</dl>
-						</details>
-					</div>
 				</template>
+				<div v-if="propertySets.length > 0" class="parts-sets">
+					<details v-for="(set, i) in propertySets"
+						:key="`${selection.id}-${i}-${set.name}`"
+						class="parts-set"
+						:open="i === 0">
+						<summary>
+							{{ set.name }}<span v-if="set.fromType" class="tdv-secondary"> · {{ t('threedviewer', 'from its type') }}</span>
+						</summary>
+						<dl class="parts-facts">
+							<template v-for="(property, j) in set.properties" :key="j">
+								<dt>{{ property.name }}</dt>
+								<dd>{{ property.value }}</dd>
+							</template>
+						</dl>
+					</details>
+				</div>
 			</div>
 		</template>
 	</div>
@@ -194,7 +200,8 @@ const VISIBLE_ROWS_MOBILE = 5
 
 /**
  * The tools panel's Parts section: a tree of the model's parts, for choosing one, hiding
- * it, showing only it, and moving the camera to it, and for an IFC element, its properties.
+ * it, showing only it, and moving the camera to it, and what its file says about it: an
+ * IFC element's properties, or a glTF, Rhino, dotbim or FreeCAD part's.
  * Loaded as its own chunk the first time the section is shown.
  *
  * The list is windowed: only the rows in view are in the page, however many the model
@@ -225,6 +232,16 @@ export default {
 		const rows = computed(() => props.parts?.rows ?? [])
 		const summary = computed(() => props.parts?.summary ?? { preparing: false, hidden: 0, isolated: false, searching: false, matches: 0, truncated: false, parts: 0 })
 		const selection = computed(() => props.parts?.selection ?? null)
+		// What the file says about the chosen part: an IFC element's sets once they are
+		// read, or what a glTF, Rhino, dotbim or FreeCAD file holds about the part
+		const fileFacts = computed(() => selection.value?.file?.facts ?? [])
+		const propertySets = computed(() => {
+			const chosen = selection.value
+			if (chosen?.ifc) {
+				return chosen.ifc.state === 'ready' ? chosen.ifc.sets : []
+			}
+			return chosen?.file?.sets ?? []
+		})
 		const treeHeight = computed(() => Math.min(rows.value.length, props.isMobile ? VISIBLE_ROWS_MOBILE : VISIBLE_ROWS) * rowHeight.value)
 
 		const activeIndex = computed(() => rows.value.findIndex((row) => row.id === activeId.value))
@@ -464,6 +481,8 @@ export default {
 			rows,
 			summary,
 			selection,
+			fileFacts,
+			propertySets,
 			treeHeight,
 			windowed,
 			activeId,

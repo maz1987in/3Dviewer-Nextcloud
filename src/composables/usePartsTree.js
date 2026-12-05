@@ -6,7 +6,8 @@
  *
  * The state behind the Parts panel: which rows of the model's tree are showing, which
  * part is chosen, what is hidden, and what the chosen part is (for an IFC element, its
- * properties, read when it is chosen and not before). The tree itself, and what hiding
+ * properties, read when it is chosen and not before; for a glTF, Rhino, dotbim or FreeCAD
+ * part, what its file says about it, from utils/partProperties.js). The tree itself, and what hiding
  * and isolating do to the scene, are in utils/partsTree.js; the tint on the chosen part
  * is utils/partHighlight.js.
  *
@@ -22,6 +23,7 @@ import { clearRaycastCache, isHelperMesh, raycastObject } from '../utils/modelSc
 import { createPartHighlight } from '../utils/partHighlight.js'
 import { createPartsModel, createPartsVisibility, ifcElementOf, isRenderable } from '../utils/partsTree.js'
 import { applyPartsShown, capturePartsShown, partNumbers } from '../utils/partsInView.js'
+import { partPropertiesOf } from '../utils/partProperties.js'
 
 /**
  * @param {THREE.Object3D} root - A model
@@ -97,6 +99,17 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 	let pointerDown = null
 
 	const touch = () => { revision.value += 1 }
+
+	// What the file says about each row chosen so far, worked out once: the selection is
+	// made again whenever anything the panel shows changes. A model's rows are its own,
+	// so a new model starts with none
+	let described = new WeakMap()
+	const describedFile = (record) => {
+		if (!described.has(record)) {
+			described.set(record, partPropertiesOf(record))
+		}
+		return described.get(record)
+	}
 
 	/**
 	 * @param {PartRecord} record - A row
@@ -208,6 +221,7 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 					sets: ifc.value.id === record.id && ifc.value.data ? ifc.value.data.sets : [],
 				}
 				: null,
+			file: element ? null : describedFile(record),
 		}
 	})
 
@@ -460,6 +474,7 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 		expanded.value = new Set()
 		filter.value = ''
 		ifc.value = { id: null, state: 'idle', data: null }
+		described = new WeakMap()
 		clearRaycastCache()
 		modelRevision.value += 1
 		touch()
