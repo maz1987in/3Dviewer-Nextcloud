@@ -39,15 +39,20 @@ user can only ever choose one. That design left touch as a follow-up.
 
 - **`useLongPress({ delay = 500, slop = 10, onPress })`** (`src/composables/useLongPress.js`):
   `down(event, payload)` starts a timer for a touch pointer only; `move(event)` cancels past
-  `slop` pixels; `cancel()` on up, cancel, leave and scroll; when the timer fires it calls
-  `onPress(payload)`. `takeClick()` is true once after a hold fired (the click a hold
+  `slop` pixels; `cancel()` on up, cancel and scroll (a touch stays with the row it started
+  on, so it never leaves); when the timer fires it calls `onPress(payload)`. `now()` fires a
+  pending hold at once: the row's `contextmenu` is the browser's own hold, which Android
+  Chrome sends at about 400 ms and follows with no click. `takeClick()` is true once after a hold fired (the click a hold
   leaves behind), and a new `down` forgets it.
 - **`PartsTree.vue`**: rows listen for `pointerdown`, `pointermove`, `pointerup`,
   `pointercancel` and `contextmenu` (stopped only while a touch hold is under way); the
   tree's scroll cancels a hold. `choosingSeveral` is the mode: a hold sets it and adds the
   row (`select(id, 'toggle')` unless it is chosen already); a click in the mode toggles;
   Done, an empty choice or another model clears it. Rows get `-webkit-touch-callout: none`.
-- No change to `usePartsTree`: `select(id, 'toggle')` already adds and takes out.
+- **`usePartsTree.setAdding(on)`**, set while the mode is on: a tap on the model adds the
+  part or takes it out, as a Ctrl-click does, and a tap on nothing keeps the choice.
+- A hold whose row is gone from the list by the time it fires (a model changed, a filter
+  typed) does nothing; the timer is stopped with the panel and with the model.
 
 ## Left to the builder
 
