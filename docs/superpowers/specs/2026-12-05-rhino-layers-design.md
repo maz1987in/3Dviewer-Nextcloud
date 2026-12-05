@@ -48,6 +48,18 @@ non-goals named Rhino layers as next.
   empty; `typesKind` is `'ifc'`, `'layers'` or `null`.
 - **`PartsTree.vue`**: the list's summary says "IFC types" or "Layers".
 
+## Decided after review
+
+- **Block instances.** Rhino3dmLoader builds each block instance as a bare `Object3D`, with
+  none of the instance's attributes: its layer, and whether that layer is shown, are lost
+  before Parts sees the model. A block's objects therefore count under their own layers,
+  and a layer holding only block instances is not listed. Keeping the instance's layer
+  needs the loader changed; a follow-up.
+- **Lights and text dots** carry a layer too and are listed under it, though they are not
+  parts; hiding a layer of text dots counts them as hidden parts. Left as it is.
+- **Switching on a layer the file hides** is not kept by a view link when nothing else is
+  hidden, as for any object the file hides.
+
 ## Left to the builder
 
 The fixture (`tests/fixtures/layers.3dm`, written by rhino3dm, with its generator).
