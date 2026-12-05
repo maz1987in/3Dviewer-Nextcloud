@@ -334,6 +334,33 @@ export function ifcElementOf(record) {
 	return null
 }
 
+/**
+ * The elements of an IFC model, by type: what Parts' "IFC types" lists. An element is a
+ * node whose `userData.ifc` has a `globalId`, which the properties reader gives every
+ * element it names and no storey, building or space it groups them under
+ * (loaders/ifcStructure.js); an element drawn as several meshes is their group, once.
+ *
+ * @param {THREE.Object3D} root - The model
+ * @return {{label: string, nodes: THREE.Object3D[]}[]} Each type with its elements,
+ *   alphabetical; empty for a model that is not an IFC, or one not named from its file
+ */
+export function ifcTypesOf(root) {
+	const byType = new Map()
+	root.traverse((node) => {
+		const ifc = node.userData?.ifc
+		if (!ifc || !('globalId' in ifc) || typeof ifc.typeLabel !== 'string' || ifc.typeLabel === '') {
+			return
+		}
+		if (!byType.has(ifc.typeLabel)) {
+			byType.set(ifc.typeLabel, [])
+		}
+		byType.get(ifc.typeLabel).push(node)
+	})
+	return [...byType]
+		.map(([label, nodes]) => ({ label, nodes }))
+		.sort((a, b) => a.label.localeCompare(b.label))
+}
+
 /** A layer no camera of the viewer's draws: what isolating moves a holding mesh to. */
 export const NOT_DRAWN_LAYER = 31
 
@@ -441,6 +468,25 @@ export function createPartsVisibility(model) {
 				record.chain.forEach((node) => setVisible(node, true))
 			}
 			return true
+		},
+
+		/**
+		 * Hide or show nodes together, such as the elements of one IFC type, as Hide
+		 * does a row. A node under a hidden row is shown but stays covered by it.
+		 *
+		 * @param {THREE.Object3D[]} nodes - The nodes
+		 * @param {boolean} hidden - The state to put them in
+		 * @return {boolean} Whether anything changed
+		 */
+		setNodesHidden(nodes, hidden) {
+			let changed = false
+			for (const node of nodes) {
+				if (node.visible === hidden) {
+					setVisible(node, !hidden)
+					changed = true
+				}
+			}
+			return changed
 		},
 
 		/**
