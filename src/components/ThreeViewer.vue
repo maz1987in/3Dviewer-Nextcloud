@@ -955,6 +955,7 @@ import { measurementsFromJson, measurementsToJson } from '../utils/measurementJs
 import { millimetresPerUnit, millimetresPerFileUnit, defaultDisplayUnit, formatLength } from '../utils/sourceUnits.js'
 import { usePerformance } from '../composables/usePerformance.js'
 import { useExport, getGeometryStats } from '../composables/useExport.js'
+import { withShownOnly } from '../utils/shownForExport.js'
 import { useModelStats } from '../composables/useModelStats.js'
 import { useProgressiveTextures } from '../composables/useProgressiveTextures.js'
 import { useTheme } from '../composables/useTheme.js'
@@ -3685,18 +3686,16 @@ export default {
 		}
 
 		/**
-		 * Handle model export
-		 * @param {string} format - Export format (glb, stl, obj, ply, 3mf, usdz, zip)
-		 */
-		/**
 		 * Export the model in a format, as a download, or with `save` into the model's
 		 * own folder under a name nothing there has (davFiles.saveNewFile).
 		 *
 		 * @param {string} format - glb, stl, obj, ply, 3mf, usdz or zip
 		 * @param {object} [options] - Options
 		 * @param {boolean} [options.save] - Save it next to the model instead
+		 * @param {boolean} [options.shownOnly] - Write only the parts showing, not the
+		 *   whole model (shownForExport.js); a ZIP is the source files, always all of them
 		 */
-		const handleExport = async (format, { save = false } = {}) => {
+		const handleExport = async (format, { save = false, shownOnly = false } = {}) => {
 			// Export saves meshes, and a scan is points (pointclouds/unavailable.js)
 			if (pointCloud.value) {
 				return
@@ -3755,14 +3754,18 @@ export default {
 				? clippingPlane.aroundMaterialSwap(() => renderMode.suspend())
 				: null
 			const explosionToken = setsExplosionAside ? explodedView.suspend() : null
-			// Every part is exported, whatever the Parts panel has hidden
-			const partsToken = partsApi.value ? partsApi.value.suspend() : null
+			// Every part is exported, whatever the Parts panel has hidden, unless only the
+			// parts showing are asked for
+			const onlyShown = shownOnly && format.toLowerCase() !== 'zip'
+			const partsToken = partsApi.value && !onlyShown ? partsApi.value.suspend() : null
 
 			try {
 				logger.info('ThreeViewer', 'Starting export', { format })
 
 				// Pre-export geometry check
-				const stats = getGeometryStats(modelRoot.value)
+				const stats = onlyShown
+					? withShownOnly(modelRoot.value, () => getGeometryStats(modelRoot.value))
+					: getGeometryStats(modelRoot.value)
 				logger.info('ThreeViewer', 'Export geometry stats', stats)
 
 				if (stats.triangles > 2_000_000) {
@@ -3786,15 +3789,15 @@ export default {
 				// Export based on format
 				switch (format.toLowerCase()) {
 				case 'glb':
-					await exportComposable.exportAsGLB(modelRoot.value, baseFilename, { onFile })
+					await exportComposable.exportAsGLB(modelRoot.value, baseFilename, { onFile, shownOnly: onlyShown })
 					exported(`${baseFilename}.glb`)
 					break
 				case 'stl':
-					await exportComposable.exportAsSTL(modelRoot.value, baseFilename, { onFile })
+					await exportComposable.exportAsSTL(modelRoot.value, baseFilename, { onFile, shownOnly: onlyShown })
 					exported(`${baseFilename}.stl`)
 					break
 				case 'obj':
-					await exportComposable.exportAsOBJ(modelRoot.value, baseFilename, { onFile })
+					await exportComposable.exportAsOBJ(modelRoot.value, baseFilename, { onFile, shownOnly: onlyShown })
 					exported(`${baseFilename}.obj`)
 					break
 				case 'ply':
@@ -3810,6 +3813,7 @@ export default {
 					await exporters[ext](modelRoot.value, baseFilename, {
 						millimetresPerUnit: modelMillimetresPerUnit.value,
 						onFile,
+						shownOnly: onlyShown,
 					})
 					exported(`${baseFilename}.${ext}`)
 					break

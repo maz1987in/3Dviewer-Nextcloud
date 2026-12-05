@@ -142,3 +142,32 @@ export function withPlan(plan, fn) {
 export function withShownOnly(root, fn) {
 	return withPlan(planShownOnly(root), fn)
 }
+
+/**
+ * A copy of the parts showing, for an exporter that reads the model across `await`s
+ * (three's GLTFExporter and USDZExporter), which `withPlan` cannot cover: made in one
+ * synchronous call, then the model's own again. Nodes are copied; geometry, materials
+ * and `userData` are shared, not copied (three's own copy writes `userData` through
+ * JSON, which is slow on a big model and throws on what JSON cannot hold).
+ *
+ * @param {THREE.Object3D} root - The model, in the state the export writes
+ * @param {Function} cloneTree - three's `SkeletonUtils.clone`, which binds a copied
+ *   skinned mesh to the copied bones (passed in, so it is loaded only for an export)
+ * @return {THREE.Object3D} The copy
+ */
+export function copyShown(root, cloneTree) {
+	return withShownOnly(root, () => {
+		const nodes = []
+		root.traverse((node) => nodes.push([node, node.userData]))
+		nodes.forEach(([node]) => { node.userData = {} })
+		let copy
+		try {
+			copy = cloneTree(root)
+		} finally {
+			nodes.forEach(([node, userData]) => { node.userData = userData })
+		}
+		let i = 0
+		copy.traverse((node) => { node.userData = nodes[i++][1] })
+		return copy
+	})
+}

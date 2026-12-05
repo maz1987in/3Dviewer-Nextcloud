@@ -20,6 +20,7 @@ isolate the bolt in a STEP assembly, then export the bolt as an STL to print or 
   parts the panel hid, parts the file itself hides, and the own geometry of a mesh drawn
   without it while a part inside it is isolated, are all left out.
 - Every format (GLB, STL, OBJ, 3MF, PLY, USDZ) leaves out the same things.
+- `withShownOnly` and a copy of the model are the only two ways it is done.
 - When nothing that the format can hold is showing, no file is made and the toast says
   why (the existing "This model has no surfaces to save as {format}." message).
 
@@ -43,8 +44,8 @@ isolate the bolt in a STEP assembly, then export the bolt as an STL to print or 
 
 | | Approach | Trade-off |
 |---|---|---|
-| **A (chosen)** | Take the left-out nodes out of the model only for the synchronous call in which each exporter reads the scene, and put them back in `finally`. A mesh drawn without its own geometry is swapped for a plain `Object3D` with its transform and children for that call. | One mechanism for every format, no copy of the model, and nothing else can see the model while it is changed. Relies on GLTFExporter, USDZExporter and the 3MF writer reading the scene before their first `await`, which tests pin. |
-| B | Make a shallow copy of the drawn part of the model and export it. | Safe across `await`s, but the registries that put the model in its export state (own materials, parts together, millimetres for the slicer) are keyed by the live nodes, so the copy would have to be made inside each of them, and GLTFExporter cannot find the bones of a copied skinned mesh. |
+| **A (chosen)** | Take the left-out nodes out of the model only for the synchronous call in which an exporter reads the scene, and put them back in `finally`. A mesh drawn without its own geometry is swapped for a plain `Object3D` with its transform and children for that call. Three.js's GLTFExporter and USDZExporter read the scene across `await`s, so for those two the synchronous call is a copy of the model (`SkeletonUtils.clone`, sharing geometry and materials, skinned meshes bound to the copied bones), made once and exported. | Nothing else can see the model while it is changed. STL, OBJ, PLY and 3MF need no copy; GLB and USDZ pay for one node copy per node, which is cheap beside writing the file. |
+| B | Copy the drawn part of the model for every format. | The registries that put the model in its export state for STL, OBJ and PLY (own materials, parts together, the slicer's millimetres) are keyed by the live nodes, so the copy would have to be made inside each of them; the 3MF writer recomputes world matrices from the root, which a copy no longer in the scene would change. |
 | C | Take the nodes out for the whole export, as `suspend` shows them today. | Simplest, but a thumbnail or the statistics read during a multi-second export would miss parts. |
 | D | Teach each exporter a visibility filter. | STL and OBJ (three.js) and the 3MF writer each patched, and the isolate case (a mesh drawn without its geometry) still needs its own handling in all six. |
 
@@ -67,9 +68,12 @@ isolate the bolt in a STEP assembly, then export the bolt as an STL to print or 
     slicer's millimetres applied, so the stand-in copies matrices that are already final.
 - **`useExport.js`**: every format function takes `shownOnly`. When set, the surface check
   runs inside the plan and throws `NothingToExportError` when nothing is left (STL and OBJ
-  get the check too); STL, OBJ and PLY apply the plan inside `withExportState`; GLB wraps
-  `exporter.parse`, and `build3MF` and `buildUsdz` take a `scope` function that wraps the
-  synchronous read (`placements`, `parseAsync`'s start, and their surface checks).
+  get the check too); STL, OBJ and PLY apply the plan inside `withExportState`; `build3MF`
+  takes a `scope` function that wraps its synchronous read (`placements`). GLB and USDZ
+  export `copyShown(root)` (`withShownOnly(root, () => SkeletonUtils.clone(root))`), made
+  after the render mode and Exploded view are set aside, so it holds what they write today.
+  A skinned mesh whose bones are hidden is a limit of the GLB export already (its
+  `onlyVisible` skips the bones too) and is not handled here.
 - **`ThreeViewer.handleExport(format, { save, shownOnly })`**: with `shownOnly` (never for
   ZIP), the Parts panel is not suspended, and the large-model triangle count is taken
   within the plan.

@@ -187,10 +187,12 @@ function placements(object, millimetresPerUnit) {
  * @param {THREE.Object3D} object - the model
  * @param {number} millimetresPerUnit - how many millimetres one scene unit is
  * @param {{ done: number, total: number, objectCount: number }} state - filled in as it goes
+ * @param {Function} [scope] - Runs the one synchronous read of the model: `withShownOnly`
+ *   for an export of the parts showing
  * @yields {string} the next piece of XML
  */
-function* modelXml(object, millimetresPerUnit, state) {
-	const list = placements(object, millimetresPerUnit)
+function* modelXml(object, millimetresPerUnit, state, scope = (fn) => fn()) {
+	const list = scope(() => placements(object, millimetresPerUnit))
 	state.total = list.reduce((sum, { mesh }) => sum + (mesh.geometry?.attributes?.position?.count ?? 0), 0) || 1
 	state.done = 0
 	state.objectCount = 0
@@ -278,9 +280,10 @@ const nextTask = () => new Promise((resolve) => setTimeout(resolve, 0))
  * @param {number} [options.millimetresPerUnit] - how many millimetres one scene unit is
  * @param {Function} [options.onProgress] - called with 0..1 as the model is written
  * @param {number} [options.sliceMs] - longest stretch of work between yields
+ * @param {Function} [options.scope] - runs the one synchronous read of the model (modelXml)
  * @return {Promise<?Uint8Array>} the zipped package, or null when no mesh has a triangle to write
  */
-export async function build3MF(object, { millimetresPerUnit = 1, onProgress = () => {}, sliceMs = 50 } = {}) {
+export async function build3MF(object, { millimetresPerUnit = 1, onProgress = () => {}, sliceMs = 50, scope } = {}) {
 	const out = []
 	let failure = null
 	const zip = new Zip((error, data) => {
@@ -297,7 +300,7 @@ export async function build3MF(object, { millimetresPerUnit = 1, onProgress = ()
 
 	const state = { done: 0, total: 1, objectCount: 0 }
 	let sliceStart = performance.now()
-	for (const piece of modelXml(object, millimetresPerUnit, state)) {
+	for (const piece of modelXml(object, millimetresPerUnit, state, scope)) {
 		model.push(bytes(piece))
 		if (failure) throw failure
 		if (performance.now() - sliceStart > sliceMs) {
