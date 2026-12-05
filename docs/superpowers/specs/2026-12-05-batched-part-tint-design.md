@@ -28,7 +28,7 @@ IFC types designs both left this as a follow-up.
 
 | | Approach | Trade-off |
 |---|---|---|
-| **A (chosen)** | Past 400 meshes, one `BatchedMesh`: a copy of each distinct shape once, an instance per mesh, drawn in one call where `WEBGL_multi_draw` is there. Each instance follows its mesh's world matrix as it is drawn. | Memory for the copy of the chosen shapes (12 bytes a point). Past 4 million points, C. |
+| **A (chosen)** | Past 400 meshes, one `BatchedMesh`: a copy of each distinct shape once, an instance per mesh, drawn in one call where `WEBGL_multi_draw` is there. Each instance follows its mesh's world matrix as it is drawn. | Memory for the copy of the chosen shapes (12 bytes a point, 4 a triangle corner). Past 64 MB, C. |
 | B | No limit on the copies. | Thousands of extra draw calls: a phone stutters, which is why the limit is there. |
 | C | A box around the chosen part past 400. | Cheap and never misleading, but shows a region, not which shapes. Kept as A's fallback. |
 
@@ -44,9 +44,17 @@ IFC types designs both left this as a follow-up.
   each mesh's world matrix to its instance when it has changed. `refresh()` sets each
   instance's visibility from its mesh. The batch owns its copy, which is disposed with the
   tint.
-- **Past `MAX_BATCHED_VERTICES` (4,000,000 points)**: a `Box3Helper` in the accent colour
-  around what is drawn of the part, worked out again on `refresh()` (a part hidden or
-  shown). It does not follow Exploded view; a part that large is rarely exploded.
+- **Past `MAX_BATCHED_BYTES` (64 MB: 12 bytes a point and 4 a triangle corner, about 1.8
+  million points of a typical mesh)**, or when the batch throws on a shape: a `Box3Helper`
+  in the accent colour around what is drawn of the part, worked out again on `refresh()` (a
+  part hidden or shown), and not drawn while nothing of the part is. It does not follow
+  Exploded view; a part that large is rarely exploded.
+- Positions with two numbers a point are read out as floats with z 0, like the others.
+
+## Decided after review
+
+- **A geometry's `drawRange`** is not kept in the batch, which draws the whole index;
+  the per-mesh copies keep it. Loaded models rarely set one. Left as it is.
 - `show()` returns how many meshes are tinted; the batch and the box count every mesh.
 
 ## Left to the builder

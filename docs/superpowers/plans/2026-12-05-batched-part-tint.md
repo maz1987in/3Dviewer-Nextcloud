@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Tint a chosen part with more than 400 meshes whole, as one BatchedMesh, or a box past 4 million points.
+**Goal:** Tint a chosen part with more than 400 meshes whole, as one BatchedMesh, or a box past 64 MB of copied shapes.
 
-**Architecture:** `createPartHighlight(scene, { maxBatchedVertices })` keeps its copy-per-mesh path up to `MAX_TINTED` and adds a batch path and a box path past it.
+**Architecture:** `createPartHighlight(scene, { maxBatchedBytes })` keeps its copy-per-mesh path up to `MAX_TINTED` and adds a batch path and a box path past it.
 
 **Tech Stack:** three.js 0.187 (`BatchedMesh`, `Box3Helper`), Jest, Playwright.
 
