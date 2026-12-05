@@ -1,0 +1,58 @@
+# Keep a Rhino block instance's layer
+
+**Status:** built on autopilot ("do as you recommend"); decisions recorded here
+**Date:** 2026-12-05
+
+## Why
+
+The Layers list (`2026-12-05-rhino-layers-design.md`) counts a block's objects under the
+layers their definition puts them on, because Rhino3dmLoader builds each block instance as
+a bare `Object3D`: the instance's own attributes, its layer among them, never reach the
+model. A room of chairs placed as blocks on "Furniture" lists none of them under
+Furniture, a block on a layer the file hides is drawn anyway, and the instance's name is
+lost. That review left it as a follow-up.
+
+## Goals
+
+- A block instance carries its own attributes and type, as every other Rhino object does:
+  it lists under its own layer in Layers, counted once, and its switch hides or shows the
+  whole block.
+- A block on a layer the file hides starts hidden, as Rhino draws it.
+- A named block instance is named in Parts.
+
+## Non-goals
+
+- A block's objects listed under their own layers as well. Rhino draws a block by its
+  instance's layer; what is inside goes with it.
+- Instancing: the loader still clones a block's objects for each instance.
+- Nested blocks. A block inside a block is placed as the loader places it now, on its
+  own; it gets its attributes like any other instance.
+
+## Approaches
+
+| | Approach | Trade-off |
+|---|---|---|
+| **A (chosen)** | Subclass Rhino3dmLoader and, after its `_createGeometry`, give each instance it built its attributes. The loader adds the instances last, in an order the worker's data fixes, so they can be matched up exactly. | Relies on the loader's order. Checked before anything is changed: on any mismatch nothing is, and a warning is logged, so a new three.js loses the feature rather than misplaces layers. |
+| B | Copy `_createGeometry` into the app. | A private copy of 190 lines to keep in step with three.js. |
+| C | Patch three.js. | A patch to carry through every upgrade, for one assignment. |
+
+## Design
+
+- **`src/loaders/rhinoBlocks.js`**: `keepInstanceAttributes(object, data) → boolean`. It
+  lists the instances as the loader places them: for each `InstanceDefinition` in
+  `data.objects`, each `InstanceReference` whose `geometry.parentIdefId` is the
+  definition's `attributes.id`. These are the last children of `object`, in that order.
+  It checks each is a plain `Object3D` without `userData.attributes` whose matrix is the
+  reference's `geometry.xform.array`; if any is not, it changes nothing and returns false.
+  Otherwise each gets `userData.attributes` and `userData.objectType`
+  (`'InstanceReference'`), its name when the instance has one, and `visible` from its
+  layer as the loader does for other objects (shown when the layer is not in the table).
+- **`threeDM.js`**: loads with a `Rhino3dmLoader` subclass whose `_createGeometry` calls
+  the loader's own and then `keepInstanceAttributes`, logging a warning when it returns
+  false.
+- Nothing in Parts changes: `rhinoLayersOf` already lists the outermost node with a
+  layer, and properties already show an object's Type and Layer.
+
+## Left to the builder
+
+The fixture (`tests/fixtures/blocks.3dm`, written by rhino3dm, with its generator).
