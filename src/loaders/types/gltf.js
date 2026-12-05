@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { appAssetPath } from '../appAssetPath.js'
 import { BaseLoader, requestedFileNames, unmatchedResourceUrl } from '../BaseLoader.js'
+import { recordGltfExtras } from '../gltfExtras.js'
 
 /**
  * GLTF/GLB loader class
@@ -60,6 +61,7 @@ class GltfLoader extends BaseLoader {
 			}
 
 			const gltf = await this.parseModel(contentToParse, extension)
+			recordGltfExtras(gltf)
 
 			// Process the result
 			const result = this.processModel(gltf.scene, context)
