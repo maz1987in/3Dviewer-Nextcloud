@@ -63,6 +63,20 @@ element of one type. The filter matches types, but it lists at most 300 rows by 
   compact `ToggleSwitchRow` per type, labelled "Wall, 312" or "Window, 118 of 120 shown".
   Toggling an on switch hides the type; an off one shows it.
 
+## Decided after review
+
+- **A type switched during an isolation.** Hiding a type hides what the isolation hid
+  of it too, once the isolation ends; showing a type leaves what the isolation hid
+  beside the isolated row hidden until it ends, then shows it. Before this, ending the
+  isolation put those elements back as they were before it.
+- **Isolating a row brings back what a type hid inside it**, as it brings back what a
+  row's own Hide hid inside it: isolate means "show me this". Hiding a type after
+  isolating keeps it hidden.
+- **"Shown" counts an element's own flag.** An element of a shown type under a hidden
+  storey, or outside an isolated row, counts as shown and is not drawn, as a row's own
+  eye says "shown" under a hidden row.
+- **A partly shown type's switch is on**, and turning it off hides the rest.
+
 ## Left to the builder
 
 Styling inside the panel; fixtures.

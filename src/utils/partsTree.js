@@ -473,6 +473,8 @@ export function createPartsVisibility(model) {
 		/**
 		 * Hide or show nodes together, such as the elements of one IFC type, as Hide
 		 * does a row. A node under a hidden row is shown but stays covered by it.
+		 * During an isolation, what it hid beside the isolated row stays hidden until it
+		 * ends, and then comes back as this asked, not as it was before the isolation.
 		 *
 		 * @param {THREE.Object3D[]} nodes - The nodes
 		 * @param {boolean} hidden - The state to put them in
@@ -481,6 +483,13 @@ export function createPartsVisibility(model) {
 		setNodesHidden(nodes, hidden) {
 			let changed = false
 			for (const node of nodes) {
+				if (isolated?.undo.has(node) && isolated.undo.get(node) === hidden) {
+					isolated.undo.set(node, !hidden)
+					changed = true
+				}
+				if (isolated?.hid.has(node)) {
+					continue
+				}
 				if (node.visible === hidden) {
 					setVisible(node, !hidden)
 					changed = true
@@ -500,13 +509,20 @@ export function createPartsVisibility(model) {
 				this.unisolate()
 			}
 			const undo = new Map()
+			// What the isolation hid, beside the isolated row
+			const hid = new Set()
 			const touch = (node, visible) => {
 				if (!undo.has(node)) {
 					undo.set(node, node.visible)
 				}
 				setVisible(node, visible)
+				if (visible) {
+					hid.delete(node)
+				} else {
+					hid.add(node)
+				}
 			}
-			isolated = { id: record.id, undo }
+			isolated = { id: record.id, undo, hid }
 
 			for (let row = record; ; row = row.parent) {
 				const siblings = row.parent ? model.childrenOf(row.parent) : model.topLevel()
