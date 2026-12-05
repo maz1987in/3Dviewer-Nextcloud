@@ -78,7 +78,7 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 	const expanded = shallowRef(new Set())
 	const filter = ref('')
 	// The parts chosen, in the order they were; `selectedId` is the last one chosen, which
-	// the list scrolls to
+	// the list scrolls to, or null once that one is taken out
 	const selectedIds = ref([])
 	const selectedId = ref(null)
 	// Where a Shift choice runs from: the last row chosen by itself or added
@@ -415,7 +415,9 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 			if (chosenSet.value.has(record.id)) {
 				const rest = selectedIds.value.filter((other) => other !== record.id)
 				anchorId = rest.length > 0 ? rest[rest.length - 1] : null
-				choose(rest, anchorId)
+				// The list stays where the row was taken out: it follows the last one
+				// chosen only while that one still is
+				choose(rest, selectedId.value === record.id ? null : selectedId.value)
 			} else {
 				anchorId = record.id
 				choose([...selectedIds.value, record.id], record.id)

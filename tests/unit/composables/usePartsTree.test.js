@@ -310,9 +310,23 @@ describe('choosing several parts', () => {
 
 		parts.select(id('Pin'), 'toggle')
 		expect(parts.selectedIds).toEqual([id('Left')])
-		expect(parts.selectedId).toBe(id('Left'))
+		// The list stays where the row was taken out, not back at another one chosen
+		expect(parts.selectedId).toBeNull()
 		expect(parts.selection).toMatchObject({ label: 'Left' })
 		expect(tinted()).toBe(1)
+		// A Shift choice still runs from the last one chosen
+		parts.select(id('Right'), 'range')
+		expect(parts.selectedIds).toEqual([id('Left'), id('Right')])
+		parts.select(id('Right'))
+		parts.select(id('Left'), 'toggle')
+		parts.select(id('Right'), 'toggle')
+		expect(parts.selectedIds).toEqual([id('Left')])
+		parts.select(id('Pin'), 'toggle')
+		parts.select(id('Left'), 'toggle')
+		// Taking out another row than the last one chosen leaves the list on that one
+		expect(parts.selectedId).toBe(id('Pin'))
+		parts.select(id('Pin'), 'toggle')
+		parts.select(id('Left'))
 
 		// A plain choice is one part again
 		parts.select(id('Pin'), 'toggle')
