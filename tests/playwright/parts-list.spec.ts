@@ -48,7 +48,7 @@ function assemblyGltf() {
 		nodes: [
 			{ name: 'Assembly', children: [1, 2, 3, 4, 6] },
 			{ name: 'Housing', children: [7, 8] },
-			{ name: 'Bolt', mesh: 1, translation: [0, 0, 0] },
+			{ name: 'Bolt', mesh: 1, translation: [0, 0, 0], extras: { partNumber: 'B-12', supplier: { name: 'Acme' } } },
 			{ name: 'Shaft', children: [5] },
 			{ mesh: 3, translation: [0, -3, 0] },
 			{ name: 'Gear', mesh: 2, translation: [3, 0, 0] },
@@ -307,6 +307,28 @@ test.describe('the Parts panel', () => {
 		await page.mouse.click(turned.x, turned.y)
 		// Nothing is drawn there now, so nothing is chosen
 		await expect(tree(page).locator('[aria-selected="true"]')).toHaveCount(0)
+		expect(errors).toEqual([])
+	})
+
+	test('shows what the file says about a chosen part, and nothing for a part it says nothing about', async ({ page }) => {
+		const { errors } = await openViewer(page, server.url, ASSEMBLY)
+		await openParts(page)
+
+		await row(page, /^Bolt/).click()
+		const detail = panel(page).locator('.parts-detail')
+		await expect(detail.locator('.parts-detail-name')).toHaveText('Bolt')
+		const custom = detail.locator('details', { hasText: 'Custom properties' })
+		await expect(custom).toHaveAttribute('open', '')
+		await expect(custom).toContainText('partNumber')
+		await expect(custom).toContainText('B-12')
+		const supplier = detail.locator('details', { hasText: 'supplier' })
+		await supplier.locator('summary').click()
+		await expect(supplier).toContainText('Acme')
+
+		await row(page, /^Housing/).click()
+		await expect(detail.locator('.parts-detail-name')).toHaveText('Housing')
+		await expect(detail.locator('details')).toHaveCount(0)
+		await expect(detail.locator('.parts-note')).toHaveCount(0)
 		expect(errors).toEqual([])
 	})
 

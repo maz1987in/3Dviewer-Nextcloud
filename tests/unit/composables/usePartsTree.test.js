@@ -8,12 +8,19 @@ import * as THREE from 'three'
 import { nextTick } from 'vue'
 import { usePartsTree } from '../../../src/composables/usePartsTree.js'
 import { openIfcProperties } from '../../../src/loaders/ifcProperties.js'
+import { partPropertiesOf } from '../../../src/utils/partProperties.js'
+import { setFileProperties } from '../../../src/utils/fileProperties.js'
 
 jest.mock('../../../src/utils/logger.js', () => ({
 	logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() },
 }))
 
 jest.mock('../../../src/loaders/ifcProperties.js', () => ({ openIfcProperties: jest.fn() }))
+
+jest.mock('../../../src/utils/partProperties.js', () => {
+	const actual = jest.requireActual('../../../src/utils/partProperties.js')
+	return { ...actual, partPropertiesOf: jest.fn(actual.partPropertiesOf) }
+})
 
 const box = (name, x) => {
 	const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial())
@@ -428,6 +435,55 @@ describe('IFC properties', () => {
 		parts.init(root, world)
 		parts.select(parts.rows[1].id)
 		expect(parts.selection.ifc).toBeNull()
+	})
+})
+
+describe('what the file says about a part', () => {
+	it('shows a glTF part\'s custom properties, and nothing for a part its file says nothing about', () => {
+		const { world, root, pin } = scene()
+		setFileProperties(pin, { kind: 'gltf', node: { partNumber: 'P-7' }, mesh: null })
+		const parts = usePartsTree()
+		parts.init(root, world)
+
+		parts.select(parts.rows[1].id)
+		expect(parts.selection.file).toEqual({ facts: [], sets: [{ name: 'Custom properties', properties: [{ name: 'partNumber', value: 'P-7' }] }] })
+		expect(parts.selection.ifc).toBeNull()
+
+		parts.select(parts.rows[0].id)
+		expect(parts.selection.file).toBeNull()
+	})
+
+	it('describes a chosen part once, however often the list changes while it is chosen', () => {
+		const { world, root, pin } = scene()
+		setFileProperties(pin, { kind: 'gltf', node: { partNumber: 'P-7' }, mesh: null })
+		const parts = usePartsTree()
+		parts.init(root, world)
+		partPropertiesOf.mockClear()
+
+		parts.select(parts.rows[1].id)
+		expect(parts.selection.file.sets).toHaveLength(1)
+		parts.toggleHidden(parts.rows[0].id)
+		expect(parts.selection.file.sets).toHaveLength(1)
+		parts.toggleHidden(parts.rows[0].id)
+		expect(parts.selection.file.sets).toHaveLength(1)
+
+		expect(partPropertiesOf).toHaveBeenCalledTimes(1)
+	})
+
+	it('leaves an IFC element to its own properties', () => {
+		const wall = box('North wall', 0)
+		wall.userData.ifc = { expressID: 26, name: 'North wall', typeLabel: 'Wall' }
+		const root = new THREE.Group()
+		root.add(wall, box('Other', 3))
+		const world = new THREE.Scene()
+		world.add(root)
+		const parts = usePartsTree({ readIfcProperties: jest.fn().mockResolvedValue({ sets: [] }) })
+		parts.init(root, world)
+
+		parts.select(parts.rows[0].id)
+
+		expect(parts.selection.file).toBeNull()
+		expect(parts.selection.ifc).toMatchObject({ type: 'Wall' })
 	})
 })
 
