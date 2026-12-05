@@ -955,7 +955,6 @@ import { measurementsFromJson, measurementsToJson } from '../utils/measurementJs
 import { millimetresPerUnit, millimetresPerFileUnit, defaultDisplayUnit, formatLength } from '../utils/sourceUnits.js'
 import { usePerformance } from '../composables/usePerformance.js'
 import { useExport, getGeometryStats } from '../composables/useExport.js'
-import { withShownOnly } from '../utils/shownForExport.js'
 import { useModelStats } from '../composables/useModelStats.js'
 import { useProgressiveTextures } from '../composables/useProgressiveTextures.js'
 import { useTheme } from '../composables/useTheme.js'
@@ -3763,8 +3762,10 @@ export default {
 				logger.info('ThreeViewer', 'Starting export', { format })
 
 				// Pre-export geometry check
-				const stats = onlyShown
-					? withShownOnly(modelRoot.value, () => getGeometryStats(modelRoot.value))
+				// Of what will be written: only the parts showing, when those are asked for
+				const shown = onlyShown ? await import('../utils/shownForExport.js') : null
+				const stats = shown
+					? shown.withShownOnly(modelRoot.value, () => getGeometryStats(modelRoot.value))
 					: getGeometryStats(modelRoot.value)
 				logger.info('ThreeViewer', 'Export geometry stats', stats)
 

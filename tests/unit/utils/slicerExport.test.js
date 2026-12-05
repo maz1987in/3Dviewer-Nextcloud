@@ -5,6 +5,7 @@
 import * as THREE from 'three'
 import { STLExporter } from 'three/examples/jsm/exporters/STLExporter.js'
 import { parseInMillimetres, sendsFileAsIs, sendFormat, hasSurface, sentName } from '../../../src/utils/slicerExport.js'
+import * as shown from '../../../src/utils/shownForExport.js'
 
 const passthrough = { extension: 'stl', passthroughFormats: ['stl', '3mf'], fileId: 7, unitChosen: false, millimetresPerUnit: 1 }
 
@@ -105,11 +106,11 @@ describe('Send to Slicer of only the parts showing', () => {
 		const { root, hidden } = scene()
 
 		const all = parseInMillimetres(root, 10, () => new STLExporter().parse(root))
-		const shown = parseInMillimetres(root, 10, () => new STLExporter().parse(root), { shownOnly: true })
+		const written = parseInMillimetres(root, 10, () => new STLExporter().parse(root), { shown })
 
 		expect(triangles(all)).toBe(24)
-		expect(triangles(shown)).toBe(12)
-		expect(shown).toContain('vertex 5 5 5')
+		expect(triangles(written)).toBe(12)
+		expect(written).toContain('vertex 5 5 5')
 		expect(root.children[1]).toBe(hidden)
 	})
 
@@ -118,7 +119,7 @@ describe('Send to Slicer of only the parts showing', () => {
 		root.children[0].visible = false
 
 		expect(hasSurface(root)).toBe(true)
-		expect(hasSurface(root, { shownOnly: true })).toBe(false)
+		expect(hasSurface(root, { shown })).toBe(false)
 	})
 
 	it('never sends the file as it is, which holds every part', () => {

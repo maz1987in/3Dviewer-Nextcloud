@@ -171,17 +171,3 @@ export function copyShown(root, cloneTree) {
 		return copy
 	})
 }
-
-/**
- * Whether the tools panel offers to export only the parts showing: while the Parts panel
- * hides or isolates something, for any format but a ZIP (the source files, always all
- * of them).
- *
- * @param {?{hidden: number, isolated: boolean}} summary - The Parts panel's summary, or
- *   nothing before the panel is loaded
- * @param {string} format - The export format chosen
- * @return {boolean}
- */
-export function offersShownOnly(summary, format) {
-	return Boolean(summary && (summary.hidden > 0 || summary.isolated) && format !== 'zip')
-}

@@ -7,7 +7,6 @@ import { ref, readonly } from 'vue'
 import { NothingToExportError } from '../utils/exportErrors.js'
 import { buildUsdz, hasSurfaces } from '../utils/usdz.js'
 import { withExportState } from '../utils/ownDisplayState.js'
-import { copyShown, planShownOnly, withPlan, withShownOnly } from '../utils/shownForExport.js'
 import { logger } from '../utils/logger.js'
 
 /**
@@ -33,22 +32,31 @@ export function getGeometryStats(object) {
 }
 
 /**
- * The model a GLB or USDZ is written from: the model itself, or with `shownOnly` a copy
- * of the parts showing. Those two exporters read the model across `await`s, so the
- * parts left out cannot be taken out of the model for them (shownForExport.js).
+ * The code that leaves out the parts not showing (shownForExport.js), loaded only for an
+ * export that asks for it.
+ *
+ * @param {boolean} shownOnly - Only the parts showing
+ * @return {Promise<?object>} The module, or null for an export of the whole model
+ */
+const loadShown = (shownOnly) => (shownOnly ? import('../utils/shownForExport.js') : Promise.resolve(null))
+
+/**
+ * The model a GLB or USDZ is written from: the model itself, or a copy of the parts
+ * showing. Those two exporters read the model across `await`s, so the parts left out
+ * cannot be taken out of the model for them (shownForExport.js).
  *
  * @param {THREE.Object3D} object - The model, in the state the export writes
- * @param {boolean} shownOnly - Only the parts showing
+ * @param {?object} shown - shownForExport.js, for only the parts showing
  * @param {string} format - The format's name, for NothingToExportError
  * @return {Promise<THREE.Object3D>}
  * @throws {NothingToExportError} When no surface is showing
  */
-async function exportInput(object, shownOnly, format) {
-	if (!shownOnly) {
+async function exportInput(object, shown, format) {
+	if (!shown) {
 		return object
 	}
 	const { clone } = await import('three/examples/jsm/utils/SkeletonUtils.js')
-	const copy = copyShown(object, clone)
+	const copy = shown.copyShown(object, clone)
 	if (!hasSurfaces(copy)) {
 		throw new NothingToExportError(format)
 	}
@@ -56,18 +64,27 @@ async function exportInput(object, shownOnly, format) {
 }
 
 /**
- * Throw when an export of only the parts showing would hold no surface. STL and OBJ
- * would otherwise write an empty file.
+ * Run a synchronous STL or OBJ write: of the whole model, or of the parts showing, the
+ * others listed before withExportState shows them again and left out around the
+ * exporter's own call. An export of the parts showing that would hold no surface throws
+ * rather than write an empty file.
  *
- * @param {?object} plan - From planShownOnly, or null for the whole model
  * @param {THREE.Object3D} object - The model
+ * @param {?object} shown - shownForExport.js, for only the parts showing
  * @param {string} format - The format's name
+ * @param {Function} parse - The exporter's `parse()` of the model
+ * @return {*} What `parse` returns
  * @throws {NothingToExportError}
  */
-function checkShown(plan, object, format) {
-	if (plan && !withPlan(plan, () => hasSurfaces(object))) {
+function writeSync(object, shown, format, parse) {
+	if (!shown) {
+		return withExportState(object, parse)
+	}
+	const plan = shown.planShownOnly(object)
+	if (!shown.withPlan(plan, () => hasSurfaces(object))) {
 		throw new NothingToExportError(format)
 	}
+	return withExportState(object, () => shown.withPlan(plan, parse))
 }
 
 export function useExport() {
@@ -147,7 +164,7 @@ export function useExport() {
 
 			const { GLTFExporter } = await import('three/examples/jsm/exporters/GLTFExporter.js')
 			const exporter = new GLTFExporter()
-			const input = await exportInput(object, shownOnly, 'GLB')
+			const input = await exportInput(object, await loadShown(shownOnly), 'GLB')
 
 			return new Promise((resolve, reject) => {
 				exportProgress.value = { stage: 'Exporting to GLB...', percentage: 30 }
@@ -331,11 +348,8 @@ export function useExport() {
 			// The model as an export writes it, for exactly this synchronous call: a
 			// render mode's stand-ins come off and exploded parts go back together, as
 			// placed with the gizmo and posed by its animation
-			// Only the parts showing: listed before withExportState shows the hidden ones
-			// again, and left out around the exporter's own call
-			const plan = shownOnly ? planShownOnly(object) : null
-			checkShown(plan, object, 'STL')
-			const result = withExportState(object, () => withPlan(plan, () => exporter.parse(object, { binary: true })))
+			const shown = await loadShown(shownOnly)
+			const result = writeSync(object, shown, 'STL', () => exporter.parse(object, { binary: true }))
 
 			exportProgress.value = { stage: 'Creating binary STL file...', percentage: 70 }
 			await new Promise(resolve => setTimeout(resolve, 100))
@@ -395,9 +409,8 @@ export function useExport() {
 			// Parse returns a string
 			// OBJ names each part's material; write the model's own, not a stand-in's, and
 			// its parts together, not where Exploded view moved them
-			const plan = shownOnly ? planShownOnly(object) : null
-			checkShown(plan, object, 'OBJ')
-			const result = withExportState(object, () => withPlan(plan, () => exporter.parse(object)))
+			const shown = await loadShown(shownOnly)
+			const result = writeSync(object, shown, 'OBJ', () => exporter.parse(object))
 
 			exportProgress.value = { stage: 'Creating text file...', percentage: 70 }
 			await new Promise(resolve => setTimeout(resolve, 100))
@@ -432,8 +445,8 @@ export function useExport() {
 	 * @param {string} spec.filename - base filename, without extension
 	 * @param {string} spec.extension - file extension, without the dot
 	 * @param {string} spec.mimeType - MIME type of the file
-	 * @param {Function} spec.produce - async (object, progress) => file contents; may call
-	 *   progress(0..1) as it goes
+	 * @param {Function} spec.produce - async (object, progress, shown) => file contents; may
+	 *   call progress(0..1) as it goes; `shown` is shownForExport.js with `shownOnly`
 	 * @param {boolean} [spec.points] - The format holds point clouds as well as meshes
 	 * @param {Function} [spec.onFile] - async (blob, filename) => void, given the file
 	 *   instead of it being downloaded
@@ -446,8 +459,9 @@ export function useExport() {
 		if (!object) {
 			throw new Error('No object provided for export')
 		}
+		const shown = await loadShown(shownOnly)
 		const check = () => hasSurfaces(object, { points })
-		if (!(shownOnly ? withShownOnly(object, check) : check())) {
+		if (!(shown ? shown.withShownOnly(object, check) : check())) {
 			const error = new NothingToExportError(label)
 			exportError.value = error.message
 			throw error
@@ -463,7 +477,7 @@ export function useExport() {
 			exportProgress.value = { stage: `Exporting geometry to ${label}...`, percentage: 40 }
 			const result = await produce(object, (fraction) => {
 				exportProgress.value = { stage: `Exporting geometry to ${label}...`, percentage: 40 + Math.round(fraction * 50) }
-			})
+			}, shown)
 
 			const blob = new Blob([result], { type: mimeType })
 			const sizeMB = (blob.size / 1024 / 1024).toFixed(2)
@@ -501,21 +515,21 @@ export function useExport() {
 		extension: 'ply',
 		mimeType: 'model/ply',
 		points: true,
-		produce: async (obj) => {
+		produce: async (obj, progress, shown) => {
 			const { PLYExporter } = await import('three/examples/jsm/exporters/PLYExporter.js')
 			// parse(object, onDone, options): the options are the third argument
 			// PLYExporter writes every mesh and point cloud it walks to, hidden or not; it
 			// reads only traverse() and each object's own matrixWorld, so hand it just the
 			// ones the viewer shows, as 3MF, USDZ and the surface check take
-			const shown = []
+			const drawn = []
 			const walk = typeof obj.traverseVisible === 'function' ? 'traverseVisible' : 'traverse'
-			const collect = () => obj[walk]((child) => { if (child.isMesh || child.isPoints) shown.push(child) })
-			if (shownOnly) {
-				withShownOnly(obj, collect)
+			const collect = () => obj[walk]((child) => { if (child.isMesh || child.isPoints) drawn.push(child) })
+			if (shown) {
+				shown.withShownOnly(obj, collect)
 			} else {
 				collect()
 			}
-			const visibleOnly = { traverse: (callback) => shown.forEach(callback) }
+			const visibleOnly = { traverse: (callback) => drawn.forEach(callback) }
 			return withExportState(obj, () => new PLYExporter().parse(visibleOnly, null, { binary: true, littleEndian: true }))
 		},
 	})
@@ -540,10 +554,10 @@ export function useExport() {
 		filename,
 		extension: '3mf',
 		mimeType: 'model/3mf',
-		produce: async (obj, progress) => {
+		produce: async (obj, progress, shown) => {
 			const { build3MF } = await import('../utils/threeMFWriter.js')
 			// Null when welding left no triangle that the surface check could not foresee
-			const scope = shownOnly ? (fn) => withShownOnly(obj, fn) : undefined
+			const scope = shown ? (fn) => shown.withShownOnly(obj, fn) : undefined
 			const file = await build3MF(obj, { millimetresPerUnit, onProgress: progress, scope })
 			if (!file) {
 				throw new NothingToExportError('3MF')
@@ -577,7 +591,7 @@ export function useExport() {
 		filename,
 		extension: 'usdz',
 		mimeType: 'model/vnd.usdz+zip',
-		produce: async (obj) => buildUsdz(await exportInput(obj, shownOnly, 'USDZ'), { millimetresPerUnit }),
+		produce: async (obj, progress, shown) => buildUsdz(await exportInput(obj, shown, 'USDZ'), { millimetresPerUnit }),
 	})
 
 	/**

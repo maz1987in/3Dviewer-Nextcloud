@@ -170,7 +170,6 @@ import { useFocusTrap } from '../composables/useFocusTrap.js'
 import { logger } from '../utils/logger.js'
 import { uploadTempFile, deleteTempFile } from '../utils/slicerApi.js'
 import { parseInMillimetres, sendsFileAsIs, sendFormat, hasSurface, sentName } from '../utils/slicerExport.js'
-import { withShownOnly } from '../utils/shownForExport.js'
 
 export default {
 	name: 'SlicerModal',
@@ -328,6 +327,9 @@ export default {
 		 * @param {string} format - Export format ('stl', 'obj', 'ply' or '3mf')
 		 * @return {Promise<Blob>} Exported blob
 		 */
+		// What leaves out the parts not showing, loaded only when those are to be left out
+		const loadShown = () => (props.shownOnly ? import('../utils/shownForExport.js') : Promise.resolve(null))
+
 		const exportModel = async (format = 'stl') => {
 			if (!props.modelObject) {
 				throw new Error('No model object provided')
@@ -340,13 +342,14 @@ export default {
 
 			try {
 				let exportedBlob
+				const shown = await loadShown()
 
 				if (format === 'stl') {
 					const { STLExporter } = await import('three/examples/jsm/exporters/STLExporter.js')
 					const exporter = new STLExporter()
 					exportMessage.value = t('threedviewer', 'Converting to STL format...')
 					await new Promise(resolve => setTimeout(resolve, 100))
-					const result = parseInMillimetres(props.modelObject, props.millimetresPerUnit, () => exporter.parse(props.modelObject, { binary: true }), { shownOnly: props.shownOnly })
+					const result = parseInMillimetres(props.modelObject, props.millimetresPerUnit, () => exporter.parse(props.modelObject, { binary: true }), { shown })
 					exportMessage.value = t('threedviewer', 'Creating file...')
 					await new Promise(resolve => setTimeout(resolve, 100))
 					// Match useExport.js: STL is a first-class format with a registered MIME.
@@ -356,7 +359,7 @@ export default {
 					const exporter = new OBJExporter()
 					exportMessage.value = t('threedviewer', 'Converting to OBJ format...')
 					await new Promise(resolve => setTimeout(resolve, 100))
-					const result = parseInMillimetres(props.modelObject, props.millimetresPerUnit, () => exporter.parse(props.modelObject), { shownOnly: props.shownOnly })
+					const result = parseInMillimetres(props.modelObject, props.millimetresPerUnit, () => exporter.parse(props.modelObject), { shown })
 					exportMessage.value = t('threedviewer', 'Creating file...')
 					await new Promise(resolve => setTimeout(resolve, 100))
 					exportedBlob = new Blob([result], { type: 'model/obj' })
@@ -366,7 +369,7 @@ export default {
 					exportMessage.value = t('threedviewer', 'Converting to PLY format...')
 					await new Promise(resolve => setTimeout(resolve, 100))
 					// parse(object, onDone, options): passed second, the options were ignored
-					const result = parseInMillimetres(props.modelObject, props.millimetresPerUnit, () => exporter.parse(props.modelObject, null, { binary: true, littleEndian: true }), { shownOnly: props.shownOnly })
+					const result = parseInMillimetres(props.modelObject, props.millimetresPerUnit, () => exporter.parse(props.modelObject, null, { binary: true, littleEndian: true }), { shown })
 					exportMessage.value = t('threedviewer', 'Creating file...')
 					await new Promise(resolve => setTimeout(resolve, 100))
 					exportedBlob = new Blob([result], { type: 'application/octet-stream' })
@@ -374,7 +377,7 @@ export default {
 					exportMessage.value = t('threedviewer', 'Converting to 3MF format…')
 					const { build3MF } = await import('../utils/threeMFWriter.js')
 					// Written in millimetres, as the other formats; null when there is no mesh to write
-					const scope = props.shownOnly ? (fn) => withShownOnly(props.modelObject, fn) : undefined
+					const scope = shown ? (fn) => shown.withShownOnly(props.modelObject, fn) : undefined
 					const result = await build3MF(props.modelObject, { millimetresPerUnit: props.millimetresPerUnit, scope })
 					if (!result) {
 						throw new Error(t('threedviewer', 'This model has no surface to write to a 3MF file'))
@@ -486,7 +489,8 @@ export default {
 					filename = sentName(props.filename || filename)
 				} else {
 					// G-code is lines, and a point cloud has no faces: either would be an empty file
-					if (!hasSurface(props.modelObject, { shownOnly: props.shownOnly })) {
+					const shown = await loadShown()
+					if (!hasSurface(props.modelObject, { shown })) {
 						throw new Error(isPassthrough.value
 							? t('threedviewer', '{name} cannot open a {format} file from a link, and this model has no surface to convert', { name: slicer.name, format: sourceExtension.value.toUpperCase() })
 							: t('threedviewer', 'This model has no surface to write to a {format} file', { format: fmt.toUpperCase() }))

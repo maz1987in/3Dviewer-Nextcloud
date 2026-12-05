@@ -4,7 +4,8 @@
  * viewer draws without it while a part inside it is isolated.
  */
 import * as THREE from 'three'
-import { offersShownOnly, planShownOnly, withPlan, withShownOnly } from '../../../src/utils/shownForExport.js'
+import { planShownOnly, withPlan, withShownOnly } from '../../../src/utils/shownForExport.js'
+import { offersShownOnly } from '../../../src/utils/shownOnlyOffer.js'
 import { isOwnGeometryOff, setOwnGeometryOff } from '../../../src/utils/viewerHidden.js'
 import { createPartsModel, createPartsVisibility } from '../../../src/utils/partsTree.js'
 
