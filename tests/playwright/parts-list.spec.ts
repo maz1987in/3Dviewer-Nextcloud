@@ -403,9 +403,10 @@ test.describe('exporting only the parts showing', () => {
 		await row(page, /^Bolt/).click()
 		await action(page, 'Isolate').click()
 		await expect(onlyShowing(page)).toHaveAttribute('aria-checked', 'false')
-		// Off, an export is still the whole model, and the bolt stays alone on screen after
+		// Off, an export is still the whole model, and the bolt stays alone after it (the
+		// panel shows every part for the export and hides them again)
 		expect(await exportStl(page)).toBe(6 * 12)
-		await expect.poll(async () => (await colours(page)).red).toBeLessThan(20)
+		await expect.poll(async () => (await sceneState(page)).housing).toBe(false)
 
 		await onlyShowing(page).click()
 		await expect(onlyShowing(page)).toHaveAttribute('aria-checked', 'true')
