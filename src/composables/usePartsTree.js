@@ -77,7 +77,12 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 	const modelRevision = ref(0)
 	const expanded = shallowRef(new Set())
 	const filter = ref('')
+	// The parts chosen, in the order they were; `selectedId` is the last one chosen, which
+	// the list scrolls to
+	const selectedIds = ref([])
 	const selectedId = ref(null)
+	// Where a Shift choice runs from: the last row chosen by itself or added
+	let anchorId = null
 	// Whether the list is on screen: a click on the viewport chooses a part only then
 	const active = ref(false)
 	const ifc = shallowRef({ id: null, state: 'idle', data: null })
@@ -131,11 +136,13 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 		expanded: record.expandable && expanded.value.has(record.id),
 		hidden: visibility.isHidden(record),
 		covered: visibility.isCoveredByAncestor(record),
-		selected: record.id === selectedId.value,
-		isolated: record.id === visibility.isolatedId,
+		selected: chosenSet.value.has(record.id),
+		isolated: visibility.isIsolated(record),
 		parts: record.parts,
 		...extra,
 	})
+
+	const chosenSet = computed(() => new Set(selectedIds.value))
 
 	const searchResult = computed(() => {
 		modelRevision.value
@@ -189,7 +196,7 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 			preparing: preparing.value,
 			parts: model ? model.parts : 0,
 			hidden: visibility ? visibility.hiddenCount : 0,
-			isolated: visibility ? visibility.isolatedId !== null : false,
+			isolated: visibility ? visibility.isolatedIds.length > 0 : false,
 			searching: searchResult.value !== null,
 			matches: searchResult.value ? searchResult.value.matches.length : 0,
 			truncated: searchResult.value ? searchResult.value.truncated : false,
@@ -198,7 +205,7 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 
 	const selection = computed(() => {
 		revision.value
-		const record = model && selectedId.value ? model.get(selectedId.value) : null
+		const record = model && selectedIds.value.length === 1 ? model.get(selectedIds.value[0]) : null
 		if (!record) {
 			return null
 		}
@@ -212,7 +219,7 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 			path: pathLabel(record),
 			hidden: visibility.isHidden(record),
 			covered: visibility.isCoveredByAncestor(record),
-			isolated: record.id === visibility.isolatedId,
+			isolated: visibility.isIsolated(record),
 			ifc: element
 				? {
 					type: element.typeLabel || '',
@@ -228,6 +235,60 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 	})
 
 	const recordOf = (id) => (model && id ? model.get(id) : null)
+
+	/**
+	 * @param {string|string[]} ids - A row's id, or several
+	 * @return {PartRecord[]} Their rows that are in the model, outermost first
+	 */
+	const recordsOf = (ids) => (Array.isArray(ids) ? ids : [ids])
+		.map(recordOf)
+		.filter(Boolean)
+		.sort((a, b) => a.depth - b.depth)
+
+	/**
+	 * @param {PartRecord} record - A row
+	 * @return {boolean} Whether it, or a row it is inside, is isolated
+	 */
+	const isInsideIsolated = (record) => {
+		for (let row = record; row; row = row.parent) {
+			if (visibility.isIsolated(row)) {
+				return true
+			}
+		}
+		return false
+	}
+
+	/**
+	 * @param {PartRecord[]} records - Rows
+	 * @return {boolean} Whether what is isolated is these rows: each is isolated or inside
+	 *   a row that is, and each row isolated is one of them
+	 */
+	const isolationIs = (records) => {
+		const isolatedIds = visibility ? visibility.isolatedIds : []
+		return records.length > 0 && isolatedIds.length > 0
+			&& records.every(isInsideIsolated)
+			&& isolatedIds.every((id) => records.some((record) => record.id === id))
+	}
+
+	/** How many names the panel lists of the parts chosen. */
+	const NAMES_SHOWN = 10
+
+	// The parts chosen, for the buttons that act on them all and the list of their names
+	const chosen = computed(() => {
+		revision.value
+		const records = model ? selectedIds.value.map((id) => model.get(id)).filter(Boolean) : []
+		return {
+			count: records.length,
+			ids: records.map((record) => record.id),
+			names: records.slice(0, NAMES_SHOWN).map((record) => record.label),
+			more: Math.max(0, records.length - NAMES_SHOWN),
+			// Every one is hidden, by itself or by a row above it: the button shows them
+			hidden: records.length > 0 && records.every((record) => visibility.isHidden(record) || visibility.isCoveredByAncestor(record)),
+			// Every one is under a hidden row: neither Hide nor Show can do anything
+			covered: records.length > 0 && records.every((record) => visibility.isCoveredByAncestor(record)),
+			isolated: isolationIs(records),
+		}
+	})
 
 	/** Re-tint the chosen part, after it or what covers it has changed. */
 	const refreshHighlight = () => {
@@ -290,6 +351,8 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 		animateCamera(center.clone().addScaledVector(direction, distance), center, 400)
 	}
 
+	const isOnlyChoice = (id) => selectedIds.value.length === 1 && selectedIds.value[0] === id
+
 	const loadIfc = async (record) => {
 		const element = ifcElementOf(record)
 		if (!element || !(readIfcProperties || sourceFile)) {
@@ -299,13 +362,13 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 		ifc.value = { id: record.id, state: 'loading', data: null }
 		try {
 			const data = await readProperties(element.expressID)
-			if (selectedId.value === record.id) {
+			if (isOnlyChoice(record.id)) {
 				ifc.value = { id: record.id, state: data && data.sets.length > 0 ? 'ready' : 'none', data }
 				touch()
 			}
 		} catch (error) {
 			logger.warn('usePartsTree', 'Reading IFC properties failed', error)
-			if (selectedId.value === record.id) {
+			if (isOnlyChoice(record.id)) {
 				ifc.value = { id: record.id, state: 'error', data: null }
 				touch()
 			}
@@ -313,23 +376,63 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 	}
 
 	/**
-	 * Choose a part, or none.
+	 * @param {string[]} ids - The parts now chosen
+	 * @param {?string} last - The one the list scrolls to
+	 */
+	const choose = (ids, last) => {
+		selectedIds.value = ids
+		selectedId.value = last
+		if (ids.length === 0) {
+			anchorId = null
+			highlight?.clear()
+		} else {
+			highlight.show(ids.flatMap((id) => model.renderablesOf(model.get(id))))
+		}
+		ifc.value = { id: null, state: 'idle', data: null }
+		touch()
+		if (ids.length === 1) {
+			loadIfc(model.get(ids[0]))
+		}
+	}
+
+	/**
+	 * Choose a part, or none; or add one to the parts chosen, or take it out; or choose
+	 * every row from the last one chosen to this one, in the list as it is shown.
 	 *
 	 * @param {?string} id - A row's id
+	 * @param {'only'|'toggle'|'range'} [mode] - How: this part alone (the default), added
+	 *   or taken out, or a run of rows
 	 */
-	const select = (id) => {
+	const select = (id, mode = 'only') => {
 		const record = recordOf(id)
-		selectedId.value = record ? record.id : null
 		if (!record) {
-			highlight?.clear()
-			ifc.value = { id: null, state: 'idle', data: null }
-			touch()
+			if (mode === 'only') {
+				choose([], null)
+			}
 			return
 		}
-		const meshes = model.renderablesOf(record)
-		highlight.show(meshes)
-		touch()
-		loadIfc(record)
+		if (mode === 'toggle') {
+			if (chosenSet.value.has(record.id)) {
+				const rest = selectedIds.value.filter((other) => other !== record.id)
+				anchorId = rest.length > 0 ? rest[rest.length - 1] : null
+				choose(rest, anchorId)
+			} else {
+				anchorId = record.id
+				choose([...selectedIds.value, record.id], record.id)
+			}
+			return
+		}
+		if (mode === 'range') {
+			const listed = rows.value.map((row) => row.id)
+			const from = listed.indexOf(anchorId)
+			const to = listed.indexOf(record.id)
+			if (from >= 0 && to >= 0) {
+				choose(listed.slice(Math.min(from, to), Math.max(from, to) + 1), record.id)
+				return
+			}
+		}
+		anchorId = record.id
+		choose([record.id], record.id)
 	}
 
 	/**
@@ -358,23 +461,46 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 		expanded.value = next
 	}
 
-	const toggleHidden = (id) => {
-		const record = recordOf(id)
-		if (record && visibility.setHidden(record, !visibility.isHidden(record))) {
+	/**
+	 * Hide a row, or several; when every one is hidden already, show them.
+	 *
+	 * @param {string|string[]} ids - A row's id, or several
+	 */
+	const toggleHidden = (ids) => {
+		const records = recordsOf(ids)
+		if (records.length === 0) {
+			return
+		}
+		const show = records.every((record) => visibility.isHidden(record) || visibility.isCoveredByAncestor(record))
+		let changed = false
+		// Outermost first: a row shown uncovers the rows inside it, and a row hidden
+		// covers them
+		records.forEach((record) => {
+			if (show || !visibility.isCoveredByAncestor(record)) {
+				changed = visibility.setHidden(record, !show) || changed
+			}
+		})
+		if (changed) {
 			refreshHighlight()
 			touch()
 		}
 	}
 
-	const isolate = (id) => {
-		const record = recordOf(id)
-		if (!record) {
+	/**
+	 * Show only a row, or several; when it is those that are isolated, show what was
+	 * showing before.
+	 *
+	 * @param {string|string[]} ids - A row's id, or several
+	 */
+	const isolate = (ids) => {
+		const records = recordsOf(ids)
+		if (records.length === 0) {
 			return
 		}
-		if (visibility.isolatedId === record.id) {
+		if (isolationIs(records)) {
 			visibility.unisolate()
 		} else {
-			visibility.isolate(record)
+			visibility.isolate(records)
 		}
 		refreshHighlight()
 		touch()
@@ -414,17 +540,14 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 		touch()
 	}
 
-	const zoomToPart = (id) => {
-		const record = recordOf(id)
-		if (!record) {
-			return
-		}
+	/** @param {string|string[]} ids - A row's id, or several, to frame together */
+	const zoomToPart = (ids) => {
 		const box = new Box3()
-		model.renderablesOf(record).forEach((node) => {
+		recordsOf(ids).forEach((record) => model.renderablesOf(record).forEach((node) => {
 			if (node.visible) {
 				box.expandByObject(node)
 			}
-		})
+		}))
 		if (!box.isEmpty()) {
 			(zoomTo ?? moveCameraTo)(box)
 		}
@@ -502,7 +625,9 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 		visibility = null
 		model = null
 		sceneRef = null
+		selectedIds.value = []
 		selectedId.value = null
+		anchorId = null
 		expanded.value = new Set()
 		filter.value = ''
 		ifc.value = { id: null, state: 'idle', data: null }
@@ -523,6 +648,9 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 	}
 
 	/**
+	 * With Ctrl, ⌘ or Shift held, the part under the click is added to the parts chosen, or
+	 * taken out, and a click on nothing changes nothing.
+	 *
 	 * @param {MouseEvent} event - The click
 	 * @param {THREE.Camera} camera - The camera drawn through
 	 * @return {boolean} Whether it was taken as a choice
@@ -543,12 +671,15 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 			maxDistance: Infinity,
 		})
 		const path = hit ? model.pathTo(hit) : null
+		const adding = Boolean(event.ctrlKey || event.metaKey || event.shiftKey)
 		if (!path) {
-			select(null)
+			if (!adding) {
+				select(null)
+			}
 			return true
 		}
 		reveal(path)
-		select(path[path.length - 1].id)
+		select(path[path.length - 1].id, adding ? 'toggle' : 'only')
 		return true
 	}
 
@@ -558,7 +689,7 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 	 */
 	const setActive = (on) => {
 		active.value = on
-		if (!on && selectedId.value) {
+		if (!on && selectedIds.value.length > 0) {
 			select(null)
 		}
 	}
@@ -569,7 +700,7 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 	 * @return {?{count: number, runs: number[]}} null while nothing is hidden
 	 */
 	const captureParts = () => {
-		if (!model || !visibility || (visibility.hiddenCount === 0 && visibility.isolatedId === null)) {
+		if (!model || !visibility || (visibility.hiddenCount === 0 && visibility.isolatedIds.length === 0)) {
 			return null
 		}
 		return capturePartsShown(model.root)
@@ -609,7 +740,9 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 		rows,
 		summary,
 		selection,
+		chosen,
 		filter,
+		selectedIds,
 		selectedId,
 		active,
 		setActive,

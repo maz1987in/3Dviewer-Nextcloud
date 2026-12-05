@@ -378,6 +378,111 @@ test.describe('the Parts panel', () => {
 	})
 })
 
+test.describe('choosing several parts', () => {
+	const chosenRows = (page: Page) => tree(page).locator('[role="treeitem"][aria-selected="true"]')
+
+	test('Ctrl-click chooses parts from different rows, which are isolated together and named in the panel', async ({ page }) => {
+		const { errors } = await openViewer(page, server.url, ASSEMBLY)
+		await openParts(page)
+		await expect.poll(async () => (await colours(page)).green).toBeGreaterThan(200)
+		await expect(tree(page)).toHaveAttribute('aria-multiselectable', 'true')
+
+		await row(page, /^Housing/).locator('.parts-twisty').click()
+		await row(page, /^Lid/).click()
+		await row(page, /^Shaft/).click({ modifiers: ['ControlOrMeta'] })
+		await expect(chosenRows(page)).toHaveCount(2)
+		await expect(panel(page).getByText('2 parts chosen')).toBeVisible()
+		await expect(panel(page).locator('.parts-chosen li')).toHaveText(['Lid', 'Shaft › Gear'])
+		await expect.poll(async () => (await sceneState(page)).tint).toBe(2)
+
+		await action(page, 'Isolate').click()
+		await expect(action(page, 'Isolate')).toHaveAttribute('aria-pressed', 'true')
+		await expect(row(page, /^Lid/)).toHaveAccessibleName(/isolated/)
+		await expect(row(page, /^Shaft/)).toHaveAccessibleName(/isolated/)
+		const isolated = await page.evaluate(() => {
+			const viewer = (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer
+			return ['Lid', 'Base', 'Bolt', 'Gear', 'Spacer'].map((name) => viewer.modelRoot.getObjectByName(name).visible)
+		})
+		expect(isolated).toEqual([true, false, false, true, false])
+		await clickNothing(page)
+		await expect.poll(async () => (await colours(page)).green).toBeLessThan(20)
+		expect((await colours(page)).blue).toBeGreaterThan(200)
+
+		// Chosen again, a second press shows what was showing
+		await row(page, /^Lid/).click()
+		await row(page, /^Shaft/).click({ modifiers: ['ControlOrMeta'] })
+		await expect(action(page, 'Isolate')).toHaveAttribute('aria-pressed', 'true')
+		await action(page, 'Isolate').click()
+		await expect.poll(async () => (await colours(page)).green).toBeGreaterThan(200)
+
+		// Ctrl-click takes one out, and the panel shows the one left
+		await row(page, /^Shaft/).click({ modifiers: ['ControlOrMeta'] })
+		await expect(chosenRows(page)).toHaveCount(1)
+		await expect(panel(page).locator('.parts-detail-name')).toHaveText('Lid')
+		expect(errors).toEqual([])
+	})
+
+	test('Shift-click chooses a run of rows, which Hide hides together and Show brings back', async ({ page }) => {
+		const { errors } = await openViewer(page, server.url, ASSEMBLY)
+		await openParts(page)
+		await expect.poll(async () => (await colours(page)).green).toBeGreaterThan(200)
+
+		await row(page, /^Bolt/).click()
+		await row(page, /^Spacer/).click({ modifiers: ['Shift'] })
+		await expect(chosenRows(page)).toHaveCount(4)
+		await expect(row(page, /^Housing/)).toHaveAttribute('aria-selected', 'false')
+
+		await action(page, 'Hide').click()
+		await expect(panel(page).getByRole('status').filter({ hasText: '4 hidden' })).toBeVisible()
+		await expect(action(page, 'Show')).toBeVisible()
+		const state = await sceneState(page)
+		expect([state.bolt, state.shaft, state.housing]).toEqual([false, false, true])
+
+		await action(page, 'Show').click()
+		await expect(action(page, 'Hide')).toBeVisible()
+		expect((await sceneState(page)).bolt).toBe(true)
+		expect(errors).toEqual([])
+	})
+
+	test('from the keyboard, Shift with the arrows adds rows and Ctrl+Space takes one out', async ({ page }) => {
+		const { errors } = await openViewer(page, server.url, ASSEMBLY)
+		await openParts(page)
+
+		await tree(page).focus()
+		await page.keyboard.press('Space')
+		await page.keyboard.press('Shift+ArrowDown')
+		await page.keyboard.press('Shift+ArrowDown')
+		await expect(chosenRows(page)).toHaveCount(3)
+		await page.keyboard.press('ControlOrMeta+Space')
+		await expect(chosenRows(page)).toHaveCount(2)
+		await expect(row(page, /^Shaft/)).toHaveAttribute('aria-selected', 'false')
+		// Space alone chooses this row by itself again
+		await page.keyboard.press('Space')
+		await expect(chosenRows(page)).toHaveCount(1)
+		expect(errors).toEqual([])
+	})
+
+	test('Ctrl-click on the model adds the part under it, and a Ctrl-click on nothing keeps the choice', async ({ page }) => {
+		const { errors } = await openViewer(page, server.url, ASSEMBLY)
+		await openParts(page)
+		await expect.poll(async () => (await colours(page)).green).toBeGreaterThan(200)
+
+		const bolt = await screenOf(page, 'Bolt')
+		const gear = await screenOf(page, 'Gear')
+		expect(bolt.onCanvas && gear.onCanvas).toBe(true)
+		await page.mouse.click(bolt.x, bolt.y)
+		await expect(chosenRows(page)).toHaveCount(1)
+		await page.keyboard.down('ControlOrMeta')
+		await page.mouse.click(gear.x, gear.y)
+		const { x, y } = await bareCanvas(page)
+		await page.mouse.click(x, y)
+		await page.keyboard.up('ControlOrMeta')
+		await expect(chosenRows(page)).toHaveCount(2)
+		await expect(panel(page).locator('.parts-chosen li')).toHaveText(['Bolt', 'Shaft › Gear'])
+		expect(errors).toEqual([])
+	})
+})
+
 test.describe('exporting only the parts showing', () => {
 	/** Open the Export section, choose STL, export, and count the downloaded file's triangles */
 	async function exportStl(page: Page) {

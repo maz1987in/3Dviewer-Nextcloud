@@ -284,6 +284,173 @@ describe('choosing a part', () => {
 	})
 })
 
+describe('choosing several parts', () => {
+	const opened = () => {
+		const { world, root, ...nodes } = scene()
+		const parts = usePartsTree()
+		parts.init(root, world)
+		parts.toggleExpanded(parts.rows[0].id, true)
+		const id = (label) => parts.rows.find((row) => row.label === label).id
+		const tinted = () => world.children.find((child) => child.name === 'parts-highlight')?.children.length ?? 0
+		return { world, root, parts, id, tinted, ...nodes }
+	}
+
+	it('adds a part with a toggle and takes it out again, tinting every one chosen', () => {
+		const { parts, id, tinted } = opened()
+
+		parts.select(id('Left'))
+		parts.select(id('Pin'), 'toggle')
+
+		expect(parts.selectedIds).toEqual([id('Left'), id('Pin')])
+		expect(parts.selectedId).toBe(id('Pin'))
+		expect(parts.rows.filter((row) => row.selected).map((row) => row.label)).toEqual(['Left', 'Pin'])
+		expect(parts.selection).toBeNull()
+		expect(parts.chosen).toMatchObject({ count: 2, ids: [id('Left'), id('Pin')], names: ['Left', 'Pin'], more: 0 })
+		expect(tinted()).toBe(2)
+
+		parts.select(id('Pin'), 'toggle')
+		expect(parts.selectedIds).toEqual([id('Left')])
+		expect(parts.selectedId).toBe(id('Left'))
+		expect(parts.selection).toMatchObject({ label: 'Left' })
+		expect(tinted()).toBe(1)
+
+		// A plain choice is one part again
+		parts.select(id('Pin'), 'toggle')
+		parts.select(id('Right'))
+		expect(parts.selectedIds).toEqual([id('Right')])
+	})
+
+	it('chooses every row from the last one chosen, in the list as it is shown', () => {
+		const { parts, id } = opened()
+
+		parts.select(id('Left'))
+		parts.select(id('Pin'), 'range')
+		expect(parts.selectedIds).toEqual([id('Left'), id('Right'), id('Pin')])
+		// The anchor stays where the range began
+		parts.select(id('Assembly'), 'range')
+		expect(parts.selectedIds).toEqual([id('Assembly'), id('Left')])
+
+		// With a filter typed, over its matches
+		const right = id('Right')
+		const pin = id('Pin')
+		parts.setFilter('i')
+		expect(labels(parts)).toEqual(['Right', 'Pin'])
+		parts.select(pin)
+		parts.select(right, 'range')
+		expect(parts.selectedIds).toEqual([right, pin])
+	})
+
+	it('names the first ten chosen, and says how many more there are', () => {
+		const root = new THREE.Group()
+		for (let i = 1; i <= 12; i++) {
+			root.add(box(`Part ${i}`, i))
+		}
+		const world = new THREE.Scene()
+		world.add(root)
+		const parts = usePartsTree()
+		parts.init(root, world)
+
+		parts.select(parts.rows[0].id)
+		parts.select(parts.rows[11].id, 'range')
+		expect(parts.chosen.count).toBe(12)
+		expect(parts.chosen.names).toHaveLength(10)
+		expect(parts.chosen.names[0]).toBe('Part 1')
+		expect(parts.chosen.more).toBe(2)
+	})
+
+	it('hides every chosen part, and shows them when all are hidden, a row inside another included', () => {
+		const { parts, id, assembly, left, right } = opened()
+
+		parts.select(id('Left'))
+		parts.select(id('Right'), 'toggle')
+		parts.toggleHidden(parts.chosen.ids)
+		expect([left.visible, right.visible]).toEqual([false, false])
+		expect(parts.chosen.hidden).toBe(true)
+		parts.toggleHidden(parts.chosen.ids)
+		expect([left.visible, right.visible]).toEqual([true, true])
+		expect(parts.chosen.hidden).toBe(false)
+
+		parts.select(id('Assembly'))
+		parts.select(id('Left'), 'toggle')
+		parts.toggleHidden(parts.chosen.ids)
+		expect(assembly.visible).toBe(false)
+		expect(parts.chosen).toMatchObject({ hidden: true, covered: false })
+		parts.toggleHidden(parts.chosen.ids)
+		expect([assembly.visible, left.visible]).toEqual([true, true])
+		expect(parts.summary.hidden).toBe(0)
+	})
+
+	it('isolates the chosen parts together, and a second press ends it', () => {
+		const { parts, id, assembly, left, right, pin } = opened()
+
+		parts.select(id('Left'))
+		parts.select(id('Pin'), 'toggle')
+		parts.isolate(parts.chosen.ids)
+
+		expect([left.visible, pin.visible, assembly.visible, right.visible]).toEqual([true, true, true, false])
+		expect(parts.rows.filter((row) => row.isolated).map((row) => row.label)).toEqual(['Left', 'Pin'])
+		expect(parts.chosen.isolated).toBe(true)
+		expect(parts.summary.isolated).toBe(true)
+
+		// Another part chosen: what is isolated is no longer what is chosen
+		parts.select(id('Right'), 'toggle')
+		expect(parts.chosen.isolated).toBe(false)
+		parts.select(id('Right'), 'toggle')
+
+		parts.isolate(parts.chosen.ids)
+		expect(right.visible).toBe(true)
+		expect(parts.summary.isolated).toBe(false)
+		expect(parts.chosen.isolated).toBe(false)
+	})
+
+	it('zooms to the box around every chosen part', () => {
+		const { world, root } = scene()
+		const zoomTo = jest.fn()
+		const parts = usePartsTree({ zoomTo })
+		parts.init(root, world)
+		parts.toggleExpanded(parts.rows[0].id, true)
+
+		parts.zoomToPart([parts.rows[1].id, parts.rows[3].id])
+		const target = zoomTo.mock.calls[0][0]
+		expect(target.min.x).toBeCloseTo(-2.5)
+		expect(target.max.y).toBeCloseTo(4.5)
+	})
+
+	it('adds the part under a Ctrl-, Cmd- or Shift-click on the model, and keeps the choice over nothing', () => {
+		const { parts, id } = opened()
+		const cam = camera()
+		const at = (x, extra) => ({ ...clickAt(...screenOf(cam, new THREE.Vector3(x, 0, 0))), ...extra })
+
+		parts.handleClick(at(-2), cam)
+		parts.handleClick(at(2, { ctrlKey: true }), cam)
+		expect(parts.selectedIds).toEqual([id('Left'), id('Right')])
+		parts.handleClick(at(2, { metaKey: true }), cam)
+		expect(parts.selectedIds).toEqual([id('Left')])
+		parts.handleClick(at(2, { shiftKey: true }), cam)
+		expect(parts.selectedIds).toEqual([id('Left'), id('Right')])
+
+		parts.handleClick({ ...clickAt(2, 2), ctrlKey: true }, cam)
+		expect(parts.selectedIds).toEqual([id('Left'), id('Right')])
+		parts.handleClick(clickAt(2, 2), cam)
+		expect(parts.selectedIds).toEqual([])
+	})
+
+	it('forgets the choice when the list goes off screen, and with the model', () => {
+		const { parts, id, world, root } = opened()
+		parts.setActive(true)
+		parts.select(id('Left'))
+		parts.select(id('Pin'), 'toggle')
+		parts.setActive(false)
+		expect(parts.selectedIds).toEqual([])
+		expect(parts.chosen.count).toBe(0)
+
+		parts.select(id('Left'))
+		parts.select(id('Pin'), 'toggle')
+		parts.init(root, world)
+		expect(parts.selectedIds).toEqual([])
+	})
+})
+
 describe('a click on the viewport', () => {
 	it('chooses the part under it, opening the rows above it', () => {
 		const { world, root, right } = scene()
@@ -427,6 +594,25 @@ describe('IFC properties', () => {
 
 		expect(parts.selection.label).toBe('Slab 1')
 		expect(parts.selection.ifc.sets).toEqual([])
+	})
+
+	it('reads the properties of one element only, and of the one left when the others are taken out', async () => {
+		const readIfcProperties = jest.fn().mockResolvedValue({ sets: [] })
+		const { world, root } = ifcScene()
+		const parts = usePartsTree({ readIfcProperties })
+		parts.init(root, world)
+		const settle = async () => { await nextTick(); await Promise.resolve(); await nextTick() }
+
+		parts.select(parts.rows[0].id)
+		parts.select(parts.rows[1].id, 'toggle')
+		await settle()
+		expect(readIfcProperties.mock.calls).toEqual([[26]])
+		expect(parts.selection).toBeNull()
+
+		parts.select(parts.rows[0].id, 'toggle')
+		await settle()
+		expect(readIfcProperties.mock.calls).toEqual([[26], [27]])
+		expect(parts.selection.ifc.type).toBe('Slab')
 	})
 
 	it('has no properties to show for a part that is not an IFC element', () => {
