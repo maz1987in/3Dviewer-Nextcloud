@@ -10,6 +10,7 @@ import { usePartsTree } from '../../../src/composables/usePartsTree.js'
 import { openIfcProperties } from '../../../src/loaders/ifcProperties.js'
 import { partPropertiesOf } from '../../../src/utils/partProperties.js'
 import { setFileProperties } from '../../../src/utils/fileProperties.js'
+import { searchable } from '../../../src/utils/partSearch.js'
 
 jest.mock('../../../src/utils/logger.js', () => ({
 	logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() },
@@ -703,6 +704,152 @@ describe('what the file says about a part', () => {
 
 		expect(parts.selection.file).toBeNull()
 		expect(parts.selection.ifc).toMatchObject({ type: 'Wall' })
+	})
+})
+
+describe('searching what the file says about a part', () => {
+	const settle = () => new Promise((resolve) => setTimeout(resolve))
+
+	const ifcScene = () => {
+		const wall = box('North wall', 0)
+		wall.userData.ifc = { expressID: 26, name: 'North wall', typeLabel: 'Wall', globalId: '2O2Fr$t4X7Zf8NOew3FLOH' }
+		const slab = box('Slab 1', 3)
+		slab.userData.ifc = { expressID: 27, name: 'Slab 1', typeLabel: 'Slab' }
+		const root = new THREE.Group()
+		root.add(wall, slab)
+		const world = new THREE.Scene()
+		world.add(root)
+		return { world, root }
+	}
+	const fireRated = () => new Map([[27, [[searchable('FireRating', '2HR')]]]])
+
+	it('finds a glTF part by a custom property, after the parts whose name matches, and says which property', () => {
+		const { world, root, pin } = scene()
+		setFileProperties(pin, { kind: 'gltf', node: { partNumber: 'Left-7' }, mesh: null })
+		const parts = usePartsTree()
+		parts.init(root, world)
+
+		parts.setFilter('left')
+		expect(parts.rows.map((row) => [row.label, row.matched])).toEqual([
+			['Left', null],
+			['Pin', { name: 'partNumber', value: 'Left-7' }],
+		])
+		expect(parts.summary.matches).toBe(2)
+	})
+
+	it('describes a part once, however often it is searched and chosen', () => {
+		const { world, root, pin } = scene()
+		setFileProperties(pin, { kind: 'gltf', node: { partNumber: 'P-7' }, mesh: null })
+		const parts = usePartsTree()
+		parts.init(root, world)
+		partPropertiesOf.mockClear()
+
+		parts.setFilter('p-')
+		parts.setFilter('p-7')
+		parts.select(parts.rows[0].id)
+		expect(parts.selection.label).toBe('Pin')
+		expect(partPropertiesOf.mock.calls.filter(([record]) => record.label === 'Pin')).toHaveLength(1)
+	})
+
+	it('reads an IFC model\'s properties once, on the first search, and lists the match when they are read', async () => {
+		let release
+		const indexIfcProperties = jest.fn(() => new Promise((resolve) => { release = resolve }))
+		const { world, root } = ifcScene()
+		const parts = usePartsTree({ readIfcProperties: jest.fn(), indexIfcProperties })
+		parts.init(root, world)
+		parts.setFilter('')
+		expect(indexIfcProperties).not.toHaveBeenCalled()
+
+		parts.setFilter('2hr')
+		expect(indexIfcProperties).toHaveBeenCalledTimes(1)
+		expect([...indexIfcProperties.mock.calls[0][0]].sort()).toEqual([26, 27])
+		expect(parts.summary.propertySearch).toBe('reading')
+		expect(parts.rows).toEqual([])
+
+		release(fireRated())
+		await settle()
+		expect(parts.summary.propertySearch).toBe('ready')
+		expect(parts.rows.map((row) => [row.label, row.matched])).toEqual([['Slab 1', { name: 'FireRating', value: '2HR' }]])
+
+		parts.setFilter('')
+		parts.setFilter('2h')
+		expect(indexIfcProperties).toHaveBeenCalledTimes(1)
+	})
+
+	it('finds an IFC element by its Global ID without reading the file', () => {
+		const indexIfcProperties = jest.fn(() => new Promise(() => {}))
+		const { world, root } = ifcScene()
+		const parts = usePartsTree({ readIfcProperties: jest.fn(), indexIfcProperties })
+		parts.init(root, world)
+
+		parts.setFilter('2o2fr$t4')
+		expect(parts.rows.map((row) => [row.label, row.matched])).toEqual([['North wall', { name: 'Global ID', value: '2O2Fr$t4X7Zf8NOew3FLOH' }]])
+	})
+
+	it('still matches names when the properties could not be read, and says so', async () => {
+		const indexIfcProperties = jest.fn().mockRejectedValue(new Error('no wasm'))
+		const { world, root } = ifcScene()
+		const parts = usePartsTree({ readIfcProperties: jest.fn(), indexIfcProperties })
+		parts.init(root, world)
+
+		parts.setFilter('slab')
+		await settle()
+		expect(parts.summary.propertySearch).toBe('failed')
+		expect(parts.rows.map((row) => row.label)).toEqual(['Slab 1'])
+	})
+
+	it('drops what was read for a model replaced meanwhile', async () => {
+		let release
+		const indexIfcProperties = jest.fn()
+			.mockImplementationOnce(() => new Promise((resolve) => { release = resolve }))
+			.mockImplementationOnce(() => new Promise(() => {}))
+		const first = ifcScene()
+		const parts = usePartsTree({ readIfcProperties: jest.fn(), indexIfcProperties })
+		parts.init(first.root, first.world)
+		parts.setFilter('2hr')
+
+		const second = ifcScene()
+		parts.init(second.root, second.world)
+		release(fireRated())
+		await settle()
+		expect(parts.summary.propertySearch).toBe('idle')
+
+		parts.setFilter('2hr')
+		expect(indexIfcProperties).toHaveBeenCalledTimes(2)
+		expect(parts.summary.propertySearch).toBe('reading')
+		expect(parts.rows).toEqual([])
+	})
+
+	it('lists an element drawn with several meshes once, not once for each mesh', async () => {
+		// As applyIfcStructure groups an element's meshes: each mesh keeps its own express ID
+		const window = new THREE.Group()
+		window.name = 'Window'
+		window.userData.ifc = { expressID: 27, name: 'Window', typeLabel: 'Window' }
+		for (const name of ['Window (1/2)', 'Window (2/2)']) {
+			const mesh = box(name, 0)
+			mesh.userData.ifc = { expressID: 27 }
+			window.add(mesh)
+		}
+		const root = new THREE.Group()
+		root.add(window, box('Other', 3))
+		const world = new THREE.Scene()
+		world.add(root)
+		const parts = usePartsTree({ readIfcProperties: jest.fn(), indexIfcProperties: jest.fn().mockResolvedValue(fireRated()) })
+		parts.init(root, world)
+
+		parts.setFilter('2hr')
+		await settle()
+		expect(parts.rows.map((row) => row.label)).toEqual(['Window'])
+	})
+
+	it('reads nothing for a model with no IFC elements', () => {
+		const indexIfcProperties = jest.fn()
+		const { world, root } = scene()
+		const parts = usePartsTree({ indexIfcProperties })
+		parts.init(root, world)
+		parts.setFilter('pin')
+		expect(indexIfcProperties).not.toHaveBeenCalled()
+		expect(parts.summary.propertySearch).toBe('idle')
 	})
 })
 

@@ -48,7 +48,7 @@ function assemblyGltf() {
 		nodes: [
 			{ name: 'Assembly', children: [1, 2, 3, 4, 6] },
 			{ name: 'Housing', children: [7, 8] },
-			{ name: 'Bolt', mesh: 1, translation: [0, 0, 0], extras: { partNumber: 'B-12', supplier: { name: 'Acme' } } },
+			{ name: 'Bolt', mesh: 1, translation: [0, 0, 0], extras: { partNumber: 'B-12', supplier: { name: 'Acme' }, note: 'Doors & <Windows>' } },
 			{ name: 'Shaft', children: [5] },
 			{ mesh: 3, translation: [0, -3, 0] },
 			{ name: 'Gear', mesh: 2, translation: [3, 0, 0] },
@@ -397,12 +397,36 @@ test.describe('the Parts panel', () => {
 		await expect(panel(page).getByRole('status').filter({ hasText: '1 match' })).toBeVisible()
 
 		await filter.fill('zzz')
-		await expect(panel(page).getByText('No part has that name.')).toBeVisible()
+		await expect(panel(page).getByText('No part has that name or property.')).toBeVisible()
 
 		await filter.press('Escape')
 		await expect(filter).toHaveValue('')
 		await expect(panel(page)).toBeVisible()
 		await expect(tree(page).getByRole('treeitem')).toHaveCount(5)
+		expect(errors).toEqual([])
+	})
+
+	test('the filter finds a part by what its file says about it, and shows what it was found by', async ({ page }) => {
+		const { errors } = await openViewer(page, server.url, ASSEMBLY)
+		await openParts(page)
+		const filter = panel(page).getByRole('searchbox', { name: 'Filter parts by name or property' })
+
+		await filter.fill('b-12')
+		await expect(tree(page).getByRole('treeitem')).toHaveCount(1)
+		await expect(row(page, /^Bolt/)).toHaveAccessibleName('Bolt, partNumber: B-12')
+		await expect(row(page, /^Bolt/).locator('.parts-secondary')).toHaveText('partNumber: B-12')
+
+		// A property in a group of its own
+		await filter.fill('ACME')
+		await expect(row(page, /^Bolt/).locator('.parts-secondary')).toHaveText('name: Acme')
+
+		// Shown as written, not as HTML
+		await filter.fill('doors &')
+		await expect(row(page, /^Bolt/).locator('.parts-secondary')).toHaveText('note: Doors & <Windows>')
+		await expect(row(page, /^Bolt/)).toHaveAccessibleName('Bolt, note: Doors & <Windows>')
+
+		await row(page, /^Bolt/).click()
+		await expect(panel(page).locator('.parts-detail details', { hasText: 'Custom properties' })).toContainText('B-12')
 		expect(errors).toEqual([])
 	})
 })
@@ -836,6 +860,27 @@ test.describe('IFC', () => {
 		// The other wall has none
 		await row(page, /^South wall/).click()
 		await expect(detail.getByText('This element has no properties in the file.')).toBeVisible({ timeout: 15000 })
+		expect(errors).toEqual([])
+	})
+
+	test('the filter finds elements by their property values and Global ID', async ({ page }) => {
+		const { errors } = await openViewer(page, server.url, IFC)
+		await openParts(page)
+		await expect(row(page, /^Level 1/)).toBeVisible()
+		const filter = panel(page).getByRole('searchbox', { name: 'Filter parts by name or property' })
+
+		// The file is read for every element's properties on the first search
+		await filter.fill('2hr')
+		await expect(row(page, /^North wall/)).toHaveAccessibleName('North wall, FireRating: 2HR, Level 1', { timeout: 15000 })
+		await expect(tree(page).getByRole('treeitem')).toHaveCount(1)
+		await expect(panel(page).getByRole('status').filter({ hasText: /^1 match$/ })).toBeVisible()
+
+		await filter.fill('6fcvxnbb')
+		await expect(row(page, /^South wall/)).toHaveAccessibleName('South wall, Global ID: 6FCvXnbbzCWw8lcMd1dR4o, Level 1')
+
+		// An element's attributes are searched as well as its property sets
+		await filter.fill('exterior')
+		await expect(row(page, /^North wall/)).toHaveAccessibleName('North wall, Description: Exterior wall, Level 1')
 		expect(errors).toEqual([])
 	})
 

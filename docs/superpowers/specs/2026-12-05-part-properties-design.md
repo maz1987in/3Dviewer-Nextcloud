@@ -44,7 +44,8 @@ FreeCAD parts also had poor names: a body was called after the file its shape is
   drop them, and each would need its loader patched.
 - File-wide data: a glTF scene's `extras`, a Rhino document's user text, a .bim file's
   `info`, a 3MF's title and designer. They describe the file, not a part.
-- Searching property values. The filter still matches names.
+- Searching property values. Done in `2026-12-05-search-property-values-design.md`: the
+  filter matches properties as well as names.
 - FreeCAD's tree of `App::Part` containers as rows. The rows stay one per drawn body.
 - Editing anything.
 
