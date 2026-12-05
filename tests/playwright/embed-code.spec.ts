@@ -68,7 +68,7 @@ test('several links: choose one', async ({ page, context }) => {
 
 	await opener(page).click()
 	await panel(page).getByLabel('Public link').selectOption({ label: `Shop · ${new Date(1761600000 * 1000).toLocaleDateString('en-US')}` })
-	await panel(page).getByLabel('Show the model from this angle').uncheck()
+	await panel(page).getByLabel('Show the model from this angle, with the same parts hidden').uncheck()
 	await panel(page).getByRole('button', { name: 'Copy', exact: true }).click()
 
 	await expect(page.getByText('Embed code copied')).toBeVisible()

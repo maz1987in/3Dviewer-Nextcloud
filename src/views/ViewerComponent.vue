@@ -148,6 +148,17 @@
 		</div>
 
 		<!--
+			A view link that hides some parts says so: this viewer has no Parts panel to show
+			what is hidden, so the note is the way back to the whole model.
+		-->
+		<div v-if="hasLoaded && partsHidden" class="viewer-parts-note" role="status">
+			<span>{{ t('threedviewer', 'Some parts are hidden in this view') }}</span>
+			<button type="button" class="viewer-parts-show-all" @click.prevent="showAllParts">
+				{{ t('threedviewer', 'Show all') }}
+			</button>
+		</div>
+
+		<!--
 			What View in AR is doing, or why not. No toast reaches a share page, so the viewer
 			says it itself. Both are always there, so a screen reader hears each change.
 		-->
@@ -308,6 +319,10 @@ export default {
 		return {
 			// The model a view link's camera is held relative to (utils/viewLink.js)
 			linkModel: null,
+			// The parts a view link hid, while they are hidden, and how to show them again
+			partsHidden: false,
+			linkParts: null,
+			showLinkedParts: null,
 			linkCopied: false,
 			linkStatus: '',
 			scene: null,
@@ -1570,8 +1585,11 @@ export default {
 				})
 
 				// What a link's camera is held relative to, and copied relative to
+				if (this.linkModel !== object) {
+					this.forgetLinkedParts()
+				}
 				this.linkModel = markRaw(object)
-				this.applyLinkedCamera(box)
+				this.applyLinkedView(box)
 			} catch (error) {
 				logger.error('ViewerComponent', 'Failed to fit camera to model', error)
 			}
@@ -1579,18 +1597,21 @@ export default {
 
 		/**
 		 * Put the camera where a view link says, the first time this page shows a model
-		 * (utils/viewLink.js). This viewer has no shading modes, cut or exploded view, so
-		 * the camera is all of a link it applies; and it draws in perspective only, so an
-		 * orthographic link's zoom is left out. The link holds the camera relative to the
+		 * (utils/viewLink.js), and hide the parts it hides. This viewer has no shading
+		 * modes, cut or exploded view, so the camera and the parts are all of a link it
+		 * applies; and it draws in perspective only, so an orthographic link's zoom is left
+		 * out. The link holds the camera relative to the
 		 * model; an older `cam=` link was in the full viewer's scene, which this viewer
 		 * doesn't share, so it is left alone, as it always was here. A camera that no
 		 * longer frames the model keeps the usual framing.
 		 *
 		 * @param {object} box - THREE.Box3 of the model
 		 */
-		applyLinkedCamera(box) {
+		applyLinkedView(box) {
 			const view = takeViewFromUrl()
-			if (!view?.camera || view.inScene || !this.linkModel) return
+			if (!view || !this.linkModel) return
+			if (view.parts) this.applyLinkedParts(view.parts)
+			if (!view.camera || view.inScene) return
 			const linked = view.camera
 			const { position, target } = cameraToScene(linked, this.linkModel)
 			if (!isUsableCamera(position, target, box)) return
@@ -1610,12 +1631,52 @@ export default {
 		},
 
 		/**
-		 * Copy a link to this model with the camera as it is now: the share link for a
-		 * visitor, the full viewer for a logged-in user.
+		 * Hide what a view link hides (utils/partsInView.js), loaded only for a link that
+		 * hides something. A scan or a splat has no parts to hide.
+		 *
+		 * @param {{count: number, runs: number[]}} parts - The link's parts
+		 */
+		async applyLinkedParts(parts) {
+			const model = this.linkModel
+			if (model.userData?.tdvPointCloud || model.userData?.tdvSplat) return
+			try {
+				const { hidePartsOf } = await import(/* webpackChunkName: "parts-in-view" */ '../utils/partsInView.js')
+				if (this.linkModel !== model) return
+				const showAll = hidePartsOf(model, parts)
+				if (!showAll) {
+					logger.info('ViewerComponent', 'A view\'s hidden parts were not applied: the model has other parts than it was made for')
+					return
+				}
+				this.showLinkedParts = showAll
+				this.linkParts = parts
+				this.partsHidden = true
+			} catch (error) {
+				logger.warn('ViewerComponent', 'Could not hide the parts a view link hides', error)
+			}
+		},
+
+		/** Show every part a view link hid. */
+		showAllParts() {
+			this.showLinkedParts?.()
+			this.forgetLinkedParts()
+		},
+
+		/** Forget the parts a view link hid, for a model that is going. */
+		forgetLinkedParts() {
+			this.showLinkedParts = null
+			this.linkParts = null
+			this.partsHidden = false
+		},
+
+		/**
+		 * Copy a link to this model with the camera as it is now, and the parts a view link
+		 * hid while they are hidden: the share link for a visitor, the full viewer for a
+		 * logged-in user.
 		 */
 		async copyViewLink() {
 			if (!this.camera || !this.controls) return
 			const view = { camera: cameraFromScene(this.camera, this.controls, this.linkModel) }
+			if (this.linkParts) view.parts = this.linkParts
 			const base = viewerLinkBase({ isPublic: this.isPublic, pageUrl: window.location.href, origin: window.location.origin, fileId: this.fileid })
 			try {
 				await copyText(buildViewUrl(base, view))
@@ -2210,6 +2271,43 @@ a.viewer-action-btn.viewer-action-btn {
 }
 
 /* What View in AR is doing, or why not, above the buttons */
+.viewer-parts-note {
+	position: absolute;
+	bottom: 56px;
+	inset-inline-start: 16px;
+	z-index: 1000;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	max-width: min(360px, calc(100% - 32px));
+	padding: 6px 6px 6px 12px;
+	border-radius: var(--border-radius-large, 8px);
+	background: rgb(0, 0, 0, 0.75);
+	color: #fff;
+	font-size: var(--tdv-font-size-secondary);
+	line-height: 1.4;
+	box-shadow: 0 2px 8px rgb(0 0 0 / 30%);
+}
+
+/* Doubled, to outrank Nextcloud's rules for every button (tests/unit/buttonSpecificity.test.js) */
+.viewer-parts-show-all.viewer-parts-show-all {
+	flex: 0 0 auto;
+	min-height: 32px;
+	margin: 0;
+	padding: 4px 10px;
+	border: 1px solid rgb(255 255 255 / 50%);
+	border-radius: var(--border-radius, 6px);
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+
+.viewer-parts-show-all.viewer-parts-show-all:hover,
+.viewer-parts-show-all.viewer-parts-show-all:focus-visible {
+	background: rgb(255 255 255 / 15%);
+}
+
 .viewer-ar-messages {
 	position: absolute;
 	bottom: 104px;

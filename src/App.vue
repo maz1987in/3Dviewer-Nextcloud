@@ -295,6 +295,7 @@ import { isPublicShare } from './composables/usePublicShare.js'
 import { canRecordVideo } from './utils/turntable.js'
 import { copyText } from './utils/clipboard.js'
 import { buildViewUrl } from './utils/viewLink.js'
+import { bookmarkParts } from './composables/useBookmarks.js'
 import { offToolsFor } from './utils/offTools.js'
 import { listLinkShares, modelPath, pickableShares } from './utils/linkShares.js'
 import { readInitialState } from './utils/initialState.js'
@@ -850,8 +851,8 @@ export default {
 			await this.copyLink(this.$refs.viewer?.getShareableViewLink?.())
 		},
 		/**
-		 * Copy a link to this file showing a bookmark's camera, with everything else as it
-		 * is shown now.
+		 * Copy a link to this file showing a bookmark's camera and the parts it was saved
+		 * with, with everything else as it is shown now.
 		 *
 		 * @param {number} index - the bookmark's position in the list
 		 */
@@ -864,19 +865,29 @@ export default {
 				position: [bookmark.camera.x, bookmark.camera.y, bookmark.camera.z],
 				target: [bookmark.target.x, bookmark.target.y, bookmark.target.z],
 			})
+			// And its parts, when it was saved on this file
+			const parts = bookmark && bookmarkParts(bookmark, this.currentFileId)
+			if (view && parts !== undefined) {
+				delete view.parts
+				if (parts) view.parts = parts
+			}
 			await this.copyLink(view ? viewer.viewLinkFor(view) : null)
 		},
 		/**
-		 * Copy a public link of this model that opens it from the current angle. A public
-		 * page shows the camera and nothing else of a view, so the link carries only that.
+		 * Copy a public link of this model that opens it from the current angle, with the
+		 * parts hidden now hidden. A public page shows the camera and the parts and nothing
+		 * else of a view, so the link carries only those.
 		 *
 		 * @param {string} shareId - one of publicShares
 		 */
 		async onCopyPublicViewLink(shareId) {
 			const share = this.publicShares.find((s) => s.id === shareId)
 			const view = this.$refs.viewer?.getViewState?.()
-			await this.copyLink(share && view ? buildViewUrl(share.url, { camera: view.camera }) : null,
-				this.t('threedviewer', 'Anyone with the public link will see the model from this angle.'))
+			const publicView = view && { camera: view.camera, ...(view.parts ? { parts: view.parts } : {}) }
+			await this.copyLink(share && view ? buildViewUrl(share.url, publicView) : null,
+				view?.parts
+					? this.t('threedviewer', 'Anyone with the public link will see the model from this angle, with the same parts hidden.')
+					: this.t('threedviewer', 'Anyone with the public link will see the model from this angle.'))
 		},
 		/**
 		 * Read the model's link shares the first time the tools panel opens for it. Public
@@ -1763,6 +1774,9 @@ export default {
 					axes: this.axes,
 					wireframe: this.wireframe,
 					backgroundColor: this.background,
+				}, {
+					fileId: this.currentFileId,
+					parts: this.partsApi?.captureParts?.() ?? null,
 				})
 				const bm = this.$refs.viewer.bookmarksComposable.bookmarks
 				this.bookmarksList = [...(bm?.value ?? bm ?? [])]
@@ -1770,6 +1784,13 @@ export default {
 		},
 		onLoadBookmark(index) {
 			if (this.$refs.viewer?.bookmarksComposable) {
+				// The parts it was saved with, on the file it was saved on
+				const parts = bookmarkParts(this.bookmarksList[index], this.currentFileId)
+				if (parts) {
+					this.$refs.viewer.applyLinkedParts?.(parts)
+				} else if (parts === null) {
+					this.partsApi?.showAll()
+				}
 				const display = this.$refs.viewer.bookmarksComposable.loadBookmark(index)
 				if (display) {
 					if (display.grid !== undefined) this.grid = display.grid

@@ -60,7 +60,7 @@ The app opens assembly formats (STEP, IGES, BREP, FreeCAD, 3MF, IFC, glTF, FBX, 
 
 ## Follow-ups
 
-- **Hidden and isolated parts in view links and bookmarks.** Not done. A part's identity would be its path of child indices from the model's root, which is stable for the same file and version but not across versions, and a link for an isolated part in a building would list thousands of hidden siblings. It needs a compact form (the shown set, or the isolated part, rather than the hidden list) and a decision on public links, whose light viewer has no panel. Bookmarks keep only the camera, as today.
+- **Hidden and isolated parts in view links and bookmarks.** Done in `2026-12-05-parts-in-view-links-design.md`: parts are numbered in the file's order rather than by their path in the tree, and a link holds runs of drawn and hidden parts.
 - Properties for other formats (glTF `extras`, STEP and FreeCAD product data).
 - Choosing several parts, and a hidden-parts-excluded export.
 - Hiding by IFC type or storey (an IFC "layer" filter) and a tint of the whole storey.

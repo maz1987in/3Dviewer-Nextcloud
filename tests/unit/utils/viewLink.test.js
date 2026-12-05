@@ -277,3 +277,43 @@ describe('reading the view once per page', () => {
 		expect(takeViewFromUrl(search)).toBeNull()
 	})
 })
+
+describe('which parts a view shows', () => {
+	const camera = { c: { p: [0, 0, 5], t: [0, 0, 0], z: 1, o: 0 } }
+
+	it('round-trips the parts drawn', () => {
+		const parts = { count: 1200, runs: [40, 3, 1157] }
+		expect(decodeView(encodeView({ camera: full.camera, parts })).parts).toEqual(parts)
+	})
+
+	it('stays short for one part isolated in a large model', () => {
+		const view = { ...full, parts: { count: 250000, runs: [0, 181234, 412, 68354] } }
+		expect(encodeView(view).length).toBeLessThan(450)
+	})
+
+	it.each([
+		['not a list', 'all'],
+		['a count alone', [12]],
+		['runs that do not add up', [10, 4, 4]],
+		['a negative run', [3, 4, -1]],
+		['a fraction', [3, 1.5, 1.5]],
+		['nothing hidden', [5, 5]],
+		['no parts', [0, 0]],
+		['too many parts', [20000001, 1, 20000000]],
+	])('drops %s, and keeps the rest of the view', (_, p) => {
+		const view = decodeView(raw({ ...camera, p, r: 'clay' }))
+		expect(view.parts).toBeUndefined()
+		expect(view.renderMode).toBe('clay')
+	})
+
+	it('drops a list of runs too long to be a link anyone sent', () => {
+		const runs = new Array(100002).fill(1)
+		expect(decodeView(raw({ ...camera, p: [runs.length, ...runs] })).parts).toBeUndefined()
+	})
+
+	it('is captured when the viewer says what is hidden', () => {
+		const base = { camera: { position: new THREE.Vector3(0, 0, 5), zoom: 1, isOrthographicCamera: false }, controls: { target: new THREE.Vector3() }, renderMode: 'standard', wireframe: false, lightingPreset: 'default' }
+		expect(captureViewState({ ...base, parts: { count: 3, runs: [1, 2] } }).parts).toEqual({ count: 3, runs: [1, 2] })
+		expect(captureViewState(base).parts).toBeUndefined()
+	})
+})

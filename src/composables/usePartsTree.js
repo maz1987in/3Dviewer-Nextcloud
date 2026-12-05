@@ -21,6 +21,7 @@ import { VIEWER_CONFIG } from '../config/viewer-config.js'
 import { clearRaycastCache, isHelperMesh, raycastObject } from '../utils/modelScaleUtils.js'
 import { createPartHighlight } from '../utils/partHighlight.js'
 import { createPartsModel, createPartsVisibility, ifcElementOf, isRenderable } from '../utils/partsTree.js'
+import { applyPartsShown, capturePartsShown, partNumbers } from '../utils/partsInView.js'
 
 /**
  * @param {THREE.Object3D} root - A model
@@ -83,6 +84,11 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 	const preparing = ref(false)
 	// Which model the list is being made for: a model replaced meanwhile is not shown
 	let generation = 0
+
+	// Settles when the list for the model being taken over is made: true, or false for a
+	// model replaced or cleared first. What a view link hides waits for it
+	let ready = Promise.resolve(false)
+	let settleReady = () => {}
 
 	let model = null
 	let visibility = null
@@ -396,6 +402,10 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 			return
 		}
 		const token = ++generation
+		ready = new Promise((resolve) => { settleReady = resolve })
+		// A view link numbers the parts in the file's order: given now, before an IFC
+		// model is grouped by storey (utils/partsInView.js)
+		partNumbers(root)
 		if (sourceFile && needsNames(root)) {
 			// An IFC model is drawn from its geometry alone: its elements are named, and
 			// grouped by storey, from the file, before the list shows
@@ -431,10 +441,12 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 		}
 		modelRevision.value += 1
 		touch()
+		settleReady(true)
 	}
 
 	/** Forget the model, putting back whatever was hidden. */
 	function clear() {
+		settleReady(false)
 		generation++
 		preparing.value = false
 		closeProperties()
@@ -504,6 +516,38 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 		}
 	}
 
+	/**
+	 * Which parts are drawn, for a view link, while the user has hidden or isolated any.
+	 *
+	 * @return {?{count: number, runs: number[]}} null while nothing is hidden
+	 */
+	const captureParts = () => {
+		if (!model || !visibility || (visibility.hiddenCount === 0 && visibility.isolatedId === null)) {
+			return null
+		}
+		return capturePartsShown(model.root)
+	}
+
+	/**
+	 * Show what a view link shows, once the list for the model is made.
+	 *
+	 * @param {{count: number, runs: number[]}} shown - The link's parts
+	 * @return {Promise<?boolean>} Whether anything was hidden; null when the model was
+	 *   replaced first, or has other parts than the link was made for
+	 */
+	const applyParts = async (shown) => {
+		const token = generation
+		if (!(await ready) || token !== generation || !model) {
+			return null
+		}
+		const changed = applyPartsShown(model, visibility, shown)
+		if (changed) {
+			refreshHighlight()
+			touch()
+		}
+		return changed
+	}
+
 	/** @return {number} A token for `resume`; the parts are all shown until then */
 	const suspend = () => (visibility ? visibility.suspend() : -1)
 
@@ -536,5 +580,7 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 		handleClick,
 		suspend,
 		resume,
+		captureParts,
+		applyParts,
 	})
 }

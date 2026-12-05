@@ -17,6 +17,9 @@
  * The older `cam=` links, which carried the camera alone, are still read
  * (`cameraUrlState.js`). Those were in the full viewer's scene, and say so (`inScene`).
  *
+ * Which parts are drawn travels as `p`, runs along the parts' numbers in the file's order;
+ * numbering them, and hiding what a link hides, is utils/partsInView.js.
+ *
  * A link that names a note and nothing else, `?note=<id>`, is read too: it is what the
  * server writes into a notification, and the server has no camera to put in it. Such a
  * view has no `camera`, so the viewer frames the model as it usually does and focuses the
@@ -39,6 +42,10 @@ export const VIEW_VERSION = 1
 /** Coordinates past this are not a camera anyone placed by orbiting a model. */
 const MAX_COORDINATE = 1e7
 const ZOOM_RANGE = [0.01, 100]
+/** More parts than this is not a model anyone made, but an edited link. */
+const MAX_PARTS = 10_000_000
+/** More runs of shown and hidden parts than this is not a link anyone could send. */
+const MAX_RUNS = 100_000
 const AXES = ['x', 'y', 'z']
 const BOX_FACES = ['xMin', 'xMax', 'yMin', 'yMax', 'zMin', 'zMax']
 
@@ -58,6 +65,8 @@ const isVector = (v) => Array.isArray(v) && v.length === 3 && v.every((n) => isN
  * @property {number} [note] - a shared note's id
  * @property {number} [pointSize] - a scan's point size, in px (POINT_SIZE)
  * @property {string} [colourBy] - what a scan is coloured by, one of COLOUR_BY
+ * @property {{count: number, runs: number[]}} [parts] - which of the model's parts are
+ *   drawn: how many it has, and runs along their numbers, drawn first (utils/partsInView.js)
  */
 
 /**
@@ -104,6 +113,7 @@ export function encodeView(view) {
 	if (view.note !== undefined) out.n = view.note
 	if (view.pointSize !== undefined) out.ps = Math.round(view.pointSize / POINT_SIZE.step) * POINT_SIZE.step
 	if (view.colourBy !== undefined) out.cb = view.colourBy
+	if (view.parts) out.p = [view.parts.count, ...view.parts.runs]
 	return `${VIEW_VERSION}.${toBase64Url(JSON.stringify(out))}`
 }
 
@@ -122,6 +132,21 @@ function decodeClipping(k) {
 		return { mode: 'box', offsets: Object.fromEntries(BOX_FACES.map((face, i) => [face, clamp(k.o[i], [0, 1])])) }
 	}
 	return undefined
+}
+
+/**
+ * @param {*} p - the compact parts: the count, then the runs
+ * @return {object|undefined} the parts, or undefined when they don't check out or hide nothing
+ */
+function decodeParts(p) {
+	if (!Array.isArray(p) || p.length < 2 || p.length > MAX_RUNS + 1) return undefined
+	if (!p.every((n) => Number.isSafeInteger(n) && n >= 0)) return undefined
+	const [count, ...runs] = p
+	if (count < 1 || count > MAX_PARTS) return undefined
+	if (runs.reduce((sum, run) => sum + run, 0) !== count) return undefined
+	// A view that hides nothing says nothing about parts
+	if (!runs.some((run, i) => i % 2 === 1 && run > 0)) return undefined
+	return { count, runs }
 }
 
 /**
@@ -163,6 +188,8 @@ export function decodeView(raw) {
 	if (Number.isSafeInteger(data.n) && data.n > 0) view.note = data.n
 	if (isNumber(data.ps)) view.pointSize = clamp(data.ps, [POINT_SIZE.min, POINT_SIZE.max])
 	if (COLOUR_BY.includes(data.cb)) view.colourBy = data.cb
+	const parts = decodeParts(data.p)
+	if (parts) view.parts = parts
 	return view
 }
 
@@ -305,9 +332,11 @@ export function isUsableCamera(position, target, box) {
  * @param {{isActive: boolean, factor: number}} state.exploded
  * @param {number|null} state.highlightedNoteId
  * @param {?{pointSize: number, colourBy: string}} [state.pointCloud] - a scan's, when the model is one
+ * @param {?{count: number, runs: number[]}} [state.parts] - which parts are drawn, while
+ *   some are hidden (utils/partsInView.js)
  * @return {ViewState|null} null without a camera
  */
-export function captureViewState({ camera, controls, model, renderMode, wireframe, lightingPreset, clipping, exploded, highlightedNoteId, pointCloud = null }) {
+export function captureViewState({ camera, controls, model, renderMode, wireframe, lightingPreset, clipping, exploded, highlightedNoteId, pointCloud = null, parts = null }) {
 	if (!camera?.position || !controls?.target) return null
 	const view = {
 		camera: cameraFromScene(camera, controls, model),
@@ -326,6 +355,7 @@ export function captureViewState({ camera, controls, model, renderMode, wirefram
 		view.pointSize = pointCloud.pointSize
 		view.colourBy = pointCloud.colourBy
 	}
+	if (parts) view.parts = parts
 	return view
 }
 

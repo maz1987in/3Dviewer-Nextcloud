@@ -2638,7 +2638,6 @@ export default {
 
 		// The model the Parts panel's tree was made for
 		let partsRoot = null
-		let partsLoading = false
 
 		/**
 		 * Give the Parts panel the model now open, once. A scan or a splat has no parts, and
@@ -2654,11 +2653,18 @@ export default {
 			api.init(root, scene.value)
 		}
 
-		const loadParts = async () => {
-			if (partsApi.value || partsLoading) {
+		// The panel's chunk on its way, for a view link waiting on it
+		let partsLoaded = null
+		const loadParts = () => {
+			if (!partsLoaded) {
+				partsLoaded = importParts().finally(() => { partsLoaded = null })
+			}
+			return partsLoaded
+		}
+		const importParts = async () => {
+			if (partsApi.value) {
 				return
 			}
-			partsLoading = true
 			try {
 				const { usePartsTree } = await import('../composables/usePartsTree.js')
 				if (unmounted) {
@@ -2678,8 +2684,6 @@ export default {
 				syncParts()
 			} catch (error) {
 				logger.warn('ThreeViewer', 'Could not load the parts panel', error)
-			} finally {
-				partsLoading = false
 			}
 		}
 
@@ -2759,10 +2763,41 @@ export default {
 			}
 			if (view.colourBy && pointCloud.value) setColourBy(view.colourBy)
 			if (view.pointSize !== undefined && pointCloud.value) setPointSize(view.pointSize)
+			if (view.parts) applyLinkedParts(view.parts, { announce: true })
 			emit('view-applied', {
 				wireframe: unshaded ? undefined : view.wireframe,
 				projection: camera.camera?.value?.isOrthographicCamera ? 'orthographic' : 'perspective',
 			})
+		}
+
+		/**
+		 * Hide what a view link or a bookmark hides, through the Parts panel, which is
+		 * loaded for it: its rows then say what is hidden, and Show all brings it back. A
+		 * scan, a splat and a toolpath have no parts.
+		 *
+		 * @param {{count: number, runs: number[]}} shown - Which parts are drawn (utils/partsInView.js)
+		 * @param {object} [options] - How
+		 * @param {boolean} [options.announce] - Say so in a toast, for someone who opened a link
+		 * @return {Promise<?boolean>} Whether anything was hidden; null when nothing could be
+		 */
+		const applyLinkedParts = async (shown, { announce = false } = {}) => {
+			const root = modelRoot.value
+			if (!root || pointCloud.value || splat.value || root.name === 'GCodeToolpath') return null
+			await loadParts()
+			if (modelRoot.value !== root || !partsApi.value) return null
+			const changed = await partsApi.value.applyParts(shown)
+			if (changed === null) {
+				logger.info('ThreeViewer', 'A view\'s hidden parts were not applied: the model has other parts than it was made for')
+			}
+			if (changed && announce) {
+				emit('push-toast', {
+					type: 'info',
+					title: t('threedviewer', 'Some parts are hidden in this view'),
+					message: t('threedviewer', 'Parts, in the tools panel, lists them and can show them all again.'),
+					timeout: 7000,
+				})
+			}
+			return changed
 		}
 
 		/**
@@ -2792,6 +2827,7 @@ export default {
 			exploded: { isActive: explodedView.isActive.value, factor: explodedView.factor.value },
 			highlightedNoteId: highlightedNoteId.value,
 			pointCloud: pointCloud.value,
+			parts: partsApi.value?.captureParts?.() ?? null,
 		})
 
 		/**
@@ -5242,6 +5278,7 @@ export default {
 			fitToView,
 			getShareableViewLink,
 			getViewState,
+			applyLinkedParts,
 			viewLinkFor,
 			highlightedNoteId,
 			notePlacementHeld,

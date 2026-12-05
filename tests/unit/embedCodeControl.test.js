@@ -98,7 +98,7 @@ test('several shares: the chosen one, the size and the angle are copied', async 
 	byLabel('Width').dispatchEvent(new Event('input'))
 	byLabel('Height').value = '600'
 	byLabel('Height').dispatchEvent(new Event('input'))
-	const angle = byLabel('Show the model from this angle')
+	const angle = byLabel('Show the model from this angle, with the same parts hidden')
 	angle.checked = false
 	angle.dispatchEvent(new Event('change'))
 	await vue.nextTick()
