@@ -229,16 +229,23 @@ export async function openIfcProperties(file) {
 				sliceStart = performance.now()
 				resolve(open)
 			}, 0))
-			const add = (expressID, list) => {
+			// As `read` keeps them: the attributes, then up to MAX_SETS of the element's own
+			// sets and MAX_SETS of its type's, so the filter finds what the panel shows
+			const counts = new Map()
+			const add = (expressID, list, kind) => {
 				if (!wanted.has(expressID) || list.length === 0) {
 					return
 				}
 				if (!index.has(expressID)) {
 					index.set(expressID, [])
+					counts.set(expressID, { own: 0, type: 0 })
 				}
-				const lists = index.get(expressID)
-				if (lists.length < MAX_SETS * 2) {
-					lists.push(list)
+				const count = counts.get(expressID)
+				if (kind === 'attributes' || count[kind] < MAX_SETS) {
+					if (kind !== 'attributes') {
+						count[kind]++
+					}
+					index.get(expressID).push(list)
 				}
 			}
 			const refs = (field) => (Array.isArray(field) ? field : field ? [field] : [])
@@ -282,14 +289,14 @@ export async function openIfcProperties(file) {
 				} catch { /* an element it cannot read has no attributes */ }
 				add(expressID, ATTRIBUTES
 					.map((key) => searchable(key, formatValue(line?.[key])))
-					.filter((property) => property.value !== ''))
+					.filter((property) => property.value !== ''), 'attributes')
 				if (due() && !await pause()) {
 					return new Map()
 				}
 			}
-			for (const [type, setsOf] of [
-				[IFCRELDEFINESBYPROPERTIES, (relation) => refs(relation.RelatingPropertyDefinition)],
-				[IFCRELDEFINESBYTYPE, (relation) => {
+			for (const [type, kind, setsOf] of [
+				[IFCRELDEFINESBYPROPERTIES, 'own', (relation) => refs(relation.RelatingPropertyDefinition)],
+				[IFCRELDEFINESBYTYPE, 'type', (relation) => {
 					const typeID = relation.RelatingType?.value
 					return Number.isFinite(typeID) ? refs(api.GetLine(modelID, typeID, false)?.HasPropertySets) : []
 				}],
@@ -306,7 +313,7 @@ export async function openIfcProperties(file) {
 						const objects = refs(relation?.RelatedObjects).filter((object) => wanted.has(object))
 						const lists = objects.length > 0 ? setsOf(relation).map(listOf) : []
 						for (const object of objects) {
-							lists.forEach((list) => add(object, list))
+							lists.forEach((list) => add(object, list, kind))
 						}
 					} catch { /* a relation it cannot read gives nothing */ }
 					if (due() && !await pause()) {

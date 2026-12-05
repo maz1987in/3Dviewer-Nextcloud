@@ -282,4 +282,29 @@ describe('indexing every element, for the filter', () => {
 		reader.dispose()
 		expect(await reader.index([26])).toEqual(new Map())
 	})
+
+	it('keeps the sets the panel shows: 40 of the element\'s own and 40 of its type\'s', async () => {
+		// The North wall has 85 sets of its own, each with one property, and its type one set
+		const api = fakeApi()
+		const own = Array.from({ length: 85 }, (_, i) => i)
+		const lines = Object.fromEntries(own.flatMap((i) => [
+			[2000 + i, { Name: wrap(`P${i}`), NominalValue: wrap(`v${i}`) }],
+			[1000 + i, { Name: wrap(`Set ${i}`), HasProperties: [{ value: 2000 + i }] }],
+			[3000 + i, { RelatingPropertyDefinition: { value: 1000 + i }, RelatedObjects: [{ value: 26 }] }],
+		]))
+		const base = api.GetLine.getMockImplementation()
+		api.GetLine.mockImplementation((model, id) => lines[id] ?? base(model, id))
+		api.GetLineIDsWithType.mockImplementation((model, type) => {
+			const list = type === 2 ? own.map((i) => 3000 + i) : type === 3 ? [71] : []
+			return { size: () => list.length, get: (i) => list[i] }
+		})
+		createIfcApi.mockResolvedValue(api)
+		const reader = await openIfcProperties(file())
+		const found = flat((await reader.index([26])).get(26))
+
+		expect(found).toContain('Description: Exterior wall')
+		expect(found).toContain('P39: v39')
+		expect(found).not.toContain('P40: v40')
+		expect(found).toContain('Width: 0.2')
+	})
 })

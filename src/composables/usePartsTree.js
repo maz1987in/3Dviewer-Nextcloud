@@ -58,6 +58,9 @@ function isInside(node, root) {
 
 /** How far a pointer may move between going down and coming up and still be a click. */
 const CLICK_SLOP_PX = 5
+// Once a search has taken longer than a frame, the next waits for this long a pause in typing
+const SLOW_SEARCH_MS = 16
+const TYPING_PAUSE_MS = 150
 
 /**
  * @param {object} [options] - What the viewer supplies
@@ -83,6 +86,10 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 	const modelRevision = ref(0)
 	const expanded = shallowRef(new Set())
 	const filter = ref('')
+	// What is searched: the filter's text, once typing pauses on a model slow to search
+	const query = ref('')
+	let queryTimer = null
+	let lastSearchMs = 0
 	// The parts chosen, in the order they were; `selectedId` is the last one chosen, which
 	// the list scrolls to, or null once that one is taken out
 	const selectedIds = ref([])
@@ -189,7 +196,13 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 	const searchResult = computed(() => {
 		modelRevision.value
 		propertyIndex.value
-		return model && filter.value.trim() !== '' ? searchParts(model, filter.value, propertiesOf) : null
+		if (!model || query.value.trim() === '') {
+			return null
+		}
+		const start = performance.now()
+		const result = searchParts(model, query.value, propertiesOf)
+		lastSearchMs = performance.now() - start
+		return result
 	})
 
 	const rows = computed(() => {
@@ -352,8 +365,14 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 			if (!file) {
 				return Promise.reject(new Error('There is no IFC file to read from'))
 			}
-			opening = import('../loaders/ifcProperties.js').then(({ openIfcProperties }) => openIfcProperties(file))
-			opening.catch(() => { opening = null })
+			const attempt = import('../loaders/ifcProperties.js').then(({ openIfcProperties }) => openIfcProperties(file))
+			opening = attempt
+			// Tried again next time, unless another model's file has been opened since
+			attempt.catch(() => {
+				if (opening === attempt) {
+					opening = null
+				}
+			})
 		}
 		return opening
 	}
@@ -631,6 +650,16 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 
 	const setFilter = (text) => {
 		filter.value = typeof text === 'string' ? text : ''
+		clearTimeout(queryTimer)
+		queryTimer = null
+		if (filter.value.trim() === '' || lastSearchMs <= SLOW_SEARCH_MS) {
+			query.value = filter.value
+		} else {
+			queryTimer = setTimeout(() => {
+				queryTimer = null
+				query.value = filter.value
+			}, TYPING_PAUSE_MS)
+		}
 		if (filter.value.trim() !== '') {
 			indexProperties()
 		}
@@ -722,6 +751,10 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 		anchorId = null
 		expanded.value = new Set()
 		filter.value = ''
+		clearTimeout(queryTimer)
+		queryTimer = null
+		query.value = ''
+		lastSearchMs = 0
 		ifc.value = { id: null, state: 'idle', data: null }
 		described = new WeakMap()
 		searchables = new WeakMap()
