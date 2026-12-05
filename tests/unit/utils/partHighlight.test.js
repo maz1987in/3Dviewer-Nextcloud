@@ -108,7 +108,7 @@ test('shapes stored differently go in one batch: indexed or not, and quantized',
 test('a part too large to batch is shown by a box around what is drawn of it', () => {
 	const { scene, meshes } = row(MAX_TINTED + 10)
 	meshes[MAX_TINTED + 9].visible = false
-	const highlight = createPartHighlight(scene, { maxBatchedVertices: 29 })
+	const highlight = createPartHighlight(scene, { maxBatchedBytes: 100 })
 
 	expect(highlight.show(meshes)).toBe(MAX_TINTED + 10)
 	expect(batchOf(scene)).toBeUndefined()
@@ -121,6 +121,60 @@ test('a part too large to batch is shown by a box around what is drawn of it', (
 	meshes[MAX_TINTED + 9].visible = true
 	highlight.refresh()
 	expect(outline.box.max.x).toBeCloseTo((MAX_TINTED + 9) * 2 + 0.5)
+})
+
+test('the budget counts the triangles a batch copies as well as the points', () => {
+	// 30 points (360 bytes) and 42 corners (168 bytes): the points alone fit in 500
+	const { scene, meshes } = row(MAX_TINTED + 1)
+	const highlight = createPartHighlight(scene, { maxBatchedBytes: 500 })
+
+	highlight.show(meshes)
+	expect(batchOf(scene)).toBeUndefined()
+	expect(tintOf(scene).children[0].name).toBe('parts-highlight-box')
+})
+
+test('the box is not drawn while nothing of the part is', () => {
+	const { scene, meshes } = row(MAX_TINTED + 1)
+	meshes.forEach((mesh) => { mesh.visible = false })
+	const highlight = createPartHighlight(scene, { maxBatchedBytes: 100 })
+	highlight.show(meshes)
+	const outline = tintOf(scene).children[0]
+	expect(outline.visible).toBe(false)
+
+	meshes[0].visible = true
+	highlight.refresh()
+	expect(outline.visible).toBe(true)
+	meshes[0].visible = false
+	highlight.refresh()
+	expect(outline.visible).toBe(false)
+})
+
+test('a shape whose points are not three numbers each still goes in the batch', () => {
+	const flat = new THREE.BufferGeometry()
+	flat.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 0, 1]), 2))
+	const { scene, meshes } = row(MAX_TINTED + 3, [box, quad, flat])
+	const highlight = createPartHighlight(scene)
+
+	expect(highlight.show(meshes)).toBe(MAX_TINTED + 3)
+	expect(batchOf(scene).instanceCount).toBe(MAX_TINTED + 3)
+})
+
+test('a batch that cannot be built is a box, not a broken choice', () => {
+	const { scene, meshes } = row(MAX_TINTED + 1)
+	const broken = jest.spyOn(THREE.BatchedMesh.prototype, 'addInstance').mockImplementation(() => {
+		throw new Error('THREE.BatchedMesh: Maximum item count reached.')
+	})
+	const freed = jest.spyOn(THREE.BatchedMesh.prototype, 'dispose')
+	const highlight = createPartHighlight(scene)
+
+	try {
+		expect(highlight.show(meshes)).toBe(MAX_TINTED + 1)
+	} finally {
+		broken.mockRestore()
+	}
+	expect(tintOf(scene).children.map((child) => child.name)).toEqual(['parts-highlight-box'])
+	expect(freed).toHaveBeenCalledTimes(1)
+	freed.mockRestore()
 })
 
 test('the batch\'s copy of the shapes is freed when the tint goes', () => {

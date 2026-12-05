@@ -430,6 +430,13 @@ test.describe('a large part', () => {
 
 		await action(page, 'Hide').click()
 		await expect.poll(async () => (await colours(page)).red).toBe(0)
+		// The tint went with the cubes, though it is in no colour the count knows
+		expect(await page.evaluate(() => {
+			const viewer = (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer
+			const tint = viewer.scene.children.find((child: any) => child.name === 'parts-highlight')
+			const batched = tint.children.find((child: any) => child.isBatchedMesh)
+			return Array.from({ length: batched.instanceCount }, (_, i) => batched.getVisibleAt(i)).filter(Boolean).length
+		})).toBe(0)
 		await action(page, 'Show').click()
 		await expect.poll(async () => (await colours(page)).red).toBeLessThan(wholeRed * 0.02)
 
