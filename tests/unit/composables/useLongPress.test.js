@@ -75,6 +75,22 @@ test('a new touch forgets a click the last hold left, when none came', () => {
 	expect(press.takeClick()).toBe(false)
 })
 
+test('a hold the browser calls first, with its own menu, presses at once, and once', () => {
+	// Android Chrome sends contextmenu at about 400 ms and then no click
+	press.down(touch(), 'row-3')
+	jest.advanceTimersByTime(400)
+	press.now()
+	expect(onPress).toHaveBeenCalledWith('row-3')
+	jest.advanceTimersByTime(1000)
+	press.now()
+	expect(onPress).toHaveBeenCalledTimes(1)
+
+	// Nothing pending: nothing happens
+	press.cancel()
+	press.now()
+	expect(onPress).toHaveBeenCalledTimes(1)
+})
+
 test('says while a hold is under way, so its menu can be stopped', () => {
 	expect(press.held()).toBe(false)
 	press.down(touch(), 'row-3')

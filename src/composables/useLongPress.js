@@ -13,19 +13,28 @@
  *   down: (event: PointerEvent, payload: string) => void,
  *   move: (event: PointerEvent) => void,
  *   cancel: () => void,
+ *   now: () => void,
  *   held: () => boolean,
  *   takeClick: () => boolean,
  * }} The handlers: `down` on pointerdown, `move` on pointermove, `cancel` on pointerup,
- *   pointercancel and scroll; `held` while a touch is down; `takeClick` true once after a hold
+ *   pointercancel and scroll; `now` on the row's contextmenu, which is the browser's own
+ *   hold (Android Chrome's comes before ours, and sends no click after it); `held` while a
+ *   touch is down; `takeClick` true once after a hold
  */
 export function useLongPress({ delay = 500, slop = 10, onPress }) {
 	let timer = null
 	let start = null
 	let pressed = false
+	let held = null
 
 	const stop = () => {
 		clearTimeout(timer)
 		timer = null
+	}
+	const fire = () => {
+		stop()
+		pressed = true
+		onPress(held)
 	}
 
 	return {
@@ -37,11 +46,8 @@ export function useLongPress({ delay = 500, slop = 10, onPress }) {
 				return
 			}
 			start = { x: event.clientX, y: event.clientY }
-			timer = setTimeout(() => {
-				timer = null
-				pressed = true
-				onPress(payload)
-			}, delay)
+			held = payload
+			timer = setTimeout(fire, delay)
 		},
 		move(event) {
 			if (timer !== null && Math.hypot(event.clientX - start.x, event.clientY - start.y) > slop) {
@@ -52,6 +58,11 @@ export function useLongPress({ delay = 500, slop = 10, onPress }) {
 		cancel() {
 			stop()
 			start = null
+		},
+		now() {
+			if (timer !== null) {
+				fire()
+			}
 		},
 		held() {
 			return start !== null

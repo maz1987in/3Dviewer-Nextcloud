@@ -426,6 +426,9 @@ export default {
 		const showHoldHint = computed(() => coarse && !learned.value && !choosingSeveral.value && rows.value.length > 0)
 		const press = useLongPress({
 			onPress: (id) => {
+				if (!props.parts || !rows.value.some((row) => row.id === id)) {
+					return
+				}
 				activeId.value = id
 				choosingSeveral.value = true
 				if (!props.parts.chosen.ids.includes(id)) {
@@ -453,6 +456,7 @@ export default {
 		const onRowContextMenu = (event) => {
 			if (press.held()) {
 				event.preventDefault()
+				press.now()
 			}
 		}
 
@@ -616,6 +620,7 @@ export default {
 		watch(() => props.parts, (current, previous) => {
 			previous?.setActive(false)
 			current?.setActive(true)
+			press.cancel()
 			choosingSeveral.value = false
 		}, { immediate: true })
 		// Nothing chosen: there is nothing to add to
@@ -624,7 +629,13 @@ export default {
 				choosingSeveral.value = false
 			}
 		})
-		onBeforeUnmount(() => props.parts?.setActive(false))
+		onBeforeUnmount(() => {
+			press.cancel()
+			props.parts?.setAdding(false)
+			props.parts?.setActive(false)
+		})
+		// A tap on the model adds while the list is choosing several
+		watch(choosingSeveral, (on) => props.parts?.setAdding(on))
 
 		// A part chosen in the viewport: the list follows it
 		watch(() => props.parts?.selectedId, async (id) => {

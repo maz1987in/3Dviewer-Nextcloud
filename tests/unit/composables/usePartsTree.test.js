@@ -449,6 +449,25 @@ describe('choosing several parts', () => {
 		expect(parts.selectedIds).toEqual([])
 	})
 
+	it('adds a tapped part while the panel is choosing several by touch, and keeps the choice over nothing', () => {
+		const { parts, id } = opened()
+		const cam = camera()
+		const at = (x) => clickAt(...screenOf(cam, new THREE.Vector3(x, 0, 0)))
+
+		parts.handleClick(at(-2), cam)
+		parts.setAdding(true)
+		parts.handleClick(at(2), cam)
+		expect(parts.selectedIds).toEqual([id('Left'), id('Right')])
+		parts.handleClick(clickAt(2, 2), cam)
+		expect(parts.selectedIds).toEqual([id('Left'), id('Right')])
+		parts.handleClick(at(2), cam)
+		expect(parts.selectedIds).toEqual([id('Left')])
+
+		parts.setAdding(false)
+		parts.handleClick(at(2), cam)
+		expect(parts.selectedIds).toEqual([id('Right')])
+	})
+
 	it('forgets the choice when the list goes off screen, and with the model', () => {
 		const { parts, id, world, root } = opened()
 		parts.setActive(true)

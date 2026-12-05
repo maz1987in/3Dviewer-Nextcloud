@@ -405,6 +405,9 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 	 * @param {'only'|'toggle'|'range'} [mode] - How: this part alone (the default), added
 	 *   or taken out, or a run of rows
 	 */
+	// The panel is choosing several by touch: a tap on the model adds, as Ctrl does
+	let addingByTouch = false
+
 	const select = (id, mode = 'only') => {
 		const record = recordOf(id)
 		if (!record) {
@@ -682,7 +685,7 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 			maxDistance: Infinity,
 		})
 		const path = hit ? model.pathTo(hit) : null
-		const adding = Boolean(event.ctrlKey || event.metaKey || event.shiftKey)
+		const adding = addingByTouch || Boolean(event.ctrlKey || event.metaKey || event.shiftKey)
 		if (!path) {
 			if (!adding) {
 				select(null)
@@ -692,6 +695,14 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 		reveal(path)
 		select(path[path.length - 1].id, adding ? 'toggle' : 'only')
 		return true
+	}
+
+	/**
+	 * @param {boolean} on - Whether the panel is choosing several by touch, where a tap on
+	 *   the model adds a part or takes it out, as a Ctrl-click does
+	 */
+	const setAdding = (on) => {
+		addingByTouch = on
 	}
 
 	/**
@@ -757,6 +768,7 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 		selectedId,
 		active,
 		setActive,
+		setAdding,
 		init,
 		clear,
 		dispose: clear,

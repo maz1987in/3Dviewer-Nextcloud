@@ -77,6 +77,16 @@ describe('choosing several on a touch screen', () => {
 		expect(onRowClick).toContain("choosingSeveral.value && !event.shiftKey ? 'toggle' : selectMode(event)")
 	})
 
+	it('starts the hold when the browser\'s own does, and ends it with the panel or the model', () => {
+		expect(script).toMatch(/const onRowContextMenu = \(event\) => \{\s*if \(press\.held\(\)\) \{\s*event\.preventDefault\(\)\s*press\.now\(\)/)
+		expect(script).toMatch(/onBeforeUnmount\(\(\) => \{[\s\S]*?press\.cancel\(\)/)
+		expect(script).toMatch(/watch\(\(\) => props\.parts, \(current, previous\) => \{[\s\S]*?press\.cancel\(\)/)
+		// A row gone from the list by the time the hold fires is not chosen
+		expect(script).toMatch(/onPress: \(id\) => \{\s*if \(!props\.parts \|\| !rows\.value\.some\(\(row\) => row\.id === id\)\) \{\s*return/)
+		// The tree's own adding follows the mode, for a tap on the model
+		expect(script).toMatch(/watch\(choosingSeveral, \(on\) => props\.parts\?\.setAdding\(on\)\)/)
+	})
+
 	it('says so with a bar and Done, ends with nothing chosen or another model, and hints once', () => {
 		const bar = /<div v-if="choosingSeveral" class="parts-several-bar"[\s\S]*?<\/div>/.exec(template)?.[0] ?? ''
 		expect(bar).toContain("t('threedviewer', 'Tap parts to add or take them out')")
