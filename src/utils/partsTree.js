@@ -419,6 +419,32 @@ export function createPartsVisibility(model) {
 		return false
 	}
 
+	/**
+	 * The rest of an isolation, for one of its rows: what is above it is drawn without
+	 * its own geometry, and what the user hid inside it comes back.
+	 *
+	 * @param {PartRecord} record - A row isolated
+	 * @param {(node: THREE.Object3D, visible: boolean) => void} touch - Shows or hides a
+	 *   node, to be put back when the isolation ends
+	 */
+	const drawInside = (record, touch) => {
+		// A mesh above it, a row or the model's own root, is drawn without its geometry
+		for (let node = record.head.parent; node; node = node.parent) {
+			if (isRenderable(node)) {
+				offOwnGeometry(node)
+			}
+			if (node === model.root) {
+				break
+			}
+		}
+		// Whatever the user hid inside it comes back
+		record.head.traverse((node) => {
+			if (own.has(node) && !node.visible && own.get(node)) {
+				touch(node, true)
+			}
+		})
+	}
+
 	const restoreOwn = (node) => {
 		const was = own.get(node)
 		setHiddenByViewer(node, false)
@@ -434,9 +460,22 @@ export function createPartsVisibility(model) {
 		 */
 		isCoveredByAncestor,
 
-		/** @return {?string} The row that is isolated */
+		/** @return {?string} The row that is isolated, or the first of the rows that are */
 		get isolatedId() {
-			return isolated ? isolated.id : null
+			return isolated ? isolated.ids[0] : null
+		},
+
+		/** @return {string[]} The rows that are isolated, in the order they were given */
+		get isolatedIds() {
+			return isolated ? [...isolated.ids] : []
+		},
+
+		/**
+		 * @param {PartRecord} record - A row
+		 * @return {boolean} Whether it is one of the rows isolated
+		 */
+		isIsolated(record) {
+			return isolated !== null && isolated.ids.includes(record.id)
 		},
 
 		/** @return {number} How many nodes the user has hidden */
@@ -499,15 +538,34 @@ export function createPartsVisibility(model) {
 		},
 
 		/**
-		 * Show only a row: everything beside it, and beside the rows it is inside, is
-		 * hidden. Isolating another row first puts back what was showing before.
+		 * Show only some rows: everything beside them, and beside the rows they are
+		 * inside, is hidden. A row inside another one given is part of it. Isolating
+		 * again first puts back what was showing before.
 		 *
-		 * @param {PartRecord} record - The row to isolate
+		 * @param {PartRecord|PartRecord[]} given - The row or rows to isolate
 		 */
-		isolate(record) {
+		isolate(given) {
 			if (isolated) {
 				this.unisolate()
 			}
+			const all = Array.isArray(given) ? given : [given]
+			const givenIds = new Set(all.map((record) => record.id))
+			const isInsideGiven = (record) => {
+				for (let row = record.parent; row; row = row.parent) {
+					if (givenIds.has(row.id)) {
+						return true
+					}
+				}
+				return false
+			}
+			const records = all.filter((record, i) => !isInsideGiven(record) && all.findIndex((other) => other.id === record.id) === i)
+			// The rows drawn: those given and every row they are inside
+			const kept = new Set()
+			records.forEach((record) => {
+				for (let row = record; row; row = row.parent) {
+					kept.add(row.id)
+				}
+			})
 			const undo = new Map()
 			// What the isolation hid, beside the isolated row
 			const hid = new Set()
@@ -522,36 +580,25 @@ export function createPartsVisibility(model) {
 					hid.add(node)
 				}
 			}
-			isolated = { id: record.id, undo, hid }
+			isolated = { ids: records.map((record) => record.id), undo, hid }
 
-			for (let row = record; ; row = row.parent) {
-				const siblings = row.parent ? model.childrenOf(row.parent) : model.topLevel()
-				siblings.forEach((sibling) => {
-					if (sibling !== row) {
-						touch(sibling.head, false)
-					}
-				})
-				if (!row.parent) {
-					break
-				}
-				row.parent.chain.forEach((node) => touch(node, true))
-			}
-			record.chain.forEach((node) => touch(node, true))
-			// A mesh above it, a row or the model's own root, is drawn without its geometry
-			for (let node = record.head.parent; node; node = node.parent) {
-				if (isRenderable(node)) {
-					offOwnGeometry(node)
-				}
-				if (node === model.root) {
-					break
-				}
-			}
-			// Whatever the user hid inside it comes back
-			record.head.traverse((node) => {
-				if (own.has(node) && !node.visible && own.get(node)) {
-					touch(node, true)
+			// Beside each row kept, what is not kept is hidden, and the rows kept are shown
+			const done = new Set()
+			kept.forEach((id) => {
+				const row = model.get(id)
+				const key = row.parent ? row.parent.id : ''
+				if (!done.has(key)) {
+					done.add(key)
+					const siblings = row.parent ? model.childrenOf(row.parent) : model.topLevel()
+					siblings.forEach((sibling) => {
+						if (!kept.has(sibling.id)) {
+							touch(sibling.head, false)
+						}
+					})
 				}
 			})
+			kept.forEach((id) => model.get(id).chain.forEach((node) => touch(node, true)))
+			records.forEach((record) => drawInside(record, touch))
 		},
 
 		/** Put back what was showing before the last `isolate`. */
