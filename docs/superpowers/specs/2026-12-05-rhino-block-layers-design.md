@@ -43,15 +43,31 @@ lost. That review left it as a follow-up.
   `data.objects`, each `InstanceReference` whose `geometry.parentIdefId` is the
   definition's `attributes.id`. These are the last children of `object`, in that order.
   It checks each is a plain `Object3D` without `userData.attributes` whose matrix is the
-  reference's `geometry.xform.array`; if any is not, it changes nothing and returns false.
-  Otherwise each gets `userData.attributes` and `userData.objectType`
-  (`'InstanceReference'`), its name when the instance has one, and `visible` from its
-  layer as the loader does for other objects (shown when the layer is not in the table).
+  reference's `geometry.xform.array` and whose children are all objects of that
+  definition (`objectIds`), so a different order is caught even where instances stand at
+  the same spot; if any is not, it changes nothing and returns false. Otherwise each gets
+  `userData.attributes` and `userData.objectType` (`'InstanceReference'`), its name when
+  the instance has one, and `visible` from its layer as the loader does for other objects
+  (shown when the layer is not in the table). An instance with no children (a block of
+  text, which the worker drops, or of other blocks, which the loader does not put inside
+  it) draws nothing and is left bare, so Layers does not count it.
 - **`threeDM.js`**: loads with a `Rhino3dmLoader` subclass whose `_createGeometry` calls
   the loader's own and then `keepInstanceAttributes`, logging a warning when it returns
   false.
-- Nothing in Parts changes: `rhinoLayersOf` already lists the outermost node with a
-  layer, and properties already show an object's Type and Layer.
+- `rhinoLayersOf` is unchanged: it already lists the outermost node with a layer.
+- **Properties** (`partPropertiesOf`): a block of one object is one row, whose innermost
+  node is the object inside. A row holding a block instance is described by the instance
+  (Type, its layer, its user text), as Rhino describes a block.
+
+## Decided after review
+
+- **A layer used only inside blocks** is no longer listed: the objects on it are inside
+  instances, which list under their own layers. If the file hides that layer its objects
+  stay hidden, and Show all keeps them so; a row's own eye still shows them. In Rhino,
+  switching that layer off hides those objects in every instance; a switch for it would
+  count them twice. Left as it is.
+- **Nested blocks** get their attributes but stay where the loader puts them, on their
+  own at their position inside the outer block's definition.
 
 ## Left to the builder
 
