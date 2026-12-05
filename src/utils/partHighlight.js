@@ -11,14 +11,34 @@
  * when Exploded view or an animation moves it, and a render mode (which swaps the mesh's
  * material) cannot touch it.
  *
+ * Past MAX_TINTED meshes (a storey of a building, chosen whole) a copy each would be that
+ * many more draw calls, so the tint is one BatchedMesh instead: a copy of each shape once,
+ * one instance per mesh, drawn in one call where the browser can. Each instance follows its
+ * mesh's world matrix as it is drawn and hides with it, as the copies do. A part whose shapes
+ * would take more than `maxBatchedVertices` points to copy is shown by a box around what is
+ * drawn of it instead, worked out again when parts are hidden or shown.
+ *
  * Skinned and instanced meshes draw from more than their geometry and are left untinted;
  * the row in the panel and the camera still find them.
  */
 
-import { Color, DoubleSide, Group, Mesh, MeshBasicMaterial } from 'three'
+import {
+	BatchedMesh,
+	Box3,
+	Box3Helper,
+	BufferAttribute,
+	BufferGeometry,
+	Color,
+	DoubleSide,
+	Group,
+	Mesh,
+	MeshBasicMaterial,
+} from 'three'
 
-/** More meshes than this and the tint is drawn on the first of them only. */
+/** More meshes than this and the tint is one batch rather than a copy of each mesh. */
 export const MAX_TINTED = 400
+/** The most points a batch copies: 12 bytes each, so about 48 MB. Past it, a box. */
+export const MAX_BATCHED_VERTICES = 4000000
 
 const DEFAULT_COLOUR = '#0082c9'
 const OPACITY = 0.45
@@ -52,21 +72,146 @@ function isShown(node) {
 }
 
 /**
+ * A geometry a batch takes: its points as plain floats, and an index, whatever the source
+ * stores (a quantized glTF's normalized integers, an interleaved buffer, no index).
+ *
+ * @param {THREE.BufferGeometry} source - A mesh's geometry
+ * @return {THREE.BufferGeometry} Its points and triangles, and nothing else
+ */
+function batchable(source) {
+	const position = source.getAttribute('position')
+	const shape = new BufferGeometry()
+	if (position.isInterleavedBufferAttribute || position.normalized || !(position.array instanceof Float32Array)) {
+		const points = new Float32Array(position.count * 3)
+		for (let i = 0; i < position.count; i++) {
+			points[i * 3] = position.getX(i)
+			points[i * 3 + 1] = position.getY(i)
+			points[i * 3 + 2] = position.getZ(i)
+		}
+		shape.setAttribute('position', new BufferAttribute(points, 3))
+	} else {
+		shape.setAttribute('position', position)
+	}
+	if (source.index) {
+		shape.setIndex(source.index)
+	} else {
+		const order = position.count > 65535 ? new Uint32Array(position.count) : new Uint16Array(position.count)
+		order.forEach((_, i) => { order[i] = i })
+		shape.setIndex(new BufferAttribute(order, 1))
+	}
+	return shape
+}
+
+/**
+ * @param {THREE.Mesh[]} meshes - The meshes of a part
+ * @return {THREE.Box3} The box around those of them that are drawn
+ */
+function boxAround(meshes) {
+	const around = new Box3()
+	const each = new Box3()
+	for (const mesh of meshes) {
+		if (isShown(mesh)) {
+			if (!mesh.geometry.boundingBox) {
+				mesh.geometry.computeBoundingBox()
+			}
+			around.union(each.copy(mesh.geometry.boundingBox).applyMatrix4(mesh.matrixWorld))
+		}
+	}
+	return around
+}
+
+/**
  * @param {THREE.Scene} scene - Where the tint is drawn
+ * @param {object} [options] - Limits, for tests
+ * @param {number} [options.maxBatchedVertices] - The most points a batch copies
  * @return {object} See the methods below
  */
-export function createPartHighlight(scene) {
+export function createPartHighlight(scene, { maxBatchedVertices = MAX_BATCHED_VERTICES } = {}) {
 	const group = new Group()
 	group.name = 'parts-highlight'
 	group.userData.tdvHelper = true
 	group.matrixAutoUpdate = false
 	let material = null
+	// One copy each: { overlay, source }; or a batch: { batch, source, instance }; or a box
 	let tinted = []
+	let batch = null
+	let outline = null
 
 	const clear = () => {
 		group.removeFromParent()
 		group.clear()
+		// The batch owns its copy of the shapes; the copies share their meshes'
+		batch?.dispose()
+		batch = null
+		outline?.geometry.dispose()
+		outline?.material.dispose()
+		outline = null
 		tinted = []
+	}
+
+	/**
+	 * @param {THREE.Mesh[]} meshes - More meshes than MAX_TINTED
+	 * @return {boolean} Whether they fit in a batch, which is then drawn
+	 */
+	const showBatch = (meshes) => {
+		const shapes = new Map()
+		let points = 0
+		let corners = 0
+		for (const mesh of meshes) {
+			if (!shapes.has(mesh.geometry)) {
+				const count = mesh.geometry.getAttribute('position')?.count ?? 0
+				shapes.set(mesh.geometry, null)
+				points += count
+				corners += mesh.geometry.index ? mesh.geometry.index.count : count
+			}
+		}
+		if (points === 0 || points > maxBatchedVertices) {
+			return false
+		}
+		batch = new BatchedMesh(meshes.length, points, corners, material)
+		batch.name = 'parts-highlight-batch'
+		batch.userData.tdvHelper = true
+		// Every frame would cull or sort thousands of instances; the tint needs neither
+		batch.perObjectFrustumCulled = false
+		batch.sortObjects = false
+		batch.frustumCulled = false
+		batch.renderOrder = 1
+		batch.raycast = () => {}
+		for (const geometry of shapes.keys()) {
+			const shape = batchable(geometry)
+			shapes.set(geometry, batch.addGeometry(shape))
+		}
+		meshes.forEach((source) => {
+			const instance = batch.addInstance(shapes.get(source.geometry))
+			batch.setMatrixAt(instance, source.matrixWorld)
+			batch.setVisibleAt(instance, isShown(source))
+			tinted.push({ source, instance, at: source.matrixWorld.clone() })
+		})
+		// Each instance follows its mesh as it is drawn, as a copy does
+		const draw = batch.onBeforeRender.bind(batch)
+		batch.onBeforeRender = (...args) => {
+			for (const entry of tinted) {
+				if (!entry.at.equals(entry.source.matrixWorld)) {
+					entry.at.copy(entry.source.matrixWorld)
+					batch.setMatrixAt(entry.instance, entry.at)
+				}
+			}
+			draw(...args)
+		}
+		group.add(batch)
+		return true
+	}
+
+	/**
+	 * @param {THREE.Mesh[]} meshes - A part too large to batch
+	 */
+	const showBox = (meshes) => {
+		outline = new Box3Helper(boxAround(meshes), material.color)
+		outline.name = 'parts-highlight-box'
+		outline.userData.tdvHelper = true
+		outline.raycast = () => {}
+		meshes.forEach((source) => tinted.push({ source }))
+		group.add(outline)
 	}
 
 	return {
@@ -92,9 +237,15 @@ export function createPartHighlight(scene) {
 				})
 			}
 			material.color.copy(accentColour())
-			nodes
-				.filter((node) => node.isMesh && !node.isSkinnedMesh && !node.isInstancedMesh && node.geometry)
-				.slice(0, MAX_TINTED)
+			const meshes = nodes.filter((node) => node.isMesh && !node.isSkinnedMesh && !node.isInstancedMesh && node.geometry?.getAttribute('position'))
+			if (meshes.length > MAX_TINTED) {
+				if (!showBatch(meshes)) {
+					showBox(meshes)
+				}
+				scene.add(group)
+				return tinted.length
+			}
+			meshes
 				.forEach((source) => {
 					const overlay = new Mesh(source.geometry, material)
 					overlay.name = 'parts-highlight-mesh'
@@ -121,9 +272,15 @@ export function createPartHighlight(scene) {
 
 		/** Hide the tint of a part that has been hidden, and show it again with the part. */
 		refresh() {
-			tinted.forEach(({ overlay, source }) => {
-				overlay.visible = isShown(source)
-			})
+			if (batch) {
+				tinted.forEach(({ source, instance }) => batch.setVisibleAt(instance, isShown(source)))
+			} else if (outline) {
+				outline.box.copy(boxAround(tinted.map(({ source }) => source)))
+			} else {
+				tinted.forEach(({ overlay, source }) => {
+					overlay.visible = isShown(source)
+				})
+			}
 		},
 
 		/** @return {number} How many meshes are tinted */
