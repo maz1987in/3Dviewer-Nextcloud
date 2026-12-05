@@ -84,7 +84,11 @@ export function searchParts(model, query, propertiesOf, limit = SEARCH_LIMIT) {
 				matches.push({ record, property })
 			}
 		}
-		stack.push(...[...model.childrenOf(record)].reverse())
+		// One at a time: a row can have more children than a call takes arguments
+		const children = [...model.childrenOf(record)]
+		for (let i = children.length - 1; i >= 0; i--) {
+			stack.push(children[i])
+		}
 	}
 	return { matches, truncated: false }
 }
