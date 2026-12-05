@@ -583,6 +583,41 @@ test.describe('IFC', () => {
 		await expect(detail.getByText('This element has no properties in the file.')).toBeVisible({ timeout: 15000 })
 		expect(errors).toEqual([])
 	})
+
+	test('hides every element of a type with its switch, and Show all brings them back', async ({ page }) => {
+		const { errors } = await openViewer(page, server.url, IFC)
+		await openParts(page)
+		await expect(row(page, /^Level 1/)).toBeVisible()
+		const walls = () => page.evaluate(() => {
+			const viewer = (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer
+			return ['North wall', 'South wall', 'Upper wall'].map((name) => viewer.modelRoot.getObjectByName(name).visible)
+		})
+
+		// Closed until opened, then one switch per type, named by its type and count
+		const types = panel(page).locator('.parts-types')
+		const wall = types.getByRole('switch', { name: 'Wall, 3' })
+		await expect(wall).toBeHidden()
+		await types.locator('summary').click()
+		await expect(wall).toHaveAttribute('aria-checked', 'true')
+		// Closer together than the panel's own switches
+		expect(await wall.evaluate((element) => getComputedStyle(element).paddingTop)).toBe('6px')
+
+		await wall.click()
+		await expect(wall).toHaveAttribute('aria-checked', 'false')
+		expect(await walls()).toEqual([false, false, false])
+		await expect(panel(page).getByRole('status').filter({ hasText: '3 hidden' })).toBeVisible()
+		await row(page, /^Level 1/).locator('.parts-twisty').click()
+		await expect(row(page, /^North wall/)).toHaveAccessibleName(/hidden/)
+
+		// One wall shown with its row: the type is partly shown, and its switch is on
+		await row(page, /^North wall/).locator('.parts-eye').click()
+		await expect(types.getByRole('switch', { name: 'Wall, 1 of 3 shown' })).toHaveAttribute('aria-checked', 'true')
+
+		await action(page, 'Show all').click()
+		await expect(wall).toHaveAttribute('aria-checked', 'true')
+		expect(await walls()).toEqual([true, true, true])
+		expect(errors).toEqual([])
+	})
 })
 
 test.describe('where there are no parts', () => {

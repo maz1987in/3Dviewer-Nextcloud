@@ -23,6 +23,23 @@
 				{{ countText }}
 			</p>
 
+			<!--
+				An IFC model's element types, closed until opened: each switch hides or shows
+				every element of its type, as Hide does each, and is on while any is shown.
+				A summary is a button to a screen reader and opens with Enter or Space.
+			-->
+			<details v-if="types.length > 0" class="parts-types">
+				<summary>
+					{{ t('threedviewer', 'IFC types') }}
+				</summary>
+				<ToggleSwitchRow v-for="type in types"
+					:key="type.label"
+					:checked="type.shown > 0"
+					:label="typeText(type)"
+					class="parts-type"
+					@toggle="parts.setTypeHidden(type.label, type.shown > 0)" />
+			</details>
+
 			<p v-if="rows.length === 0" class="tdv-secondary parts-note">
 				{{ summary.searching ? t('threedviewer', 'No part has that name.') : t('threedviewer', 'This model has no parts to list.') }}
 			</p>
@@ -191,6 +208,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import { translate as t, translatePlural as n } from '@nextcloud/l10n'
 import ViewerIcon from './ViewerIcon.vue'
+import ToggleSwitchRow from './ToggleSwitchRow.vue'
 
 /** Rows drawn above and below the visible ones, so a scroll does not show a gap */
 const OVERSCAN = 4
@@ -214,7 +232,7 @@ const VISIBLE_ROWS_MOBILE = 5
 export default {
 	name: 'PartsTree',
 
-	components: { ViewerIcon },
+	components: { ViewerIcon, ToggleSwitchRow },
 
 	props: {
 		// usePartsTree's API, or null until it has loaded
@@ -232,6 +250,17 @@ export default {
 		const rows = computed(() => props.parts?.rows ?? [])
 		const summary = computed(() => props.parts?.summary ?? { preparing: false, hidden: 0, isolated: false, searching: false, matches: 0, truncated: false, parts: 0 })
 		const selection = computed(() => props.parts?.selection ?? null)
+		// An IFC model's element types; none for any other model
+		const types = computed(() => props.parts?.types ?? [])
+		/**
+		 * @param {{label: string, count: number, shown: number}} type - An element type
+		 * @return {string} Its switch's name: the type and how many, and how many are shown
+		 *   when only some are
+		 */
+		const typeText = (type) => (type.shown > 0 && type.shown < type.count
+			? t('threedviewer', '{type}, {shown} of {count} shown', { type: type.label, shown: type.shown, count: type.count })
+			: t('threedviewer', '{type}, {count}', { type: type.label, count: type.count }))
+
 		// What the file says about the chosen part: an IFC element's sets once they are
 		// read, or what a glTF, Rhino, dotbim or FreeCAD file holds about the part
 		const fileFacts = computed(() => selection.value?.file?.facts ?? [])
@@ -481,6 +510,8 @@ export default {
 			rows,
 			summary,
 			selection,
+			types,
+			typeText,
 			fileFacts,
 			propertySets,
 			treeHeight,
@@ -741,6 +772,34 @@ export default {
 .parts-set summary {
 	cursor: pointer;
 	font-weight: 600;
+}
+
+.parts-types {
+	margin: 0 0 6px;
+	font-size: var(--tdv-font-size-secondary);
+}
+
+.parts-types summary {
+	padding: 4px 6px;
+	border-radius: var(--tdv-radius-row);
+	cursor: pointer;
+	font-weight: 600;
+}
+
+.parts-types summary:hover {
+	background: var(--tdv-color-hover-bg);
+}
+
+.parts-types summary:focus-visible {
+	outline: 2px solid var(--tdv-color-primary);
+	outline-offset: 2px;
+}
+
+/* A list of switches, closer together than the panel's own rows. A scoped style
+   reaches a child component's root, so the switch's own class is not needed here */
+.parts-types .parts-type.parts-type {
+	margin: 0;
+	padding: 6px;
 }
 
 @media (prefers-reduced-motion: reduce) {

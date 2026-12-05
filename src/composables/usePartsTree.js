@@ -21,7 +21,7 @@ import { logger } from '../utils/logger.js'
 import { VIEWER_CONFIG } from '../config/viewer-config.js'
 import { clearRaycastCache, isHelperMesh, raycastObject } from '../utils/modelScaleUtils.js'
 import { createPartHighlight } from '../utils/partHighlight.js'
-import { createPartsModel, createPartsVisibility, ifcElementOf, isRenderable } from '../utils/partsTree.js'
+import { createPartsModel, createPartsVisibility, ifcElementOf, ifcTypesOf, isRenderable } from '../utils/partsTree.js'
 import { applyPartsShown, capturePartsShown, partNumbers } from '../utils/partsInView.js'
 import { partPropertiesOf } from '../utils/partProperties.js'
 
@@ -93,6 +93,8 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 	let settleReady = () => {}
 
 	let model = null
+	// An IFC model's elements by type (ifcTypesOf), listed once when the model is taken over
+	let typeList = []
 	let visibility = null
 	let highlight = null
 	let sceneRef = null
@@ -378,6 +380,34 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 		touch()
 	}
 
+	/**
+	 * An IFC model's element types: each with how many elements it has and how many of
+	 * them are shown, read from the elements themselves, so it is never out of step with
+	 * Hide, Show all, isolating or a view link.
+	 */
+	const types = computed(() => {
+		revision.value
+		return typeList.map(({ label, nodes }) => ({
+			label,
+			count: nodes.length,
+			shown: nodes.reduce((n, node) => n + (node.visible ? 1 : 0), 0),
+		}))
+	})
+
+	/**
+	 * Hide or show every element of an IFC type, as Hide does each.
+	 *
+	 * @param {string} label - The type
+	 * @param {boolean} hidden - The state to put them in
+	 */
+	const setTypeHidden = (label, hidden) => {
+		const type = typeList.find((entry) => entry.label === label)
+		if (type && visibility?.setNodesHidden(type.nodes, hidden)) {
+			refreshHighlight()
+			touch()
+		}
+	}
+
 	const showAll = () => {
 		visibility?.showAll()
 		refreshHighlight()
@@ -447,6 +477,7 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 		sceneRef = scene
 		model = createPartsModel(root)
 		visibility = createPartsVisibility(model)
+		typeList = ifcTypesOf(root)
 		highlight = createPartHighlight(scene)
 		// Collapsed, except that a model with a single first row opens on its children
 		const first = model.topLevel()
@@ -461,6 +492,7 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 	/** Forget the model, putting back whatever was hidden. */
 	function clear() {
 		settleReady(false)
+		typeList = []
 		generation++
 		preparing.value = false
 		closeProperties()
@@ -589,6 +621,8 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 		toggleHidden,
 		isolate,
 		showAll,
+		types,
+		setTypeHidden,
 		zoomToPart,
 		setFilter,
 		notePointerDown,

@@ -10,11 +10,13 @@ import {
 	createPartsModel,
 	createPartsVisibility,
 	ifcElementOf,
+	ifcTypesOf,
 	isGenericName,
 	partLabel,
 	SEARCH_LIMIT,
 } from '../../../src/utils/partsTree.js'
 import { withViewerHiddenShown } from '../../../src/utils/viewerHidden.js'
+import { applyIfcStructure } from '../../../src/loaders/ifcStructure.js'
 import { useRenderMode } from '../../../src/composables/useRenderMode.js'
 import { useExplodedView } from '../../../src/composables/useExplodedView.js'
 
@@ -503,5 +505,131 @@ describe('hiding and isolating', () => {
 		exploded.toggle()
 		expect(bolt.visible).toBe(false)
 		exploded.dispose()
+	})
+})
+
+describe('an IFC model\'s element types', () => {
+	/** Level 1 > [North wall, South wall (two meshes)], Level 2 > [Front door], and a Slab no storey holds */
+	const building = () => {
+		const ifcMesh = (expressID) => {
+			const m = mesh(`IFC_${expressID}`)
+			m.userData.ifc = { expressID, geometryExpressID: 1 }
+			return m
+		}
+		const root = group('', ifcMesh(26), ifcMesh(30), ifcMesh(30), ifcMesh(41), ifcMesh(50))
+		applyIfcStructure(root, {
+			elements: new Map([
+				[26, { expressID: 26, typeLabel: 'Wall', name: 'North wall', globalId: 'g26' }],
+				[30, { expressID: 30, typeLabel: 'Wall', name: 'South wall', globalId: 'g30' }],
+				[41, { expressID: 41, typeLabel: 'Door', name: 'Front door', globalId: 'g41' }],
+				[50, { expressID: 50, typeLabel: 'Slab', name: '', globalId: '' }],
+			]),
+			containerOf: new Map([[26, 17], [30, 17], [41, 39]]),
+			containers: new Map([
+				[17, { expressID: 17, typeLabel: 'Building Storey', name: 'Level 1' }],
+				[39, { expressID: 39, typeLabel: 'Building Storey', name: 'Level 2' }],
+			]),
+		})
+		const byName = (name) => root.getObjectByName(name)
+		return { root, byName }
+	}
+
+	it('lists each type once, alphabetically, with its elements, and no storey', () => {
+		const { root, byName } = building()
+
+		const types = ifcTypesOf(root)
+
+		expect(types.map((type) => type.label)).toEqual(['Door', 'Slab', 'Wall'])
+		// The wall drawn as two meshes is one element, its group
+		expect(types[2].nodes).toEqual([byName('North wall'), byName('South wall')])
+		expect(byName('South wall').isGroup).toBe(true)
+		expect(types[0].nodes).toEqual([byName('Front door')])
+	})
+
+	it('lists nothing for a model that is not an IFC, or one whose elements were not named', () => {
+		expect(ifcTypesOf(group('', mesh('Bracket')))).toEqual([])
+		const unnamed = mesh('IFC_26')
+		unnamed.userData.ifc = { expressID: 26 }
+		expect(ifcTypesOf(group('', unnamed))).toEqual([])
+	})
+
+	it('hides and shows a type\'s elements as Hide does, and Show all brings them back', () => {
+		const { root } = building()
+		const model = createPartsModel(root)
+		const visibility = createPartsVisibility(model)
+		const walls = ifcTypesOf(root).find((type) => type.label === 'Wall').nodes
+
+		expect(visibility.setNodesHidden(walls, true)).toBe(true)
+		expect(walls.map((node) => node.visible)).toEqual([false, false])
+		expect(visibility.hiddenCount).toBe(2)
+		expect(visibility.setNodesHidden(walls, true)).toBe(false)
+
+		expect(visibility.setNodesHidden(walls, false)).toBe(true)
+		expect(walls.map((node) => node.visible)).toEqual([true, true])
+
+		visibility.setNodesHidden(walls, true)
+		visibility.showAll()
+		expect(walls.map((node) => node.visible)).toEqual([true, true])
+		// Only a viewer tool hid them: a thumbnail shows them
+		visibility.setNodesHidden(walls, true)
+		expect(withViewerHiddenShown(root, () => walls.map((node) => node.visible))).toEqual([true, true])
+	})
+
+	it('leaves an element shown under a hidden storey covered, as a row\'s own Show does', () => {
+		const { root, byName } = building()
+		const model = createPartsModel(root)
+		const visibility = createPartsVisibility(model)
+		const level1 = model.topLevel().find((row) => row.label === 'Level 1')
+		const walls = ifcTypesOf(root).find((type) => type.label === 'Wall').nodes
+
+		visibility.setHidden(level1, true)
+		visibility.setNodesHidden(walls, true)
+		visibility.setNodesHidden(walls, false)
+
+		expect(byName('North wall').visible).toBe(true)
+		expect(byName('Level 1').visible).toBe(false)
+	})
+
+	it('keeps a type hidden during an isolation hidden once the isolation ends', () => {
+		const { root, byName } = building()
+		const model = createPartsModel(root)
+		const visibility = createPartsVisibility(model)
+		const typeNodes = (label) => ifcTypesOf(root).find((type) => type.label === label).nodes
+		const level1 = model.topLevel().find((row) => row.label === 'Level 1')
+		const northWall = model.childrenOf(level1).find((row) => row.label.startsWith('North wall'))
+
+		// The isolation hides the slab and the south wall beside the north wall
+		visibility.isolate(northWall)
+		visibility.setNodesHidden(typeNodes('Slab'), true)
+		visibility.setNodesHidden(typeNodes('Wall'), true)
+		visibility.unisolate()
+
+		expect(typeNodes('Slab').map((node) => node.visible)).toEqual([false])
+		expect([byName('North wall').visible, byName('South wall').visible]).toEqual([false, false])
+		expect(byName('Front door').visible).toBe(true)
+	})
+
+	it('shows a type during an isolation once the isolation ends, not beside the isolated row', () => {
+		const { root, byName } = building()
+		const model = createPartsModel(root)
+		const visibility = createPartsVisibility(model)
+		const typeNodes = (label) => ifcTypesOf(root).find((type) => type.label === label).nodes
+		const level1 = model.topLevel().find((row) => row.label === 'Level 1')
+		const northWall = model.childrenOf(level1).find((row) => row.label.startsWith('North wall'))
+
+		visibility.setNodesHidden(typeNodes('Slab'), true)
+		visibility.setNodesHidden([byName('South wall')], true)
+		visibility.isolate(northWall)
+		visibility.setNodesHidden(typeNodes('Slab'), false)
+		visibility.setNodesHidden(typeNodes('Wall'), false)
+
+		// Only the isolated wall is drawn while it is isolated
+		expect(typeNodes('Slab').map((node) => node.visible)).toEqual([false])
+		expect(byName('South wall').visible).toBe(false)
+		expect(byName('North wall').visible).toBe(true)
+
+		visibility.unisolate()
+		expect(typeNodes('Slab').map((node) => node.visible)).toEqual([true])
+		expect(byName('South wall').visible).toBe(true)
 	})
 })
