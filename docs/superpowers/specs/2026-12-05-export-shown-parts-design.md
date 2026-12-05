@@ -80,10 +80,18 @@ isolate the bolt in a STEP assembly, then export the bolt as an STL to print or 
 - **Send to Slicer**: the panel emits `send-to-slicer` with `{ shownOnly }`; `App.vue` hands
   it to `SlicerModal` as a prop. With it, the file is never sent as it is (`isPassthrough`
   is false) and `parseInMillimetres` and the surface check run within the plan.
-- **Panel**: a native checkbox under the export row, `v-if` parts are hidden or isolated
+- **Panel**: a switch under the export row, `v-if` parts are hidden or isolated
   (`parts.summary.hidden > 0 || parts.summary.isolated`) and the format is not ZIP.
   `startExport`, `saveExport` and Send to Slicer pass `shownOnly` only while it is shown
   and ticked. Its label is the control's name, so it needs no extra ARIA.
+
+- **Loading.** `shownForExport.js` and three's `SkeletonUtils` load only when an export of
+  the parts showing starts; the viewer, `useExport` and the slicer dialog pass the loaded
+  module on. When the switch is offered is `shownOnlyOffer.js`, which the panel imports.
+  The app chunk's gzip budget is raised from 117 KB to 118 KB for what stays: the switch,
+  and the option carried to each format (403.6 → 406.1 KB raw, 114.1 → 115.1 KB gzip).
+- **Panel control.** The switch is the panel's `ToggleSwitchRow` (role `switch`), as every
+  other on/off setting in it is, rather than a bare checkbox.
 
 ## Left to the builder
 
