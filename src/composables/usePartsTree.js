@@ -153,7 +153,10 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 			searchables.set(record, own)
 		}
 		const own = searchables.get(record)
-		const read = element ? propertyIndex.value.map?.get(element.expressID) : null
+		// An element drawn with several meshes is a row with a row for each mesh inside it,
+		// all with its express ID: the element's own row is the one listed
+		const inElement = element && record.parent && ifcElementOf(record.parent)?.expressID === element.expressID
+		const read = element && !inElement ? propertyIndex.value.map?.get(element.expressID) : null
 		return read ? [own, read] : own
 	}
 

@@ -72,6 +72,21 @@ describe('searchParts', () => {
 		])
 	})
 
+	it('looks through a list shared by many parts once a search', () => {
+		let reads = 0
+		const counted = { name: 'Type', value: 'Bracket', get text() { reads++; return 'type: bracket' } }
+		const shared = [counted]
+		const props = byName({ Bolt: [shared], Nut: [shared], Washer: [shared] })
+		expect(searchParts(model(), 'zzz', props).matches).toEqual([])
+		expect(reads).toBe(1)
+		expect(found(searchParts(model(), 'brack', props))).toEqual([
+			['Bolt', 'Type: Bracket'],
+			['Nut', 'Type: Bracket'],
+			['Washer', 'Type: Bracket'],
+		])
+		expect(reads).toBe(2)
+	})
+
 	it('counts both kinds of match against the limit', () => {
 		const props = byName({ Bolt: [searchable('Tag', 'fire')], Nut: [searchable('Tag', 'fire')] })
 		const result = searchParts(model(), 'fire', props, 2)

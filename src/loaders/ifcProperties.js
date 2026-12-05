@@ -24,8 +24,8 @@ const MAX_PROPERTIES = 200
 /** The fields of an IFC property or quantity that hold its value, in the order to look. */
 const VALUE_FIELDS = ['NominalValue', 'LengthValue', 'AreaValue', 'VolumeValue', 'CountValue', 'WeightValue', 'TimeValue', 'EnumerationValues', 'ListValues']
 
-/** How many relations or elements are read for the filter before the browser gets a turn. */
-const INDEX_BATCH = 200
+/** How long the filter's reading of a file runs, in milliseconds, before the browser gets a turn. */
+const INDEX_SLICE_MS = 12
 
 /** The attributes of an element worth listing beside its property sets. */
 const ATTRIBUTES = ['Description', 'ObjectType', 'Tag', 'PredefinedType']
@@ -210,9 +210,9 @@ export async function openIfcProperties(file) {
 
 		/**
 		 * Every element's attributes, property sets and quantities, and those of its type, for
-		 * the filter to search: one pass over the file's relations, each set read once and its
-		 * list shared by every element it belongs to. The browser gets a turn every
-		 * INDEX_BATCH relations or elements.
+		 * the filter to search: one pass over the file's relations, each set and each property
+		 * line read once and shared by every element it belongs to, and a relation of nothing
+		 * the model drew skipped. The browser gets a turn every INDEX_SLICE_MS.
 		 *
 		 * @param {Iterable<number>} expressIDs - The elements the model drew, storeys included
 		 * @return {Promise<Map<number, Array<Array<{name: string, value: string, text: string}>>>>}
@@ -221,11 +221,14 @@ export async function openIfcProperties(file) {
 		async index(expressIDs) {
 			const index = new Map()
 			const wanted = new Set(expressIDs)
-			let steps = 0
-			// Whether a batch is done, for the browser to get a turn; and the turn, after which
-			// the model may have been closed
-			const due = () => ++steps % INDEX_BATCH === 0
-			const pause = () => new Promise((resolve) => setTimeout(() => resolve(open), 0))
+			let sliceStart = performance.now()
+			// Whether the browser is due a turn; and the turn, after which the model may have
+			// been closed
+			const due = () => performance.now() - sliceStart > INDEX_SLICE_MS
+			const pause = () => new Promise((resolve) => setTimeout(() => {
+				sliceStart = performance.now()
+				resolve(open)
+			}, 0))
 			const add = (expressID, list) => {
 				if (!wanted.has(expressID) || list.length === 0) {
 					return
@@ -238,21 +241,36 @@ export async function openIfcProperties(file) {
 					lists.push(list)
 				}
 			}
+			const refs = (field) => (Array.isArray(field) ? field : field ? [field] : [])
+				.map((ref) => ref?.value)
+				.filter(Number.isFinite)
+			// Exporters often write a set per element and share the property lines between
+			// them, so both are read once
+			const properties = new Map()
+			const propertyOf = (lineID) => {
+				if (!properties.has(lineID)) {
+					let property = null
+					try {
+						const row = propertyRow(api.GetLine(modelID, lineID, false))
+						property = row ? searchable(row.name, row.value) : null
+					} catch { /* a property it cannot read is not searched */ }
+					properties.set(lineID, property)
+				}
+				return properties.get(lineID)
+			}
 			const sets = new Map()
 			const listOf = (setID) => {
 				if (!sets.has(setID)) {
 					let list = []
 					try {
-						const read = readSet(api.GetLine(modelID, setID, false), false)
-						list = read ? read.properties.map((row) => searchable(row.name, row.value)) : []
+						const set = api.GetLine(modelID, setID, false)
+						const members = set?.HasProperties ?? set?.Quantities ?? []
+						list = refs(members.slice(0, MAX_PROPERTIES)).map(propertyOf).filter(Boolean)
 					} catch { /* a set it cannot read has nothing to search */ }
 					sets.set(setID, list)
 				}
 				return sets.get(setID)
 			}
-			const refs = (field) => (Array.isArray(field) ? field : field ? [field] : [])
-				.map((ref) => ref?.value)
-				.filter(Number.isFinite)
 
 			if (!open) {
 				return index
@@ -285,8 +303,9 @@ export async function openIfcProperties(file) {
 				for (let i = 0; i < relations.size(); i++) {
 					try {
 						const relation = api.GetLine(modelID, relations.get(i), false)
-						const lists = setsOf(relation).map(listOf)
-						for (const object of refs(relation?.RelatedObjects)) {
+						const objects = refs(relation?.RelatedObjects).filter((object) => wanted.has(object))
+						const lists = objects.length > 0 ? setsOf(relation).map(listOf) : []
+						for (const object of objects) {
 							lists.forEach((list) => add(object, list))
 						}
 					} catch { /* a relation it cannot read gives nothing */ }

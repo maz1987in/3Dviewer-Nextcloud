@@ -381,7 +381,7 @@ export default {
 		 * @param {{name: string, value: string}} property - What a row was found by
 		 * @return {string} It, as "name: value": text, which Vue escapes as it draws it
 		 */
-		const propertyText = (property) => t('threedviewer', '{name}: {value}', { name: property.name, value: property.value }, undefined, { escape: false })
+		const propertyText = (property) => t('threedviewer', '{name}: {value}', { name: property.name, value: property.value }, undefined, { escape: false, sanitize: false })
 
 		/**
 		 * @param {object} row - A row

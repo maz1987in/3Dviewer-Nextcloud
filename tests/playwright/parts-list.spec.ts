@@ -48,7 +48,7 @@ function assemblyGltf() {
 		nodes: [
 			{ name: 'Assembly', children: [1, 2, 3, 4, 6] },
 			{ name: 'Housing', children: [7, 8] },
-			{ name: 'Bolt', mesh: 1, translation: [0, 0, 0], extras: { partNumber: 'B-12', supplier: { name: 'Acme' } } },
+			{ name: 'Bolt', mesh: 1, translation: [0, 0, 0], extras: { partNumber: 'B-12', supplier: { name: 'Acme' }, note: 'Doors & <Windows>' } },
 			{ name: 'Shaft', children: [5] },
 			{ mesh: 3, translation: [0, -3, 0] },
 			{ name: 'Gear', mesh: 2, translation: [3, 0, 0] },
@@ -419,6 +419,11 @@ test.describe('the Parts panel', () => {
 		// A property in a group of its own
 		await filter.fill('ACME')
 		await expect(row(page, /^Bolt/).locator('.parts-secondary')).toHaveText('name: Acme')
+
+		// Shown as written, not as HTML
+		await filter.fill('doors &')
+		await expect(row(page, /^Bolt/).locator('.parts-secondary')).toHaveText('note: Doors & <Windows>')
+		await expect(row(page, /^Bolt/)).toHaveAccessibleName('Bolt, note: Doors & <Windows>')
 
 		await row(page, /^Bolt/).click()
 		await expect(panel(page).locator('.parts-detail details', { hasText: 'Custom properties' })).toContainText('B-12')

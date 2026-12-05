@@ -184,19 +184,25 @@ describe('indexing every element, for the filter', () => {
 			50: { Name: wrap('Pset_WallCommon'), HasProperties: [{ value: 32 }, { value: 33 }] },
 			51: { Name: wrap('Pset_TypeCommon'), HasProperties: [{ value: 40 }] },
 			52: { Name: wrap('Pset_SlabCommon'), HasProperties: [{ value: 41 }] },
+			// Exporters write a set per element and share its property lines
+			53: { Name: wrap('Pset_WallCommon'), HasProperties: [{ value: 32 }] },
+			54: { Name: wrap('Pset_Opening'), HasProperties: [{ value: 41 }] },
 			60: { HasPropertySets: [{ value: 51 }] },
 			// Relations: a set given to both walls, a type of both walls, and IFC4's list of
 			// sets in one relation
 			70: { RelatingPropertyDefinition: { value: 50 }, RelatedObjects: [{ value: 26 }, { value: 27 }] },
 			71: { RelatingType: { value: 60 }, RelatedObjects: [{ value: 26 }, { value: 27 }] },
 			72: { RelatingPropertyDefinition: [{ value: 52 }], RelatedObjects: [{ value: 28 }, { value: 99 }] },
+			73: { RelatingPropertyDefinition: { value: 53 }, RelatedObjects: [{ value: 28 }] },
+			// Of an element the model did not draw
+			74: { RelatingPropertyDefinition: { value: 54 }, RelatedObjects: [{ value: 99 }] },
 		}
 		const ids = (list) => ({ size: () => list.length, get: (i) => list[i] })
 		return {
 			OpenModel: jest.fn().mockReturnValue(7),
 			CloseModel: jest.fn(),
 			GetLine: jest.fn((model, id) => lines[id]),
-			GetLineIDsWithType: jest.fn((model, type) => ids(type === 2 ? [70, 72] : type === 3 ? [71] : [])),
+			GetLineIDsWithType: jest.fn((model, type) => ids(type === 2 ? [70, 72, 73, 74] : type === 3 ? [71] : [])),
 		}
 	}
 	const file = () => ({ arrayBuffer: async () => new ArrayBuffer(8) })
@@ -209,7 +215,7 @@ describe('indexing every element, for the filter', () => {
 
 		expect(flat(index.get(26))).toEqual(['Description: Exterior wall', 'Tag: W-1', 'FireRating: 2HR', 'IsExternal: Yes', 'Width: 0.2'])
 		expect(flat(index.get(27))).toEqual(['FireRating: 2HR', 'IsExternal: Yes', 'Width: 0.2'])
-		expect(flat(index.get(28))).toEqual(['Load: 5'])
+		expect(flat(index.get(28))).toEqual(['Load: 5', 'FireRating: 2HR'])
 		expect(index.get(26)[1][0]).toEqual({ name: 'FireRating', value: '2HR', text: 'firerating: 2hr' })
 		// An element the model did not draw is left out
 		expect(index.has(99)).toBe(false)
@@ -226,14 +232,48 @@ describe('indexing every element, for the filter', () => {
 		expect(api.GetLine.mock.calls.filter(([, id]) => id === 50)).toHaveLength(1)
 	})
 
-	it('yields to the browser as it goes, and stops once the model is closed', async () => {
+	it('reads a property line once however many sets list it', async () => {
 		const api = fakeApi()
 		createIfcApi.mockResolvedValue(api)
 		const reader = await openIfcProperties(file())
-		const many = Array.from({ length: 450 }, (_, i) => 1000 + i)
+		const index = await reader.index([26, 28])
+
+		expect(index.get(28)[1][0]).toBe(index.get(26)[1][0])
+		expect(api.GetLine.mock.calls.filter(([, id]) => id === 32)).toHaveLength(1)
+	})
+
+	it('reads no set of an element the model did not draw', async () => {
+		const api = fakeApi()
+		createIfcApi.mockResolvedValue(api)
+		const reader = await openIfcProperties(file())
+		await reader.index([26, 27, 28])
+
+		expect(api.GetLine.mock.calls.filter(([, id]) => id === 54)).toHaveLength(0)
+	})
+
+	it('yields to the browser every few milliseconds, and stops once the model is closed', async () => {
+		const api = fakeApi()
+		createIfcApi.mockResolvedValue(api)
+		const reader = await openIfcProperties(file())
+		// Each element read takes a millisecond
+		let now = 0
+		const clock = jest.spyOn(performance, 'now').mockImplementation(() => now++)
+		const many = Array.from({ length: 50 }, (_, i) => 1000 + i)
 		const pending = reader.index([26, ...many])
 		reader.dispose()
 		expect(await pending).toEqual(new Map())
+		clock.mockRestore()
+	})
+
+	it('reads a small model without waiting for the browser', async () => {
+		createIfcApi.mockResolvedValue(fakeApi())
+		const reader = await openIfcProperties(file())
+		const clock = jest.spyOn(performance, 'now').mockReturnValue(0)
+		const pending = reader.index([26, 27, 28])
+		// Closed before the browser had a turn: the index was already made
+		reader.dispose()
+		expect((await pending).size).toBe(3)
+		clock.mockRestore()
 	})
 
 	it('is empty once the model is closed', async () => {

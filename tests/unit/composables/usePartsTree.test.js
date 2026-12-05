@@ -820,6 +820,28 @@ describe('searching what the file says about a part', () => {
 		expect(parts.rows).toEqual([])
 	})
 
+	it('lists an element drawn with several meshes once, not once for each mesh', async () => {
+		// As applyIfcStructure groups an element's meshes: each mesh keeps its own express ID
+		const window = new THREE.Group()
+		window.name = 'Window'
+		window.userData.ifc = { expressID: 27, name: 'Window', typeLabel: 'Window' }
+		for (const name of ['Window (1/2)', 'Window (2/2)']) {
+			const mesh = box(name, 0)
+			mesh.userData.ifc = { expressID: 27 }
+			window.add(mesh)
+		}
+		const root = new THREE.Group()
+		root.add(window, box('Other', 3))
+		const world = new THREE.Scene()
+		world.add(root)
+		const parts = usePartsTree({ readIfcProperties: jest.fn(), indexIfcProperties: jest.fn().mockResolvedValue(fireRated()) })
+		parts.init(root, world)
+
+		parts.setFilter('2hr')
+		await settle()
+		expect(parts.rows.map((row) => row.label)).toEqual(['Window'])
+	})
+
 	it('reads nothing for a model with no IFC elements', () => {
 		const indexIfcProperties = jest.fn()
 		const { world, root } = scene()

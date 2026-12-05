@@ -27,12 +27,17 @@ export function searchable(name, value) {
  * @param {Array<SearchableProperty|SearchableProperty[]>} properties - A row's properties,
  *   some perhaps in lists shared with other rows
  * @param {string} needle - What to look for, in lower case
+ * @param {Map<Array, ?SearchableProperty>} seen - What each list looked through in this
+ *   search found: an IFC type's list is shared by every element of the type
  * @return {?SearchableProperty} The first that matches
  */
-function firstMatch(properties, needle) {
+function firstMatch(properties, needle, seen) {
 	for (const entry of properties) {
 		if (Array.isArray(entry)) {
-			const inner = firstMatch(entry, needle)
+			if (!seen.has(entry)) {
+				seen.set(entry, firstMatch(entry, needle, seen))
+			}
+			const inner = seen.get(entry)
 			if (inner) {
 				return inner
 			}
@@ -65,12 +70,13 @@ export function searchParts(model, query, propertiesOf, limit = SEARCH_LIMIT) {
 		return { matches, truncated: true }
 	}
 	const named = new Set(byName.matches)
+	const seen = new Map()
 	const stack = [...model.topLevel()].reverse()
 	while (stack.length > 0) {
 		const record = stack.pop()
 		if (!named.has(record)) {
 			const properties = propertiesOf(record)
-			const property = properties ? firstMatch(properties, needle) : null
+			const property = properties ? firstMatch(properties, needle, seen) : null
 			if (property) {
 				if (matches.length === limit) {
 					return { matches, truncated: true }

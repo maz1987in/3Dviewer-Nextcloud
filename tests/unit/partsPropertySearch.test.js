@@ -24,7 +24,9 @@ describe('searching properties in the Parts panel', () => {
 	})
 
 	it('writes the property as text, which Vue escapes as it draws it', () => {
-		expect(script).toContain("t('threedviewer', '{name}: {value}', { name: property.name, value: property.value }, undefined, { escape: false })")
+		// Neither escaped nor sanitised as HTML: "Doors & Windows" would show as "&amp;", and
+		// DOMPurify would drop a value such as "<Unnamed>"
+		expect(script).toContain("t('threedviewer', '{name}: {value}', { name: property.name, value: property.value }, undefined, { escape: false, sanitize: false })")
 	})
 
 	it('says the property, then where the row is, to a screen reader', () => {
