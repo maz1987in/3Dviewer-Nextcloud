@@ -96,7 +96,12 @@ const BUDGETS = [
   // panel, and in the light viewer only for a link that hides something. What stays here is
   // reading and writing the parts in a link, loading the panel for a link that needs it, and
   // a bookmark's parts: 402.2 KB → 403.5 KB raw, 114.0 KB gzip.
-  { pattern: /^App-.*\.chunk\.mjs$/, name: 'app', maxRaw: 416000, maxGzip: 117000 },
+  // Gzip raised to 118 KB for exporting only the parts showing: what leaves the hidden
+  // parts out of a file (utils/shownForExport.js) and three's SkeletonUtils load when such
+  // an export starts. What stays here is the switch and when it is offered, and the option
+  // carried from the panel through the viewer, App and the slicer dialog to each of the six
+  // formats: 403.6 KB → 406.1 KB raw, 114.1 KB → 115.1 KB gzip.
+  { pattern: /^App-.*\.chunk\.mjs$/, name: 'app', maxRaw: 416000, maxGzip: 118000 },
   { pattern: /^three-core-.*\.chunk\.mjs$/, name: 'three-core', maxRaw: 800000, maxGzip: 210000 }, // Three.js core
   // Three chunks are named index-<hash>: the main one, a ~280 KB one and a 250-byte one.
   // This used to separate them with /^index-[A-Z][a-z]/, written to exclude one specific

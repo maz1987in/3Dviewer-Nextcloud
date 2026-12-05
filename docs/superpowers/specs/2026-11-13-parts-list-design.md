@@ -62,5 +62,5 @@ The app opens assembly formats (STEP, IGES, BREP, FreeCAD, 3MF, IFC, glTF, FBX, 
 
 - **Hidden and isolated parts in view links and bookmarks.** Done in `2026-12-05-parts-in-view-links-design.md`: parts are numbered in the file's order rather than by their path in the tree, and a link holds runs of drawn and hidden parts.
 - **Properties for other formats.** Done for glTF `extras`, Rhino user text, dotbim `info` and FreeCAD properties in `2026-12-05-part-properties-design.md`. STEP product data is not: the OCCT runtime passes on names and colours only.
-- Choosing several parts, and a hidden-parts-excluded export.
+- Choosing several parts. (Exporting only the parts showing is done in `2026-12-05-export-shown-parts-design.md`: off by default, as decided above.)
 - Hiding by IFC type or storey (an IFC "layer" filter) and a tint of the whole storey.

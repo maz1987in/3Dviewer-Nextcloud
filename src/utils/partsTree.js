@@ -22,7 +22,7 @@
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import { translate as t } from '@nextcloud/l10n'
 import { ownMaterialOf } from './materialStandIns.js'
-import { setHiddenByViewer } from './viewerHidden.js'
+import { setHiddenByViewer, setOwnGeometryOff } from './viewerHidden.js'
 
 /** How many matches a search lists: more would be a list to scroll, not an answer. */
 export const SEARCH_LIMIT = 300
@@ -359,10 +359,14 @@ export function createPartsVisibility(model) {
 		if (!ownGeometryOff.has(node)) {
 			ownGeometryOff.set(node, node.layers.mask)
 			node.layers.set(NOT_DRAWN_LAYER)
+			setOwnGeometryOff(node, true)
 		}
 	}
 	const restoreOwnGeometry = () => {
-		ownGeometryOff.forEach((mask, node) => { node.layers.mask = mask })
+		ownGeometryOff.forEach((mask, node) => {
+			node.layers.mask = mask
+			setOwnGeometryOff(node, false)
+		})
 		ownGeometryOff.clear()
 	}
 	let isolated = null
@@ -523,7 +527,10 @@ export function createPartsVisibility(model) {
 						node.visible = true
 					}
 				})
-				ownGeometryOff.forEach((mask, node) => { node.layers.mask = mask })
+				ownGeometryOff.forEach((mask, node) => {
+					node.layers.mask = mask
+					setOwnGeometryOff(node, false)
+				})
 			}
 			return generation
 		},
@@ -542,7 +549,10 @@ export function createPartsVisibility(model) {
 					node.visible = false
 				})
 				hiddenByExport = []
-				ownGeometryOff.forEach((mask, node) => node.layers.set(NOT_DRAWN_LAYER))
+				ownGeometryOff.forEach((mask, node) => {
+					node.layers.set(NOT_DRAWN_LAYER)
+					setOwnGeometryOff(node, true)
+				})
 			}
 		},
 

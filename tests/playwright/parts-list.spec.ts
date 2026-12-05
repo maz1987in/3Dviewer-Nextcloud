@@ -378,6 +378,50 @@ test.describe('the Parts panel', () => {
 	})
 })
 
+test.describe('exporting only the parts showing', () => {
+	/** Open the Export section, choose STL, export, and count the downloaded file's triangles */
+	async function exportStl(page: Page) {
+		const header = panel(page).locator('.section-header[aria-controls="panel-section-export"]')
+		if (await header.getAttribute('aria-expanded') !== 'true') await header.click()
+		await panel(page).getByLabel('Export model format').selectOption('stl')
+		const download = page.waitForEvent('download')
+		await panel(page).locator('.export-btn').click()
+		const file = fs.readFileSync(await (await download).path())
+		return file.readUInt32LE(80)
+	}
+	const onlyShowing = (page: Page) => panel(page).getByRole('switch', { name: 'Only the parts showing' })
+
+	test('is offered once a part is hidden or isolated, and writes only what is on screen', async ({ page }) => {
+		const { errors } = await openViewer(page, server.url, ASSEMBLY)
+		await openParts(page)
+		const header = panel(page).locator('.section-header[aria-controls="panel-section-export"]')
+		await header.click()
+		// Nothing hidden: nothing to offer, and the file holds every part, six cubes
+		await expect(onlyShowing(page)).toHaveCount(0)
+		expect(await exportStl(page)).toBe(6 * 12)
+
+		await row(page, /^Bolt/).click()
+		await action(page, 'Isolate').click()
+		await expect(onlyShowing(page)).toHaveAttribute('aria-checked', 'false')
+		// Off, an export is still the whole model, and the bolt stays alone after it (the
+		// panel shows every part for the export and hides them again)
+		expect(await exportStl(page)).toBe(6 * 12)
+		await expect.poll(async () => (await sceneState(page)).housing).toBe(false)
+
+		await onlyShowing(page).click()
+		await expect(onlyShowing(page)).toHaveAttribute('aria-checked', 'true')
+		expect(await exportStl(page)).toBe(12)
+		await expect(action(page, 'Isolate')).toHaveAttribute('aria-pressed', 'true')
+		expect(await sceneState(page)).toMatchObject({ housing: false, bolt: true })
+
+		// Show all: nothing is hidden, so nothing is offered, and every part is written
+		await action(page, 'Show all').click()
+		await expect(onlyShowing(page)).toHaveCount(0)
+		expect(await exportStl(page)).toBe(6 * 12)
+		expect(errors).toEqual([])
+	})
+})
+
 test.describe('the Parts tree from the keyboard', () => {
 	test('is one tab stop, and arrow keys, Enter, Space and the part keys work it', async ({ page }) => {
 		const { errors } = await openViewer(page, server.url, ASSEMBLY)

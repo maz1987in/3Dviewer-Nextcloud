@@ -12,10 +12,18 @@ import { withExportState, withMillimetres } from './ownDisplayState.js'
  * @param {THREE.Object3D} object - The model
  * @param {number} millimetresPerUnit - Millimetres per scene unit (utils/sourceUnits.js)
  * @param {Function} parse - A single synchronous exporter `parse()`
+ * @param {object} [options] - Options
+ * @param {?object} [options.shown] - shownForExport.js, to write only the parts showing:
+ *   listed before withExportState shows the hidden ones again, left out around `parse`
+ *   itself (passed in, so it loads only for such an export)
  * @return {*} What `parse` returns
  */
-export function parseInMillimetres(object, millimetresPerUnit, parse) {
-	return withExportState(object, () => withMillimetres(object, millimetresPerUnit, parse))
+export function parseInMillimetres(object, millimetresPerUnit, parse, { shown = null } = {}) {
+	if (!shown) {
+		return withExportState(object, () => withMillimetres(object, millimetresPerUnit, parse))
+	}
+	const plan = shown.planShownOnly(object)
+	return withExportState(object, () => withMillimetres(object, millimetresPerUnit, () => shown.withPlan(plan, parse)))
 }
 
 /**
@@ -30,11 +38,13 @@ export function parseInMillimetres(object, millimetresPerUnit, parse) {
  * @param {?(number|string)} file.fileId - Its id; without one there is nothing to send
  * @param {boolean} file.unitChosen - Whether a unit was chosen for it
  * @param {number} file.millimetresPerUnit - Millimetres per scene unit
+ * @param {boolean} [file.shownOnly] - Only the parts showing are to be sent, which the
+ *   file, holding every part, is not
  * @return {boolean}
  */
-export function sendsFileAsIs({ extension, passthroughFormats, fileId, unitChosen, millimetresPerUnit }) {
+export function sendsFileAsIs({ extension, passthroughFormats, fileId, unitChosen, millimetresPerUnit, shownOnly = false }) {
 	const list = Array.isArray(passthroughFormats) ? passthroughFormats.map((format) => String(format).toLowerCase()) : []
-	if (!extension || !list.includes(extension) || !fileId) {
+	if (shownOnly || !extension || !list.includes(extension) || !fileId) {
 		return false
 	}
 	return !unitChosen || millimetresPerUnit === 1
@@ -66,9 +76,14 @@ export function sendFormat({ linkFormats, selected, extension, asIs }) {
  * Whether the model has a face to write: a mesh with triangles. G-code is loaded as lines.
  *
  * @param {THREE.Object3D} object - The model
+ * @param {object} [options] - Options
+ * @param {?object} [options.shown] - shownForExport.js, to count only the parts showing
  * @return {boolean}
  */
-export function hasSurface(object) {
+export function hasSurface(object, { shown = null } = {}) {
+	if (shown && object) {
+		return shown.withShownOnly(object, () => hasSurface(object))
+	}
 	let found = false
 	object?.traverse?.((child) => {
 		const geometry = child.isMesh ? child.geometry : null
