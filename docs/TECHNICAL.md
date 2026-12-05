@@ -2079,6 +2079,17 @@ Version comparison lists and downloads a file's earlier versions straight from N
 
 The captured responses are in `tests/fixtures/versions/`.
 
+### Changes
+
+**Changes**, beside Overlay in the comparison bar, colours the open model where it differs from the earlier version. It is offered only for a version of the same file, since only then do the two share coordinates. The measuring and colouring are `src/composables/useVersionChanges.js` and the key in the diff panel is `src/components/VersionChangesKey.vue`, both loaded at the first click; the distances are `src/compare/versionChanges.js`, run in the print-check worker, where three-mesh-bvh already is.
+
+- **What is measured.** For every vertex of the open version, the distance to the nearest point of the earlier version's surface (`MeshBVH.closestPointToPoint`), positive where the vertex is outside that surface (material was added) and negative where it is inside (material was taken away). Vertices repeated at the same place, as every corner of an STL is, are measured once.
+- **Where the earlier version is.** Where Overlay puts it: the earlier version's root takes the open model's placing, so the two are compared by the file's own coordinates whether Overlay is on or not, and a model moved or turned with the transform gizmo is compared as shown. Exploded parts are put back together for the measurement (`withPartsTogether`).
+- **Inside or outside.** From the earlier surface's facing at the nearest point: the triangle's normal when the point is inside a triangle, and on an edge or a corner the angle-weighted normals of its corners, blended there. A face's own normal alone gives the wrong side next to a sharp edge, where the edge is nearest and either face may be the one found.
+- **What is coloured.** Changes larger than 0.05% of the model's diagonal, and never under 0.01 mm. Smaller ones stay plain, so the differences between two tessellations of the same CAD model are not painted. The colour is orange for added and purple for removed material, and its strength goes from faint at the tolerance to full at the largest change, but never full below four tolerances. When nothing exceeds the tolerance, nothing is drawn and the key says so.
+- **How it is drawn.** As Print check's thickness colours are: an overlay per part in the scene beside the model (`printCheck/surfaceOverlay.js`), reading a per-vertex `change` attribute, held out of sight until its shader is compiled. No export, thumbnail or render mode sees it. The colours follow the open model's visibility each frame, and are cleared when another version or file is compared, the comparison ends, or the viewer goes.
+- **The key.** The largest change of each kind, the tolerance, and the change under the pointer, blended across the face it is on, all in the statistics panel's unit.
+
 ## Turntable Video
 
 **Record turntable** (the tools panel's Export section) records one full turn of the camera around what it looks at, for someone who won't open a viewer. The recording is `src/composables/useTurntable.js`, the helpers are `src/utils/turntable.js`, and the dialog is `src/components/TurntableDialog.vue`, which is only loaded the first time someone opens it.

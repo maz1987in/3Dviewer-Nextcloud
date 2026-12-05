@@ -15,12 +15,18 @@
  *      { id, type: 'analyze', parts: [{ positions, index }], scales }
  *      { id, type: 'thickness', parts: [{ positions, index, normals }], budget }
  *      { id, type: 'repair', parts: [{ positions, index }], millimetresPerUnit }
- * Out: { id, type: 'progress', done, total } while a thickness check or a repair runs, then
+ *      { id, type: 'changes', parts: [{ positions, index }], split }    the open version's
+ *                                                                        parts, then the earlier's
+ * Out: { id, type: 'progress', done, total } while a thickness check, a repair or a
+ *      measurement of changes runs, then
  *      { id, type: 'result', result } or { id, type: 'error', message }
  *
  * The mesh analysis and the repair (meshAnalysis.js, meshRepair.js) are the same plain
  * modules the tests run. Each works on a copy of the model in a worker of its own, which is
  * ended to cancel it.
+ *
+ * Compare's "Changes" (compare/versionChanges.js) runs here too, in a worker of its own: it
+ * needs three-mesh-bvh, which is loaded nowhere else.
  */
 
 import { edgeReport } from './closedMesh.js'
@@ -28,12 +34,13 @@ import { analyzeMesh } from './meshAnalysis.js'
 import { repairMesh } from './meshRepair.js'
 import { measurePartThickness } from './thickness.js'
 import { measureSurface } from './surfaceMeasures.js'
+import { measureChanges } from '../compare/versionChanges.js'
 
 // The session's model, from 'load'
 let held = []
 
 self.onmessage = (event) => {
-	const { id, type, parts, budget, scales, millimetresPerUnit } = event.data
+	const { id, type, parts, budget, scales, millimetresPerUnit, split } = event.data
 	try {
 		if (type === 'load') {
 			held = parts
@@ -64,6 +71,13 @@ self.onmessage = (event) => {
 				return { ...result, closedReport: edgeReport({ positions: result.positions, index: result.index }) }
 			})
 			self.postMessage({ id, type: 'result', result: repaired }, repaired.flatMap((part) => [part.positions.buffer, part.index.buffer]))
+			return
+		}
+		if (type === 'changes') {
+			const result = measureChanges(parts.slice(0, split), parts.slice(split), {
+				onProgress: (done, total) => self.postMessage({ id, type: 'progress', done, total }),
+			})
+			self.postMessage({ id, type: 'result', result }, result.distance.map((values) => values.buffer))
 			return
 		}
 		if (type === 'thickness') {

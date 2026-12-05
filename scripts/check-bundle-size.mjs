@@ -85,7 +85,13 @@ const BUDGETS = [
   // thread as the server sent them, the marker of a resolved note, the names in a label,
   // and the slots for the three components. That took the chunk from 392.2 KB to 399.0 KB raw
   // (112.9 KB gzip), against the 392.6 KB / 111.3 KB the budget allowed before.
-  { pattern: /^App-.*\.chunk\.mjs$/, name: 'app', maxRaw: 410000, maxGzip: 117000 },
+  // Raw raised to 413 KB for Compare's "Changes" (colouring what changed since an earlier
+  // version): the measuring and colouring (useVersionChanges) and the key to the colours
+  // (VersionChangesKey) are chunks of their own, loaded at the first click, and the
+  // measuring itself runs in the print-check worker. What stays here is the button, the
+  // loader, the watcher that clears the colours when the comparison changes, and the unit
+  // the key's lengths are written in: 399.5 KB → 402.2 KB raw, 113.6 KB gzip.
+  { pattern: /^App-.*\.chunk\.mjs$/, name: 'app', maxRaw: 413000, maxGzip: 117000 },
   { pattern: /^three-core-.*\.chunk\.mjs$/, name: 'three-core', maxRaw: 800000, maxGzip: 210000 }, // Three.js core
   // Three chunks are named index-<hash>: the main one, a ~280 KB one and a 250-byte one.
   // This used to separate them with /^index-[A-Z][a-z]/, written to exclude one specific

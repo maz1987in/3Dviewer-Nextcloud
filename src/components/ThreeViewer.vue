@@ -334,6 +334,17 @@
 					<ViewerIcon class="btn-icon" name="comparison" :size="18" />
 					<span class="btn-text">{{ t('threedviewer', 'Overlay') }}</span>
 				</button>
+				<!-- Colours the open model where it differs from the earlier version -->
+				<button v-if="comparisonSource === 'version' && diffStats"
+					type="button"
+					class="comparison-btn"
+					:class="{ 'active': changesState.state === 'done' }"
+					:aria-pressed="changesState.state === 'done' ? 'true' : 'false'"
+					:title="changesState.state === 'running' ? t('threedviewer', 'Stop measuring what changed') : t('threedviewer', 'Colour what changed since the earlier version')"
+					@click="toggleChanges">
+					<ViewerIcon class="btn-icon" name="palette" :size="18" />
+					<span class="btn-text">{{ changesState.state === 'running' ? t('threedviewer', 'Changes {percent}%', { percent: Math.round(changesState.progress * 100) }) : t('threedviewer', 'Changes') }}</span>
+				</button>
 				<button class="comparison-btn" :title="t('threedviewer', 'Fit both models to view')" @click="fitBothModelsToView">
 					<ViewerIcon class="btn-icon" name="measurement" :size="18" />
 					<span class="btn-text">{{ t('threedviewer', 'Fit Both') }}</span>
@@ -505,6 +516,11 @@
 					</tr>
 				</tbody>
 			</table>
+			<!-- What Changes found: a key to its colours, and the change under the pointer -->
+			<VersionChangesKey v-if="changesState.state !== 'idle'"
+				:state="changesState"
+				:hover-mm="changesHoverMm"
+				:format="changeLength" />
 		</div>
 
 		<!-- Texture Loading Indicator (Bottom-Right) -->
@@ -975,6 +991,7 @@ export default {
 		CircularController,
 		// Loaded the first time someone compares with an earlier version
 		VersionPickerDialog: defineAsyncComponent(() => import('./VersionPickerDialog.vue')),
+		VersionChangesKey: defineAsyncComponent(() => import('./VersionChangesKey.vue')),
 		// Loaded the first time someone opens Print check
 		PrintCheckCard: defineAsyncComponent(() => import('./PrintCheckCard.vue')),
 		// A scan's geometry rows, only when one opens
@@ -2353,6 +2370,8 @@ export default {
 			comparison.syncOverlay(modelRoot.value)
 			// Print check's overlays follow their parts, and a moved model is measured again
 			printCheck.value?.onFrame()
+			// Compare's change colours are shown only while their part is
+			versionChanges.value?.sync()
 
 			// Update animation mixer if animations are active
 			if (animation.mixer.value && animation.isPlaying.value) {
@@ -3226,6 +3245,60 @@ export default {
 			}
 		})
 
+		// Compare's "Changes": the open model coloured where it differs from the earlier
+		// version. Loaded on first use, like Print check; its measuring runs in a worker
+		const CHANGES_IDLE = Object.freeze({ state: 'idle', progress: 0, tolerance: 0, largestAdded: 0, largestRemoved: 0, unchanged: false })
+		const versionChanges = shallowRef(null)
+		let versionChangesLoading = null
+		const changesState = computed(() => versionChanges.value?.state.value ?? CHANGES_IDLE)
+		const changesHoverMm = computed(() => versionChanges.value?.hoverMm.value ?? null)
+		const loadVersionChanges = () => {
+			versionChangesLoading ??= import('../composables/useVersionChanges.js').then(({ useVersionChanges }) => {
+				versionChanges.value = markRaw(useVersionChanges({
+					scene,
+					camera: () => camera.camera.value,
+					renderer: () => renderer.value,
+					mmPerUnit: modelMillimetresPerUnit,
+				}))
+				return versionChanges.value
+			}, (error) => {
+				// A failed download is tried again on the next click
+				versionChangesLoading = null
+				throw error
+			})
+			return versionChangesLoading
+		}
+
+		/**
+		 * Colour what changed since the earlier version; stop measuring while it runs, and
+		 * take the colours away once they are shown.
+		 */
+		const toggleChanges = async () => {
+			let changes = versionChanges.value
+			if (!changes) {
+				try {
+					changes = await loadVersionChanges()
+				} catch (error) {
+					logger.warn('ThreeViewer', 'Could not load Changes', error)
+					emit('push-toast', { type: 'error', message: t('threedviewer', 'Couldn\'t measure what changed'), timeout: 5000 })
+					return
+				}
+			}
+			const current = changes.state.value.state
+			if (current === 'running') {
+				changes.cancel()
+			} else if (current === 'done') {
+				changes.clear()
+			} else if (comparison.comparisonModel.value && modelRoot.value) {
+				// The key to the colours is in the diff panel
+				comparison.showDiffOverlayPanel()
+				await changes.run(modelRoot.value, comparison.comparisonModel.value)
+			}
+		}
+
+		// Another version, another file, or no comparison at all: the colours no longer apply
+		watch(() => [comparison.comparisonModel.value, modelRoot.value], () => versionChanges.value?.clear())
+
 		const toggleTransformGizmo = () => {
 			// Turn off measurement/annotation when enabling gizmo
 			if (!transformGizmo.isActive.value) {
@@ -3387,6 +3460,24 @@ export default {
 		const diffLength = (millimetres) => {
 			const unit = modelStatsComposable.unitConfig.value
 			return millimetres / (unit.fileUnits ? modelMillimetresPerFileUnit.value : unit.factor)
+		}
+
+		/**
+		 * A change's size in the stats panel's unit.
+		 *
+		 * @param {number} millimetres - The change, in millimetres
+		 * @param {boolean} [signed] - With + for added and − for removed
+		 * @return {string} For example "0.42 mm" or "+0.042 in"
+		 */
+		const changeLength = (millimetres, signed = false) => {
+			if (!Number.isFinite(millimetres)) {
+				return '—'
+			}
+			const value = diffLength(millimetres)
+			const size = Math.abs(value)
+			const digits = size >= 10 ? 1 : (size >= 1 ? 2 : 3)
+			const sign = signed && size > 0 ? (value > 0 ? '+' : '−') : ''
+			return `${sign}${size.toFixed(digits)} ${modelStatsComposable.unitConfig.value.suffix}`
 		}
 
 		/**
@@ -4899,6 +4990,8 @@ export default {
 			turntable.dispose()
 			versionListing?.abort()
 			renderer.value?.domElement?.removeEventListener('pointermove', onPrintCheckHover)
+			// Ends a running measurement of changes and takes its colours out of the scene
+			versionChanges.value?.clear()
 
 			// Send any note edits still waiting on their debounce before the viewer goes.
 			// Not awaited: the requests carry on after the component is gone.
@@ -5047,6 +5140,10 @@ export default {
 			onVersionPicked,
 			onVersionPickerCancel,
 			toggleOverlay,
+			toggleChanges,
+			changesState,
+			changesHoverMm,
+			changeLength,
 			showDiffOverlay: comparison.showDiffOverlay,
 			dismissDiffOverlay: comparison.dismissDiffOverlay,
 			showDiffOverlayPanel: comparison.showDiffOverlayPanel,

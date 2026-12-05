@@ -177,3 +177,77 @@ test('closing the version list while it loads cancels the request, and a list th
 	await expect(page.getByRole('dialog')).toBeHidden()
 	await expect.poll(() => failed.length).toBe(1)
 })
+
+/**
+ * Pick the first earlier version (a 20 mm cube) against the open 10 mm one. In the file's
+ * coordinates both start at the origin, so the open cube lies inside the earlier one: all
+ * of it is material that was taken away, its far corner 10 mm in.
+ * @param page - the page
+ */
+async function compareWithVersion(page: Page) {
+	await mockVersions(page, fixture('owner-two-versions.xml'))
+	const opened = await openViewer(page, server.url, MODEL)
+	await versionButton(page).click()
+	await page.locator('.version-row').first().click()
+	await expect(page.getByRole('button', { name: 'Overlay' })).toBeVisible()
+	return opened
+}
+
+/** How many of the scene's objects draw over a model rather than being part of one. */
+const overlayCount = (page: Page) => page.evaluate(() => {
+	const viewer = (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer
+	return viewer.scene.children.filter((child: any) => child.userData?.viewerOverlay).length
+})
+
+test('Changes colours what changed, says how much, and takes the colours away again', async ({ page }) => {
+	const { errors } = await compareWithVersion(page)
+	const changes = page.getByRole('button', { name: /^Changes/ })
+	await expect(changes).toHaveAttribute('aria-pressed', 'false')
+
+	await changes.click()
+
+	await expect(changes).toHaveAttribute('aria-pressed', 'true')
+	const key = page.locator('.diff-changes')
+	await expect(key).toContainText('Nothing added')
+	await expect(key).toContainText('Removed, up to 10.0 mm')
+	await expect.poll(() => overlayCount(page)).toBe(1)
+
+	await changes.click()
+	await expect(changes).toHaveAttribute('aria-pressed', 'false')
+	await expect(key).toBeHidden()
+	expect(await overlayCount(page)).toBe(0)
+	expect(errors).toEqual([])
+})
+
+test('pointing at the coloured model reads the change there', async ({ page }) => {
+	await compareWithVersion(page)
+	await page.getByRole('button', { name: /^Changes/ }).click()
+	await expect(page.locator('.diff-changes')).toContainText('Removed')
+
+	// Where the open cube's middle is on screen
+	const target = await page.evaluate(() => {
+		const viewer = (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer
+		const camera = viewer.camera.camera.value
+		const canvas = viewer.renderer.domElement
+		let mesh: any = null
+		viewer.modelRoot.traverse((child: any) => { if (!mesh && child.isMesh && !child.userData?.viewerOverlay) mesh = child })
+		mesh.geometry.computeBoundingBox()
+		const point = mesh.geometry.boundingBox.getCenter(mesh.position.clone()).applyMatrix4(mesh.matrixWorld).project(camera)
+		const rect = canvas.getBoundingClientRect()
+		return { x: rect.left + (point.x + 1) / 2 * rect.width, y: rect.top + (1 - point.y) / 2 * rect.height }
+	})
+	await page.mouse.move(target.x, target.y)
+	await page.mouse.move(target.x + 2, target.y + 2)
+
+	await expect(page.locator('.diff-changes')).toContainText(/Here: −\d/)
+})
+
+test('leaving comparison takes the change colours with it', async ({ page }) => {
+	await compareWithVersion(page)
+	await page.getByRole('button', { name: /^Changes/ }).click()
+	await expect.poll(() => overlayCount(page)).toBe(1)
+
+	await page.locator('.slide-out-panel').getByRole('button', { name: /^Comparison/ }).click()
+
+	await expect.poll(() => overlayCount(page)).toBe(0)
+})

@@ -23,6 +23,21 @@ export const GHOST_OPACITY = 0.35
 // Formats whose model names other files (buffers, materials, textures) to load beside it
 export const MULTI_FILE_FORMATS = ['obj', 'gltf', 'fbx', '3ds', 'dae']
 
+/**
+ * The model inside the comparison model's wrapper: Compare positions it by its wrapper, and
+ * the model is the first child that is not itself a wrapper.
+ *
+ * @param {THREE.Object3D} wrapper - The comparison model as Compare holds it
+ * @return {THREE.Object3D} The model
+ */
+export function comparisonModelRoot(wrapper) {
+	let root = wrapper
+	while (root.userData?.comparisonWrapper && root.children[0]) {
+		root = root.children[0]
+	}
+	return root
+}
+
 export function useComparison() {
 	// Comparison state
 	const comparisonMode = ref(false)
@@ -1493,12 +1508,7 @@ export function useComparison() {
 	 * @param {THREE.Object3D} open - The open model
 	 */
 	const placeOver = (wrapper, open) => {
-		// Compare positions the model by its wrapper; the model is the first child that is
-		// not itself a wrapper
-		let root = wrapper
-		while (root.userData?.comparisonWrapper && root.children[0]) {
-			root = root.children[0]
-		}
+		const root = comparisonModelRoot(wrapper)
 		open.updateMatrixWorld(true)
 		const target = open.matrixWorld.clone()
 		if (root !== wrapper) {
