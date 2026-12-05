@@ -76,7 +76,12 @@
 						:aria-selected="item.row.selected ? 'true' : 'false'"
 						:aria-label="rowName(item.row)"
 						@click="onRowClick(item.row, $event)"
-						@dblclick="parts.zoomToPart(item.row.id)">
+						@dblclick="parts.zoomToPart(item.row.id)"
+						@pointerdown="onRowPointerDown(item.row, $event)"
+						@pointermove="press.move($event)"
+						@pointerup="press.cancel()"
+						@pointercancel="press.cancel()"
+						@contextmenu="onRowContextMenu($event)">
 						<!-- The state is in the row's name, and the actions are in the group
 						     below the list: what is drawn here is for a pointer -->
 						<span class="parts-twisty"
@@ -102,6 +107,14 @@
 						</span>
 					</div>
 				</div>
+			</div>
+
+			<!-- Choosing several by touch: a tap adds a row or takes it out until Done -->
+			<div v-if="choosingSeveral" class="parts-several-bar" role="status">
+				<span>{{ t('threedviewer', 'Tap parts to add or take them out') }}</span>
+				<button type="button" class="parts-btn" @click="choosingSeveral = false">
+					{{ t('threedviewer', 'Done') }}
+				</button>
 			</div>
 
 			<!-- Each button acts on every part chosen -->
@@ -139,6 +152,9 @@
 					{{ t('threedviewer', 'Show all') }}
 				</button>
 			</div>
+			<p v-if="showHoldHint" class="tdv-secondary parts-hint">
+				{{ t('threedviewer', 'Press and hold a part to choose several') }}
+			</p>
 
 			<div v-if="selection" class="parts-detail">
 				<p class="parts-detail-name">
@@ -226,12 +242,26 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { translate as t, translatePlural as n } from '@nextcloud/l10n'
 import ViewerIcon from './ViewerIcon.vue'
 import ToggleSwitchRow from './ToggleSwitchRow.vue'
+import { useLongPress } from '../composables/useLongPress.js'
 
 /** Rows drawn above and below the visible ones, so a scroll does not show a gap */
 const OVERSCAN = 4
 /** How many rows the list shows before it scrolls */
 const VISIBLE_ROWS = 9
 const VISIBLE_ROWS_MOBILE = 5
+/** Set once a touch hold has chosen several, so the hint for it is not shown again */
+const HOLD_LEARNED = 'threedviewer.partsHoldLearned'
+
+/**
+ * @return {boolean} Whether a hold has been used before, as far as storage says
+ */
+function holdLearned() {
+	try {
+		return localStorage.getItem(HOLD_LEARNED) === '1'
+	} catch (e) {
+		return false
+	}
+}
 
 /**
  * The tools panel's Parts section: a tree of the model's parts, for choosing one, hiding
@@ -249,7 +279,9 @@ const VISIBLE_ROWS_MOBILE = 5
  * Several parts can be chosen, as the pattern's multi-select tree has it: Ctrl-click
  * (⌘-click) or Ctrl+Space adds a row or takes it out, Shift-click or Shift+Space chooses
  * the rows from the last one chosen, and Shift+Down and Shift+Up add the row they reach.
- * The buttons act on every part chosen; H, I and Z on the row the keyboard is on.
+ * The buttons act on every part chosen; H, I and Z on the row the keyboard is on. On a
+ * touch screen, which has neither key, pressing and holding a row starts choosing several:
+ * a tap then adds a row or takes it out, until Done.
  */
 export default {
 	name: 'PartsTree',
@@ -387,8 +419,47 @@ export default {
 			}
 		}
 
+		// Choosing several by touch: a hold starts it, and until Done a tap adds or takes out
+		const choosingSeveral = ref(false)
+		const coarse = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches === true
+		const learned = ref(holdLearned())
+		const showHoldHint = computed(() => coarse && !learned.value && !choosingSeveral.value && rows.value.length > 0)
+		const press = useLongPress({
+			onPress: (id) => {
+				activeId.value = id
+				choosingSeveral.value = true
+				if (!props.parts.chosen.ids.includes(id)) {
+					props.parts.select(id, 'toggle')
+				}
+				if (!learned.value) {
+					learned.value = true
+					try {
+						localStorage.setItem(HOLD_LEARNED, '1')
+					} catch (e) {
+						// Without storage the hint shows again next time
+					}
+				}
+			},
+		})
+		const onRowPointerDown = (row, event) => {
+			// The twisty and the eye keep their own taps
+			if (event.target.closest?.('.parts-twisty, .parts-eye')) {
+				press.cancel()
+				return
+			}
+			press.down(event, row.id)
+		}
+		// A held finger opens the browser's menu; a right-click still does
+		const onRowContextMenu = (event) => {
+			if (press.held()) {
+				event.preventDefault()
+			}
+		}
+
 		const onScroll = (event) => {
 			scrollTop.value = event.target.scrollTop
+			// A finger that scrolls the list is not holding a row
+			press.cancel()
 		}
 
 		const focusTree = () => {
@@ -513,8 +584,12 @@ export default {
 		}
 
 		const onRowClick = (row, event) => {
+			// The click a hold leaves when the finger lifts: the hold has chosen already
+			if (press.takeClick()) {
+				return
+			}
 			activeId.value = row.id
-			props.parts.select(row.id, selectMode(event))
+			props.parts.select(row.id, choosingSeveral.value && !event.shiftKey ? 'toggle' : selectMode(event))
 		}
 		const onTwistyClick = (row) => {
 			activeId.value = row.id
@@ -541,7 +616,14 @@ export default {
 		watch(() => props.parts, (current, previous) => {
 			previous?.setActive(false)
 			current?.setActive(true)
+			choosingSeveral.value = false
 		}, { immediate: true })
+		// Nothing chosen: there is nothing to add to
+		watch(() => chosen.value.count, (count) => {
+			if (count === 0) {
+				choosingSeveral.value = false
+			}
+		})
 		onBeforeUnmount(() => props.parts?.setActive(false))
 
 		// A part chosen in the viewport: the list follows it
@@ -594,6 +676,11 @@ export default {
 			onKeydown,
 			onScroll,
 			onRowClick,
+			onRowPointerDown,
+			onRowContextMenu,
+			press,
+			choosingSeveral,
+			showHoldHint,
 			onTwistyClick,
 			onEyeClick,
 			onFilterEscape,
@@ -662,8 +749,24 @@ export default {
 }
 
 .parts-row {
-	/* A Shift-click chooses rows, not text */
+	/* A Shift-click or a held finger chooses rows, not text */
 	user-select: none;
+	-webkit-touch-callout: none;
+}
+
+.parts-several-bar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	margin-top: 8px;
+	padding: 4px 4px 4px 8px;
+	border-radius: var(--tdv-radius-row);
+	background: var(--tdv-color-primary-light);
+}
+
+.parts-hint {
+	margin: 6px 0 0;
 }
 
 .parts-row:hover {

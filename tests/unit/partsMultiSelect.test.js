@@ -55,3 +55,36 @@ describe('choosing several parts', () => {
 		expect(list).toContain("n('threedviewer', 'and %n more', 'and %n more', chosen.more)")
 	})
 })
+
+describe('choosing several on a touch screen', () => {
+	const row = /<div v-for="item in windowed"[\s\S]*?>\n/.exec(template)?.[0] ?? ''
+
+	it('times a touch hold on each row, stops its menu, and lets a scroll end it', () => {
+		expect(row).toContain('@pointerdown="onRowPointerDown(item.row, $event)"')
+		expect(row).toContain('@pointermove="press.move($event)"')
+		expect(row).toContain('@pointerup="press.cancel()"')
+		expect(row).toContain('@pointercancel="press.cancel()"')
+		expect(row).toContain('@contextmenu="onRowContextMenu($event)"')
+		expect(script).toMatch(/const onScroll = \(event\) => \{[\s\S]*?press\.cancel\(\)/)
+		// Not from the twisty or the eye, which keep their own taps
+		expect(script).toContain("event.target.closest?.('.parts-twisty, .parts-eye')")
+	})
+
+	it('adds the row held, and in that mode a tap adds a row or takes it out', () => {
+		expect(script).toMatch(/onPress: \(id\) => \{[\s\S]*?choosingSeveral\.value = true[\s\S]*?props\.parts\.select\(id, 'toggle'\)/)
+		const onRowClick = /const onRowClick = \(row, event\) => \{[\s\S]*?\n\t\t\}/.exec(script)?.[0] ?? ''
+		expect(onRowClick).toContain('if (press.takeClick()) {')
+		expect(onRowClick).toContain("choosingSeveral.value && !event.shiftKey ? 'toggle' : selectMode(event)")
+	})
+
+	it('says so with a bar and Done, ends with nothing chosen or another model, and hints once', () => {
+		const bar = /<div v-if="choosingSeveral" class="parts-several-bar"[\s\S]*?<\/div>/.exec(template)?.[0] ?? ''
+		expect(bar).toContain("t('threedviewer', 'Tap parts to add or take them out')")
+		expect(bar).toContain('@click="choosingSeveral = false"')
+		expect(bar).toContain("t('threedviewer', 'Done')")
+		expect(script).toMatch(/watch\(\(\) => chosen\.value\.count, \(count\) => \{\s*if \(count === 0\) \{\s*choosingSeveral\.value = false/)
+		expect(script).toMatch(/watch\(\(\) => props\.parts, \(current, previous\) => \{[\s\S]*?choosingSeveral\.value = false/)
+		expect(template).toContain("t('threedviewer', 'Press and hold a part to choose several')")
+		expect(script).toContain("'threedviewer.partsHoldLearned'")
+	})
+})

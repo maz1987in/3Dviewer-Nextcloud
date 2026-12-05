@@ -8,11 +8,15 @@
  * @param {object} options - How long, how still, and what to do
  * @param {number} [options.delay] - How long the finger is held, in milliseconds
  * @param {number} [options.slop] - How far it may move and still be held, in pixels
- * @param {(payload: *) => void} options.onPress - Called with `down`'s payload when held
- * @return {{down: Function, move: Function, cancel: Function, held: Function, takeClick: Function}}
- *   The handlers: `down(event, payload)` on pointerdown, `move(event)` on pointermove,
- *   `cancel()` on pointerup, pointercancel and scroll; `held()` while a touch is down;
- *   `takeClick()` true once after a hold
+ * @param {(payload: string) => void} options.onPress - Called with `down`'s payload when held
+ * @return {{
+ *   down: (event: PointerEvent, payload: string) => void,
+ *   move: (event: PointerEvent) => void,
+ *   cancel: () => void,
+ *   held: () => boolean,
+ *   takeClick: () => boolean,
+ * }} The handlers: `down` on pointerdown, `move` on pointermove, `cancel` on pointerup,
+ *   pointercancel and scroll; `held` while a touch is down; `takeClick` true once after a hold
  */
 export function useLongPress({ delay = 500, slop = 10, onPress }) {
 	let timer = null

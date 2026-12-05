@@ -378,6 +378,86 @@ test.describe('the Parts panel', () => {
 	})
 })
 
+test.describe('choosing several parts on a touch screen', () => {
+	test.use({ hasTouch: true })
+	const chosenRows = (page: Page) => tree(page).locator('[role="treeitem"][aria-selected="true"]')
+
+	/**
+	 * A finger put down on a row, moved by `drift` pixels, held there and lifted, and the
+	 * click the browser sends after it
+	 */
+	async function hold(page: Page, name: RegExp, drift = 0) {
+		const target = row(page, name)
+		const box = await target.boundingBox()
+		const at = { pointerType: 'touch', isPrimary: true, pointerId: 7, bubbles: true, clientX: box!.x + 40, clientY: box!.y + box!.height / 2 }
+		await target.dispatchEvent('pointerdown', at)
+		if (drift > 0) {
+			await target.dispatchEvent('pointermove', { ...at, clientY: at.clientY + drift })
+		}
+		await page.waitForTimeout(650)
+		await target.dispatchEvent('pointerup', at)
+		await target.dispatchEvent('click', { bubbles: true })
+	}
+
+	test('a hold starts choosing several, a tap adds or takes out, and Done ends it', async ({ page }) => {
+		const { errors } = await openViewer(page, server.url, ASSEMBLY)
+		await openParts(page)
+		await expect(panel(page).getByText('Press and hold a part to choose several')).toBeVisible()
+
+		await row(page, /^Bolt/).tap()
+		await hold(page, /^Shaft/)
+		await expect(chosenRows(page)).toHaveCount(2)
+		await expect(panel(page).getByText('Tap parts to add or take them out')).toBeVisible()
+		await expect(panel(page).getByText('Press and hold a part to choose several')).toHaveCount(0)
+
+		await row(page, /^Spacer/).tap()
+		await expect(chosenRows(page)).toHaveCount(3)
+		await row(page, /^Bolt/).tap()
+		await expect(chosenRows(page)).toHaveCount(2)
+		await expect(panel(page).locator('.parts-chosen li')).toHaveText(['Shaft › Gear', 'Spacer'])
+
+		// A hold on a row already chosen keeps it chosen
+		await hold(page, /^Spacer/)
+		await expect(chosenRows(page)).toHaveCount(2)
+
+		await action(page, 'Hide').click()
+		await expect(panel(page).getByRole('status').filter({ hasText: '2 hidden' })).toBeVisible()
+
+		await panel(page).getByRole('button', { name: 'Done', exact: true }).click()
+		await expect(panel(page).getByText('Tap parts to add or take them out')).toHaveCount(0)
+		await expect(chosenRows(page)).toHaveCount(2)
+		await row(page, /^Bolt/).tap()
+		await expect(chosenRows(page)).toHaveCount(1)
+
+		// Learned: the hint does not come back, now or next time
+		await expect(panel(page).getByText('Press and hold a part to choose several')).toHaveCount(0)
+		expect(await page.evaluate(() => localStorage.getItem('threedviewer.partsHoldLearned'))).toBe('1')
+		expect(errors).toEqual([])
+	})
+
+	test('a finger that moves is not a hold, and taking out the last row ends choosing several', async ({ page }) => {
+		const { errors } = await openViewer(page, server.url, ASSEMBLY)
+		await openParts(page)
+
+		await row(page, /^Bolt/).tap()
+		await hold(page, /^Shaft/, 30)
+		await expect(chosenRows(page)).toHaveCount(1)
+		await expect(row(page, /^Shaft/)).toHaveAttribute('aria-selected', 'true')
+		await expect(panel(page).getByText('Tap parts to add or take them out')).toHaveCount(0)
+
+		await hold(page, /^Spacer/)
+		await expect(chosenRows(page)).toHaveCount(2)
+		await row(page, /^Shaft/).tap()
+		await row(page, /^Spacer/).tap()
+		await expect(chosenRows(page)).toHaveCount(0)
+		await expect(panel(page).getByText('Tap parts to add or take them out')).toHaveCount(0)
+		await row(page, /^Bolt/).tap()
+		await row(page, /^Spacer/).tap()
+		await expect(chosenRows(page)).toHaveCount(1)
+		expect(errors).toEqual([])
+	})
+})
+
 test.describe('choosing several parts', () => {
 	const chosenRows = (page: Page) => tree(page).locator('[role="treeitem"][aria-selected="true"]')
 
