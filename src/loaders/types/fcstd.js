@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { unzip } from 'three/examples/jsm/libs/fflate.module.js'
 import { BaseLoader } from '../BaseLoader.js'
 import { getOcct, buildGroupFromOccResult } from '../occt-runtime.js'
+import { setFileProperties } from '../../utils/fileProperties.js'
 
 // FreeCAD writes `.brp`; `.brep` is the same format under its longer name
 const BREP_ENTRY = /\.(brep|brp)$/i
@@ -99,8 +100,17 @@ function parseXml(bytes) {
  *   no GuiDocument.xml (FreeCADCmd saves none) or either document cannot be read
  */
 export function visibleShapeEntries(entries) {
-	const doc = parseXml(entries['Document.xml'])
-	const gui = parseXml(entries['GuiDocument.xml'])
+	return shownShapeFiles(parseXml(entries['Document.xml']), parseXml(entries['GuiDocument.xml']))
+}
+
+/**
+ * visibleShapeEntries, from the two documents already parsed.
+ *
+ * @param {?Document} doc - Document.xml
+ * @param {?Document} gui - GuiDocument.xml
+ * @return {?Set<string>} As visibleShapeEntries
+ */
+function shownShapeFiles(doc, gui) {
 	if (!doc || !gui) {
 		return null
 	}
@@ -185,6 +195,216 @@ export function visibleShapeEntries(entries) {
 	return shown
 }
 
+/** Units FreeCAD stores its quantities in, by property type. */
+const UNITS = {
+	'App::PropertyLength': 'mm',
+	'App::PropertyDistance': 'mm',
+	'App::PropertyArea': 'mm²',
+	'App::PropertyVolume': 'mm³',
+	'App::PropertyAngle': '°',
+	'App::PropertyPercent': '%',
+}
+
+/** Properties FreeCAD's property view does not list, or the Parts panel shows elsewhere. */
+const NOT_LISTED = new Set(['Label', 'Label2', 'Visibility', 'ExpressionEngine', 'Proxy', 'Shape', 'AddSubShape', 'SuppressedShape', 'Group', 'Origin'])
+
+/** Status bits of a hidden property: Hidden, and the type's PropHidden. */
+const HIDDEN_BITS = [3, 26]
+
+/** The most properties kept for one object; the panel shows no more. */
+const MAX_PROPERTIES = 200
+
+/**
+ * @param {Element} element - An element
+ * @return {?Element} Its first child element
+ */
+function firstElement(element) {
+	for (let node = element?.firstChild; node; node = node.nextSibling) {
+		if (node.nodeType === 1) {
+			return node
+		}
+	}
+	return null
+}
+
+/**
+ * @param {Element} element - An element
+ * @param {string[]} names - Attributes holding numbers
+ * @return {?number[]} Their values; null when one is not a number
+ */
+function numbers(element, names) {
+	const values = names.map((name) => Number.parseFloat(element.getAttribute(name)))
+	return values.every(Number.isFinite) ? values : null
+}
+
+/**
+ * @param {Element} value - A placement's `<PropertyPlacement>`
+ * @return {?object} Its position, and its turn as an angle in radians about an axis
+ */
+function readPlacement(value) {
+	const position = numbers(value, ['Px', 'Py', 'Pz'])
+	if (!position) {
+		return null
+	}
+	const axisAngle = numbers(value, ['A', 'Ox', 'Oy', 'Oz'])
+	if (axisAngle) {
+		return { placement: { position, angle: axisAngle[0], axis: axisAngle.slice(1) } }
+	}
+	// Saved before the axis and angle were: the turn as a quaternion
+	const q = numbers(value, ['Q0', 'Q1', 'Q2', 'Q3'])
+	if (!q) {
+		return { placement: { position, angle: 0, axis: [0, 0, 1] } }
+	}
+	const angle = 2 * Math.acos(Math.min(1, Math.max(-1, q[3])))
+	const s = Math.sin(angle / 2)
+	return { placement: { position, angle, axis: s > 1e-12 ? [q[0] / s, q[1] / s, q[2] / s] : [0, 0, 1] } }
+}
+
+/**
+ * One property's value, as the Parts panel shows it.
+ *
+ * @param {Element} property - A `<Property>`
+ * @param {(name: string) => string} labelOf - An object's label, by its name
+ * @return {?object} `{text}`, `{number, unit?}`, `{bool}`, `{list}`, `{vector, unit?}` or
+ *   `{placement}`; null for a value with nothing readable in it
+ */
+function readValue(property, labelOf) {
+	const type = property.getAttribute('type') || ''
+	const value = firstElement(property)
+	if (!value) {
+		return null
+	}
+	const attribute = value.getAttribute('value')
+	switch (value.nodeName) {
+	case 'String':
+	case 'Uuid':
+		return attribute ? { text: attribute } : null
+	case 'Float': {
+		const number = Number.parseFloat(attribute)
+		return Number.isFinite(number) ? { number, ...(UNITS[type] ? { unit: UNITS[type] } : {}) } : null
+	}
+	case 'Integer': {
+		const number = Number.parseInt(attribute, 10)
+		if (!Number.isFinite(number)) {
+			return null
+		}
+		if (type === 'App::PropertyEnumeration' || value.getAttribute('CustomEnum') !== null) {
+			// Only an enumeration that saves its own names says which it is
+			const names = childElements(childElements(property, 'CustomEnumList')[0], 'Enum').map((entry) => entry.getAttribute('value'))
+			return names[number] ? { text: names[number] } : null
+		}
+		return { number, ...(UNITS[type] ? { unit: UNITS[type] } : {}) }
+	}
+	case 'Bool':
+		return attribute === 'true' || attribute === 'false' ? { bool: attribute === 'true' } : null
+	case 'StringList': {
+		const list = childElements(value, 'String').map((entry) => entry.getAttribute('value')).filter(Boolean)
+		return list.length > 0 ? { list } : null
+	}
+	case 'PropertyVector': {
+		const vector = numbers(value, ['valueX', 'valueY', 'valueZ'])
+		return vector ? { vector, ...(type === 'App::PropertyVectorDistance' ? { unit: 'mm' } : {}) } : null
+	}
+	case 'PropertyPlacement':
+		return readPlacement(value)
+	case 'Link':
+		return attribute ? { text: labelOf(attribute) } : null
+	default:
+		return null
+	}
+}
+
+/**
+ * @param {Element} property - A `<Property>`
+ * @return {boolean} Whether FreeCAD's property view hides it
+ */
+function isHidden(property) {
+	if (property.getAttribute('hide') === '1') {
+		return true
+	}
+	const status = Number(property.getAttribute('status') || 0)
+	return HIDDEN_BITS.some((bit) => Math.floor(status / 2 ** bit) % 2 === 1)
+}
+
+/**
+ * What Document.xml says about the objects whose shapes are stored in the archive: for
+ * each shape file, the label of the object it is, and its type, description and
+ * properties. A PartDesign Body's tip is the Body: its solid is what a user named.
+ *
+ * @param {?Document} doc - Document.xml
+ * @return {Map<string, {label: string, data: object}>} By shape file
+ */
+export function describeShapeFiles(doc) {
+	const described = new Map()
+	if (!doc) {
+		return described
+	}
+	const types = new Map()
+	for (const list of doc.getElementsByTagName('Objects')) {
+		for (const object of childElements(list, 'Object')) {
+			types.set(object.getAttribute('name'), object.getAttribute('type') || '')
+		}
+	}
+	const objects = new Map()
+	for (const data of doc.getElementsByTagName('ObjectData')) {
+		for (const object of childElements(data, 'Object')) {
+			objects.set(object.getAttribute('name'), object)
+		}
+	}
+	const properties = (object) => childElements(object, 'Properties').flatMap((list) => childElements(list, 'Property'))
+	const labelOf = (name) => (objects.has(name) ? propertyValue(objects.get(name), 'Label')?.getAttribute('value') : null) || name
+
+	const bodyOfTip = new Map()
+	for (const [name, object] of objects) {
+		const tip = types.get(name) === 'PartDesign::Body' ? propertyValue(object, 'Tip')?.getAttribute('value') : null
+		if (tip) {
+			bodyOfTip.set(tip, name)
+		}
+	}
+
+	const cache = new Map()
+	const describe = (name) => {
+		if (!cache.has(name)) {
+			const groups = new Map([[null, []]])
+			let kept = 0
+			for (const property of properties(objects.get(name))) {
+				const propertyName = property.getAttribute('name')
+				if (kept === MAX_PROPERTIES || !propertyName || NOT_LISTED.has(propertyName) || propertyName.startsWith('_') || isHidden(property)) {
+					continue
+				}
+				const value = readValue(property, labelOf)
+				if (value) {
+					const group = property.getAttribute('group') || null
+					if (!groups.has(group)) {
+						groups.set(group, [])
+					}
+					groups.get(group).push({ name: propertyName, value })
+					kept += 1
+				}
+			}
+			cache.set(name, {
+				kind: 'freecad',
+				type: types.get(name) || '',
+				description: propertyValue(objects.get(name), 'Label2')?.getAttribute('value') || '',
+				groups: [...groups].filter(([, list]) => list.length > 0).map(([group, list]) => ({ name: group, properties: list })),
+			})
+		}
+		return cache.get(name)
+	}
+
+	for (const [name, object] of objects) {
+		for (const property of properties(object)) {
+			const value = firstElement(property)
+			const file = value?.nodeName === 'Part' ? value.getAttribute('file') : null
+			if (file && !described.has(file)) {
+				const owner = bodyOfTip.get(name) ?? name
+				described.set(file, { label: labelOf(owner), data: describe(owner) })
+			}
+		}
+	}
+	return described
+}
+
 /**
  * FCSTD loader — FreeCAD native document format.
  *
@@ -198,7 +418,9 @@ export function visibleShapeEntries(entries) {
  * FreeCAD also stores the shape of every intermediate feature, so only
  * the objects `GuiDocument.xml` marks visible are drawn (see
  * visibleShapeEntries). When that cannot be read, or leaves nothing to
- * draw, every entry is drawn as before. Placement is not read from
+ * draw, every entry is drawn as before. Each body is named by the label of
+ * the object it is, and keeps that object's properties for the Parts panel
+ * (describeShapeFiles). Placement is not read from
  * `Document.xml`: the B-Rep entries already contain geometry in world
  * space (FreeCAD writes transformed copies when saving).
  *
@@ -219,7 +441,9 @@ class FcstdLoader extends BaseLoader {
 			throw new Error('FCSTD archive contains no .brep or .brp geometry entries')
 		}
 
-		const shown = visibleShapeEntries(entries)
+		const doc = parseXml(entries['Document.xml'])
+		const shown = shownShapeFiles(doc, parseXml(entries['GuiDocument.xml']))
+		const described = describeShapeFiles(doc)
 		const visibleNames = shown ? brepNames.filter(name => shown.has(name)) : []
 
 		const occt = await getOcct()
@@ -229,7 +453,7 @@ class FcstdLoader extends BaseLoader {
 		let totalMeshes = 0
 		const draw = (names) => {
 			for (const name of names) {
-				totalMeshes += this.addBody(occt, entries, name, root)
+				totalMeshes += this.addBody(occt, entries, name, root, described.get(name))
 			}
 		}
 		draw(visibleNames.length > 0 ? visibleNames : brepNames)
@@ -260,9 +484,10 @@ class FcstdLoader extends BaseLoader {
 	 * @param {Record<string, Uint8Array>} entries - The archive
 	 * @param {string} name - Entry to read
 	 * @param {THREE.Group} root - Where to add it
+	 * @param {{label: string, data: object}} [about] - What Document.xml says about it
 	 * @return {number} Meshes added
 	 */
-	addBody(occt, entries, name, root) {
+	addBody(occt, entries, name, root, about) {
 		try {
 			const result = occt.ReadBrepFile(entries[name], null)
 			if (!result?.success || !Array.isArray(result.meshes) || result.meshes.length === 0) {
@@ -270,7 +495,10 @@ class FcstdLoader extends BaseLoader {
 				return 0
 			}
 			const group = buildGroupFromOccResult(result, this.loaderName)
-			group.name = name.replace(BREP_ENTRY, '')
+			group.name = about?.label || name.replace(BREP_ENTRY, '')
+			if (about) {
+				setFileProperties(group, about.data)
+			}
 			root.add(group)
 			return result.meshes.length
 		} catch (e) {

@@ -12,6 +12,7 @@
 
 import { zipSync } from 'three/examples/jsm/libs/fflate.module.js'
 import FcstdLoader from '../../../src/loaders/types/fcstd.js'
+import { fileProperties } from '../../../src/utils/fileProperties.js'
 
 const mockReadBrepFile = jest.fn()
 
@@ -105,18 +106,19 @@ test('an archive with no B-Rep body at all is still an error', async () => {
  * A Document.xml in FreeCAD's layout: the object list with types, then each object's
  * properties, its `Shape` (and any other shape property) naming a file in the archive.
  *
- * @param {Array<{name: string, type: string, shapes?: Record<string, string>, group?: string[], links?: Record<string, string>}>} objects -
- *   Each object, its shape properties, the members of a container (`Group`) and the
- *   objects a boolean uses (`Base`, `Tool`)
+ * @param {Array<{name: string, type: string, shapes?: Record<string, string>, group?: string[], links?: Record<string, string>, label?: string, properties?: string}>} objects -
+ *   Each object, its shape properties, the members of a container (`Group`), the
+ *   objects a boolean uses (`Base`, `Tool`) or a Body's `Tip`, its label (escaped; its
+ *   name when not given) and any other `<Property>` elements, as XML
  * @return {string} The document
  */
 function documentXml(objects) {
 	const list = objects.map(({ name, type }) => `<Object type="${type}" name="${name}" id="1"/>`).join('')
-	const data = objects.map(({ name, shapes = {}, group, links = {} }) => `<Object name="${name}"><Properties Count="1">${
+	const data = objects.map(({ name, shapes = {}, group, links = {}, label = name, properties = '' }) => `<Object name="${name}"><Properties Count="1">${properties}${
 		Object.entries(shapes).map(([property, file]) => `<Property name="${property}" type="Part::PropertyPartShape"><Part file="${file}"/></Property>`).join('')
 	}${group ? `<Property name="Group" type="App::PropertyLinkList"><LinkList count="${group.length}">${group.map(member => `<Link value="${member}"/>`).join('')}</LinkList></Property>` : ''}${
 		Object.entries(links).map(([property, target]) => `<Property name="${property}" type="App::PropertyLink"><Link value="${target}"/></Property>`).join('')
-	}<Property name="Label" type="App::PropertyString"><String value="${name}"/></Property></Properties></Object>`).join('')
+	}<Property name="Label" type="App::PropertyString" status="134217728"><String value="${label}"/></Property></Properties></Object>`).join('')
 	return `<?xml version='1.0' encoding='utf-8'?>
 <Document SchemaVersion="4"><Properties Count="0"/><Objects Count="${objects.length}">${list}</Objects><ObjectData Count="${objects.length}">${data}</ObjectData></Document>`
 }
@@ -167,7 +169,7 @@ describe('FreeCAD visibility', () => {
 		const result = await new FcstdLoader().loadModel(archive, {})
 
 		expect(readEntries()).toEqual(['pocket result'])
-		expect(result.object3D.children.map(group => group.name)).toEqual(['Pocket.Shape'])
+		expect(result.object3D.children.map(group => group.name)).toEqual(['Pocket'])
 	})
 
 	test('a hidden body is left out and a visible one drawn, with two bodies side by side', async () => {
@@ -396,6 +398,132 @@ describe('FreeCAD visibility', () => {
 			await new FcstdLoader().loadModel(archive, {})
 
 			expect(readEntries()).toEqual(['pocket result'])
+		} finally {
+			global.DOMParser = original
+		}
+	})
+})
+
+describe('FreeCAD names and properties', () => {
+	/** The data the loader kept for each drawn body, by the body's name */
+	const kept = (result) => Object.fromEntries(result.object3D.children.map((group) => [group.name, fileProperties(group)]))
+
+	/** A Box as FreeCAD 0.20 saves it, with a few values of each kind beside its own */
+	const BOX_PROPERTIES = [
+		'<Property name="AttacherType" type="App::PropertyString" status="8"><String value="Attacher::AttachEngine3D"/></Property>',
+		'<Property name="ExpressionEngine" type="App::PropertyExpressionEngine" status="67108864"><ExpressionEngine count="0"></ExpressionEngine></Property>',
+		'<Property name="Height" type="App::PropertyLength"><Float value="10.0000000000000000"/></Property>',
+		'<Property name="Label2" type="App::PropertyString" status="67108992"><String value="Main bracket"/></Property>',
+		'<Property name="MapMode" type="App::PropertyEnumeration"><Integer value="0"/></Property>',
+		'<Property name="Placement" type="App::PropertyPlacement" status="8388608"><PropertyPlacement Px="10.0" Py="0.0" Pz="5.0" Q0="0" Q1="0" Q2="0.7071067811865475" Q3="0.7071067811865476" A="1.5707963267948966" Ox="0.0" Oy="0.0" Oz="1.0"/></Property>',
+		'<Property name="Refine" type="App::PropertyBool"><Bool value="true"/></Property>',
+		'<Property name="Angle" type="App::PropertyAngle"><Float value="30"/></Property>',
+		'<Property name="Area" type="App::PropertyArea"><Float value="2"/></Property>',
+		'<Property name="Count" type="App::PropertyInteger"><Integer value="3"/></Property>',
+		'<Property name="Share" type="App::PropertyPercent"><Integer value="40"/></Property>',
+		'<Property name="Uid" type="App::PropertyUUID"><Uuid value="2f37f545"/></Property>',
+		'<Property name="Tags" type="App::PropertyStringList"><StringList count="2"><String value="a"/><String value="b"/></StringList></Property>',
+		'<Property name="Axis" type="App::PropertyVectorDistance"><PropertyVector valueX="0" valueY="1" valueZ="0"/></Property>',
+		'<Property name="Finish" type="App::PropertyEnumeration"><Integer value="1" CustomEnum="true"/><CustomEnumList count="2"><Enum value="Matte"/><Enum value="Gloss"/></CustomEnumList></Property>',
+		'<Property name="Support" type="App::PropertyLinkSubList"><LinkSubList count="0"></LinkSubList></Property>',
+		'<Property name="Material" type="App::PropertyLink"><Link value="Steel"/></Property>',
+		'<Property name="Nothing" type="App::PropertyLink"><Link value=""/></Property>',
+		'<Property name="Visibility" type="App::PropertyBool" status="648"><Bool value="true"/></Property>',
+		'<Property name="Hidden" type="App::PropertyString" status="67108864"><String value="hidden by its type"/></Property>',
+		'<Property name="PartNumber" type="App::PropertyString" group="Base" doc="" attr="0" ro="0" hide="0" status="2097152"><String value="BR-1"/></Property>',
+		'<Property name="Supplier" type="App::PropertyString" group="Purchasing" doc="" attr="0" ro="0" hide="0" status="2097152"><String value="Acme"/></Property>',
+		'<Property name="Secret" type="App::PropertyString" group="Base" doc="" attr="0" ro="0" hide="1" status="2097160"><String value="no"/></Property>',
+	].join('')
+
+	const boxDocument = (label = 'Bracket') => documentXml([
+		{ name: 'Box', type: 'Part::Box', shapes: { Shape: 'PartShape.brp' }, label, properties: BOX_PROPERTIES },
+		{ name: 'Steel', type: 'App::MaterialObject', label: 'Steel 1.4301' },
+	])
+
+	test('names a body by its object\'s label, and keeps the object\'s type, description and properties', async () => {
+		const archive = fcstd({ 'Document.xml': boxDocument(), 'GuiDocument.xml': guiDocumentXml({ Box: { visible: true } }), 'PartShape.brp': 'box' })
+
+		const result = await new FcstdLoader().loadModel(archive, {})
+
+		expect(result.object3D.children.map(group => group.name)).toEqual(['Bracket'])
+		const box = kept(result).Bracket
+		expect(box).toMatchObject({ kind: 'freecad', type: 'Part::Box', description: 'Main bracket' })
+		expect(box.groups).toEqual([
+			{
+				name: null,
+				properties: [
+					{ name: 'Height', value: { number: 10, unit: 'mm' } },
+					{ name: 'Placement', value: { placement: { position: [10, 0, 5], angle: Math.PI / 2, axis: [0, 0, 1] } } },
+					{ name: 'Refine', value: { bool: true } },
+					{ name: 'Angle', value: { number: 30, unit: '°' } },
+					{ name: 'Area', value: { number: 2, unit: 'mm²' } },
+					{ name: 'Count', value: { number: 3 } },
+					{ name: 'Share', value: { number: 40, unit: '%' } },
+					{ name: 'Uid', value: { text: '2f37f545' } },
+					{ name: 'Tags', value: { list: ['a', 'b'] } },
+					{ name: 'Axis', value: { vector: [0, 1, 0], unit: 'mm' } },
+					{ name: 'Finish', value: { text: 'Gloss' } },
+					{ name: 'Material', value: { text: 'Steel 1.4301' } },
+				],
+			},
+			{ name: 'Base', properties: [{ name: 'PartNumber', value: { text: 'BR-1' } }] },
+			{ name: 'Purchasing', properties: [{ name: 'Supplier', value: { text: 'Acme' } }] },
+		])
+	})
+
+	test('names a Body\'s solid after the Body, whose tip it is', async () => {
+		const doc = documentXml([
+			{ name: 'Body', type: 'PartDesign::Body', shapes: { Shape: 'Body.Shape.brp' }, group: ['Pad', 'Pocket'], links: { Tip: 'Pocket' }, label: 'Housing' },
+			{ name: 'Pad', type: 'PartDesign::Pad', shapes: { Shape: 'Pad.Shape.brp' } },
+			{ name: 'Pocket', type: 'PartDesign::Pocket', shapes: { Shape: 'Pocket.Shape.brp' }, label: 'Pocket001' },
+		])
+		const gui = guiDocumentXml({ Body: { visible: true, bodyMode: 0 }, Pad: { visible: false }, Pocket: { visible: true } })
+		const archive = fcstd({ 'Document.xml': doc, 'GuiDocument.xml': gui, 'Body.Shape.brp': 'body copy', 'Pad.Shape.brp': 'pad', 'Pocket.Shape.brp': 'pocket result' })
+
+		const result = await new FcstdLoader().loadModel(archive, {})
+
+		expect(readEntries()).toEqual(['pocket result'])
+		expect(result.object3D.children.map(group => group.name)).toEqual(['Housing'])
+		expect(kept(result).Housing).toMatchObject({ type: 'PartDesign::Body' })
+		expect(kept(result).Housing.groups[0].properties).toContainEqual({ name: 'Tip', value: { text: 'Pocket001' } })
+	})
+
+	test('reads a label with escaped characters as the text it is', async () => {
+		const archive = fcstd({ 'Document.xml': boxDocument('Bolt &amp; nut &lt;M8&gt;'), 'GuiDocument.xml': guiDocumentXml({ Box: { visible: true } }), 'PartShape.brp': 'box' })
+
+		const result = await new FcstdLoader().loadModel(archive, {})
+
+		expect(result.object3D.children.map(group => group.name)).toEqual(['Bolt & nut <M8>'])
+	})
+
+	test('keeps the file\'s name, and nothing else, for a body no object names', async () => {
+		const archive = fcstd({ 'Document.xml': boxDocument(), 'PartShape.brp': 'box', 'Other.brp': 'other' })
+
+		const result = await new FcstdLoader().loadModel(archive, {})
+
+		expect(result.object3D.children.map(group => group.name)).toEqual(['Bracket', 'Other'])
+		expect(kept(result).Other).toBeNull()
+	})
+
+	test('names and describes the bodies when GuiDocument.xml is missing', async () => {
+		const archive = fcstd({ 'Document.xml': boxDocument(), 'PartShape.brp': 'box' })
+
+		const result = await new FcstdLoader().loadModel(archive, {})
+
+		expect(kept(result).Bracket).toMatchObject({ type: 'Part::Box' })
+	})
+
+	test('reads the same with the thumbnail worker\'s parser', async () => {
+		const { WorkerDOMParser } = await import('../../../src/thumbnails/workerDomParser.js')
+		const original = global.DOMParser
+		global.DOMParser = WorkerDOMParser
+		try {
+			const archive = fcstd({ 'Document.xml': boxDocument('Bolt &amp; nut'), 'GuiDocument.xml': guiDocumentXml({ Box: { visible: true } }), 'PartShape.brp': 'box' })
+
+			const result = await new FcstdLoader().loadModel(archive, {})
+
+			expect(result.object3D.children.map(group => group.name)).toEqual(['Bolt & nut'])
+			expect(kept(result)['Bolt & nut'].groups.map((group) => group.name)).toEqual([null, 'Base', 'Purchasing'])
 		} finally {
 			global.DOMParser = original
 		}
