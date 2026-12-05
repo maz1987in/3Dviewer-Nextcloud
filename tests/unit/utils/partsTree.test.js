@@ -11,6 +11,7 @@ import {
 	createPartsVisibility,
 	ifcElementOf,
 	ifcTypesOf,
+	rhinoLayersOf,
 	isGenericName,
 	partLabel,
 	SEARCH_LIMIT,
@@ -720,5 +721,72 @@ describe('an IFC model\'s element types', () => {
 		visibility.unisolate()
 		expect(typeNodes('Slab').map((node) => node.visible)).toEqual([true])
 		expect(byName('South wall').visible).toBe(true)
+	})
+})
+
+describe('a Rhino model\'s layers', () => {
+	/** As Rhino3dmLoader leaves it: a File3dm node with the layer table, and its objects */
+	const rhino = () => {
+		const object = (name, layerIndex) => {
+			const m = mesh(name)
+			m.userData = { objectType: 'Mesh', attributes: { layerIndex, name } }
+			return m
+		}
+		const northWall = object('North wall', 0)
+		const southWall = object('South wall', 0)
+		const window = object('Window', 1)
+		// An object with a mesh of its own under it is one object
+		const inner = object('Inner', 1)
+		window.add(inner)
+		const chair = object('Chair', 3)
+		// A block instance carries no layer: its objects carry their own
+		const block = new THREE.Object3D()
+		const blockGlass = object('Pane', 1)
+		const blockChair = object('Stool', 3)
+		block.add(blockGlass, blockChair)
+		const stray = object('Stray', 9)
+		const file = group('model.3dm', northWall, southWall, window, chair, block, stray)
+		file.userData = {
+			objectType: 'File3dm',
+			layers: [
+				{ name: 'Walls', fullPath: 'Walls', visible: true, index: 0 },
+				{ name: 'Glass', fullPath: 'Glass', visible: true, index: 1 },
+				{ name: 'Furniture', fullPath: 'Furniture', visible: true, index: 2 },
+				{ name: 'Chairs', fullPath: 'Furniture::Chairs', visible: true, index: 3 },
+			],
+		}
+		const root = group('', file)
+		return { root, northWall, southWall, window, chair, blockGlass, blockChair }
+	}
+
+	it('lists each layer that has objects by its full path, sorted, with its objects', () => {
+		const { root, northWall, southWall, window, chair, blockGlass, blockChair } = rhino()
+
+		const layers = rhinoLayersOf(root)
+
+		expect(layers.map((layer) => layer.label)).toEqual(['Furniture › Chairs', 'Glass', 'Walls'])
+		expect(layers[0].nodes).toEqual([chair, blockChair])
+		expect(layers[1].nodes).toEqual([window, blockGlass])
+		expect(layers[2].nodes).toEqual([northWall, southWall])
+	})
+
+	it('lists none for a model the Rhino loader did not make', () => {
+		expect(rhinoLayersOf(group('', mesh('Bracket')))).toEqual([])
+		const bare = group('model.3dm', mesh('Cube'))
+		bare.userData = { objectType: 'File3dm' }
+		expect(rhinoLayersOf(group('', bare))).toEqual([])
+	})
+
+	it('hides and shows a layer as Hide does, and Show all puts back a layer the file hid', () => {
+		const { root, northWall, southWall } = rhino()
+		northWall.visible = false
+		southWall.visible = false
+		const visibility = createPartsVisibility(createPartsModel(root))
+		const walls = rhinoLayersOf(root).find((layer) => layer.label === 'Walls').nodes
+
+		expect(visibility.setNodesHidden(walls, false)).toBe(true)
+		expect([northWall.visible, southWall.visible]).toEqual([true, true])
+		visibility.showAll()
+		expect([northWall.visible, southWall.visible]).toEqual([false, false])
 	})
 })

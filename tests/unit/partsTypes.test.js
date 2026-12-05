@@ -19,7 +19,9 @@ describe('IFC types', () => {
 	it('is a list closed until opened, there only when the model has types, between the filter and the tree', () => {
 		expect(types).toContain('v-if="types.length > 0"')
 		expect(types).not.toContain(' open')
-		expect(types).toMatch(/<summary>\s*\{\{ t\('threedviewer', 'IFC types'\) \}\}\s*<\/summary>/)
+		// An IFC's element types, or a Rhino model's layers
+		expect(types).toMatch(/<summary>\s*\{\{ typesKind === 'layers' \? t\('threedviewer', 'Layers'\) : t\('threedviewer', 'IFC types'\) \}\}\s*<\/summary>/)
+		expect(script).toContain("const typesKind = computed(() => props.parts?.typesKind ?? null)")
 		expect(template.indexOf(types)).toBeGreaterThan(template.indexOf('class="parts-filter"'))
 		expect(template.indexOf(types)).toBeLessThan(template.indexOf('class="parts-tree"'))
 	})

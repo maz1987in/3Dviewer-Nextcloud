@@ -693,8 +693,57 @@ describe('element types of a model that is not an IFC', () => {
 		const parts = usePartsTree()
 		parts.init(root, world)
 		expect(parts.types).toEqual([])
+		expect(parts.typesKind).toBeNull()
 		parts.setTypeHidden('Wall', true)
 		expect(parts.summary.hidden).toBe(0)
+	})
+})
+
+describe('a Rhino model\'s layers', () => {
+	const rhinoScene = () => {
+		const object = (name, layerIndex, x, visible = true) => {
+			const m = box(name, x)
+			m.userData = { objectType: 'Mesh', attributes: { layerIndex } }
+			m.visible = visible
+			return m
+		}
+		const file = new THREE.Object3D()
+		file.userData = {
+			objectType: 'File3dm',
+			layers: [
+				{ name: 'Walls', fullPath: 'Walls', visible: true },
+				{ name: 'Construction', fullPath: 'Construction', visible: false },
+			],
+		}
+		file.add(object('North wall', 0, -2), object('South wall', 0, 2), object('Guide', 1, 0, false))
+		const root = new THREE.Group()
+		root.add(file)
+		const world = new THREE.Scene()
+		world.add(root)
+		world.updateMatrixWorld(true)
+		return { world, root }
+	}
+
+	it('lists the layers with a switch each, a layer the file hides off', () => {
+		const { world, root } = rhinoScene()
+		const parts = usePartsTree()
+		parts.init(root, world)
+
+		expect(parts.typesKind).toBe('layers')
+		expect(parts.types).toEqual([
+			{ label: 'Construction', count: 1, shown: 0 },
+			{ label: 'Walls', count: 2, shown: 2 },
+		])
+
+		parts.setTypeHidden('Walls', true)
+		expect(parts.types[1].shown).toBe(0)
+		expect(parts.summary.hidden).toBe(2)
+		parts.setTypeHidden('Construction', false)
+		expect(parts.types[0].shown).toBe(1)
+
+		// Show all: as the file had it
+		parts.showAll()
+		expect(parts.types.map((type) => type.shown)).toEqual([0, 2])
 	})
 })
 
@@ -761,6 +810,7 @@ describe('an IFC model drawn from geometry alone', () => {
 		parts.init(root, world)
 		await new Promise((resolve) => setTimeout(resolve))
 
+		expect(parts.typesKind).toBe('ifc')
 		expect(parts.types).toEqual([
 			{ label: 'Slab', count: 1, shown: 1 },
 			{ label: 'Wall', count: 2, shown: 2 },

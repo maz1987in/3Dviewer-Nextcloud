@@ -335,6 +335,54 @@ export function ifcElementOf(record) {
 }
 
 /**
+ * The objects of a Rhino model, by layer: what Parts' "Layers" lists. Rhino3dmLoader puts
+ * the file's layer table on the node it marks `objectType: 'File3dm'`, and each object's
+ * layer in `userData.attributes.layerIndex`. An object is the outermost node under it
+ * with one: a mesh of the object's own under it is part of it, and a block instance,
+ * which carries none, holds objects that carry their own.
+ *
+ * @param {THREE.Object3D} root - The model
+ * @return {{label: string, nodes: THREE.Object3D[]}[]} Each layer that has objects, by
+ *   its full path ("Furniture › Chairs"), sorted; empty for a model that is not a Rhino one
+ */
+export function rhinoLayersOf(root) {
+	let file = null
+	root.traverse((node) => {
+		if (!file && node.userData?.objectType === 'File3dm') {
+			file = node
+		}
+	})
+	const table = file?.userData.layers
+	if (!Array.isArray(table)) {
+		return []
+	}
+	const byLayer = new Map()
+	const stack = [...file.children]
+	while (stack.length > 0) {
+		const node = stack.pop()
+		const index = node.userData?.attributes?.layerIndex
+		if (!Number.isInteger(index)) {
+			stack.push(...node.children)
+			continue
+		}
+		const layer = table[index]
+		const path = typeof layer?.fullPath === 'string' && layer.fullPath !== '' ? layer.fullPath : layer?.name
+		if (typeof path !== 'string' || path === '') {
+			continue
+		}
+		const label = path.split('::').join(' › ')
+		if (!byLayer.has(label)) {
+			byLayer.set(label, [])
+		}
+		byLayer.get(label).push(node)
+	}
+	// In the file's order: the stack took them last first
+	return [...byLayer]
+		.map(([label, nodes]) => ({ label, nodes: nodes.reverse() }))
+		.sort((a, b) => a.label.localeCompare(b.label))
+}
+
+/**
  * The elements of an IFC model, by type: what Parts' "IFC types" lists. An element is a
  * node whose `userData.ifc` has a `globalId`, which the properties reader gives every
  * element it names and no storey, building or space it groups them under

@@ -725,6 +725,45 @@ test.describe('IFC', () => {
 	})
 })
 
+test.describe('Rhino layers', () => {
+	const RHINO = { id: 8104, name: 'layers.3dm', body: fs.readFileSync(path.join(FIXTURES, 'layers.3dm')) }
+
+	test('lists the layers with a switch each, a layer the file hides off, and hides a layer\'s objects', async ({ page }) => {
+		const { errors } = await openViewer(page, server.url, RHINO)
+		await openParts(page)
+		const objects = () => page.evaluate(() => {
+			const viewer = (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer
+			return ['North wall', 'South wall', 'Window', 'Guide'].map((name) => viewer.modelRoot.getObjectByName(name)?.visible)
+		})
+
+		const layers = panel(page).locator('.parts-types')
+		await expect(layers.locator('summary')).toHaveText('Layers')
+		await layers.locator('summary').click()
+		await expect(layers.getByRole('switch')).toHaveCount(4)
+		await expect(layers.getByRole('switch')).toHaveText(['Construction, 1', 'Furniture › Chairs, 1', 'Glass, 1', 'Walls, 2'])
+		await expect(layers.getByRole('switch', { name: 'Construction, 1' })).toHaveAttribute('aria-checked', 'false')
+		expect(await objects()).toEqual([true, true, true, false])
+
+		const walls = layers.getByRole('switch', { name: 'Walls, 2' })
+		await walls.click()
+		await expect(walls).toHaveAttribute('aria-checked', 'false')
+		expect(await objects()).toEqual([false, false, true, false])
+		await walls.click()
+		expect(await objects()).toEqual([true, true, true, false])
+
+		// A layer the file hides is shown; Show all, for the walls hidden since, puts it back
+		// as the file had it
+		await layers.getByRole('switch', { name: 'Construction, 1' }).click()
+		expect(await objects()).toEqual([true, true, true, true])
+		await walls.click()
+		expect(await objects()).toEqual([false, false, true, true])
+		await action(page, 'Show all').click()
+		await expect(layers.getByRole('switch', { name: 'Construction, 1' })).toHaveAttribute('aria-checked', 'false')
+		expect(await objects()).toEqual([true, true, true, false])
+		expect(errors).toEqual([])
+	})
+})
+
 test.describe('where there are no parts', () => {
 	const SCAN = { id: 8104, name: 'cube-rgb.xyz', body: fs.readFileSync(path.join(FIXTURES, 'pointclouds/cube-rgb.xyz')) }
 
