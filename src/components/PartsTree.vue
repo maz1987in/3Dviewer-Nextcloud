@@ -36,6 +36,7 @@
 					:key="type.label"
 					:checked="type.shown > 0"
 					:label="typeText(type)"
+					class="parts-type"
 					@toggle="parts.setTypeHidden(type.label, type.shown > 0)" />
 			</details>
 
@@ -794,8 +795,9 @@ export default {
 	outline-offset: 2px;
 }
 
-/* A list of switches, closer together than the panel's own rows */
-.parts-types :deep(.toggle-row.toggle-row) {
+/* A list of switches, closer together than the panel's own rows. A scoped style
+   reaches a child component's root, so the switch's own class is not needed here */
+.parts-types .parts-type.parts-type {
 	margin: 0;
 	padding: 6px;
 }

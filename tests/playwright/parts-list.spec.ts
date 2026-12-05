@@ -599,6 +599,8 @@ test.describe('IFC', () => {
 		await expect(wall).toBeHidden()
 		await types.locator('summary').click()
 		await expect(wall).toHaveAttribute('aria-checked', 'true')
+		// Closer together than the panel's own switches
+		expect(await wall.evaluate((element) => getComputedStyle(element).paddingTop)).toBe('6px')
 
 		await wall.click()
 		await expect(wall).toHaveAttribute('aria-checked', 'false')
