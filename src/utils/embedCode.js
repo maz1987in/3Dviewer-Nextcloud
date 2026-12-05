@@ -11,13 +11,13 @@ const SIZE = { min: 200, max: 4000 }
 /**
  * @param {string} origin - The instance's origin, e.g. `https://cloud.example`
  * @param {string} token - The public link's token
- * @param {?{camera: object}} view - The view to open with; only its camera is kept,
- *   which is all a public page applies
+ * @param {?{camera: object, parts: ?object}} view - The view to open with; only its camera
+ *   and its hidden parts are kept, which is all a public page applies
  * @return {string} The embed page's address
  */
 export function embedUrl(origin, token, view) {
 	const url = origin + generateUrl('/apps/threedviewer/embed/{token}', { token })
-	return view ? buildViewUrl(url, { camera: view.camera }) : url
+	return view ? buildViewUrl(url, { camera: view.camera, ...(view.parts ? { parts: view.parts } : {}) }) : url
 }
 
 /**

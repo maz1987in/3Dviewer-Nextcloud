@@ -88,7 +88,7 @@
 										class="tool-btn"
 										:aria-expanded="publicShares.length > 1 ? String(showShareChoices) : undefined"
 										:aria-controls="publicShares.length > 1 ? 'public-link-choices' : undefined"
-										:title="t('threedviewer', 'Copy the public link, opening the model from this angle')"
+										:title="t('threedviewer', 'Copy the public link, opening the model from this angle with the same parts hidden')"
 										@click="onCopyPublicLink">
 										<ViewerIcon class="tool-icon" name="copyLink" :size="17" />
 										<span class="tool-label">{{ t('threedviewer', 'Copy public link to this view') }}</span>

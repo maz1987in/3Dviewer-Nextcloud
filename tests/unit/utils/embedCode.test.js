@@ -30,12 +30,20 @@ test('the embed URL is the instance\'s embed page for the token', () => {
 	expect(embedUrl('https://cloud.example', 'AbC', null)).toBe('https://cloud.example/index.php/apps/threedviewer/embed/AbC')
 })
 
-test('with a view, the embed URL carries its camera and nothing else', () => {
+test('with a view, the embed URL carries its camera and nothing a public page cannot show', () => {
 	const camera = { position: [30, 40, 50], target: [5, 5, 5], zoom: 1, projection: 'perspective' }
 	const url = new URL(embedUrl('https://cloud.example', 'AbC', { camera, renderMode: 'clay', wireframe: true, exploded: 0.5 }))
 
 	expect(url.pathname).toBe('/index.php/apps/threedviewer/embed/AbC')
 	expect(decodeView(url.searchParams.get('view'))).toEqual({ camera })
+})
+
+test('with parts hidden, the embed URL hides them too', () => {
+	const camera = { position: [30, 40, 50], target: [5, 5, 5], zoom: 1, projection: 'perspective' }
+	const parts = { count: 5, runs: [1, 4] }
+	const url = new URL(embedUrl('https://cloud.example', 'AbC', { camera, renderMode: 'clay', parts }))
+
+	expect(decodeView(url.searchParams.get('view'))).toEqual({ camera, parts })
 })
 
 test('keeps only readable file shares without a password, newest first and unexpired', () => {

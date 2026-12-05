@@ -45,7 +45,7 @@
 				</div>
 				<div class="embed-code-check">
 					<input id="embed-code-view" v-model="includeView" type="checkbox">
-					<label for="embed-code-view">{{ t('threedviewer', 'Show the model from this angle') }}</label>
+					<label for="embed-code-view">{{ t('threedviewer', 'Show the model from this angle, with the same parts hidden') }}</label>
 				</div>
 				<button type="button" class="tool-btn embed-code-copy" @click="copy">
 					<ViewerIcon class="tool-icon" name="copy" :size="17" />

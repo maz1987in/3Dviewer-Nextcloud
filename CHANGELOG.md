@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - Comparing a model with an earlier version of its file now offers **Changes**, which colours the model where the two differ: orange where material was added and purple where it was taken away, stronger the larger the change. The diff panel shows the largest change of each kind, and pointing at the model reads the change there. Changes smaller than 0.05% of the model's diagonal (at least 0.01 mm) are not coloured, so the small differences between two exports of the same CAD model stay plain. The colours work beside the earlier version or with Overlay on, and are measured in a background worker that can be stopped with the same button.
+- View links now keep the parts hidden or isolated in Parts. Whoever opens the link sees the same parts, with the same row isolated and a note that some parts are hidden. In the full viewer, Parts shows what is hidden and can show it all again. On a public link, the note has a Show all button. A bookmark keeps the parts hidden when it was saved, on the file it was saved on, and so do public links and embed code copied from the full viewer. A link stays short however large the model: one isolated part in a 250,000-part building is a few numbers. If the file has had parts added or removed since the link was made, the link's parts are not applied and the rest of the view still is.
 
 ## [3.15.0] - 2026-12-04
 

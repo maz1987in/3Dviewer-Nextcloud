@@ -1,0 +1,276 @@
+/**
+ * SPDX-FileCopyrightText: 2026 Nextcloud contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * Which parts a view link shows (utils/viewLink.js, its `parts`).
+ *
+ * Every mesh, line and points of a model has a number: its place in the order the file
+ * holds them. A link says which numbers are drawn, as runs along them, drawn first:
+ * `[2, 1, 4]` is two drawn, one hidden, four drawn. An isolated part, or a few parts
+ * hidden, is a handful of numbers whatever the size of the model, since a part's meshes
+ * sit together in the file.
+ *
+ * The numbers are given the first time a model is asked for them and kept: Parts groups an
+ * IFC model by storey when it first lists it, which moves its meshes, and the numbers must
+ * still be the file's own order, which is also what the light viewer sees, since it never
+ * groups. A part's place in the tree would not do: it differs between a viewer that has
+ * grouped the model and one that has not.
+ *
+ * A file changed since the link was made is told by its count of parts: when that differs,
+ * the link's parts are not applied, since its numbers would name other parts.
+ *
+ * Plain module, no Vue and no DOM.
+ */
+
+import { isRenderable, NOT_DRAWN_LAYER } from './partsTree.js'
+import { setHiddenByViewer } from './viewerHidden.js'
+
+// model's root -> its parts, in the order they were numbered
+const numbered = new WeakMap()
+
+/**
+ * A model's parts, by number. Numbered on the first call and kept for the model.
+ *
+ * @param {THREE.Object3D} root - The model
+ * @return {THREE.Object3D[]} Its meshes, lines and points; a part's number is its index
+ */
+export function partNumbers(root) {
+	if (!numbered.has(root)) {
+		const parts = []
+		root.traverse((node) => {
+			if (isRenderable(node)) {
+				parts.push(node)
+			}
+		})
+		numbered.set(root, parts)
+	}
+	return numbered.get(root)
+}
+
+/**
+ * @param {boolean[]} flags - Whether each part is drawn, by number
+ * @return {number[]} Runs of drawn and hidden parts, drawn first; no empty run at the end
+ */
+export function runsOf(flags) {
+	const runs = []
+	let want = true
+	let length = 0
+	for (const flag of flags) {
+		if (flag === want) {
+			length += 1
+		} else {
+			runs.push(length)
+			want = !want
+			length = 1
+		}
+	}
+	runs.push(length)
+	return runs
+}
+
+/**
+ * @param {number[]} runs - From `runsOf`
+ * @param {number} count - How many parts there are
+ * @return {?boolean[]} Whether each part is drawn; null when the runs don't add up to it
+ */
+export function flagsOf(runs, count) {
+	const total = runs.reduce((sum, run) => sum + run, 0)
+	if (total !== count) {
+		return null
+	}
+	const flags = new Array(count)
+	let at = 0
+	runs.forEach((run, i) => {
+		flags.fill(i % 2 === 0, at, at + run)
+		at += run
+	})
+	return flags
+}
+
+/**
+ * @param {THREE.Object3D} node - A part
+ * @param {THREE.Object3D} root - The model it is in
+ * @return {boolean} Whether a camera draws it: it and everything above it visible, and its
+ *   own geometry not moved off the drawn layer, as isolating a part inside it does
+ */
+function isDrawn(node, root) {
+	if (!node.layers.isEnabled(0)) {
+		return false
+	}
+	for (let current = node; current; current = current.parent) {
+		if (!current.visible) {
+			return false
+		}
+		if (current === root) {
+			break
+		}
+	}
+	return true
+}
+
+/**
+ * Which of a model's parts are drawn, as a link holds it.
+ *
+ * @param {THREE.Object3D} root - The model
+ * @return {?{count: number, runs: number[]}} null when every part is drawn
+ */
+export function capturePartsShown(root) {
+	const parts = partNumbers(root)
+	const flags = parts.map((node) => isDrawn(node, root))
+	if (flags.every(Boolean)) {
+		return null
+	}
+	return { count: parts.length, runs: runsOf(flags) }
+}
+
+/**
+ * What a link's parts say of this model, part by part.
+ *
+ * @param {THREE.Object3D} root - The model
+ * @param {{count: number, runs: number[]}} shown - A link's parts
+ * @return {?Map<THREE.Object3D, boolean>} Whether each part is to be drawn; null when the
+ *   model has another number of parts than the link was made for
+ */
+export function wantedParts(root, shown) {
+	const parts = partNumbers(root)
+	const flags = shown && parts.length === shown.count ? flagsOf(shown.runs, shown.count) : null
+	if (!flags) {
+		return null
+	}
+	return new Map(parts.map((node, i) => [node, flags[i]]))
+}
+
+/**
+ * Hide what a link hides, for a viewer without the Parts panel (the light viewer). A node
+ * with nothing in it to show is hidden whole; a mesh that holds a part to show keeps
+ * `visible`, and only its own geometry is left out, as isolating does.
+ *
+ * @param {THREE.Object3D} root - The model
+ * @param {{count: number, runs: number[]}} shown - A link's parts
+ * @return {?(() => void)} Shows everything again; null when nothing was hidden, or the model is
+ *   not the one the link was made for
+ */
+export function hidePartsOf(root, shown) {
+	const want = wantedParts(root, shown)
+	if (!want) {
+		return null
+	}
+	// node -> how many parts to show are in it, itself included. Children come after their
+	// parent in `traverse`'s order, so summing it backwards counts each subtree once; no
+	// recursion, which a deep assembly would overflow
+	const keep = new Map()
+	const order = []
+	root.traverse((node) => order.push(node))
+	for (let i = order.length - 1; i >= 0; i--) {
+		const node = order[i]
+		const own = want.get(node) === true ? 1 : 0
+		keep.set(node, (keep.get(node) ?? 0) + own)
+		if (node !== root && node.parent) {
+			keep.set(node.parent, (keep.get(node.parent) ?? 0) + keep.get(node))
+		}
+	}
+
+	const hidden = []
+	const offLayers = new Map()
+	const stack = [root]
+	while (stack.length > 0) {
+		const node = stack.pop()
+		if (keep.get(node) === 0) {
+			if (node.visible) {
+				setHiddenByViewer(node, true)
+				hidden.push(node)
+			}
+			continue
+		}
+		if (want.get(node) === false) {
+			offLayers.set(node, node.layers.mask)
+			node.layers.set(NOT_DRAWN_LAYER)
+		}
+		stack.push(...node.children)
+	}
+
+	if (hidden.length === 0 && offLayers.size === 0) {
+		return null
+	}
+	return () => {
+		hidden.forEach((node) => setHiddenByViewer(node, false))
+		offLayers.forEach((mask, node) => { node.layers.mask = mask })
+	}
+}
+
+/**
+ * Show what a link shows through the Parts panel's own hiding (`createPartsVisibility`),
+ * so its rows, Isolate and Show all are as the sender left them. The deepest row holding
+ * every part to show is isolated, when there is something outside it to hide; inside it,
+ * a row with nothing to show is hidden, and a row with some is opened up. A mesh hidden
+ * while a part it holds is shown is the one thing rows cannot say, and it stays shown.
+ *
+ * @param {object} model - From `createPartsModel`
+ * @param {object} visibility - From `createPartsVisibility`
+ * @param {{count: number, runs: number[]}} shown - A link's parts
+ * @return {?boolean} Whether anything was hidden; null when the model is not the one the
+ *   link was made for, which is then left as it is
+ */
+export function applyPartsShown(model, visibility, shown) {
+	const want = wantedParts(model.root, shown)
+	if (!want) {
+		return null
+	}
+	visibility.showAll()
+	const root = model.root
+
+	// row -> how many of its parts are to show, and how many shown now are to hide
+	const tallies = new Map()
+	const tally = (record) => {
+		if (!tallies.has(record.id)) {
+			let show = 0
+			let hide = 0
+			model.renderablesOf(record).forEach((node) => {
+				if (want.get(node) === true) {
+					show += 1
+				} else if (isDrawn(node, root)) {
+					hide += 1
+				}
+			})
+			tallies.set(record.id, { show, hide })
+		}
+		return tallies.get(record.id)
+	}
+	const toHide = model.topLevel().reduce((sum, record) => sum + tally(record).hide, 0)
+	if (toHide === 0) {
+		return false
+	}
+
+	let inside = null
+	for (let level = model.topLevel(); ;) {
+		const holding = level.filter((record) => tally(record).show > 0)
+		if (holding.length !== 1) {
+			break
+		}
+		inside = holding[0]
+		// A part to show in the row's own chain (a mesh holding others) is in no one child
+		if (!inside.expandable || inside.chain.some((node) => want.get(node) === true)) {
+			break
+		}
+		level = model.childrenOf(inside)
+	}
+	if (inside && toHide > tally(inside).hide) {
+		visibility.isolate(inside)
+	} else {
+		inside = null
+	}
+
+	const hideIn = (records) => records.forEach((record) => {
+		const { show, hide } = tally(record)
+		if (hide === 0) {
+			return
+		}
+		if (show === 0) {
+			visibility.setHidden(record, true)
+		} else if (record.expandable) {
+			hideIn(model.childrenOf(record))
+		}
+	})
+	hideIn(inside ? model.childrenOf(inside) : model.topLevel())
+	return true
+}

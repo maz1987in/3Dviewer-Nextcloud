@@ -508,3 +508,100 @@ describe('an IFC model drawn from geometry alone', () => {
 		expect(labels(parts)).toEqual(['Assembly', 'Pin'])
 	})
 })
+
+describe('the parts a view link shows', () => {
+	it('says nothing until a part is hidden, then which parts are drawn, in the file\'s order', () => {
+		const { world, root } = scene()
+		const parts = usePartsTree()
+		parts.init(root, world)
+		expect(parts.captureParts()).toBeNull()
+
+		parts.isolate(parts.rows.find((row) => row.label === 'Pin').id)
+		// Left, Right, Pin
+		expect(parts.captureParts()).toEqual({ count: 3, runs: [0, 2, 1] })
+	})
+
+	it('shows what a link shows, with the row isolated as the sender had it', async () => {
+		const sent = scene()
+		const sender = usePartsTree()
+		sender.init(sent.root, sent.world)
+		sender.isolate(sender.rows.find((row) => row.label === 'Pin').id)
+
+		const { world, root, left, pin } = scene()
+		const parts = usePartsTree()
+		parts.init(root, world)
+		await expect(parts.applyParts(sender.captureParts())).resolves.toBe(true)
+
+		expect(parts.rows.find((row) => row.label === 'Pin').isolated).toBe(true)
+		expect(parts.summary.isolated).toBe(true)
+		expect(pin.visible).toBe(true)
+		expect(left.parent.visible).toBe(false)
+	})
+
+	it('leaves a model with other parts than the link\'s as it is', async () => {
+		const { world, root } = scene()
+		const parts = usePartsTree()
+		parts.init(root, world)
+		await expect(parts.applyParts({ count: 4, runs: [1, 3] })).resolves.toBeNull()
+		expect(parts.summary.hidden).toBe(0)
+	})
+
+	it('numbers an IFC model\'s elements as the file has them, before grouping them by storey', async () => {
+		const ifcModel = () => {
+			const root = new THREE.Group()
+			for (const [expressID, x] of [[26, 0], [30, 2], [50, 4]]) {
+				const mesh = box(`IFC_${expressID}_1`, x)
+				mesh.userData.ifc = { expressID, geometryExpressID: 1 }
+				root.add(mesh)
+			}
+			const world = new THREE.Scene()
+			world.add(root)
+			world.updateMatrixWorld(true)
+			return { world, root }
+		}
+		openIfcProperties.mockImplementation(async () => ({
+			describe: () => ({
+				elements: new Map([
+					[26, { expressID: 26, typeLabel: 'Wall', name: 'North wall', globalId: '' }],
+					[30, { expressID: 30, typeLabel: 'Wall', name: 'South wall', globalId: '' }],
+					[50, { expressID: 50, typeLabel: 'Slab', name: 'Slab 1', globalId: '' }],
+				]),
+				containerOf: new Map([[26, 17], [30, 17]]),
+				containers: new Map([[17, { expressID: 17, typeLabel: 'Building Storey', name: 'Level 1' }]]),
+			}),
+			read: jest.fn(),
+			dispose: jest.fn(),
+		}))
+		const sent = ifcModel()
+		const sender = usePartsTree({ sourceFile: () => ({}) })
+		sender.init(sent.root, sent.world)
+		await new Promise((resolve) => setTimeout(resolve))
+		// Grouped: the slab, then Level 1 with the walls
+		expect(labels(sender)).toEqual(['Slab 1', 'Level 1'])
+		sender.isolate(sender.rows[0].id)
+		// The slab is the third element in the file
+		expect(sender.captureParts()).toEqual({ count: 3, runs: [0, 2, 1] })
+
+		const { world, root } = ifcModel()
+		const parts = usePartsTree({ sourceFile: () => ({}) })
+		parts.init(root, world)
+		// Asked before the elements are named: it waits for the list
+		const applied = parts.applyParts(sender.captureParts())
+		expect(parts.summary.preparing).toBe(true)
+		await expect(applied).resolves.toBe(true)
+		expect(parts.rows[0]).toMatchObject({ label: 'Slab 1', isolated: true })
+	})
+
+	it('applies nothing to a model replaced before it was ready', async () => {
+		openIfcProperties.mockResolvedValue({ describe: () => ({ elements: new Map(), containerOf: new Map(), containers: new Map() }), dispose: jest.fn() })
+		const first = scene()
+		first.root.children[1].userData.ifc = { expressID: 9, geometryExpressID: 1 }
+		const parts = usePartsTree({ sourceFile: () => ({}) })
+		parts.init(first.root, first.world)
+		const applied = parts.applyParts({ count: 3, runs: [0, 2, 1] })
+		const next = scene()
+		parts.init(next.root, next.world)
+		await expect(applied).resolves.toBeNull()
+		expect(parts.summary.hidden).toBe(0)
+	})
+})

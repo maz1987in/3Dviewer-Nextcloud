@@ -99,7 +99,7 @@
 								<ViewerIcon class="help-icon" name="copyLink" :size="18" />
 								<div class="help-text">
 									<h4>{{ t('threedviewer', 'Copy link to this view') }}</h4>
-									<p>{{ t('threedviewer', 'Copy a link (L) that reopens the model as you see it: the same camera, shading, lighting, cross-section and exploded view. Only people who can open the file can use it.') }}</p>
+									<p>{{ t('threedviewer', 'Copy a link (L) that reopens the model as you see it: the same camera, shading, lighting, cross-section, exploded view and hidden parts. Only people who can open the file can use it.') }}</p>
 								</div>
 							</div>
 							<div class="help-item">

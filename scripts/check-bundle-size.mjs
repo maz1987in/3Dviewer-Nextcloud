@@ -91,7 +91,12 @@ const BUDGETS = [
   // measuring itself runs in the print-check worker. What stays here is the button, the
   // loader, the watcher that clears the colours when the comparison changes, and the unit
   // the key's lengths are written in: 399.5 KB → 402.2 KB raw, 113.6 KB gzip.
-  { pattern: /^App-.*\.chunk\.mjs$/, name: 'app', maxRaw: 413000, maxGzip: 117000 },
+  // Raw raised to 416 KB for hidden parts in view links and bookmarks: the numbering, the
+  // runs and rebuilding the Parts panel's rows (utils/partsInView.js) load with the Parts
+  // panel, and in the light viewer only for a link that hides something. What stays here is
+  // reading and writing the parts in a link, loading the panel for a link that needs it, and
+  // a bookmark's parts: 402.2 KB → 403.5 KB raw, 114.0 KB gzip.
+  { pattern: /^App-.*\.chunk\.mjs$/, name: 'app', maxRaw: 416000, maxGzip: 117000 },
   { pattern: /^three-core-.*\.chunk\.mjs$/, name: 'three-core', maxRaw: 800000, maxGzip: 210000 }, // Three.js core
   // Three chunks are named index-<hash>: the main one, a ~280 KB one and a 250-byte one.
   // This used to separate them with /^index-[A-Z][a-z]/, written to exclude one specific
