@@ -3,6 +3,7 @@
  * every control has a name and tells the viewer what changed.
  */
 const { mountSfc } = require('./helpers/mountSfc.js')
+const { nextTick } = require('vue')
 const printers = require('../../src/printCheck/printers.js')
 const formatDuration = require('../../src/printCheck/formatDuration.js')
 const repairText = require('../../src/printCheck/repairText.js')
@@ -188,6 +189,57 @@ test('each control tells the viewer what changed', () => {
 		['run-thickness', []],
 		['close', []],
 	])
+})
+
+describe('a number being typed', () => {
+	const FIELDS = [['#print-check-width', '10', 'set-custom', { width: 10 }], ['#print-check-infill', '35', 'set-infill', 35], ['#print-check-min', '0.4', 'set-min-thickness', 0.4]]
+	const custom = () => meshState({ settings: { ...meshState().settings, printerId: 'custom' }, overhang: null })
+	const type = (selector, value) => {
+		const input = document.querySelector(selector)
+		input.focus()
+		input.value = value
+		input.dispatchEvent(new Event('input'))
+		return input
+	}
+
+	for (const [selector, typed, event, value] of FIELDS) {
+		test(`${selector} keeps what is typed when a result arrives meanwhile, and passes it on`, async () => {
+			const { props, events } = mount(custom())
+			const input = type(selector, typed)
+
+			// The overhangs are measured: the card is drawn again before the field is left
+			props.state = { ...props.state, overhang: { share: 0.2 } }
+			await nextTick()
+			expect(document.body.textContent).toContain('20 % of the surface overhangs')
+			expect(input.value).toBe(typed)
+
+			input.dispatchEvent(new Event('change'))
+			expect(events).toEqual([[event, [value]]])
+		})
+	}
+
+	test('once passed on, the field shows what was kept, held to its range', async () => {
+		const { props } = mount(custom())
+		const input = type('#print-check-width', '5')
+		input.dispatchEvent(new Event('change'))
+		input.blur()
+
+		props.state = { ...props.state, settings: { ...props.state.settings, custom: { ...props.state.settings.custom, width: 10 } } }
+		await nextTick()
+		expect(input.value).toBe('10')
+	})
+
+	test('a field left without a change shows the setting again when it changes', async () => {
+		const { props } = mount(custom())
+		const input = type('#print-check-infill', '40')
+		input.value = String(props.state.settings.infill)
+		input.dispatchEvent(new Event('input'))
+		input.blur()
+
+		props.state = { ...props.state, settings: { ...props.state.settings, infill: 55 } }
+		await nextTick()
+		expect(input.value).toBe('55')
+	})
 })
 
 test('results are announced; the hover readout, the slider value and the progress bar are not', () => {

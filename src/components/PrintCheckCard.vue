@@ -67,8 +67,10 @@
 								min="10"
 								max="2000"
 								step="1"
-								:value="state.settings.custom[side.key]"
-								@change="$emit('set-custom', { [side.key]: Number($event.target.value) })">
+								:value="drafts[side.key] ?? state.settings.custom[side.key]"
+								@input="drafts[side.key] = $event.target.value"
+								@blur="delete drafts[side.key]"
+								@change="commit(side.key, 'set-custom', { [side.key]: Number($event.target.value) })">
 						</div>
 					</div>
 				</div>
@@ -135,8 +137,10 @@
 									min="0"
 									max="100"
 									step="1"
-									:value="state.settings.infill"
-									@change="$emit('set-infill', Number($event.target.value))">
+									:value="drafts.infill ?? state.settings.infill"
+									@input="drafts.infill = $event.target.value"
+									@blur="delete drafts.infill"
+									@change="commit('infill', 'set-infill', Number($event.target.value))">
 							</div>
 							<div class="print-check-field">
 								<label for="print-check-material">{{ t('threedviewer', 'Material') }}</label>
@@ -300,8 +304,10 @@
 								min="0.1"
 								max="10"
 								step="0.1"
-								:value="state.settings.minThickness"
-								@change="$emit('set-min-thickness', Number($event.target.value))">
+								:value="drafts.minThickness ?? state.settings.minThickness"
+								@input="drafts.minThickness = $event.target.value"
+								@blur="delete drafts.minThickness"
+								@change="commit('minThickness', 'set-min-thickness', Number($event.target.value))">
 						</div>
 						<div v-if="state.thickness.state === 'running'" class="print-check-progress">
 							<progress :value="state.thickness.progress"
@@ -373,8 +379,18 @@ export default {
 		'repair'],
 
 	data() {
-		// The file a repair is written as, kept while the card is open
-		return { PRINTERS, MATERIALS, OVERHANG_ANGLE_RANGE, NEAR_THIN_FACTOR, repairFormat: 'stl' }
+		return {
+			PRINTERS,
+			MATERIALS,
+			OVERHANG_ANGLE_RANGE,
+			NEAR_THIN_FACTOR,
+			// The file a repair is written as, kept while the card is open
+			repairFormat: 'stl',
+			// What is typed in a number field until it is passed on or left. The card is drawn
+			// again whenever a result arrives, and each time Vue would put the field back to the
+			// stored setting, losing what is being typed
+			drafts: {},
+		}
 	},
 
 	computed: {
@@ -451,6 +467,19 @@ export default {
 	},
 
 	methods: {
+		/**
+		 * Pass a typed number on, and show what is kept from now on: the viewer holds it to
+		 * the field's range.
+		 *
+		 * @param {string} field - The draft's key
+		 * @param {string} event - What to tell the viewer
+		 * @param {number|object} value - What goes with it: a number, or the custom sides changed
+		 */
+		commit(field, event, value) {
+			delete this.drafts[field]
+			this.$emit(event, value)
+		},
+
 		formatDuration,
 		saveRepaired() {
 			if (!this.state.repair.busy) {
