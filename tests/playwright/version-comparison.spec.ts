@@ -127,8 +127,8 @@ test('a scan is compared with its earlier version by its points, and laid over i
 	await expect(table).toContainText('Points')
 	await expect(table).not.toContainText('Faces')
 	await expect(table).not.toContainText('Vertices')
-	// Two scans are not coloured by what changed
-	await expect(page.getByRole('button', { name: 'Changes' })).toHaveCount(0)
+	// Two scans can be coloured by what changed
+	await expect(page.getByRole('button', { name: 'Changes' })).toHaveCount(1)
 	expect(await comparisonPoints()).toEqual([{ type: 'PointsMaterial', vertexColors: true, opacity: 1 }])
 
 	const overlay = page.getByRole('button', { name: 'Overlay' })
@@ -165,6 +165,54 @@ test('a scan is compared with its earlier version by its points, and laid over i
 
 	await page.locator('.slide-out-panel').getByRole('button', { name: /^Comparison/ }).click()
 	await expect.poll(comparisonPoints).toEqual([])
+	expect(errors).toEqual([])
+})
+
+/**
+ * A LAS file with one point moved along x, by `metres`.
+ *
+ * @param {Buffer} las - The file
+ * @param {number} index - The point
+ * @param {number} metres - How far
+ * @return {Buffer} A copy, changed
+ */
+function movePoint(las: Buffer, index: number, metres: number): Buffer {
+	const copy = Buffer.from(las)
+	const at = copy.readUInt32LE(96) + index * copy.readUInt16LE(105)
+	const scale = copy.readDoubleLE(131)
+	copy.writeInt32LE(copy.readInt32LE(at) + Math.round(metres / scale), at)
+	// The header's x range takes the point in, as a writer would
+	copy.writeDoubleLE(Math.max(copy.readDoubleLE(179), copy.readInt32LE(at) * scale), 179)
+	copy.writeDoubleLE(Math.min(copy.readDoubleLE(187), copy.readInt32LE(at) * scale), 187)
+	return copy
+}
+
+test('Changes colours the points added and removed between two scans, and takes the colours away again', async ({ page }) => {
+	const las = fs.readFileSync(path.join(PROJECT_ROOT, 'tests/fixtures/pointclouds/simple.las'))
+	// Since the earlier version, one point is gone from where it was, and one is new
+	await mockVersions(page, fixture('owner-two-versions.xml'), movePoint(las, 0, 5000))
+	const { errors } = await openViewer(page, server.url, { id: 5152, name: 'site.las', body: movePoint(las, 1, -5000) })
+	const colours = () => page.evaluate(() => {
+		const viewer = (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer
+		const group = viewer.scene.children.find((child: any) => child.name === 'tdv-scan-changes')
+		return group ? group.children.map((points: any) => Array.from(points.geometry.getAttribute('change').array).map((value: any) => Math.sign(value))) : null
+	})
+
+	await versionButton(page).click()
+	await page.locator('.version-row').first().click()
+	const changes = page.getByRole('button', { name: 'Changes' })
+	await changes.click()
+
+	const key = page.locator('.diff-changes')
+	await expect(key).toContainText('Added, up to')
+	await expect(key).toContainText('Removed, up to')
+	await expect(changes).toHaveAttribute('aria-pressed', 'true')
+	// One point added, one removed
+	await expect.poll(colours).toEqual([[1], [-1]])
+
+	await changes.click()
+	await expect(changes).toHaveAttribute('aria-pressed', 'false')
+	await expect.poll(colours).toBeNull()
 	expect(errors).toEqual([])
 })
 

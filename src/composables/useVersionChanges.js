@@ -12,25 +12,28 @@
  * print-check worker (compare/versionChanges.js), and the colours are drawn the way Print
  * check draws thin walls: an overlay per part, in the scene beside the model
  * (printCheck/surfaceOverlay.js), so no export, thumbnail or render mode can see them.
+ *
+ * Two scans are measured point to point instead (compare/cloudChanges.js): the open scan's
+ * points with nothing near them in the earlier one are added, and the earlier scan's points
+ * with nothing near them now are removed. They are measured in the open scan's own space, the
+ * earlier one shifted by its origin less the open one's, as Overlay places it, and drawn as
+ * two small clouds beside the scan in the scene (compare/cloudChangesOverlay.js), which follow
+ * it every frame. A scan against a mesh is not measured.
  */
 
 import { ref, isRef, toRaw } from 'vue'
 import * as THREE from 'three'
 import { createOverlaySet, compileQuietly } from '../printCheck/surfaceOverlay.js'
-import { measureChanges } from '../printCheck/printCheckClient.js'
+import { measureChanges, measureScanChanges } from '../printCheck/printCheckClient.js'
 import { changeTolerance } from '../compare/versionChanges.js'
+import { ADDED_COLOR, REMOVED_COLOR, FAINTEST, STRONGEST } from '../compare/changeColours.js'
+import { createCloudChangesOverlay, disposeCloudChangesOverlay } from '../compare/cloudChangesOverlay.js'
 import { withPartsTogether } from '../utils/viewerTransforms.js'
 import { isHelperMesh } from '../utils/modelScaleUtils.js'
-import { comparisonModelRoot } from './useComparison.js'
+import { comparisonModelRoot, originOf } from './useComparison.js'
 import { logger } from '../utils/logger.js'
 
-/** Material added: orange. With purple, a pair told apart with any colour vision. */
-export const ADDED_COLOR = 0xe66100
-/** Material taken away: purple. */
-export const REMOVED_COLOR = 0x9a6fd8
-// The colour's strength at the smallest change shown, and at the largest
-const FAINTEST = 0.35
-const STRONGEST = 0.85
+export { ADDED_COLOR, REMOVED_COLOR }
 // The largest change is shown at full strength, but never one under this many tolerances,
 // so a model with only small changes is not painted as if it had large ones
 const MIN_RANGE_IN_TOLERANCES = 4
@@ -56,6 +59,90 @@ function meshesOf(root) {
 		}
 	})
 	return meshes
+}
+
+/**
+ * A model's point clouds, the ones a tool draws over it left out.
+ *
+ * @param {THREE.Object3D} root - The model
+ * @return {THREE.Points[]} Its clouds, in a fixed order
+ */
+function cloudsOf(root) {
+	const clouds = []
+	root.traverse((child) => {
+		if (child.isPoints && child.geometry?.attributes?.position && !child.userData?.viewerOverlay) {
+			clouds.push(child)
+		}
+	})
+	return clouds
+}
+
+/**
+ * A model's clouds as one array of positions, in the root's own space, and the matrix that
+ * takes them on into the space they are measured in. A scan is one cloud, at its root: its
+ * own array is handed over as it is (the worker gets a copy) with the matrix.
+ *
+ * @param {THREE.Object3D} root - The model
+ * @param {THREE.Points[]} clouds - Its clouds
+ * @param {THREE.Matrix4} onward - From the root's space into the space measured in
+ * @return {{positions: Float32Array, matrix: number[]}} What to send
+ */
+function cloudPositions(root, clouds, onward) {
+	root.updateMatrixWorld(true)
+	const toRoot = (cloud) => root.matrixWorld.clone().invert().multiply(cloud.matrixWorld)
+	const drawn = (cloud) => Math.min(cloud.geometry.attributes.position.count, cloud.geometry.drawRange.count)
+	if (clouds.length === 1) {
+		const cloud = clouds[0]
+		const count = drawn(cloud)
+		return { positions: cloud.geometry.attributes.position.array.subarray(0, count * 3), matrix: onward.clone().multiply(toRoot(cloud)).toArray() }
+	}
+	const positions = new Float32Array(clouds.reduce((sum, cloud) => sum + drawn(cloud), 0) * 3)
+	const point = new THREE.Vector3()
+	let at = 0
+	for (const cloud of clouds) {
+		const matrix = toRoot(cloud)
+		const attribute = cloud.geometry.attributes.position
+		for (let i = 0; i < drawn(cloud); i++) {
+			point.fromBufferAttribute(attribute, i).applyMatrix4(matrix)
+			positions[at++] = point.x
+			positions[at++] = point.y
+			positions[at++] = point.z
+		}
+	}
+	return { positions, matrix: onward.toArray() }
+}
+
+/**
+ * Whether an object is drawn: it and every object above it are visible.
+ *
+ * @param {THREE.Object3D} object - The object
+ * @return {boolean} Whether it is shown
+ */
+function isShown(object) {
+	for (let node = object; node; node = node.parent) {
+		if (!node.visible) {
+			return false
+		}
+	}
+	return true
+}
+
+/**
+ * How large a few pixels are at a point, in world units.
+ *
+ * @param {THREE.Camera} camera - The camera
+ * @param {number} height - The canvas's height, in CSS pixels
+ * @param {THREE.Vector3} at - The point
+ * @param {number} pixels - How many pixels
+ * @return {number} World units
+ */
+function pixelsAt(camera, height, at, pixels) {
+	if (camera.isOrthographicCamera) {
+		return ((camera.top - camera.bottom) / (camera.zoom || 1) / Math.max(height, 1)) * pixels
+	}
+	const distance = camera.position.distanceTo(at)
+	const fov = THREE.MathUtils.degToRad(camera.fov ?? 50)
+	return ((2 * distance * Math.tan(fov / 2)) / Math.max(height, 1)) * pixels
 }
 
 /**
@@ -154,12 +241,32 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 	const state = ref({ ...IDLE })
 	const hoverMm = ref(null)
 	let colours = null
+	// Two scans' colours: { group, openRoot, cloud, mmPerLocal }
+	let scanColours = null
 	let controller = null
 	let measured = null
 	// Bumped by clear(): a run that settles after it has nothing left to draw on
 	let generation = 0
 
 	const unit = () => read(mmPerUnit) || 1
+
+	/**
+	 * A run that stopped: cancelled, or failed.
+	 *
+	 * @param {Error} error - Why
+	 * @param {number} started - The run's generation
+	 */
+	const failed = (error, started) => {
+		if (started !== generation) {
+			return
+		}
+		if (error?.name === 'AbortError') {
+			state.value = { ...IDLE, state: 'cancelled' }
+		} else {
+			logger.warn('useVersionChanges', 'Could not measure what changed between the versions', error)
+			state.value = { ...IDLE, state: 'error' }
+		}
+	}
 
 	// Pointing at the coloured model reads the change there, once a frame at most
 	let hover = null
@@ -171,7 +278,13 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 		hover = null
 		hoverMm.value = null
 	}
-	const startHover = (openRoot) => {
+	/**
+	 * Read the change under the pointer, at most once a frame.
+	 *
+	 * @param {function(THREE.Camera, HTMLCanvasElement): ?number} pick - The change, in
+	 *   millimetres, where `raycaster` (set from the pointer) meets the model
+	 */
+	const startHover = (pick) => {
 		const canvas = read(renderer)?.domElement
 		if (!canvas?.addEventListener) {
 			return
@@ -195,8 +308,7 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 					const rect = canvas.getBoundingClientRect()
 					pointer.set(((last.clientX - rect.left) / rect.width) * 2 - 1, -((last.clientY - rect.top) / rect.height) * 2 + 1)
 					raycaster.setFromCamera(pointer, view)
-					const hit = raycaster.intersectObject(openRoot, true).find((candidate) => candidate.object.isMesh && !candidate.object.userData?.viewerOverlay)
-					hoverMm.value = hit ? changeAt(hit) : null
+					hoverMm.value = pick(view, canvas, rect)
 				})
 			},
 		}
@@ -208,7 +320,102 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 		stopHover()
 		colours?.dispose()
 		colours = null
+		if (scanColours) {
+			disposeCloudChangesOverlay(scanColours.group)
+			scanColours = null
+		}
 		measured = null
+	}
+
+	/** Keep two scans' colours on the open scan: its place, its visibility, its point size. */
+	const syncScanColours = () => {
+		const { group, openRoot, cloud } = scanColours
+		group.matrix.copy(openRoot.matrixWorld)
+		group.matrixWorldNeedsUpdate = true
+		group.visible = isShown(openRoot)
+		for (const points of group.children) {
+			points.material.size = cloud.material.size + 1
+		}
+	}
+
+	/**
+	 * Pointing at a coloured point reads its change: within 6 pixels of it, at the scan's depth.
+	 *
+	 * @param {THREE.Camera} view - The camera
+	 * @param {HTMLCanvasElement} canvas - The canvas
+	 * @param {DOMRect} rect - Where the canvas is
+	 * @return {?number} Millimetres, positive when added and negative when removed
+	 */
+	const pickScanChange = (view, canvas, rect) => {
+		if (!scanColours) {
+			return null
+		}
+		const { group, cloud, mmPerLocal } = scanColours
+		if (!cloud.geometry.boundingSphere) {
+			cloud.geometry.computeBoundingSphere()
+		}
+		const centre = cloud.geometry.boundingSphere.center.clone().applyMatrix4(cloud.matrixWorld)
+		raycaster.params.Points.threshold = pixelsAt(view, rect.height, centre, 6)
+		// Its matrix is set by sync; its world matrix otherwise waits for the next render
+		group.updateMatrixWorld(true)
+		const hit = raycaster.intersectObject(group, true)[0]
+		const value = hit ? hit.object.geometry.getAttribute('change').getX(hit.index) : NaN
+		return Number.isFinite(value) ? value * mmPerLocal : null
+	}
+
+	/**
+	 * Measure what was added and removed between two scans, and colour it.
+	 *
+	 * @param {THREE.Object3D} openRoot - The open scan
+	 * @param {THREE.Object3D} earlierRoot - The earlier scan, inside Compare's wrapper
+	 * @param {number} started - This run's generation
+	 */
+	const runScans = async (openRoot, earlierRoot, started) => {
+		const openClouds = cloudsOf(openRoot)
+		openRoot.updateMatrixWorld(true)
+		earlierRoot.updateMatrixWorld(true)
+		// Measured in the open root's own space; the earlier scan's root is put there as
+		// Overlay puts it, shifted by its origin less the open one's
+		const shift = originOf(earlierRoot).sub(originOf(openRoot))
+		const open = cloudPositions(openRoot, openClouds, new THREE.Matrix4())
+		const earlier = cloudPositions(earlierRoot, cloudsOf(earlierRoot), new THREE.Matrix4().makeTranslation(shift))
+		const mmPerLocal = unit() * openRoot.matrixWorld.getMaxScaleOnAxis()
+
+		const result = await measureScanChanges(open.positions, earlier.positions, {
+			matrices: [open.matrix, earlier.matrix],
+			millimetresPerUnit: mmPerLocal,
+			signal: controller.signal,
+			onProgress: (done, total) => {
+				if (started === generation) {
+					state.value = { ...state.value, progress: total > 0 ? done / total : 0 }
+				}
+			},
+		})
+		if (started !== generation) {
+			return
+		}
+		const unchanged = result.added.change.length === 0 && result.removed.change.length === 0
+		state.value = {
+			state: 'done',
+			progress: 1,
+			tolerance: result.tolerance * mmPerLocal,
+			largestAdded: result.largestAdded * mmPerLocal,
+			largestRemoved: result.largestRemoved * mmPerLocal,
+			unchanged,
+		}
+		if (unchanged) {
+			return
+		}
+		const cloud = openClouds[0]
+		const group = createCloudChangesOverlay(result, {
+			size: cloud.material.size,
+			sizeAttenuation: cloud.material.sizeAttenuation,
+			clippingPlanes: cloud.material.clippingPlanes ?? null,
+		})
+		scanColours = { group, openRoot, cloud, mmPerLocal }
+		syncScanColours()
+		read(scene).add(group)
+		startHover(pickScanChange)
 	}
 
 	/**
@@ -224,13 +431,32 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 		if (!openRoot || !comparisonWrapper || state.value.state === 'running') {
 			return
 		}
+		const earlierRoot = comparisonModelRoot(comparisonWrapper)
+		const openIsScan = cloudsOf(openRoot).length > 0
+		const earlierIsScan = cloudsOf(earlierRoot).length > 0
+		if (openIsScan !== earlierIsScan || (openIsScan && (meshesOf(openRoot).length > 0 || meshesOf(earlierRoot).length > 0))) {
+			// A scan against a mesh: a point's distance to a surface is another measure
+			return
+		}
 		const started = ++generation
 		dropColours()
 		controller = new AbortController()
 		state.value = { ...IDLE, state: 'running' }
 
+		if (openIsScan) {
+			try {
+				await runScans(openRoot, earlierRoot, started)
+			} catch (error) {
+				failed(error, started)
+			} finally {
+				if (started === generation) {
+					controller = null
+				}
+			}
+			return
+		}
+
 		const meshes = meshesOf(openRoot)
-		const earlierRoot = comparisonModelRoot(comparisonWrapper)
 		const { current, earlier, diagonal } = withPartsTogether(openRoot, () => {
 			openRoot.updateMatrixWorld(true)
 			comparisonWrapper.updateMatrixWorld(true)
@@ -284,7 +510,10 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 				},
 				{ held: true })
 			colours = set
-			startHover(openRoot)
+			startHover(() => {
+				const hit = raycaster.intersectObject(openRoot, true).find((candidate) => candidate.object.isMesh && !candidate.object.userData?.viewerOverlay)
+				return hit ? changeAt(hit) : null
+			})
 			// Shown once its shader is compiled, as Print check's colours are
 			compileQuietly(read(renderer), read(camera), target, set.overlays.map(({ object }) => object)).then(() => {
 				if (colours === set) {
@@ -292,15 +521,7 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 				}
 			})
 		} catch (error) {
-			if (started !== generation) {
-				return
-			}
-			if (error?.name === 'AbortError') {
-				state.value = { ...IDLE, state: 'cancelled' }
-			} else {
-				logger.warn('useVersionChanges', 'Could not measure what changed between the versions', error)
-				state.value = { ...IDLE, state: 'error' }
-			}
+			failed(error, started)
 		} finally {
 			if (started === generation) {
 				controller = null
@@ -320,7 +541,12 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 	}
 
 	/** Keep the colours with their parts: shown only while the part is. */
-	const sync = () => colours?.sync()
+	const sync = () => {
+		colours?.sync()
+		if (scanColours) {
+			syncScanColours()
+		}
+	}
 
 	/**
 	 * The change where the pointer is.

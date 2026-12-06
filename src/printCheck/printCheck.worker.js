@@ -17,6 +17,10 @@
  *      { id, type: 'repair', parts: [{ positions, index }], millimetresPerUnit }
  *      { id, type: 'changes', parts: [{ positions, index }], split }    the open version's
  *                                                                        parts, then the earlier's
+ *      { id, type: 'cloudChanges', parts: [{ positions }, { positions }], matrices,
+ *        millimetresPerUnit }                                            the open scan, then the
+ *                                                                        earlier, each moved by
+ *                                                                        its matrix
  * Out: { id, type: 'progress', done, total } while a thickness check, a repair or a
  *      measurement of changes runs, then
  *      { id, type: 'result', result } or { id, type: 'error', message }
@@ -26,7 +30,9 @@
  * ended to cancel it.
  *
  * Compare's "Changes" (compare/versionChanges.js) runs here too, in a worker of its own: it
- * needs three-mesh-bvh, which is loaded nowhere else.
+ * needs three-mesh-bvh, which is loaded nowhere else. So does Changes between two scans
+ * (compare/cloudChanges.js), which needs no more than its own k-d tree but shares the
+ * client, the progress and the cancelling.
  */
 
 import { edgeReport } from './closedMesh.js'
@@ -35,12 +41,34 @@ import { repairMesh } from './meshRepair.js'
 import { measurePartThickness } from './thickness.js'
 import { measureSurface } from './surfaceMeasures.js'
 import { measureChanges } from '../compare/versionChanges.js'
+import { measureCloudChanges } from '../compare/cloudChanges.js'
+
+/**
+ * Move points by a matrix, in place.
+ *
+ * @param {Float32Array} positions - xyz per point
+ * @param {?number[]} m - 16 numbers, column-major as three.js keeps them; none leaves them
+ */
+function transformPoints(positions, m) {
+	if (!m) {
+		return
+	}
+	for (let i = 0; i + 2 < positions.length; i += 3) {
+		const x = positions[i]
+		const y = positions[i + 1]
+		const z = positions[i + 2]
+		const w = m[3] * x + m[7] * y + m[11] * z + m[15] || 1
+		positions[i] = (m[0] * x + m[4] * y + m[8] * z + m[12]) / w
+		positions[i + 1] = (m[1] * x + m[5] * y + m[9] * z + m[13]) / w
+		positions[i + 2] = (m[2] * x + m[6] * y + m[10] * z + m[14]) / w
+	}
+}
 
 // The session's model, from 'load'
 let held = []
 
 self.onmessage = (event) => {
-	const { id, type, parts, budget, scales, millimetresPerUnit, split } = event.data
+	const { id, type, parts, budget, scales, millimetresPerUnit, split, matrices } = event.data
 	try {
 		if (type === 'load') {
 			held = parts
@@ -78,6 +106,17 @@ self.onmessage = (event) => {
 				onProgress: (done, total) => self.postMessage({ id, type: 'progress', done, total }),
 			})
 			self.postMessage({ id, type: 'result', result }, result.distance.map((values) => values.buffer))
+			return
+		}
+		if (type === 'cloudChanges') {
+			// The arrays are this worker's own copies: moved, then reordered, in place
+			parts.forEach((part, i) => transformPoints(part.positions, matrices?.[i]))
+			const result = measureCloudChanges(parts[0].positions, parts[1].positions, {
+				millimetresPerUnit,
+				onProgress: (done, total) => self.postMessage({ id, type: 'progress', done, total }),
+			})
+			const buffers = [result.added.positions, result.added.change, result.removed.positions, result.removed.change].map((values) => values.buffer)
+			self.postMessage({ id, type: 'result', result }, buffers)
 			return
 		}
 		if (type === 'thickness') {

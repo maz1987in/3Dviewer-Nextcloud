@@ -1,0 +1,240 @@
+/**
+ * Compare's "Changes" between two scans: measured in the open scan's own space, the earlier
+ * one placed by its origin as Overlay places it; drawn as points beside the scan in the
+ * scene, following it; and let go of when the comparison ends.
+ */
+import * as THREE from 'three'
+import { useComparison } from '../../../src/composables/useComparison.js'
+import { useVersionChanges } from '../../../src/composables/useVersionChanges.js'
+import { measureChanges, measureScanChanges } from '../../../src/printCheck/printCheckClient.js'
+import { loadModelByExtension } from '../../../src/loaders/registry.js'
+import { fetchVersion } from '../../../src/utils/fileVersions.js'
+import { centerObject } from '../../../src/utils/three-utils.js'
+import { buildPointCloud } from '../../../src/pointclouds/buildPointCloud.js'
+
+jest.mock('@nextcloud/dialogs', () => ({ getFilePickerBuilder: jest.fn() }), { virtual: true })
+jest.mock('../../../src/loaders/registry.js', () => ({ loadModelByExtension: jest.fn() }))
+jest.mock('../../../src/utils/fileVersions.js', () => ({ fetchVersion: jest.fn() }))
+jest.mock('../../../src/loaders/multiFileHelpers.js', () => ({ getFileIdByPath: jest.fn(), loadModelWithDependencies: jest.fn() }))
+jest.mock('../../../src/printCheck/printCheckClient.js', () => ({ measureChanges: jest.fn(), measureScanChanges: jest.fn() }))
+jest.mock('@nextcloud/router', () => ({ ...jest.requireActual('@nextcloud/router'), generateUrl: (url) => url }))
+
+const VERSION = { id: '1', url: '/v/1', mtime: 1000, size: 1000, label: null, author: null }
+
+/** Points at these file coordinates */
+const FILE_POINTS = [[1000, 2000, 30], [1004, 2001, 31], [1002, 2006, 35], [1001, 2003, 33]]
+
+/**
+ * A scan as the loader hands it over: stored relative to `origin`, centred on its box.
+ *
+ * @param {number[]} origin - The point the reader made its positions relative to
+ * @return {THREE.Points} The scan
+ */
+function scan(origin) {
+	const positions = new Float32Array(FILE_POINTS.flatMap((point) => point.map((value, axis) => value - origin[axis])))
+	const sink = { positions, count: FILE_POINTS.length, total: FILE_POINTS.length, origin, bounds: { min: [0, 0, 0], max: [0, 0, 0] } }
+	const points = buildPointCloud(sink, { fileName: 'site.las', format: 'las', unit: 'm', defaultUp: '+z' })
+	points.updateMatrixWorld(true)
+	centerObject(points)
+	points.updateMatrixWorld(true)
+	return points
+}
+
+/** A mesh, centred as the loader centres it */
+function mesh() {
+	const root = new THREE.Group()
+	root.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial()))
+	root.updateMatrixWorld(true)
+	return root
+}
+
+/** The open scan and an earlier version, side by side as Compare lays them out. */
+async function compare(openModel, versionModel, { filename = 'site.las', mmPerUnit = 1000 } = {}) {
+	const scene = new THREE.Scene()
+	scene.add(openModel)
+	fetchVersion.mockResolvedValue(new Blob(['scan']))
+	loadModelByExtension.mockResolvedValue({ object3D: versionModel, animations: [] })
+	const comparison = useComparison()
+	await comparison.loadComparisonModelFromVersion(VERSION, { fileId: 1, filename, dirPath: '/' }, { THREE, scene, scanUp: '+z' })
+	comparison.fitBothModelsToView(openModel, comparison.comparisonModel.value, jest.fn(), scene)
+	const changes = useVersionChanges({ scene: () => scene, camera: () => null, renderer: () => null, mmPerUnit: () => mmPerUnit })
+	return { scene, changes, earlier: comparison.comparisonModel.value }
+}
+
+/** Objects in the scene that are neither model */
+const extras = (scene, ...models) => scene.children.filter((child) => !models.includes(child))
+
+/** xyz triples of `positions` after `matrix` (16 numbers, column-major) */
+function placed(positions, matrix) {
+	const m = new THREE.Matrix4().fromArray(matrix)
+	const list = []
+	for (let i = 0; i < positions.length; i += 3) {
+		list.push(new THREE.Vector3(positions[i], positions[i + 1], positions[i + 2]).applyMatrix4(m).toArray())
+	}
+	return list
+}
+
+/** What the worker would answer */
+function answer({ added = [], removed = [], tolerance = 0.5, range = 2, largestAdded = 0, largestRemoved = 0 } = {}) {
+	measureScanChanges.mockImplementation((open, earlier, { onProgress }) => {
+		onProgress?.(1, 1)
+		return Promise.resolve({
+			tolerance,
+			range,
+			largestAdded,
+			largestRemoved,
+			added: { positions: new Float32Array(added.flatMap(([p]) => p)), change: new Float32Array(added.map(([, c]) => c)) },
+			removed: { positions: new Float32Array(removed.flatMap(([p]) => p)), change: new Float32Array(removed.map(([, c]) => c)) },
+		})
+	})
+}
+
+beforeEach(() => jest.clearAllMocks())
+
+test('two scans stored from different origins are measured in the open scan\'s space, the earlier one where Overlay puts it', async () => {
+	const openModel = scan([1000, 2000, 30])
+	const { changes, earlier } = await compare(openModel, scan([1003, 1990, 20]))
+	answer()
+
+	await changes.run(openModel, earlier)
+
+	expect(measureChanges).not.toHaveBeenCalled()
+	expect(measureScanChanges).toHaveBeenCalledTimes(1)
+	const [open, before, options] = measureScanChanges.mock.calls[0]
+	const openPlaced = placed(open, options.matrices[0])
+	const earlierPlaced = placed(before, options.matrices[1])
+	// The same file points, so the earlier ones land on the open ones
+	earlierPlaced.forEach((point, i) => point.forEach((value, axis) => expect(value).toBeCloseTo(openPlaced[i][axis], 4)))
+	// In the open scan's own space: its file coordinates less its origin
+	openPlaced.forEach((point, i) => point.forEach((value, axis) => expect(value).toBeCloseTo(FILE_POINTS[i][axis] - [1000, 2000, 30][axis], 4)))
+	expect(options.millimetresPerUnit).toBeCloseTo(1000, 6)
+})
+
+test('what changed is reported in millimetres, and drawn in the scene beside the scan, not in it', async () => {
+	const openModel = scan([1000, 2000, 30])
+	const { scene, changes, earlier } = await compare(openModel, scan([1000, 2000, 30]))
+	answer({ added: [[[4, 1, 1], 2]], removed: [[[2, 6, 5], -3], [[1, 3, 3], -1]], largestAdded: 2, largestRemoved: 3 })
+
+	await changes.run(openModel, earlier)
+
+	expect(changes.state.value).toMatchObject({ state: 'done', progress: 1, tolerance: 500, largestAdded: 2000, largestRemoved: 3000, unchanged: false })
+	const [group] = extras(scene, openModel, earlier)
+	expect(group.userData.viewerOverlay).toBe(true)
+	const counts = group.children.map((points) => points.geometry.getAttribute('change').count)
+	expect(counts).toEqual([1, 2])
+	expect(openModel.children).toHaveLength(0)
+})
+
+test('the colours follow the open scan when it is turned or moved, and hide with it', async () => {
+	const openModel = scan([1000, 2000, 30])
+	const { scene, changes, earlier } = await compare(openModel, scan([1000, 2000, 30]))
+	answer({ added: [[[4, 1, 1], 2]], largestAdded: 2 })
+	await changes.run(openModel, earlier)
+	const [group] = extras(scene, openModel, earlier)
+
+	openModel.rotation.x = -Math.PI / 2
+	openModel.position.set(5, 0, 0)
+	openModel.updateMatrixWorld(true)
+	changes.sync()
+	group.updateMatrixWorld(true)
+	expect(group.matrixWorld.equals(openModel.matrixWorld)).toBe(true)
+
+	openModel.visible = false
+	changes.sync()
+	expect(group.visible).toBe(false)
+	openModel.visible = true
+	changes.sync()
+	expect(group.visible).toBe(true)
+})
+
+test('the colours are a pixel larger than the scan\'s points, and keep so when they are resized', async () => {
+	const openModel = scan([1000, 2000, 30])
+	const { scene, changes, earlier } = await compare(openModel, scan([1000, 2000, 30]))
+	answer({ added: [[[4, 1, 1], 2]], largestAdded: 2 })
+	await changes.run(openModel, earlier)
+	const [group] = extras(scene, openModel, earlier)
+	expect(group.children[0].material.size).toBe(openModel.material.size + 1)
+
+	openModel.material.size = 6
+	changes.sync()
+	expect(group.children[0].material.size).toBe(7)
+})
+
+test('clearing takes the colours away', async () => {
+	const openModel = scan([1000, 2000, 30])
+	const { scene, changes, earlier } = await compare(openModel, scan([1000, 2000, 30]))
+	answer({ added: [[[4, 1, 1], 2]], largestAdded: 2 })
+	await changes.run(openModel, earlier)
+	const [group] = extras(scene, openModel, earlier)
+	const dispose = jest.spyOn(group.children[0].geometry, 'dispose')
+
+	changes.clear()
+
+	expect(extras(scene, openModel, earlier)).toEqual([])
+	expect(dispose).toHaveBeenCalled()
+	expect(changes.state.value.state).toBe('idle')
+})
+
+test('two scans alike: nothing is drawn, and the key says nothing changed', async () => {
+	const openModel = scan([1000, 2000, 30])
+	const { scene, changes, earlier } = await compare(openModel, scan([1000, 2000, 30]))
+	answer({ largestAdded: 0.1, largestRemoved: 0.2 })
+
+	await changes.run(openModel, earlier)
+
+	expect(changes.state.value).toMatchObject({ state: 'done', unchanged: true })
+	expect(extras(scene, openModel, earlier)).toEqual([])
+})
+
+test('stopped while it measures, it says so and draws nothing', async () => {
+	const openModel = scan([1000, 2000, 30])
+	const { scene, changes, earlier } = await compare(openModel, scan([1000, 2000, 30]))
+	measureScanChanges.mockRejectedValue(new DOMException('stopped', 'AbortError'))
+
+	await changes.run(openModel, earlier)
+
+	expect(changes.state.value.state).toBe('cancelled')
+	expect(extras(scene, openModel, earlier)).toEqual([])
+})
+
+test('a scan against a mesh is not measured', async () => {
+	const openModel = scan([1000, 2000, 30])
+	const { changes, earlier } = await compare(openModel, mesh(), { filename: 'site.ply' })
+
+	await changes.run(openModel, earlier)
+
+	expect(measureScanChanges).not.toHaveBeenCalled()
+	expect(measureChanges).not.toHaveBeenCalled()
+	expect(changes.state.value.state).toBe('idle')
+})
+
+test('pointing at a coloured point reads its change, until the colours go', async () => {
+	const openModel = scan([1000, 2000, 30])
+	const { scene, earlier } = await compare(openModel, scan([1000, 2000, 30]))
+	const canvas = document.createElement('canvas')
+	canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100 })
+	// Looking straight at the added point, from 40 units away
+	const at = new THREE.Vector3(4, 1, 1).applyMatrix4(openModel.matrixWorld)
+	const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 1000)
+	camera.position.copy(at).add(new THREE.Vector3(0, 0, 40))
+	camera.lookAt(at)
+	camera.updateMatrixWorld(true)
+	const changes = useVersionChanges({ scene: () => scene, camera: () => camera, renderer: () => ({ domElement: canvas }), mmPerUnit: () => 1000 })
+	answer({ added: [[[4, 1, 1], 2]], largestAdded: 2 })
+	const point = (x = 50, y = 50) => canvas.dispatchEvent(new MouseEvent('pointermove', { clientX: x, clientY: y }))
+	const frame = () => new Promise((resolve) => setTimeout(resolve, 50))
+
+	await changes.run(openModel, earlier)
+	point()
+	await frame()
+	expect(changes.hoverMm.value).toBeCloseTo(2000, 3)
+
+	point(1, 1)
+	await frame()
+	expect(changes.hoverMm.value).toBeNull()
+
+	changes.clear()
+	point()
+	await frame()
+	expect(changes.hoverMm.value).toBeNull()
+})
