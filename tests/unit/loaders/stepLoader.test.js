@@ -85,4 +85,6 @@ it('opens the model when its products cannot be read', async () => {
 	})
 	const model = loaded.object3D
 	expect(named(model, 'Bolt')).not.toBeNull()
+	// It was the products that failed: the bolt has none
+	expect(fileProperties(named(model, 'Bolt'))).toBeNull()
 })

@@ -128,6 +128,40 @@ describe('readStepProducts', () => {
 		expect([...products.keys()]).toEqual(['Bolt'])
 	})
 
+	it('passes over comments, an apostrophe in one included', () => {
+		const products = readStepProducts(step(
+			"/* Bob's notes */",
+			"#10=PRODUCT('A-1','Alpha',/* it's */'First',(#3));",
+			...product(20, 'B-12', 'Bolt'),
+		))
+		expect([...products.keys()]).toEqual(['Alpha', 'Bolt'])
+		expect(products.get('Alpha').description).toBe('First')
+	})
+
+	it('reads a DATA section however its header is written', () => {
+		const text = step(...product(10, 'B-12', 'Bolt'))
+		expect(readStepProducts(text.replace('DATA;', 'DATA ;')).has('Bolt')).toBe(true)
+		expect(readStepProducts(text.replace('DATA;', "DATA('main',(#1));")).has('Bolt')).toBe(true)
+	})
+
+	it('reads a file handed over in pieces as it reads it whole', () => {
+		const text = step(
+			...product(10, 'B-12', "Gr\\X2\\00FC\\X0\\n bolt", 'a;b;c', 'C'),
+			...property(20, 'user defined attributes', 12, "DESCRIPTIVE_REPRESENTATION_ITEM('Note','x;#9=PRODUCT(''F'',''F'','''',());y')"),
+			"/* a comment; with a ' */",
+			...product(40, 'N-1', 'Nut'),
+		)
+		const whole = readStepProducts(text)
+		expect(whole.size).toBe(2)
+		for (const size of [1, 2, 3, 7, 64]) {
+			const pieces = []
+			for (let i = 0; i < text.length; i += size) {
+				pieces.push(text.slice(i, i + size))
+			}
+			expect(readStepProducts(pieces)).toEqual(whole)
+		}
+	})
+
 	it('reads a crafted file in time linear in its length', () => {
 		// A run of quotes, each pair either an empty string or an escaped quote, with no end
 		const quotes = `DATA;\n#1=PRODUCT(${"'".repeat(4001)}`

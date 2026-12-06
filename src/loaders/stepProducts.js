@@ -29,49 +29,99 @@ const WANTED = new Set([
 	'VALUE_REPRESENTATION_ITEM',
 ])
 
-/** Where a statement may end, or a string begin. */
-const STOP = /[';]/g
+/** Where a statement may end, or a string or a comment begin. */
+const STOP = /[';/]/g
 
 /** The start of an instance: its number and its type (empty for a complex instance). */
-const HEAD = /\s*#(\d+)\s*=\s*([A-Za-z0-9_]*)/y
+const HEAD = /#(\d+)\s*=\s*([A-Za-z0-9_]*)/y
+
+/** How much of a file is decoded at a time, so its text is never held whole. */
+const PIECE_BYTES = 8 * 1024 * 1024
 
 /**
- * Each instance of the DATA section, read once from start to end: a string is passed over
- * whole, so text in one is never taken for an instance and a `;` in one ends nothing. A
- * single pass, so no file, however it is made, takes longer than its length to read.
+ * A reader of a file's statements, handed its text in pieces. Each statement is read once
+ * from start to end: a string and a comment are passed over whole, so text in one is never
+ * taken for an instance and a `;` in one ends nothing, and no file, however it is made,
+ * takes longer than its length to read. Header statements, and every statement that is not
+ * an instance, are passed over.
  *
- * @param {string} source - The file's text
- * @param {number} from - Where the DATA section's statements begin
  * @param {(id: number, type: string, parameters: string) => void} visit - Called for each
  *   instance with its number, its type and the text of its parameters
+ * @return {(piece: string) => void} Takes the next piece of the text
  */
-function eachInstance(source, from, visit) {
-	let start = from
-	STOP.lastIndex = from
-	for (let stop = STOP.exec(source); stop; stop = STOP.exec(source)) {
-		if (stop[0] === "'") {
-			// To the quote that ends the string: one that is not two quotes, an escaped one
-			let at = stop.index + 1
-			for (;;) {
-				const end = source.indexOf("'", at)
-				if (end === -1) {
-					return
+function statementReader(visit) {
+	// The text of the statement not yet ended, and where in it to go on looking
+	let pending = ''
+	let at = 0
+	return (piece) => {
+		pending += piece
+		let start = 0
+		let waiting = false
+		STOP.lastIndex = at
+		for (let stop = STOP.exec(pending); stop; stop = STOP.exec(pending)) {
+			if (stop[0] === "'") {
+				// To the quote that ends the string: one that is not two quotes, an escaped one
+				let next = stop.index + 1
+				for (;;) {
+					const end = pending.indexOf("'", next)
+					if (end === -1 || end + 1 === pending.length) {
+						waiting = true
+						break
+					}
+					next = end + 1
+					if (pending.charCodeAt(next) !== 39) {
+						break
+					}
+					next++
 				}
-				if (source.charCodeAt(end + 1) !== 39) {
-					at = end + 1
+				if (waiting) {
+					at = stop.index
 					break
 				}
-				at = end + 2
+				STOP.lastIndex = next
+				continue
 			}
-			STOP.lastIndex = at
-			continue
+			if (stop[0] === '/') {
+				if (stop.index + 1 === pending.length) {
+					waiting = true
+					at = stop.index
+					break
+				}
+				if (pending[stop.index + 1] === '*') {
+					const end = pending.indexOf('*/', stop.index + 2)
+					if (end === -1) {
+						waiting = true
+						at = stop.index
+						break
+					}
+					STOP.lastIndex = end + 2
+				}
+				continue
+			}
+			// Past the spaces and comments before the instance; its comments are known closed
+			let first = start
+			for (;;) {
+				while (first < stop.index && /\s/.test(pending[first])) {
+					first++
+				}
+				const end = pending.startsWith('/*', first) ? pending.indexOf('*/', first + 2) : -1
+				if (end === -1 || end > stop.index) {
+					break
+				}
+				first = end + 2
+			}
+			HEAD.lastIndex = first
+			const head = HEAD.exec(pending)
+			if (head && HEAD.lastIndex <= stop.index) {
+				visit(Number(head[1]), head[2], pending.slice(HEAD.lastIndex, stop.index))
+			}
+			start = stop.index + 1
 		}
-		HEAD.lastIndex = start
-		const head = HEAD.exec(source)
-		if (head && HEAD.lastIndex <= stop.index) {
-			visit(Number(head[1]), head[2], source.slice(HEAD.lastIndex, stop.index))
+		if (!waiting) {
+			at = pending.length
 		}
-		start = stop.index + 1
+		pending = pending.slice(start)
+		at -= start
 	}
 }
 
@@ -134,13 +184,24 @@ export function decodeStepString(raw) {
  */
 function parseParameters(text) {
 	let i = 0
-	const space = () => {
-		while (i < text.length && /\s/.test(text[i])) {
-			i++
-		}
-	}
 	const fail = () => {
 		throw new SyntaxError(`Unexpected "${text[i] ?? 'end'}" in a STEP instance`)
+	}
+	// Spaces and comments, which may come between any two parameters
+	const space = () => {
+		for (;;) {
+			while (i < text.length && /\s/.test(text[i])) {
+				i++
+			}
+			if (text[i] !== '/' || text[i + 1] !== '*') {
+				return
+			}
+			const end = text.indexOf('*/', i + 2)
+			if (end === -1) {
+				fail()
+			}
+			i = end + 2
+		}
 	}
 	// A list and a value hold each other: declared, so either may come first
 	function list() {
@@ -273,17 +334,13 @@ const isValidation = (name) => name.toLowerCase().replace(/_/g, ' ').includes('v
 /**
  * Each product of a STEP file, by the name OCCT gives the parts it makes of it.
  *
- * @param {string} source - The file's text
+ * @param {string|Iterable<string>} source - The file's text, whole or in pieces
  * @return {Map<string, ?{id: string, name: string, description: string, revision: string, groups: {name: string, properties: {name: string, value: string|number|boolean}[]}[]}>}
  *   null for a name two products share
  */
 export function readStepProducts(source) {
 	const instances = new Map()
-	const data = source.indexOf('DATA;')
-	if (data === -1) {
-		return new Map()
-	}
-	eachInstance(source, data + 'DATA;'.length, (id, type, parameters) => {
+	const read = statementReader((id, type, parameters) => {
 		if (!WANTED.has(type)) {
 			return
 		}
@@ -293,6 +350,9 @@ export function readStepProducts(source) {
 			// An instance it cannot read is left out; the rest are read
 		}
 	})
+	for (const piece of typeof source === 'string' ? [source] : source) {
+		read(piece)
+	}
 	const of = (id, ...types) => {
 		const instance = id === null ? null : instances.get(id)
 		return instance && types.includes(instance.type) ? instance.parameters : null
@@ -381,6 +441,19 @@ export function readStepProducts(source) {
 }
 
 /**
+ * @param {Uint8Array} bytes - A file
+ * @yields {string} Its text as UTF-8, PIECE_BYTES at a time: a file of hundreds of
+ *   megabytes is never one string, which would hold it twice over, or four times over in
+ *   the two bytes a character V8 gives text with any character past Latin-1
+ */
+function* decodedPieces(bytes) {
+	const decoder = new TextDecoder('utf-8')
+	for (let i = 0; i < bytes.length; i += PIECE_BYTES) {
+		yield decoder.decode(bytes.subarray(i, i + PIECE_BYTES), { stream: i + PIECE_BYTES < bytes.length })
+	}
+}
+
+/**
  * Keep each product's data on the parts named after it.
  *
  * @param {object} root - The model OCCT's result was built into (a THREE.Object3D)
@@ -389,7 +462,7 @@ export function readStepProducts(source) {
  */
 export function attachStepProducts(root, buffer) {
 	const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer)
-	const products = readStepProducts(new TextDecoder('utf-8').decode(bytes))
+	const products = readStepProducts(decodedPieces(bytes))
 	let count = 0
 	if (products.size === 0) {
 		return count
