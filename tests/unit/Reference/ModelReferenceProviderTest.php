@@ -12,8 +12,7 @@ use OCA\ThreeDViewer\Service\ThumbnailService;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
-use OCP\ICache;
-use OCP\ICacheFactory;
+use OCP\IConfig;
 use OCP\IL10N;
 use OCP\IRequest;
 use OCP\IURLGenerator;
@@ -49,9 +48,8 @@ class ModelReferenceProviderTest extends TestCase
     private ShareFileService&MockObject $shares;
     private IThrottler&MockObject $throttler;
     private ILimiter&MockObject $limiter;
-    /** What the shared cache holds, kept across providers as a server keeps it across requests */
-    private array $cached = [];
-    private bool $cacheAvailable = true;
+    /** When each user's refusal ends, as their preferences hold it across requests */
+    private array $refusedUntil = [];
     private ?string $uid = 'alice';
     private string $language = 'en';
 
@@ -91,18 +89,18 @@ class ModelReferenceProviderTest extends TestCase
         $l10n->method('getLanguageCode')->willReturnCallback(fn (): string => $this->language);
         $request = $this->createMock(IRequest::class);
         $request->method('getRemoteAddress')->willReturn('203.0.113.7');
-        $cache = $this->createMock(ICache::class);
-        $cache->method('get')->willReturnCallback(fn (string $key): mixed => $this->cached[$key] ?? null);
-        $cache->method('set')->willReturnCallback(function (string $key, mixed $value): bool {
-            $this->cached[$key] = $value;
-
-            return true;
+        $config = $this->createMock(IConfig::class);
+        $config->method('getUserValue')->willReturnCallback(
+            fn (string $uid, string $app, string $key, mixed $default = ''): string => $app === 'threedviewer' && $key === 'share_link_refused_until'
+                ? ($this->refusedUntil[$uid] ?? (string) $default)
+                : (string) $default
+        );
+        $config->method('setUserValue')->willReturnCallback(function (string $uid, string $app, string $key, string $value): void {
+            $this->assertSame(['threedviewer', 'share_link_refused_until'], [$app, $key]);
+            $this->refusedUntil[$uid] = $value;
         });
-        $caches = $this->createMock(ICacheFactory::class);
-        $caches->method('isAvailable')->willReturnCallback(fn (): bool => $this->cacheAvailable);
-        $caches->method('createDistributed')->willReturn($cache);
 
-        return new class ($urls, $this->rootFolder, $this->session, $this->thumbnails, $this->fileSettings, $l10n, $this->logger, $this->shares, $this->throttler, $this->limiter, $request, $caches) extends ModelReferenceProvider {
+        return new class ($urls, $this->rootFolder, $this->session, $this->thumbnails, $this->fileSettings, $l10n, $this->logger, $this->shares, $this->throttler, $this->limiter, $request, $config) extends ModelReferenceProvider {
             protected function humanSize(int $bytes): string
             {
                 return $bytes . ' B';
@@ -654,15 +652,27 @@ class ModelReferenceProviderTest extends TestCase
         $this->assertTrue($this->provider()->matchReference(self::shareLink()));
     }
 
-    public function testWithoutASharedCacheASignedInReaderIsThrottledByAddress(): void
+    public function testTheRefusalIsKeptWithTheAccountForAnHour(): void
     {
-        // Nowhere to keep the account's refusal: core's own throttle is the one left
-        $this->cacheAvailable = false;
-        $this->shares->method('findValidLinkShare')->willReturn(null);
-        $this->throttler->expects($this->once())->method('sleepDelayOrThrowOnMax');
-        $this->throttler->expects($this->once())->method('registerAttempt');
+        // In the account's preferences, which every server of a cluster reads and no cache evicts
+        $this->limiter->method('registerUserRequest')->willThrowException(
+            new class () extends \RuntimeException implements IRateLimitExceededException {
+            }
+        );
+        $before = time();
+        $this->provider()->matchReference(self::HOST . '/s/NoSuchToken');
 
-        $this->assertFalse($this->provider()->matchReference(self::HOST . '/s/NoSuchToken'));
+        $until = (int) ($this->refusedUntil['alice'] ?? 0);
+        $this->assertGreaterThanOrEqual($before + 3600, $until);
+        $this->assertLessThanOrEqual(time() + 3600, $until);
+    }
+
+    public function testARefusalThatHasEndedHoldsNoOneBack(): void
+    {
+        $this->refusedUntil['alice'] = (string) (time() - 1);
+        $this->sharedByLink($this->file('bracket.stl', 123));
+
+        $this->assertTrue($this->provider()->matchReference(self::shareLink()));
     }
 
     public function testAnyFailureInTheLookupLeavesTheLinkUnclaimed(): void
