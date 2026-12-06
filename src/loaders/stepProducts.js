@@ -29,12 +29,51 @@ const WANTED = new Set([
 	'VALUE_REPRESENTATION_ITEM',
 ])
 
+/** Where a statement may end, or a string begin. */
+const STOP = /[';]/g
+
+/** The start of an instance: its number and its type (empty for a complex instance). */
+const HEAD = /\s*#(\d+)\s*=\s*([A-Za-z0-9_]*)/y
+
 /**
- * One instance, whole: its number, its type (empty for a complex instance) and its
- * parameters. A string is consumed as a string, so text in one is never taken for an
- * instance, and a `;` in one does not end it.
+ * Each instance of the DATA section, read once from start to end: a string is passed over
+ * whole, so text in one is never taken for an instance and a `;` in one ends nothing. A
+ * single pass, so no file, however it is made, takes longer than its length to read.
+ *
+ * @param {string} source - The file's text
+ * @param {number} from - Where the DATA section's statements begin
+ * @param {(id: number, type: string, parameters: string) => void} visit - Called for each
+ *   instance with its number, its type and the text of its parameters
  */
-const INSTANCE = /#(\d+)\s*=\s*([A-Za-z0-9_]*)((?:'(?:[^']|'')*'|[^;'])*);/g
+function eachInstance(source, from, visit) {
+	let start = from
+	STOP.lastIndex = from
+	for (let stop = STOP.exec(source); stop; stop = STOP.exec(source)) {
+		if (stop[0] === "'") {
+			// To the quote that ends the string: one that is not two quotes, an escaped one
+			let at = stop.index + 1
+			for (;;) {
+				const end = source.indexOf("'", at)
+				if (end === -1) {
+					return
+				}
+				if (source.charCodeAt(end + 1) !== 39) {
+					at = end + 1
+					break
+				}
+				at = end + 2
+			}
+			STOP.lastIndex = at
+			continue
+		}
+		HEAD.lastIndex = start
+		const head = HEAD.exec(source)
+		if (head && HEAD.lastIndex <= stop.index) {
+			visit(Number(head[1]), head[2], source.slice(HEAD.lastIndex, stop.index))
+		}
+		start = stop.index + 1
+	}
+}
 
 /**
  * @param {string} raw - A string's text between its quotes, its `''` already made `'`
@@ -244,17 +283,16 @@ export function readStepProducts(source) {
 	if (data === -1) {
 		return new Map()
 	}
-	INSTANCE.lastIndex = data
-	for (let match = INSTANCE.exec(source); match; match = INSTANCE.exec(source)) {
-		if (!WANTED.has(match[2])) {
-			continue
+	eachInstance(source, data + 'DATA;'.length, (id, type, parameters) => {
+		if (!WANTED.has(type)) {
+			return
 		}
 		try {
-			instances.set(Number(match[1]), { type: match[2], parameters: parseParameters(match[3]) })
+			instances.set(id, { type, parameters: parseParameters(parameters) })
 		} catch {
 			// An instance it cannot read is left out; the rest are read
 		}
-	}
+	})
 	const of = (id, ...types) => {
 		const instance = id === null ? null : instances.get(id)
 		return instance && types.includes(instance.type) ? instance.parameters : null

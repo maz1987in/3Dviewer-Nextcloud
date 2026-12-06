@@ -128,6 +128,18 @@ describe('readStepProducts', () => {
 		expect([...products.keys()]).toEqual(['Bolt'])
 	})
 
+	it('reads a crafted file in time linear in its length', () => {
+		// A run of quotes, each pair either an empty string or an escaped quote, with no end
+		const quotes = `DATA;\n#1=PRODUCT(${"'".repeat(4001)}`
+		// Many instances, none of them ended
+		const unended = `DATA;\n${'#1=PRODUCT(#2,'.repeat(200000)}`
+		for (const source of [quotes, unended]) {
+			const started = Date.now()
+			expect(readStepProducts(source).size).toBe(0)
+			expect(Date.now() - started).toBeLessThan(1000)
+		}
+	})
+
 	it('reads nothing from text that is not STEP', () => {
 		expect(readStepProducts('solid cube\nendsolid').size).toBe(0)
 	})
