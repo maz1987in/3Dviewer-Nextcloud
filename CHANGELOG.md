@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Parts filter stopped working on a model with a row holding more than about 120,000 parts, and so did the Layers list of a Rhino model with a block of that many objects. A view link that hides parts hid nothing when opened on a public link or embed of a model with a group of that many parts, such as a large IFC building. All three now go through the parts one at a time.
 - Lists of more than about 120,000 items made the app fail where it added them in one go: background thumbnails stopped for a folder of that many files, the file browser and its navigation could not list a folder or a year of that many models, and FreeCAD documents, texture searches and model checks of that size failed too. They are now added one at a time.
 - Opening another IFC model just as the last one's file failed to open could open the new model's file twice and keep one copy in memory until the page was closed. The new model's file is now opened once.
+- Print check no longer loses a number being typed. A custom printer's width, depth or height, the infill or the minimum wall thickness went back to the stored value whenever a result arrived while it was being typed, such as the overhangs or the filament estimate just after the card opens, so the value typed was never used.
 
 ## [3.15.0] - 2026-12-04
 
