@@ -174,6 +174,26 @@ describe('readStepProducts', () => {
 		}
 	})
 
+	it('reads a string or comment that never ends, over many pieces, in time linear in its length', () => {
+		const comment = ['DATA;\n/*', ...Array.from({ length: 1000 }, () => 'x'.repeat(65536))]
+		const string = ["DATA;\n#1=PRODUCT('", ...Array.from({ length: 1000 }, () => "''".repeat(4096))]
+		for (const pieces of [comment, string]) {
+			const started = Date.now()
+			expect(readStepProducts(pieces).size).toBe(0)
+			expect(Date.now() - started).toBeLessThan(2000)
+		}
+	})
+
+	it('reads the products after an instance longer than any piece', () => {
+		const long = `#5=COORDINATES_LIST('',3,(${'(1.,2.,3.),'.repeat(100000)}(0.,0.,0.)));`
+		const text = step(long, ...product(10, 'B-12', 'Bolt'))
+		const pieces = []
+		for (let i = 0; i < text.length; i += 4096) {
+			pieces.push(text.slice(i, i + 4096))
+		}
+		expect(readStepProducts(pieces).has('Bolt')).toBe(true)
+	})
+
 	it('reads nothing from text that is not STEP', () => {
 		expect(readStepProducts('solid cube\nendsolid').size).toBe(0)
 	})

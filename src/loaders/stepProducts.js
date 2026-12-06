@@ -38,90 +38,177 @@ const HEAD = /#(\d+)\s*=\s*([A-Za-z0-9_]*)/y
 /** How much of a file is decoded at a time, so its text is never held whole. */
 const PIECE_BYTES = 8 * 1024 * 1024
 
+/** The longest an instance read for its parameters may be; past it, it is passed over. */
+const MAX_KEPT = 16 * 1024 * 1024
+
+/** The most text before a statement's `#n=TYPE` is known; past it, it is no instance. */
+const MAX_HEAD = 4096
+
+// Where the reader is: in a statement's own text, in a string or in a comment, or on a
+// character whose meaning the next one decides, at the end of a piece
+const CODE = 0
+const STRING = 1
+const STRING_QUOTE = 2
+const COMMENT = 3
+const COMMENT_STAR = 4
+const SLASH = 5
+
 /**
- * A reader of a file's statements, handed its text in pieces. Each statement is read once
- * from start to end: a string and a comment are passed over whole, so text in one is never
- * taken for an instance and a `;` in one ends nothing, and no file, however it is made,
- * takes longer than its length to read. Header statements, and every statement that is not
- * an instance, are passed over.
+ * @param {string} text - The start of a statement
+ * @return {?{id: number, type: string, at: number}|false|undefined} Its instance's number,
+ *   type and where its parameters begin; false when it is none; undefined when its start
+ *   has not all come yet
+ */
+function headOf(text) {
+	let first = 0
+	for (;;) {
+		while (first < text.length && /\s/.test(text[first])) {
+			first++
+		}
+		if (!text.startsWith('/*', first)) {
+			break
+		}
+		const end = text.indexOf('*/', first + 2)
+		if (end === -1) {
+			return undefined
+		}
+		first = end + 2
+	}
+	// Nothing yet, or the `/` that may begin a comment
+	if (first === text.length || (first === text.length - 1 && text[first] === '/')) {
+		return undefined
+	}
+	HEAD.lastIndex = first
+	const head = HEAD.exec(text)
+	if (!head) {
+		return text[first] === '#' && /^#\d*\s*=?\s*$/.test(text.slice(first)) ? undefined : false
+	}
+	return HEAD.lastIndex < text.length ? { id: Number(head[1]), type: head[2], at: HEAD.lastIndex } : undefined
+}
+
+/**
+ * A reader of a file's statements, handed its text in pieces. Every character is read once,
+ * whatever the pieces: a string and a comment are passed over whole, carried from one piece
+ * to the next, so text in one is never taken for an instance and a `;` in one ends nothing,
+ * and no file, however it is made, takes longer than its length to read. Only the text of
+ * an instance of a wanted type is kept, up to MAX_KEPT; statements that are not instances,
+ * the header's among them, are passed over.
  *
+ * @param {(type: string) => boolean} wanted - Whether an instance of a type is read
  * @param {(id: number, type: string, parameters: string) => void} visit - Called for each
- *   instance with its number, its type and the text of its parameters
+ *   instance read, with its number, its type and the text of its parameters
  * @return {(piece: string) => void} Takes the next piece of the text
  */
-function statementReader(visit) {
-	// The text of the statement not yet ended, and where in it to go on looking
-	let pending = ''
-	let at = 0
+function statementReader(wanted, visit) {
+	let mode = CODE
+	// The statement's text so far, while it may be a wanted instance; and whether it may
+	let kept = ''
+	let keeping = true
+	// Its head, once known
+	let head
+
+	const decide = () => {
+		if (head === undefined) {
+			head = headOf(kept)
+			if (head === undefined && kept.length > MAX_HEAD) {
+				head = false
+			}
+		}
+		if (head === false || (head && !wanted(head.type)) || kept.length > MAX_KEPT) {
+			keeping = false
+			kept = ''
+		}
+	}
+	const end = () => {
+		if (keeping) {
+			decide()
+		}
+		if (keeping && head) {
+			visit(head.id, head.type, kept.slice(head.at))
+		}
+		kept = ''
+		keeping = true
+		head = undefined
+	}
+
 	return (piece) => {
-		pending += piece
-		let start = 0
-		let waiting = false
-		STOP.lastIndex = at
-		for (let stop = STOP.exec(pending); stop; stop = STOP.exec(pending)) {
+		let from = 0
+		let i = 0
+		const n = piece.length
+		while (i < n) {
+			if (mode === STRING) {
+				const quote = piece.indexOf("'", i)
+				if (quote === -1) {
+					i = n
+				} else if (quote + 1 === n) {
+					mode = STRING_QUOTE
+					i = n
+				} else if (piece.charCodeAt(quote + 1) === 39) {
+					i = quote + 2
+				} else {
+					mode = CODE
+					i = quote + 1
+				}
+				continue
+			}
+			if (mode === STRING_QUOTE) {
+				// The quote that ended the last piece: escaped if this one starts with another
+				if (piece.charCodeAt(i) === 39) {
+					mode = STRING
+					i++
+				} else {
+					mode = CODE
+				}
+				continue
+			}
+			if (mode === COMMENT) {
+				const close = piece.indexOf('*/', i)
+				if (close === -1) {
+					mode = piece.charCodeAt(n - 1) === 42 ? COMMENT_STAR : COMMENT
+					i = n
+				} else {
+					mode = CODE
+					i = close + 2
+				}
+				continue
+			}
+			if (mode === COMMENT_STAR || mode === SLASH) {
+				const star = mode === SLASH ? 42 : 47
+				const closes = piece.charCodeAt(i) === star
+				mode = closes ? (mode === SLASH ? COMMENT : CODE) : (mode === SLASH ? CODE : COMMENT)
+				if (closes) {
+					i++
+				}
+				continue
+			}
+			STOP.lastIndex = i
+			const stop = STOP.exec(piece)
+			if (!stop) {
+				i = n
+				continue
+			}
+			i = stop.index + 1
 			if (stop[0] === "'") {
-				// To the quote that ends the string: one that is not two quotes, an escaped one
-				let next = stop.index + 1
-				for (;;) {
-					const end = pending.indexOf("'", next)
-					if (end === -1 || end + 1 === pending.length) {
-						waiting = true
-						break
-					}
-					next = end + 1
-					if (pending.charCodeAt(next) !== 39) {
-						break
-					}
-					next++
+				mode = STRING
+			} else if (stop[0] === '/') {
+				if (i === n) {
+					mode = SLASH
+				} else if (piece.charCodeAt(i) === 42) {
+					mode = COMMENT
+					i++
 				}
-				if (waiting) {
-					at = stop.index
-					break
+			} else {
+				if (keeping) {
+					kept += piece.slice(from, stop.index)
 				}
-				STOP.lastIndex = next
-				continue
+				end()
+				from = i
 			}
-			if (stop[0] === '/') {
-				if (stop.index + 1 === pending.length) {
-					waiting = true
-					at = stop.index
-					break
-				}
-				if (pending[stop.index + 1] === '*') {
-					const end = pending.indexOf('*/', stop.index + 2)
-					if (end === -1) {
-						waiting = true
-						at = stop.index
-						break
-					}
-					STOP.lastIndex = end + 2
-				}
-				continue
-			}
-			// Past the spaces and comments before the instance; its comments are known closed
-			let first = start
-			for (;;) {
-				while (first < stop.index && /\s/.test(pending[first])) {
-					first++
-				}
-				const end = pending.startsWith('/*', first) ? pending.indexOf('*/', first + 2) : -1
-				if (end === -1 || end > stop.index) {
-					break
-				}
-				first = end + 2
-			}
-			HEAD.lastIndex = first
-			const head = HEAD.exec(pending)
-			if (head && HEAD.lastIndex <= stop.index) {
-				visit(Number(head[1]), head[2], pending.slice(HEAD.lastIndex, stop.index))
-			}
-			start = stop.index + 1
 		}
-		if (!waiting) {
-			at = pending.length
+		if (keeping) {
+			kept += piece.slice(from)
+			decide()
 		}
-		pending = pending.slice(start)
-		at -= start
 	}
 }
 
@@ -340,10 +427,7 @@ const isValidation = (name) => name.toLowerCase().replace(/_/g, ' ').includes('v
  */
 export function readStepProducts(source) {
 	const instances = new Map()
-	const read = statementReader((id, type, parameters) => {
-		if (!WANTED.has(type)) {
-			return
-		}
+	const read = statementReader((type) => WANTED.has(type), (id, type, parameters) => {
 		try {
 			instances.set(id, { type, parameters: parseParameters(parameters) })
 		} catch {
