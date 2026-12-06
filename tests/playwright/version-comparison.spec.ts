@@ -20,8 +20,9 @@ test.afterAll(async () => { await server.close() })
  * Answer the versions collection with a fixture, and every version with a 20 mm cube.
  * @param page - the page
  * @param listing - the PROPFIND body
+ * @param body - what every version holds
  */
-async function mockVersions(page: Page, listing: string) {
+async function mockVersions(page: Page, listing: string, body: Buffer = stlCube(20)) {
 	const seen = { propfind: 0, downloads: 0 }
 	await page.route('**/remote.php/dav/versions/**', (route) => {
 		const request = route.request()
@@ -30,7 +31,7 @@ async function mockVersions(page: Page, listing: string) {
 			return route.fulfill({ status: 207, contentType: 'application/xml; charset=utf-8', body: listing })
 		}
 		seen.downloads++
-		return route.fulfill({ status: 200, contentType: 'application/octet-stream', body: stlCube(20) })
+		return route.fulfill({ status: 200, contentType: 'application/octet-stream', body })
 	})
 	return seen
 }
@@ -106,6 +107,41 @@ test('leaving comparison takes the earlier version out of the scene', async ({ p
 
 	await page.locator('.slide-out-panel').getByRole('button', { name: /^Comparison/ }).click()
 	await expect.poll(meshes).toBe(before)
+})
+
+test('a scan is compared with its earlier version by its points, and laid over it as a ghost of points', async ({ page }) => {
+	const las = fs.readFileSync(path.join(PROJECT_ROOT, 'tests/fixtures/pointclouds/simple.las'))
+	await mockVersions(page, fixture('owner-two-versions.xml'), las)
+	const { errors } = await openViewer(page, server.url, { id: 5152, name: 'site.las', body: las })
+	const comparisonPoints = () => page.evaluate(() => {
+		const viewer = (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer
+		const found: any[] = []
+		viewer.scene.traverse((child: any) => { if (child.isPoints && child !== viewer.modelRoot) found.push(child) })
+		return found.map((points) => ({ type: points.material.type, vertexColors: points.material.vertexColors, opacity: points.material.opacity }))
+	})
+
+	await versionButton(page).click()
+	await page.locator('.version-row').first().click()
+
+	const table = page.locator('.diff-table')
+	await expect(table).toContainText('Points')
+	await expect(table).not.toContainText('Faces')
+	await expect(table).not.toContainText('Vertices')
+	// Two scans are not coloured by what changed
+	await expect(page.getByRole('button', { name: 'Changes' })).toHaveCount(0)
+	expect(await comparisonPoints()).toEqual([{ type: 'PointsMaterial', vertexColors: true, opacity: 1 }])
+
+	const overlay = page.getByRole('button', { name: 'Overlay' })
+	await overlay.click()
+	await expect(overlay).toHaveAttribute('aria-pressed', 'true')
+	expect(await comparisonPoints()).toEqual([{ type: 'PointsMaterial', vertexColors: false, opacity: 0.35 }])
+	await overlay.click()
+	await expect(overlay).toHaveAttribute('aria-pressed', 'false')
+	expect(await comparisonPoints()).toEqual([{ type: 'PointsMaterial', vertexColors: true, opacity: 1 }])
+
+	await page.locator('.slide-out-panel').getByRole('button', { name: /^Comparison/ }).click()
+	await expect.poll(comparisonPoints).toEqual([])
+	expect(errors).toEqual([])
 })
 
 test('no earlier versions shows the empty state', async ({ page }) => {

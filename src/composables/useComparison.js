@@ -144,11 +144,17 @@ export function useComparison() {
 				'model/stl',
 				'model/x.fbx',
 				'model/vnd.collada+xml',
-				'model/x-ply',
+				'model/ply',
 				'application/x-3ds',
 				'application/x-3mf',
 				'model/x3d+xml',
 				'model/vrml',
+				// Scans (lib/Constants/SupportedFormats.php)
+				'application/vnd.las',
+				'application/vnd.laszip',
+				'model/e57',
+				'application/x-pcd',
+				'application/x-xyz-pointcloud',
 			]
 
 			logger.info('useComparison', 'Opening native file picker with mime types', { mimeTypes })

@@ -26,7 +26,7 @@ because each scan is centred on its own origin and the earlier one is never turn
   the same way up.
 - **Overlay.** The earlier version is drawn over the open one in its own place: points in the
   same place in both files land on each other. It is drawn as a ghost, all its points in the
-  comparison blue, half see-through, at the open scan's point size.
+  comparison blue, half see-through, at its own point size.
 - **The table.** It lists the points in each file and their difference, and the bounding box and
   its diagonal, as now. Vertices, Faces and Meshes are listed only when either model has meshes.
 - **Changes is not offered for a scan.** Colouring the points that moved needs a nearest-point

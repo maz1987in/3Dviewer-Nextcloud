@@ -83,10 +83,12 @@ test('a whole cloud says nothing about thinning', () => {
 test('the tools that are off are listed, each with the id its control points at', () => {
 	mount({ meta: meta() })
 
-	const items = ['printCheck', 'shading', 'exploded', 'compare', 'export'].map((key) => byId(`tdv-unavailable-${key}`))
+	const items = ['printCheck', 'shading', 'exploded', 'export'].map((key) => byId(`tdv-unavailable-${key}`))
 	expect(items.every(Boolean)).toBe(true)
 	expect(items[0].textContent.trim()).toBe('Print check: A scan is a cloud of points with no closed surface, so there\'s nothing to check for printing.')
-	expect(items[4].textContent.trim()).toBe('Export: Export saves meshes, and a scan is points.')
+	expect(items[3].textContent.trim()).toBe('Export: Export saves meshes, and a scan is points.')
+	// A scan can be compared
+	expect(byId('tdv-unavailable-compare')).toBeNull()
 	const list = items[0].closest('ul')
 	expect(document.getElementById(list.getAttribute('aria-labelledby')).textContent.trim()).toBe('Not available for scans')
 })
