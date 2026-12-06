@@ -11,6 +11,8 @@
  * - dotbim: the element's type, GUID and `info`, from the `userData` our loader fills.
  * - FreeCAD: the object's type, description and properties, as `loaders/types/fcstd.js`
  *   kept them.
+ * - STEP: the product's id, description, revision and attributes, as
+ *   `loaders/stepProducts.js` kept them.
  *
  * Read when a part is chosen, so it is in the Parts chunk. Plain module, no Vue, no DOM.
  */
@@ -200,6 +202,23 @@ function describeFreecad(data) {
 }
 
 /**
+ * @param {object} data - What `loaders/stepProducts.js` kept of a product
+ * @return {{facts: object[], sets: object[]}} Its
+ */
+function describeStep(data) {
+	const facts = rows([
+		[t('threedviewer', 'Part number'), data.id],
+		[t('threedviewer', 'Description'), data.description],
+		[t('threedviewer', 'Revision'), data.revision],
+	], formatScalar)
+	const sets = (data.groups ?? []).map((group) => ({
+		name: group.name || t('threedviewer', 'Properties'),
+		properties: rows(group.properties.map((property) => [property.name, property.value]), formatScalar),
+	}))
+	return { facts, sets }
+}
+
+/**
  * @param {THREE.Object3D} node - A node of a Rhino model
  * @return {?object} The `userData` of the file's root, with its layer table
  */
@@ -264,6 +283,9 @@ function describeNode(node) {
 	}
 	if (kept?.kind === 'freecad') {
 		return describeFreecad(kept)
+	}
+	if (kept?.kind === 'step') {
+		return describeStep(kept)
 	}
 	const userData = node.userData ?? {}
 	if (userData.attributes && typeof userData.attributes === 'object' && typeof userData.objectType === 'string' && userData.objectType !== 'File3dm') {

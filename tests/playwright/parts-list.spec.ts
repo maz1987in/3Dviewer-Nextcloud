@@ -920,6 +920,34 @@ test.describe('IFC', () => {
 	})
 })
 
+test.describe('STEP', () => {
+	const STEP = { id: 8110, name: 'cube-product.step', body: fs.readFileSync(path.join(FIXTURES, 'cube-product.step')) }
+
+	test('shows a part\'s number, description, revision and attributes, and the filter finds it by them', async ({ page }) => {
+		const { errors } = await openViewer(page, server.url, STEP)
+		await openParts(page)
+		await expect(row(page, /^Cube/)).toBeVisible({ timeout: 30000 })
+
+		await row(page, /^Cube/).click()
+		const detail = panel(page).locator('.parts-detail')
+		const facts = detail.locator('.parts-facts').first()
+		await expect(facts).toContainText('Part number')
+		await expect(facts).toContainText('CB-100')
+		await expect(facts).toContainText('Gauge block, 10 mm')
+		await expect(facts).toContainText('Revision')
+		const attributes = detail.locator('details', { hasText: 'user defined attributes' })
+		await attributes.locator('summary').click()
+		await expect(attributes).toContainText('Hardened steel')
+		await expect(attributes).toContainText('42')
+
+		const filter = panel(page).getByRole('searchbox', { name: 'Filter parts by name or property' })
+		await filter.fill('hardened')
+		await expect(tree(page).getByRole('treeitem')).toHaveCount(1)
+		await expect(tree(page).getByRole('treeitem').first()).toHaveAccessibleName(/^Cube, Material: Hardened steel/)
+		expect(errors).toEqual([])
+	})
+})
+
 test.describe('Rhino layers', () => {
 	const RHINO = { id: 8104, name: 'layers.3dm', body: fs.readFileSync(path.join(FIXTURES, 'layers.3dm')) }
 

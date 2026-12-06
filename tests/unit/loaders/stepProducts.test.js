@@ -1,0 +1,158 @@
+/**
+ * What a STEP file says about its products, read from its text and kept on the parts OCCT
+ * names after them.
+ */
+import * as THREE from 'three'
+import { attachStepProducts, readStepProducts } from '../../../src/loaders/stepProducts.js'
+import { fileProperties } from '../../../src/utils/fileProperties.js'
+
+/** A STEP file with these lines in its DATA section */
+const step = (...lines) => [
+	'ISO-10303-21;',
+	'HEADER;',
+	"FILE_DESCRIPTION(('PRODUCT(''Header'',''Header'','''',());'),'2;1');",
+	'ENDSEC;',
+	'DATA;',
+	"#1=APPLICATION_CONTEXT('core data for automotive mechanical design processes');",
+	"#3=PRODUCT_CONTEXT('',#1,'mechanical');",
+	"#6=PRODUCT_DEFINITION_CONTEXT('part definition',#1,'design');",
+	...lines,
+	'ENDSEC;',
+	'END-ISO-10303-21;',
+].join('\n')
+
+/** A product, its version, its definition and the definition's shape, from #n on */
+const product = (n, id, name, description = '', revision = '') => [
+	`#${n}=PRODUCT('${id}','${name}','${description}',(#3));`,
+	`#${n + 1}=PRODUCT_DEFINITION_FORMATION('${revision}','',#${n});`,
+	`#${n + 2}=PRODUCT_DEFINITION('design','',#${n + 1},#6);`,
+	`#${n + 3}=PRODUCT_DEFINITION_SHAPE('','',#${n + 2});`,
+]
+
+/** A property definition of `definition`, its representation with `items`, and the link */
+const property = (n, name, definition, ...items) => [
+	`#${n}=PROPERTY_DEFINITION('${name}','',#${definition});`,
+	`#${n + 1}=REPRESENTATION('${name}',(${items.map((item, i) => `#${n + 3 + i}`).join(',')}),#1);`,
+	`#${n + 2}=PROPERTY_DEFINITION_REPRESENTATION(#${n},#${n + 1});`,
+	...items.map((item, i) => `#${n + 3 + i}=${item};`),
+]
+
+describe('readStepProducts', () => {
+	it('reads a product\'s number, description, revision and attributes', () => {
+		const products = readStepProducts(step(
+			...product(10, 'B-12', 'Bolt', 'M6 bolt', 'C'),
+			...property(20, 'user defined attributes', 12,
+				"DESCRIPTIVE_REPRESENTATION_ITEM('Material','Steel 8.8')",
+				"VALUE_REPRESENTATION_ITEM('Quantity',COUNT_MEASURE(4.))",
+				"VALUE_REPRESENTATION_ITEM('Coated',BOOLEAN(.T.))",
+				"MEASURE_REPRESENTATION_ITEM('Mass',MASS_MEASURE(0.01),#1)",
+			),
+		))
+
+		expect(products.get('Bolt')).toEqual({
+			id: 'B-12',
+			name: 'Bolt',
+			description: 'M6 bolt',
+			revision: 'C',
+			groups: [{
+				name: 'user defined attributes',
+				properties: [
+					{ name: 'Material', value: 'Steel 8.8' },
+					{ name: 'Quantity', value: 4 },
+					{ name: 'Coated', value: true },
+				],
+			}],
+		})
+		// Nothing from the header
+		expect(products.has('Header')).toBe(false)
+	})
+
+	it('names a product by its id when its name is empty, as OCCT does', () => {
+		const products = readStepProducts(step(...product(10, 'l-bracket', '', 'None')))
+		expect(products.get('l-bracket')).toMatchObject({ id: 'l-bracket', description: 'None' })
+	})
+
+	it('matches neither of two products of the same name', () => {
+		const products = readStepProducts(step(
+			...product(10, 'N-1', 'Nut'),
+			...product(20, 'N-2', 'Nut'),
+			...product(30, 'W-1', 'Washer'),
+		))
+		expect(products.get('Nut')).toBeNull()
+		expect(products.get('Washer')).toMatchObject({ id: 'W-1' })
+	})
+
+	it('reads properties of the product\'s shape as well, one group a name, without validation properties', () => {
+		const products = readStepProducts(step(
+			...product(10, 'P-1', 'Plate'),
+			...property(20, 'user defined attributes', 12, "DESCRIPTIVE_REPRESENTATION_ITEM('Supplier','ACME')"),
+			...property(30, 'user defined attributes', 13, "DESCRIPTIVE_REPRESENTATION_ITEM('Drawing','D-7')"),
+			...property(40, 'geometric validation property', 13, "DESCRIPTIVE_REPRESENTATION_ITEM('volume','1000')"),
+			...property(50, 'geometric_validation_property', 12, "DESCRIPTIVE_REPRESENTATION_ITEM('area','600')"),
+			...property(60, '', 12, "DESCRIPTIVE_REPRESENTATION_ITEM('Finish','Anodised')"),
+		))
+		expect(products.get('Plate').groups).toEqual([
+			{ name: 'user defined attributes', properties: [{ name: 'Supplier', value: 'ACME' }, { name: 'Drawing', value: 'D-7' }] },
+			{ name: '', properties: [{ name: 'Finish', value: 'Anodised' }] },
+		])
+	})
+
+	it('decodes text as Part 21 writes it', () => {
+		const products = readStepProducts(step(
+			...product(10, 'A-1', "Gr\\X2\\00FC\\X0\\n''s \\X\\E9t\\S\\D \\X4\\0001F600\\X0\\ a\\\\b\\PA\\", "It''s"),
+		))
+		const [[name, data]] = [...products]
+		expect(name).toBe("Grün's étÄ 😀 a\\b")
+		expect(data.description).toBe("It's")
+	})
+
+	it('reads an instance written over several lines', () => {
+		const products = readStepProducts(step(
+			"#10 = PRODUCT (\n  'B-12' ,\n  'Bolt' , 'M6' ,\n  ( #3 ) ) ;",
+		))
+		expect(products.get('Bolt')).toMatchObject({ id: 'B-12', description: 'M6' })
+	})
+
+	it('takes no text in a string for an instance', () => {
+		const products = readStepProducts(step(
+			...product(10, 'B-12', 'Bolt', "see;#60=PRODUCT(''Fake'',''Fake'','''',(#3));"),
+		))
+		expect([...products.keys()]).toEqual(['Bolt'])
+	})
+
+	it('skips an instance it cannot read and reads the rest', () => {
+		const products = readStepProducts(step(
+			"#10=PRODUCT('X-1','Broken',@@,(#3));",
+			...product(20, 'B-12', 'Bolt'),
+		))
+		expect([...products.keys()]).toEqual(['Bolt'])
+	})
+
+	it('reads nothing from text that is not STEP', () => {
+		expect(readStepProducts('solid cube\nendsolid').size).toBe(0)
+	})
+})
+
+describe('attachStepProducts', () => {
+	it('keeps a product\'s data on every part OCCT named after it', () => {
+		const text = step(
+			...product(10, 'B-12', 'Bolt', 'M6 bolt', 'C'),
+			...product(20, 'K-1', 'Kit'),
+		)
+		const kit = new THREE.Group()
+		kit.name = 'Kit'
+		const bolts = [new THREE.Mesh(), new THREE.Mesh()]
+		bolts.forEach((bolt) => { bolt.name = 'Bolt' })
+		const solid = new THREE.Mesh()
+		solid.name = 'SOLID'
+		kit.add(...bolts, solid)
+		const root = new THREE.Group()
+		root.add(kit)
+
+		expect(attachStepProducts(root, new TextEncoder().encode(text).buffer)).toBe(3)
+		expect(fileProperties(bolts[1])).toEqual({ kind: 'step', id: 'B-12', description: 'M6 bolt', revision: 'C', groups: [] })
+		expect(fileProperties(kit)).toMatchObject({ kind: 'step', id: 'K-1' })
+		expect(fileProperties(solid)).toBeNull()
+		expect(fileProperties(root)).toBeNull()
+	})
+})
