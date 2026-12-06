@@ -11,7 +11,7 @@ import { buildFileUrl, buildPublicDepUrl, isPublicShare } from '../composables/u
 import { parse3dsDependencies, parseFbxTextures } from './binaryModelDependencies.js'
 import { asciiTrim, hasScheme, isFileUrl, fallsBackToName, materialDirectory, nameOnlyRef, normaliseRef, percentDecoded } from './textureReferences.js'
 import { logger } from '../utils/logger.js'
-import { getFulfilledValues } from '../utils/arrayHelpers.js'
+import { getFulfilledValues, pushAll } from '../utils/arrayHelpers.js'
 import { VIEWER_CONFIG } from '../config/viewer-config.js'
 import {
 	getCached,
@@ -662,7 +662,7 @@ function x3dTextureUrls(content) {
 		// Split and trimmed on the ASCII blanks alone, as the server's preg_split('/\s+/') does
 		const list = asciiTrim(decodeXmlEntities(url))
 		const quoted = [...list.matchAll(/"([^"]*)"/g)].map(match => match[1])
-		values.push(...(quoted.length > 0 || list.includes('"') ? quoted : list.split(/[ \t\n\r\v\f]+/)))
+		pushAll(values, quoted.length > 0 || list.includes('"') ? quoted : list.split(/[ \t\n\r\v\f]+/))
 	}
 	return values
 }
@@ -1004,7 +1004,7 @@ export async function fetchGltfDependencies(gltfContent, baseFilename, fileId, d
 			...deps.buffers.map(uri => fetchDeclared(uri, 'buffer')),
 			...deps.images.map(uri => fetchDeclared(uri, 'image')),
 		])
-		dependencies.push(...getFulfilledValues(results))
+		pushAll(dependencies, getFulfilledValues(results))
 
 	} catch (err) {
 		console.error('[MultiFileHelpers] Error parsing GLTF:', err)
@@ -1111,7 +1111,7 @@ async function fetchFbxDependencies(baseFilename, fileId, dirPath) {
 			const childPath = subfolder.path || (normalizedPath ? `${normalizedPath}/${subfolder.name}` : subfolder.name)
 			if (childPath) {
 				const childTextures = await collectTexturesFromFolder(childPath)
-				foundTextures.push(...childTextures)
+				pushAll(foundTextures, childTextures)
 			}
 		}
 
@@ -1120,7 +1120,7 @@ async function fetchFbxDependencies(baseFilename, fileId, dirPath) {
 
 	try {
 		const initialTextures = await collectTexturesFromFolder(dirPath || '')
-		dependencies.push(...initialTextures)
+		pushAll(dependencies, initialTextures)
 
 		logger.info('FBXDependencies', 'Found textures in directory tree', {
 			count: dependencies.length,

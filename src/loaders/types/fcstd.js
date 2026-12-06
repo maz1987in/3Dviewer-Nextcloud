@@ -3,6 +3,7 @@ import { unzip } from 'three/examples/jsm/libs/fflate.module.js'
 import { BaseLoader } from '../BaseLoader.js'
 import { getOcct, buildGroupFromOccResult } from '../occt-runtime.js'
 import { setFileProperties } from '../../utils/fileProperties.js'
+import { pushAll } from '../../utils/arrayHelpers.js'
 
 // FreeCAD writes `.brp`; `.brep` is the same format under its longer name
 const BREP_ENTRY = /\.(brep|brp)$/i
@@ -143,7 +144,7 @@ function shownShapeFiles(doc, gui) {
 
 	const objects = []
 	for (const data of doc.getElementsByTagName('ObjectData')) {
-		objects.push(...childElements(data, 'Object'))
+		pushAll(objects, childElements(data, 'Object'))
 	}
 
 	// Each member's container, from the Group links of each Body and App::Part

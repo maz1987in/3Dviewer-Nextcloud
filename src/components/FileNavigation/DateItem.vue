@@ -48,6 +48,7 @@
 <script>
 import { NcAppNavigationItem } from '@nextcloud/vue'
 import CalendarIcon from 'vue-material-design-icons/Calendar.vue'
+import { pushAll } from '../../utils/arrayHelpers.js'
 
 export default {
 	name: 'DateItem',
@@ -89,7 +90,7 @@ export default {
 				const allFiles = []
 				this.year.months.forEach(month => {
 					if (month.files) {
-						allFiles.push(...month.files)
+						pushAll(allFiles, month.files)
 					}
 				})
 				this.$emit('navigate-date', {

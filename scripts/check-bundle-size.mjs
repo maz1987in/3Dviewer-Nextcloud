@@ -101,7 +101,10 @@ const BUDGETS = [
   // an export starts. What stays here is the switch and when it is offered, and the option
   // carried from the panel through the viewer, App and the slicer dialog to each of the six
   // formats: 403.6 KB → 406.1 KB raw, 114.1 KB → 115.1 KB gzip.
-  { pattern: /^App-.*\.chunk\.mjs$/, name: 'app', maxRaw: 416000, maxGzip: 118000 },
+  // Raw raised to 416.5 KB for adding lists one item at a time (`pushAll`): the file
+  // browser and its navigation failed on a folder or a year of more than about 120,000
+  // models, whose spread push passed each as an argument. 152 B.
+  { pattern: /^App-.*\.chunk\.mjs$/, name: 'app', maxRaw: 416500, maxGzip: 118000 },
   { pattern: /^three-core-.*\.chunk\.mjs$/, name: 'three-core', maxRaw: 800000, maxGzip: 210000 }, // Three.js core
   // Three chunks are named index-<hash>: the main one, a ~280 KB one and a 250-byte one.
   // This used to separate them with /^index-[A-Z][a-z]/, written to exclude one specific

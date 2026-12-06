@@ -67,6 +67,71 @@ describe('readStepProducts', () => {
 		expect(products.has('Header')).toBe(false)
 	})
 
+	it('takes the revision and the attributes of the version with a shape', () => {
+		const products = readStepProducts(step(
+			"#10=PRODUCT('B-12','Bolt','',(#3));",
+			// Version A has no shape; version B is the one drawn
+			"#11=PRODUCT_DEFINITION_FORMATION('A','',#10);",
+			"#12=PRODUCT_DEFINITION('design','',#11,#6);",
+			"#13=PRODUCT_DEFINITION_FORMATION_WITH_SPECIFIED_SOURCE('B','',#10,.MADE.);",
+			"#14=PRODUCT_DEFINITION('design','',#13,#6);",
+			"#15=PRODUCT_DEFINITION_SHAPE('','',#14);",
+			"#16=SHAPE_DEFINITION_REPRESENTATION(#15,#17);",
+			"#17=ADVANCED_BREP_SHAPE_REPRESENTATION('',(),#1);",
+			...property(20, 'user defined attributes', 12, "DESCRIPTIVE_REPRESENTATION_ITEM('Finish','Old')"),
+			...property(30, 'user defined attributes', 14, "DESCRIPTIVE_REPRESENTATION_ITEM('Finish','Zinc')"),
+		))
+		expect(products.get('Bolt')).toMatchObject({
+			revision: 'B',
+			groups: [{ name: 'user defined attributes', properties: [{ name: 'Finish', value: 'Zinc' }] }],
+		})
+	})
+
+	it('takes the revision of a version made elsewhere, with no definition', () => {
+		const products = readStepProducts(step(
+			"#10=PRODUCT('B-12','Bolt','',(#3));",
+			"#11=PRODUCT_DEFINITION_FORMATION_WITH_SPECIFIED_SOURCE('R2','',#10,.BOUGHT.);",
+		))
+		expect(products.get('Bolt').revision).toBe('R2')
+	})
+
+	it('takes the revision and the attributes of the first version when none has a shape', () => {
+		const products = readStepProducts(step(
+			"#20=PRODUCT('N-1','Nut','',(#3));",
+			"#21=PRODUCT_DEFINITION_FORMATION('1','',#20);",
+			"#22=PRODUCT_DEFINITION('design','',#21,#6);",
+			"#23=PRODUCT_DEFINITION_FORMATION('2','',#20);",
+			"#24=PRODUCT_DEFINITION('design','',#23,#6);",
+			...property(30, 'user defined attributes', 24, "DESCRIPTIVE_REPRESENTATION_ITEM('Finish','Later')"),
+		))
+		expect(products.get('Nut')).toMatchObject({ revision: '1', groups: [] })
+	})
+
+	it('reads attributes given to the drawn version itself', () => {
+		const products = readStepProducts(step(
+			...product(10, 'B-12', 'Bolt', '', 'C'),
+			...property(20, 'user defined attributes', 11, "DESCRIPTIVE_REPRESENTATION_ITEM('Finish','Zinc')"),
+		))
+		expect(products.get('Bolt').groups).toEqual([
+			{ name: 'user defined attributes', properties: [{ name: 'Finish', value: 'Zinc' }] },
+		])
+	})
+
+	it('reads a definition written with its documents as a definition', () => {
+		const products = readStepProducts(step(
+			"#10=PRODUCT('K-1','Kit','',(#3));",
+			"#11=PRODUCT_DEFINITION_FORMATION('A','',#10);",
+			"#12=PRODUCT_DEFINITION_WITH_ASSOCIATED_DOCUMENTS('design','',#11,#6,());",
+			"#13=PRODUCT_DEFINITION_SHAPE('','',#12);",
+			"#14=SHAPE_DEFINITION_REPRESENTATION(#13,#15);",
+			...property(20, 'user defined attributes', 12, "DESCRIPTIVE_REPRESENTATION_ITEM('Owner','Stores')"),
+		))
+		expect(products.get('Kit')).toMatchObject({
+			revision: 'A',
+			groups: [{ name: 'user defined attributes', properties: [{ name: 'Owner', value: 'Stores' }] }],
+		})
+	})
+
 	it('names a product by its id when its name is empty, as OCCT does', () => {
 		const products = readStepProducts(step(...product(10, 'l-bracket', '', 'None')))
 		expect(products.get('l-bracket')).toMatchObject({ id: 'l-bracket', description: 'None' })
@@ -194,6 +259,20 @@ describe('readStepProducts', () => {
 		expect(readStepProducts(pieces).has('Bolt')).toBe(true)
 	})
 
+	it('reads a representation of more items than a call can take', () => {
+		const count = 150000
+		const items = Array.from({ length: count }, (_, i) => `#${1000 + i}=DESCRIPTIVE_REPRESENTATION_ITEM('k${i}','v${i}');`).join('\n')
+		const refs = Array.from({ length: count }, (_, i) => `#${1000 + i}`).join(',')
+		const products = readStepProducts(step(
+			...product(10, 'B-12', 'Bolt'),
+			"#20=PROPERTY_DEFINITION('attributes','',#12);",
+			`#21=REPRESENTATION('attributes',(${refs}),#1);`,
+			'#22=PROPERTY_DEFINITION_REPRESENTATION(#20,#21);',
+			items,
+		))
+		expect(products.get('Bolt').groups[0].properties).toHaveLength(150000)
+	})
+
 	it('reads nothing from text that is not STEP', () => {
 		expect(readStepProducts('solid cube\nendsolid').size).toBe(0)
 	})
@@ -201,6 +280,7 @@ describe('readStepProducts', () => {
 
 describe('attachStepProducts', () => {
 	it('keeps a product\'s data on every part OCCT named after it', () => {
+		// A kit of bolts, an assembly OCCT flattens: its bolts are meshes in it
 		const text = step(
 			...product(10, 'B-12', 'Bolt', 'M6 bolt', 'C'),
 			...product(20, 'K-1', 'Kit'),
@@ -220,5 +300,27 @@ describe('attachStepProducts', () => {
 		expect(fileProperties(kit)).toMatchObject({ kind: 'step', id: 'K-1' })
 		expect(fileProperties(solid)).toBeNull()
 		expect(fileProperties(root)).toBeNull()
+	})
+
+	it('gives the parts of an assembly OCCT flattened their data, however the assembly is defined', () => {
+		const text = step(
+			...product(10, 'CB-100', 'Cube', '', 'B'),
+			"#20=PRODUCT('K-1','Kit','',(#3));",
+			"#21=PRODUCT_DEFINITION_FORMATION('A','',#20);",
+			"#22=PRODUCT_DEFINITION_WITH_ASSOCIATED_DOCUMENTS('design','',#21,#6,());",
+			"#30=NEXT_ASSEMBLY_USAGE_OCCURRENCE('1','','',#22,#12,$);",
+			"#31=NEXT_ASSEMBLY_USAGE_OCCURRENCE('2','','',#22,#12,$);",
+		)
+		const kit = new THREE.Group()
+		kit.name = 'Kit'
+		const cubes = [new THREE.Mesh(), new THREE.Mesh()]
+		cubes.forEach((cube) => { cube.name = 'Cube' })
+		kit.add(...cubes)
+		const root = new THREE.Group()
+		root.add(kit)
+
+		expect(attachStepProducts(root, new TextEncoder().encode(text).buffer)).toBe(3)
+		expect(fileProperties(cubes[0])).toMatchObject({ id: 'CB-100', revision: 'B' })
+		expect(fileProperties(kit)).toMatchObject({ id: 'K-1', revision: 'A' })
 	})
 })

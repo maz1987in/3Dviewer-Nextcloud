@@ -14,6 +14,7 @@
  */
 
 import { setFileProperties } from '../utils/fileProperties.js'
+import { pushAll } from '../utils/arrayHelpers.js'
 
 /** The instances read; every other one is passed over unparsed. */
 const WANTED = new Set([
@@ -21,12 +22,15 @@ const WANTED = new Set([
 	'PRODUCT_DEFINITION_FORMATION',
 	'PRODUCT_DEFINITION_FORMATION_WITH_SPECIFIED_SOURCE',
 	'PRODUCT_DEFINITION',
+	'PRODUCT_DEFINITION_WITH_ASSOCIATED_DOCUMENTS',
 	'PRODUCT_DEFINITION_SHAPE',
 	'PROPERTY_DEFINITION',
 	'PROPERTY_DEFINITION_REPRESENTATION',
 	'REPRESENTATION',
 	'DESCRIPTIVE_REPRESENTATION_ITEM',
 	'VALUE_REPRESENTATION_ITEM',
+	// Which version of a product has a shape
+	'SHAPE_DEFINITION_REPRESENTATION',
 ])
 
 /** Where a statement may end, or a string or a comment begin. */
@@ -451,30 +455,65 @@ export function readStepProducts(source) {
 				description: text(parameters[2]),
 				revision: '',
 				groups: new Map(),
+				// The definition shown: of the version that has a shape, as OCCT draws it
+				definition: null,
 			})
 		}
 	}
-	// The product a version, a definition or a definition's shape is of
-	const productOf = (id) => {
-		let at = id
-		const shape = of(at, 'PRODUCT_DEFINITION_SHAPE')
-		if (shape) {
-			at = ref(shape[2])
-		}
-		const definition = of(at, 'PRODUCT_DEFINITION')
-		if (definition) {
-			at = ref(definition[2])
-		}
-		const formation = of(at, 'PRODUCT_DEFINITION_FORMATION', 'PRODUCT_DEFINITION_FORMATION_WITH_SPECIFIED_SOURCE')
+	const FORMATIONS = ['PRODUCT_DEFINITION_FORMATION', 'PRODUCT_DEFINITION_FORMATION_WITH_SPECIFIED_SOURCE']
+	// A definition written with its documents is a definition, its parameters first the same
+	const DEFINITIONS = ['PRODUCT_DEFINITION', 'PRODUCT_DEFINITION_WITH_ASSOCIATED_DOCUMENTS']
+	// The product a definition is of
+	const productOfDefinition = (id) => {
+		const definition = of(id, ...DEFINITIONS)
+		const formation = definition ? of(ref(definition[2]), ...FORMATIONS) : null
 		return formation ? products.get(ref(formation[2])) ?? null : null
 	}
+	// The definition a definition, or a definition's shape, is
+	const definitionOf = (id) => {
+		const shape = of(id, 'PRODUCT_DEFINITION_SHAPE')
+		const at = shape ? ref(shape[2]) : id
+		return of(at, ...DEFINITIONS) ? at : null
+	}
+	const shaped = new Set()
 	for (const [, { type, parameters }] of instances) {
-		if (type === 'PRODUCT_DEFINITION_FORMATION' || type === 'PRODUCT_DEFINITION_FORMATION_WITH_SPECIFIED_SOURCE') {
-			const product = products.get(ref(parameters[2]))
-			if (product && !product.revision) {
-				product.revision = text(parameters[0]).trim()
+		if (type === 'SHAPE_DEFINITION_REPRESENTATION') {
+			const definition = definitionOf(ref(parameters[0]))
+			if (definition !== null) {
+				shaped.add(definition)
 			}
 		}
+	}
+	// Each product's definition: its first with a shape, or else its first
+	for (const [id, { type }] of instances) {
+		const product = DEFINITIONS.includes(type) ? productOfDefinition(id) : null
+		if (product && (product.definition === null || (shaped.has(id) && !shaped.has(product.definition)))) {
+			product.definition = id
+		}
+	}
+	// The version of a product drawn: its definition's
+	const drawnFormation = (product) => (product.definition === null ? null : ref(of(product.definition, ...DEFINITIONS)[2]))
+	for (const [id, { type, parameters }] of instances) {
+		const product = FORMATIONS.includes(type) ? products.get(ref(parameters[2])) : null
+		if (!product) {
+			continue
+		}
+		if (drawnFormation(product) === id || (!product.revision && product.definition === null)) {
+			product.revision = text(parameters[0]).trim()
+		}
+	}
+	// The product whose shown version a property is of: given to its definition, the
+	// definition's shape or the version itself. Another version's properties are not the
+	// drawn one's; a product with no definition shows those of any version.
+	const shownOwner = (id) => {
+		const defined = definitionOf(id)
+		if (defined !== null) {
+			const product = productOfDefinition(defined)
+			return product?.definition === defined ? product : null
+		}
+		const formation = of(id, ...FORMATIONS)
+		const product = formation ? products.get(ref(formation[2])) ?? null : null
+		return product && (product.definition === null || drawnFormation(product) === id) ? product : null
 	}
 	for (const [, { type, parameters }] of instances) {
 		if (type !== 'PROPERTY_DEFINITION_REPRESENTATION') {
@@ -485,7 +524,7 @@ export function readStepProducts(source) {
 		if (!definition || !representation || isValidation(text(definition[0]))) {
 			continue
 		}
-		const product = productOf(ref(definition[2]))
+		const product = shownOwner(ref(definition[2]))
 		if (!product) {
 			continue
 		}
@@ -509,7 +548,7 @@ export function readStepProducts(source) {
 		if (!product.groups.has(name)) {
 			product.groups.set(name, [])
 		}
-		product.groups.get(name).push(...properties)
+		pushAll(product.groups.get(name), properties)
 	}
 
 	const byName = new Map()
@@ -518,7 +557,13 @@ export function readStepProducts(source) {
 		if (key === '') {
 			continue
 		}
-		const data = { ...product, groups: [...product.groups].map(([name, properties]) => ({ name, properties })) }
+		const data = {
+			id: product.id,
+			name: product.name,
+			description: product.description,
+			revision: product.revision,
+			groups: [...product.groups].map(([name, properties]) => ({ name, properties })),
+		}
 		byName.set(key, byName.has(key) ? null : data)
 	}
 	return byName

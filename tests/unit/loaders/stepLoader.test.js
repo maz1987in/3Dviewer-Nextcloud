@@ -74,6 +74,12 @@ it('keeps a product\'s number, description and revision on its part', async () =
 	expect(fileProperties(named(model, 'Bolt'))).toEqual({ kind: 'step', id: 'B-12', description: 'M6 bolt', revision: 'C', groups: [] })
 })
 
+it('reads no products for a thumbnail, which shows none', async () => {
+	const result = await new StepLoader().loadModel(bytes(STEP), { thumbnail: true })
+	expect(named(result.object3D, 'Bolt')).not.toBeNull()
+	expect(fileProperties(named(result.object3D, 'Bolt'))).toBeNull()
+})
+
 it('opens the model when its products cannot be read', async () => {
 	let loaded
 	await jest.isolateModulesAsync(async () => {
