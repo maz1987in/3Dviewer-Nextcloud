@@ -28,6 +28,7 @@
  */
 
 import { logger } from '../utils/logger.js'
+import { pushAll } from '../utils/arrayHelpers.js'
 import {
 	EmptyModelError,
 	ThumbnailBudgetError,
@@ -240,8 +241,9 @@ export function createBackgroundQueue(deps) {
 			...fresh.filter((id) => visibleIds.has(id)),
 			...fresh.filter((id) => !visibleIds.has(id)),
 		]
-		v.unfetched.push(...ordered)
-		v.pending.push(...ordered)
+		// One at a time: a folder can hold more files than a call takes arguments
+		pushAll(v.unfetched, ordered)
+		pushAll(v.pending, ordered)
 	}
 
 	/**

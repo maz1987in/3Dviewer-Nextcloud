@@ -152,6 +152,18 @@ describe('createBackgroundQueue', () => {
 		expect(loadedIds(deps.load)).toEqual([2, 4, 1, 3])
 	})
 
+	it('takes a folder of more files than a call can take', async () => {
+		const { queue, deps } = setup()
+		const ids = Array.from({ length: 200000 }, (_, i) => i + 1)
+
+		queue.setFolder('/archive', ids, new Set([7]))
+		await queue.idle()
+
+		const asked = deps.api.fetchStatus.mock.calls.flatMap(([batch]) => batch)
+		expect(asked).toHaveLength(200000)
+		expect(asked[0]).toBe(7)
+	})
+
 	it('only one job runs at a time', async () => {
 		const { queue, deps } = setup({ statuses: { 1: status(1), 2: status(2) } })
 		const renders = []

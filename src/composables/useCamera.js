@@ -8,6 +8,7 @@ import * as THREE from 'three'
 import { VIEWER_CONFIG } from '../config/viewer-config.js'
 import { logger } from '../utils/logger.js'
 import { throttle } from '../utils/mathHelpers.js'
+import { pushAll } from '../utils/arrayHelpers.js'
 
 // CRITICAL FIX: Patch Object3D.updateMatrixWorld to prevent crashes from undefined matrices
 // This handles cases where objects might be missing matrixWorld properties which causes
@@ -1284,14 +1285,14 @@ export function useCamera() {
 			// Recursively check children
 			if (obj.children && Array.isArray(obj.children)) {
 				for (const child of obj.children) {
-					invalidObjects.push(...validateGeometriesAndBoundingSpheres(child, depth + 1, visited))
+					pushAll(invalidObjects, validateGeometriesAndBoundingSpheres(child, depth + 1, visited))
 				}
 			}
 
 			// Check skeleton bones for SkinnedMesh
 			if (obj.isSkinnedMesh && obj.skeleton && Array.isArray(obj.skeleton.bones)) {
 				for (const bone of obj.skeleton.bones) {
-					invalidObjects.push(...validateGeometriesAndBoundingSpheres(bone, depth + 1, visited))
+					pushAll(invalidObjects, validateGeometriesAndBoundingSpheres(bone, depth + 1, visited))
 				}
 			}
 		} catch (e) {

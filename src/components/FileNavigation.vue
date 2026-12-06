@@ -58,6 +58,7 @@ import ViewDashboardIcon from 'vue-material-design-icons/ViewDashboard.vue'
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import axios from '@nextcloud/axios'
 import { generateUrl } from '@nextcloud/router'
+import { pushAll } from '../utils/arrayHelpers.js'
 
 export default {
 	name: 'FileNavigation',
@@ -289,10 +290,10 @@ export default {
 			const files = []
 			items.forEach(item => {
 				if (item.files) {
-					files.push(...item.files)
+					pushAll(files, item.files)
 				}
 				if (item.children) {
-					files.push(...this.getAllFilesFromFolders(item.children))
+					pushAll(files, this.getAllFilesFromFolders(item.children))
 				}
 			})
 			return files
