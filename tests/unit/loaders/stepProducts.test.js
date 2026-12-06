@@ -54,6 +54,7 @@ describe('readStepProducts', () => {
 			name: 'Bolt',
 			description: 'M6 bolt',
 			revision: 'C',
+			assembly: false,
 			groups: [{
 				name: 'user defined attributes',
 				properties: [
@@ -65,6 +66,48 @@ describe('readStepProducts', () => {
 		})
 		// Nothing from the header
 		expect(products.has('Header')).toBe(false)
+	})
+
+	it('takes the revision and the attributes of the version with a shape', () => {
+		const products = readStepProducts(step(
+			"#10=PRODUCT('B-12','Bolt','',(#3));",
+			// Version A has no shape; version B is the one drawn
+			"#11=PRODUCT_DEFINITION_FORMATION('A','',#10);",
+			"#12=PRODUCT_DEFINITION('design','',#11,#6);",
+			"#13=PRODUCT_DEFINITION_FORMATION_WITH_SPECIFIED_SOURCE('B','',#10,.MADE.);",
+			"#14=PRODUCT_DEFINITION('design','',#13,#6);",
+			"#15=PRODUCT_DEFINITION_SHAPE('','',#14);",
+			"#16=SHAPE_DEFINITION_REPRESENTATION(#15,#17);",
+			"#17=ADVANCED_BREP_SHAPE_REPRESENTATION('',(),#1);",
+			...property(20, 'user defined attributes', 12, "DESCRIPTIVE_REPRESENTATION_ITEM('Finish','Old')"),
+			...property(30, 'user defined attributes', 14, "DESCRIPTIVE_REPRESENTATION_ITEM('Finish','Zinc')"),
+		))
+		expect(products.get('Bolt')).toMatchObject({
+			revision: 'B',
+			groups: [{ name: 'user defined attributes', properties: [{ name: 'Finish', value: 'Zinc' }] }],
+		})
+	})
+
+	it('takes the revision of a version made elsewhere, and of the first version when none has a shape', () => {
+		const products = readStepProducts(step(
+			"#10=PRODUCT('B-12','Bolt','',(#3));",
+			"#11=PRODUCT_DEFINITION_FORMATION_WITH_SPECIFIED_SOURCE('R2','',#10,.BOUGHT.);",
+			"#20=PRODUCT('N-1','Nut','',(#3));",
+			"#21=PRODUCT_DEFINITION_FORMATION('1','',#20);",
+			"#22=PRODUCT_DEFINITION_FORMATION('2','',#20);",
+		))
+		expect(products.get('Bolt').revision).toBe('R2')
+		expect(products.get('Nut').revision).toBe('1')
+	})
+
+	it('knows a product other products are placed in for an assembly', () => {
+		const products = readStepProducts(step(
+			...product(10, 'K-1', 'Kit'),
+			...product(20, 'B-12', 'Bolt'),
+			"#30=NEXT_ASSEMBLY_USAGE_OCCURRENCE('1','','',#12,#22,$);",
+		))
+		expect(products.get('Kit').assembly).toBe(true)
+		expect(products.get('Bolt').assembly).toBe(false)
 	})
 
 	it('names a product by its id when its name is empty, as OCCT does', () => {
@@ -194,6 +237,20 @@ describe('readStepProducts', () => {
 		expect(readStepProducts(pieces).has('Bolt')).toBe(true)
 	})
 
+	it('reads a representation of more items than a call can take', () => {
+		const count = 150000
+		const items = Array.from({ length: count }, (_, i) => `#${1000 + i}=DESCRIPTIVE_REPRESENTATION_ITEM('k${i}','v${i}');`).join('\n')
+		const refs = Array.from({ length: count }, (_, i) => `#${1000 + i}`).join(',')
+		const products = readStepProducts(step(
+			...product(10, 'B-12', 'Bolt'),
+			"#20=PROPERTY_DEFINITION('attributes','',#12);",
+			`#21=REPRESENTATION('attributes',(${refs}),#1);`,
+			'#22=PROPERTY_DEFINITION_REPRESENTATION(#20,#21);',
+			items,
+		))
+		expect(products.get('Bolt').groups[0].properties).toHaveLength(150000)
+	})
+
 	it('reads nothing from text that is not STEP', () => {
 		expect(readStepProducts('solid cube\nendsolid').size).toBe(0)
 	})
@@ -201,9 +258,11 @@ describe('readStepProducts', () => {
 
 describe('attachStepProducts', () => {
 	it('keeps a product\'s data on every part OCCT named after it', () => {
+		// A kit of bolts, an assembly OCCT flattens: its bolts are meshes in it
 		const text = step(
 			...product(10, 'B-12', 'Bolt', 'M6 bolt', 'C'),
 			...product(20, 'K-1', 'Kit'),
+			"#30=NEXT_ASSEMBLY_USAGE_OCCURRENCE('1','','',#22,#12,$);",
 		)
 		const kit = new THREE.Group()
 		kit.name = 'Kit'
@@ -220,5 +279,36 @@ describe('attachStepProducts', () => {
 		expect(fileProperties(kit)).toMatchObject({ kind: 'step', id: 'K-1' })
 		expect(fileProperties(solid)).toBeNull()
 		expect(fileProperties(root)).toBeNull()
+	})
+
+	it('gives a part\'s solid no data of another product of its name', () => {
+		const text = step(
+			...product(10, 'P-1', 'Plate'),
+			...product(20, 'B-12', 'Bolt'),
+			...product(30, 'K-1', 'Kit'),
+			"#40=NEXT_ASSEMBLY_USAGE_OCCURRENCE('1','','',#32,#22,$);",
+		)
+		const node = (name, ...children) => {
+			const group = new THREE.Group()
+			group.name = name
+			group.add(...children)
+			return group
+		}
+		const mesh = (name) => {
+			const m = new THREE.Mesh()
+			m.name = name
+			return m
+		}
+		// The plate's solid is called Bolt; the kit, an assembly OCCT flattened, holds a bolt
+		const plateSolid = mesh('Bolt')
+		const plate = node('Plate', plateSolid)
+		const kitBolt = mesh('Bolt')
+		const root = node('', plate, node('Kit', kitBolt))
+
+		attachStepProducts(root, new TextEncoder().encode(text).buffer)
+
+		expect(fileProperties(plate)).toMatchObject({ id: 'P-1' })
+		expect(fileProperties(plateSolid)).toBeNull()
+		expect(fileProperties(kitBolt)).toMatchObject({ id: 'B-12' })
 	})
 })

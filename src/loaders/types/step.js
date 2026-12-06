@@ -20,11 +20,14 @@ class StepLoader extends BaseLoader {
 		const occt = await getOcct()
 		const result = occt.ReadStepFile(new Uint8Array(arrayBuffer), null)
 		const group = buildGroupFromOccResult(result, this.loaderName)
-		try {
-			attachStepProducts(group, arrayBuffer)
-		} catch (error) {
-			// The model is shown without its product data, as before it was read
-			this.logWarning('Could not read the STEP products', { error: error.message })
+		// A thumbnail shows no part's data: its file is not read again for it
+		if (!context?.thumbnail) {
+			try {
+				attachStepProducts(group, arrayBuffer)
+			} catch (error) {
+				// The model is shown without its product data, as before it was read
+				this.logWarning('Could not read the STEP products', { error: error.message })
+			}
 		}
 
 		this.logInfo('STEP model loaded successfully', {
