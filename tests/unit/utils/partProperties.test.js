@@ -182,6 +182,22 @@ describe('STEP', () => {
 		])
 	})
 
+	it('writes a measure as its number and its unit', () => {
+		const mesh = new THREE.Mesh()
+		const measures = [
+			{ name: 'Mass', value: { number: 2.5, unit: 'kg' } },
+			{ name: 'Density', value: { number: 7850, unit: 'kg/m³' } },
+			{ name: 'Volume', value: { number: 1 / 3, unit: 'm³' } },
+			{ name: 'Angle', value: { number: 30, unit: '°' } },
+			{ name: 'Arc', value: { number: 5, unit: '′' } },
+			{ name: 'Temperature', value: { number: 20, unit: '°C' } },
+		]
+		setFileProperties(mesh, { kind: 'step', id: 'B-12', description: '', revision: '', groups: [{ name: 'user defined attributes', properties: measures }] })
+
+		expect(partPropertiesOf(row(mesh)).sets[0].properties.map((property) => property.value))
+			.toEqual(['2.5 kg', '7850 kg/m³', '0.333333 m³', '30°', '5′', '20 °C'])
+	})
+
 	it('leaves out what the product does not have', () => {
 		const mesh = new THREE.Mesh()
 		setFileProperties(mesh, { kind: 'step', id: 'P-1', description: '', revision: '', groups: [] })

@@ -36,7 +36,7 @@ attributes, and with the property filter, to find a part by them.
 
 - Measures with units (`MEASURE_REPRESENTATION_ITEM`: a mass, a length): showing the number
   without its unit would mislead, and units in STEP are complex entities of their own. A
-  follow-up if asked for.
+  follow-up if asked for. Done in `2026-12-06-step-measures-design.md`.
 - Validation properties (volume, surface area, centroid written for checking a translation):
   they describe the export, not the part.
 - Materials and classifications (`MATERIAL_DESIGNATION`, product categories), and

@@ -11,8 +11,8 @@
  * - dotbim: the element's type, GUID and `info`, from the `userData` our loader fills.
  * - FreeCAD: the object's type, description and properties, as `loaders/types/fcstd.js`
  *   kept them.
- * - STEP: the product's id, description, revision and attributes, as
- *   `loaders/stepProducts.js` kept them.
+ * - STEP: the product's id, description, revision and attributes, measures with their
+ *   units, as `loaders/stepProducts.js` kept them.
  *
  * Read when a part is chosen, so it is in the Parts chunk. Plain module, no Vue, no DOM.
  */
@@ -201,6 +201,22 @@ function describeFreecad(data) {
 	return { facts, sets }
 }
 
+/** Units written right after their number, with no space: 30°, 5′ */
+const UNSPACED_UNITS = new Set(['°', '′', '″'])
+
+/**
+ * @param {unknown} value - A STEP attribute's value: a string, number or boolean, or a
+ *   measure's number and unit
+ * @return {string} It as text: a measure as "2.5 kg", or "30°"
+ */
+function formatStepValue(value) {
+	if (value && typeof value === 'object' && typeof value.number === 'number' && typeof value.unit === 'string') {
+		const number = formatNumber(value.number)
+		return UNSPACED_UNITS.has(value.unit) ? `${number}${value.unit}` : `${number} ${value.unit}`
+	}
+	return formatScalar(value)
+}
+
 /**
  * @param {object} data - What `loaders/stepProducts.js` kept of a product
  * @return {{facts: object[], sets: object[]}} Its
@@ -213,7 +229,7 @@ function describeStep(data) {
 	], formatScalar)
 	const sets = (data.groups ?? []).map((group) => ({
 		name: group.name || t('threedviewer', 'Properties'),
-		properties: rows(group.properties.map((property) => [property.name, property.value]), formatScalar),
+		properties: rows(group.properties.map((property) => [property.name, property.value]), formatStepValue),
 	}))
 	return { facts, sets }
 }

@@ -278,6 +278,204 @@ describe('readStepProducts', () => {
 	})
 })
 
+describe('measures', () => {
+	const KG = '(MASS_UNIT() NAMED_UNIT(*) SI_UNIT(.KILO.,.GRAM.))'
+	const MM = '( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.) )'
+	const M = '(LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT($,.METRE.))'
+	const S = '(NAMED_UNIT(*) SI_UNIT($,.SECOND.) TIME_UNIT())'
+	/** The Bolt's attributes, of a file with these items and these other lines */
+	const attributes = (items, ...lines) => {
+		const products = readStepProducts(step(
+			...product(10, 'B-12', 'Bolt'),
+			...property(20, 'user defined attributes', 12, ...items),
+			...lines,
+		))
+		return products.get('Bolt').groups[0]?.properties ?? []
+	}
+	const item = (name, value, unit) => `MEASURE_REPRESENTATION_ITEM('${name}',${value},#${unit})`
+
+	it('shows a measure with its SI unit and prefix', () => {
+		expect(attributes([
+			item('Mass', 'MASS_MEASURE(2.5)', 50),
+			item('Length', 'LENGTH_MEASURE(120.)', 51),
+			item('Temperature', 'THERMODYNAMIC_TEMPERATURE_MEASURE(20.)', 52),
+			item('Pressure', 'PRESSURE_MEASURE(3.)', 53),
+		], `#50=${KG};`, `#51=${MM};`,
+		'#52=(NAMED_UNIT(*) SI_UNIT($,.DEGREE_CELSIUS.) THERMODYNAMIC_TEMPERATURE_UNIT());',
+		'#53=(NAMED_UNIT(*) PRESSURE_UNIT() SI_UNIT(.KILO.,.PASCAL.));')).toEqual([
+			{ name: 'Mass', value: { number: 2.5, unit: 'kg' } },
+			{ name: 'Length', value: { number: 120, unit: 'mm' } },
+			{ name: 'Temperature', value: { number: 20, unit: '°C' } },
+			{ name: 'Pressure', value: { number: 3, unit: 'kPa' } },
+		])
+	})
+
+	it('shows a unit converted from another by its symbol, or by its name as written', () => {
+		expect(attributes([
+			item('Width', 'LENGTH_MEASURE(2.)', 50),
+			item('Angle', 'PLANE_ANGLE_MEASURE(30.)', 51),
+			item('Weight', 'MASS_MEASURE(4.)', 52),
+			item('Capacity', 'VOLUME_MEASURE(5.)', 53),
+		], "#50=(CONVERSION_BASED_UNIT('INCH',#60) LENGTH_UNIT() NAMED_UNIT(#61));",
+		"#51=(CONVERSION_BASED_UNIT('degree',#60) NAMED_UNIT(#61) PLANE_ANGLE_UNIT());",
+		"#52=(CONVERSION_BASED_UNIT('Pound',#60) MASS_UNIT() NAMED_UNIT(#61));",
+		"#53=(CONVERSION_BASED_UNIT(' US gallon ',#60) NAMED_UNIT(#61) VOLUME_UNIT());")).toEqual([
+			{ name: 'Width', value: { number: 2, unit: 'in' } },
+			{ name: 'Angle', value: { number: 30, unit: '°' } },
+			{ name: 'Weight', value: { number: 4, unit: 'lb' } },
+			{ name: 'Capacity', value: { number: 5, unit: 'US gallon' } },
+		])
+	})
+
+	it('shows a derived unit as its units with their powers', () => {
+		expect(attributes([
+			item('Density', 'MASS_DENSITY_MEASURE(7850.)', 50),
+			item('Area', 'AREA_MEASURE(12.)', 53),
+			item('Rate', 'FREQUENCY_MEASURE(3.)', 55),
+			item('Root', 'LENGTH_MEASURE(1.)', 57),
+			item('Acceleration', 'ACCELERATION_MEASURE(9.81)', 59),
+		], '#50=DERIVED_UNIT((#51,#52));', '#51=DERIVED_UNIT_ELEMENT(#70,1.);', '#52=DERIVED_UNIT_ELEMENT(#71,-3.);',
+		'#53=(AREA_UNIT() DERIVED_UNIT((#54)));', '#54=DERIVED_UNIT_ELEMENT(#71,2.);',
+		'#55=DERIVED_UNIT((#56));', '#56=DERIVED_UNIT_ELEMENT(#72,-1.);',
+		'#57=DERIVED_UNIT((#58));', '#58=DERIVED_UNIT_ELEMENT(#71,0.5);',
+		'#59=DERIVED_UNIT((#60,#61));', '#60=DERIVED_UNIT_ELEMENT(#71,1.);', '#61=DERIVED_UNIT_ELEMENT(#72,-2.);',
+		`#70=${KG};`, `#71=${M};`, `#72=${S};`)).toEqual([
+			{ name: 'Density', value: { number: 7850, unit: 'kg/m³' } },
+			{ name: 'Area', value: { number: 12, unit: 'm²' } },
+			{ name: 'Rate', value: { number: 3, unit: 's⁻¹' } },
+			{ name: 'Root', value: { number: 1, unit: 'm^0.5' } },
+			{ name: 'Acceleration', value: { number: 9.81, unit: 'm/s²' } },
+		])
+	})
+
+	it('puts a unit that has a power or a space of its own in brackets before giving it another', () => {
+		expect(attributes([
+			item('Squared area', 'AREA_MEASURE(1.)', 50),
+			item('Per square inch', 'LENGTH_MEASURE(1.)', 52),
+			item('Gallons a second', 'VOLUME_MEASURE(1.)', 54),
+			item('Huge power', 'LENGTH_MEASURE(1.)', 57),
+			item('Gallon', 'VOLUME_MEASURE(1.)', 59),
+		], '#50=DERIVED_UNIT((#51));', '#51=DERIVED_UNIT_ELEMENT(#60,2.);',
+		'#52=DERIVED_UNIT((#53));', '#53=DERIVED_UNIT_ELEMENT(#61,-1.);',
+		'#54=DERIVED_UNIT((#55,#56));', '#55=DERIVED_UNIT_ELEMENT(#62,1.);', '#56=DERIVED_UNIT_ELEMENT(#72,-1.);',
+		'#57=DERIVED_UNIT((#58));', '#58=DERIVED_UNIT_ELEMENT(#71,1.E21);',
+		'#59=DERIVED_UNIT((#64));', '#64=DERIVED_UNIT_ELEMENT(#62,1.);',
+		'#60=(AREA_UNIT() DERIVED_UNIT((#63)));', '#63=DERIVED_UNIT_ELEMENT(#71,2.);',
+		"#61=(CONVERSION_BASED_UNIT('in\\X\\B2',#80) NAMED_UNIT(#81));",
+		"#62=(CONVERSION_BASED_UNIT('US gallon',#80) NAMED_UNIT(#81) VOLUME_UNIT());",
+		`#71=${M};`, `#72=${S};`)).toEqual([
+			{ name: 'Squared area', value: { number: 1, unit: '(m²)²' } },
+			{ name: 'Per square inch', value: { number: 1, unit: '(in²)⁻¹' } },
+			{ name: 'Gallons a second', value: { number: 1, unit: '(US gallon)/s' } },
+			{ name: 'Huge power', value: { number: 1, unit: 'm^1e+21' } },
+			{ name: 'Gallon', value: { number: 1, unit: 'US gallon' } },
+		])
+	})
+
+	it('reads units written as simple instances', () => {
+		expect(attributes([
+			item('Length', 'LENGTH_MEASURE(1.)', 50),
+			item('Height', 'LENGTH_MEASURE(2.)', 51),
+			item('Count', 'COUNT_MEASURE(3.)', 52),
+		], '#50=SI_UNIT(*,.MILLI.,.METRE.);', "#51=CONVERSION_BASED_UNIT(#61,'FOOT',#60);",
+		"#52=(CONTEXT_DEPENDENT_UNIT('parts') NAMED_UNIT(#61));")).toEqual([
+			{ name: 'Length', value: { number: 1, unit: 'mm' } },
+			{ name: 'Height', value: { number: 2, unit: 'ft' } },
+			{ name: 'Count', value: { number: 3, unit: 'parts' } },
+		])
+	})
+
+	it('reads a measure item written as a complex instance', () => {
+		expect(attributes([
+			"(MEASURE_REPRESENTATION_ITEM() MEASURE_WITH_UNIT(MASS_MEASURE(1.5),#50) REPRESENTATION_ITEM('Weight'))",
+		], `#50=${KG};`)).toEqual([{ name: 'Weight', value: { number: 1.5, unit: 'kg' } }])
+	})
+
+	it('leaves out a measure whose unit or number it cannot read', () => {
+		expect(attributes([
+			"DESCRIPTIVE_REPRESENTATION_ITEM('Material','Steel')",
+			item('No unit', 'MASS_MEASURE(1.)', 99),
+			item('Not a unit', 'MASS_MEASURE(1.)', 1),
+			item('Unknown SI', 'LENGTH_MEASURE(1.)', 50),
+			item('Unknown prefix', 'LENGTH_MEASURE(1.)', 51),
+			item('No name', 'LENGTH_MEASURE(1.)', 52),
+			item('Text', "DESCRIPTIVE_MEASURE('large')", 53),
+			item('A curve', 'MASS_MEASURE(1.)', 54),
+			item('Unread element', 'MASS_DENSITY_MEASURE(1.)', 55),
+		], '#50=(LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT($,.FURLONG.));',
+		'#51=(LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.CONSTRUCTOR.,.METRE.));',
+		"#52=(CONVERSION_BASED_UNIT('  ',#60) LENGTH_UNIT() NAMED_UNIT(#61));",
+		`#53=${MM};`,
+		// Kept from a complex instance that is no unit, it would read as kilograms
+		'#54=(BOUNDED_CURVE() B_SPLINE_CURVE(1,(),.UNSPECIFIED.,.F.,.F.) SI_UNIT(.KILO.,.GRAM.));',
+		'#55=DERIVED_UNIT((#56,#57));', `#56=DERIVED_UNIT_ELEMENT(#53,1.);`, '#57=DERIVED_UNIT_ELEMENT(#99,-3.);',
+		)).toEqual([{ name: 'Material', value: 'Steel' }])
+	})
+
+	it('ends a loop of derived units, and leaves its measure out', () => {
+		expect(attributes([
+			item('Loop', 'LENGTH_MEASURE(1.)', 50),
+			item('Deep', 'LENGTH_MEASURE(1.)', 60),
+		], '#50=DERIVED_UNIT((#51));', '#51=DERIVED_UNIT_ELEMENT(#50,1.);',
+		...[60, 62, 64, 66, 68].map((n) => `#${n}=DERIVED_UNIT((#${n + 1}));\n#${n + 1}=DERIVED_UNIT_ELEMENT(#${n + 2},1.);`),
+		`#70=${M};`)).toEqual([])
+		// One level less deep is read
+		expect(attributes([item('Deep', 'LENGTH_MEASURE(1.)', 62)],
+			...[62, 64, 66, 68].map((n) => `#${n}=DERIVED_UNIT((#${n + 1}));\n#${n + 1}=DERIVED_UNIT_ELEMENT(#${n + 2},1.);`),
+			`#70=${M};`)).toEqual([{ name: 'Deep', value: { number: 1, unit: 'm' } }])
+	})
+
+	it('leaves out a derived unit of more than 16 elements, or whose symbol is longer than 64 characters', () => {
+		const elements = (n, count) => Array.from({ length: count }, (_, i) => `#${n + 1 + i}=DERIVED_UNIT_ELEMENT(#70,1.);`)
+		const refs = (n, count) => Array.from({ length: count }, (_, i) => `#${n + 1 + i}`).join(',')
+		expect(attributes([
+			item('Sixteen', 'LENGTH_MEASURE(1.)', 100),
+			item('Seventeen', 'LENGTH_MEASURE(1.)', 200),
+		], `#100=DERIVED_UNIT((${refs(100, 16)}));`, ...elements(100, 16),
+		`#200=DERIVED_UNIT((${refs(200, 17)}));`, ...elements(200, 17),
+		`#70=${M};`).map((property) => property.name)).toEqual(['Sixteen'])
+
+		// Units of 16 elements, each of the unit below, four deep: a symbol of 140,000
+		// characters, worked out for each of 2,000 measures
+		const levels = [10400, 10300, 10200, 10100].flatMap((n, level) => [
+			`#${n}=DERIVED_UNIT((${refs(n, 16)}));`,
+			...Array.from({ length: 16 }, (_, i) => `#${n + 1 + i}=DERIVED_UNIT_ELEMENT(#${level === 3 ? 10070 : n - 100},1.);`),
+		])
+		const many = Array.from({ length: 2000 }, (_, i) => item(`M${i}`, 'LENGTH_MEASURE(1.)', 10400))
+		let started = Date.now()
+		expect(attributes(many, ...levels, `#10070=${M};`)).toEqual([])
+		expect(Date.now() - started).toBeLessThan(1000)
+
+		// Units of 15 elements of the unit below, to the power 0, and a metre, five deep:
+		// each reads as "m", from 15⁴ units below it, for each of 2,000 measures
+		const square = [10400, 10300, 10200, 10100].flatMap((n, level) => [
+			`#${n}=DERIVED_UNIT((${refs(n, 16)}));`,
+			...Array.from({ length: 15 }, (_, i) => `#${n + 1 + i}=DERIVED_UNIT_ELEMENT(#${level === 3 ? 10070 : n - 100},0.);`),
+			`#${n + 16}=DERIVED_UNIT_ELEMENT(#10070,1.);`,
+		])
+		started = Date.now()
+		expect(attributes(many, ...square, `#10070=${M};`)).toHaveLength(2000)
+		expect(Date.now() - started).toBeLessThan(1000)
+	})
+
+	it('reads a measure and its unit handed over in pieces as it reads them whole', () => {
+		const text = step(
+			...product(10, 'B-12', 'Bolt'),
+			...property(20, 'user defined attributes', 12, item('Mass', 'MASS_MEASURE(2.5)', 50)),
+			`#50=${KG};`,
+		)
+		const whole = readStepProducts(text)
+		expect(whole.get('Bolt').groups[0].properties).toEqual([{ name: 'Mass', value: { number: 2.5, unit: 'kg' } }])
+		for (const size of [1, 2, 3, 7, 64]) {
+			const pieces = []
+			for (let i = 0; i < text.length; i += size) {
+				pieces.push(text.slice(i, i + size))
+			}
+			expect(readStepProducts(pieces)).toEqual(whole)
+		}
+	})
+})
+
 describe('attachStepProducts', () => {
 	it('keeps a product\'s data on every part OCCT named after it', () => {
 		// A kit of bolts, an assembly OCCT flattens: its bolts are meshes in it

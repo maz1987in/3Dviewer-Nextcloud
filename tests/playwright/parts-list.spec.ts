@@ -923,7 +923,7 @@ test.describe('IFC', () => {
 test.describe('STEP', () => {
 	const STEP = { id: 8110, name: 'cube-product.step', body: fs.readFileSync(path.join(FIXTURES, 'cube-product.step')) }
 
-	test('shows a part\'s number, description, revision and attributes, and the filter finds it by them', async ({ page }) => {
+	test('shows a part\'s number, description, revision, attributes and measures, and the filter finds it by them', async ({ page }) => {
 		const { errors } = await openViewer(page, server.url, STEP)
 		await openParts(page)
 		await expect(row(page, /^Cube/)).toBeVisible({ timeout: 30000 })
@@ -939,11 +939,17 @@ test.describe('STEP', () => {
 		await attributes.locator('summary').click()
 		await expect(attributes).toContainText('Hardened steel')
 		await expect(attributes).toContainText('42')
+		// A measure, with its unit
+		await expect(attributes).toContainText('Mass')
+		await expect(attributes).toContainText('0.00785 kg')
 
 		const filter = panel(page).getByRole('searchbox', { name: 'Filter parts by name or property' })
 		await filter.fill('hardened')
 		await expect(tree(page).getByRole('treeitem')).toHaveCount(1)
 		await expect(tree(page).getByRole('treeitem').first()).toHaveAccessibleName(/^Cube, Material: Hardened steel/)
+		await filter.fill('0.00785 kg')
+		await expect(tree(page).getByRole('treeitem')).toHaveCount(1)
+		await expect(tree(page).getByRole('treeitem').first()).toHaveAccessibleName(/^Cube, Mass: 0\.00785 kg/)
 		expect(errors).toEqual([])
 	})
 })
