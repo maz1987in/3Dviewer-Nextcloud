@@ -24,15 +24,18 @@ because each scan is centred on its own origin and the earlier one is never turn
   that comparing scans isn't available goes.
 - **Side by side.** The earlier version, or the scan picked, stands beside the open one, turned
   the same way up.
-- **Overlay.** The earlier version is drawn over the open one in its own place: points in the
+- **Overlay.** Offered, as for meshes, only for an earlier version. The earlier version is drawn over the open one in its own place: points in the
   same place in both files land on each other. It is drawn as a ghost, all its points in the
   comparison blue, half see-through, at its own point size.
 - **The table.** It lists the points in each file and their difference, and the bounding box and
   its diagonal, as now. Vertices, Faces and Meshes are listed only when either model has meshes.
 - **Changes is not offered for a scan.** Colouring the points that moved needs a nearest-point
   search between two clouds, which is its own feature.
-- **A scan against a mesh.** Comparing a scan with a mesh, or the reverse, works side by side
-  and in Overlay. Each is placed in its file's coordinates, and the table shows both kinds of row.
+- **A scan against a mesh.** Comparing a scan with a mesh picked from the files, or the reverse,
+  works side by side, and the table shows both kinds of row. In Overlay (a PLY version that is a
+  mesh against one that is a scan) each is placed in its file's coordinates.
+- **Turning while compared.** Turning the open scan turns the scan compared with it, and the two
+  are laid out again (found in review).
 - **An earlier version too large to read** (past the 2 GB a scan may be) is refused before it
   is downloaded, with the toast an unreadable version gets now.
 

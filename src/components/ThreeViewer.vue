@@ -2924,6 +2924,7 @@ export default {
 				recolour(root, 'height')
 			}
 			modelStatsComposable.analyzeModel(root, statsFile.filename, statsFile.size)
+			await turnComparedScan(up)
 		}
 
 		/**
@@ -4233,12 +4234,15 @@ export default {
 
 						addLoadedComparisonModel()
 					} catch (error) {
-						// Error occurred during loading
-						logger.error('ThreeViewer', 'Failed to load comparison model', error)
 						// Ensure rendering is resumed on error
 						renderPaused.value = false
-						// Exit comparison mode if picker was cancelled
-						comparison.toggleComparisonMode()
+						// Stopped by leaving comparison while it loaded: it is left already
+						if (error?.name !== 'AbortError') {
+							logger.error('ThreeViewer', 'Failed to load comparison model', error)
+						}
+						if (comparison.isComparisonMode.value) {
+							comparison.toggleComparisonMode()
+						}
 					}
 				} else {
 					// Exiting comparison mode - clear comparison
@@ -4375,6 +4379,31 @@ export default {
 				if (camera.isPositioningCamera !== undefined) {
 					camera.isPositioningCamera.value = false
 				}
+			}
+		}
+
+		/**
+		 * The open scan was turned, and back on the grid, while something is compared with it:
+		 * turn a scan compared the same way, and lay the two out and measure them again.
+		 * Overlay is taken off and put back, so the place it returns the model to beside the
+		 * open one is laid out afresh.
+		 *
+		 * @param {string} up - One of UPS
+		 */
+		async function turnComparedScan(up) {
+			const root = modelRoot.value
+			if (!comparison.hasComparisonModel.value || !root) {
+				return
+			}
+			const overlay = comparison.overlayActive.value
+			if (overlay) {
+				comparison.setOverlay(false, root, fitCameraToModels, scene.value)
+			}
+			await comparison.turnComparisonScan(up)
+			fitBothModelsToView()
+			comparison.computeDiffStats(root, props.filename || '', modelMillimetresPerUnit.value, diffLabels())
+			if (overlay) {
+				comparison.setOverlay(true, root, fitCameraToModels, scene.value)
 			}
 		}
 

@@ -11,11 +11,15 @@ import { centerObject } from '../../../src/utils/three-utils.js'
 import { buildPointCloud } from '../../../src/pointclouds/buildPointCloud.js'
 import { applyUp, upRotation } from '../../../src/pointclouds/upAxis.js'
 import { SCAN_CEILING_BYTES } from '../../../src/pointclouds/limits.js'
+import { getFileIdByPath } from '../../../src/loaders/multiFileHelpers.js'
+import { readScanBody } from '../../../src/pointclouds/blobReader.js'
 
 jest.mock('@nextcloud/dialogs', () => ({ getFilePickerBuilder: jest.fn() }), { virtual: true })
 jest.mock('../../../src/loaders/registry.js', () => ({ loadModelByExtension: jest.fn() }))
 jest.mock('../../../src/utils/fileVersions.js', () => ({ fetchVersion: jest.fn() }))
 jest.mock('../../../src/loaders/multiFileHelpers.js', () => ({ getFileIdByPath: jest.fn(), loadModelWithDependencies: jest.fn() }))
+jest.mock('../../../src/pointclouds/blobReader.js', () => ({ readScanBody: jest.fn() }))
+jest.mock('@nextcloud/router', () => ({ ...jest.requireActual('@nextcloud/router'), generateUrl: (url) => url }))
 
 const VERSION = { id: '1', url: '/v/1', mtime: 1000, size: 1000, label: null, author: null }
 
@@ -201,4 +205,95 @@ test('a mesh has no points in the table', async () => {
 	expect(diff.original.points).toBe(0)
 	expect(diff.comparison.points).toBe(0)
 	expect(diff.original.vertices).toBe(3)
+})
+
+describe('a scan picked from the files', () => {
+	const response = { ok: true, headers: { get: () => null }, arrayBuffer: jest.fn() }
+	beforeEach(() => {
+		getFileIdByPath.mockResolvedValue({ id: 7 })
+		global.fetch = jest.fn(() => Promise.resolve(response))
+	})
+
+	test('is read as a Blob within the scan ceiling, at a quarter of the budget, and can be cancelled', async () => {
+		const blob = new Blob(['scan'])
+		readScanBody.mockResolvedValue(blob)
+		loadModelByExtension.mockResolvedValue({ object3D: scan([1000, 2000, 30]), animations: [] })
+		const comparison = useComparison()
+
+		await comparison.loadComparisonModelFromPath('/surveys/site.laz', { THREE, scene: new THREE.Scene() })
+
+		expect(readScanBody).toHaveBeenCalledWith(response, expect.objectContaining({ signal: expect.any(AbortSignal) }))
+		expect(response.arrayBuffer).not.toHaveBeenCalled()
+		const [, body, context] = loadModelByExtension.mock.calls[0]
+		expect(body).toBe(blob)
+		expect(context.pointBudget).toBe(5_000_000)
+		expect(context.abortController.signal).toBe(readScanBody.mock.calls[0][1].signal)
+	})
+
+	test('stopped while it is read, is taken out of the scene and the stop reported', async () => {
+		readScanBody.mockResolvedValue(new Blob(['scan']))
+		const comparison = useComparison()
+		const scene = new THREE.Scene()
+		const cloud = scan([1000, 2000, 30])
+		// The loader puts the model in the scene as it finishes; the comparison ended meanwhile
+		loadModelByExtension.mockImplementation(async (extension, body, context) => {
+			context.scene.add(cloud)
+			comparison.clearComparison()
+			return { object3D: cloud, animations: [] }
+		})
+
+		await expect(comparison.loadComparisonModelFromPath('/surveys/site.las', { THREE, scene })).rejects.toMatchObject({ name: 'AbortError' })
+
+		expect(cloud.parent).toBeNull()
+		expect(comparison.comparisonModel.value).toBeNull()
+		expect(comparison.comparisonError.value).toBeNull()
+		expect(comparison.loadingComparison.value).toBe(false)
+	})
+})
+
+test('an earlier version stopped as its loader finishes is taken out of the scene', async () => {
+	const comparison = useComparison()
+	const scene = new THREE.Scene()
+	const cloud = scan([1000, 2000, 30])
+	fetchVersion.mockResolvedValue(new Blob(['scan']))
+	loadModelByExtension.mockImplementation(async (extension, body, context) => {
+		context.scene.add(cloud)
+		comparison.clearComparison()
+		return { object3D: cloud, animations: [] }
+	})
+
+	await expect(comparison.loadComparisonModelFromVersion(VERSION, { fileId: 1, filename: 'site.las', dirPath: '/' }, { THREE, scene })).rejects.toMatchObject({ name: 'AbortError' })
+
+	expect(cloud.parent).toBeNull()
+})
+
+test('the scan compared turns with the open scan', async () => {
+	const { comparison } = await compare(scan([1000, 2000, 30]), scan([1000, 2000, 30]), { scanUp: '+z' })
+	const root = comparison.comparisonModel.value.children[0]
+
+	expect(await comparison.turnComparisonScan('-y')).toBe(true)
+
+	expect(root.userData.tdvPointCloud.up).toBe('-y')
+	expect(root.rotation.equals(upRotation('-y'))).toBe(true)
+})
+
+test('a mesh compared is not turned', async () => {
+	const versionModel = mesh()
+	const { comparison } = await compare(scan([1000, 2000, 30]), versionModel, { filename: 'site.stl' })
+	const before = versionModel.rotation.clone()
+
+	expect(await comparison.turnComparisonScan('-y')).toBe(false)
+	expect(versionModel.rotation.equals(before)).toBe(true)
+})
+
+test('laid out again, as after a turn, the comparison is in the scene once and is not its own parent', async () => {
+	const openModel = scan([1000, 2000, 30])
+	const { scene, comparison, fit } = await compare(openModel, scan([1000, 2000, 30]))
+	const wrapper = comparison.comparisonModel.value
+
+	comparison.fitBothModelsToView(openModel, wrapper, fit, scene)
+
+	expect(comparison.comparisonModel.value).toBe(wrapper)
+	expect(scene.children.filter((child) => child === wrapper)).toHaveLength(1)
+	expect(wrapper.parent).toBe(scene)
 })

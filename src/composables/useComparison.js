@@ -248,6 +248,22 @@ export function useComparison() {
 	}
 
 	/**
+	 * The comparison was stopped while its loader ran: take what the loader made out of the
+	 * scene (it adds the model as it finishes) and dispose it.
+	 *
+	 * @throws {DOMException} Always, an AbortError
+	 */
+	const dropCancelled = () => {
+		const model = comparisonModel.value ? toRaw(comparisonModel.value) : null
+		if (model) {
+			model.parent?.remove(model)
+			disposeObject(model)
+			comparisonModel.value = null
+		}
+		throw new DOMException('Comparison cancelled', 'AbortError')
+	}
+
+	/**
 	 * Load an earlier version of the open file as the comparison model. The model file is
 	 * the version's; the files it names (textures, buffers) are today's, because Nextcloud
 	 * keeps versions per file, not per folder.
@@ -291,12 +307,7 @@ export function useComparison() {
 				fileExtension: extension,
 			})
 			if (controller.signal.aborted) {
-				// Cancelled while the loader ran: drop what it made
-				if (comparisonModel.value) {
-					disposeObject(comparisonModel.value)
-					comparisonModel.value = null
-				}
-				throw new DOMException('Comparison cancelled', 'AbortError')
+				dropCancelled()
 			}
 			comparisonSource.value = 'version'
 			comparisonVersion.value = version
@@ -334,6 +345,7 @@ export function useComparison() {
 			logger.error('useComparison', 'Loading context is required')
 			throw new Error('Loading context is required')
 		}
+		const controller = new AbortController()
 
 		try {
 			// Clear existing comparison model before loading new one
@@ -342,7 +354,7 @@ export function useComparison() {
 			}
 
 			// Create new abort controller for this load operation
-			abortController.value = new AbortController()
+			abortController.value = controller
 
 			loadingComparison.value = true
 			comparisonError.value = null
@@ -394,18 +406,25 @@ export function useComparison() {
 						'X-Requested-With': 'XMLHttpRequest',
 					},
 					credentials: 'same-origin',
-					signal: abortController.value?.signal,
+					signal: controller.signal,
 				})
 
 				if (!fileResponse.ok) {
 					throw new Error(`Failed to load file: ${fileResponse.status}`)
 				}
 
-				arrayBuffer = await fileResponse.arrayBuffer()
+				if (mayBeScan(extension)) {
+					// As the open scan is: a Blob the browser may keep on disk, within the scan
+					// ceiling, read a window at a time
+					const { readScanBody } = await import('../pointclouds/blobReader.js')
+					arrayBuffer = await readScanBody(fileResponse, { signal: controller.signal })
+				} else {
+					arrayBuffer = await fileResponse.arrayBuffer()
+				}
 				logger.info('useComparison', 'File downloaded', {
 					filename,
 					fileId,
-					size: arrayBuffer.byteLength,
+					size: arrayBuffer.byteLength ?? arrayBuffer.size,
 					contentType: fileResponse.headers.get('content-type'),
 				})
 			}
@@ -413,20 +432,31 @@ export function useComparison() {
 			// Use common loading logic with additional files if available
 			const loadingContext = {
 				...context,
+				// Ending the comparison stops the loader too: a scan's worker is ended
+				abortController: controller,
 				fileId,
 				additionalFiles,
 				fileExtension: extension,
 			}
 			const result = await loadComparisonModelFromArrayBuffer(arrayBuffer, extension, filename, loadingContext)
+			if (controller.signal.aborted) {
+				dropCancelled()
+			}
 			comparisonSource.value = 'file'
 			comparisonVersion.value = null
 			logger.info('useComparison', 'Comparison model loaded successfully from path')
 			return result
 		} catch (error) {
+			if (controller.signal.aborted) {
+				throw new DOMException('Comparison cancelled', 'AbortError')
+			}
 			comparisonError.value = error
 			logger.error('useComparison', 'Error loading comparison model from path', error)
 			throw error
 		} finally {
+			if (abortController.value === controller) {
+				abortController.value = null
+			}
 			loadingComparison.value = false
 		}
 	}
@@ -597,6 +627,21 @@ export function useComparison() {
 			meta.up = up
 			setColourBy(points, meta.colourBy)
 		}
+	}
+
+	/**
+	 * Turn the scan compared as the open scan was turned. The caller lays the two out again.
+	 *
+	 * @param {string} up - One of UPS
+	 * @return {Promise<boolean>} Whether there was a scan to turn
+	 */
+	const turnComparisonScan = async (up) => {
+		const root = comparisonModel.value ? comparisonModelRoot(toRaw(comparisonModel.value)) : null
+		if (!root?.userData?.tdvPointCloud) {
+			return false
+		}
+		await turnScan(root, up)
+		return true
 	}
 
 	/**
@@ -959,8 +1004,9 @@ export function useComparison() {
 			if (rawModel2.parent !== model2Wrapper) {
 				rawModel2.parent = model2Wrapper
 			}
-			// Also ensure the proxy's parent is updated if it's different
-			if (model2 !== rawModel2 && model2.parent !== model2Wrapper) {
+			// Also ensure the proxy's parent is updated if it's different. Not when model2 is
+			// the wrapper itself (laid out again), which this would make its own parent
+			if (!existingWrapper && model2 !== rawModel2 && model2.parent !== model2Wrapper) {
 				model2.parent = model2Wrapper
 			}
 
@@ -984,7 +1030,10 @@ export function useComparison() {
 			}
 			enableMatrixAutoUpdate(rawModel2)
 
-			scene.add(model2Wrapper)
+			// scene.add of an object already in the scene would list it a second time
+			if (model2Wrapper.parent !== scene) {
+				scene.add(model2Wrapper)
+			}
 
 			// CRITICAL: Update comparisonModel.value to point to the wrapper so it's properly tracked
 			// This ensures the wrapper is part of the scene hierarchy and gets updated during rendering
@@ -1821,6 +1870,7 @@ export function useComparison() {
 		loadComparisonModelFromVersion,
 		setOverlay,
 		syncOverlay,
+		turnComparisonScan,
 		loadComparisonModelFromNextcloud,
 		loadComparisonModel,
 		addComparisonIndicator,

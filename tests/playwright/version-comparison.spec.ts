@@ -139,6 +139,30 @@ test('a scan is compared with its earlier version by its points, and laid over i
 	await expect(overlay).toHaveAttribute('aria-pressed', 'false')
 	expect(await comparisonPoints()).toEqual([{ type: 'PointsMaterial', vertexColors: true, opacity: 1 }])
 
+	// Turned while compared: the scan compared turns too, and the two stand apart again
+	const layout = () => page.evaluate(() => {
+		const viewer = (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer
+		let compared: any = null
+		viewer.scene.traverse((child: any) => { if (child.isPoints && child !== viewer.modelRoot) compared = child })
+		const box = (object: any) => {
+			object.geometry.computeBoundingBox()
+			return object.geometry.boundingBox.clone().applyMatrix4(object.matrixWorld)
+		}
+		const open = box(viewer.modelRoot)
+		const other = box(compared)
+		return { openUp: viewer.modelRoot.userData.tdvPointCloud.up, comparedUp: compared.userData.tdvPointCloud.up, apart: !open.intersectsBox(other) }
+	})
+	await expect.poll(layout).toMatchObject({ openUp: '+z', comparedUp: '+z', apart: true })
+	await page.locator('#tdv-up').selectOption('+y')
+	await expect.poll(layout).toMatchObject({ openUp: '+y', comparedUp: '+y', apart: true })
+	// Laid out again after the turn, the scan compared is in the scene once
+	expect(await page.evaluate(() => {
+		const viewer = (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer
+		let found = 0
+		viewer.scene.traverse((child: any) => { if (child.isPoints && child !== viewer.modelRoot) found++ })
+		return found
+	})).toBe(1)
+
 	await page.locator('.slide-out-panel').getByRole('button', { name: /^Comparison/ }).click()
 	await expect.poll(comparisonPoints).toEqual([])
 	expect(errors).toEqual([])
