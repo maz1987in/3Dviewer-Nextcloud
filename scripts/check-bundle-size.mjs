@@ -104,7 +104,12 @@ const BUDGETS = [
   // Raw raised to 416.5 KB for adding lists one item at a time (`pushAll`): the file
   // browser and its navigation failed on a folder or a year of more than about 120,000
   // models, whose spread push passed each as an argument. 152 B.
-  { pattern: /^App-.*\.chunk\.mjs$/, name: 'app', maxRaw: 416500, maxGzip: 118000 },
+  // Raised to 420 KB raw, 119.2 KB gzip for comparing scans: an earlier version of a scan,
+  // or one picked from the files, read as a Blob within the scan ceiling and stopped when
+  // cancelled; its origin allowed for in Overlay; a ghost of points; the table's Points row;
+  // and the scan compared turned with the open one. Turning the scan and its budget load
+  // with the scan modules. 416.0 KB → 419.3 KB raw, 117.4 KB → 118.94 KB gzip.
+  { pattern: /^App-.*\.chunk\.mjs$/, name: 'app', maxRaw: 420000, maxGzip: 119200 },
   { pattern: /^three-core-.*\.chunk\.mjs$/, name: 'three-core', maxRaw: 800000, maxGzip: 210000 }, // Three.js core
   // Three chunks are named index-<hash>: the main one, a ~280 KB one and a 250-byte one.
   // This used to separate them with /^index-[A-Z][a-z]/, written to exclude one specific

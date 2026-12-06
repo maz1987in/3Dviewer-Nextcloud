@@ -981,7 +981,7 @@ export default {
 		},
 
 		onToggleComparison() {
-			// Comparing scans and splats isn't available yet
+			// Comparing splats isn't available: their points are packed on the GPU
 			if (this.isOff('compare')) return
 			this.transformGizmoActive = false
 			this.$refs.viewer?.toggleComparisonMode?.()

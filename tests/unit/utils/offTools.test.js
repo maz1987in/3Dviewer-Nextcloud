@@ -15,6 +15,11 @@ test('a splat turns off every tool that needs a surface', () => {
 	expect(SPLAT_OFF).toEqual(['shading', 'measure', 'notes', 'compare', 'crossSection', 'printCheck', 'exploded', 'parts', 'transform', 'export', 'vr', 'ar'])
 })
 
+test('a scan can be compared, and a splat cannot', () => {
+	expect(offToolsFor({ pointCloud: { count: 1 } })).not.toContain('compare')
+	expect(offToolsFor({ splat: { count: 1 } })).toContain('compare')
+})
+
 test('what is open decides the list', () => {
 	expect(offToolsFor({ pointCloud: { count: 1 } })).toBe(POINT_CLOUD_OFF)
 	expect(offToolsFor({ splat: { count: 1 } })).toBe(SPLAT_OFF)

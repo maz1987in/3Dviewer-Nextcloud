@@ -16,7 +16,8 @@ import { defaultUp } from '../../pointclouds/upAxis.js'
 /**
  * @param {import('../BaseLoader.js').BaseLoader} loader - The format's loader, for processModel
  * @param {Blob|ArrayBuffer} input - The file
- * @param {object} context - The loading context; `thumbnail` asks for the thumbnail budget
+ * @param {object} context - The loading context; `thumbnail` asks for the thumbnail budget,
+ *   and `pointBudget` for a budget of its own (a scan compared with the open one)
  * @return {Promise<object>} processModel's result
  */
 export async function loadPointCloud(loader, input, context) {
@@ -25,7 +26,7 @@ export async function loadPointCloud(loader, input, context) {
 	let read
 	try {
 		read = await parsePointCloud(blob, ext, {
-			budget: context.thumbnail ? POINT_BUDGET.thumbnail : currentBudget(),
+			budget: context.thumbnail ? POINT_BUDGET.thumbnail : (context.pointBudget ?? currentBudget()),
 			inline: typeof window === 'undefined',
 			signal: context.abortController?.signal,
 			onProgress: (fraction) => context.updateProgress?.(Math.round(fraction * 100), 100),

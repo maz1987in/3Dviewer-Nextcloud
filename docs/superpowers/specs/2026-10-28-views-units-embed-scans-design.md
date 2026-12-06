@@ -28,7 +28,7 @@ Point clouds and splats serve two groups equally: surveyors and architects with 
 - Streaming multi-gigabyte survey datasets (server-side tiling, octrees such as Potree or 3D Tiles).
 - Converting a scan or a splat to STL or any other mesh format.
 - Georeferencing: showing coordinates in a map projection, or placing a scan on a map. Reading only the length unit from a scan's coordinate system is in scope (section 2).
-- Comparing scans: Compare and version comparison stay off for point clouds and splats. Comparing scans may come later as its own feature.
+- Comparing scans: Compare and version comparison stay off for point clouds and splats. Comparing scans may come later as its own feature. Done for scans in `2026-12-06-scan-comparison-design.md`; splats stay off.
 - Embedding on any site the admin hasn't listed.
 - Storing views on the server.
 

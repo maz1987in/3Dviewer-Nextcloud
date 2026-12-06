@@ -37,6 +37,14 @@ test('an ArrayBuffer is read as a Blob, and the thumbnailer gets its small budge
 	expect(parsePointCloud.mock.calls[0][2].budget).toBe(300_000)
 })
 
+test('a budget the context gives is used in place of the device\'s', async () => {
+	parsePointCloud.mockResolvedValue({ sink, unit: null, format: 'xyz' })
+
+	await loadModelByExtension('xyz', new Blob(['0 0 0']), context({ pointBudget: 5_000_000 }))
+
+	expect(parsePointCloud.mock.calls[0][2].budget).toBe(5_000_000)
+})
+
 test('Cancel loading reaches the worker', async () => {
 	parsePointCloud.mockResolvedValue({ sink, unit: null, format: 'xyz' })
 	const abortController = new AbortController()

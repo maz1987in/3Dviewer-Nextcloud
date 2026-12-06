@@ -334,8 +334,9 @@
 					<ViewerIcon class="btn-icon" name="comparison" :size="18" />
 					<span class="btn-text">{{ t('threedviewer', 'Overlay') }}</span>
 				</button>
-				<!-- Colours the open model where it differs from the earlier version -->
-				<button v-if="comparisonSource === 'version' && diffStats"
+				<!-- Colours the open model where it differs from the earlier version; meshes only:
+					two scans need a nearest-point search of their own -->
+				<button v-if="comparisonSource === 'version' && diffStats && !diffStats.original.points && !diffStats.comparison.points"
 					type="button"
 					class="comparison-btn"
 					:class="{ 'active': changesState.state === 'done' }"
@@ -430,42 +431,57 @@
 					</tr>
 				</thead>
 				<tbody>
-					<tr>
-						<td>{{ t('threedviewer', 'Vertices') }}</td>
+					<!-- A scan is counted by the points in its file; a mesh by its vertices, faces and meshes -->
+					<tr v-if="diffStats.original.points || diffStats.comparison.points">
+						<td>{{ t('threedviewer', 'Points') }}</td>
 						<td class="diff-col-orig">
-							{{ diffStats.original.vertices.toLocaleString() }}
+							{{ diffStats.original.points.toLocaleString() }}
 						</td>
 						<td class="diff-col-comp">
-							{{ diffStats.comparison.vertices.toLocaleString() }}
+							{{ diffStats.comparison.points.toLocaleString() }}
 						</td>
-						<td class="diff-col-delta" :class="diffDeltaClass(diffStats.delta.vertices)">
-							{{ formatDeltaInt(diffStats.delta.vertices) }}
-						</td>
-					</tr>
-					<tr>
-						<td>{{ t('threedviewer', 'Faces') }}</td>
-						<td class="diff-col-orig">
-							{{ diffStats.original.faces.toLocaleString() }}
-						</td>
-						<td class="diff-col-comp">
-							{{ diffStats.comparison.faces.toLocaleString() }}
-						</td>
-						<td class="diff-col-delta" :class="diffDeltaClass(diffStats.delta.faces)">
-							{{ formatDeltaInt(diffStats.delta.faces) }}
+						<td class="diff-col-delta" :class="diffDeltaClass(diffStats.delta.points)">
+							{{ formatDeltaInt(diffStats.delta.points) }}
 						</td>
 					</tr>
-					<tr>
-						<td>{{ t('threedviewer', 'Meshes') }}</td>
-						<td class="diff-col-orig">
-							{{ diffStats.original.meshes }}
-						</td>
-						<td class="diff-col-comp">
-							{{ diffStats.comparison.meshes }}
-						</td>
-						<td class="diff-col-delta" :class="diffDeltaClass(diffStats.delta.meshes)">
-							{{ formatDeltaInt(diffStats.delta.meshes) }}
-						</td>
-					</tr>
+					<template v-if="diffStats.original.meshes || diffStats.comparison.meshes">
+						<tr>
+							<td>{{ t('threedviewer', 'Vertices') }}</td>
+							<td class="diff-col-orig">
+								{{ diffStats.original.vertices.toLocaleString() }}
+							</td>
+							<td class="diff-col-comp">
+								{{ diffStats.comparison.vertices.toLocaleString() }}
+							</td>
+							<td class="diff-col-delta" :class="diffDeltaClass(diffStats.delta.vertices)">
+								{{ formatDeltaInt(diffStats.delta.vertices) }}
+							</td>
+						</tr>
+						<tr>
+							<td>{{ t('threedviewer', 'Faces') }}</td>
+							<td class="diff-col-orig">
+								{{ diffStats.original.faces.toLocaleString() }}
+							</td>
+							<td class="diff-col-comp">
+								{{ diffStats.comparison.faces.toLocaleString() }}
+							</td>
+							<td class="diff-col-delta" :class="diffDeltaClass(diffStats.delta.faces)">
+								{{ formatDeltaInt(diffStats.delta.faces) }}
+							</td>
+						</tr>
+						<tr>
+							<td>{{ t('threedviewer', 'Meshes') }}</td>
+							<td class="diff-col-orig">
+								{{ diffStats.original.meshes }}
+							</td>
+							<td class="diff-col-comp">
+								{{ diffStats.comparison.meshes }}
+							</td>
+							<td class="diff-col-delta" :class="diffDeltaClass(diffStats.delta.meshes)">
+								{{ formatDeltaInt(diffStats.delta.meshes) }}
+							</td>
+						</tr>
+					</template>
 					<tr>
 						<td>{{ t('threedviewer', 'BBox X') }}</td>
 						<td class="diff-col-orig">
@@ -2908,6 +2924,7 @@ export default {
 				recolour(root, 'height')
 			}
 			modelStatsComposable.analyzeModel(root, statsFile.filename, statsFile.size)
+			await turnComparedScan(up)
 		}
 
 		/**
@@ -4143,6 +4160,8 @@ export default {
 				wireframe: props.wireframe,
 				// An earlier version of the same file is in the unit chosen for it
 				fileUnit: fileUnit.chosen.value,
+				// A scan is turned the way the open scan is
+				scanUp: modelRoot.value?.userData?.tdvPointCloud?.up ?? null,
 			}
 			try {
 				await comparison.loadComparisonModelFromVersion(version, { fileId: props.fileId, filename: props.filename || '', dirPath: props.dir }, context)
@@ -4207,18 +4226,23 @@ export default {
 							applyWireframe: props.wireframe,
 							ensurePlaceholderRemoved: () => {},
 							wireframe: props.wireframe,
+							// A scan is turned the way the open scan is
+							scanUp: modelRoot.value?.userData?.tdvPointCloud?.up ?? null,
 						}
 
 						await comparison.loadComparisonModelFromPath(filePath, context)
 
 						addLoadedComparisonModel()
 					} catch (error) {
-						// Error occurred during loading
-						logger.error('ThreeViewer', 'Failed to load comparison model', error)
 						// Ensure rendering is resumed on error
 						renderPaused.value = false
-						// Exit comparison mode if picker was cancelled
-						comparison.toggleComparisonMode()
+						// Stopped by leaving comparison while it loaded: it is left already
+						if (error?.name !== 'AbortError') {
+							logger.error('ThreeViewer', 'Failed to load comparison model', error)
+						}
+						if (comparison.isComparisonMode.value) {
+							comparison.toggleComparisonMode()
+						}
 					}
 				} else {
 					// Exiting comparison mode - clear comparison
@@ -4355,6 +4379,31 @@ export default {
 				if (camera.isPositioningCamera !== undefined) {
 					camera.isPositioningCamera.value = false
 				}
+			}
+		}
+
+		/**
+		 * The open scan was turned, and back on the grid, while something is compared with it:
+		 * turn a scan compared the same way, and lay the two out and measure them again.
+		 * Overlay is taken off and put back, so the place it returns the model to beside the
+		 * open one is laid out afresh.
+		 *
+		 * @param {string} up - One of UPS
+		 */
+		async function turnComparedScan(up) {
+			const root = modelRoot.value
+			if (!comparison.hasComparisonModel.value || !root) {
+				return
+			}
+			const overlay = comparison.overlayActive.value
+			if (overlay) {
+				comparison.setOverlay(false, root, fitCameraToModels, scene.value)
+			}
+			await comparison.turnComparisonScan(up)
+			fitBothModelsToView()
+			comparison.computeDiffStats(root, props.filename || '', modelMillimetresPerUnit.value, diffLabels())
+			if (overlay) {
+				comparison.setOverlay(true, root, fitCameraToModels, scene.value)
 			}
 		}
 
