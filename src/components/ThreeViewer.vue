@@ -334,9 +334,9 @@
 					<ViewerIcon class="btn-icon" name="comparison" :size="18" />
 					<span class="btn-text">{{ t('threedviewer', 'Overlay') }}</span>
 				</button>
-				<!-- Colours the open model where it differs from the earlier version; meshes only:
-					two scans need a nearest-point search of their own -->
-				<button v-if="comparisonSource === 'version' && diffStats && !diffStats.original.points && !diffStats.comparison.points"
+				<!-- Colours the open model where it differs from the earlier version: two meshes, or
+					two scans; a scan against a mesh would be another measure -->
+				<button v-if="comparisonSource === 'version' && diffStats && ((!diffStats.original.points && !diffStats.comparison.points) || (diffStats.original.points && diffStats.comparison.points && !diffStats.original.meshes && !diffStats.comparison.meshes))"
 					type="button"
 					class="comparison-btn"
 					:class="{ 'active': changesState.state === 'done' }"
