@@ -323,25 +323,38 @@
 					<ViewerIcon class="btn-icon" name="visibility" :size="18" />
 					<span class="btn-text">{{ t('threedviewer', 'Comparison') }}</span>
 				</button>
-				<!-- Only once Compare has laid the two out: diffStats is filled in after that -->
-				<button v-if="comparisonSource === 'version' && diffStats"
+				<!-- Only once Compare has laid the two out: diffStats is filled in after that. Align
+					finds where the compared model fits this one, by turning and moving it -->
+				<button v-if="diffStats"
+					type="button"
+					class="comparison-btn"
+					:class="{ active: aligned }"
+					:aria-pressed="aligned ? 'true' : 'false'"
+					:title="alignProgress !== null ? t('threedviewer', 'Stop aligning') : (aligned ? t('threedviewer', 'Take the alignment away') : t('threedviewer', 'Find where the compared model fits this one'))"
+					@click="toggleAlign">
+					<ViewerIcon class="btn-icon" name="transform" :size="18" />
+					<span class="btn-text">{{ alignProgress !== null ? t('threedviewer', 'Align {percent}%', { percent: Math.round(alignProgress * 100) }) : t('threedviewer', 'Align') }}</span>
+				</button>
+				<!-- An earlier version shares the open file's coordinates; another file is laid on
+					it once aligned -->
+				<button v-if="(comparisonSource === 'version' || aligned) && diffStats"
 					type="button"
 					class="comparison-btn"
 					:class="{ 'active': overlayActive }"
 					:aria-pressed="overlayActive ? 'true' : 'false'"
-					:title="t('threedviewer', 'Show the earlier version on top of this one')"
+					:title="comparisonSource === 'version' ? t('threedviewer', 'Show the earlier version on top of this one') : t('threedviewer', 'Show the compared model on top of this one')"
 					@click="toggleOverlay">
 					<ViewerIcon class="btn-icon" name="comparison" :size="18" />
 					<span class="btn-text">{{ t('threedviewer', 'Overlay') }}</span>
 				</button>
 				<!-- Colours the open model where it differs from the earlier version: two meshes, or
 					two scans; a scan against a mesh would be another measure -->
-				<button v-if="comparisonSource === 'version' && diffStats && ((!diffStats.original.points && !diffStats.comparison.points) || (diffStats.original.points && diffStats.comparison.points && !diffStats.original.meshes && !diffStats.comparison.meshes))"
+				<button v-if="(comparisonSource === 'version' || aligned) && diffStats && ((!diffStats.original.points && !diffStats.comparison.points) || (diffStats.original.points && diffStats.comparison.points && !diffStats.original.meshes && !diffStats.comparison.meshes))"
 					type="button"
 					class="comparison-btn"
 					:class="{ 'active': changesState.state === 'done' }"
 					:aria-pressed="changesState.state === 'done' ? 'true' : 'false'"
-					:title="changesState.state === 'running' ? t('threedviewer', 'Stop measuring what changed') : t('threedviewer', 'Colour what changed since the earlier version')"
+					:title="changesState.state === 'running' ? t('threedviewer', 'Stop measuring what changed') : (comparisonSource === 'version' ? t('threedviewer', 'Colour what changed since the earlier version') : t('threedviewer', 'Colour where this model differs from the compared one'))"
 					@click="toggleChanges">
 					<ViewerIcon class="btn-icon" name="palette" :size="18" />
 					<span class="btn-text">{{ changesState.state === 'running' ? t('threedviewer', 'Changes {percent}%', { percent: Math.round(changesState.progress * 100) }) : t('threedviewer', 'Changes') }}</span>
@@ -532,6 +545,10 @@
 					</tr>
 				</tbody>
 			</table>
+			<!-- How closely Align fitted the compared model -->
+			<p v-if="aligned && alignMedianMm !== null" class="diff-aligned">
+				{{ t('threedviewer', 'Aligned: half the points within {size}', { size: changeLength(alignMedianMm) }) }}
+			</p>
 			<!-- What Changes found: a key to its colours, and the change under the pointer -->
 			<VersionChangesKey v-if="changesState.state !== 'idle'"
 				:state="changesState"
@@ -3345,7 +3362,8 @@ export default {
 			} else if (comparison.comparisonModel.value && modelRoot.value) {
 				// The key to the colours is in the diff panel
 				comparison.showDiffOverlayPanel()
-				await changes.run(modelRoot.value, comparison.comparisonModel.value)
+				// Where Align fitted the compared model, or the files' own coordinates
+				await changes.run(modelRoot.value, comparison.comparisonModel.value, comparison.placingOf(modelRoot.value))
 			}
 		}
 
@@ -3355,8 +3373,12 @@ export default {
 		const toggleTransformGizmo = () => {
 			// Turn off measurement/annotation when enabling gizmo
 			if (!transformGizmo.isActive.value) {
-				if (measurement.isActive.value) measurement.toggleMeasurement()
-				if (annotation.isActive.value) annotation.toggleAnnotation()
+				if (measurement.isActive.value) {
+					measurement.toggleMeasurement()
+				}
+				if (annotation.isActive.value) {
+					annotation.toggleAnnotation()
+				}
 			}
 			transformGizmo.toggle(toRaw(modelRoot.value))
 		}
@@ -4354,6 +4376,96 @@ export default {
 			})
 		}
 
+		// Compare's Align: where the compared model fits the open one. Its progress while it
+		// runs, from 0 to 1, and null when it does not
+		const alignProgress = ref(null)
+		let alignController = null
+
+		/**
+		 * Take the alignment away: a version back in its file's coordinates, another file back
+		 * beside the open model, where Overlay is not offered for it.
+		 */
+		const forgetAlignment = () => {
+			const root = modelRoot.value
+			comparison.clearAlignment()
+			// The colours were measured where the model was aligned
+			versionChanges.value?.clear()
+			if (comparison.comparisonSource.value === 'version') {
+				comparison.syncOverlay(root)
+			} else {
+				comparison.setOverlay(false, root, fitCameraToModels, scene.value)
+			}
+		}
+
+		/**
+		 * Find where the compared model fits the open one and lay it there; stop while it
+		 * runs, and take the alignment away once there is one.
+		 */
+		const toggleAlign = async () => {
+			if (alignController) {
+				alignController.abort()
+				return
+			}
+			const root = modelRoot.value
+			if (!root || !comparison.comparisonModel.value) {
+				return
+			}
+			if (comparison.aligned.value) {
+				forgetAlignment()
+				return
+			}
+			const controller = new AbortController()
+			alignController = controller
+			alignProgress.value = 0
+			try {
+				const result = await comparison.align(root, {
+					openMmPerUnit: modelMillimetresPerUnit.value,
+					signal: controller.signal,
+					onProgress: (done, total) => {
+						if (alignController === controller) {
+							alignProgress.value = total > 0 ? done / total : 0
+						}
+					},
+				})
+				if (toRaw(modelRoot.value) !== toRaw(root)) {
+					// Fitted to a model since replaced
+					comparison.clearAlignment()
+					return
+				}
+				if (result.refused) {
+					emit('push-toast', { type: 'warning', message: t('threedviewer', 'Couldn\'t find where these models match'), timeout: 5000 })
+					return
+				}
+				// The colours were measured where the model was before
+				versionChanges.value?.clear()
+				if (comparison.overlayActive.value) {
+					comparison.syncOverlay(root)
+					fitCameraToModels(toRaw(root), toRaw(comparison.comparisonModel.value))
+				} else {
+					comparison.setOverlay(true, root, fitCameraToModels, scene.value)
+				}
+				// The fit is told in the diff panel
+				comparison.showDiffOverlayPanel()
+			} catch (error) {
+				if (error?.name !== 'AbortError') {
+					logger.warn('ThreeViewer', 'Could not align the compared model', error)
+					emit('push-toast', { type: 'error', message: t('threedviewer', 'Couldn\'t find where these models match'), timeout: 5000 })
+				}
+			} finally {
+				if (alignController === controller) {
+					alignController = null
+					alignProgress.value = null
+				}
+			}
+		}
+
+		// Another model on either side: a fit running for the old ones stops, and one found
+		// for them is forgotten
+		watch(() => [comparison.comparisonModel.value, modelRoot.value], () => {
+			alignController?.abort()
+			comparison.clearAlignment()
+		})
+
 		/**
 		 * Fit both original and comparison models to camera view
 		 * Positions models side by side and adjusts camera to show both
@@ -4395,8 +4507,14 @@ export default {
 			if (!comparison.hasComparisonModel.value || !root) {
 				return
 			}
-			const overlay = comparison.overlayActive.value
-			if (overlay) {
+			if (comparison.aligned.value) {
+				// The fit was found for the scans as they were
+				comparison.clearAlignment()
+				versionChanges.value?.clear()
+			}
+			// Overlay is offered for another file only while it is aligned
+			const overlay = comparison.overlayActive.value && comparison.comparisonSource.value === 'version'
+			if (comparison.overlayActive.value) {
 				comparison.setOverlay(false, root, fitCameraToModels, scene.value)
 			}
 			await comparison.turnComparisonScan(up)
@@ -5206,6 +5324,10 @@ export default {
 			comparisonFilenameRef: comparison.comparisonFilename,
 			diffStats: comparison.diffStats,
 			comparisonSource: comparison.comparisonSource,
+			aligned: comparison.aligned,
+			alignMedianMm: comparison.alignMedianMm,
+			alignProgress,
+			toggleAlign,
 			printCheck,
 			printCheckActive,
 			printCheckState,
@@ -6239,6 +6361,12 @@ export default {
 .comparison-diff-overlay .diff-label-vs {
 	flex: 0 0 auto;
 	opacity: 0.6;
+}
+
+.comparison-diff-overlay .diff-aligned {
+	margin: 6px 0 0;
+	font-size: 11px;
+	opacity: 0.85;
 }
 
 .comparison-diff-overlay .diff-table {

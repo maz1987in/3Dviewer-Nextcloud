@@ -46,7 +46,8 @@ because each scan is centred on its own origin and the earlier one is never turn
 - **Colouring what changed between two scans** (cloud-to-cloud distance). That is the next
   follow-up. Done: `2026-12-06-scan-changes-design.md`.
 - **Aligning two scans whose coordinates differ** (registration, ICP). Two files are compared
-  in the coordinates they were written in, as meshes are.
+  in the coordinates they were written in, as meshes are. Done:
+  `2026-12-06-align-comparison-design.md`.
 
 ## Anti-goals
 

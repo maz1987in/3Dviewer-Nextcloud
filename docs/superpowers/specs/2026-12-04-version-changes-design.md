@@ -30,7 +30,8 @@ viewer-tools design left "colouring exactly which surfaces changed" for later; t
 - Colouring the earlier version. Material that was taken away shows on the open model's
   surface beneath it, and Overlay's ghost shows the old shape.
 - Comparing with another file. Two files share no coordinates, so a distance between them
-  means nothing without aligning them first, which is its own feature.
+  means nothing without aligning them first, which is its own feature. Done:
+  `2026-12-06-align-comparison-design.md`.
 - Comparing scans or splats: Compare is off for them already.
 - A setting for the tolerance or the colours.
 
