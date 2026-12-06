@@ -1,0 +1,568 @@
+/**
+ * SPDX-FileCopyrightText: 2026 Nextcloud contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * What a STEP file says about its products: each one's id (its part number), description,
+ * revision and the attributes a CAD user gave it, read from the file's text (ISO 10303-21)
+ * and kept on the parts OCCT named after it, for the Parts panel. OCCT itself passes on
+ * names and colours only.
+ *
+ * OCCT names a product's node after the product's name, or its id when the name is empty;
+ * a name two products share is matched by neither, so no part shows another's data.
+ *
+ * Plain module, no DOM and no translations: the thumbnail worker runs the STEP loader too.
+ */
+
+import { setFileProperties } from '../utils/fileProperties.js'
+
+/** The instances read; every other one is passed over unparsed. */
+const WANTED = new Set([
+	'PRODUCT',
+	'PRODUCT_DEFINITION_FORMATION',
+	'PRODUCT_DEFINITION_FORMATION_WITH_SPECIFIED_SOURCE',
+	'PRODUCT_DEFINITION',
+	'PRODUCT_DEFINITION_SHAPE',
+	'PROPERTY_DEFINITION',
+	'PROPERTY_DEFINITION_REPRESENTATION',
+	'REPRESENTATION',
+	'DESCRIPTIVE_REPRESENTATION_ITEM',
+	'VALUE_REPRESENTATION_ITEM',
+])
+
+/** Where a statement may end, or a string or a comment begin. */
+const STOP = /[';/]/g
+
+/** The start of an instance: its number and its type (empty for a complex instance). */
+const HEAD = /#(\d+)\s*=\s*([A-Za-z0-9_]*)/y
+
+/** How much of a file is decoded at a time, so its text is never held whole. */
+const PIECE_BYTES = 8 * 1024 * 1024
+
+/** The longest an instance read for its parameters may be; past it, it is passed over. */
+const MAX_KEPT = 16 * 1024 * 1024
+
+/** The most text before a statement's `#n=TYPE` is known; past it, it is no instance. */
+const MAX_HEAD = 4096
+
+// Where the reader is: in a statement's own text, in a string or in a comment, or on a
+// character whose meaning the next one decides, at the end of a piece
+const CODE = 0
+const STRING = 1
+const STRING_QUOTE = 2
+const COMMENT = 3
+const COMMENT_STAR = 4
+const SLASH = 5
+
+/**
+ * @param {string} text - The start of a statement
+ * @return {?{id: number, type: string, at: number}|false|undefined} Its instance's number,
+ *   type and where its parameters begin; false when it is none; undefined when its start
+ *   has not all come yet
+ */
+function headOf(text) {
+	let first = 0
+	for (;;) {
+		while (first < text.length && /\s/.test(text[first])) {
+			first++
+		}
+		if (!text.startsWith('/*', first)) {
+			break
+		}
+		const end = text.indexOf('*/', first + 2)
+		if (end === -1) {
+			return undefined
+		}
+		first = end + 2
+	}
+	// Nothing yet, or the `/` that may begin a comment
+	if (first === text.length || (first === text.length - 1 && text[first] === '/')) {
+		return undefined
+	}
+	HEAD.lastIndex = first
+	const head = HEAD.exec(text)
+	if (!head) {
+		return text[first] === '#' && /^#\d*\s*=?\s*$/.test(text.slice(first)) ? undefined : false
+	}
+	return HEAD.lastIndex < text.length ? { id: Number(head[1]), type: head[2], at: HEAD.lastIndex } : undefined
+}
+
+/**
+ * A reader of a file's statements, handed its text in pieces. Every character is read once,
+ * whatever the pieces: a string and a comment are passed over whole, carried from one piece
+ * to the next, so text in one is never taken for an instance and a `;` in one ends nothing,
+ * and no file, however it is made, takes longer than its length to read. Only the text of
+ * an instance of a wanted type is kept, up to MAX_KEPT; statements that are not instances,
+ * the header's among them, are passed over.
+ *
+ * @param {(type: string) => boolean} wanted - Whether an instance of a type is read
+ * @param {(id: number, type: string, parameters: string) => void} visit - Called for each
+ *   instance read, with its number, its type and the text of its parameters
+ * @return {(piece: string) => void} Takes the next piece of the text
+ */
+function statementReader(wanted, visit) {
+	let mode = CODE
+	// The statement's text so far, while it may be a wanted instance; and whether it may
+	let kept = ''
+	let keeping = true
+	// Its head, once known
+	let head
+
+	const decide = () => {
+		if (head === undefined) {
+			head = headOf(kept)
+			if (head === undefined && kept.length > MAX_HEAD) {
+				head = false
+			}
+		}
+		if (head === false || (head && !wanted(head.type)) || kept.length > MAX_KEPT) {
+			keeping = false
+			kept = ''
+		}
+	}
+	const end = () => {
+		if (keeping) {
+			decide()
+		}
+		if (keeping && head) {
+			visit(head.id, head.type, kept.slice(head.at))
+		}
+		kept = ''
+		keeping = true
+		head = undefined
+	}
+
+	return (piece) => {
+		let from = 0
+		let i = 0
+		const n = piece.length
+		while (i < n) {
+			if (mode === STRING) {
+				const quote = piece.indexOf("'", i)
+				if (quote === -1) {
+					i = n
+				} else if (quote + 1 === n) {
+					mode = STRING_QUOTE
+					i = n
+				} else if (piece.charCodeAt(quote + 1) === 39) {
+					i = quote + 2
+				} else {
+					mode = CODE
+					i = quote + 1
+				}
+				continue
+			}
+			if (mode === STRING_QUOTE) {
+				// The quote that ended the last piece: escaped if this one starts with another
+				if (piece.charCodeAt(i) === 39) {
+					mode = STRING
+					i++
+				} else {
+					mode = CODE
+				}
+				continue
+			}
+			if (mode === COMMENT) {
+				const close = piece.indexOf('*/', i)
+				if (close === -1) {
+					mode = piece.charCodeAt(n - 1) === 42 ? COMMENT_STAR : COMMENT
+					i = n
+				} else {
+					mode = CODE
+					i = close + 2
+				}
+				continue
+			}
+			if (mode === COMMENT_STAR || mode === SLASH) {
+				const star = mode === SLASH ? 42 : 47
+				const closes = piece.charCodeAt(i) === star
+				mode = closes ? (mode === SLASH ? COMMENT : CODE) : (mode === SLASH ? CODE : COMMENT)
+				if (closes) {
+					i++
+				}
+				continue
+			}
+			STOP.lastIndex = i
+			const stop = STOP.exec(piece)
+			if (!stop) {
+				i = n
+				continue
+			}
+			i = stop.index + 1
+			if (stop[0] === "'") {
+				mode = STRING
+			} else if (stop[0] === '/') {
+				if (i === n) {
+					mode = SLASH
+				} else if (piece.charCodeAt(i) === 42) {
+					mode = COMMENT
+					i++
+				}
+			} else {
+				if (keeping) {
+					kept += piece.slice(from, stop.index)
+				}
+				end()
+				from = i
+			}
+		}
+		if (keeping) {
+			kept += piece.slice(from)
+			decide()
+		}
+	}
+}
+
+/**
+ * @param {string} raw - A string's text between its quotes, its `''` already made `'`
+ * @return {string} It, with Part 21's encodings decoded
+ */
+export function decodeStepString(raw) {
+	if (!raw.includes('\\')) {
+		return raw
+	}
+	let out = ''
+	let i = 0
+	while (i < raw.length) {
+		if (raw[i] === '\\') {
+			if (raw.startsWith('\\\\', i)) {
+				out += '\\'
+				i += 2
+				continue
+			}
+			const wide = raw.startsWith('\\X2\\', i) ? 4 : raw.startsWith('\\X4\\', i) ? 8 : 0
+			if (wide) {
+				const end = raw.indexOf('\\X0\\', i + 4)
+				const hex = raw.slice(i + 4, end === -1 ? raw.length : end)
+				for (let j = 0; j + wide <= hex.length; j += wide) {
+					out += String.fromCodePoint(parseInt(hex.slice(j, j + wide), 16))
+				}
+				i = end === -1 ? raw.length : end + 4
+				continue
+			}
+			if (raw.startsWith('\\X\\', i)) {
+				out += String.fromCharCode(parseInt(raw.slice(i + 3, i + 5), 16))
+				i += 5
+				continue
+			}
+			if (raw.startsWith('\\S\\', i) && i + 3 < raw.length) {
+				out += String.fromCharCode(raw.charCodeAt(i + 3) + 128)
+				i += 4
+				continue
+			}
+			// A code page for \S\ that follows (\PA\): ISO 8859-1 is assumed throughout
+			if (raw[i + 1] === 'P' && raw[i + 3] === '\\') {
+				i += 4
+				continue
+			}
+		}
+		out += raw[i]
+		i++
+	}
+	return out
+}
+
+/**
+ * Parameters of an instance, as values: a string, a number, `{ref}`, `{enum}`, a typed
+ * value `{type, value}`, a list, or null for `$` and `*`.
+ *
+ * @param {string} text - The instance's text after its type: "(…)"
+ * @return {Array} Its parameters
+ * @throws {SyntaxError} When it is not one STEP knows
+ */
+function parseParameters(text) {
+	let i = 0
+	const fail = () => {
+		throw new SyntaxError(`Unexpected "${text[i] ?? 'end'}" in a STEP instance`)
+	}
+	// Spaces and comments, which may come between any two parameters
+	const space = () => {
+		for (;;) {
+			while (i < text.length && /\s/.test(text[i])) {
+				i++
+			}
+			if (text[i] !== '/' || text[i + 1] !== '*') {
+				return
+			}
+			const end = text.indexOf('*/', i + 2)
+			if (end === -1) {
+				fail()
+			}
+			i = end + 2
+		}
+	}
+	// A list and a value hold each other: declared, so either may come first
+	function list() {
+		const values = []
+		i++
+		space()
+		if (text[i] === ')') {
+			i++
+			return values
+		}
+		for (;;) {
+			values.push(value())
+			space()
+			if (text[i] === ',') {
+				i++
+			} else if (text[i] === ')') {
+				i++
+				return values
+			} else {
+				fail()
+			}
+		}
+	}
+	function value() {
+		space()
+		const c = text[i]
+		if (c === "'") {
+			let raw = ''
+			i++
+			for (;;) {
+				const end = text.indexOf("'", i)
+				if (end === -1) {
+					fail()
+				}
+				raw += text.slice(i, end)
+				i = end + 1
+				if (text[i] !== "'") {
+					return decodeStepString(raw)
+				}
+				raw += "'"
+				i++
+			}
+		}
+		if (c === '(') {
+			return list()
+		}
+		if (c === '#') {
+			const match = /^#(\d+)/.exec(text.slice(i, i + 24))
+			if (!match) {
+				fail()
+			}
+			i += match[0].length
+			return { ref: Number(match[1]) }
+		}
+		if (c === '$' || c === '*') {
+			i++
+			return null
+		}
+		if (c === '.') {
+			const end = text.indexOf('.', i + 1)
+			if (end === -1) {
+				fail()
+			}
+			const name = text.slice(i + 1, end)
+			i = end + 1
+			return { enum: name }
+		}
+		const number = /^[+-]?\d+(?:\.\d*)?(?:[eE][+-]?\d+)?/.exec(text.slice(i, i + 40))
+		if (number) {
+			i += number[0].length
+			return Number(number[0])
+		}
+		const type = /^[A-Za-z_][A-Za-z0-9_]*/.exec(text.slice(i, i + 80))
+		if (type) {
+			i += type[0].length
+			space()
+			if (text[i] !== '(') {
+				fail()
+			}
+			const [inner] = list()
+			return { type: type[0], value: inner }
+		}
+		return fail()
+	}
+	space()
+	if (text[i] !== '(') {
+		fail()
+	}
+	const parameters = list()
+	space()
+	if (i < text.length) {
+		fail()
+	}
+	return parameters
+}
+
+/**
+ * @param {unknown} value - A parameter
+ * @return {string} It, if it is a string; otherwise empty
+ */
+const text = (value) => (typeof value === 'string' ? value : '')
+
+/**
+ * @param {unknown} value - A parameter
+ * @return {?number} The instance it refers to
+ */
+const ref = (value) => (value && typeof value === 'object' && Number.isInteger(value.ref) ? value.ref : null)
+
+/**
+ * @param {unknown} value - A value item's value: a typed value, mostly
+ * @return {string|number|boolean|null} It, as the panel can show it; null for anything else
+ */
+function scalarOf(value) {
+	const inner = value && typeof value === 'object' && 'type' in value ? value.value : value
+	if (typeof inner === 'string' || (typeof inner === 'number' && Number.isFinite(inner))) {
+		return inner
+	}
+	if (inner && typeof inner === 'object' && (inner.enum === 'T' || inner.enum === 'F')) {
+		return inner.enum === 'T'
+	}
+	return null
+}
+
+/**
+ * @param {string} name - A property definition's name
+ * @return {boolean} Whether it is a validation property, written to check a translation
+ */
+const isValidation = (name) => name.toLowerCase().replace(/_/g, ' ').includes('validation property')
+
+/**
+ * Each product of a STEP file, by the name OCCT gives the parts it makes of it.
+ *
+ * @param {string|Iterable<string>} source - The file's text, whole or in pieces
+ * @return {Map<string, ?{id: string, name: string, description: string, revision: string, groups: {name: string, properties: {name: string, value: string|number|boolean}[]}[]}>}
+ *   null for a name two products share
+ */
+export function readStepProducts(source) {
+	const instances = new Map()
+	const read = statementReader((type) => WANTED.has(type), (id, type, parameters) => {
+		try {
+			instances.set(id, { type, parameters: parseParameters(parameters) })
+		} catch {
+			// An instance it cannot read is left out; the rest are read
+		}
+	})
+	for (const piece of typeof source === 'string' ? [source] : source) {
+		read(piece)
+	}
+	const of = (id, ...types) => {
+		const instance = id === null ? null : instances.get(id)
+		return instance && types.includes(instance.type) ? instance.parameters : null
+	}
+
+	const products = new Map()
+	for (const [id, { type, parameters }] of instances) {
+		if (type === 'PRODUCT') {
+			products.set(id, {
+				id: text(parameters[0]),
+				name: text(parameters[1]),
+				description: text(parameters[2]),
+				revision: '',
+				groups: new Map(),
+			})
+		}
+	}
+	// The product a version, a definition or a definition's shape is of
+	const productOf = (id) => {
+		let at = id
+		const shape = of(at, 'PRODUCT_DEFINITION_SHAPE')
+		if (shape) {
+			at = ref(shape[2])
+		}
+		const definition = of(at, 'PRODUCT_DEFINITION')
+		if (definition) {
+			at = ref(definition[2])
+		}
+		const formation = of(at, 'PRODUCT_DEFINITION_FORMATION', 'PRODUCT_DEFINITION_FORMATION_WITH_SPECIFIED_SOURCE')
+		return formation ? products.get(ref(formation[2])) ?? null : null
+	}
+	for (const [, { type, parameters }] of instances) {
+		if (type === 'PRODUCT_DEFINITION_FORMATION' || type === 'PRODUCT_DEFINITION_FORMATION_WITH_SPECIFIED_SOURCE') {
+			const product = products.get(ref(parameters[2]))
+			if (product && !product.revision) {
+				product.revision = text(parameters[0]).trim()
+			}
+		}
+	}
+	for (const [, { type, parameters }] of instances) {
+		if (type !== 'PROPERTY_DEFINITION_REPRESENTATION') {
+			continue
+		}
+		const definition = of(ref(parameters[0]), 'PROPERTY_DEFINITION')
+		const representation = of(ref(parameters[1]), 'REPRESENTATION')
+		if (!definition || !representation || isValidation(text(definition[0]))) {
+			continue
+		}
+		const product = productOf(ref(definition[2]))
+		if (!product) {
+			continue
+		}
+		const properties = []
+		for (const item of Array.isArray(representation[1]) ? representation[1] : []) {
+			const descriptive = of(ref(item), 'DESCRIPTIVE_REPRESENTATION_ITEM')
+			if (descriptive) {
+				properties.push({ name: text(descriptive[0]), value: text(descriptive[1]) })
+				continue
+			}
+			const valued = of(ref(item), 'VALUE_REPRESENTATION_ITEM')
+			const value = valued ? scalarOf(valued[1]) : null
+			if (value !== null) {
+				properties.push({ name: text(valued[0]), value })
+			}
+		}
+		if (properties.length === 0) {
+			continue
+		}
+		const name = text(definition[0]) || text(representation[0])
+		if (!product.groups.has(name)) {
+			product.groups.set(name, [])
+		}
+		product.groups.get(name).push(...properties)
+	}
+
+	const byName = new Map()
+	for (const product of products.values()) {
+		const key = product.name.trim() || product.id.trim()
+		if (key === '') {
+			continue
+		}
+		const data = { ...product, groups: [...product.groups].map(([name, properties]) => ({ name, properties })) }
+		byName.set(key, byName.has(key) ? null : data)
+	}
+	return byName
+}
+
+/**
+ * @param {Uint8Array} bytes - A file
+ * @yields {string} Its text as UTF-8, PIECE_BYTES at a time: a file of hundreds of
+ *   megabytes is never one string, which would hold it twice over, or four times over in
+ *   the two bytes a character V8 gives text with any character past Latin-1
+ */
+function* decodedPieces(bytes) {
+	const decoder = new TextDecoder('utf-8')
+	for (let i = 0; i < bytes.length; i += PIECE_BYTES) {
+		yield decoder.decode(bytes.subarray(i, i + PIECE_BYTES), { stream: i + PIECE_BYTES < bytes.length })
+	}
+}
+
+/**
+ * Keep each product's data on the parts named after it.
+ *
+ * @param {object} root - The model OCCT's result was built into (a THREE.Object3D)
+ * @param {ArrayBuffer|Uint8Array} buffer - The STEP file
+ * @return {number} How many parts were given data
+ */
+export function attachStepProducts(root, buffer) {
+	const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer)
+	const products = readStepProducts(decodedPieces(bytes))
+	let count = 0
+	if (products.size === 0) {
+		return count
+	}
+	root.traverse((node) => {
+		const product = node !== root && typeof node.name === 'string' ? products.get(node.name.trim()) : null
+		if (product) {
+			setFileProperties(node, {
+				kind: 'step',
+				id: product.id,
+				description: product.description,
+				revision: product.revision,
+				groups: product.groups,
+			})
+			count++
+		}
+	})
+	return count
+}

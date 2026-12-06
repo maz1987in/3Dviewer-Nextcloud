@@ -155,6 +155,40 @@ describe('dotbim', () => {
 	})
 })
 
+describe('STEP', () => {
+	it('shows the product\'s number, description and revision, and its attributes', () => {
+		const mesh = new THREE.Mesh()
+		setFileProperties(mesh, {
+			kind: 'step',
+			id: 'B-12',
+			description: 'M6 bolt',
+			revision: 'C',
+			groups: [
+				{ name: 'user defined attributes', properties: [{ name: 'Material', value: 'Steel 8.8' }, { name: 'Quantity', value: 4 }, { name: 'Coated', value: true }] },
+				{ name: '', properties: [{ name: 'Finish', value: 'Anodised' }] },
+			],
+		})
+
+		const result = partPropertiesOf(row(mesh))
+
+		expect(result.facts).toEqual([
+			{ name: 'Part number', value: 'B-12' },
+			{ name: 'Description', value: 'M6 bolt' },
+			{ name: 'Revision', value: 'C' },
+		])
+		expect(result.sets).toEqual([
+			{ name: 'user defined attributes', properties: [{ name: 'Material', value: 'Steel 8.8' }, { name: 'Quantity', value: '4' }, { name: 'Coated', value: 'Yes' }] },
+			{ name: 'Properties', properties: [{ name: 'Finish', value: 'Anodised' }] },
+		])
+	})
+
+	it('leaves out what the product does not have', () => {
+		const mesh = new THREE.Mesh()
+		setFileProperties(mesh, { kind: 'step', id: 'P-1', description: '', revision: '', groups: [] })
+		expect(partPropertiesOf(row(mesh))).toEqual({ facts: [{ name: 'Part number', value: 'P-1' }], sets: [] })
+	})
+})
+
 describe('FreeCAD', () => {
 	const freecad = (groups, extra = {}) => {
 		const group = new THREE.Group()

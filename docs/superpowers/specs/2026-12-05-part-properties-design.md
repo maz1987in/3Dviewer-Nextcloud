@@ -38,6 +38,8 @@ FreeCAD parts also had poor names: a body was called after the file its shape is
 ## Non-goals
 
 - STEP, IGES and BREP product data. The OCCT runtime hands over names and colours only.
+  (STEP's is done in `2026-12-06-step-product-data-design.md`, read from the file's text;
+  IGES and BREP have no product records.)
   Reading the `PRODUCT` records from the STEP text and matching them to the meshes is its
   own piece of work.
 - FBX user properties, 3MF per-object metadata and Collada `<extra>`: three.js's loaders
