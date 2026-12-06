@@ -34,4 +34,11 @@ describe('min and max', () => {
 		expect(max([])).toBe(-Infinity)
 		expect(max([1, NaN])).toBeNaN()
 	})
+
+	it('pass over a hole in a list of objects', () => {
+		// eslint-disable-next-line no-sparse-arrays
+		const holed = [{ v: 1 }, , { v: 3 }]
+		expect(min(holed, 'v')).toBe(1)
+		expect(max(holed, 'v')).toBe(3)
+	})
 })

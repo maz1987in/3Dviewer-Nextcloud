@@ -129,7 +129,7 @@ export function min(array, property = null) {
 	// A loop, not Math.min(...array): past about 120,000 arguments V8 throws
 	let least = Infinity
 	for (const item of array) {
-		least = Math.min(least, property !== null ? item[property] || Infinity : item)
+		least = Math.min(least, property !== null ? item?.[property] || Infinity : item)
 	}
 	return least
 }
@@ -148,7 +148,7 @@ export function max(array, property = null) {
 	// A loop, not Math.max(...array): past about 120,000 arguments V8 throws
 	let greatest = -Infinity
 	for (const item of array) {
-		greatest = Math.max(greatest, property !== null ? item[property] || -Infinity : item)
+		greatest = Math.max(greatest, property !== null ? item?.[property] || -Infinity : item)
 	}
 	return greatest
 }

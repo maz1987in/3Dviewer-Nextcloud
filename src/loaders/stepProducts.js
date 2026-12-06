@@ -22,15 +22,15 @@ const WANTED = new Set([
 	'PRODUCT_DEFINITION_FORMATION',
 	'PRODUCT_DEFINITION_FORMATION_WITH_SPECIFIED_SOURCE',
 	'PRODUCT_DEFINITION',
+	'PRODUCT_DEFINITION_WITH_ASSOCIATED_DOCUMENTS',
 	'PRODUCT_DEFINITION_SHAPE',
 	'PROPERTY_DEFINITION',
 	'PROPERTY_DEFINITION_REPRESENTATION',
 	'REPRESENTATION',
 	'DESCRIPTIVE_REPRESENTATION_ITEM',
 	'VALUE_REPRESENTATION_ITEM',
-	// Which version of a product has a shape, and which products are assemblies
+	// Which version of a product has a shape
 	'SHAPE_DEFINITION_REPRESENTATION',
-	'NEXT_ASSEMBLY_USAGE_OCCURRENCE',
 ])
 
 /** Where a statement may end, or a string or a comment begin. */
@@ -454,7 +454,6 @@ export function readStepProducts(source) {
 				name: text(parameters[1]),
 				description: text(parameters[2]),
 				revision: '',
-				assembly: false,
 				groups: new Map(),
 				// The definition shown: of the version that has a shape, as OCCT draws it
 				definition: null,
@@ -462,9 +461,11 @@ export function readStepProducts(source) {
 		}
 	}
 	const FORMATIONS = ['PRODUCT_DEFINITION_FORMATION', 'PRODUCT_DEFINITION_FORMATION_WITH_SPECIFIED_SOURCE']
+	// A definition written with its documents is a definition, its parameters first the same
+	const DEFINITIONS = ['PRODUCT_DEFINITION', 'PRODUCT_DEFINITION_WITH_ASSOCIATED_DOCUMENTS']
 	// The product a definition is of
 	const productOfDefinition = (id) => {
-		const definition = of(id, 'PRODUCT_DEFINITION')
+		const definition = of(id, ...DEFINITIONS)
 		const formation = definition ? of(ref(definition[2]), ...FORMATIONS) : null
 		return formation ? products.get(ref(formation[2])) ?? null : null
 	}
@@ -472,7 +473,7 @@ export function readStepProducts(source) {
 	const definitionOf = (id) => {
 		const shape = of(id, 'PRODUCT_DEFINITION_SHAPE')
 		const at = shape ? ref(shape[2]) : id
-		return of(at, 'PRODUCT_DEFINITION') ? at : null
+		return of(at, ...DEFINITIONS) ? at : null
 	}
 	const shaped = new Set()
 	for (const [, { type, parameters }] of instances) {
@@ -481,29 +482,38 @@ export function readStepProducts(source) {
 			if (definition !== null) {
 				shaped.add(definition)
 			}
-		} else if (type === 'NEXT_ASSEMBLY_USAGE_OCCURRENCE') {
-			const assembly = productOfDefinition(ref(parameters[3]))
-			if (assembly) {
-				assembly.assembly = true
-			}
 		}
 	}
 	// Each product's definition: its first with a shape, or else its first
 	for (const [id, { type }] of instances) {
-		const product = type === 'PRODUCT_DEFINITION' ? productOfDefinition(id) : null
+		const product = DEFINITIONS.includes(type) ? productOfDefinition(id) : null
 		if (product && (product.definition === null || (shaped.has(id) && !shaped.has(product.definition)))) {
 			product.definition = id
 		}
 	}
+	// The version of a product drawn: its definition's
+	const drawnFormation = (product) => (product.definition === null ? null : ref(of(product.definition, ...DEFINITIONS)[2]))
 	for (const [id, { type, parameters }] of instances) {
 		const product = FORMATIONS.includes(type) ? products.get(ref(parameters[2])) : null
 		if (!product) {
 			continue
 		}
-		const drawn = product.definition !== null && ref(of(product.definition, 'PRODUCT_DEFINITION')[2]) === id
-		if (drawn || (!product.revision && product.definition === null)) {
+		if (drawnFormation(product) === id || (!product.revision && product.definition === null)) {
 			product.revision = text(parameters[0]).trim()
 		}
+	}
+	// The product whose shown version a property is of: given to its definition, the
+	// definition's shape or the version itself. Another version's properties are not the
+	// drawn one's; a product with no definition shows those of any version.
+	const shownOwner = (id) => {
+		const defined = definitionOf(id)
+		if (defined !== null) {
+			const product = productOfDefinition(defined)
+			return product?.definition === defined ? product : null
+		}
+		const formation = of(id, ...FORMATIONS)
+		const product = formation ? products.get(ref(formation[2])) ?? null : null
+		return product && (product.definition === null || drawnFormation(product) === id) ? product : null
 	}
 	for (const [, { type, parameters }] of instances) {
 		if (type !== 'PROPERTY_DEFINITION_REPRESENTATION') {
@@ -514,10 +524,8 @@ export function readStepProducts(source) {
 		if (!definition || !representation || isValidation(text(definition[0]))) {
 			continue
 		}
-		// Of the definition shown: another version's properties are not the drawn one's
-		const defined = definitionOf(ref(definition[2]))
-		const product = defined === null ? null : productOfDefinition(defined)
-		if (!product || product.definition !== defined) {
+		const product = shownOwner(ref(definition[2]))
+		if (!product) {
 			continue
 		}
 		const properties = []
@@ -554,7 +562,6 @@ export function readStepProducts(source) {
 			name: product.name,
 			description: product.description,
 			revision: product.revision,
-			assembly: product.assembly,
 			groups: [...product.groups].map(([name, properties]) => ({ name, properties })),
 		}
 		byName.set(key, byName.has(key) ? null : data)
@@ -589,13 +596,9 @@ export function attachStepProducts(root, buffer) {
 	if (products.size === 0) {
 		return count
 	}
-	const productOf = (node) => (node && node !== root && typeof node.name === 'string' ? products.get(node.name.trim()) ?? null : null)
 	root.traverse((node) => {
-		const product = productOf(node)
-		// A mesh in a part, not an assembly OCCT flattened, is the part's solid, named as
-		// the file names the solid: another product's name there is not that product
-		const holder = node.isMesh ? productOf(node.parent) : null
-		if (product && !(holder && holder !== product && !holder.assembly)) {
+		const product = node !== root && typeof node.name === 'string' ? products.get(node.name.trim()) : null
+		if (product) {
 			setFileProperties(node, {
 				kind: 'step',
 				id: product.id,
