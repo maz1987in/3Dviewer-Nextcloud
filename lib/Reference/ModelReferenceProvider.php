@@ -17,14 +17,14 @@ use OCP\Collaboration\Reference\ISearchableReferenceProvider;
 use OCP\Collaboration\Reference\Reference;
 use OCP\Files\File;
 use OCP\Files\IRootFolder;
-use OCP\Files\NotFoundException;
 use OCP\IL10N;
 use OCP\IRequest;
 use OCP\IURLGenerator;
 use OCP\IUserSession;
 use OCP\Security\Bruteforce\IThrottler;
 use OCP\Security\Bruteforce\MaxDelayReached;
-use OCP\Share\IManager as IShareManager;
+use OCP\Security\RateLimiting\ILimiter;
+use OCP\Security\RateLimiting\IRateLimitExceededException;
 use OCP\Share\IShare;
 use OCP\Util;
 use Psr\Log\LoggerInterface;
@@ -61,11 +61,16 @@ class ModelReferenceProvider extends ADiscoverableReferenceProvider implements I
     /** The brute-force throttler's action for a share link whose token is no share. */
     public const THROTTLE_ACTION = 'threedviewerShareLinkCard';
 
+    /** How many share links someone signed in may have looked up, and in how long (seconds). */
+    public const USER_LIMIT_ID = 'threedviewer-share-link-card';
+    public const USER_LIMIT = 300;
+    public const USER_PERIOD = 3600;
+
     /**
-     * Each token's share of a model, or null, looked up once a request: core asks a
-     * provider to match a link several times while resolving it.
+     * Each token's share of a model for each reader, or null, looked up once a request:
+     * core asks a provider to match a link several times while resolving it.
      *
-     * @var array<string, ?array{share: IShare, file: File}>
+     * @var array<string, ?array{share: IShare, file: File, own: ?File}>
      */
     private array $sharedModels = [];
 
@@ -79,8 +84,8 @@ class ModelReferenceProvider extends ADiscoverableReferenceProvider implements I
         private readonly IL10N $l10n,
         private readonly LoggerInterface $logger,
         private readonly ShareFileService $shares,
-        private readonly IShareManager $shareManager,
         private readonly IThrottler $throttler,
+        private readonly ILimiter $limiter,
         private readonly IRequest $request,
     ) {
     }
@@ -105,7 +110,7 @@ class ModelReferenceProvider extends ADiscoverableReferenceProvider implements I
         $uid = $this->userSession->getUser()?->getUID();
         $shared = $this->sharedModelOf($referenceText);
         if ($shared !== null) {
-            return $this->resolveShareLink($referenceText, $shared, $uid);
+            return $this->resolveShareLink($referenceText, $shared);
         }
 
         $fileId = $this->fileIdOf($referenceText);
@@ -135,9 +140,9 @@ class ModelReferenceProvider extends ADiscoverableReferenceProvider implements I
      */
     public function resolveReferencePublic(string $referenceText, string $sharingToken): ?IReference
     {
-        $shared = $this->sharedModelOf($referenceText);
+        $shared = $this->sharedModelOf($referenceText, true);
 
-        return $shared === null ? null : $this->resolveShareLink($referenceText, $shared, null);
+        return $shared === null ? null : $this->resolveShareLink($referenceText, $shared);
     }
 
     public function getCachePrefix(string $referenceId): string
@@ -165,7 +170,7 @@ class ModelReferenceProvider extends ADiscoverableReferenceProvider implements I
      */
     public function getCacheKeyPublic(string $referenceId, string $sharingToken): ?string
     {
-        return "\npublic\n" . $this->l10n->getLanguageCode() . "\n" . $referenceId . $this->shareStateOf($referenceId);
+        return "\npublic\n" . $this->l10n->getLanguageCode() . "\n" . $referenceId . $this->shareStateOf($referenceId, true);
     }
 
     public function getId(): string
@@ -221,62 +226,105 @@ class ModelReferenceProvider extends ADiscoverableReferenceProvider implements I
     }
 
     /**
-     * The share of a model a share link's token names, if it is one: a link or mail share
-     * that is live and readable (ShareFileService::findValidLinkShare), while link sharing
-     * is on, of a file in a model format. Anything else is not claimed, so it keeps the card
-     * another provider gives it.
+     * The share of a model a share link's token names, if it is one this reader may be
+     * shown: a link or mail share that is live and readable
+     * (ShareFileService::findValidLinkShare; core's lookup also refuses link shares while
+     * link sharing is off), of a file in a model format, and, if it has a password, one
+     * whose model is in the reader's own files (`own`). Anything else is not claimed, so it
+     * keeps the card another provider gives it, and a password share tells someone without
+     * the password nothing, not even that it is a model.
      *
-     * A token that is no share counts as a failed attempt for the brute-force throttler,
-     * and every lookup first waits out the caller's delay: `resolvePublic` is a public
-     * endpoint, and must not test tokens faster than the share page lets anyone.
+     * The reader is the one signed in, or nobody on a public page (`$public`): core caches
+     * a public card for every visitor, so the owner's card must never be the one it keeps.
      *
-     * @return ?array{share: IShare, file: File}
+     * @return ?array{share: IShare, file: File, own: ?File}
      */
-    private function sharedModelOf(string $text): ?array
+    private function sharedModelOf(string $text, bool $public = false): ?array
     {
         $token = $this->tokenOf($text);
         if ($token === null) {
             return null;
         }
-        if (!array_key_exists($token, $this->sharedModels)) {
-            $this->sharedModels[$token] = $this->lookUpSharedModel($token);
+        $reader = $public ? null : $this->userSession->getUser()?->getUID();
+        $key = ($reader ?? '') . "\n" . $token;
+        if (!array_key_exists($key, $this->sharedModels)) {
+            $this->sharedModels[$key] = $this->lookUpSharedModel($token, $reader);
         }
 
-        return $this->sharedModels[$token];
+        return $this->sharedModels[$key];
     }
 
-    /** @return ?array{share: IShare, file: File} */
-    private function lookUpSharedModel(string $token): ?array
+    /** @return ?array{share: IShare, file: File, own: ?File} */
+    private function lookUpSharedModel(string $token, ?string $reader): ?array
     {
-        $ip = $this->request->getRemoteAddress();
-
         try {
-            $this->throttler->sleepDelayOrThrowOnMax($ip, self::THROTTLE_ACTION);
-        } catch (MaxDelayReached) {
-            return null;
-        }
-        if (!$this->shareManager->shareApiAllowLinks()) {
-            return null;
-        }
+            if (!$this->mayLookUp()) {
+                return null;
+            }
 
-        $share = $this->shares->findValidLinkShare($token);
-        if ($share === null) {
-            $this->throttler->registerAttempt(self::THROTTLE_ACTION, $ip, ['token' => $token]);
+            $share = $this->shares->findValidLinkShare($token);
+            if ($share === null) {
+                $this->failedLookUp($token);
 
-            return null;
-        }
+                return null;
+            }
 
-        try {
             $node = $share->getNode();
-        } catch (NotFoundException) {
-            // A share whose file was deleted: core can still hand it out
+            if (!$node instanceof File || !$this->isModel($node)) {
+                return null;
+            }
+
+            $own = null;
+            $password = $share->getPassword();
+            if ($password !== null && $password !== '') {
+                $own = $reader === null ? null : $this->openableModel($node->getId(), $reader);
+                if ($own === null) {
+                    return null;
+                }
+            }
+
+            return ['share' => $share, 'file' => $node, 'own' => $own];
+        } catch (\Throwable $e) {
+            // Core's resolve endpoints catch nothing: a throw would fail every link asked
+            // with this one. A share whose file is gone lands here too.
+            $this->logger->warning('Could not look up a 3D model share link', ['exception' => $e]);
+
             return null;
         }
-        if (!$node instanceof File || !$this->isModel($node)) {
-            return null;
+    }
+
+    /**
+     * Whether this caller may look a token up now. Someone signed in has an allowance of
+     * their own (USER_LIMIT a USER_PERIOD), so the dead share links on pages they read never
+     * count against their address, which an office shares and core's login page reads.
+     * A visitor who is not signed in waits out their address's brute-force delay first.
+     */
+    private function mayLookUp(): bool
+    {
+        $user = $this->userSession->getUser();
+
+        try {
+            if ($user !== null) {
+                $this->limiter->registerUserRequest(self::USER_LIMIT_ID, self::USER_LIMIT, self::USER_PERIOD, $user);
+            } else {
+                $this->throttler->sleepDelayOrThrowOnMax($this->request->getRemoteAddress(), self::THROTTLE_ACTION);
+            }
+        } catch (MaxDelayReached|IRateLimitExceededException) {
+            return false;
         }
 
-        return ['share' => $share, 'file' => $node];
+        return true;
+    }
+
+    /**
+     * A token that is no share is a failed attempt for a visitor's address, so
+     * `resolvePublic`, a public endpoint, tests tokens no faster than the share page does.
+     */
+    private function failedLookUp(string $token): void
+    {
+        if ($this->userSession->getUser() === null) {
+            $this->throttler->registerAttempt(self::THROTTLE_ACTION, $this->request->getRemoteAddress(), ['token' => $token]);
+        }
     }
 
     /**
@@ -307,24 +355,19 @@ class ModelReferenceProvider extends ADiscoverableReferenceProvider implements I
     }
 
     /**
-     * A share link's card, for a reader signed in (`$uid`) or not. A share with a password
-     * shows its model only to a signed-in reader whose own files hold it: core caches a
-     * card for an hour by key, not by session, so a password typed by one visitor must not
-     * unlock the card for the next.
+     * A share link's card. Through the share, for anyone: its own preview, and not the
+     * file's id. For a password share, which is shown only to a reader whose own files hold
+     * the model, through their own file: the share's preview would ask for the password
+     * they never typed, and count each card as a failed attempt for their address.
      *
-     * @param array{share: IShare, file: File} $shared
+     * @param array{share: IShare, file: File, own: ?File} $shared
      */
-    private function resolveShareLink(string $link, array $shared, ?string $uid): ?IReference
+    private function resolveShareLink(string $link, array $shared): ?IReference
     {
         try {
-            $password = $shared['share']->getPassword();
-            if ($password !== null && $password !== '') {
-                if ($uid === null || $this->openableModel($shared['file']->getId(), $uid) === null) {
-                    return null;
-                }
-            }
-
-            return $this->describe($link, $shared['file'], $shared['share']);
+            return $shared['own'] !== null
+                ? $this->describe($link, $shared['own'])
+                : $this->describe($link, $shared['file'], $shared['share']);
         } catch (\Throwable $e) {
             $this->logger->warning('Could not resolve a 3D model share link', ['fileId' => $shared['file']->getId(), 'exception' => $e]);
 
@@ -338,9 +381,9 @@ class ModelReferenceProvider extends ADiscoverableReferenceProvider implements I
      * so a card cached before a password was added must not be found after; a key with the
      * password's hash in it is not. Empty for a viewer link.
      */
-    private function shareStateOf(string $link): string
+    private function shareStateOf(string $link, bool $public = false): string
     {
-        $shared = $this->sharedModelOf($link);
+        $shared = $this->sharedModelOf($link, $public);
         if ($shared === null) {
             return '';
         }

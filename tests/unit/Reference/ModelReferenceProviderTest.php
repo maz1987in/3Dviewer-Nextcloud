@@ -19,8 +19,9 @@ use OCP\IUser;
 use OCP\IUserSession;
 use OCP\Security\Bruteforce\IThrottler;
 use OCP\Security\Bruteforce\MaxDelayReached;
+use OCP\Security\RateLimiting\ILimiter;
+use OCP\Security\RateLimiting\IRateLimitExceededException;
 use OCP\Share\IAttributes;
-use OCP\Share\IManager as IShareManager;
 use OCP\Share\IShare;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -44,8 +45,8 @@ class ModelReferenceProviderTest extends TestCase
     private FileSettingsService&MockObject $fileSettings;
     private LoggerInterface&MockObject $logger;
     private ShareFileService&MockObject $shares;
-    private IShareManager&MockObject $shareManager;
     private IThrottler&MockObject $throttler;
+    private ILimiter&MockObject $limiter;
     private ?string $uid = 'alice';
     private string $language = 'en';
 
@@ -67,9 +68,8 @@ class ModelReferenceProviderTest extends TestCase
         $this->fileSettings->method('settings')->willReturn(['unit' => null, 'up' => null]);
         $this->logger = $this->createMock(LoggerInterface::class);
         $this->shares = $this->createMock(ShareFileService::class);
-        $this->shareManager = $this->createMock(IShareManager::class);
-        $this->shareManager->method('shareApiAllowLinks')->willReturn(true);
         $this->throttler = $this->createMock(IThrottler::class);
+        $this->limiter = $this->createMock(ILimiter::class);
     }
 
     private function provider(string $base = self::HOST): ModelReferenceProvider
@@ -87,7 +87,7 @@ class ModelReferenceProviderTest extends TestCase
         $request = $this->createMock(IRequest::class);
         $request->method('getRemoteAddress')->willReturn('203.0.113.7');
 
-        return new class ($urls, $this->rootFolder, $this->session, $this->thumbnails, $this->fileSettings, $l10n, $this->logger, $this->shares, $this->shareManager, $this->throttler, $request) extends ModelReferenceProvider {
+        return new class ($urls, $this->rootFolder, $this->session, $this->thumbnails, $this->fileSettings, $l10n, $this->logger, $this->shares, $this->throttler, $this->limiter, $request) extends ModelReferenceProvider {
             protected function humanSize(int $bytes): string
             {
                 return $bytes . ' B';
@@ -582,17 +582,9 @@ class ModelReferenceProviderTest extends TestCase
         $this->assertNull($provider->resolveReferencePublic(self::shareLink(), self::TOKEN));
     }
 
-    public function testAShareLinkIsNotClaimedWhileLinkSharingIsOff(): void
+    public function testATokenThatIsNoShareIsAThrottledAttemptForAVisitor(): void
     {
-        $this->shareManager = $this->createMock(IShareManager::class);
-        $this->shareManager->method('shareApiAllowLinks')->willReturn(false);
-        $this->sharedByLink($this->file('bracket.stl', 123));
-
-        $this->assertFalse($this->provider()->matchReference(self::shareLink()));
-    }
-
-    public function testATokenThatIsNoShareIsAThrottledAttempt(): void
-    {
+        $this->uid = null;
         // findValidLinkShare answers null for a token that is gone, expired, upload-only or
         // not a link: the throttler is what keeps resolvePublic, a public endpoint, from
         // testing tokens faster than the share page lets anyone
@@ -604,6 +596,41 @@ class ModelReferenceProviderTest extends TestCase
         $this->assertFalse($this->provider()->matchReference(self::HOST . '/s/NoSuchToken'));
     }
 
+    public function testASignedInReaderIsLimitedPerAccountAndNeverByAddress(): void
+    {
+        // Old share links on a page are dead links, not guesses: they must not count against
+        // the reader's address, which an office shares and core's login page reads
+        $this->shares->method('findValidLinkShare')->willReturn(null);
+        $this->throttler->expects($this->never())->method('registerAttempt');
+        $this->throttler->expects($this->never())->method('sleepDelayOrThrowOnMax');
+        $this->limiter->expects($this->once())->method('registerUserRequest')
+            ->with('threedviewer-share-link-card', 300, 3600, $this->isInstanceOf(IUser::class));
+
+        $this->assertFalse($this->provider()->matchReference(self::HOST . '/s/NoSuchToken'));
+    }
+
+    public function testASignedInReaderOverTheLimitGetsNoLookup(): void
+    {
+        $this->limiter->method('registerUserRequest')->willThrowException(
+            new class () extends \RuntimeException implements IRateLimitExceededException {
+            }
+        );
+        $this->shares->expects($this->never())->method('findValidLinkShare');
+
+        $this->assertFalse($this->provider()->matchReference(self::shareLink()));
+    }
+
+    public function testAnyFailureInTheLookupLeavesTheLinkUnclaimed(): void
+    {
+        // Core's resolve endpoints catch nothing: a throw here would fail every link asked with it
+        $this->shares->method('findValidLinkShare')->willThrowException(new \RuntimeException('database gone'));
+        $this->logger->expects($this->once())->method('warning');
+        $provider = $this->provider();
+
+        $this->assertFalse($provider->matchReference(self::shareLink()));
+        $this->assertSame('', $provider->getCachePrefix(self::shareLink()));
+    }
+
     public function testAShareIsNotAFailedAttempt(): void
     {
         $this->sharedByLink($this->file('report.pdf', 123));
@@ -612,8 +639,9 @@ class ModelReferenceProviderTest extends TestCase
         $this->provider()->matchReference(self::shareLink());
     }
 
-    public function testACallerTheThrottlerRefusesGetsNoLookup(): void
+    public function testAVisitorTheThrottlerRefusesGetsNoLookup(): void
     {
+        $this->uid = null;
         $this->throttler->method('sleepDelayOrThrowOnMax')->willThrowException(new MaxDelayReached());
         $this->shares->expects($this->never())->method('findValidLinkShare');
 
@@ -626,7 +654,7 @@ class ModelReferenceProviderTest extends TestCase
         $share->method('getNode')->willReturn($this->file('bracket.stl', 123));
         $share->method('getPassword')->willReturn(null);
         $this->shares->expects($this->once())->method('findValidLinkShare')->willReturn($share);
-        $this->throttler->expects($this->once())->method('sleepDelayOrThrowOnMax');
+        $this->limiter->expects($this->once())->method('registerUserRequest');
         $provider = $this->provider();
         $link = self::shareLink();
 
@@ -698,21 +726,42 @@ class ModelReferenceProviderTest extends TestCase
         $model = $this->file('bracket.stl', 123);
         $this->sharedByLink($model, 'hash-of-the-password');
         $this->filesVisibleTo(['alice' => $model]);
+        $this->thumbnails->method('has')->willReturn(true);
 
-        $this->assertNotNull($this->provider()->resolveReference(self::shareLink()));
+        $reference = $this->provider()->resolveReference(self::shareLink());
+
+        $this->assertNotNull($reference);
+        // The share's own preview asks for the password the reader never typed: their own
+        // file's preview is the one that loads
+        $this->assertStringContainsString('core.Preview.getPreviewByFileId', (string) $reference->getImageUrl());
     }
 
-    public function testAPasswordShareShowsOthersNothing(): void
+    public function testAPasswordShareIsNotClaimedForOthers(): void
     {
+        // Not even claimed: a claimed link with no card would tell a token holder without the
+        // password that the share is a model, where other links get core's preview
         $this->sharedByLink($this->file('secret-prototype.stl', 123), 'hash-of-the-password');
         $this->filesVisibleTo(['alice' => $this->file('secret-prototype.stl', 123)]);
         $this->thumbnails->expects($this->never())->method('has');
 
         $this->uid = 'bob';
+        $this->assertFalse($this->provider()->matchReference(self::shareLink()));
         $this->assertNull($this->provider()->resolveReference(self::shareLink()));
         $this->uid = null;
-        $this->assertNull($this->provider()->resolveReference(self::shareLink()));
+        $this->assertFalse($this->provider()->matchReference(self::shareLink()));
         $this->assertNull($this->provider()->resolveReferencePublic(self::shareLink(), self::TOKEN));
+    }
+
+    public function testThePublicPathIsAnonymousEvenForTheOwner(): void
+    {
+        // Core caches a public answer for every visitor: the owner's card must not be it
+        $model = $this->file('secret-prototype.stl', 123);
+        $this->sharedByLink($model, 'hash-of-the-password');
+        $this->filesVisibleTo(['alice' => $model]);
+        $provider = $this->provider();
+
+        $this->assertNull($provider->resolveReferencePublic(self::shareLink(), self::TOKEN));
+        $this->assertNotNull($provider->resolveReference(self::shareLink()));
     }
 
     public function testAViewerLinkGetsNothingOnAPublicPage(): void
@@ -728,14 +777,16 @@ class ModelReferenceProviderTest extends TestCase
     public function testShareCardsAreCachedPerReaderLanguageAndShareState(): void
     {
         $link = self::shareLink();
-        $key = function (?string $uid, string $language = 'en', ?string $password = null, ?bool $download = null) use ($link): string {
+        $key = function (?string $uid, string $language = 'en', ?string $password = null, ?bool $download = null, string $page = 'PageToken1') use ($link): string {
             $this->shares = $this->createMock(ShareFileService::class);
-            $this->sharedByLink($this->file('bracket.stl', 123), $password, $download);
+            $model = $this->file('bracket.stl', 123);
+            $this->sharedByLink($model, $password, $download);
+            $this->filesVisibleTo(['alice' => $model]);
             $this->uid = $uid;
             $this->language = $language;
 
             return $uid === null
-                ? (string) $this->provider()->getCacheKeyPublic($link, 'PageToken1')
+                ? (string) $this->provider()->getCacheKeyPublic($link, $page)
                 : (string) $this->provider()->getCacheKey($link);
         };
 
@@ -744,14 +795,16 @@ class ModelReferenceProviderTest extends TestCase
             'bob' => $key('bob'),
             'public' => $key(null),
             'public in German' => $key(null, 'de'),
-            'a password added' => $key(null, 'en', 'hash-1'),
-            'the password changed' => $key(null, 'en', 'hash-2'),
             'downloads forbidden' => $key(null, 'en', null, false),
+            // A password share's card is the owner's alone (see testAPasswordShareIsNotClaimedForOthers)
+            'alice, a password added' => $key('alice', 'en', 'hash-1'),
+            'alice, the password changed' => $key('alice', 'en', 'hash-2'),
+            'alice, downloads forbidden' => $key('alice', 'en', null, false),
         ];
 
         $this->assertSame(count($keys), count(array_unique($keys)), var_export($keys, true));
         // The page's token does not change what a share link's card says
-        $this->assertSame($keys['public'], $key(null));
+        $this->assertSame($keys['public'], $key(null, 'en', null, null, 'AnotherPage2'));
     }
 
     // --- What it offers the Smart Picker -----------------------------------------------

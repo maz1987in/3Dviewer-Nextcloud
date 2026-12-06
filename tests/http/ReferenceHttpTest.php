@@ -199,10 +199,10 @@ class ReferenceHttpTest extends HttpTestCase
         $link = self::shareLink($token);
 
         // The owner's card is cached first, so a cache shared between readers would show here
-        $this->assertNotNull($this->resolve($owner, $link));
-        $this->assertNull($this->resolve($stranger, $link));
+        $this->assertSame('threedviewer_model', $this->resolve($owner, $link)['richObjectType'] ?? null);
+        $this->assertNotSame('threedviewer_model', $this->resolve($stranger, $link)['richObjectType'] ?? null);
         [$card, $body] = $this->resolvePublic($link, $token);
-        $this->assertNull($card);
+        $this->assertNotSame('threedviewer_model', $card['richObjectType'] ?? null);
         $this->assertStringNotContainsString('secret-prototype', $body);
     }
 

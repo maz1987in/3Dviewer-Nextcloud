@@ -29,7 +29,7 @@
 
 **Files:** Modify `lib/Reference/ModelReferenceProvider.php`, `tests/unit/Reference/ModelReferenceProviderTest.php`.
 
-**Interfaces:** Constructor gains `ShareFileService $shares`, `IShareManager $shareManager`, `IThrottler $throttler`, `IRequest $request` (DI). Adds `resolveReferencePublic(string, string): ?IReference`, `getCacheKeyPublic(string, string): ?string`.
+**Interfaces:** Constructor gains `ShareFileService $shares`, `IThrottler $throttler`, `ILimiter $limiter`, `IRequest $request` (DI). Adds `resolveReferencePublic(string, string): ?IReference`, `getCacheKeyPublic(string, string): ?string`.
 
 - [ ] Unit tests (spec's list). Run → fail. Implement. Run → pass. Psalm, cs.
 
