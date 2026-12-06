@@ -345,9 +345,14 @@ export function ifcElementOf(record) {
  * with one: a mesh of the object's own under it is part of it, and a block instance,
  * which carries none, holds objects that carry their own.
  *
+ * A layer lists the objects on every layer beneath it too, as Rhino hides them with it,
+ * and a parent with none of its own is listed for theirs. Its parents come from its full
+ * path ("Furniture::Chairs").
+ *
  * @param {THREE.Object3D} root - The model
- * @return {{label: string, nodes: THREE.Object3D[]}[]} Each layer that has objects, by
- *   its full path ("Furniture › Chairs"), sorted; empty for a model that is not a Rhino one
+ * @return {{label: string, nodes: THREE.Object3D[]}[]} Each layer that has objects, on it
+ *   or beneath it, by its full path ("Furniture › Chairs"), sorted with each layer right
+ *   above those beneath it; empty for a model that is not a Rhino one
  */
 export function rhinoLayersOf(root) {
 	let file = null
@@ -377,16 +382,38 @@ export function rhinoLayersOf(root) {
 		if (typeof path !== 'string' || path === '') {
 			continue
 		}
-		const label = path.split('::').join(' › ')
-		if (!byLayer.has(label)) {
-			byLayer.set(label, [])
+		// The layer and each one above it
+		const parts = path.split('::')
+		for (let depth = 1; depth <= parts.length; depth++) {
+			const label = parts.slice(0, depth).join(' › ')
+			if (!byLayer.has(label)) {
+				byLayer.set(label, { parts: parts.slice(0, depth), nodes: [] })
+			}
+			byLayer.get(label).nodes.push(node)
 		}
-		byLayer.get(label).push(node)
 	}
-	// In the file's order: the stack took them last first
+	// In the file's order: the stack took them last first. Sorted a layer of the path at a
+	// time, so a sibling whose whole label sorts between ("Furniture - old") cannot come
+	// between a layer and those beneath it
 	return [...byLayer]
-		.map(([label, nodes]) => ({ label, nodes: nodes.reverse() }))
-		.sort((a, b) => a.label.localeCompare(b.label))
+		.map(([label, { parts, nodes }]) => ({ label, parts, nodes: nodes.reverse() }))
+		.sort((a, b) => comparePaths(a.parts, b.parts))
+		.map(({ label, nodes }) => ({ label, nodes }))
+}
+
+/**
+ * @param {string[]} a - A layer's path, its outermost layer first
+ * @param {string[]} b - Another
+ * @return {number} Their order: layer by layer, a layer before those beneath it
+ */
+function comparePaths(a, b) {
+	for (let i = 0; i < Math.min(a.length, b.length); i++) {
+		const order = a[i].localeCompare(b[i])
+		if (order !== 0) {
+			return order
+		}
+	}
+	return a.length - b.length
 }
 
 /**

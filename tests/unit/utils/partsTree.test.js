@@ -776,10 +776,83 @@ describe('a Rhino model\'s layers', () => {
 
 		const layers = rhinoLayersOf(root)
 
-		expect(layers.map((layer) => layer.label)).toEqual(['Furniture › Chairs', 'Glass', 'Walls'])
+		expect(layers.map((layer) => layer.label)).toEqual(['Furniture', 'Furniture › Chairs', 'Glass', 'Walls'])
+		// Furniture has no objects of its own: it lists those of the layers beneath it
 		expect(layers[0].nodes).toEqual([chair, blockChair])
-		expect(layers[1].nodes).toEqual([window, blockGlass])
-		expect(layers[2].nodes).toEqual([northWall, southWall])
+		expect(layers[1].nodes).toEqual([chair, blockChair])
+		expect(layers[2].nodes).toEqual([window, blockGlass])
+		expect(layers[3].nodes).toEqual([northWall, southWall])
+	})
+
+	/**
+	 * @param {Array<[string, string]>} objects - Each object's name and its layer's full path
+	 * @return {{root: THREE.Object3D, byName: Function}} The model, and its objects by name
+	 */
+	const layered = (objects) => {
+		const paths = [...new Set(objects.map(([, path]) => path))]
+		const layers = paths.map((path, index) => ({ name: path.split('::').pop(), fullPath: path, visible: true, index }))
+		const nodes = objects.map(([name, path]) => {
+			const m = mesh(name)
+			m.userData = { objectType: 'Mesh', attributes: { layerIndex: paths.indexOf(path), name } }
+			return m
+		})
+		const file = group('model.3dm', ...nodes)
+		file.userData = { objectType: 'File3dm', layers }
+		return { root: group('', file), byName: (name) => nodes.find((node) => node.name === name) }
+	}
+
+	it('lists a parent\'s own objects and those of every layer beneath it, in the file\'s order', () => {
+		const { root, byName } = layered([
+			['Lamp', 'Furniture::Lamps::Desk'],
+			['Sofa', 'Furniture'],
+			['Chair', 'Furniture::Chairs'],
+			['Desk lamp', 'Furniture::Lamps'],
+		])
+
+		const layers = rhinoLayersOf(root)
+
+		expect(layers.map((layer) => [layer.label, layer.nodes.map((node) => node.name)])).toEqual([
+			['Furniture', ['Lamp', 'Sofa', 'Chair', 'Desk lamp']],
+			['Furniture › Chairs', ['Chair']],
+			['Furniture › Lamps', ['Lamp', 'Desk lamp']],
+			['Furniture › Lamps › Desk', ['Lamp']],
+		])
+		expect(layers[0].nodes[1]).toBe(byName('Sofa'))
+	})
+
+	it('puts a sub-layer right under its parent, whatever the names would sort as whole labels', () => {
+		const { root } = layered([
+			['A', 'Furniture A'],
+			['B', 'Furniture::Chairs'],
+			['C', 'Furniture'],
+			// As a whole label, "Furniture - old" sorts before "Furniture › Chairs"
+			['D', 'Furniture - old'],
+		])
+
+		expect(rhinoLayersOf(root).map((layer) => layer.label)).toEqual([
+			'Furniture',
+			'Furniture › Chairs',
+			'Furniture - old',
+			'Furniture A',
+		])
+	})
+
+	it('hides every object beneath a parent with its switch, and Show all puts back what the file hid', () => {
+		const { root, byName } = layered([
+			['Chair', 'Furniture::Chairs'],
+			['Table', 'Furniture::Tables'],
+			['Wall', 'Walls'],
+		])
+		byName('Table').visible = false
+		const visibility = createPartsVisibility(createPartsModel(root))
+		const furniture = rhinoLayersOf(root).find((layer) => layer.label === 'Furniture').nodes
+
+		expect(visibility.setNodesHidden(furniture, true)).toBe(true)
+		expect(['Chair', 'Table', 'Wall'].map((name) => byName(name).visible)).toEqual([false, false, true])
+		expect(visibility.setNodesHidden(furniture, false)).toBe(true)
+		expect(['Chair', 'Table', 'Wall'].map((name) => byName(name).visible)).toEqual([true, true, true])
+		visibility.showAll()
+		expect(['Chair', 'Table', 'Wall'].map((name) => byName(name).visible)).toEqual([true, false, true])
 	})
 
 	it('finds the objects of a block with more objects than a call can take', () => {
