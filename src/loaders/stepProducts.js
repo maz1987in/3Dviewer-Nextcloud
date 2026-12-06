@@ -7,6 +7,9 @@
  * and kept on the parts OCCT named after it, for the Parts panel. OCCT itself passes on
  * names and colours only.
  *
+ * An attribute written as a measure (a mass, a length) is kept with its unit's symbol, read
+ * from the unit's instances: SI, converted from another, named in context, or derived.
+ *
  * OCCT names a product's node after the product's name, or its id when the name is empty;
  * a name two products share is matched by neither, so no part shows another's data.
  *
@@ -31,13 +34,69 @@ const WANTED = new Set([
 	'VALUE_REPRESENTATION_ITEM',
 	// Which version of a product has a shape
 	'SHAPE_DEFINITION_REPRESENTATION',
+	// Measures and their units
+	'MEASURE_REPRESENTATION_ITEM',
+	'SI_UNIT',
+	'CONVERSION_BASED_UNIT',
+	'CONTEXT_DEPENDENT_UNIT',
+	'DERIVED_UNIT',
+	'DERIVED_UNIT_ELEMENT',
 ])
+
+/**
+ * @param {string} first - The name of a complex instance's first part
+ * @return {boolean} Whether it is read: a unit or a measure item. Part 21 lists the parts
+ *   in alphabetical order, so `(LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(…))` is read and the
+ *   B-spline curves and surfaces most complex instances are, `(BOUNDED_CURVE() …)`, are not.
+ */
+const isWantedComplex = (first) => first.endsWith('_UNIT') || first === 'MEASURE_REPRESENTATION_ITEM'
+
+/** Simple units whose first parameter is their dimensions, which a complex part leaves out */
+const NAMED_UNITS = new Set(['SI_UNIT', 'CONVERSION_BASED_UNIT', 'CONTEXT_DEPENDENT_UNIT'])
+
+const SI_PREFIXES = new Map(Object.entries({
+	EXA: 'E', PETA: 'P', TERA: 'T', GIGA: 'G', MEGA: 'M', KILO: 'k', HECTO: 'h', DECA: 'da',
+	DECI: 'd', CENTI: 'c', MILLI: 'm', MICRO: 'µ', NANO: 'n', PICO: 'p', FEMTO: 'f', ATTO: 'a',
+}))
+
+const SI_NAMES = new Map(Object.entries({
+	METRE: 'm', GRAM: 'g', SECOND: 's', AMPERE: 'A', KELVIN: 'K', MOLE: 'mol', CANDELA: 'cd',
+	RADIAN: 'rad', STERADIAN: 'sr', HERTZ: 'Hz', NEWTON: 'N', PASCAL: 'Pa', JOULE: 'J',
+	WATT: 'W', COULOMB: 'C', VOLT: 'V', FARAD: 'F', OHM: 'Ω', SIEMENS: 'S', WEBER: 'Wb',
+	TESLA: 'T', HENRY: 'H', DEGREE_CELSIUS: '°C', LUMEN: 'lm', LUX: 'lx', BECQUEREL: 'Bq',
+	GRAY: 'Gy', SIEVERT: 'Sv',
+}))
+
+/** Symbols of units converted from another, by their name in capitals */
+const CONVERTED = new Map(Object.entries({
+	INCH: 'in', FOOT: 'ft', YARD: 'yd', MILE: 'mi', POUND: 'lb', OUNCE: 'oz', DEGREE: '°',
+}))
+
+/** The deepest a derived unit's units are followed; past it, as in a loop, it is unread */
+const MAX_UNIT_DEPTH = 4
+
+const SUPERSCRIPTS = new Map([...'0123456789'].map((digit, i) => [digit, '⁰¹²³⁴⁵⁶⁷⁸⁹'[i]]).concat([['-', '⁻']]))
+
+/**
+ * @param {number} exponent - A unit's power
+ * @return {string} It as written after the unit: nothing for 1, a superscript for a whole
+ *   number, `^x` otherwise
+ */
+function power(exponent) {
+	if (exponent === 1) {
+		return ''
+	}
+	return Number.isInteger(exponent) ? [...String(exponent)].map((c) => SUPERSCRIPTS.get(c)).join('') : `^${exponent}`
+}
 
 /** Where a statement may end, or a string or a comment begin. */
 const STOP = /[';/]/g
 
 /** The start of an instance: its number and its type (empty for a complex instance). */
 const HEAD = /#(\d+)\s*=\s*([A-Za-z0-9_]*)/y
+
+/** The start of a complex instance's parameters: the name of its first part. */
+const FIRST_PART = /\(\s*([A-Za-z0-9_]+)/y
 
 /** How much of a file is decoded at a time, so its text is never held whole. */
 const PIECE_BYTES = 8 * 1024 * 1024
@@ -59,9 +118,10 @@ const SLASH = 5
 
 /**
  * @param {string} text - The start of a statement
- * @return {?{id: number, type: string, at: number}|false|undefined} Its instance's number,
- *   type and where its parameters begin; false when it is none; undefined when its start
- *   has not all come yet
+ * @return {?{id: number, type: string, first?: string, at: number}|false|undefined} Its
+ *   instance's number, type (empty for a complex instance, with the name of its first part)
+ *   and where its parameters begin; false when it is none; undefined when its start has not
+ *   all come yet
  */
 function headOf(text) {
 	let first = 0
@@ -87,7 +147,19 @@ function headOf(text) {
 	if (!head) {
 		return text[first] === '#' && /^#\d*\s*=?\s*$/.test(text.slice(first)) ? undefined : false
 	}
-	return HEAD.lastIndex < text.length ? { id: Number(head[1]), type: head[2], at: HEAD.lastIndex } : undefined
+	const at = HEAD.lastIndex
+	if (at === text.length) {
+		return undefined
+	}
+	if (head[2] !== '') {
+		return { id: Number(head[1]), type: head[2], at }
+	}
+	FIRST_PART.lastIndex = at
+	const part = FIRST_PART.exec(text)
+	if (!part) {
+		return /^(?:\(\s*)?$/.test(text.slice(at)) ? undefined : false
+	}
+	return FIRST_PART.lastIndex < text.length ? { id: Number(head[1]), type: '', first: part[1], at } : undefined
 }
 
 /**
@@ -98,7 +170,8 @@ function headOf(text) {
  * an instance of a wanted type is kept, up to MAX_KEPT; statements that are not instances,
  * the header's among them, are passed over.
  *
- * @param {(type: string) => boolean} wanted - Whether an instance of a type is read
+ * @param {(type: string, first?: string) => boolean} wanted - Whether an instance of a type
+ *   is read; for a complex instance, of an empty type, by the name of its first part
  * @param {(id: number, type: string, parameters: string) => void} visit - Called for each
  *   instance read, with its number, its type and the text of its parameters
  * @return {(piece: string) => void} Takes the next piece of the text
@@ -118,7 +191,7 @@ function statementReader(wanted, visit) {
 				head = false
 			}
 		}
-		if (head === false || (head && !wanted(head.type)) || kept.length > MAX_KEPT) {
+		if (head === false || (head && !wanted(head.type, head.first)) || kept.length > MAX_KEPT) {
 			keeping = false
 			kept = ''
 		}
@@ -269,11 +342,13 @@ export function decodeStepString(raw) {
  * Parameters of an instance, as values: a string, a number, `{ref}`, `{enum}`, a typed
  * value `{type, value}`, a list, or null for `$` and `*`.
  *
- * @param {string} text - The instance's text after its type: "(…)"
- * @return {Array} Its parameters
+ * @param {string} text - The instance's text after its type: "(…)"; for a complex
+ *   instance, its parts: "(A(…) B(…))"
+ * @param {boolean} [complex] - Whether it is a complex instance
+ * @return {Array|Map<string, Array>} Its parameters; a complex instance's by part
  * @throws {SyntaxError} When it is not one STEP knows
  */
-function parseParameters(text) {
+function parseParameters(text, complex = false) {
 	let i = 0
 	const fail = () => {
 		throw new SyntaxError(`Unexpected "${text[i] ?? 'end'}" in a STEP instance`)
@@ -381,7 +456,26 @@ function parseParameters(text) {
 	if (text[i] !== '(') {
 		fail()
 	}
-	const parameters = list()
+	let parameters
+	if (complex) {
+		parameters = new Map()
+		i++
+		for (space(); text[i] !== ')'; space()) {
+			const part = /^[A-Za-z_][A-Za-z0-9_]*/.exec(text.slice(i, i + 80))
+			if (!part) {
+				fail()
+			}
+			i += part[0].length
+			space()
+			if (text[i] !== '(') {
+				fail()
+			}
+			parameters.set(part[0], list())
+		}
+		i++
+	} else {
+		parameters = list()
+	}
 	space()
 	if (i < text.length) {
 		fail()
@@ -426,14 +520,15 @@ const isValidation = (name) => name.toLowerCase().replace(/_/g, ' ').includes('v
  * Each product of a STEP file, by the name OCCT gives the parts it makes of it.
  *
  * @param {string|Iterable<string>} source - The file's text, whole or in pieces
- * @return {Map<string, ?{id: string, name: string, description: string, revision: string, groups: {name: string, properties: {name: string, value: string|number|boolean}[]}[]}>}
- *   null for a name two products share
+ * @return {Map<string, ?{id: string, name: string, description: string, revision: string, groups: {name: string, properties: {name: string, value: string|number|boolean|{number: number, unit: string}}[]}[]}>}
+ *   null for a name two products share; a measure's value is its number and its unit's symbol
  */
 export function readStepProducts(source) {
 	const instances = new Map()
-	const read = statementReader((type) => WANTED.has(type), (id, type, parameters) => {
+	const wanted = (type, first) => (type === '' ? isWantedComplex(first) : WANTED.has(type))
+	const read = statementReader(wanted, (id, type, parameters) => {
 		try {
-			instances.set(id, { type, parameters: parseParameters(parameters) })
+			instances.set(id, type === '' ? { type, parts: parseParameters(parameters, true) } : { type, parameters: parseParameters(parameters) })
 		} catch {
 			// An instance it cannot read is left out; the rest are read
 		}
@@ -444,6 +539,87 @@ export function readStepProducts(source) {
 	const of = (id, ...types) => {
 		const instance = id === null ? null : instances.get(id)
 		return instance && types.includes(instance.type) ? instance.parameters : null
+	}
+
+	// A unit's or a measure item's parts by name: a complex instance's, or a simple one's as
+	// its only part, without the dimensions a simple named unit starts with
+	const partsOf = (id) => {
+		const instance = id === null ? null : instances.get(id)
+		if (!instance) {
+			return null
+		}
+		if (instance.parts) {
+			return instance.parts
+		}
+		return new Map([[instance.type, NAMED_UNITS.has(instance.type) ? instance.parameters.slice(1) : instance.parameters]])
+	}
+	// A unit's symbol, or null when it cannot be read. A unit and a derived unit's elements
+	// hold each other: declared, so either may come first
+	function unitSymbol(id, depth = 0) {
+		const parts = depth > MAX_UNIT_DEPTH ? null : partsOf(id)
+		if (!parts) {
+			return null
+		}
+		const si = parts.get('SI_UNIT')
+		if (si) {
+			const prefix = si[0] === null ? '' : SI_PREFIXES.get(si[0]?.enum)
+			const name = SI_NAMES.get(si[1]?.enum)
+			return prefix !== undefined && name ? prefix + name : null
+		}
+		const converted = parts.get('CONVERSION_BASED_UNIT')
+		if (converted) {
+			const name = text(converted[0]).trim()
+			return name === '' ? null : CONVERTED.get(name.toUpperCase()) ?? name
+		}
+		const named = parts.get('CONTEXT_DEPENDENT_UNIT')
+		if (named) {
+			return text(named[0]).trim() || null
+		}
+		const derived = parts.get('DERIVED_UNIT')?.[0]
+		return Array.isArray(derived) ? derivedSymbol(derived, depth) : null
+	}
+	// A derived unit's symbol from its elements: kg/m³, m², s⁻¹
+	function derivedSymbol(elements, depth) {
+		const above = []
+		const below = []
+		for (const element of elements) {
+			const parameters = of(ref(element), 'DERIVED_UNIT_ELEMENT')
+			const exponent = parameters?.[1]
+			const unit = parameters ? unitSymbol(ref(parameters[0]), depth + 1) : null
+			if (unit === null || typeof exponent !== 'number' || !Number.isFinite(exponent)) {
+				return null
+			}
+			if (exponent !== 0) {
+				const bare = /[/·]/.test(unit) && (elements.length > 1 || exponent !== 1) ? `(${unit})` : unit
+				;(exponent > 0 ? above : below).push({ unit: bare, exponent })
+			}
+		}
+		if (above.length === 0) {
+			return below.length === 0 ? null : below.map(({ unit, exponent }) => unit + power(exponent)).join('·')
+		}
+		const numerator = above.map(({ unit, exponent }) => unit + power(exponent)).join('·')
+		return below.length === 0 ? numerator : `${numerator}/${below.map(({ unit, exponent }) => unit + power(-exponent)).join('·')}`
+	}
+	// A measure item's name, number and unit; null for anything else, or one it cannot read
+	const measureOf = (id) => {
+		const instance = id === null ? null : instances.get(id)
+		let name, value, unit
+		if (instance?.type === 'MEASURE_REPRESENTATION_ITEM') {
+			[name, value, unit] = instance.parameters
+		} else if (instance?.parts?.has('MEASURE_REPRESENTATION_ITEM')) {
+			const item = instance.parts.get('REPRESENTATION_ITEM')
+			const withUnit = instance.parts.get('MEASURE_WITH_UNIT')
+			if (!item || !withUnit) {
+				return null
+			}
+			[name] = item
+			;[value, unit] = withUnit
+		} else {
+			return null
+		}
+		const number = scalarOf(value)
+		const symbol = typeof number === 'number' ? unitSymbol(ref(unit)) : null
+		return symbol === null ? null : { name: text(name), value: { number, unit: symbol } }
 	}
 
 	const products = new Map()
@@ -533,6 +709,11 @@ export function readStepProducts(source) {
 			const descriptive = of(ref(item), 'DESCRIPTIVE_REPRESENTATION_ITEM')
 			if (descriptive) {
 				properties.push({ name: text(descriptive[0]), value: text(descriptive[1]) })
+				continue
+			}
+			const measure = measureOf(ref(item))
+			if (measure) {
+				properties.push(measure)
 				continue
 			}
 			const valued = of(ref(item), 'VALUE_REPRESENTATION_ITEM')
