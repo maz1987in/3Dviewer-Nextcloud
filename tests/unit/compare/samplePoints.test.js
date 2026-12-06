@@ -3,7 +3,7 @@
  * a scan, in the model's root's own space.
  */
 import * as THREE from 'three'
-import { samplePoints } from '../../../src/compare/samplePoints.js'
+import { samplePoints, samplePointsWithNormals } from '../../../src/compare/samplePoints.js'
 
 /** A flat square of side `size` at height `z`, as a mesh */
 function square(size, z) {
@@ -83,4 +83,25 @@ test('what a tool draws over a model is not sampled', () => {
 
 test('a model with nothing to sample gives no points', () => {
 	expect(samplePoints(new THREE.Group(), 100, 1)).toHaveLength(0)
+})
+
+test('a mesh\'s samples come with their triangle\'s normal, in the root\'s own space; a scan\'s with none', () => {
+	const root = new THREE.Group()
+	const flat = square(4, 2)
+	flat.rotation.x = Math.PI / 2
+	root.add(flat)
+	root.rotation.y = 1
+	root.updateMatrixWorld(true)
+	const { points, normals } = samplePointsWithNormals(root, 50, 1)
+	expect(normals).toHaveLength(points.length)
+	for (const [x, y, z] of triples(normals)) {
+		expect(Math.abs(y)).toBeCloseTo(1, 5)
+		expect(Math.hypot(x, y, z)).toBeCloseTo(1, 5)
+	}
+
+	const geometry = new THREE.BufferGeometry()
+	geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 0, 0, 1, 1, 1]), 3))
+	const scan = new THREE.Group()
+	scan.add(new THREE.Points(geometry, new THREE.PointsMaterial()))
+	expect(samplePointsWithNormals(scan, 10, 1).normals).toBeNull()
 })

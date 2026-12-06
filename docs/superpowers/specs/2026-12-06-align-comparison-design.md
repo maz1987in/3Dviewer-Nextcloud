@@ -39,8 +39,8 @@ Today they see the two side by side and nothing more.
   offered for it.
 - **A fit that fails** (no placement where half the points are within 2 % of the open model's
   size) leaves the models as they were, with a toast: "Couldn't find where these models match".
-- **Anything that replaces the compared model,** or ends the comparison, forgets the
-  alignment.
+- **Anything that replaces the compared model,** ends the comparison, or changes the open
+  file's unit forgets the alignment. Turning a scan keeps it.
 
 ## Non-goals
 
@@ -76,7 +76,8 @@ Today they see the two side by side and nothing more.
 | Which fit is best | The one with the most points within 2 % of the open model's size, then the smallest median gap. The median alone picks a part slid along a flat face, which keeps a small median with many points off the model (found while building: two thirds of a bracket lay flat on its base plate). |
 | ICP | Each sample of the compared model is paired with the nearest open sample (the k-d tree of `compare/pointTree.js`). After the first 3 rounds, pairs further than 2.5 times the median gap are left out, but never more than half of them. Then the best turn and move for the pairs is found (Horn's method, from the largest eigenvector of a 4×4 matrix), and the round repeats. |
 | Refusal | The fit is refused when fewer than half the compared samples are within 2 % of the open model's diagonal at the end. Shapes that share flat faces (a post against a bracket) can pass. The panel's line says how close the fit is. |
-| The fit shown | The median gap of the final round, in millimetres, written in the diff panel's unit. |
+| The fit shown | The median gap of the final fit, in millimetres, written in the diff panel's unit, measured to the open model's surface along the normal of its nearest sample (a mesh's triangle normal). Against a scan, to its nearest point. (Added after review: the gap to the nearest sample showed the samples' spacing, 2 mm for a perfect fit of a 400 mm part.) |
+| Either way round | When the fit is refused, the open model is fitted to the compared one and the fit turned round, so a scan of half a part fits its whole CAD model whichever is open. (Added after review.) |
 | Where it runs | An `align` job in the print-check worker, with progress and stopping like Changes. Sampling runs on the page's thread, since it reads the scene; 20,000 points take a few milliseconds. |
 | After aligning | Overlay is turned on, and the camera fits both models. The Changes colours, which were measured in the old placement, are cleared. |
 | Version comparisons | Align is offered for them too: a version exported from another tool may have moved its origin. Taking the alignment away puts the version back in its file's coordinates. |

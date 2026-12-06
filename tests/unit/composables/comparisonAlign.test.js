@@ -10,6 +10,7 @@ import { loadModelByExtension } from '../../../src/loaders/registry.js'
 import { fetchVersion } from '../../../src/utils/fileVersions.js'
 import { centerObject } from '../../../src/utils/three-utils.js'
 import { alignModels } from '../../../src/printCheck/printCheckClient.js'
+import { MOVED_BY, rememberOwnTransform } from '../../../src/utils/viewerTransforms.js'
 
 jest.mock('@nextcloud/dialogs', () => ({ getFilePickerBuilder: jest.fn() }), { virtual: true })
 jest.mock('../../../src/loaders/registry.js', () => ({ loadModelByExtension: jest.fn() }))
@@ -173,4 +174,52 @@ test('a fit that is stopped rejects, and changes nothing', async () => {
 
 	await expect(comparison.align(openModel, { openMmPerUnit: 1, signal: controller.signal })).rejects.toMatchObject({ name: 'AbortError' })
 	expect(comparison.aligned.value).toBe(false)
+})
+
+test('the surfaces\' normals go with the points, so the gap is measured to a surface', async () => {
+	const openModel = model([0, 0, 0])
+	const { comparison } = await compare(openModel, model([0, 0, 0]))
+	fits(new THREE.Matrix4())
+
+	await comparison.align(openModel, { openMmPerUnit: 1 })
+
+	const [source, target, options] = alignModels.mock.calls[0]
+	expect(options.sourceNormals).toHaveLength(source.length)
+	expect(options.targetNormals).toHaveLength(target.length)
+	expect(Math.hypot(...options.targetNormals.slice(0, 3))).toBeCloseTo(1, 5)
+})
+
+test('changing the open file\'s unit forgets the alignment, which carried the old one', async () => {
+	const openModel = model([10, 0, 0])
+	const { comparison } = await compare(openModel, model([10, 0, 0]))
+	fits(new THREE.Matrix4().makeTranslation(2, 0, 0))
+	await comparison.align(openModel, { openMmPerUnit: 1 })
+
+	comparison.setFileUnit('in')
+
+	expect(comparison.aligned.value).toBe(false)
+	expect(comparison.placingOf(openModel).equals(new THREE.Matrix4())).toBe(true)
+})
+
+test('an exploded model is fitted with its parts together', async () => {
+	const openModel = model([0, 0, 0])
+	const part = openModel.children[0]
+	rememberOwnTransform(part, MOVED_BY.exploded)
+	part.position.x += 100
+	openModel.updateMatrixWorld(true)
+	const { comparison } = await compare(openModel, model([0, 0, 0]))
+	fits(new THREE.Matrix4())
+
+	await comparison.align(openModel, { openMmPerUnit: 1 })
+
+	const [, target] = alignModels.mock.calls[0]
+	const box = new THREE.Box3()
+	for (let i = 0; i < target.length; i += 3) {
+		box.expandByPoint(new THREE.Vector3(target[i], target[i + 1], target[i + 2]))
+	}
+	// The cube spans 0 to 1 in its root's space; spread, its part would reach past 100
+	expect(box.min.x).toBeGreaterThan(-0.5)
+	expect(box.max.x).toBeLessThan(1.5)
+	// And the parts are left where the view spread them
+	expect(part.position.x).toBeGreaterThan(99)
 })

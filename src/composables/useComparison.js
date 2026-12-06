@@ -1539,6 +1539,14 @@ export function useComparison() {
 		return { vertices, faces: Math.floor(faces), meshes, points, box }
 	}
 
+	/** Forget the alignment: the files' own coordinates again. */
+	const clearAlignment = () => {
+		alignment = null
+		alignedRoot = null
+		aligned.value = false
+		alignMedianMm.value = null
+	}
+
 	/**
 	 * The unit chosen for the open file changed. An earlier version of the same file is in
 	 * that unit too; a model from another file keeps its own.
@@ -1546,6 +1554,8 @@ export function useComparison() {
 	 * @param {?string} chosenUnit - A key of FILE_UNITS, or null (utils/sourceUnits.js)
 	 */
 	const setFileUnit = (chosenUnit) => {
+		// The alignment carries the ratio of the two units, and its gap the old unit's size
+		clearAlignment()
 		if (comparisonSource.value === 'version' && comparisonModel.value) {
 			comparisonMillimetresPerUnit = millimetresPerUnit(comparisonFilename.value, comparisonModel.value, chosenUnit)
 		}
@@ -1668,14 +1678,6 @@ export function useComparison() {
 		return new THREE.Matrix4().makeTranslation(originOf(root).sub(originOf(toRaw(open))))
 	}
 
-	/** Forget the alignment: the files' own coordinates again. */
-	const clearAlignment = () => {
-		alignment = null
-		alignedRoot = null
-		aligned.value = false
-		alignMedianMm.value = null
-	}
-
 	/**
 	 * Find where the compared model fits the open one, by turning and moving it, and keep it
 	 * for Overlay and Changes. Each is sampled in its root's space and fitted in millimetres
@@ -1697,9 +1699,10 @@ export function useComparison() {
 			throw new Error('Nothing to align')
 		}
 		const root = comparisonModelRoot(wrapper)
-		const [{ samplePoints }, { alignModels }] = await Promise.all([
+		const [{ samplePointsWithNormals }, { alignModels }, { withPartsTogether }] = await Promise.all([
 			import('../compare/samplePoints.js'),
 			import('../printCheck/printCheckClient.js'),
+			import('../utils/viewerTransforms.js'),
 		])
 		// Millimetres in one unit of each root's own space, which holds its file's units
 		const openScale = (openMmPerUnit || 1) * viewerScale(open)
@@ -1710,9 +1713,12 @@ export function useComparison() {
 			}
 			return points
 		}
-		const source = inMillimetres(samplePoints(root, ALIGN_SAMPLES, 1), comparedScale)
-		const target = inMillimetres(samplePoints(open, ALIGN_SAMPLES, 2), openScale)
-		const result = await alignModels(source, target, { signal, onProgress })
+		// Each model as it is drawn whole: an exploded view's spread is not its shape
+		const compared = withPartsTogether(root, () => samplePointsWithNormals(root, ALIGN_SAMPLES, 1))
+		const opened = withPartsTogether(open, () => samplePointsWithNormals(open, ALIGN_SAMPLES, 2))
+		const source = inMillimetres(compared.points, comparedScale)
+		const target = inMillimetres(opened.points, openScale)
+		const result = await alignModels(source, target, { sourceNormals: compared.normals, targetNormals: opened.normals, signal, onProgress })
 		if (!comparisonModel.value || comparisonModelRoot(toRaw(comparisonModel.value)) !== root) {
 			throw new DOMException('The compared model was replaced', 'AbortError')
 		}

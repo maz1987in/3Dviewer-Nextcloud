@@ -5,13 +5,17 @@
  * Where one model fits another best, by turning and moving it, never by resizing it: Compare's
  * Align. Both are given as points in millimetres (compare/samplePoints.js).
  *
- * The fit starts from up to 26 places: the model as it is, the same with its centroid moved
- * onto the other's, and the 24 turns that lay its principal axes on the other's. Each is
- * refined by ICP (iterative closest point) on a few thousand of its points, and the one with
- * the smallest median gap is refined with all of them. Each ICP round pairs every point with
- * the nearest point of the other model (compare/pointTree.js), leaves out pairs much further
- * apart than the median once it has settled, and finds the turn and move that bring the pairs
- * closest (Horn's method). Plain JavaScript: it runs in the print-check worker.
+ * The fit starts from 170 places: the model as it is, the same with its centroid moved onto
+ * the other's, and the 24 turns that lay its principal axes on the other's, each with the
+ * centroids meeting or moved a quarter of the other's extent either way along each axis.
+ * Each is tried by ICP (iterative closest point) on a few hundred of its points, the best
+ * few go on with a few thousand, and the one with the most points close to the other model,
+ * then the smallest median gap, is refined with all of them. Each ICP round pairs every point
+ * with the nearest point of the other model (compare/pointTree.js), leaves out pairs much
+ * further apart than the median once it has settled, and finds the turn and move that bring
+ * the pairs closest (Horn's method). When too few points come close, the other model is
+ * fitted to this one and the fit turned round: the open model may be the part. Plain
+ * JavaScript: it runs in the print-check worker.
  */
 
 import { buildPointTree } from './pointTree.js'
@@ -214,21 +218,90 @@ function strided(points, count) {
 /**
  * Find where `source` fits `target` best.
  *
+ * The compared model is fitted to the open one. When too few of its points come near, the
+ * open model may be the part (a scan of half a part, the compared model its whole CAD
+ * export): the open model is then fitted to the compared one, and the fit turned round.
+ *
  * @param {Float32Array} source - xyz per point of the model to move, in millimetres
  * @param {Float32Array} target - xyz per point of the model it is fitted to, in millimetres
  * @param {object} [options] - Options
  * @param {number} [options.diagonal] - The target's size, for refusing a poor fit; its points'
  *   box when not given
+ * @param {?Float32Array} [options.sourceNormals] - A unit normal per source point, where the
+ *   model has a surface, for measuring a gap to it
+ * @param {?Float32Array} [options.targetNormals] - The same for the target
  * @param {function(number, number): void} [options.onProgress] - `(done, total)`, in points
  *   paired
  * @return {{matrix: number[], median: number, inliers: number, refused: boolean}} The turn
- *   and move from source to target (4 × 4, column-major), the median gap of the fit, the
- *   share of the source within 2 % of the size, and whether that is too few
+ *   and move from source to target (4 × 4, column-major); the median gap of the fit, to the
+ *   other model's surface where it has normals and to its nearest point where not; the share
+ *   of the points within 2 % of the size; and whether that is too few
  */
-export function alignPoints(source, target, { diagonal = null, onProgress = null } = {}) {
-	const targetPoints = target.slice()
-	const tree = buildPointTree(targetPoints, { inPlace: true })
+export function alignPoints(source, target, { diagonal = null, sourceNormals = null, targetNormals = null, onProgress = null } = {}) {
 	const size = diagonal ?? diagonalOf(target)
+	// Both ways are counted from the start; a fit that needs only one jumps to the end
+	const total = workOf(source.length / 3) + workOf(target.length / 3)
+	let done = 0
+	const step = Math.max(1, Math.floor(total / 100))
+	let reported = 0
+	const advance = (by) => {
+		done += by
+		if (onProgress && done - reported >= step) {
+			reported = done
+			onProgress(Math.min(done, total), total)
+		}
+	}
+
+	let fit = fitOneWay(source, target, targetNormals, size, advance)
+	if (!(fit.inliers >= MIN_INLIERS) && source.length > 0 && target.length > 0) {
+		const backward = fitOneWay(target, source, sourceNormals, size, advance)
+		if (backward.inliers > fit.inliers) {
+			const r = transpose(backward.r)
+			const t = apply(r, backward.t).map((value) => -value)
+			fit = { ...backward, r, t }
+		}
+	}
+	if (onProgress && reported < total) {
+		onProgress(total, total)
+	}
+
+	const { r, t } = fit
+	return {
+		matrix: [r[0][0], r[1][0], r[2][0], 0, r[0][1], r[1][1], r[2][1], 0, r[0][2], r[1][2], r[2][2], 0, t[0], t[1], t[2], 1],
+		median: fit.median,
+		inliers: fit.inliers,
+		refused: !(fit.inliers >= MIN_INLIERS),
+	}
+}
+
+// Every start: the model as it is, centroid on centroid, and 24 turns at 7 places each
+const STARTS = 2 + 24 * 7
+
+/**
+ * @param {number} count - Points of the model moved
+ * @return {number} Points paired in fitting it one way
+ */
+function workOf(count) {
+	return STARTS * (SCREEN_ROUNDS + 1) * Math.min(count, SCREEN_SAMPLE)
+		+ SHORTLIST * (START_ROUNDS + 1) * Math.min(count, START_SAMPLE)
+		+ (FINAL_ROUNDS + 1) * count
+}
+
+/**
+ * Fit `source` to `target` one way: every start screened, the best few refined, the best of
+ * those refined with every point.
+ *
+ * @param {Float32Array} source - xyz per point of the model to move
+ * @param {Float32Array} target - xyz per point of the model it is fitted to
+ * @param {?Float32Array} targetNormals - A unit normal per target point, or null
+ * @param {number} size - The open model's diagonal
+ * @param {function(number): void} advance - Counts points paired
+ * @return {{r: number[][], t: number[], median: number, inliers: number}} The fit
+ */
+function fitOneWay(source, target, targetNormals, size, advance) {
+	const targetPoints = target.slice()
+	const normals = targetNormals?.length === target.length ? targetNormals.slice() : null
+	const tree = buildPointTree(targetPoints, { inPlace: true, alongside: normals ? [normals] : [] })
 	const screen = strided(source, SCREEN_SAMPLE)
 	const sample = strided(source, START_SAMPLE)
 
@@ -253,20 +326,6 @@ export function alignPoints(source, target, { diagonal = null, onProgress = null
 		const moved = apply(r, sourceCentre)
 		for (const offset of offsets) {
 			starts.push({ r, t: targetCentre.map((value, k) => value - moved[k] + offset[k]) })
-		}
-	}
-
-	const total = starts.length * (SCREEN_ROUNDS + 1) * (screen.length / 3)
-		+ SHORTLIST * (START_ROUNDS + 1) * (sample.length / 3)
-		+ (FINAL_ROUNDS + 1) * (source.length / 3)
-	let done = 0
-	const step = Math.max(1, Math.floor(total / 100))
-	let reported = 0
-	const advance = (by) => {
-		done += by
-		if (onProgress && done - reported >= step) {
-			reported = done
-			onProgress(Math.min(done, total), total)
 		}
 	}
 
@@ -369,18 +428,40 @@ export function alignPoints(source, target, { diagonal = null, onProgress = null
 	const better = (a, b) => (a.inliers !== b.inliers ? b.inliers - a.inliers : a.median - b.median)
 	const screened = starts.map((start) => refine(screen, start, SCREEN_ROUNDS, false)).sort(better)
 	const shortlist = screened.slice(0, SHORTLIST).map((start) => refine(sample, start, START_ROUNDS, false)).sort(better)
-	const final = refine(source, shortlist[0], FINAL_ROUNDS, true)
-	if (onProgress && reported < total) {
-		onProgress(total, total)
+	/**
+	 * The median gap of a fit to the target's surface: a point near the target is measured
+	 * along the normal of its nearest target point, so the gap is not the spacing of the
+	 * target's points; one further than 2 % of the size stays as far as that point, so a
+	 * part slid past an edge is not measured to the plane beyond it.
+	 *
+	 * @param {Float32Array} points - The source points
+	 * @param {{r: number[][], t: number[]}} fit - The fit
+	 * @param {number} limit - The size the 2 % is of
+	 * @return {number} The median
+	 */
+	const surfaceMedian = (points, fit, limit) => {
+		const count = points.length / 3
+		const gaps = new Float32Array(count)
+		const [[r00, r01, r02], [r10, r11, r12], [r20, r21, r22]] = fit.r
+		for (let i = 0; i < count; i++) {
+			const x = points[i * 3]
+			const y = points[i * 3 + 1]
+			const z = points[i * 3 + 2]
+			const mx = r00 * x + r01 * y + r02 * z + fit.t[0]
+			const my = r10 * x + r11 * y + r12 * z + fit.t[1]
+			const mz = r20 * x + r21 * y + r22 * z + fit.t[2]
+			const gap = Math.sqrt(tree.nearestSq(mx, my, mz))
+			const j = tree.lastFound()
+			gaps[i] = gap > NEAR * limit || j < 0
+				? gap
+				: Math.abs((mx - targetPoints[j * 3]) * normals[j * 3] + (my - targetPoints[j * 3 + 1]) * normals[j * 3 + 1] + (mz - targetPoints[j * 3 + 2]) * normals[j * 3 + 2])
+		}
+		gaps.sort()
+		return count > 0 ? gaps[Math.floor((count - 1) / 2)] : Infinity
 	}
 
-	const { r, t } = final
-	return {
-		matrix: [r[0][0], r[1][0], r[2][0], 0, r[0][1], r[1][1], r[2][1], 0, r[0][2], r[1][2], r[2][2], 0, t[0], t[1], t[2], 1],
-		median: final.median,
-		inliers: final.inliers,
-		refused: !(final.inliers >= MIN_INLIERS),
-	}
+	const final = refine(source, shortlist[0], FINAL_ROUNDS, true)
+	return { ...final, median: normals ? surfaceMedian(source, final, size) : final.median }
 }
 
 /**

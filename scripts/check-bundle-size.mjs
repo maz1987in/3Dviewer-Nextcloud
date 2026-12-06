@@ -111,8 +111,8 @@ const BUDGETS = [
   // with the scan modules. 416.0 KB → 419.3 KB raw, 117.4 KB → 118.94 KB gzip.
   // Raised to 428 KB raw, 122 KB gzip for Align: its button, stopping and taking it away,
   // the panel's line, and the placing it gives Overlay and Changes. The sampling and the fit
-  // load on first use and run in the print-check worker. 419.3 KB → 423.6 KB raw,
-  // 118.9 KB → 120.1 KB gzip.
+  // load on first use and run in the print-check worker. 419.3 KB → 423.8 KB raw,
+  // 118.9 KB → 120.2 KB gzip.
   { pattern: /^App-.*\.chunk\.mjs$/, name: 'app', maxRaw: 428000, maxGzip: 122000 },
   { pattern: /^three-core-.*\.chunk\.mjs$/, name: 'three-core', maxRaw: 800000, maxGzip: 210000 }, // Three.js core
   // Three chunks are named index-<hash>: the main one, a ~280 KB one and a 250-byte one.
@@ -132,7 +132,7 @@ const BUDGETS = [
   // Changes between two scans: its k-d tree and both-way measure (src/compare/pointTree.js,
   // cloudChanges.js) run here beside the mesh Changes, 164.8 KB raw / 50.9 KB gzip with them.
   // 180000 and 56500 for Align: its fit (src/compare/align.js, trimmed ICP from 170 starts
-  // and Horn's method) runs here on the same k-d tree, 174.1 KB raw / 54.3 KB gzip with it.
+  // and Horn's method) runs here on the same k-d tree, 174.9 KB raw / 54.7 KB gzip with it.
   { pattern: /^print-check-worker-[\w-]+\.mjs$/, name: 'print-check-worker', maxRaw: 180000, maxGzip: 56500 },
   // The point-cloud worker's entry: it picks a reader for the file and sends the points
   // back. Each reader is a chunk of its own, loaded for its format only.

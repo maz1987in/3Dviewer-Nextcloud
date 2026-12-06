@@ -4381,21 +4381,21 @@ export default {
 		const alignProgress = ref(null)
 		let alignController = null
 
-		/**
-		 * Take the alignment away: a version back in its file's coordinates, another file back
-		 * beside the open model, where Overlay is not offered for it.
-		 */
-		const forgetAlignment = () => {
+		// The alignment taken away, by Align, a new unit or another model: a version back in its
+		// file's coordinates, another file back beside the open model, where Overlay is not
+		// offered for it; the colours were measured where the model was aligned
+		watch(() => comparison.aligned.value, (now) => {
+			if (now) {
+				return
+			}
 			const root = modelRoot.value
-			comparison.clearAlignment()
-			// The colours were measured where the model was aligned
 			versionChanges.value?.clear()
 			if (comparison.comparisonSource.value === 'version') {
 				comparison.syncOverlay(root)
 			} else {
 				comparison.setOverlay(false, root, fitCameraToModels, scene.value)
 			}
-		}
+		})
 
 		/**
 		 * Find where the compared model fits the open one and lay it there; stop while it
@@ -4411,7 +4411,7 @@ export default {
 				return
 			}
 			if (comparison.aligned.value) {
-				forgetAlignment()
+				comparison.clearAlignment()
 				return
 			}
 			const controller = new AbortController()
@@ -4449,7 +4449,7 @@ export default {
 			} catch (error) {
 				if (error?.name !== 'AbortError') {
 					logger.warn('ThreeViewer', 'Could not align the compared model', error)
-					emit('push-toast', { type: 'error', message: t('threedviewer', 'Couldn\'t find where these models match'), timeout: 5000 })
+					emit('push-toast', { type: 'error', message: t('threedviewer', 'Couldn\'t align these models'), timeout: 5000 })
 				}
 			} finally {
 				if (alignController === controller) {
@@ -4507,14 +4507,10 @@ export default {
 			if (!comparison.hasComparisonModel.value || !root) {
 				return
 			}
-			if (comparison.aligned.value) {
-				// The fit was found for the scans as they were
-				comparison.clearAlignment()
-				versionChanges.value?.clear()
-			}
-			// Overlay is offered for another file only while it is aligned
-			const overlay = comparison.overlayActive.value && comparison.comparisonSource.value === 'version'
-			if (comparison.overlayActive.value) {
+			// An alignment holds through a turn: it is from one root's own space to the other's,
+			// and a turn only turns the roots
+			const overlay = comparison.overlayActive.value
+			if (overlay) {
 				comparison.setOverlay(false, root, fitCameraToModels, scene.value)
 			}
 			await comparison.turnComparisonScan(up)

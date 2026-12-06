@@ -38,6 +38,20 @@ const isOverlay = (object) => object.userData?.viewerOverlay || isHelperMesh(obj
  *   triangles and no points
  */
 export function samplePoints(root, count, seed) {
+	return samplePointsWithNormals(root, count, seed).points
+}
+
+/**
+ * The points, and for a mesh each point's triangle's unit normal, so a gap to the surface
+ * can be measured along it rather than to the nearest other point.
+ *
+ * @param {THREE.Object3D} root - The model
+ * @param {number} count - How many points
+ * @param {number} seed - Which random points, for a mesh
+ * @return {{points: Float32Array, normals: ?Float32Array}} xyz per point and per normal, in
+ *   the root's space; no normals for a scan
+ */
+export function samplePointsWithNormals(root, count, seed) {
 	root.updateMatrixWorld(true)
 	const toRoot = root.matrixWorld.clone().invert()
 	const meshes = []
@@ -55,7 +69,7 @@ export function samplePoints(root, count, seed) {
 	if (meshes.length > 0) {
 		return sampleSurface(meshes, toRoot, count, seed)
 	}
-	return strideClouds(clouds, toRoot, count)
+	return { points: strideClouds(clouds, toRoot, count), normals: null }
 }
 
 /**
@@ -65,7 +79,8 @@ export function samplePoints(root, count, seed) {
  * @param {THREE.Matrix4} toRoot - From the world into the root's space
  * @param {number} count - How many points
  * @param {number} seed - Which random points
- * @return {Float32Array} xyz per point
+ * @return {{points: Float32Array, normals: Float32Array}} xyz per point, and its triangle's
+ *   unit normal
  */
 function sampleSurface(meshes, toRoot, count, seed) {
 	// Every triangle's corners in the root's space, and the running total of their areas
@@ -106,11 +121,13 @@ function sampleSurface(meshes, toRoot, count, seed) {
 		}
 	})
 	if (!(total > 0)) {
-		return new Float32Array(0)
+		return { points: new Float32Array(0), normals: new Float32Array(0) }
 	}
 
 	const next = random(seed)
 	const points = new Float32Array(count * 3)
+	const normals = new Float32Array(count * 3)
+	const normal = new THREE.Vector3()
 	const firstOf = []
 	let first = 0
 	for (const part of parts) {
@@ -145,8 +162,13 @@ function sampleSurface(meshes, toRoot, count, seed) {
 		points[i * 3] = a.x + u * (b.x - a.x) + v * (c.x - a.x)
 		points[i * 3 + 1] = a.y + u * (b.y - a.y) + v * (c.y - a.y)
 		points[i * 3 + 2] = a.z + u * (b.z - a.z) + v * (c.z - a.z)
+		// The corners are in the root's space, so their normal is too
+		normal.subVectors(c, a).cross(b.sub(a)).normalize().negate()
+		normals[i * 3] = normal.x
+		normals[i * 3 + 1] = normal.y
+		normals[i * 3 + 2] = normal.z
 	}
-	return points
+	return { points, normals }
 }
 
 /**

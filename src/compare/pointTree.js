@@ -127,12 +127,14 @@ function permute(positions, order) {
  * @param {object} [options] - Options
  * @param {boolean} [options.inPlace] - Put the points in the tree's order in `positions`
  *   itself, rather than in a copy
+ * @param {Float32Array[]} [options.alongside] - Three numbers per point that go with each
+ *   point, such as its normal: put in the tree's order too, in place
  * @return {{count: number, nearestSq: function(number, number, number): number, nearestOtherSq: function(number, number, number): number, lastFound: function(): number}}
  *   The squared distance from a place to the nearest point (Infinity with no points), and to
  *   the nearest point not at that place; and the point the last search found, as its place
  *   in the tree's order (with `inPlace`, in `positions` itself), or -1
  */
-export function buildPointTree(positions, { inPlace = false } = {}) {
+export function buildPointTree(positions, { inPlace = false, alongside = [] } = {}) {
 	const count = Math.floor(positions.length / 3)
 	const depth = depthFor(count)
 	const nodes = 2 ** depth
@@ -179,6 +181,9 @@ export function buildPointTree(positions, { inPlace = false } = {}) {
 
 	// The points in the tree's order
 	let points = positions
+	for (const other of alongside) {
+		permute(other, order)
+	}
 	if (inPlace) {
 		permute(positions, order)
 	} else {

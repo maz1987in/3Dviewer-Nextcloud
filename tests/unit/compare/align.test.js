@@ -33,6 +33,19 @@ const BRACKET = [
  * @return {Float32Array} xyz per point
  */
 function surface(boxes, count, seed, keep = () => true) {
+	return surfaceWithNormals(boxes, count, seed, keep).points
+}
+
+/**
+ * Points on the surfaces of boxes, with each point's face normal.
+ *
+ * @param {Array} boxes - [min, max] each
+ * @param {number} count - How many
+ * @param {number} seed - The random seed
+ * @param {function(number[]): boolean} [keep] - Which points to keep
+ * @return {{points: Float32Array, normals: Float32Array}} xyz per point, and its normal
+ */
+function surfaceWithNormals(boxes, count, seed, keep = () => true) {
 	const next = random(seed)
 	const faces = []
 	for (const [min, max] of boxes) {
@@ -46,6 +59,7 @@ function surface(boxes, count, seed, keep = () => true) {
 	}
 	const total = faces.reduce((sum, face) => sum + face.area, 0)
 	const points = []
+	const normals = []
 	while (points.length < count * 3) {
 		let pick = next() * total
 		const face = faces.find((f) => (pick -= f.area) <= 0) ?? faces.at(-1)
@@ -55,9 +69,12 @@ function surface(boxes, count, seed, keep = () => true) {
 		p[face.v] = face.min[face.v] + next() * (face.max[face.v] - face.min[face.v])
 		if (keep(p)) {
 			points.push(...p)
+			const n = [0, 0, 0]
+			n[face.axis] = face.side === face.min[face.axis] ? -1 : 1
+			normals.push(...n)
 		}
 	}
-	return new Float32Array(points)
+	return { points: new Float32Array(points), normals: new Float32Array(normals) }
 }
 
 function moved(points, matrix, noise = 0, seed = 9) {
@@ -111,6 +128,26 @@ test('a part of a model, two thirds of it, is aligned to the whole', () => {
 	const result = alignPoints(moved(part, TURN), target)
 	expect(result.refused).toBe(false)
 	expect(cornerError(result.matrix, TURN)).toBeLessThan(0.8)
+})
+
+test('the whole of a model is aligned to a part of it, as a whole CAD model to a scan of half a part', () => {
+	const part = surface(BRACKET, 2500, 14, (p) => p[0] < 15)
+	const whole = surface(BRACKET, 4000, 15)
+	const result = alignPoints(moved(whole, TURN), part)
+	expect(result.refused).toBe(false)
+	expect(cornerError(result.matrix, TURN)).toBeLessThan(0.8)
+})
+
+test('the gap shown is to the open model\'s surface, not to the nearest of its samples', () => {
+	// A bracket ten times the size: 3,000 samples are millimetres apart on it
+	const big = BRACKET.map((box) => box.map((corner) => corner.map((v) => v * 10)))
+	const target = surfaceWithNormals(big, 3000, 16)
+	const source = moved(surface(big, 3000, 17), TURN)
+	const bySamples = alignPoints(source, target.points)
+	const bySurface = alignPoints(source, target.points, { targetNormals: target.normals })
+	expect(bySamples.median).toBeGreaterThan(2)
+	expect(bySurface.median).toBeLessThan(bySamples.median / 4)
+	expect(bySurface.refused).toBe(false)
 })
 
 test('two scans with noise are aligned', () => {

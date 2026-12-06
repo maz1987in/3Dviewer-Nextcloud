@@ -21,8 +21,9 @@
  *        millimetresPerUnit }                                            the open scan, then the
  *                                                                        earlier, each moved by
  *                                                                        its matrix
- *      { id, type: 'align', parts: [{ positions }, { positions }] }   the model to move, then
- *                                                                        the one it fits, in mm
+ *      { id, type: 'align', parts: [{ positions, normals }, …] }       the model to move, then
+ *                                                                        the one it fits, in mm,
+ *                                                                        with normals for a mesh
  * Out: { id, type: 'progress', done, total } while a thickness check, a repair or a
  *      measurement of changes runs, then
  *      { id, type: 'result', result } or { id, type: 'error', message }
@@ -114,6 +115,8 @@ self.onmessage = (event) => {
 		if (type === 'align') {
 			// Compare's Align (compare/align.js): beside Changes, with its k-d tree
 			const result = alignPoints(parts[0].positions, parts[1].positions, {
+				sourceNormals: parts[0].normals,
+				targetNormals: parts[1].normals,
 				onProgress: (done, total) => self.postMessage({ id, type: 'progress', done, total }),
 			})
 			self.postMessage({ id, type: 'result', result })
