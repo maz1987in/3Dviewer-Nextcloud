@@ -17,6 +17,8 @@ use OCP\Collaboration\Reference\ISearchableReferenceProvider;
 use OCP\Collaboration\Reference\Reference;
 use OCP\Files\File;
 use OCP\Files\IRootFolder;
+use OCP\ICache;
+use OCP\ICacheFactory;
 use OCP\IL10N;
 use OCP\IRequest;
 use OCP\IURLGenerator;
@@ -61,10 +63,13 @@ class ModelReferenceProvider extends ADiscoverableReferenceProvider implements I
     /** The brute-force throttler's action for a share link whose token is no share. */
     public const THROTTLE_ACTION = 'threedviewerShareLinkCard';
 
-    /** How many share links someone signed in may have looked up, and in how long (seconds). */
-    public const USER_LIMIT_ID = 'threedviewer-share-link-card';
-    public const USER_LIMIT = 300;
-    public const USER_PERIOD = 3600;
+    /**
+     * How many tokens that are no share someone signed in may look up, and in how long
+     * (seconds): about what core's share page lets an address try.
+     */
+    public const USER_MISS_ID = 'threedviewer-share-link-miss';
+    public const USER_MISS_LIMIT = 10;
+    public const USER_MISS_PERIOD = 3600;
 
     /**
      * Each token's share of a model for each reader, or null, looked up once a request:
@@ -87,6 +92,7 @@ class ModelReferenceProvider extends ADiscoverableReferenceProvider implements I
         private readonly IThrottler $throttler,
         private readonly ILimiter $limiter,
         private readonly IRequest $request,
+        private readonly ICacheFactory $caches,
     ) {
     }
 
@@ -294,37 +300,65 @@ class ModelReferenceProvider extends ADiscoverableReferenceProvider implements I
     }
 
     /**
-     * Whether this caller may look a token up now. Someone signed in has an allowance of
-     * their own (USER_LIMIT a USER_PERIOD), so the dead share links on pages they read never
-     * count against their address, which an office shares and core's login page reads.
-     * A visitor who is not signed in waits out their address's brute-force delay first.
+     * Whether this caller may look a token up now.
+     *
+     * Someone signed in has a budget of their own for tokens that are no share
+     * (USER_MISS_LIMIT a USER_MISS_PERIOD, `ILimiter`); once it is spent, a flag in the
+     * shared cache stops every lookup for the account until the period ends, so a token
+     * that exists cannot be told from one that does not. The dead share links on pages they
+     * read cost their account, never their address, which an office shares and core's
+     * login page reads.
+     *
+     * A visitor who is not signed in, or anyone on a server with no shared cache to keep
+     * the flag in, waits out their address's brute-force delay first, as on the share page.
      */
     private function mayLookUp(): bool
     {
-        $user = $this->userSession->getUser();
+        $refused = $this->refusedAccounts();
+        if ($refused !== null) {
+            return $refused->get($this->accountKey()) === null;
+        }
 
         try {
-            if ($user !== null) {
-                $this->limiter->registerUserRequest(self::USER_LIMIT_ID, self::USER_LIMIT, self::USER_PERIOD, $user);
-            } else {
-                $this->throttler->sleepDelayOrThrowOnMax($this->request->getRemoteAddress(), self::THROTTLE_ACTION);
-            }
-        } catch (MaxDelayReached|IRateLimitExceededException) {
+            $this->throttler->sleepDelayOrThrowOnMax($this->request->getRemoteAddress(), self::THROTTLE_ACTION);
+        } catch (MaxDelayReached) {
             return false;
         }
 
         return true;
     }
 
-    /**
-     * A token that is no share is a failed attempt for a visitor's address, so
-     * `resolvePublic`, a public endpoint, tests tokens no faster than the share page does.
-     */
+    /** A token that is no share: a failed attempt, for the account or for the address. */
     private function failedLookUp(string $token): void
     {
-        if ($this->userSession->getUser() === null) {
+        $user = $this->userSession->getUser();
+        $refused = $this->refusedAccounts();
+        if ($user === null || $refused === null) {
             $this->throttler->registerAttempt(self::THROTTLE_ACTION, $this->request->getRemoteAddress(), ['token' => $token]);
+
+            return;
         }
+
+        try {
+            $this->limiter->registerUserRequest(self::USER_MISS_ID, self::USER_MISS_LIMIT, self::USER_MISS_PERIOD, $user);
+        } catch (IRateLimitExceededException) {
+            $refused->set($this->accountKey(), true, self::USER_MISS_PERIOD);
+        }
+    }
+
+    /** Where accounts past their budget are kept, if someone is signed in and the server shares a cache. */
+    private function refusedAccounts(): ?ICache
+    {
+        if ($this->userSession->getUser() === null || !$this->caches->isAvailable()) {
+            return null;
+        }
+
+        return $this->caches->createDistributed('threedviewer-share-link-refused');
+    }
+
+    private function accountKey(): string
+    {
+        return (string) $this->userSession->getUser()?->getUID();
     }
 
     /**

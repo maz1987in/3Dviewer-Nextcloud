@@ -12,6 +12,8 @@ use OCA\ThreeDViewer\Service\ThumbnailService;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
+use OCP\ICache;
+use OCP\ICacheFactory;
 use OCP\IL10N;
 use OCP\IRequest;
 use OCP\IURLGenerator;
@@ -47,6 +49,9 @@ class ModelReferenceProviderTest extends TestCase
     private ShareFileService&MockObject $shares;
     private IThrottler&MockObject $throttler;
     private ILimiter&MockObject $limiter;
+    /** What the shared cache holds, kept across providers as a server keeps it across requests */
+    private array $cached = [];
+    private bool $cacheAvailable = true;
     private ?string $uid = 'alice';
     private string $language = 'en';
 
@@ -86,8 +91,18 @@ class ModelReferenceProviderTest extends TestCase
         $l10n->method('getLanguageCode')->willReturnCallback(fn (): string => $this->language);
         $request = $this->createMock(IRequest::class);
         $request->method('getRemoteAddress')->willReturn('203.0.113.7');
+        $cache = $this->createMock(ICache::class);
+        $cache->method('get')->willReturnCallback(fn (string $key): mixed => $this->cached[$key] ?? null);
+        $cache->method('set')->willReturnCallback(function (string $key, mixed $value): bool {
+            $this->cached[$key] = $value;
 
-        return new class ($urls, $this->rootFolder, $this->session, $this->thumbnails, $this->fileSettings, $l10n, $this->logger, $this->shares, $this->throttler, $this->limiter, $request) extends ModelReferenceProvider {
+            return true;
+        });
+        $caches = $this->createMock(ICacheFactory::class);
+        $caches->method('isAvailable')->willReturnCallback(fn (): bool => $this->cacheAvailable);
+        $caches->method('createDistributed')->willReturn($cache);
+
+        return new class ($urls, $this->rootFolder, $this->session, $this->thumbnails, $this->fileSettings, $l10n, $this->logger, $this->shares, $this->throttler, $this->limiter, $request, $caches) extends ModelReferenceProvider {
             protected function humanSize(int $bytes): string
             {
                 return $bytes . ' B';
@@ -596,7 +611,7 @@ class ModelReferenceProviderTest extends TestCase
         $this->assertFalse($this->provider()->matchReference(self::HOST . '/s/NoSuchToken'));
     }
 
-    public function testASignedInReaderIsLimitedPerAccountAndNeverByAddress(): void
+    public function testASignedInReadersFailedLookUpsCountAgainstTheirAccountAndNeverTheirAddress(): void
     {
         // Old share links on a page are dead links, not guesses: they must not count against
         // the reader's address, which an office shares and core's login page reads
@@ -604,20 +619,50 @@ class ModelReferenceProviderTest extends TestCase
         $this->throttler->expects($this->never())->method('registerAttempt');
         $this->throttler->expects($this->never())->method('sleepDelayOrThrowOnMax');
         $this->limiter->expects($this->once())->method('registerUserRequest')
-            ->with('threedviewer-share-link-card', 300, 3600, $this->isInstanceOf(IUser::class));
+            ->with('threedviewer-share-link-miss', 10, 3600, $this->isInstanceOf(IUser::class));
 
         $this->assertFalse($this->provider()->matchReference(self::HOST . '/s/NoSuchToken'));
     }
 
-    public function testASignedInReaderOverTheLimitGetsNoLookup(): void
+    public function testASignedInReadersShareThatIsFoundCostsNothing(): void
     {
+        $this->sharedByLink($this->file('bracket.stl', 123));
+        $this->limiter->expects($this->never())->method('registerUserRequest');
+
+        $this->assertTrue($this->provider()->matchReference(self::shareLink()));
+    }
+
+    public function testAnAccountPastItsFailedLookUpsGetsNoneForAnHour(): void
+    {
+        // Ten wrong tokens an hour, about what the share page lets an address try: past it,
+        // no token is looked up at all, so one that exists cannot be told from one that does not
         $this->limiter->method('registerUserRequest')->willThrowException(
             new class () extends \RuntimeException implements IRateLimitExceededException {
             }
         );
+        $this->assertFalse($this->provider()->matchReference(self::HOST . '/s/NoSuchToken'));
+
+        $this->shares = $this->createMock(ShareFileService::class);
+        $this->sharedByLink($this->file('bracket.stl', 123));
         $this->shares->expects($this->never())->method('findValidLinkShare');
 
         $this->assertFalse($this->provider()->matchReference(self::shareLink()));
+        // Someone else is not held back by it
+        $this->uid = 'bob';
+        $this->shares = $this->createMock(ShareFileService::class);
+        $this->sharedByLink($this->file('bracket.stl', 123));
+        $this->assertTrue($this->provider()->matchReference(self::shareLink()));
+    }
+
+    public function testWithoutASharedCacheASignedInReaderIsThrottledByAddress(): void
+    {
+        // Nowhere to keep the account's refusal: core's own throttle is the one left
+        $this->cacheAvailable = false;
+        $this->shares->method('findValidLinkShare')->willReturn(null);
+        $this->throttler->expects($this->once())->method('sleepDelayOrThrowOnMax');
+        $this->throttler->expects($this->once())->method('registerAttempt');
+
+        $this->assertFalse($this->provider()->matchReference(self::HOST . '/s/NoSuchToken'));
     }
 
     public function testAnyFailureInTheLookupLeavesTheLinkUnclaimed(): void
@@ -654,7 +699,6 @@ class ModelReferenceProviderTest extends TestCase
         $share->method('getNode')->willReturn($this->file('bracket.stl', 123));
         $share->method('getPassword')->willReturn(null);
         $this->shares->expects($this->once())->method('findValidLinkShare')->willReturn($share);
-        $this->limiter->expects($this->once())->method('registerUserRequest');
         $provider = $this->provider();
         $link = self::shareLink();
 
