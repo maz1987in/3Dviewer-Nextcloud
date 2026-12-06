@@ -254,3 +254,18 @@ export function openSurfaceSession(parts) {
 		close,
 	}
 }
+
+/**
+ * Where one model fits another best, by turning and moving it (compare/align.alignPoints),
+ * off the page's thread.
+ *
+ * @param {Float32Array} source - xyz per point of the model to move, in millimetres
+ * @param {Float32Array} target - xyz per point of the model it is fitted to, in millimetres
+ * @param {object} [options] - How it runs
+ * @param {AbortSignal} [options.signal] - Stops it
+ * @param {function(number, number): void} [options.onProgress] - Rounds done and in all
+ * @return {Promise<{matrix: number[], median: number, inliers: number, refused: boolean}>} The fit
+ */
+export function alignModels(source, target, { signal, onProgress } = {}) {
+	return run('align', [{ positions: source }, { positions: target }], { signal, onProgress })
+}

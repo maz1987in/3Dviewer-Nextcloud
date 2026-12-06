@@ -21,6 +21,8 @@
  *        millimetresPerUnit }                                            the open scan, then the
  *                                                                        earlier, each moved by
  *                                                                        its matrix
+ *      { id, type: 'align', parts: [{ positions }, { positions }] }   the model to move, then
+ *                                                                        the one it fits, in mm
  * Out: { id, type: 'progress', done, total } while a thickness check, a repair or a
  *      measurement of changes runs, then
  *      { id, type: 'result', result } or { id, type: 'error', message }
@@ -42,6 +44,7 @@ import { measurePartThickness } from './thickness.js'
 import { measureSurface } from './surfaceMeasures.js'
 import { measureChanges } from '../compare/versionChanges.js'
 import { measureCloudChanges } from '../compare/cloudChanges.js'
+import { alignPoints } from '../compare/align.js'
 
 /**
  * Move points by a matrix, in place.
@@ -106,6 +109,14 @@ self.onmessage = (event) => {
 				onProgress: (done, total) => self.postMessage({ id, type: 'progress', done, total }),
 			})
 			self.postMessage({ id, type: 'result', result }, result.distance.map((values) => values.buffer))
+			return
+		}
+		if (type === 'align') {
+			// Compare's Align (compare/align.js): beside Changes, with its k-d tree
+			const result = alignPoints(parts[0].positions, parts[1].positions, {
+				onProgress: (done, total) => self.postMessage({ id, type: 'progress', done, total }),
+			})
+			self.postMessage({ id, type: 'result', result })
 			return
 		}
 		if (type === 'cloudChanges') {

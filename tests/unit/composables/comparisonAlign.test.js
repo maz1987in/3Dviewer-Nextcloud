@@ -1,0 +1,176 @@
+/**
+ * Align: where the compared model fits the open one, found by the fit in the worker, held as
+ * a matrix from the compared root's space into the open root's, and used by Overlay instead
+ * of the files' own coordinates. Units are each file's own, so a model in inches lies on one
+ * in millimetres at its true size.
+ */
+import * as THREE from 'three'
+import { useComparison } from '../../../src/composables/useComparison.js'
+import { loadModelByExtension } from '../../../src/loaders/registry.js'
+import { fetchVersion } from '../../../src/utils/fileVersions.js'
+import { centerObject } from '../../../src/utils/three-utils.js'
+import { alignModels } from '../../../src/printCheck/printCheckClient.js'
+
+jest.mock('@nextcloud/dialogs', () => ({ getFilePickerBuilder: jest.fn() }), { virtual: true })
+jest.mock('../../../src/loaders/registry.js', () => ({ loadModelByExtension: jest.fn() }))
+jest.mock('../../../src/utils/fileVersions.js', () => ({ fetchVersion: jest.fn() }))
+jest.mock('../../../src/loaders/multiFileHelpers.js', () => ({ getFileIdByPath: jest.fn(), loadModelWithDependencies: jest.fn() }))
+jest.mock('../../../src/printCheck/printCheckClient.js', () => ({ alignModels: jest.fn() }))
+
+const VERSION = { id: '1', url: '/v/1', mtime: 1000, size: 1, label: null, author: null }
+
+/** A model as the loader hands it over: a unit cube from `min`, centred on its own box. */
+function model(min) {
+	const geometry = new THREE.BoxGeometry(1, 1, 1)
+	geometry.translate(min[0] + 0.5, min[1] + 0.5, min[2] + 0.5)
+	const root = new THREE.Group()
+	root.add(new THREE.Mesh(geometry, new THREE.MeshStandardMaterial()))
+	root.updateMatrixWorld(true)
+	centerObject(root)
+	root.updateMatrixWorld(true)
+	return root
+}
+
+/** The open model and a compared one, side by side as Compare lays them out. */
+async function compare(openModel, comparedModel, { fileUnit = null } = {}) {
+	const scene = new THREE.Scene()
+	scene.add(openModel)
+	fetchVersion.mockResolvedValue(new ArrayBuffer(1))
+	loadModelByExtension.mockResolvedValue({ object3D: comparedModel, animations: [] })
+	const comparison = useComparison()
+	await comparison.loadComparisonModelFromVersion(VERSION, { fileId: 1, filename: 'a.stl', dirPath: '/' }, { THREE, scene, fileUnit })
+	comparison.fitBothModelsToView(openModel, comparison.comparisonModel.value, jest.fn(), scene)
+	return { scene, comparison }
+}
+
+/** The fit the worker would find: a column-major matrix in millimetres */
+function fits(matrix, { median = 0.1, inliers = 1, refused = false } = {}) {
+	alignModels.mockImplementation((source, target, { onProgress }) => {
+		onProgress?.(1, 1)
+		return Promise.resolve({ matrix: matrix.toArray(), median, inliers, refused })
+	})
+}
+
+/** Every vertex of a model, in the world */
+function vertices(root) {
+	root.updateMatrixWorld(true)
+	const out = []
+	root.traverse((child) => {
+		if (child.isMesh) {
+			const position = child.geometry.attributes.position
+			for (let i = 0; i < position.count; i++) {
+				out.push(new THREE.Vector3().fromBufferAttribute(position, i).applyMatrix4(child.matrixWorld))
+			}
+		}
+	})
+	return out
+}
+
+/** The size of points along each axis */
+function extent(points) {
+	const box = new THREE.Box3()
+	for (let i = 0; i < points.length; i += 3) {
+		box.expandByPoint(new THREE.Vector3(points[i], points[i + 1], points[i + 2]))
+	}
+	return box.getSize(new THREE.Vector3())
+}
+
+beforeEach(() => jest.clearAllMocks())
+
+test('aligning puts the compared model where the fit says, and Overlay lays it there', async () => {
+	const openModel = model([10, 0, 0])
+	const { scene, comparison } = await compare(openModel, model([10, 0, 0]))
+	fits(new THREE.Matrix4().makeTranslation(2, 0, 0))
+
+	const result = await comparison.align(openModel, { openMmPerUnit: 1 })
+
+	expect(result.refused).toBe(false)
+	expect(comparison.aligned.value).toBe(true)
+	expect(comparison.alignMedianMm.value).toBeCloseTo(0.1, 6)
+	comparison.setOverlay(true, openModel, null, scene)
+	const open = vertices(openModel)
+	vertices(comparison.comparisonModel.value).forEach((v, i) => {
+		expect(v.x).toBeCloseTo(open[i].x + 2, 4)
+		expect(v.y).toBeCloseTo(open[i].y, 4)
+		expect(v.z).toBeCloseTo(open[i].z, 4)
+	})
+})
+
+test('each model is fitted in millimetres of its own unit, and lies on the other at its true size', async () => {
+	const openModel = model([0, 0, 0])
+	const { scene, comparison } = await compare(openModel, model([0, 0, 0]), { fileUnit: 'in' })
+	fits(new THREE.Matrix4())
+
+	await comparison.align(openModel, { openMmPerUnit: 1 })
+
+	const [source, target] = alignModels.mock.calls[0]
+	expect(extent(source).x).toBeCloseTo(25.4, 3)
+	expect(extent(target).x).toBeCloseTo(1, 4)
+	comparison.setOverlay(true, openModel, null, scene)
+	const box = new THREE.Box3().setFromObject(comparison.comparisonModel.value)
+	expect(box.getSize(new THREE.Vector3()).x).toBeCloseTo(25.4, 3)
+})
+
+test('taking the alignment away lays the version in its file\'s coordinates again', async () => {
+	const openModel = model([10, 0, 0])
+	const { comparison } = await compare(openModel, model([10, 0, 0]))
+	fits(new THREE.Matrix4().makeTranslation(2, 0, 0))
+	await comparison.align(openModel, { openMmPerUnit: 1 })
+	expect(comparison.placingOf(openModel).elements[12]).toBeCloseTo(2, 6)
+
+	comparison.clearAlignment()
+
+	expect(comparison.aligned.value).toBe(false)
+	expect(comparison.alignMedianMm.value).toBeNull()
+	expect(comparison.placingOf(openModel).equals(new THREE.Matrix4())).toBe(true)
+})
+
+test('a fit that is refused changes nothing', async () => {
+	const openModel = model([10, 0, 0])
+	const { comparison } = await compare(openModel, model([10, 0, 0]))
+	fits(new THREE.Matrix4().makeTranslation(9, 9, 9), { refused: true, inliers: 0.2 })
+
+	const result = await comparison.align(openModel, { openMmPerUnit: 1 })
+
+	expect(result.refused).toBe(true)
+	expect(comparison.aligned.value).toBe(false)
+	expect(comparison.placingOf(openModel).equals(new THREE.Matrix4())).toBe(true)
+})
+
+test('an alignment is forgotten when the comparison ends', async () => {
+	const openModel = model([10, 0, 0])
+	const { comparison, scene } = await compare(openModel, model([10, 0, 0]))
+	fits(new THREE.Matrix4().makeTranslation(2, 0, 0))
+	await comparison.align(openModel, { openMmPerUnit: 1 })
+
+	comparison.clearComparison(scene)
+
+	expect(comparison.aligned.value).toBe(false)
+	expect(comparison.alignMedianMm.value).toBeNull()
+})
+
+test('a fit for a model since replaced is not applied', async () => {
+	const openModel = model([10, 0, 0])
+	const { comparison, scene } = await compare(openModel, model([10, 0, 0]))
+	let finish = null
+	alignModels.mockImplementation(() => new Promise((resolve) => { finish = resolve }))
+
+	const aligning = comparison.align(openModel, { openMmPerUnit: 1 })
+	await Promise.resolve()
+	await new Promise((resolve) => setTimeout(resolve, 0))
+	comparison.clearComparison(scene)
+	finish({ matrix: new THREE.Matrix4().makeTranslation(2, 0, 0).toArray(), median: 0.1, inliers: 1, refused: false })
+
+	await expect(aligning).rejects.toMatchObject({ name: 'AbortError' })
+	expect(comparison.aligned.value).toBe(false)
+})
+
+test('a fit that is stopped rejects, and changes nothing', async () => {
+	const openModel = model([10, 0, 0])
+	const { comparison } = await compare(openModel, model([10, 0, 0]))
+	alignModels.mockRejectedValue(new DOMException('stopped', 'AbortError'))
+	const controller = new AbortController()
+
+	await expect(comparison.align(openModel, { openMmPerUnit: 1, signal: controller.signal })).rejects.toMatchObject({ name: 'AbortError' })
+	expect(comparison.aligned.value).toBe(false)
+})

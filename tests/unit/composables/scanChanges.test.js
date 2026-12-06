@@ -238,3 +238,19 @@ test('pointing at a coloured point reads its change, until the colours go', asyn
 	await frame()
 	expect(changes.hoverMm.value).toBeNull()
 })
+
+test('given a placing, as after Align, the earlier scan is measured where that puts it', async () => {
+	const openModel = scan([1000, 2000, 30])
+	const { changes, earlier } = await compare(openModel, scan([1000, 2000, 30]))
+	answer()
+	const placing = new THREE.Matrix4().makeRotationZ(Math.PI / 2).setPosition(5, 0, 0)
+
+	await changes.run(openModel, earlier, placing)
+
+	const [, before, options] = measureScanChanges.mock.calls[0]
+	const earlierPlaced = placed(before, options.matrices[1])
+	FILE_POINTS.forEach((point, i) => {
+		const local = new THREE.Vector3(...point.map((value, axis) => value - [1000, 2000, 30][axis])).applyMatrix4(placing)
+		local.toArray().forEach((value, axis) => expect(earlierPlaced[i][axis]).toBeCloseTo(value, 3))
+	})
+})

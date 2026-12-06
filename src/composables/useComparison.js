@@ -11,7 +11,7 @@ import { loadModelByExtension } from '../loaders/registry.js'
 import { logger } from '../utils/logger.js'
 import { disposeObject } from '../utils/three-utils.js'
 import { isHelperMesh } from '../utils/modelScaleUtils.js'
-import { millimetresPerUnit } from '../utils/sourceUnits.js'
+import { millimetresPerUnit, viewerScale } from '../utils/sourceUnits.js'
 import { showStandIn, restoreOwnMaterial } from '../utils/materialStandIns.js'
 import { getFileIdByPath, loadModelWithDependencies } from '../loaders/multiFileHelpers.js'
 import { fetchVersion } from '../utils/fileVersions.js'
@@ -48,6 +48,9 @@ export function originOf(root) {
 	return Array.isArray(origin) && origin.length === 3 && origin.every(Number.isFinite) ? new THREE.Vector3(...origin) : new THREE.Vector3()
 }
 
+// Points of each model Align fits
+const ALIGN_SAMPLES = 20000
+
 /**
  * The model inside the comparison model's wrapper: Compare positions it by its wrapper, and
  * the model is the first child that is not itself a wrapper.
@@ -81,6 +84,13 @@ export function useComparison() {
 	// Millimetres per scene unit of the comparison model, from its own format: it may
 	// not be in the original's unit (a glTF in metres beside an STL in millimetres)
 	let comparisonMillimetresPerUnit = 1
+	// Align: a matrix from the compared root's space into the open root's, and the root it
+	// was found for; Overlay and Changes use it instead of the files' own coordinates
+	let alignment = null
+	let alignedRoot = null
+	const aligned = ref(false)
+	// How close the fit is: the median gap, in millimetres
+	const alignMedianMm = ref(null)
 
 	// Animation state for comparison model
 	const comparisonMixer = shallowRef(null)
@@ -1638,17 +1648,96 @@ export function useComparison() {
 	}
 
 	/**
+	 * Where Overlay puts the compared model: a matrix from its root's space into the open
+	 * root's. Once aligned, the alignment; otherwise the files' own coordinates, moved by the
+	 * difference of their origins (a scan's positions are stored from its own origin, so two
+	 * scans of one site are each stored from a different point). Changes measures with it.
+	 *
+	 * @param {THREE.Object3D} open - The open model
+	 * @return {THREE.Matrix4} The placing; identity with no compared model
+	 */
+	const placingOf = (open) => {
+		const wrapper = comparisonModel.value ? toRaw(comparisonModel.value) : null
+		if (!wrapper) {
+			return new THREE.Matrix4()
+		}
+		const root = comparisonModelRoot(wrapper)
+		if (alignment && alignedRoot === root) {
+			return alignment.clone()
+		}
+		return new THREE.Matrix4().makeTranslation(originOf(root).sub(originOf(toRaw(open))))
+	}
+
+	/** Forget the alignment: the files' own coordinates again. */
+	const clearAlignment = () => {
+		alignment = null
+		alignedRoot = null
+		aligned.value = false
+		alignMedianMm.value = null
+	}
+
+	/**
+	 * Find where the compared model fits the open one, by turning and moving it, and keep it
+	 * for Overlay and Changes. Each is sampled in its root's space and fitted in millimetres
+	 * of its own file's unit, in the print-check worker (compare/align.js).
+	 *
+	 * @param {THREE.Object3D} openRoot - The open model
+	 * @param {object} options - Options
+	 * @param {number} options.openMmPerUnit - Millimetres in one scene unit of the open model
+	 * @param {AbortSignal} [options.signal] - Stops the fit
+	 * @param {function(number, number): void} [options.onProgress] - `(done, total)`
+	 * @return {Promise<{median: number, inliers: number, refused: boolean}>} The fit; a refused
+	 *   one is not kept. Rejects with an AbortError when stopped, or when the compared model
+	 *   was replaced meanwhile
+	 */
+	const align = async (openRoot, { openMmPerUnit, signal, onProgress } = {}) => {
+		const wrapper = comparisonModel.value ? toRaw(comparisonModel.value) : null
+		const open = toRaw(openRoot)
+		if (!wrapper || !open) {
+			throw new Error('Nothing to align')
+		}
+		const root = comparisonModelRoot(wrapper)
+		const [{ samplePoints }, { alignModels }] = await Promise.all([
+			import('../compare/samplePoints.js'),
+			import('../printCheck/printCheckClient.js'),
+		])
+		// Millimetres in one unit of each root's own space, which holds its file's units
+		const openScale = (openMmPerUnit || 1) * viewerScale(open)
+		const comparedScale = comparisonMillimetresPerUnit * viewerScale(root)
+		const inMillimetres = (points, scale) => {
+			for (let i = 0; i < points.length; i++) {
+				points[i] *= scale
+			}
+			return points
+		}
+		const source = inMillimetres(samplePoints(root, ALIGN_SAMPLES, 1), comparedScale)
+		const target = inMillimetres(samplePoints(open, ALIGN_SAMPLES, 2), openScale)
+		const result = await alignModels(source, target, { signal, onProgress })
+		if (!comparisonModel.value || comparisonModelRoot(toRaw(comparisonModel.value)) !== root) {
+			throw new DOMException('The compared model was replaced', 'AbortError')
+		}
+		if (!result.refused) {
+			// From the compared root's units to millimetres, the fit, then the open root's units
+			alignment = new THREE.Matrix4().makeScale(1 / openScale, 1 / openScale, 1 / openScale)
+				.multiply(new THREE.Matrix4().fromArray(result.matrix))
+				.multiply(new THREE.Matrix4().makeScale(comparedScale, comparedScale, comparedScale))
+			alignedRoot = root
+			aligned.value = true
+			alignMedianMm.value = result.median
+		}
+		return { median: result.median, inliers: result.inliers, refused: result.refused }
+	}
+
+	/**
 	 * Move the comparison model's wrapper so the model inside has the open model's world
-	 * matrix, moved by the difference of their origins: a scan's positions are stored from
-	 * its own origin, so two scans of one site are each stored from a different point.
+	 * matrix times its placing (placingOf).
 	 * @param {THREE.Object3D} wrapper - The comparison model as Compare holds it
 	 * @param {THREE.Object3D} open - The open model
 	 */
 	const placeOver = (wrapper, open) => {
 		const root = comparisonModelRoot(wrapper)
 		open.updateMatrixWorld(true)
-		const shift = originOf(root).sub(originOf(open))
-		const target = open.matrixWorld.clone().multiply(new THREE.Matrix4().makeTranslation(shift))
+		const target = open.matrixWorld.clone().multiply(placingOf(open))
 		if (root !== wrapper) {
 			// Everything between the wrapper and the model stays as it is
 			const inner = new THREE.Matrix4()
@@ -1801,6 +1890,7 @@ export function useComparison() {
 		comparisonSource.value = null
 		comparisonVersion.value = null
 		comparisonMillimetresPerUnit = 1
+		clearAlignment()
 		diffStats.value = null
 		showDiffOverlay.value = true
 
@@ -1850,6 +1940,8 @@ export function useComparison() {
 		comparisonSource: readonly(comparisonSource),
 		comparisonVersion: readonly(comparisonVersion),
 		overlayActive: readonly(overlayActive),
+		aligned: readonly(aligned),
+		alignMedianMm: readonly(alignMedianMm),
 		loadingComparison: readonly(loadingComparison),
 		comparisonError: readonly(comparisonError),
 		comparisonAnimations: readonly(comparisonAnimations),
@@ -1870,6 +1962,9 @@ export function useComparison() {
 		loadComparisonModelFromVersion,
 		setOverlay,
 		syncOverlay,
+		align,
+		clearAlignment,
+		placingOf,
 		turnComparisonScan,
 		loadComparisonModelFromNextcloud,
 		loadComparisonModel,
