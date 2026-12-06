@@ -24,11 +24,15 @@ the key.
 - **Removed, in purple.** A point of the earlier scan with no point of the open one near it is
   drawn in purple, where it was, on the open scan: something was there that is gone. These points
   are drawn whatever the layout, side by side or Overlay, as the mesh colours are.
-- **Not coloured.** Points within the tolerance of the other scan. The tolerance is the mesh
-  tolerance (a share of the model's size, at least 0.01 mm), or three times the spacing of the sparser
-  scan's points if that is larger, since two scans of an unchanged wall never sample it at the
-  same points (a randomly thinned scan has no point within twice its spacing of 1 place in 16,
-  and within three times of 1 in 500). The key says how large it is, as for meshes.
+- **Not coloured.** Points within the tolerance of the other scan. The tolerance is three times
+  the spacing of the sparser scan's points, and never under 0.01 mm, since two scans of an
+  unchanged wall never sample it at the same points (a randomly thinned scan has no point within
+  twice its spacing of 1 place in 16, and within three times of 1 in 500). Where the other scan
+  is sparser, as far from the scanner, a point has to be further still: three times that scan's
+  spacing where its nearest point is. The key says the smallest tolerance (found in review: one
+  spacing for the whole cloud coloured the sparse edges of an unchanged site). The mesh
+  tolerance, a share of the diagonal, is not used: one stray return a kilometre off would raise
+  it past any real change (found in review).
 - **The key.** As for meshes: "Added, up to …", "Removed, up to …", "Nothing changed by more than
   …", and the change under the pointer when the pointer is on a coloured point.
 - **Progress and stopping.** The button shows the percentage, and pressing it again stops the
@@ -69,7 +73,8 @@ the key.
 |---|---|
 | Space measured in | The open scan's root's own space (its file coordinates less its origin). An earlier point is placed there as Overlay places it: shifted by its origin less the open one's. Distances are turned into scene units by the open root's scale, and shown in millimetres through `mmPerUnit` as for meshes. |
 | The tree | A balanced k-d tree, split at the median of the longest axis, with up to 16 points a leaf. The points are copied in the tree's order, so a leaf's points are read one after another. Nearest is found exactly, nearer side first, and a side is pruned by its splitting plane. |
-| Spacing | The median distance from a point to its nearest other point in each scan, over at most 2,048 evenly spread points. Duplicates (distance 0) are passed over. The tolerance is `max(changeTolerance(diagonal, mmPerUnit), 3 × the larger spacing)`. |
+| Spacing | The median distance from a point to its nearest other point in each scan, over at most 2,048 evenly spread points. Duplicates (distance 0) are passed over. The tolerance is `max(0.01 mm, 3 × the larger spacing)`, and a point is coloured only when it is also further than 3 × the other scan's local spacing (its nearest point's nearest other point). The key's "up to" is the furthest point coloured. |
+| Duplicates | A tree node whose points all lie at one place is searched as one point (found in review: a pile of empty returns at 0, 0, 0 was searched point by point on every query). |
 | Strength | As for meshes, from the faintest (0.35) to the strongest (0.85), from the tolerance to the range. The range is the larger of 4 tolerances and the 95th percentile of the distances coloured, so the furthest 5 % show at full strength without washing out the rest. The key's "up to" is still the largest. |
 | Drawing | Two `THREE.Points` in a group in the scene, the open root's world matrix copied to it every frame (`sync`), so the colours follow a turn or the transform gizmo. `PointsMaterial` with per-point RGBA colours, one pixel larger than the scan's points, `depthWrite: false`, drawn after the scan. The scan's clipping planes are copied. The group is hidden while the open scan is. |
 | Under the pointer | The coloured points are raycast with a threshold of 6 pixels at the open scan's distance, at most once a frame. The change under the pointer is that point's distance: positive when added, negative when removed. |

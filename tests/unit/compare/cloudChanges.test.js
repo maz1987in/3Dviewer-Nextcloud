@@ -71,14 +71,14 @@ test('the tolerance is three times the spacing of the sparser scan, when that is
 	expect(result.tolerance).toBeCloseTo(1.5, 5)
 })
 
-test('the mesh tolerance holds when the points are dense', () => {
-	// 10 m across, points 1 mm apart along one line: the mesh tolerance is 5e-4 of the diagonal
+test('the tolerance is never under 0.01 mm, however dense the points', () => {
+	// Points a thousandth of a millimetre apart
 	const line = []
-	for (let i = 0; i <= 10000; i++) {
-		line.push(i * 0.001, 0, 0)
+	for (let i = 0; i <= 1000; i++) {
+		line.push(i * 1e-6, 0, 0)
 	}
 	const result = measureCloudChanges(new Float32Array(line), new Float32Array(line), { millimetresPerUnit: 1000 })
-	expect(result.tolerance).toBeCloseTo(10 * 5e-4, 6)
+	expect(result.tolerance).toBeCloseTo(1e-5, 9)
 })
 
 test('the colours reach full strength at the 95th percentile, so a few far points do not wash out the rest', () => {
@@ -115,4 +115,35 @@ test('an empty earlier scan makes every open point added, at no measurable dista
 	expect(result.added.positions).toHaveLength(27)
 	expect(result.added.change.every((value) => value === Infinity)).toBe(true)
 	expect(result.largestAdded).toBe(Infinity)
+})
+
+test('a stray point far away does not raise the tolerance past a real change', () => {
+	// Points a centimetre apart, a stray return a kilometre off, and 10 cm of new material
+	const block = plane(5, 0.01, { z: 0.1 })
+	const open = join(plane(40, 0.01), [1000, 0, 0], block)
+	const earlier = join(plane(40, 0.01))
+	const result = measureCloudChanges(open, earlier, { millimetresPerUnit: 1000 })
+	expect(result.tolerance).toBeCloseTo(0.03, 4)
+	expect(result.added.change.filter((value) => value < 1)).toHaveLength(25)
+})
+
+test('where both scans are sparser, as far from the scanner, the points have to be further apart to be coloured', () => {
+	// Dense near the scanner, ten times sparser further off, and the earlier scan sampled
+	// half a spacing over everywhere: nothing changed
+	const sparse = (offset) => plane(10, 1, { offset: 10 + offset })
+	const open = join(plane(40, 0.1), sparse(0))
+	const earlier = join(plane(40, 0.1, { offset: 0.05 }), sparse(0.5))
+	const result = measureCloudChanges(open, earlier, { millimetresPerUnit: 1000 })
+	expect(result.added.change).toHaveLength(0)
+	expect(result.removed.change).toHaveLength(0)
+	expect(result.largestAdded).toBe(0)
+	expect(result.largestRemoved).toBe(0)
+})
+
+test('a change in the sparser part is still coloured when it is larger than its own spacing allows', () => {
+	const sparse = plane(10, 1, { offset: 10 })
+	const open = join(plane(40, 0.1), sparse, [14, 14, 6])
+	const earlier = join(plane(40, 0.1), sparse)
+	const result = measureCloudChanges(open, earlier, { millimetresPerUnit: 1000 })
+	expect(Array.from(result.added.change)).toEqual([6])
 })

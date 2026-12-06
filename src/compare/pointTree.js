@@ -12,11 +12,17 @@
  * and the coordinate it splits at, which for 20 million points is about 21 MB beside the
  * 240 MB of the points. Nothing here is recursive, so no cloud is too large for the stack.
  *
+ * A node whose points all lie at one place (empty returns written at 0, 0, 0, or a tile
+ * written twice) is not split further: it is searched as the one point it is, so a pile of
+ * a million duplicates costs one test, not a million.
+ *
  * Given `inPlace`, the tree reorders the array it is given instead of copying it, which a
  * worker holding its own copy of a scan does to keep 240 MB fewer for 20 million points.
  */
 
 const LEAF = 16
+// The axis of a node whose points all lie at one place
+const ONE_PLACE = 3
 
 /**
  * How deep the tree goes for this many points.
@@ -121,9 +127,10 @@ function permute(positions, order) {
  * @param {object} [options] - Options
  * @param {boolean} [options.inPlace] - Put the points in the tree's order in `positions`
  *   itself, rather than in a copy
- * @return {{count: number, nearestSq: function(number, number, number): number, nearestOtherSq: function(number, number, number): number}}
+ * @return {{count: number, nearestSq: function(number, number, number): number, nearestOtherSq: function(number, number, number): number, lastFound: function(): number}}
  *   The squared distance from a place to the nearest point (Infinity with no points), and to
- *   the nearest point not at that place
+ *   the nearest point not at that place; and the point the last search found, as its place
+ *   in the tree's order (with `inPlace`, in `positions` itself), or -1
  */
 export function buildPointTree(positions, { inPlace = false } = {}) {
 	const count = Math.floor(positions.length / 3)
@@ -158,6 +165,10 @@ export function buildPointTree(positions, { inPlace = false } = {}) {
 		const spanX = maxX - minX
 		const spanY = maxY - minY
 		const spanZ = maxZ - minZ
+		if (spanX === 0 && spanY === 0 && spanZ === 0) {
+			axes[node] = ONE_PLACE
+			continue
+		}
 		const axis = spanX >= spanY && spanX >= spanZ ? 0 : (spanY >= spanZ ? 1 : 2)
 		const mid = (lo + hi) >> 1
 		select(order, positions, axis, lo, hi, mid)
@@ -186,8 +197,10 @@ export function buildPointTree(positions, { inPlace = false } = {}) {
 	const stackHi = new Int32Array(depth + 2)
 	const stackBound = new Float64Array(depth + 2)
 
+	let found = -1
 	const nearest = (x, y, z, skipZero) => {
 		let best = Infinity
+		found = -1
 		stackNode[0] = 0
 		stackLo[0] = 0
 		stackHi[0] = count
@@ -202,14 +215,16 @@ export function buildPointTree(positions, { inPlace = false } = {}) {
 			const lo = stackLo[top]
 			const hi = stackHi[top]
 			const bound = stackBound[top]
-			if (hi - lo <= LEAF) {
-				for (let i = lo; i < hi; i++) {
+			const onePlace = hi - lo > LEAF && axes[node] === ONE_PLACE
+			if (hi - lo <= LEAF || onePlace) {
+				for (let i = lo; i < (onePlace ? lo + 1 : hi); i++) {
 					const dx = points[i * 3] - x
 					const dy = points[i * 3 + 1] - y
 					const dz = points[i * 3 + 2] - z
 					const d = dx * dx + dy * dy + dz * dz
 					if (d < best && !(skipZero && d === 0)) {
 						best = d
+						found = i
 					}
 				}
 				continue
@@ -234,5 +249,6 @@ export function buildPointTree(positions, { inPlace = false } = {}) {
 		count,
 		nearestSq: (x, y, z) => nearest(x, y, z, false),
 		nearestOtherSq: (x, y, z) => nearest(x, y, z, true),
+		lastFound: () => found,
 	}
 }

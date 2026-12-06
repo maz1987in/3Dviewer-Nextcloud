@@ -103,3 +103,15 @@ test('in place, the tree puts the points in its own order in the array it is giv
 		expect(tree.nearestSq(queries[i], queries[i + 1], queries[i + 2])).toBeCloseTo(expected[i / 3], 5)
 	}
 })
+
+test('a pile of points at one place is passed over as one point, not searched point by point', () => {
+	const pile = new Float32Array(3 * 400000).fill(1)
+	pile.set([5, 5, 5], 0)
+	const tree = buildPointTree(pile)
+	const started = Date.now()
+	for (let i = 0; i < 1000; i++) {
+		expect(tree.nearestOtherSq(1, 1, 1)).toBeCloseTo(48, 4)
+		expect(tree.nearestSq(1.5, 1, 1)).toBeCloseTo(0.25, 6)
+	}
+	expect(Date.now() - started).toBeLessThan(300)
+})
