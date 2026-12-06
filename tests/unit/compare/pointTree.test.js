@@ -115,3 +115,20 @@ test('a pile of points at one place is passed over as one point, not searched po
 	}
 	expect(Date.now() - started).toBeLessThan(300)
 })
+
+test('what goes with each point, such as its normal, is put in the tree\'s order with it', () => {
+	const count = 5000
+	const positions = new Float32Array(count * 3)
+	const tags = new Float32Array(count * 3)
+	for (let i = 0; i < count; i++) {
+		positions.set([Math.sin(i) * 100, Math.cos(i * 1.7) * 50, (i % 97) - 40], i * 3)
+		tags.set([i, -i, i * 2], i * 3)
+	}
+	const original = positions.slice()
+	const tree = buildPointTree(positions, { inPlace: true, alongside: [tags] })
+	for (const i of [0, 17, 2500, 4999]) {
+		tree.nearestSq(original[i * 3], original[i * 3 + 1], original[i * 3 + 2])
+		const j = tree.lastFound()
+		expect(Array.from(tags.slice(j * 3, j * 3 + 3))).toEqual([i, -i, i * 2])
+	}
+})

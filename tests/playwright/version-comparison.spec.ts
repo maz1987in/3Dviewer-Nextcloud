@@ -359,3 +359,106 @@ test('leaving comparison takes the change colours with it', async ({ page }) => 
 
 	await expect.poll(() => overlayCount(page)).toBe(0)
 })
+
+/** A bracket: a base, an upright and a lug, as boxes [min, max] in millimetres. */
+const BRACKET: number[][][] = [
+	[[0, 0, 0], [30, 10, 10]],
+	[[0, 0, 10], [10, 10, 25]],
+	[[20, 10, 0], [30, 15, 5]],
+]
+
+/**
+ * Boxes as an ASCII STL, each corner put through `place`.
+ * @param boxes - [min, max] per box
+ * @param place - Where a corner goes
+ */
+function stlBoxes(boxes: number[][][], place: (p: number[]) => number[] = (p) => p): string {
+	const quads = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]]
+	const facets = boxes.flatMap(([min, max]) => {
+		const corners = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]]
+			.map((c) => place(c.map((k, axis) => (k ? max[axis] : min[axis]))))
+		return quads.flatMap(([a, b, c, d]) => [[a, b, c], [a, c, d]]).map((triangle) => [
+			'facet normal 0 0 0', 'outer loop',
+			...triangle.map((i) => `vertex ${corners[i].join(' ')}`),
+			'endloop', 'endfacet',
+		].join('\n'))
+	})
+	return ['solid bracket', ...facets, 'endsolid bracket'].join('\n')
+}
+
+// The same bracket exported by another tool: a quarter turn about Z, and moved
+const turnedAndMoved = ([x, y, z]: number[]) => [-y + 40, x - 15, z + 7]
+
+/**
+ * Open the bracket and compare it with an earlier version that is the same bracket turned and
+ * moved.
+ * @param page - the page
+ */
+async function compareWithMovedBracket(page: Page) {
+	await mockVersions(page, fixture('owner-two-versions.xml'), Buffer.from(stlBoxes(BRACKET, turnedAndMoved)))
+	const opened = await openViewer(page, server.url, { id: 5153, name: 'bracket.stl', body: stlBoxes(BRACKET) })
+	await versionButton(page).click()
+	await page.locator('.version-row').first().click()
+	await expect(page.getByRole('button', { name: /^Align/ })).toBeVisible()
+	return opened
+}
+
+/** The open model's and the compared model's boxes in the world, as [min xyz, max xyz]. */
+const worldBoxes = (page: Page) => page.evaluate(() => {
+	const viewer = (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer
+	const v = viewer.modelRoot.position.clone()
+	const box = (root: any) => {
+		const min = [Infinity, Infinity, Infinity]
+		const max = [-Infinity, -Infinity, -Infinity]
+		root.updateMatrixWorld(true)
+		root.traverse((child: any) => {
+			if (!child.isMesh || child.userData?.tdvHelper || child.userData?.viewerOverlay) {
+				return
+			}
+			const position = child.geometry.attributes.position
+			for (let i = 0; i < position.count; i++) {
+				v.fromBufferAttribute(position, i).applyMatrix4(child.matrixWorld)
+				v.toArray().forEach((value: number, axis: number) => {
+					min[axis] = Math.min(min[axis], value)
+					max[axis] = Math.max(max[axis], value)
+				})
+			}
+		})
+		return [...min, ...max]
+	}
+	const wrapper = viewer.scene.children.find((child: any) => child.userData?.comparisonWrapper)
+	return [box(viewer.modelRoot), box(wrapper)]
+})
+
+test('Align lays a version that was turned and moved on the model, says how close, and takes it away again', async ({ page }) => {
+	const { errors } = await compareWithMovedBracket(page)
+	const align = page.getByRole('button', { name: /^Align/ })
+	await expect(align).toHaveAttribute('aria-pressed', 'false')
+	// Laid out beside the open model, not on it
+	const [openBefore, beside] = await worldBoxes(page)
+	expect(beside.some((value, i) => Math.abs(value - openBefore[i]) > 5)).toBe(true)
+
+	await align.click()
+
+	await expect(align).toHaveAttribute('aria-pressed', 'true', { timeout: 30000 })
+	await expect(page.locator('.diff-aligned')).toHaveText(/Aligned: half the points within 0\.\d+ mm/)
+	await expect(page.getByRole('button', { name: 'Overlay' })).toHaveAttribute('aria-pressed', 'true')
+	const [open, compared] = await worldBoxes(page)
+	compared.forEach((value, i) => expect(Math.abs(value - open[i])).toBeLessThan(0.5))
+	// Changes measures the two where they are aligned: the same bracket
+	const changes = page.getByRole('button', { name: /^Changes/ })
+	await changes.click()
+	await expect(changes).toHaveAttribute('aria-pressed', 'true', { timeout: 30000 })
+	await expect(page.locator('.diff-changes')).toContainText('Nothing changed by more than')
+
+	await align.click()
+
+	await expect(align).toHaveAttribute('aria-pressed', 'false')
+	await expect(page.locator('.diff-aligned')).toBeHidden()
+	// Its colours were measured where it was aligned
+	await expect(page.locator('.diff-changes')).toBeHidden()
+	// A version goes back to its file's coordinates, under Overlay still
+	const [, back] = await worldBoxes(page)
+	expect(back.some((value, i) => Math.abs(value - compared[i]) > 5)).toBe(true)
+	expect(errors).toEqual([])
+})

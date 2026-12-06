@@ -244,3 +244,16 @@ test('pointing at the coloured model reads the change there, until the colours g
 	await frame()
 	expect(changes.hoverMm.value).toBeNull()
 })
+
+test('given a placing, as after Align, the earlier version is measured where that puts it', async () => {
+	const openModel = loadedModel(cube([0, 0, 0]))
+	const { changes, earlier } = await compare(openModel, loadedModel(cube([0, 0, 0])))
+	answerAll(0)
+	const placing = new THREE.Matrix4().makeTranslation(3, 0, 0)
+
+	await changes.run(openModel, earlier, placing)
+
+	const [current, before] = measureChanges.mock.calls[0]
+	const shift = (part) => Array.from(part.positions).filter((_, i) => i % 3 === 0)
+	shift(before[0]).forEach((x, i) => expect(x).toBeCloseTo(shift(current[0])[i] + 3, 4))
+})

@@ -369,16 +369,18 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 	 * @param {THREE.Object3D} openRoot - The open scan
 	 * @param {THREE.Object3D} earlierRoot - The earlier scan, inside Compare's wrapper
 	 * @param {number} started - This run's generation
+	 * @param {THREE.Matrix4|null} placing - From the earlier root's space into the open
+	 *   root's, as Align found it; null for the files' own coordinates
 	 */
-	const runScans = async (openRoot, earlierRoot, started) => {
+	const runScans = async (openRoot, earlierRoot, started, placing) => {
 		const openClouds = cloudsOf(openRoot)
 		openRoot.updateMatrixWorld(true)
 		earlierRoot.updateMatrixWorld(true)
 		// Measured in the open root's own space; the earlier scan's root is put there as
-		// Overlay puts it, shifted by its origin less the open one's
-		const shift = originOf(earlierRoot).sub(originOf(openRoot))
+		// Overlay puts it: where Align fitted it, or shifted by its origin less the open one's
+		const onward = placing ?? new THREE.Matrix4().makeTranslation(originOf(earlierRoot).sub(originOf(openRoot)))
 		const open = cloudPositions(openRoot, openClouds, new THREE.Matrix4())
-		const earlier = cloudPositions(earlierRoot, cloudsOf(earlierRoot), new THREE.Matrix4().makeTranslation(shift))
+		const earlier = cloudPositions(earlierRoot, cloudsOf(earlierRoot), onward)
 		const mmPerLocal = unit() * openRoot.matrixWorld.getMaxScaleOnAxis()
 
 		const result = await measureScanChanges(open.positions, earlier.positions, {
@@ -423,9 +425,11 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 	 *
 	 * @param {THREE.Object3D} openRoot - The open model
 	 * @param {THREE.Object3D} comparisonWrapper - The earlier version, as Compare holds it
+	 * @param {THREE.Matrix4|null} [placing] - From the compared root's space into the open
+	 *   root's, as Compare's placingOf gives it after Align; null for the files' own coordinates
 	 * @return {Promise<void>} Settled when done, cancelled or failed; never rejects
 	 */
-	const run = async (openRoot, comparisonWrapper) => {
+	const run = async (openRoot, comparisonWrapper, placing = null) => {
 		openRoot = toRaw(openRoot)
 		comparisonWrapper = toRaw(comparisonWrapper)
 		if (!openRoot || !comparisonWrapper || state.value.state === 'running') {
@@ -445,7 +449,7 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 
 		if (openIsScan) {
 			try {
-				await runScans(openRoot, earlierRoot, started)
+				await runScans(openRoot, earlierRoot, started, placing)
 			} catch (error) {
 				failed(error, started)
 			} finally {
@@ -460,8 +464,9 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 		const { current, earlier, diagonal } = withPartsTogether(openRoot, () => {
 			openRoot.updateMatrixWorld(true)
 			comparisonWrapper.updateMatrixWorld(true)
-			// The earlier version's root gets the open model's placing, as Overlay gives it
-			const toOpen = openRoot.matrixWorld.clone().multiply(earlierRoot.matrixWorld.clone().invert())
+			// The earlier version's root gets the open model's placing, as Overlay gives it, and
+			// where Align fitted it within that
+			const toOpen = openRoot.matrixWorld.clone().multiply(placing ?? new THREE.Matrix4()).multiply(earlierRoot.matrixWorld.clone().invert())
 			const box = new THREE.Box3()
 			meshes.forEach((mesh) => box.expandByObject(mesh))
 			return {
