@@ -89,6 +89,16 @@ describe('listVersions', () => {
 	})
 })
 
+test('fetchVersion resolves the body as a Blob when asked, for a scan', async () => {
+	const blob = new Blob(['0 0 0'])
+	axios.get.mockResolvedValue({ data: blob })
+
+	const result = await fetchVersion({ url: '/v/1' }, { responseType: 'blob' })
+
+	expect(result).toBe(blob)
+	expect(axios.get).toHaveBeenCalledWith('/v/1', { responseType: 'blob', signal: undefined })
+})
+
 test('fetchVersion resolves the body as an ArrayBuffer', async () => {
 	const bytes = new Uint8Array([1, 2, 3]).buffer
 	axios.get.mockResolvedValue({ data: bytes })

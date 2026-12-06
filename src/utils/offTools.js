@@ -6,7 +6,7 @@
  */
 
 /** A scan: no closed surface to check, colour by for shading, one cloud, only points, and no surface to stand in a room. */
-export const POINT_CLOUD_OFF = Object.freeze(['printCheck', 'shading', 'exploded', 'parts', 'compare', 'export', 'ar'])
+export const POINT_CLOUD_OFF = Object.freeze(['printCheck', 'shading', 'exploded', 'parts', 'export', 'ar'])
 
 /** A splat: no real surface, so every tool that needs one (View in AR too), and VR. */
 export const SPLAT_OFF = Object.freeze(['shading', 'measure', 'notes', 'compare', 'crossSection', 'printCheck', 'exploded', 'parts', 'transform', 'export', 'vr', 'ar'])
