@@ -17,6 +17,7 @@ use OCP\Collaboration\Reference\ISearchableReferenceProvider;
 use OCP\Collaboration\Reference\Reference;
 use OCP\Files\File;
 use OCP\Files\IRootFolder;
+use OCP\Files\NotFoundException;
 use OCP\IL10N;
 use OCP\IRequest;
 use OCP\IURLGenerator;
@@ -264,7 +265,13 @@ class ModelReferenceProvider extends ADiscoverableReferenceProvider implements I
 
             return null;
         }
-        $node = $share->getNode();
+
+        try {
+            $node = $share->getNode();
+        } catch (NotFoundException) {
+            // A share whose file was deleted: core can still hand it out
+            return null;
+        }
         if (!$node instanceof File || !$this->isModel($node)) {
             return null;
         }

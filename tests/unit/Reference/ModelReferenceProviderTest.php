@@ -569,6 +569,19 @@ class ModelReferenceProviderTest extends TestCase
         $this->assertFalse($this->provider()->matchReference(self::shareLink()));
     }
 
+    public function testAShareWhoseFileIsGoneIsNotClaimed(): void
+    {
+        // Core hands out a share whose node was deleted; reading the node then throws
+        $share = $this->createMock(IShare::class);
+        $share->method('getNode')->willThrowException(new \OCP\Files\NotFoundException('gone'));
+        $this->shares->method('findValidLinkShare')->willReturn($share);
+        $provider = $this->provider();
+
+        $this->assertFalse($provider->matchReference(self::shareLink()));
+        $this->assertSame('', $provider->getCachePrefix(self::shareLink()));
+        $this->assertNull($provider->resolveReferencePublic(self::shareLink(), self::TOKEN));
+    }
+
     public function testAShareLinkIsNotClaimedWhileLinkSharingIsOff(): void
     {
         $this->shareManager = $this->createMock(IShareManager::class);
