@@ -401,6 +401,39 @@ describe('measures', () => {
 			`#70=${M};`)).toEqual([{ name: 'Deep', value: { number: 1, unit: 'm' } }])
 	})
 
+	it('leaves out a derived unit of more than 16 elements, or whose symbol is longer than 64 characters', () => {
+		const elements = (n, count) => Array.from({ length: count }, (_, i) => `#${n + 1 + i}=DERIVED_UNIT_ELEMENT(#70,1.);`)
+		const refs = (n, count) => Array.from({ length: count }, (_, i) => `#${n + 1 + i}`).join(',')
+		expect(attributes([
+			item('Sixteen', 'LENGTH_MEASURE(1.)', 100),
+			item('Seventeen', 'LENGTH_MEASURE(1.)', 200),
+		], `#100=DERIVED_UNIT((${refs(100, 16)}));`, ...elements(100, 16),
+		`#200=DERIVED_UNIT((${refs(200, 17)}));`, ...elements(200, 17),
+		`#70=${M};`).map((property) => property.name)).toEqual(['Sixteen'])
+
+		// Units of 16 elements, each of the unit below, four deep: a symbol of 140,000
+		// characters, worked out for each of 2,000 measures
+		const levels = [10400, 10300, 10200, 10100].flatMap((n, level) => [
+			`#${n}=DERIVED_UNIT((${refs(n, 16)}));`,
+			...Array.from({ length: 16 }, (_, i) => `#${n + 1 + i}=DERIVED_UNIT_ELEMENT(#${level === 3 ? 10070 : n - 100},1.);`),
+		])
+		const many = Array.from({ length: 2000 }, (_, i) => item(`M${i}`, 'LENGTH_MEASURE(1.)', 10400))
+		let started = Date.now()
+		expect(attributes(many, ...levels, `#10070=${M};`)).toEqual([])
+		expect(Date.now() - started).toBeLessThan(1000)
+
+		// Units of 15 elements of the unit below, to the power 0, and a metre, five deep:
+		// each reads as "m", from 15⁴ units below it, for each of 2,000 measures
+		const square = [10400, 10300, 10200, 10100].flatMap((n, level) => [
+			`#${n}=DERIVED_UNIT((${refs(n, 16)}));`,
+			...Array.from({ length: 15 }, (_, i) => `#${n + 1 + i}=DERIVED_UNIT_ELEMENT(#${level === 3 ? 10070 : n - 100},0.);`),
+			`#${n + 16}=DERIVED_UNIT_ELEMENT(#10070,1.);`,
+		])
+		started = Date.now()
+		expect(attributes(many, ...square, `#10070=${M};`)).toHaveLength(2000)
+		expect(Date.now() - started).toBeLessThan(1000)
+	})
+
 	it('reads a measure and its unit handed over in pieces as it reads them whole', () => {
 		const text = step(
 			...product(10, 'B-12', 'Bolt'),

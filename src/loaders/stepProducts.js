@@ -75,6 +75,10 @@ const CONVERTED = new Map(Object.entries({
 /** The deepest a derived unit's units are followed; past it, as in a loop, it is unread */
 const MAX_UNIT_DEPTH = 4
 
+/** The most elements a derived unit may have, and the longest a symbol may be, to be read */
+const MAX_UNIT_ELEMENTS = 16
+const MAX_UNIT_LENGTH = 64
+
 const SUPERSCRIPTS = new Map([...'0123456789'].map((digit, i) => [digit, '⁰¹²³⁴⁵⁶⁷⁸⁹'[i]]).concat([['-', '⁻']]))
 
 /**
@@ -553,9 +557,20 @@ export function readStepProducts(source) {
 		}
 		return new Map([[instance.type, NAMED_UNITS.has(instance.type) ? instance.parameters.slice(1) : instance.parameters]])
 	}
-	// A unit's symbol, or null when it cannot be read. A unit and a derived unit's elements
-	// hold each other: declared, so either may come first
+	// A unit's symbol, or null when it cannot be read; worked out once for each unit and
+	// depth, so units that refer to each other many times over cost no more than their
+	// number. A unit and a derived unit's elements hold each other: declared, so either
+	// may come first
+	const symbols = new Map()
 	function unitSymbol(id, depth = 0) {
+		const key = `${id}:${depth}`
+		if (!symbols.has(key)) {
+			const symbol = readUnit(id, depth)
+			symbols.set(key, symbol !== null && symbol.length <= MAX_UNIT_LENGTH ? symbol : null)
+		}
+		return symbols.get(key)
+	}
+	function readUnit(id, depth) {
 		const parts = depth > MAX_UNIT_DEPTH ? null : partsOf(id)
 		if (!parts) {
 			return null
@@ -580,6 +595,9 @@ export function readStepProducts(source) {
 	}
 	// A derived unit's symbol from its elements: kg/m³, m², s⁻¹
 	function derivedSymbol(elements, depth) {
+		if (elements.length > MAX_UNIT_ELEMENTS) {
+			return null
+		}
 		const above = []
 		const below = []
 		for (const element of elements) {
