@@ -218,14 +218,27 @@ describe('a number being typed', () => {
 		})
 	}
 
-	test('once passed on, the field shows what was kept, held to its range', async () => {
-		const { props } = mount(custom())
+	test('once passed on, the field shows what is kept, even when held to the value it had', async () => {
+		const state = custom()
+		state.settings.custom.width = 10
+		mount(state)
+		// 5 is under the smallest printer side: the viewer keeps 10, which it had already
 		const input = type('#print-check-width', '5')
 		input.dispatchEvent(new Event('change'))
-		input.blur()
 
-		props.state = { ...props.state, settings: { ...props.state.settings, custom: { ...props.state.settings.custom, width: 10 } } }
 		await nextTick()
+		expect(input.value).toBe('10')
+	})
+
+	test('keeps what is typed when the window loses focus and the field does not', async () => {
+		const { props } = mount(custom())
+		const input = type('#print-check-width', '10')
+		// Switching to another window blurs the field, which stays the page's focused one
+		input.dispatchEvent(new Event('blur'))
+
+		props.state = { ...props.state, overhang: { share: 0.2 } }
+		await nextTick()
+		expect(document.activeElement).toBe(input)
 		expect(input.value).toBe('10')
 	})
 

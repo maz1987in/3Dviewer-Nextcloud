@@ -69,7 +69,7 @@
 								step="1"
 								:value="drafts[side.key] ?? state.settings.custom[side.key]"
 								@input="drafts[side.key] = $event.target.value"
-								@blur="delete drafts[side.key]"
+								@blur="leave(side.key, $event)"
 								@change="commit(side.key, 'set-custom', { [side.key]: Number($event.target.value) })">
 						</div>
 					</div>
@@ -139,7 +139,7 @@
 									step="1"
 									:value="drafts.infill ?? state.settings.infill"
 									@input="drafts.infill = $event.target.value"
-									@blur="delete drafts.infill"
+									@blur="leave('infill', $event)"
 									@change="commit('infill', 'set-infill', Number($event.target.value))">
 							</div>
 							<div class="print-check-field">
@@ -306,7 +306,7 @@
 								step="0.1"
 								:value="drafts.minThickness ?? state.settings.minThickness"
 								@input="drafts.minThickness = $event.target.value"
-								@blur="delete drafts.minThickness"
+								@blur="leave('minThickness', $event)"
 								@change="commit('minThickness', 'set-min-thickness', Number($event.target.value))">
 						</div>
 						<div v-if="state.thickness.state === 'running'" class="print-check-progress">
@@ -478,6 +478,19 @@ export default {
 		commit(field, event, value) {
 			delete this.drafts[field]
 			this.$emit(event, value)
+		},
+
+		/**
+		 * A field left without a change shows the setting again. Switching to another window
+		 * blurs the field too, but it stays the page's focused one and what is typed stays.
+		 *
+		 * @param {string} field - The draft's key
+		 * @param {FocusEvent} event - The blur
+		 */
+		leave(field, event) {
+			if (document.activeElement !== event.target) {
+				delete this.drafts[field]
+			}
 		},
 
 		formatDuration,
