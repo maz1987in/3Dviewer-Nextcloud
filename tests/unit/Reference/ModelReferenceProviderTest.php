@@ -7,14 +7,21 @@ namespace OCA\ThreeDViewer\Tests\Unit\Reference;
 use OCA\ThreeDViewer\Constants\SupportedFormats;
 use OCA\ThreeDViewer\Reference\ModelReferenceProvider;
 use OCA\ThreeDViewer\Service\FileSettingsService;
+use OCA\ThreeDViewer\Service\ShareFileService;
 use OCA\ThreeDViewer\Service\ThumbnailService;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
 use OCP\IL10N;
+use OCP\IRequest;
 use OCP\IURLGenerator;
 use OCP\IUser;
 use OCP\IUserSession;
+use OCP\Security\Bruteforce\IThrottler;
+use OCP\Security\Bruteforce\MaxDelayReached;
+use OCP\Share\IAttributes;
+use OCP\Share\IManager as IShareManager;
+use OCP\Share\IShare;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -36,7 +43,11 @@ class ModelReferenceProviderTest extends TestCase
     private ThumbnailService&MockObject $thumbnails;
     private FileSettingsService&MockObject $fileSettings;
     private LoggerInterface&MockObject $logger;
+    private ShareFileService&MockObject $shares;
+    private IShareManager&MockObject $shareManager;
+    private IThrottler&MockObject $throttler;
     private ?string $uid = 'alice';
+    private string $language = 'en';
 
     protected function setUp(): void
     {
@@ -55,6 +66,10 @@ class ModelReferenceProviderTest extends TestCase
         $this->fileSettings = $this->createMock(FileSettingsService::class);
         $this->fileSettings->method('settings')->willReturn(['unit' => null, 'up' => null]);
         $this->logger = $this->createMock(LoggerInterface::class);
+        $this->shares = $this->createMock(ShareFileService::class);
+        $this->shareManager = $this->createMock(IShareManager::class);
+        $this->shareManager->method('shareApiAllowLinks')->willReturn(true);
+        $this->throttler = $this->createMock(IThrottler::class);
     }
 
     private function provider(string $base = self::HOST): ModelReferenceProvider
@@ -68,8 +83,11 @@ class ModelReferenceProviderTest extends TestCase
         );
         $l10n = $this->createMock(IL10N::class);
         $l10n->method('t')->willReturnCallback(static fn (string $text, array $params = []): string => vsprintf($text, $params));
+        $l10n->method('getLanguageCode')->willReturnCallback(fn (): string => $this->language);
+        $request = $this->createMock(IRequest::class);
+        $request->method('getRemoteAddress')->willReturn('203.0.113.7');
 
-        return new class ($urls, $this->rootFolder, $this->session, $this->thumbnails, $this->fileSettings, $l10n, $this->logger) extends ModelReferenceProvider {
+        return new class ($urls, $this->rootFolder, $this->session, $this->thumbnails, $this->fileSettings, $l10n, $this->logger, $this->shares, $this->shareManager, $this->throttler, $request) extends ModelReferenceProvider {
             protected function humanSize(int $bytes): string
             {
                 return $bytes . ' B';
@@ -125,8 +143,7 @@ class ModelReferenceProviderTest extends TestCase
             'a Files link through index.php' => [self::HOST . '/index.php/f/123'],
             'the Files app on a file' => [self::HOST . '/apps/files/?fileid=123'],
             'the Files app opening a file' => [self::HOST . '/apps/files/?dir=/&openfile=123'],
-            'a public share' => [self::HOST . '/s/AbCdEf123456'],
-            'a public share with a file' => [self::HOST . '/s/AbCdEf123456?path=%2F&files=a.glb'],
+            'a share link to something other than a model' => [self::HOST . '/s/AbCdEf123456'],
             'an embed page' => [self::HOST . '/apps/threedviewer/embed/AbCdEf123456'],
             'the viewer without a file' => [self::HOST . '/apps/threedviewer/'],
             'the file route without an id' => [self::HOST . '/apps/threedviewer/f/'],
@@ -436,6 +453,292 @@ class ModelReferenceProviderTest extends TestCase
         // Core clears `(string) $fileId` when a file is deleted, renamed or shared
         $this->assertSame('123', $this->provider()->getCachePrefix(self::HOST . '/apps/threedviewer/f/123?view=1.abc'));
         $this->assertSame('123', ModelReferenceProvider::cachePrefixFor(123));
+    }
+
+    // --- Share links ------------------------------------------------------------------
+
+    private const TOKEN = 'AbCdEf123456XyZ';
+
+    /**
+     * A link share of `$node`, which findValidLinkShare accepts for TOKEN and no other.
+     *
+     * @param bool|null $download the share's download permission; null when it sets none
+     */
+    private function sharedByLink(File|Folder $node, ?string $password = null, ?bool $download = null): IShare&MockObject
+    {
+        $share = $this->createMock(IShare::class);
+        $share->method('getToken')->willReturn(self::TOKEN);
+        $share->method('getNode')->willReturn($node);
+        $share->method('getNodeId')->willReturn($node->getId());
+        $share->method('getPassword')->willReturn($password);
+        $attributes = $this->createMock(IAttributes::class);
+        $attributes->method('getAttribute')->willReturnCallback(
+            static fn (string $scope, string $key): ?bool => $scope === 'permissions' && $key === 'download' ? $download : null
+        );
+        $share->method('getAttributes')->willReturn($attributes);
+        $this->shares->method('findValidLinkShare')->willReturnCallback(
+            static fn (string $token): ?IShare => $token === self::TOKEN ? $share : null
+        );
+
+        return $share;
+    }
+
+    private static function shareLink(string $suffix = ''): string
+    {
+        return self::HOST . '/s/' . self::TOKEN . $suffix;
+    }
+
+    /** @return array<string, array{string}> */
+    public static function shareLinks(): array
+    {
+        return [
+            'a share link' => [self::HOST . '/s/' . self::TOKEN],
+            'through index.php' => [self::HOST . '/index.php/s/' . self::TOKEN],
+            'a view link on a share' => [self::HOST . '/s/' . self::TOKEN . '?view=1.eyJjIjp7fX0'],
+            'a fragment' => [self::HOST . '/s/' . self::TOKEN . '#top'],
+        ];
+    }
+
+    /** @dataProvider shareLinks */
+    public function testAShareLinkToAModelMatches(string $link): void
+    {
+        $this->sharedByLink($this->file('bracket.stl', 123));
+        $provider = $this->provider();
+
+        $this->assertTrue($provider->matchReference($link));
+        // Under the file id, so core's clearing on delete, rename and share clears it
+        $this->assertSame('123', $provider->getCachePrefix($link));
+    }
+
+    public function testAShareLinkMatchesOnAServerInASubfolder(): void
+    {
+        $this->sharedByLink($this->file('bracket.stl', 123));
+        $provider = $this->provider(self::HOST . '/nextcloud');
+
+        $this->assertTrue($provider->matchReference(self::HOST . '/nextcloud/s/' . self::TOKEN));
+        $this->assertTrue($provider->matchReference(self::HOST . '/nextcloud/index.php/s/' . self::TOKEN . '?view=1.abc'));
+        $this->assertFalse($provider->matchReference(self::HOST . '/s/' . self::TOKEN));
+    }
+
+    /** @return array<string, array{string}> */
+    public static function notSharePages(): array
+    {
+        return [
+            'the download link' => [self::HOST . '/s/' . self::TOKEN . '/download'],
+            'the preview link' => [self::HOST . '/s/' . self::TOKEN . '/preview'],
+            'a trailing slash' => [self::HOST . '/s/' . self::TOKEN . '/'],
+            'no token' => [self::HOST . '/s/'],
+            'a token with an underscore' => [self::HOST . '/s/AbC_dEf'],
+            'a token with an escape' => [self::HOST . '/s/AbC%20dEf'],
+            'a token longer than any share holds' => [self::HOST . '/s/' . str_repeat('a', 33)],
+            'another host' => ['https://other.example.org/s/' . self::TOKEN],
+            'a host that only starts like this one' => ['https://cloud.example.com.evil.example/s/' . self::TOKEN],
+            'whitespace after the token' => [self::HOST . '/s/' . self::TOKEN . ' now'],
+            'the route inside another address' => ['https://evil.example/?u=' . self::HOST . '/s/' . self::TOKEN],
+        ];
+    }
+
+    /** @dataProvider notSharePages */
+    public function testALinkThatIsNotASharePageIsNotLookedUp(string $link): void
+    {
+        $this->shares->expects($this->never())->method('findValidLinkShare');
+        $this->throttler->expects($this->never())->method('registerAttempt');
+        $provider = $this->provider();
+
+        $this->assertFalse($provider->matchReference($link));
+        $this->assertSame('', $provider->getCachePrefix($link));
+    }
+
+    public function testAShareLinkToAFolderIsNotClaimed(): void
+    {
+        // Named like a model, but a folder: its files have no link of their own here
+        $folder = $this->createMock(Folder::class);
+        $folder->method('getId')->willReturn(9);
+        $folder->method('getName')->willReturn('parts.stl');
+        $this->sharedByLink($folder);
+
+        $this->assertFalse($this->provider()->matchReference(self::shareLink()));
+    }
+
+    /** @dataProvider notModels */
+    public function testAShareLinkToAFileThatIsNotAModelIsNotClaimed(string $name): void
+    {
+        // Another provider, or core's link preview, answers for it as before
+        $this->sharedByLink($this->file($name, 123));
+
+        $this->assertFalse($this->provider()->matchReference(self::shareLink()));
+    }
+
+    public function testAShareLinkIsNotClaimedWhileLinkSharingIsOff(): void
+    {
+        $this->shareManager = $this->createMock(IShareManager::class);
+        $this->shareManager->method('shareApiAllowLinks')->willReturn(false);
+        $this->sharedByLink($this->file('bracket.stl', 123));
+
+        $this->assertFalse($this->provider()->matchReference(self::shareLink()));
+    }
+
+    public function testATokenThatIsNoShareIsAThrottledAttempt(): void
+    {
+        // findValidLinkShare answers null for a token that is gone, expired, upload-only or
+        // not a link: the throttler is what keeps resolvePublic, a public endpoint, from
+        // testing tokens faster than the share page lets anyone
+        $this->shares->method('findValidLinkShare')->willReturn(null);
+        $this->throttler->expects($this->once())->method('sleepDelayOrThrowOnMax')->with('203.0.113.7', 'threedviewerShareLinkCard');
+        $this->throttler->expects($this->once())->method('registerAttempt')
+            ->with('threedviewerShareLinkCard', '203.0.113.7', ['token' => 'NoSuchToken']);
+
+        $this->assertFalse($this->provider()->matchReference(self::HOST . '/s/NoSuchToken'));
+    }
+
+    public function testAShareIsNotAFailedAttempt(): void
+    {
+        $this->sharedByLink($this->file('report.pdf', 123));
+        $this->throttler->expects($this->never())->method('registerAttempt');
+
+        $this->provider()->matchReference(self::shareLink());
+    }
+
+    public function testACallerTheThrottlerRefusesGetsNoLookup(): void
+    {
+        $this->throttler->method('sleepDelayOrThrowOnMax')->willThrowException(new MaxDelayReached());
+        $this->shares->expects($this->never())->method('findValidLinkShare');
+
+        $this->assertFalse($this->provider()->matchReference(self::shareLink()));
+    }
+
+    public function testATokenIsLookedUpOnceHoweverOftenCoreAsks(): void
+    {
+        $share = $this->createMock(IShare::class);
+        $share->method('getNode')->willReturn($this->file('bracket.stl', 123));
+        $share->method('getPassword')->willReturn(null);
+        $this->shares->expects($this->once())->method('findValidLinkShare')->willReturn($share);
+        $this->throttler->expects($this->once())->method('sleepDelayOrThrowOnMax');
+        $provider = $this->provider();
+        $link = self::shareLink();
+
+        $provider->matchReference($link);
+        $provider->getCachePrefix($link);
+        $provider->getCacheKey($link);
+        $provider->matchReference($link);
+        $provider->resolveReference($link);
+    }
+
+    public function testAShareLinkGetsTheModelCardOpeningTheLinkItself(): void
+    {
+        $this->sharedByLink($this->file('bracket.stl', 123));
+        $link = self::shareLink('?view=1.abc');
+
+        $reference = $this->provider()->resolveReference($link);
+
+        $this->assertNotNull($reference);
+        $this->assertSame('bracket.stl', $reference->getTitle());
+        $this->assertSame('STL · 2048 B', $reference->getDescription());
+        $this->assertSame($link, $reference->getUrl());
+        $rich = $reference->getRichObject();
+        $this->assertSame('bracket.stl', $rich['name']);
+        $this->assertSame($link, $rich['link']);
+        $this->assertTrue($rich['hasView']);
+        // A visitor has no use for the file's id on the server
+        $this->assertArrayNotHasKey('id', $rich);
+    }
+
+    public function testAShareLinkGetsTheCardOnAPublicPage(): void
+    {
+        $this->uid = null;
+        $this->sharedByLink($this->file('bracket.stl', 123));
+
+        $reference = $this->provider()->resolveReferencePublic(self::shareLink(), 'PageToken1');
+
+        $this->assertNotNull($reference);
+        $this->assertSame('bracket.stl', $reference->getRichObject()['name']);
+    }
+
+    public function testAShareCardsThumbnailIsTheSharesPublicPreview(): void
+    {
+        $this->sharedByLink($this->file('bracket.stl', 123));
+        $this->thumbnails->method('has')->with(123, 'etag-1')->willReturn(true);
+
+        $thumbnail = (string) $this->provider()->resolveReference(self::shareLink())->getImageUrl();
+
+        // Core's preview of a file by id needs a signed-in reader with the file; the share's
+        // own preview needs only its token
+        $this->assertStringContainsString('files_sharing.PublicPreview.getPreview', $thumbnail);
+        $this->assertStringContainsString('token=' . self::TOKEN, $thumbnail);
+        $this->assertStringNotContainsString('fileId', $thumbnail);
+    }
+
+    public function testAShareThatForbidsDownloadsHasNoThumbnail(): void
+    {
+        // Core refuses the share's preview to anything but its own page then
+        $this->sharedByLink($this->file('bracket.stl', 123), null, false);
+        $this->thumbnails->method('has')->willReturn(true);
+
+        $reference = $this->provider()->resolveReference(self::shareLink());
+
+        $this->assertNotNull($reference);
+        $this->assertNull($reference->getImageUrl());
+    }
+
+    public function testAPasswordShareIsShownToAReaderWhoseFilesHoldTheModel(): void
+    {
+        $model = $this->file('bracket.stl', 123);
+        $this->sharedByLink($model, 'hash-of-the-password');
+        $this->filesVisibleTo(['alice' => $model]);
+
+        $this->assertNotNull($this->provider()->resolveReference(self::shareLink()));
+    }
+
+    public function testAPasswordShareShowsOthersNothing(): void
+    {
+        $this->sharedByLink($this->file('secret-prototype.stl', 123), 'hash-of-the-password');
+        $this->filesVisibleTo(['alice' => $this->file('secret-prototype.stl', 123)]);
+        $this->thumbnails->expects($this->never())->method('has');
+
+        $this->uid = 'bob';
+        $this->assertNull($this->provider()->resolveReference(self::shareLink()));
+        $this->uid = null;
+        $this->assertNull($this->provider()->resolveReference(self::shareLink()));
+        $this->assertNull($this->provider()->resolveReferencePublic(self::shareLink(), self::TOKEN));
+    }
+
+    public function testAViewerLinkGetsNothingOnAPublicPage(): void
+    {
+        // A visitor cannot open it: a card would lead to a login page
+        $this->uid = null;
+        $this->filesVisibleTo(['alice' => $this->file('part.glb', 123)]);
+        $this->rootFolder->expects($this->never())->method('getUserFolder');
+
+        $this->assertNull($this->provider()->resolveReferencePublic(self::HOST . '/apps/threedviewer/f/123', self::TOKEN));
+    }
+
+    public function testShareCardsAreCachedPerReaderLanguageAndShareState(): void
+    {
+        $link = self::shareLink();
+        $key = function (?string $uid, string $language = 'en', ?string $password = null, ?bool $download = null) use ($link): string {
+            $this->shares = $this->createMock(ShareFileService::class);
+            $this->sharedByLink($this->file('bracket.stl', 123), $password, $download);
+            $this->uid = $uid;
+            $this->language = $language;
+
+            return $uid === null
+                ? (string) $this->provider()->getCacheKeyPublic($link, 'PageToken1')
+                : (string) $this->provider()->getCacheKey($link);
+        };
+
+        $keys = [
+            'alice' => $key('alice'),
+            'bob' => $key('bob'),
+            'public' => $key(null),
+            'public in German' => $key(null, 'de'),
+            'a password added' => $key(null, 'en', 'hash-1'),
+            'the password changed' => $key(null, 'en', 'hash-2'),
+            'downloads forbidden' => $key(null, 'en', null, false),
+        ];
+
+        $this->assertSame(count($keys), count(array_unique($keys)), var_export($keys, true));
+        // The page's token does not change what a share link's card says
+        $this->assertSame($keys['public'], $key(null));
     }
 
     // --- What it offers the Smart Picker -----------------------------------------------
