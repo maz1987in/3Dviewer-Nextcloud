@@ -161,6 +161,25 @@ export function measureChanges(current, earlier, { signal, onProgress } = {}) {
 }
 
 /**
+ * What was added and removed between two scans (compare/cloudChanges.measureCloudChanges),
+ * off the page's thread. Each scan's positions are copied to the worker, moved there by its
+ * matrix into the space they are measured in.
+ *
+ * @param {Float32Array} open - xyz per point of the open scan
+ * @param {Float32Array} earlier - xyz per point of the earlier scan
+ * @param {object} options - Options
+ * @param {Array<?number[]>} options.matrices - For each, 16 numbers (column-major) into the
+ *   space measured in, or null to leave it
+ * @param {number} options.millimetresPerUnit - Millimetres in one unit of that space
+ * @param {AbortSignal} [options.signal] - Stops it, and ends the worker
+ * @param {function(number, number): void} [options.onProgress] - Progress, `(done, total)`
+ * @return {Promise<object>} measureCloudChanges' result, in that space's units
+ */
+export function measureScanChanges(open, earlier, { matrices, millimetresPerUnit, signal, onProgress } = {}) {
+	return run('cloudChanges', [{ positions: open }, { positions: earlier }], { signal, onProgress, extra: { matrices, millimetresPerUnit } })
+}
+
+/**
  * A worker that keeps one model for Print check's measurements.
  *
  * @param {Array<object>} parts - The model's parts, in their own space: `positions`

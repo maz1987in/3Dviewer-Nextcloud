@@ -43,7 +43,7 @@ const mayBeScan = (extension) => isScanExtension(extension) || extension === 'pl
  * @param {THREE.Object3D} root - A model as its loader handed it over
  * @return {THREE.Vector3} Its origin in the file's coordinates
  */
-function originOf(root) {
+export function originOf(root) {
 	const origin = root?.userData?.tdvPointCloud?.origin
 	return Array.isArray(origin) && origin.length === 3 && origin.every(Number.isFinite) ? new THREE.Vector3(...origin) : new THREE.Vector3()
 }
