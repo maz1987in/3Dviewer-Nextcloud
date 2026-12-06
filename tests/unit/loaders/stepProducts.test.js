@@ -348,6 +348,30 @@ describe('measures', () => {
 		])
 	})
 
+	it('puts a unit that has a power or a space of its own in brackets before giving it another', () => {
+		expect(attributes([
+			item('Squared area', 'AREA_MEASURE(1.)', 50),
+			item('Per square inch', 'LENGTH_MEASURE(1.)', 52),
+			item('Gallons a second', 'VOLUME_MEASURE(1.)', 54),
+			item('Huge power', 'LENGTH_MEASURE(1.)', 57),
+			item('Gallon', 'VOLUME_MEASURE(1.)', 59),
+		], '#50=DERIVED_UNIT((#51));', '#51=DERIVED_UNIT_ELEMENT(#60,2.);',
+		'#52=DERIVED_UNIT((#53));', '#53=DERIVED_UNIT_ELEMENT(#61,-1.);',
+		'#54=DERIVED_UNIT((#55,#56));', '#55=DERIVED_UNIT_ELEMENT(#62,1.);', '#56=DERIVED_UNIT_ELEMENT(#72,-1.);',
+		'#57=DERIVED_UNIT((#58));', '#58=DERIVED_UNIT_ELEMENT(#71,1.E21);',
+		'#59=DERIVED_UNIT((#64));', '#64=DERIVED_UNIT_ELEMENT(#62,1.);',
+		'#60=(AREA_UNIT() DERIVED_UNIT((#63)));', '#63=DERIVED_UNIT_ELEMENT(#71,2.);',
+		"#61=(CONVERSION_BASED_UNIT('in\\X\\B2',#80) NAMED_UNIT(#81));",
+		"#62=(CONVERSION_BASED_UNIT('US gallon',#80) NAMED_UNIT(#81) VOLUME_UNIT());",
+		`#71=${M};`, `#72=${S};`)).toEqual([
+			{ name: 'Squared area', value: { number: 1, unit: '(m²)²' } },
+			{ name: 'Per square inch', value: { number: 1, unit: '(in²)⁻¹' } },
+			{ name: 'Gallons a second', value: { number: 1, unit: '(US gallon)/s' } },
+			{ name: 'Huge power', value: { number: 1, unit: 'm^1e+21' } },
+			{ name: 'Gallon', value: { number: 1, unit: 'US gallon' } },
+		])
+	})
+
 	it('reads units written as simple instances', () => {
 		expect(attributes([
 			item('Length', 'LENGTH_MEASURE(1.)', 50),

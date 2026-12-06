@@ -79,18 +79,21 @@ const MAX_UNIT_DEPTH = 4
 const MAX_UNIT_ELEMENTS = 16
 const MAX_UNIT_LENGTH = 64
 
+/** A unit symbol made of several words, units or powers */
+const COMPOUND = /[/·^\s⁰¹²³⁴⁵⁶⁷⁸⁹⁻]/
+
 const SUPERSCRIPTS = new Map([...'0123456789'].map((digit, i) => [digit, '⁰¹²³⁴⁵⁶⁷⁸⁹'[i]]).concat([['-', '⁻']]))
 
 /**
  * @param {number} exponent - A unit's power
  * @return {string} It as written after the unit: nothing for 1, a superscript for a whole
- *   number, `^x` otherwise
+ *   number short enough to write out (1e21 is written "1e+21"), `^x` otherwise
  */
 function power(exponent) {
 	if (exponent === 1) {
 		return ''
 	}
-	return Number.isInteger(exponent) ? [...String(exponent)].map((c) => SUPERSCRIPTS.get(c)).join('') : `^${exponent}`
+	return Number.isSafeInteger(exponent) ? [...String(exponent)].map((c) => SUPERSCRIPTS.get(c)).join('') : `^${exponent}`
 }
 
 /** Where a statement may end, or a string or a comment begin. */
@@ -608,7 +611,9 @@ export function readStepProducts(source) {
 				return null
 			}
 			if (exponent !== 0) {
-				const bare = /[/·]/.test(unit) && (elements.length > 1 || exponent !== 1) ? `(${unit})` : unit
+				// A unit of several words, units or powers of its own is put in brackets before it is
+				// raised or combined: (m²)², (US gallon)/s
+				const bare = COMPOUND.test(unit) && (elements.length > 1 || exponent !== 1) ? `(${unit})` : unit
 				;(exponent > 0 ? above : below).push({ unit: bare, exponent })
 			}
 		}
