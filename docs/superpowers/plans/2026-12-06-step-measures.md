@@ -41,6 +41,6 @@
 **Files:** Modify `src/utils/partProperties.js`, `tests/unit/utils/partProperties.test.js`, `tests/fixtures/cube-product.step`, `tests/playwright/parts-list.spec.ts`, `CHANGELOG.md`, `docs/TECHNICAL.md`, and the product-data spec's non-goal.
 
 - [ ] Failing `partProperties` test for `{number, unit}`; implement `formatStepValue`; then make it pass.
-- [ ] Fixture: add `MEASURE_REPRESENTATION_ITEM('Mass',MASS_MEASURE(0.0078),#163)` and a kilogram unit. Playwright: the attributes show "Mass" and "0.0078 kg", and the filter finds the part by "0.0078 kg".
+- [ ] Fixture: add `MEASURE_REPRESENTATION_ITEM('Mass',MASS_MEASURE(0.00785),#164)` and a kilogram unit. Playwright: the attributes show "Mass" and "0.00785 kg", and the filter finds the part by "0.00785 kg".
 - [ ] Docs, then `npm run lint`, `npm run stylelint`, `npm test`, and the STEP Playwright test.
 - [ ] Commit `docs(parts): STEP measures`.

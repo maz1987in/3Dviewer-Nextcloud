@@ -57,6 +57,7 @@ part's "Weight" is the one attribute the panel leaves out. This is that follow-u
 | SI symbols | Prefixes E P T G M k h da d c m µ n p f a; names m g s A K mol cd rad sr Hz N Pa J W C V F Ω S Wb T H °C lm lx Bq Gy Sv. An unknown name makes the unit unreadable. |
 | Conversion-based names | Matched without regard to case: INCH in, FOOT ft, YARD yd, MILE mi, POUND lb, OUNCE oz, DEGREE °. Any other is shown trimmed, as written; an empty one is unreadable. |
 | Derived units | Each element is its unit's symbol with its exponent as a superscript when it is a whole number other than 1, and `^x` otherwise. Positive powers are joined with `·`, and negative ones follow a `/` without their sign (kg/m³). Only negative powers: m⁻¹. An element whose unit cannot be read makes the whole unit unreadable, and so does a unit nested more than 4 deep, which also ends a loop of references. |
+| A crafted file | A derived unit of more than 16 elements, or a symbol longer than 64 characters, is unreadable. A unit's symbol is worked out once for each depth it is met at, so units that refer to each other many times over cost no more than their number, however many measures use them (found in a security review: 16 elements four deep is 65,536 lookups a measure, and a symbol that grows sixteenfold a level). |
 | Kept value | `{number, unit}` in the property's `value`. `partProperties` writes it as the number (six significant figures, as other numbers) and the unit, joined by a space, except that `°`, `′` and `″` are written without one. |
 
 ## Testing
@@ -69,7 +70,9 @@ part's "Weight" is the one attribute the panel leaves out. This is that follow-u
   - a complex measure item;
   - a unit that cannot be read leaves the measure out;
   - a loop of derived units ends;
+  - a unit of 17 elements, or with a long symbol, is left out, and 2,000 measures of units
+    that refer to each other many times over are read in under a second;
   - a complex B-spline instance is not parsed.
 - Unit (`partProperties.test.js`): `{number, unit}` is written "2.5 kg" and "30°".
-- Browser: the cube fixture gains a mass, which the panel shows as "0.0078 kg", and the filter
-  finds it by its value.
+- Browser: the cube fixture gains a mass, which the panel shows as "0.00785 kg", and the
+  filter finds it by that text.
