@@ -8,16 +8,25 @@ use OCA\ThreeDViewer\AppInfo\Application;
 use OCA\ThreeDViewer\Constants\SupportedFormats;
 use OCA\ThreeDViewer\Search\ModelSearchProvider;
 use OCA\ThreeDViewer\Service\FileSettingsService;
+use OCA\ThreeDViewer\Service\ShareFileService;
 use OCA\ThreeDViewer\Service\ThumbnailService;
 use OCP\Collaboration\Reference\ADiscoverableReferenceProvider;
+use OCP\Collaboration\Reference\IPublicReferenceProvider;
 use OCP\Collaboration\Reference\IReference;
 use OCP\Collaboration\Reference\ISearchableReferenceProvider;
 use OCP\Collaboration\Reference\Reference;
 use OCP\Files\File;
 use OCP\Files\IRootFolder;
+use OCP\IConfig;
 use OCP\IL10N;
+use OCP\IRequest;
 use OCP\IURLGenerator;
 use OCP\IUserSession;
+use OCP\Security\Bruteforce\IThrottler;
+use OCP\Security\Bruteforce\MaxDelayReached;
+use OCP\Security\RateLimiting\ILimiter;
+use OCP\Security\RateLimiting\IRateLimitExceededException;
+use OCP\Share\IShare;
 use OCP\Util;
 use Psr\Log\LoggerInterface;
 
@@ -27,24 +36,50 @@ use Psr\Log\LoggerInterface;
  *
  * What it claims: the app's own viewer links, `/apps/threedviewer/f/{fileId}` with or
  * without `index.php`, with anything after the id (a saved view, `?dir=`) left to the link
- * itself. It does not claim Files links (`/f/{fileId}`, `/apps/files/?fileid=`): Nextcloud
+ * itself; and share links, `/s/{token}`, whose token is a live share of a model file. It
+ * does not claim Files links (`/f/{fileId}`, `/apps/files/?fileid=`): Nextcloud
  * hands a link to the first provider that matches it and never falls through, so a provider
  * that matched every `/f/` link would have to answer for files that are not models, and
  * core's own Files card already shows a 3D file's name and thumbnail.
  *
- * What it shows is decided per reader. A link to a file the reader cannot open, a file
- * that is not a model, or a reader who is not signed in resolves to nothing at all: no
- * title, no thumbnail, and no difference between "no such file" and "not yours".
+ * What it shows is decided per reader. A viewer link to a file the reader cannot open, a
+ * file that is not a model, or a reader who is not signed in resolves to nothing at all: no
+ * title, no thumbnail, and no difference between "no such file" and "not yours". A share
+ * link is its own access: it shows its model to anyone it reaches, on public pages too,
+ * unless the share has a password, when only a signed-in reader whose own files hold the
+ * model sees a card.
  *
  * @psalm-suppress MissingDependency Nextcloud runtime provides dependent classes in full environment.
  */
-class ModelReferenceProvider extends ADiscoverableReferenceProvider implements ISearchableReferenceProvider
+class ModelReferenceProvider extends ADiscoverableReferenceProvider implements ISearchableReferenceProvider, IPublicReferenceProvider
 {
     public const ID = 'threedviewer';
     public const RICH_OBJECT_TYPE = 'threedviewer_model';
 
     /** Query parameters a view link carries: `view` (src/utils/viewLink.js) and the older `cam`. */
     private const VIEW_PARAMETERS = ['view', 'cam'];
+
+    /** The brute-force throttler's action for a share link whose token is no share. */
+    public const THROTTLE_ACTION = 'threedviewerShareLinkCard';
+
+    /**
+     * How many tokens that are no share someone signed in may look up, and in how long
+     * (seconds): about what core's share page lets an address try.
+     */
+    public const USER_MISS_ID = 'threedviewer-share-link-miss';
+    public const USER_MISS_LIMIT = 10;
+    public const USER_MISS_PERIOD = 3600;
+
+    /** The user preference that holds when an account's refused lookups end (a Unix time). */
+    private const REFUSED_UNTIL = 'share_link_refused_until';
+
+    /**
+     * Each token's share of a model for each reader, or null, looked up once a request:
+     * core asks a provider to match a link several times while resolving it.
+     *
+     * @var array<string, ?array{share: IShare, file: File, own: ?File}>
+     */
+    private array $sharedModels = [];
 
     /** @psalm-suppress PossiblyUnusedMethod Constructed by the DI container */
     public function __construct(
@@ -55,6 +90,11 @@ class ModelReferenceProvider extends ADiscoverableReferenceProvider implements I
         private readonly FileSettingsService $fileSettings,
         private readonly IL10N $l10n,
         private readonly LoggerInterface $logger,
+        private readonly ShareFileService $shares,
+        private readonly IThrottler $throttler,
+        private readonly ILimiter $limiter,
+        private readonly IRequest $request,
+        private readonly IConfig $config,
     ) {
     }
 
@@ -70,13 +110,18 @@ class ModelReferenceProvider extends ADiscoverableReferenceProvider implements I
 
     public function matchReference(string $referenceText): bool
     {
-        return $this->fileIdOf($referenceText) !== null;
+        return $this->fileIdOf($referenceText) !== null || $this->sharedModelOf($referenceText) !== null;
     }
 
     public function resolveReference(string $referenceText): ?IReference
     {
-        $fileId = $this->fileIdOf($referenceText);
         $uid = $this->userSession->getUser()?->getUID();
+        $shared = $this->sharedModelOf($referenceText);
+        if ($shared !== null) {
+            return $this->resolveShareLink($referenceText, $shared);
+        }
+
+        $fileId = $this->fileIdOf($referenceText);
         if ($fileId === null || $uid === null) {
             return null;
         }
@@ -96,9 +141,21 @@ class ModelReferenceProvider extends ADiscoverableReferenceProvider implements I
         }
     }
 
+    /**
+     * On a public page (a public Text or Collectives share), for a visitor who may not be
+     * signed in. The page's own token does not matter: a share link is its own access, and
+     * a viewer link is one a visitor cannot open, so it gets no card here.
+     */
+    public function resolveReferencePublic(string $referenceText, string $sharingToken): ?IReference
+    {
+        $shared = $this->sharedModelOf($referenceText, true);
+
+        return $shared === null ? null : $this->resolveShareLink($referenceText, $shared);
+    }
+
     public function getCachePrefix(string $referenceId): string
     {
-        $fileId = $this->fileIdOf($referenceId);
+        $fileId = $this->fileIdOf($referenceId) ?? ($this->sharedModelOf($referenceId)['file'] ?? null)?->getId();
 
         return $fileId === null ? '' : self::cachePrefixFor($fileId);
     }
@@ -112,7 +169,16 @@ class ModelReferenceProvider extends ADiscoverableReferenceProvider implements I
      */
     public function getCacheKey(string $referenceId): ?string
     {
-        return ($this->userSession->getUser()?->getUID() ?? '') . "\n" . $referenceId;
+        return ($this->userSession->getUser()?->getUID() ?? '') . "\n" . $referenceId . $this->shareStateOf($referenceId);
+    }
+
+    /**
+     * On a public page: one entry for every visitor of a language, since a card there
+     * depends on nothing about the visitor but the language its words are in.
+     */
+    public function getCacheKeyPublic(string $referenceId, string $sharingToken): ?string
+    {
+        return "\npublic\n" . $this->l10n->getLanguageCode() . "\n" . $referenceId . $this->shareStateOf($referenceId, true);
     }
 
     public function getId(): string
@@ -168,6 +234,190 @@ class ModelReferenceProvider extends ADiscoverableReferenceProvider implements I
     }
 
     /**
+     * The share of a model a share link's token names, if it is one this reader may be
+     * shown: a link or mail share that is live and readable
+     * (ShareFileService::findValidLinkShare; core's lookup also refuses link shares while
+     * link sharing is off), of a file in a model format, and, if it has a password, one
+     * whose model is in the reader's own files (`own`). Anything else is not claimed, so it
+     * keeps the card another provider gives it, and a password share tells someone without
+     * the password nothing, not even that it is a model.
+     *
+     * The reader is the one signed in, or nobody on a public page (`$public`): core caches
+     * a public card for every visitor, so the owner's card must never be the one it keeps.
+     *
+     * @return ?array{share: IShare, file: File, own: ?File}
+     */
+    private function sharedModelOf(string $text, bool $public = false): ?array
+    {
+        $token = $this->tokenOf($text);
+        if ($token === null) {
+            return null;
+        }
+        $reader = $public ? null : $this->userSession->getUser()?->getUID();
+        $key = ($reader ?? '') . "\n" . $token;
+        if (!array_key_exists($key, $this->sharedModels)) {
+            $this->sharedModels[$key] = $this->lookUpSharedModel($token, $reader);
+        }
+
+        return $this->sharedModels[$key];
+    }
+
+    /** @return ?array{share: IShare, file: File, own: ?File} */
+    private function lookUpSharedModel(string $token, ?string $reader): ?array
+    {
+        try {
+            if (!$this->mayLookUp()) {
+                return null;
+            }
+
+            $share = $this->shares->findValidLinkShare($token);
+            if ($share === null) {
+                $this->failedLookUp($token);
+
+                return null;
+            }
+
+            $node = $share->getNode();
+            if (!$node instanceof File || !$this->isModel($node)) {
+                return null;
+            }
+
+            $own = null;
+            $password = $share->getPassword();
+            if ($password !== null && $password !== '') {
+                $own = $reader === null ? null : $this->openableModel($node->getId(), $reader);
+                if ($own === null) {
+                    return null;
+                }
+            }
+
+            return ['share' => $share, 'file' => $node, 'own' => $own];
+        } catch (\Throwable $e) {
+            // Core's resolve endpoints catch nothing: a throw would fail every link asked
+            // with this one. A share whose file is gone lands here too.
+            $this->logger->warning('Could not look up a 3D model share link', ['exception' => $e]);
+
+            return null;
+        }
+    }
+
+    /**
+     * Whether this caller may look a token up now.
+     *
+     * Someone signed in has a budget of their own for tokens that are no share
+     * (USER_MISS_LIMIT a USER_MISS_PERIOD, `ILimiter`); once it is spent, every lookup for
+     * the account stops until the period ends, so a token that exists cannot be told from
+     * one that does not. The end is kept in the account's preferences, which every server
+     * of a cluster reads and no cache evicts. The dead share links on pages they read cost
+     * their account, never their address, which an office shares and core's login page reads.
+     *
+     * A visitor who is not signed in waits out their address's brute-force delay first, as
+     * on the share page.
+     */
+    private function mayLookUp(): bool
+    {
+        $uid = $this->userSession->getUser()?->getUID();
+        if ($uid !== null) {
+            return time() >= (int) $this->config->getUserValue($uid, Application::APP_ID, self::REFUSED_UNTIL, '0');
+        }
+
+        try {
+            $this->throttler->sleepDelayOrThrowOnMax($this->request->getRemoteAddress(), self::THROTTLE_ACTION);
+        } catch (MaxDelayReached) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /** A token that is no share: a failed attempt, for the account or for the address. */
+    private function failedLookUp(string $token): void
+    {
+        $user = $this->userSession->getUser();
+        if ($user === null) {
+            $this->throttler->registerAttempt(self::THROTTLE_ACTION, $this->request->getRemoteAddress(), ['token' => $token]);
+
+            return;
+        }
+
+        try {
+            $this->limiter->registerUserRequest(self::USER_MISS_ID, self::USER_MISS_LIMIT, self::USER_MISS_PERIOD, $user);
+        } catch (IRateLimitExceededException) {
+            $this->config->setUserValue($user->getUID(), Application::APP_ID, self::REFUSED_UNTIL, (string) (time() + self::USER_MISS_PERIOD));
+        }
+    }
+
+    /**
+     * The token in a link to a share's page, or null for any other text. Tokens are
+     * letters, digits and `-` (generated ones, and custom ones as core checks them), at
+     * most 32, the column's width. A longer path (`/download`, `/preview`) is not the share
+     * page, and is not claimed.
+     */
+    private function tokenOf(string $text): ?string
+    {
+        foreach ($this->sharePrefixes() as $prefix) {
+            if (str_starts_with($text, $prefix)
+                && preg_match('/^([A-Za-z0-9-]{1,32})(?:[?#]\S*)?$/D', substr($text, strlen($prefix)), $match) === 1) {
+                return $match[1];
+            }
+        }
+
+        return null;
+    }
+
+    /** @return list<string> */
+    private function sharePrefixes(): array
+    {
+        return [
+            $this->urlGenerator->getAbsoluteURL('/index.php/s/'),
+            $this->urlGenerator->getAbsoluteURL('/s/'),
+        ];
+    }
+
+    /**
+     * A share link's card. Through the share, for anyone: its own preview, and not the
+     * file's id. For a password share, which is shown only to a reader whose own files hold
+     * the model, through their own file: the share's preview would ask for the password
+     * they never typed, and count each card as a failed attempt for their address.
+     *
+     * @param array{share: IShare, file: File, own: ?File} $shared
+     */
+    private function resolveShareLink(string $link, array $shared): ?IReference
+    {
+        try {
+            return $shared['own'] !== null
+                ? $this->describe($link, $shared['own'])
+                : $this->describe($link, $shared['file'], $shared['share']);
+        } catch (\Throwable $e) {
+            $this->logger->warning('Could not resolve a 3D model share link', ['fileId' => $shared['file']->getId(), 'exception' => $e]);
+
+            return null;
+        }
+    }
+
+    /**
+     * What about a share link's share changes its card: its password, and whether it allows
+     * downloads (the thumbnail). Core does not clear cached cards when a share is changed,
+     * so a card cached before a password was added must not be found after; a key with the
+     * password's hash in it is not. Empty for a viewer link.
+     */
+    private function shareStateOf(string $link, bool $public = false): string
+    {
+        $shared = $this->sharedModelOf($link, $public);
+        if ($shared === null) {
+            return '';
+        }
+
+        return "\n" . hash('sha256', (string) $shared['share']->getPassword()) . "\n" . ($this->allowsDownload($shared['share']) ? 'download' : 'no-download');
+    }
+
+    /** Only a download permission set to false forbids it, as core reads it. */
+    private function allowsDownload(IShare $share): bool
+    {
+        return $share->getAttributes()?->getAttribute('permissions', 'download') !== false;
+    }
+
+    /**
      * The start of the viewer's file route in each form a link takes: with `index.php`, and
      * without it, on a server in a subfolder too (getAbsoluteURL adds the web root).
      *
@@ -190,23 +440,29 @@ class ModelReferenceProvider extends ADiscoverableReferenceProvider implements I
     private function openableModel(int $fileId, string $uid): ?File
     {
         $node = $this->rootFolder->getUserFolder($uid)->getFirstNodeById($fileId);
-        if (!$node instanceof File || !$node->isReadable()) {
-            return null;
-        }
-        if (!in_array(strtolower($node->getExtension()), SupportedFormats::getModelExtensions(), true)) {
+        if (!$node instanceof File || !$node->isReadable() || !$this->isModel($node)) {
             return null;
         }
 
         return $node;
     }
 
-    private function describe(string $link, File $file): IReference
+    private function isModel(File $file): bool
+    {
+        return in_array(strtolower($file->getExtension()), SupportedFormats::getModelExtensions(), true);
+    }
+
+    /**
+     * The card for a link to `$file`; through `$share` when the link is a share link, whose
+     * visitors get the share's own preview and not the file's id.
+     */
+    private function describe(string $link, File $file, ?IShare $share = null): IReference
     {
         $fileId = $file->getId();
         $format = strtoupper($file->getExtension());
         $size = (int) $file->getSize();
         $unit = $this->unitOf($fileId);
-        $thumbnail = $this->thumbnailUrl($file);
+        $thumbnail = $this->thumbnailUrl($file, $share);
 
         $parts = [$format, $this->humanSize($size)];
         if ($unit !== null) {
@@ -219,7 +475,7 @@ class ModelReferenceProvider extends ADiscoverableReferenceProvider implements I
         $reference->setDescription($description);
         $reference->setUrl($link);
         $reference->setImageUrl($thumbnail);
-        $reference->setRichObject(self::RICH_OBJECT_TYPE, [
+        $richObject = [
             'id' => $fileId,
             'name' => $file->getName(),
             'format' => $format,
@@ -234,7 +490,11 @@ class ModelReferenceProvider extends ADiscoverableReferenceProvider implements I
                 'open' => $this->l10n->t('Open in 3D Viewer'),
                 'view' => $this->l10n->t('Opens at a shared view'),
             ],
-        ]);
+        ];
+        if ($share !== null) {
+            unset($richObject['id']);
+        }
+        $reference->setRichObject(self::RICH_OBJECT_TYPE, $richObject);
 
         return $reference;
     }
@@ -254,13 +514,26 @@ class ModelReferenceProvider extends ADiscoverableReferenceProvider implements I
     /**
      * Nextcloud's preview of the file, but only once the viewer has stored a thumbnail for
      * this version of it: without one, the preview would be a file-type icon, and the card
-     * has its own placeholder for that.
+     * has its own placeholder for that. Through a share, the share's own preview, which
+     * needs no signed-in reader, and none for a share that forbids downloads, whose preview
+     * core refuses to anything but its own page.
      */
-    private function thumbnailUrl(File $file): ?string
+    private function thumbnailUrl(File $file, ?IShare $share): ?string
     {
+        if ($share !== null && !$this->allowsDownload($share)) {
+            return null;
+        }
         $etag = $file->getEtag();
         if ($etag === '' || !$this->thumbnails->has($file->getId(), $etag)) {
             return null;
+        }
+        if ($share !== null) {
+            return $this->urlGenerator->linkToRouteAbsolute('files_sharing.PublicPreview.getPreview', [
+                'token' => $share->getToken(),
+                'x' => 640,
+                'y' => 360,
+                'a' => 1,
+            ]);
         }
 
         return $this->urlGenerator->linkToRouteAbsolute('core.Preview.getPreviewByFileId', [
