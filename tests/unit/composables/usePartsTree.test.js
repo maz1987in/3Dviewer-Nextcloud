@@ -114,6 +114,59 @@ describe('the rows', () => {
 		expect(parts.summary.searching).toBe(false)
 	})
 
+	it('waits for a pause in typing once a search has been slow', () => {
+		jest.useFakeTimers({ doNotFake: ['performance'] })
+		// Each look at the clock is `step` milliseconds after the last
+		let now = 0
+		let step = 1
+		const clock = jest.spyOn(performance, 'now').mockImplementation(() => (now += step))
+		try {
+			const { world, root } = scene()
+			const parts = usePartsTree()
+			parts.init(root, world)
+
+			// Quick searches follow each key
+			parts.setFilter('ri')
+			expect(labels(parts)).toEqual(['Right'])
+			step = 40
+			parts.setFilter('i')
+			expect(labels(parts)).toEqual(['Right', 'Pin'])
+
+			// That one was slow: the next waits until the typing stops, showing the last meanwhile
+			parts.setFilter('p')
+			expect(parts.filter).toBe('p')
+			expect(labels(parts)).toEqual(['Right', 'Pin'])
+			jest.advanceTimersByTime(100)
+			parts.setFilter('pi')
+			jest.advanceTimersByTime(149)
+			expect(labels(parts)).toEqual(['Right', 'Pin'])
+			jest.advanceTimersByTime(1)
+			expect(labels(parts)).toEqual(['Pin'])
+
+			// A quick search, such as one that stops at the limit, does not end the waiting
+			step = 1
+			parts.setFilter('ri')
+			jest.advanceTimersByTime(150)
+			expect(labels(parts)).toEqual(['Right'])
+			parts.setFilter('e')
+			expect(labels(parts)).toEqual(['Right'])
+			jest.advanceTimersByTime(150)
+			expect(labels(parts)).toEqual(['Assembly', 'Left'])
+
+			// Emptying the filter is never kept waiting
+			parts.setFilter('')
+			expect(labels(parts)).toEqual(['Assembly', 'Pin'])
+			// Nor is a new model's first search
+			const next = scene()
+			parts.init(next.root, next.world)
+			parts.setFilter('le')
+			expect(labels(parts)).toEqual(['Left'])
+		} finally {
+			clock.mockRestore()
+			jest.useRealTimers()
+		}
+	})
+
 	it('is empty before a model, and after it is cleared', () => {
 		const { world, root } = scene()
 		const parts = usePartsTree()
@@ -1039,6 +1092,33 @@ describe('an IFC model drawn from geometry alone', () => {
 		parts.init(next.root, next.world)
 		await new Promise((resolve) => setTimeout(resolve))
 		expect(labels(parts)).toEqual(['Assembly', 'Pin'])
+	})
+
+	it('keeps the next model\'s file when the last model\'s fails to open after it', async () => {
+		let fail
+		const second = reader()
+		openIfcProperties.mockReset()
+		openIfcProperties
+			.mockImplementationOnce(() => new Promise((resolve, reject) => { fail = reject }))
+			.mockResolvedValueOnce(second)
+		const parts = usePartsTree({ sourceFile: () => ({}) })
+		const first = drawn()
+		parts.init(first.root, first.world)
+		const next = drawn()
+		parts.init(next.root, next.world)
+		await new Promise((resolve) => setTimeout(resolve))
+		fail(new Error('no wasm'))
+		await new Promise((resolve) => setTimeout(resolve))
+
+		// The next model's file is still the one read, and is opened once
+		parts.toggleExpanded(parts.rows[1].id, true)
+		parts.select(parts.rows[2].id)
+		await new Promise((resolve) => setTimeout(resolve))
+		expect(second.read).toHaveBeenCalledWith(26)
+		expect(openIfcProperties).toHaveBeenCalledTimes(2)
+		parts.clear()
+		await new Promise((resolve) => setTimeout(resolve))
+		expect(second.dispose).toHaveBeenCalled()
 	})
 })
 

@@ -111,6 +111,18 @@ describe('searchParts', () => {
 		expect(searchParts(model(), '  ', props)).toEqual({ matches: [], truncated: false })
 		expect(props).not.toHaveBeenCalled()
 	})
+
+	it('walks a row with more children than a call can take', () => {
+		const top = { label: 'Top' }
+		const children = Array.from({ length: 200000 }, (_, i) => ({ label: `Bolt ${i}` }))
+		const wide = {
+			search: () => ({ matches: [], truncated: false }),
+			topLevel: () => [top],
+			childrenOf: (record) => (record === top ? children : []),
+		}
+		const props = (record) => (record === children[199999] ? [searchable('Tag', 'last')] : null)
+		expect(found(searchParts(wide, 'last', props))).toEqual([['Bolt 199999', 'Tag: last']])
+	})
 })
 
 describe('searchable', () => {

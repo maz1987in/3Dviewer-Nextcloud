@@ -186,7 +186,10 @@ export function hidePartsOf(root, shown) {
 			offLayers.set(node, node.layers.mask)
 			node.layers.set(NOT_DRAWN_LAYER)
 		}
-		stack.push(...node.children)
+		// One at a time: a group can hold more parts than a call takes arguments
+		for (const child of node.children) {
+			stack.push(child)
+		}
 	}
 
 	if (hidden.length === 0 && offLayers.size === 0) {

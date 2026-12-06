@@ -211,6 +211,18 @@ describe('the tree', () => {
 		expect(result.truncated).toBe(true)
 	})
 
+	it('searches a row with more children than a call can take', () => {
+		const geometry = new THREE.BoxGeometry(1, 1, 1)
+		const material = new THREE.MeshBasicMaterial()
+		const wide = new THREE.Group()
+		for (let i = 0; i < 200000; i++) {
+			const m = new THREE.Mesh(geometry, material)
+			m.name = `Bolt ${i}`
+			wide.add(m)
+		}
+		expect(createPartsModel(group('Scene', wide, mesh('Other'))).search('bolt 199999').matches.map((row) => row.label)).toEqual(['Bolt 199999'])
+	})
+
 	it('lists every mesh a row holds, to tint or to frame', () => {
 		const { root, lid, base } = assembly()
 		const model = createPartsModel(root)
@@ -768,6 +780,18 @@ describe('a Rhino model\'s layers', () => {
 		expect(layers[0].nodes).toEqual([chair, blockChair])
 		expect(layers[1].nodes).toEqual([window, blockGlass])
 		expect(layers[2].nodes).toEqual([northWall, southWall])
+	})
+
+	it('finds the objects of a block with more objects than a call can take', () => {
+		const block = new THREE.Object3D()
+		for (let i = 0; i < 200000; i++) {
+			const object = new THREE.Object3D()
+			object.userData = { attributes: { layerIndex: 0 } }
+			block.add(object)
+		}
+		const file = group('model.3dm', block)
+		file.userData = { objectType: 'File3dm', layers: [{ name: 'Walls', fullPath: 'Walls', visible: true, index: 0 }] }
+		expect(rhinoLayersOf(group('', file))[0].nodes).toHaveLength(200000)
 	})
 
 	it('lists none for a model the Rhino loader did not make', () => {

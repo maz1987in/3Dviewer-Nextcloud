@@ -107,6 +107,18 @@ describe('hiding what a link hides, without the Parts panel', () => {
 		expect(drawn(root)).toEqual(['Lid', 'Base', 'Bolt'])
 	})
 
+	test('hides a part in a group of more parts than a call can take', () => {
+		const geometry = new THREE.BoxGeometry(1, 1, 1)
+		const material = new THREE.MeshBasicMaterial()
+		const root = new THREE.Group()
+		for (let i = 0; i < 200000; i++) {
+			root.add(new THREE.Mesh(geometry, material))
+		}
+		hidePartsOf(root, { count: 200000, runs: [199999, 1] })
+		expect(root.children[199999].visible).toBe(false)
+		expect(root.children[0].visible).toBe(true)
+	})
+
 	test('hides a whole group with nothing shown in it at the group', () => {
 		const { root, housing } = model()
 		hidePartsOf(root, { count: 3, runs: [0, 2, 1] })

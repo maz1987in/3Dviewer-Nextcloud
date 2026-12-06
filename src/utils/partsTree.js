@@ -295,7 +295,11 @@ export function createPartsModel(root) {
 					}
 					matches.push(record)
 				}
-				stack.push(...[...this.childrenOf(record)].reverse())
+				// One at a time: a row can have more children than a call takes arguments
+				const children = [...this.childrenOf(record)]
+				for (let i = children.length - 1; i >= 0; i--) {
+					stack.push(children[i])
+				}
 			}
 			return { matches, truncated: false }
 		},
@@ -362,7 +366,10 @@ export function rhinoLayersOf(root) {
 		const node = stack.pop()
 		const index = node.userData?.attributes?.layerIndex
 		if (!Number.isInteger(index)) {
-			stack.push(...node.children)
+			// One at a time: a block can hold more objects than a call takes arguments
+			for (const child of node.children) {
+				stack.push(child)
+			}
 			continue
 		}
 		const layer = table[index]
