@@ -25,7 +25,8 @@ non-goals named Rhino layers as next.
 ## Non-goals
 
 - A parent layer's switch covering its sub-layers. Each layer lists the objects on it; a
-  parent with no objects of its own is not listed. A follow-up if asked for.
+  parent with no objects of its own is not listed. Done in
+  `2026-12-06-rhino-parent-layers-design.md`: a parent lists every object beneath it.
 - Layers' colours, locking, or a layer tree.
 - Layers of other formats (DXF, which the app does not open).
 

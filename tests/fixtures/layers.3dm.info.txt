@@ -2,4 +2,5 @@ Rhino 3DM written by rhino3dm itself (scripts/make-layers-3dm.mjs): five unit-cu
 on five layers. Walls holds North wall and South wall, Glass holds Window, Chairs (a
 sub-layer of Furniture, which has no objects of its own) holds Chair, and Construction,
 which the file hides, holds Guide. Parts lists them under Layers as "Construction, 1"
-(off), "Furniture › Chairs, 1", "Glass, 1" and "Walls, 2".
+(off), "Furniture, 1" (for Chair, beneath it), "Furniture › Chairs, 1", "Glass, 1" and
+"Walls, 2".
