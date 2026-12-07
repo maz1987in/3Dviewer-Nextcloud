@@ -308,7 +308,7 @@ export default {
 
 		const rowHeight = computed(() => (props.isMobile ? 40 : 32))
 		const rows = computed(() => props.parts?.rows ?? [])
-		const summary = computed(() => props.parts?.summary ?? { preparing: false, hidden: 0, isolated: false, searching: false, matches: 0, listed: 0, truncated: false, parts: 0 })
+		const summary = computed(() => props.parts?.summary ?? { preparing: false, hidden: 0, isolated: false, searching: false, matches: 0, truncated: false, parts: 0 })
 		const selection = computed(() => props.parts?.selection ?? null)
 		// Every part chosen, which the buttons act on
 		const chosen = computed(() => props.parts?.chosen ?? { count: 0, ids: [], names: [], more: 0, hidden: false, covered: false, isolated: false })
@@ -364,7 +364,7 @@ export default {
 			}
 			if (summary.value.searching) {
 				const matches = summary.value.truncated
-					? n('threedviewer', '%n match, the first {listed} listed', '%n matches, the first {listed} listed', summary.value.matches, { listed: summary.value.listed })
+					? t('threedviewer', 'The first {count} matches', { count: summary.value.matches })
 					: n('threedviewer', '%n match', '%n matches', summary.value.matches)
 				// An IFC model's properties are read from its file on the first search
 				if (summary.value.propertySearch === 'reading') {

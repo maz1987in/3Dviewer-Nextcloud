@@ -23,7 +23,7 @@ import { logger } from '../utils/logger.js'
 import { VIEWER_CONFIG } from '../config/viewer-config.js'
 import { clearRaycastCache, isHelperMesh, raycastObject } from '../utils/modelScaleUtils.js'
 import { createPartHighlight } from '../utils/partHighlight.js'
-import { createPartsModel, createPartsVisibility, ifcElementOf, ifcTypesOf, isRenderable, rhinoLayersOf, SEARCH_LIMIT } from '../utils/partsTree.js'
+import { createPartsModel, createPartsVisibility, ifcElementOf, ifcTypesOf, isRenderable, rhinoLayersOf } from '../utils/partsTree.js'
 import { applyPartsShown, captureChosen as chosenAsLinked, capturePartsShown, partNumbers, rowsChosen } from '../utils/partsInView.js'
 import { partPropertiesOf } from '../utils/partProperties.js'
 import { searchable, searchParts } from '../utils/partSearch.js'
@@ -201,8 +201,7 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 			return null
 		}
 		const start = performance.now()
-		// Every match, so Select all can choose them all; the list shows the first of them
-		const result = searchParts(model, query.value, propertiesOf, Infinity)
+		const result = searchParts(model, query.value, propertiesOf)
 		// Kept until the model goes: a quick search, such as one stopped by the limit, can be
 		// followed by a slow one
 		slowToSearch ||= performance.now() - start > SLOW_SEARCH_MS
@@ -215,8 +214,8 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 			return []
 		}
 		if (searchResult.value) {
-			const listed = searchResult.value.matches.slice(0, SEARCH_LIMIT)
-			return listed.map(({ record, property }, i) => describe(record, i + 1, listed.length, {
+			const { matches } = searchResult.value
+			return matches.map(({ record, property }, i) => describe(record, i + 1, matches.length, {
 				level: 1,
 				expandable: false,
 				expanded: false,
@@ -260,10 +259,8 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 			hidden: visibility ? visibility.hiddenCount : 0,
 			isolated: visibility ? visibility.isolatedIds.length > 0 : false,
 			searching: searchResult.value !== null,
-			// How many parts match, and how many of them are listed
 			matches: searchResult.value ? searchResult.value.matches.length : 0,
-			listed: searchResult.value ? Math.min(searchResult.value.matches.length, SEARCH_LIMIT) : 0,
-			truncated: searchResult.value ? searchResult.value.matches.length > SEARCH_LIMIT : false,
+			truncated: searchResult.value ? searchResult.value.truncated : false,
 			// Whether an IFC model's properties are being read for the filter, or could not be
 			propertySearch: propertyIndex.value.state,
 		}
@@ -556,7 +553,15 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 					above.add(row.id)
 				}
 				const rest = selectedIds.value.filter((other) => other !== record.id && !above.has(other))
-				anchorId = rest.length > 0 ? rest[rest.length - 1] : null
+				// Shift runs through the rows listed: from the last chosen that is, as every match
+				// of a filter can be chosen and only the first are listed
+				const listed = new Set(rows.value.map((row) => row.id))
+				anchorId = null
+				for (let i = rest.length - 1; i >= 0 && anchorId === null; i--) {
+					if (listed.has(rest[i])) {
+						anchorId = rest[i]
+					}
+				}
 				// The list stays where the row was taken out: it follows the last one
 				// chosen only while that one still is
 				choose(rest, selectedId.value === record.id ? null : selectedId.value)
@@ -586,9 +591,10 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 	 * nothing listed, nothing changes.
 	 */
 	const selectAll = () => {
-		const ids = searchResult.value
-			? searchResult.value.matches.map(({ record }) => record.id)
-			: rows.value.map((row) => row.id)
+		const found = searchResult.value
+		// The list stops at the first matches, so typing stays quick; the rest are found now
+		const matches = found?.truncated ? searchParts(model, query.value, propertiesOf, Infinity).matches : found?.matches
+		const ids = matches ? matches.map(({ record }) => record.id) : rows.value.map((row) => row.id)
 		if (ids.length === 0) {
 			return
 		}

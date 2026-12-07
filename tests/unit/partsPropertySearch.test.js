@@ -34,12 +34,6 @@ describe('searching properties in the Parts panel', () => {
 		expect(rowName).toMatch(/const said = \[row\.label\]\s*if \(row\.matched\) \{\s*said\.push\(propertyText\(row\.matched\)\)\s*\}\s*if \(row\.path\)/)
 	})
 
-	it('says how many parts match, and how many of them are listed, when not all are', () => {
-		const countText = /const countText = computed\(\(\) => \{[\s\S]*?\n\t\t\}\)/.exec(script)?.[0] ?? ''
-		expect(countText).toMatch(/summary\.value\.truncated\s*\? n\('threedviewer', '%n match, the first \{listed\} listed', '%n matches, the first \{listed\} listed', summary\.value\.matches, \{ listed: summary\.value\.listed \}\)/)
-		expect(countText).not.toContain('The first {count} matches')
-	})
-
 	it('says when an IFC model\'s properties are being read, or could not be', () => {
 		const countText = /const countText = computed\(\(\) => \{[\s\S]*?\n\t\t\}\)/.exec(script)?.[0] ?? ''
 		expect(countText).toMatch(/propertySearch === 'reading'\) \{\s*return t\('threedviewer', '\{matches\}, searching properties…', \{ matches \}\)/)

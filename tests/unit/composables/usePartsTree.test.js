@@ -1248,37 +1248,63 @@ describe('choosing every row listed', () => {
 		expect(tinted()).toBe(3)
 	})
 
-	it('chooses every match of a filter, the ones past those listed too', () => {
-		const { world, root } = scene()
+	/** The scene with a group of more bolts than the filter lists, and a pin found by its part number */
+	const manyBolts = () => {
+		const { world, root, pin } = scene()
 		const bolts = new THREE.Group()
 		bolts.name = 'Fixings'
 		for (let i = 0; i < SEARCH_LIMIT + 50; i++) bolts.add(box(`Bolt ${i}`, 0))
 		root.add(bolts)
+		setFileProperties(pin, { kind: 'gltf', node: { partNumber: 'BOLT-PIN' }, mesh: null })
 		world.updateMatrixWorld(true)
 		const parts = usePartsTree()
 		parts.init(root, world)
+		return { parts, bolts, pin }
+	}
+
+	it('chooses every match of a filter, the ones past those listed too', () => {
+		const { parts, bolts, pin } = manyBolts()
 
 		parts.setFilter('bolt')
-		// The list stays as long as it was; the count says how many there are
 		expect(parts.rows).toHaveLength(SEARCH_LIMIT)
-		expect(parts.rows[0]).toMatchObject({ label: 'Bolt 0', posInSet: 1, setSize: SEARCH_LIMIT })
-		expect(parts.summary).toMatchObject({ matches: SEARCH_LIMIT + 50, listed: SEARCH_LIMIT, truncated: true })
+		expect(parts.summary).toMatchObject({ matches: SEARCH_LIMIT, truncated: true })
 
 		parts.selectAll()
-		expect(parts.chosen.count).toBe(SEARCH_LIMIT + 50)
+		// Every bolt, and the pin its part number finds, after them
+		expect(parts.chosen.count).toBe(SEARCH_LIMIT + 51)
 		expect(parts.selectedIds[0]).toBe(parts.rows[0].id)
 		const last = bolts.children[bolts.children.length - 1]
 		expect(parts.chosenNodes()).toContain(last)
+		expect(parts.chosenNodes()[parts.chosen.count - 1]).toBe(pin)
 
 		// Isolate shows them all, the last bolt with the first
 		parts.isolate(parts.chosen.ids)
 		expect(last.visible && bolts.children[0].visible).toBe(true)
 	})
 
-	it('says nothing is left out while every match is listed', () => {
-		const { parts } = opened()
-		parts.setFilter('pin')
-		expect(parts.summary).toMatchObject({ matches: 1, listed: 1, truncated: false })
+	it('stops looking once a filter has more matches than it lists, until they are all chosen', () => {
+		const { parts } = manyBolts()
+		partPropertiesOf.mockClear()
+
+		// Typing stays quick: no part's properties are looked through
+		parts.setFilter('bolt')
+		expect(parts.rows).toHaveLength(SEARCH_LIMIT)
+		expect(partPropertiesOf).not.toHaveBeenCalled()
+
+		parts.selectAll()
+		expect(partPropertiesOf).toHaveBeenCalled()
+	})
+
+	it('runs Shift from a listed row after one is taken out of every match', () => {
+		const { parts } = manyBolts()
+		parts.setFilter('bolt')
+		parts.selectAll()
+
+		parts.select(parts.rows[0].id, 'toggle')
+		parts.select(parts.rows[10].id, 'range')
+
+		// From the last row chosen that is listed, not from one past the list
+		expect(parts.selectedIds).toEqual(parts.rows.slice(10).map((row) => row.id))
 	})
 
 	it('taking a row out takes out the rows chosen above it, so Isolate and Hide leave it out', () => {
