@@ -75,10 +75,10 @@ by how far it is from the design's surface, on one side or the other.
 | The measure | `measureSurfaceChanges(points, surfaces, { millimetresPerUnit, sign })` in `compare/versionChanges.js`, sharing the signed distance with `measureChanges`: the nearest point on the surface, the triangle's normal inside it, and the corners' angle-weighted normals blended on an edge or at a corner. `sign` is 1 when the scan is open and -1 when the mesh is. |
 | Tolerance | `changeTolerance` of the mesh's diagonal in that space, with millimetres per unit of it. |
 | Range | As for two scans: the larger of 4 tolerances and the 95th percentile of the changes coloured. The two share one function. |
-| Largest | The furthest point coloured each way, 0 with none. Infinity each way the points are coloured when the mesh has no triangles. |
+| Largest | Each change is sorted as it is stored (32 bits), so a point at the tolerance is coloured or not once (found in review). The furthest point coloured each way, 0 with none. Infinity each way the points are coloured when the mesh has no triangles. |
 | Points sent | The scan's drawn points, with the matrix into the measured space, moved in the worker, as for two scans. The mesh's parts are moved on the page, as for two meshes. |
 | Drawing | The scan Changes' overlay (`cloudChangesOverlay.js`): added and removed clouds in a group following the open root's world matrix, one pixel larger than the scan's points. Clipping planes are the open model's: the scan's, or the open mesh's first material's. |
-| Under the pointer | As for two scans, with the pointer's 6 pixels measured at the coloured points' centre rather than the open scan's, since the open model may be the mesh. |
+| Under the pointer | As for two scans, with the pointer's 6 pixels measured at the coloured points' centre rather than the open scan's, since the open model may be the mesh. The threshold is divided by the open root's scale, which three.js leaves out, so a mesh its loader rescaled still reads (found in review). |
 | Where it runs | A `surfaceChanges` job in the print-check worker, beside `changes` and `cloudChanges`. |
 
 ## Testing

@@ -367,7 +367,9 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 			}
 			sphere.union(points.geometry.boundingSphere)
 		}
-		raycaster.params.Points.threshold = pixelsAt(view, rect.height, sphere.center.applyMatrix4(group.matrixWorld), 6)
+		// In the colours' own units: three.js scales the threshold by the points' own scale only,
+		// not by the open root's (a loader's rescale) above them
+		raycaster.params.Points.threshold = pixelsAt(view, rect.height, sphere.center.applyMatrix4(group.matrixWorld), 6) / (group.matrixWorld.getMaxScaleOnAxis() || 1)
 		const hit = raycaster.intersectObject(group, true)[0]
 		const value = hit ? hit.object.geometry.getAttribute('change').getX(hit.index) : NaN
 		return Number.isFinite(value) ? value * mmPerLocal : null

@@ -230,6 +230,25 @@ describe('measureSurfaceChanges: a scan\'s points against a mesh\'s surface', ()
 		expect(turned.largestRemoved).toBe(Infinity)
 	})
 
+	test('a point at the tolerance is coloured or not once, never leaving an empty place among those coloured', () => {
+		// A point off the corner, whose distance a Float32Array rounds down: the tolerance is put
+		// between the two, so the point is past it in full precision and within it once stored
+		let e = 0
+		let d = 0
+		for (let x = 5.4; ; x += 1e-4) {
+			e = Math.fround(x) - 5
+			d = Math.hypot(e, e, e)
+			if (Math.fround(d) < d) {
+				break
+			}
+		}
+		const tolerance = (d + Math.fround(d)) / 2
+		const result = measureSurfaceChanges(points([5 + e, 5 + e, 5 + e], [7, 0, 0]), cube(), { millimetresPerUnit: 0.01 / tolerance })
+		expect(result.tolerance).toBeGreaterThan(Math.fround(d))
+		expect(result.tolerance).toBeLessThan(d)
+		expect(listed(result.added)).toEqual([[7, 0, 0, expect.closeTo(2, 5)]])
+	})
+
 	test('progress reaches the total and never goes past it', () => {
 		const calls = []
 		const many = Array.from({ length: 500 }, (_, i) => [Math.cos(i), Math.sin(i), (i % 20) - 10])

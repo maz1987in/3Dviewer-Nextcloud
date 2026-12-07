@@ -304,8 +304,9 @@ export function measureSurfaceChanges(points, surfaces, { millimetresPerUnit = 1
 	let largestAdded = 0
 	let largestRemoved = 0
 	for (let i = 0; i < count; i++) {
-		const value = sign * (surface ? surface.signedDistance(points[i * 3], points[i * 3 + 1], points[i * 3 + 2]) : Infinity)
-		change[i] = value
+		change[i] = sign * (surface ? surface.signedDistance(points[i * 3], points[i * 3 + 1], points[i * 3 + 2]) : Infinity)
+		// Read back as stored, so a change at the tolerance is sorted here as it is below
+		const value = change[i]
 		if (value > tolerance) {
 			added++
 			largestAdded = Math.max(largestAdded, value)
