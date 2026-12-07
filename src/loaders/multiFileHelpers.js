@@ -12,7 +12,7 @@ import { parse3dsDependencies, parseFbxTextures } from './binaryModelDependencie
 import { asciiTrim, hasScheme, isFileUrl, fallsBackToName, materialDirectory, nameOnlyRef, normaliseRef, percentDecoded } from './textureReferences.js'
 import { logger } from '../utils/logger.js'
 import { getFulfilledValues, pushAll } from '../utils/arrayHelpers.js'
-import { gatherUsdCompanions, isUsdStage } from './usdCompanions.js'
+import { gatherUsdCompanions, isUsdLayerPath, isUsdStage } from './usdCompanions.js'
 import { VIEWER_CONFIG } from '../config/viewer-config.js'
 import {
 	getCached,
@@ -1150,8 +1150,10 @@ async function fetchFbxDependencies(baseFilename, fileId, dirPath) {
  * file keeps where it was found (`_relativePath`, for a ZIP export) and the keys the USD
  * loader packs it under (`_usdKeys`).
  *
- * Signed in only: on a public share the server serves no USD companion yet, so nothing is
- * looked for and the stage opens alone.
+ * On a public share only the images are asked for, each once by its name, which is how the
+ * server serves a shared model's companions (ModelDependencyResolver::usdDependencies). A layer
+ * is a model, which the server never serves for being named, so it is not asked for and is
+ * reported missing; the stage opens without it.
  *
  * @param {ArrayBuffer} buffer - The stage
  * @param {string} filename - Its name, a path or not
@@ -1161,17 +1163,27 @@ async function fetchFbxDependencies(baseFilename, fileId, dirPath) {
  *   layers write them of those not found
  */
 export async function fetchUsdDependencies(buffer, filename, fileId, dirPath) {
-	if (isPublicShare()) {
-		return { found: [], missing: [] }
-	}
 	const rootName = filename.split('/').pop()
-	const { files, missing } = await gatherUsdCompanions(rootName, new Uint8Array(buffer), async (where) => {
+	const fetchFile = async (where) => {
 		const location = await locateDependency(fileId, where, dirPath)
 		if (!location) {
 			return null
 		}
 		return fetchFileFromUrl(location.url, where.split('/').pop(), 'application/octet-stream', { fileId: location.cacheId })
-	})
+	}
+	// A share's route takes a name: where the layer says and beside the model are one request
+	const byName = new Map()
+	const fetchShared = (where) => {
+		if (isUsdLayerPath(where)) {
+			return null
+		}
+		const name = where.split('/').pop().toLowerCase()
+		if (!byName.has(name)) {
+			byName.set(name, fetchFile(where))
+		}
+		return byName.get(name)
+	}
+	const { files, missing } = await gatherUsdCompanions(rootName, new Uint8Array(buffer), isPublicShare() ? fetchShared : fetchFile)
 	if (missing.length > 0) {
 		logger.warn('MultiFileHelpers', 'USD companions not found', missing)
 	}

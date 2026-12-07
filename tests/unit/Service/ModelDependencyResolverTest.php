@@ -1522,6 +1522,318 @@ class ModelDependencyResolverTest extends TestCase
         return $this->threeDsDocument($slots);
     }
 
+    // A loose USD stage names its textures as asset paths: between `@` marks in a text
+    // layer, as tokens in a binary (crate) one, which OpenUSD writes LZ4-compressed. Only
+    // images are served: a layer the stage references is a model, and being named by the
+    // shared one is not being shared.
+
+    private const USD_ASSEMBLY = __DIR__ . '/../../fixtures/usd-assembly/';
+
+    public function testServesATextureABinaryUsdStageDeclares(): void
+    {
+        $texture = $this->fileNamed('checker.png');
+        $model = $this->modelNamed(
+            'crate.usdc',
+            (string) file_get_contents(self::USD_ASSEMBLY . 'crate.usdc'),
+            ['textures/checker.png' => $texture],
+        );
+
+        $this->assertSame($texture, $this->resolver->resolve($model, 'checker.png'));
+    }
+
+    public function testReadsABinaryStageSavedAsUsd(): void
+    {
+        $texture = $this->fileNamed('checker.png');
+        $model = $this->modelNamed(
+            'crate.usd',
+            (string) file_get_contents(self::USD_ASSEMBLY . 'crate.usdc'),
+            ['textures/checker.png' => $texture],
+        );
+
+        $this->assertSame($texture, $this->resolver->resolve($model, 'checker.png'));
+    }
+
+    public function testServesATextureATextUsdStageNamesAnyWhereInIt(): void
+    {
+        $wood = $this->fileNamed('wood.png');
+        $steel = $this->fileNamed('steel.jpg');
+        $stage = <<<'USDA'
+            #usda 1.0
+            def Xform "Table"
+            {
+                def Shader "Wood"
+                {
+                    asset inputs:file = @./maps/wood.png@
+                }
+                def Shader "Legs"
+                {
+                    asset inputs:file = @maps\steel.jpg@
+                }
+            }
+            USDA;
+        foreach (['table.usda', 'table.usd'] as $name) {
+            $model = $this->modelNamed($name, $stage, ['maps/wood.png' => $wood, 'maps/steel.jpg' => $steel]);
+
+            $this->assertSame($wood, $this->resolver->resolve($model, 'wood.png'));
+            $this->assertSame($steel, $this->resolver->resolve($model, 'steel.jpg'));
+        }
+    }
+
+    public function testServesATextureABinaryLayerNamesAboveItsFolderFromBesideIt(): void
+    {
+        // parts/bolt.usdc names ../textures/checker.png; shared on its own, that climbs out
+        $beside = $this->fileNamed('checker.png');
+        $model = $this->modelNamed(
+            'bolt.usdc',
+            (string) file_get_contents(self::USD_ASSEMBLY . 'parts/bolt.usdc'),
+            ['checker.png' => $beside],
+        );
+
+        $this->assertSame($beside, $this->resolver->resolve($model, 'checker.png'));
+    }
+
+    public function testNeverServesALayerAStageReferences(): void
+    {
+        $model = $this->modelNamed(
+            'assembly.usda',
+            (string) file_get_contents(self::USD_ASSEMBLY . 'assembly.usda'),
+            ['parts/nut.usda' => $this->fileNamed('parts/nut.usda', '#usda 1.0'), 'parts/bolt.usdc' => $this->fileNamed('parts/bolt.usdc')],
+        );
+
+        foreach (['nut.usda', 'bolt.usdc'] as $name) {
+            try {
+                $this->resolver->resolve($model, $name);
+                $this->fail($name . ' was served');
+            } catch (NotFoundException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
+    public function testRefusesASiblingAUsdStageNeverNames(): void
+    {
+        $model = $this->modelNamed(
+            'crate.usdc',
+            (string) file_get_contents(self::USD_ASSEMBLY . 'crate.usdc'),
+            ['textures/checker.png' => $this->fileNamed('checker.png'), 'secret.png' => $this->fileNamed('secret.png')],
+        );
+
+        $this->expectException(NotFoundException::class);
+        $this->resolver->resolve($model, 'secret.png');
+    }
+
+    /**
+     * Built here rather than in a provider: PHPUnit holds every data set of a provider at
+     * once, and the XML ones above already take most of the memory a test run has.
+     */
+    public function testScansACraftedTextUsdLayerInLinearTimeAndBoundedMemory(): void
+    {
+        $layers = [
+            'asset marks that never close on their line' => str_repeat('@' . str_repeat('a', 1000) . "\n", 2000),
+            'a line of 300,000 asset paths' => str_repeat('@a.png', 300000),
+        ];
+        foreach ($layers as $what => $content) {
+            $model = $this->modelNamed('scene.usda', $content, ['a.png' => $this->fileNamed('a.png')]);
+            unset($content);
+            // PHP 8.2 and later; on 8.1 only the time is checked
+            $measured = function_exists('memory_reset_peak_usage');
+            if ($measured) {
+                memory_reset_peak_usage();
+            }
+            $memory = memory_get_usage();
+            $started = microtime(true);
+
+            try {
+                $this->resolver->resolve($model, 'wood.png');
+                $this->fail('Nothing named wood.png is declared');
+            } catch (NotFoundException) {
+                // Expected: the point is how long it took and how much it held
+            }
+
+            $this->assertLessThan(1.0, microtime(true) - $started, $what);
+            if ($measured) {
+                // The layer's head, read once, and little else: not an array of every match
+                $this->assertLessThan(12 * 1024 * 1024, memory_get_peak_usage() - $memory, $what);
+            }
+        }
+    }
+
+    /**
+     * A crate's TOKENS section says how long its compressed tokens are, and nothing but the
+     * file's size bounded that: a crafted crate had every request read the whole model.
+     * An LZ4 block is never longer than its output plus a 255th of it and a few bytes, so a
+     * longer one is refused before anything is read. The model is on disk here, so that
+     * reading it is what the memory measures.
+     */
+    public function testRefusesCompressedTokensLongerThanTheirOutputCouldNeedBeforeReadingThem(): void
+    {
+        $packed = 16 * 1024 * 1024;
+        $section = pack('P', 1) . pack('P', 4 * 1024 * 1024) . pack('P', $packed) . "\0\xf0" . str_repeat("\xff", $packed - 2);
+        $crate = 'PXR-USDC' . "\x00\x08\x00" . str_repeat("\0", 5) . pack('P', 88 + strlen($section)) . str_repeat("\0", 64)
+            . $section . pack('P', 1) . str_pad('TOKENS', 16, "\0") . pack('P', 88) . pack('P', strlen($section));
+        unset($section);
+        $path = (string) tempnam(sys_get_temp_dir(), 'crate');
+        file_put_contents($path, $crate);
+        unset($crate);
+        $model = $this->createMock(File::class);
+        $model->method('getName')->willReturn('crate.usdc');
+        $model->method('getExtension')->willReturn('usdc');
+        $model->method('fopen')->willReturnCallback(static fn () => fopen($path, 'r'));
+        $model->method('getParent')->willReturn($this->folderWith(['x.png' => $this->fileNamed('x.png')]));
+
+        try {
+            $measured = function_exists('memory_reset_peak_usage');
+            if ($measured) {
+                memory_reset_peak_usage();
+            }
+            $memory = memory_get_usage();
+            $started = microtime(true);
+
+            try {
+                $this->resolver->resolve($model, 'x.png');
+                $this->fail('x.png was served');
+            } catch (NotFoundException) {
+                // Expected: the point is what it cost
+            }
+
+            $this->assertLessThan(0.5, microtime(true) - $started);
+            if ($measured) {
+                $this->assertLessThan(2 * 1024 * 1024, memory_get_peak_usage() - $memory);
+            }
+        } finally {
+            unlink($path);
+        }
+    }
+
+    /** The extension is that of the file served, not of the value written: a `file:` URL loses its query and fragment */
+    public function testDeclaresNothingButAnImageWhateverAUsdValueEndsIn(): void
+    {
+        $stage = "#usda 1.0\ndef Shader \"S\"\n{\n    asset inputs:file = @file:///x/secret.mtl?.png@\n    asset inputs:other = @file:///x/data.bin#.png@\n}\n";
+        $model = $this->modelNamed('scene.usda', $stage, ['secret.mtl' => $this->fileNamed('secret.mtl'), 'data.bin' => $this->fileNamed('data.bin')]);
+
+        foreach (['secret.mtl', 'data.bin'] as $name) {
+            try {
+                $this->resolver->resolve($model, $name);
+                $this->fail($name . ' was served');
+            } catch (NotFoundException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+        $crate = $this->modelNamed('scene.usdc', $this->crateWithTokens(['file:///x/secret.mtl?.png'], false), ['secret.mtl' => $this->fileNamed('secret.mtl')]);
+        $this->expectException(NotFoundException::class);
+        $this->resolver->resolve($crate, 'secret.mtl');
+    }
+
+    public function testServesATextureACrateNamesWithABlankAfterIt(): void
+    {
+        // The viewer trims the value, and asks for wood.png
+        $texture = $this->fileNamed('wood.png');
+        $model = $this->modelNamed('scene.usdc', $this->crateWithTokens(['Box', 'wood.png '], false), ['wood.png' => $texture]);
+
+        $this->assertSame($texture, $this->resolver->resolve($model, 'wood.png'));
+    }
+
+    public function testReadsTheLastTokensSectionACrateListsAsThreeDoes(): void
+    {
+        $first = $this->crateWithTokens(['first.png'], false);
+        $last = $this->crateWithTokens(['last.png'], false);
+        // Both sections in one file, the table listing the first then the second
+        $sectionOf = static fn (string $crate): string => substr($crate, 88, (int) unpack('P', substr($crate, 16, 8))[1] - 88);
+        $a = $sectionOf($first);
+        $b = $sectionOf($last);
+        $toc = 88 + strlen($a) + strlen($b);
+        $crate = 'PXR-USDC' . "\x00\x03\x00" . str_repeat("\0", 5) . pack('P', $toc) . str_repeat("\0", 64) . $a . $b
+            . pack('P', 2) . str_pad('TOKENS', 16, "\0") . pack('P', 88) . pack('P', strlen($a))
+            . str_pad('TOKENS', 16, "\0") . pack('P', 88 + strlen($a)) . pack('P', strlen($b));
+        $lastTexture = $this->fileNamed('last.png');
+        $model = $this->modelNamed('scene.usdc', $crate, ['first.png' => $this->fileNamed('first.png'), 'last.png' => $lastTexture]);
+
+        $this->assertSame($lastTexture, $this->resolver->resolve($model, 'last.png'));
+        $this->expectException(NotFoundException::class);
+        $this->resolver->resolve($model, 'first.png');
+    }
+
+    /** A layer's asset paths are a few; a run of marks past the cap is not read */
+    public function testStopsReadingATextLayerAfterTheMostAssetMarksALayerHas(): void
+    {
+        $stage = str_repeat('@@', 120000) . '@late.png@';
+        $model = $this->modelNamed('scene.usda', $stage, ['late.png' => $this->fileNamed('late.png')]);
+
+        $this->expectException(NotFoundException::class);
+        $this->resolver->resolve($model, 'late.png');
+    }
+
+    public function testReadsTheUncompressedTokensOfAnOlderCrate(): void
+    {
+        $texture = $this->fileNamed('wood.png');
+        $model = $this->modelNamed('old.usdc', $this->crateWithTokens(['', 'Box', 'textures/wood.png'], false), ['textures/wood.png' => $texture]);
+
+        $this->assertSame($texture, $this->resolver->resolve($model, 'wood.png'));
+    }
+
+    public function testReadsCompressedTokensWithAnOverlappingMatch(): void
+    {
+        $texture = $this->fileNamed('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png');
+        $model = $this->modelNamed(
+            'new.usdc',
+            $this->crateWithTokens(['Box', str_repeat('a', 30) . '.png'], true),
+            [str_repeat('a', 30) . '.png' => $texture],
+        );
+
+        $this->assertSame($texture, $this->resolver->resolve($model, str_repeat('a', 30) . '.png'));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function brokenCrates(): iterable
+    {
+        $fixture = (string) file_get_contents(self::USD_ASSEMBLY . 'crate.usdc');
+        yield 'only the magic' => ["PXR-USDC\0\0"];
+        yield 'cut short' => [substr($fixture, 0, 900)];
+        yield 'table of contents past the end' => [substr_replace($fixture, pack('P', 1 << 40), 16, 8)];
+        yield 'a section past the end' => [substr_replace($fixture, pack('P', 1 << 40), (int) unpack('P', substr($fixture, 16, 8))[1] + 8 + 16, 8)];
+        yield 'garbage' => ['PXR-USDC' . str_repeat("\xff", 4096)];
+    }
+
+    #[DataProvider('brokenCrates')]
+    public function testABrokenCrateDeclaresNothing(string $content): void
+    {
+        $model = $this->modelNamed('broken.usdc', $content, ['checker.png' => $this->fileNamed('checker.png'), 'textures/checker.png' => $this->fileNamed('checker.png')]);
+
+        $this->expectException(NotFoundException::class);
+        $this->resolver->resolve($model, 'checker.png');
+    }
+
+    /**
+     * A crate with only a TOKENS section, in the uncompressed form of crates before 0.4.0
+     * or the LZ4 one of later crates. The LZ4 block is one literal run of the first token
+     * then a match that copies the second token's run of `a` from one byte back.
+     *
+     * @param list<string> $tokens
+     */
+    private function crateWithTokens(array $tokens, bool $compressed): string
+    {
+        $data = implode("\0", $tokens) . "\0";
+        if ($compressed) {
+            // Literals up to and including the first `a`, then a 29-byte match at offset 1, then the rest as literals
+            $first = strpos($data, 'a');
+            $literals = substr($data, 0, $first + 1);
+            $tail = substr($data, $first + 30);
+            $block = chr((min(strlen($literals), 15) << 4) | 15) . (strlen($literals) >= 15 ? chr(strlen($literals) - 15) : '')
+                . $literals . pack('v', 1) . chr(29 - 4 - 15)
+                . chr(min(strlen($tail), 15) << 4) . (strlen($tail) >= 15 ? chr(strlen($tail) - 15) : '') . $tail;
+            $section = pack('P', count($tokens)) . pack('P', strlen($data)) . pack('P', strlen($block) + 1) . "\0" . $block;
+            $version = "\x00\x08\x00";
+        } else {
+            $section = pack('P', count($tokens)) . pack('P', strlen($data)) . $data;
+            $version = "\x00\x03\x00";
+        }
+        $header = 'PXR-USDC' . $version . str_repeat("\0", 5);
+        $tocOffset = 88 + strlen($section);
+        $toc = pack('P', 1) . str_pad('TOKENS', 16, "\0") . pack('P', 88) . pack('P', strlen($section));
+
+        return $header . pack('P', $tocOffset) . str_repeat("\0", 88 - 24) . $section . $toc;
+    }
+
     private function fileNamed(string $path, string $content = ''): File
     {
         $file = $this->createMock(File::class);
