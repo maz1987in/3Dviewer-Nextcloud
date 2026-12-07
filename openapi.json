@@ -278,6 +278,10 @@
     },
     "tags": [
         {
+            "name": "alignment",
+            "description": "Align's fits saved with a model, for signed-in users, one pair at a time: anyone who can open the model, and the other file for a `file-<id>` pair, reads the fit; anyone who can also edit the model saves or forgets it. A pair the caller cannot open is answered as a model they cannot open, so no one learns what else was compared. No route carries NoCSRFRequired."
+        },
+        {
             "name": "embed_admin",
             "description": "The admin's list of sites allowed to embed public links. Admins only (no NoAdminRequired), and the request token is checked."
         },

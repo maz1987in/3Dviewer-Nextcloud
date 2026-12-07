@@ -11,6 +11,7 @@ import { fetchVersion } from '../../../src/utils/fileVersions.js'
 import { centerObject } from '../../../src/utils/three-utils.js'
 import { alignModels } from '../../../src/printCheck/printCheckClient.js'
 import { MOVED_BY, rememberOwnTransform } from '../../../src/utils/viewerTransforms.js'
+import { getFileIdByPath } from '../../../src/loaders/multiFileHelpers.js'
 
 jest.mock('@nextcloud/dialogs', () => ({ getFilePickerBuilder: jest.fn() }), { virtual: true })
 jest.mock('../../../src/loaders/registry.js', () => ({ loadModelByExtension: jest.fn() }))
@@ -222,4 +223,73 @@ test('an exploded model is fitted with its parts together', async () => {
 	expect(box.max.x).toBeLessThan(1.5)
 	// And the parts are left where the view spread them
 	expect(part.position.x).toBeGreaterThan(99)
+})
+
+describe('saving a fit', () => {
+	test('the last fit is kept in millimetres, as the worker gave it, until the alignment goes', async () => {
+		const openModel = model([10, 0, 0])
+		const { comparison } = await compare(openModel, model([10, 0, 0]))
+		const fit = new THREE.Matrix4().makeTranslation(2, 0, 0)
+		fits(fit, { median: 0.25 })
+
+		await comparison.align(openModel, { openMmPerUnit: 1 })
+
+		// With the millimetres in one unit of the open root, for a version laid again in another
+		expect(comparison.alignmentFit.value).toEqual({ matrix: fit.toArray(), medianMm: 0.25, openScale: 1 })
+		comparison.clearAlignment()
+		expect(comparison.alignmentFit.value).toBeNull()
+	})
+
+	test('a saved fit lays the compared model where Align would, whatever each file\'s unit', async () => {
+		const fit = new THREE.Matrix4().makeRotationZ(0.3).setPosition(5, -2, 1)
+		const aligned = await compare(model([10, 0, 0]), model([10, 0, 0]), { fileUnit: 'in' })
+		fits(fit)
+		await aligned.comparison.align(aligned.scene.children[0], { openMmPerUnit: 1 })
+		const expected = aligned.comparison.placingOf(aligned.scene.children[0])
+
+		const openModel = model([10, 0, 0])
+		const { comparison } = await compare(openModel, model([10, 0, 0]), { fileUnit: 'in' })
+		comparison.applyAlignment(openModel, { matrix: fit.toArray(), medianMm: 0.4, openMmPerUnit: 1 })
+
+		comparison.placingOf(openModel).elements.forEach((value, i) => expect(value).toBeCloseTo(expected.elements[i], 6))
+		expect(comparison.aligned.value).toBe(true)
+		expect(comparison.alignMedianMm.value).toBe(0.4)
+		expect(comparison.alignmentFit.value).toEqual({ matrix: fit.toArray(), medianMm: 0.4, openScale: 1 })
+	})
+
+	test('a version\'s fit saved before the file\'s unit changed lays it where it was, its median in the new unit', async () => {
+		// Saved with the file in millimetres
+		const fit = new THREE.Matrix4().makeRotationZ(0.3).setPosition(5, -2, 1)
+		const before = await compare(model([10, 0, 0]), model([10, 0, 0]))
+		fits(fit, { median: 0.4 })
+		await before.comparison.align(before.scene.children[0], { openMmPerUnit: 1 })
+		const expected = before.comparison.placingOf(before.scene.children[0])
+		const saved = before.comparison.alignmentFit.value
+
+		// The file is in inches after all: both the model and its version are 25.4 times larger
+		const openModel = model([10, 0, 0])
+		const { comparison } = await compare(openModel, model([10, 0, 0]), { fileUnit: 'in' })
+		comparison.applyAlignment(openModel, { ...saved, sameUnit: true, openMmPerUnit: 25.4 })
+
+		comparison.placingOf(openModel).elements.forEach((value, i) => expect(value).toBeCloseTo(expected.elements[i], 6))
+		expect(comparison.alignMedianMm.value).toBeCloseTo(0.4 * 25.4, 9)
+		expect(comparison.alignmentFit.value.openScale).toBeCloseTo(25.4, 9)
+	})
+
+	test('a version has no file id of its own; a file picked from the files does, until it goes', async () => {
+		const openModel = model([0, 0, 0])
+		const { scene, comparison } = await compare(openModel, model([0, 0, 0]))
+		expect(comparison.comparisonFileId.value).toBeNull()
+		expect(comparison.comparisonVersion.value.id).toBe('1')
+
+		getFileIdByPath.mockResolvedValue({ id: 42 })
+		global.fetch = jest.fn(() => Promise.resolve({ ok: true, headers: { get: () => null }, arrayBuffer: () => Promise.resolve(new ArrayBuffer(1)) }))
+		loadModelByExtension.mockResolvedValue({ object3D: model([0, 0, 0]), animations: [] })
+		await comparison.loadComparisonModelFromPath('/parts/bracket.stl', { THREE, scene })
+		expect(comparison.comparisonSource.value).toBe('file')
+		expect(comparison.comparisonFileId.value).toBe(42)
+
+		comparison.clearComparison(scene)
+		expect(comparison.comparisonFileId.value).toBeNull()
+	})
 })
