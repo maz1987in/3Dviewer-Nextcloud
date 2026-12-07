@@ -11,8 +11,20 @@ import { SEARCH_LIMIT } from './partsTree.js'
 
 /**
  * @typedef {{name: string, value: string, text: string}} SearchableProperty
- *   A property as the panel shows it, and "name: value" in lower case to match against
+ *   A property as the panel shows it, and "name: value" in lower case, each dash a hyphen,
+ *   to match against
  */
+
+// Hyphens, dashes and the minus sign, which a reader types as a hyphen whichever is shown
+const DASHES = /[\u2010-\u2015\u2212]/g
+
+/**
+ * @param {string} text - Text to match, or to match against
+ * @return {string} It in lower case, each dash a hyphen
+ */
+function matchable(text) {
+	return text.toLowerCase().replace(DASHES, '-')
+}
 
 /**
  * @param {string} name - The property's name
@@ -20,7 +32,7 @@ import { SEARCH_LIMIT } from './partsTree.js'
  * @return {SearchableProperty} It, ready to be searched
  */
 export function searchable(name, value) {
-	return { name, value, text: `${name}: ${value}`.toLowerCase() }
+	return { name, value, text: matchable(`${name}: ${value}`) }
 }
 
 /**
@@ -60,7 +72,7 @@ function firstMatch(properties, needle, seen) {
  *   `property` is the one that matched, null for a match by name
  */
 export function searchParts(model, query, propertiesOf, limit = SEARCH_LIMIT) {
-	const needle = query.trim().toLowerCase()
+	const needle = matchable(query.trim())
 	if (needle === '') {
 		return { matches: [], truncated: false }
 	}
