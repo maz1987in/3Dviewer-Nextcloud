@@ -57,6 +57,8 @@ class AlignmentMapperTest extends TestCase
 
         $this->assertSame(self::MATRIX, $found?->getMatrix());
         $this->assertEqualsWithDelta(0.12, $found?->getMedianMm(), 1e-9);
+        $this->assertEqualsWithDelta(25.4, $found?->getOpenScale(), 1e-9);
+        $this->assertSame(sha1('etag|'), $found?->getContentTag());
         $this->assertNull($this->mapper->findPair($this->fileId, 'version-1765000000'));
         $this->assertSame(2, $this->mapper->countByFile($this->fileId));
     }
@@ -101,6 +103,8 @@ class AlignmentMapperTest extends TestCase
         $alignment->setWithKey($with);
         $alignment->setMatrix(self::MATRIX);
         $alignment->setMedianMm($median);
+        $alignment->setOpenScale(25.4);
+        $alignment->setContentTag(sha1('etag|'));
         $alignment->setUpdatedBy($this->uid);
         $alignment->setUpdatedAt(time());
 

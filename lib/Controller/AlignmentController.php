@@ -53,12 +53,13 @@ class AlignmentController extends BaseController
             return $resolved;
         }
 
-        return new JSONResponse(['canEdit' => $resolved[1]->canEdit, 'alignment' => $this->alignments->find($fileId, $with)]);
+        return new JSONResponse(['canEdit' => $resolved[1]->canEdit, 'alignment' => $this->alignments->find($fileId, $with, $resolved[2])]);
     }
 
     /**
      * Saves the body's `matrix` (sixteen numbers, column-major, from the compared model's
-     * millimetres to the model's) and `medianMm`; AlignmentService checks them.
+     * millimetres to the model's), `medianMm` and `openScale` (millimetres in one unit of the
+     * model's root), for the files as they are now; AlignmentService checks them.
      */
     #[NoAdminRequired]
     #[FrontpageRoute(verb: 'PUT', url: '/api/file-settings/{fileId}/alignments/{with}')]
@@ -68,14 +69,14 @@ class AlignmentController extends BaseController
         if ($resolved instanceof JSONResponse) {
             return $resolved;
         }
-        [$uid, $access] = $resolved;
+        [$uid, $access, $contentTag] = $resolved;
         if (!$access->canEdit) {
             return self::viewOnly();
         }
         $params = $this->request->getParams();
 
         try {
-            $saved = $this->alignments->save($fileId, $with, $params['matrix'] ?? null, $params['medianMm'] ?? null, $uid);
+            $saved = $this->alignments->save($fileId, $with, $params['matrix'] ?? null, $params['medianMm'] ?? null, $params['openScale'] ?? null, $contentTag, $uid);
         } catch (InvalidFileSettingException $e) {
             return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
         }
@@ -100,9 +101,12 @@ class AlignmentController extends BaseController
     }
 
     /**
-     * The caller and their rights to the model, once they may open both of the pair.
+     * The caller, their rights to the model, and the tag of the pair's contents as they are
+     * now, once they may open both of the pair. The tag is a sha1 of the model's etag and, for
+     * another file, that file's: a version's content does not change, the model's and another
+     * file's do, and a fit found for older contents is not laid on these.
      *
-     * @return array{0: string, 1: NoteAccessResult}|JSONResponse
+     * @return array{0: string, 1: NoteAccessResult, 2: string}|JSONResponse
      */
     private function resolve(int $fileId, string $with): array|JSONResponse
     {
@@ -117,11 +121,12 @@ class AlignmentController extends BaseController
         } catch (InvalidFileSettingException $e) {
             return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
         }
-        if ($kind === 'file' && $this->access->forUser($id, $uid) === null) {
+        $other = $kind === 'file' ? $this->access->forUser($id, $uid) : null;
+        if ($kind === 'file' && $other === null) {
             return self::notFound();
         }
 
-        return [$uid, $access];
+        return [$uid, $access, sha1(($access->file?->getEtag() ?? '') . '|' . ($other?->file?->getEtag() ?? ''))];
     }
 
     /** Same answer whether the file doesn't exist or the caller can't see it. */

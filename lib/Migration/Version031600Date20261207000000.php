@@ -38,6 +38,11 @@ class Version031600Date20261207000000 extends SimpleMigrationStep
         $table->addColumn('with_key', Types::STRING, ['notnull' => true, 'length' => 32]);
         $table->addColumn('matrix', Types::TEXT, ['notnull' => true]);
         $table->addColumn('median_mm', Types::FLOAT, ['notnull' => true]);
+        // Millimetres in one unit of the model's root when saved: a version is in the model's
+        // unit, so its fit is laid again in the unit chosen since
+        $table->addColumn('open_scale', Types::FLOAT, ['notnull' => true]);
+        // A sha1 of the model's etag and the other file's: a fit is for those contents
+        $table->addColumn('content_tag', Types::STRING, ['notnull' => true, 'length' => 40]);
         $table->addColumn('updated_by', Types::STRING, ['notnull' => true, 'length' => 64]);
         $table->addColumn('updated_at', Types::BIGINT, ['notnull' => true]);
         // Named, as the settings table's are: Nextcloud 31 and 32 refuse long default names

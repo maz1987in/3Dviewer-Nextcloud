@@ -26,7 +26,8 @@ the same fit back, and wants others to see what they saw.
 - Saving again (after Align again) replaces it.
 - A model chosen from the computer, a public page, and a splat (Compare is off for them) have
   none.
-- The fit is kept in millimetres: a unit set later on either file still lays it right.
+- The fit is kept in millimetres, with the millimetres in one unit of the open model's root when saved. Another file's fit is laid in true millimetres. A version is read in the open file's unit, so a unit chosen for the file later scales both alike: its fit is laid where it was in the roots' units, its median in the new millimetres.
+- A fit is for the files' contents when it was saved (their etags): once either is uploaded again it is not given, and Align can find and save a new one.
 
 ## Non-goals
 
@@ -57,6 +58,8 @@ the same fit back, and wants others to see what they saw.
 | Matrix | 16 finite numbers, column-major, from the compared model's millimetres to the open model's (`alignModels`' own `matrix`); median in millimetres. `useComparison` keeps the last fit as `alignmentFit` (`{ matrix, medianMm }`) and lays a saved one with `applyAlignment(open, { matrix, medianMm, openMmPerUnit })`, which scales into each root's units as `align` does. |
 | Rights | GET: the caller can open the model, and for `file-<id>` the other file too; otherwise 404, the same as no fit. PUT and DELETE: the caller may edit the model (as for units), and can open the other file. Logged-in only. |
 | Limits | At most 100 per model; a 101st is refused with 400. |
+| Contents | `content_tag`: sha1 of the model's etag and, for `file-<id>`, the other file's. Set on save; a GET with other etags answers as none saved. Found in review: a re-export with a moved origin would otherwise get the old fit, told as saved. |
+| Version units | `open_scale` per row; for a `version-` pair the move and median are scaled by today's open scale over it. Found in review: a version is read in the open file's unit, so a unit set later moved the fit. |
 | Cleanup | The orphan job also deletes the fits of models permanently deleted. A fit to a file since deleted is not given (the caller can no longer open it). |
 | Migration | `Version031600Date20261207000000`, table `threedviewer_alignments`, unique on (file_id, with_key), named indexes as the settings table's are. |
 

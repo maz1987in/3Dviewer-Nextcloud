@@ -1717,7 +1717,7 @@ export function useComparison() {
 		alignedRoot = root
 		aligned.value = true
 		alignMedianMm.value = median
-		alignmentFit.value = { matrix: [...matrix], medianMm: median }
+		alignmentFit.value = { matrix: [...matrix], medianMm: median, openScale }
 	}
 
 	/**
@@ -1773,19 +1773,32 @@ export function useComparison() {
 	 * Lay the compared model where a saved fit says, as Align would have; Overlay and
 	 * Changes then use it. Nothing happens with no compared model.
 	 *
+	 * A version is read in the open file's unit, so a unit chosen for the file since the fit
+	 * was saved changes both models' millimetres alike: the fit is the same in the roots' own
+	 * units, its move and median scaled by the new millimetres per unit over the old. Another
+	 * file has its own unit, and its fit is laid in true millimetres.
+	 *
 	 * @param {THREE.Object3D} openRoot - The open model
 	 * @param {object} fit - The saved fit
 	 * @param {number[]} fit.matrix - Sixteen numbers, column-major, in millimetres
 	 * @param {number} fit.medianMm - Its median gap, in millimetres
+	 * @param {number} fit.openScale - Millimetres in one unit of the open root when saved
+	 * @param {boolean} fit.sameUnit - The compared model is in the open file's unit (a version)
 	 * @param {number} fit.openMmPerUnit - Millimetres in one scene unit of the open model
 	 */
-	const applyAlignment = (openRoot, { matrix, medianMm, openMmPerUnit }) => {
+	const applyAlignment = (openRoot, { matrix, medianMm, openScale, sameUnit, openMmPerUnit }) => {
 		const wrapper = comparisonModel.value ? toRaw(comparisonModel.value) : null
 		const open = toRaw(openRoot)
 		if (!wrapper || !open) {
 			return
 		}
-		layFit(open, comparisonModelRoot(wrapper), matrix, medianMm, openMmPerUnit)
+		const root = comparisonModelRoot(wrapper)
+		const ratio = sameUnit && openScale > 0 ? scalesOf(open, root, openMmPerUnit).openScale / openScale : 1
+		const fit = [...matrix]
+		fit[12] *= ratio
+		fit[13] *= ratio
+		fit[14] *= ratio
+		layFit(open, root, fit, medianMm * ratio, openMmPerUnit)
 	}
 
 	/**

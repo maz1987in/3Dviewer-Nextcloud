@@ -14,7 +14,7 @@ use OCP\DB\Exception;
  * Align's fits, saved per pair: a model and another file or one of its versions. Callers
  * check the rights to both (NoteAccess); this checks the values.
  *
- * @psalm-type SavedFit = array{matrix: list<float>, medianMm: float, updatedBy: string, updatedAt: int}
+ * @psalm-type SavedFit = array{matrix: list<float>, medianMm: float, openScale: float, updatedBy: string, updatedAt: int}
  */
 class AlignmentService
 {
@@ -49,33 +49,45 @@ class AlignmentService
         return [$kind, (int) $match[2]];
     }
 
-    /** @return SavedFit|null */
-    public function find(int $fileId, string $with): ?array
+    /**
+     * The fit saved for the pair, unless it was found for other contents of the files.
+     *
+     * @param string $contentTag The files' contents now (see the controller)
+     * @return SavedFit|null
+     */
+    public function find(int $fileId, string $with, string $contentTag): ?array
     {
         $alignment = $this->mapper->findPair($fileId, $with);
 
-        return $alignment === null ? null : self::fit($alignment);
+        return $alignment === null || !hash_equals($alignment->getContentTag(), $contentTag) ? null : self::fit($alignment);
     }
 
     /**
      * Save a fit for the pair, replacing one saved before.
      *
      * @return SavedFit
+     * @param mixed $openScale Millimetres in one unit of the model's root
+     * @param string $contentTag The files' contents the fit was found for
      * @throws InvalidFileSettingException for a matrix that is not sixteen finite numbers, a
-     *                                     median that is not a size, or a model with too many fits
+     *                                     median that is not a size, a scale that is not one, or
+     *                                     a model with too many fits
      * @throws Exception for a database failure other than a concurrent first save
      */
-    public function save(int $fileId, string $with, mixed $matrix, mixed $medianMm, string $uid): array
+    public function save(int $fileId, string $with, mixed $matrix, mixed $medianMm, mixed $openScale, string $contentTag, string $uid): array
     {
         $json = self::checkedMatrix($matrix);
         if (!is_int($medianMm) && !is_float($medianMm) || !is_finite((float) $medianMm) || $medianMm < 0) {
             throw new InvalidFileSettingException('Not a fit');
         }
+        if (!is_int($openScale) && !is_float($openScale) || !is_finite((float) $openScale) || $openScale <= 0 || $openScale > self::LARGEST_VALUE) {
+            throw new InvalidFileSettingException('Not a fit');
+        }
         $median = (float) $medianMm;
+        $fit = ['matrix' => $json, 'median' => $median, 'openScale' => (float) $openScale, 'contentTag' => $contentTag];
 
         $existing = $this->mapper->findPair($fileId, $with);
         if ($existing !== null) {
-            return $this->write($existing, $json, $median, $uid, false);
+            return $this->write($existing, $fit, $uid, false);
         }
         if ($this->mapper->countByFile($fileId) >= self::MAX_PER_MODEL) {
             throw new InvalidFileSettingException('Too many saved alignments');
@@ -86,7 +98,7 @@ class AlignmentService
         $alignment->setWithKey($with);
 
         try {
-            return $this->write($alignment, $json, $median, $uid, true);
+            return $this->write($alignment, $fit, $uid, true);
         } catch (Exception $e) {
             // Another editor saved this pair between the read and the insert: theirs is
             // replaced, so the last save wins rather than the second failing
@@ -95,7 +107,7 @@ class AlignmentService
                 throw $e;
             }
 
-            return $this->write($raced, $json, $median, $uid, false);
+            return $this->write($raced, $fit, $uid, false);
         }
     }
 
@@ -119,11 +131,16 @@ class AlignmentService
         return json_encode(array_map('floatval', $matrix), JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION);
     }
 
-    /** @return SavedFit */
-    private function write(Alignment $alignment, string $matrix, float $median, string $uid, bool $new): array
+    /**
+     * @param array{matrix: string, median: float, openScale: float, contentTag: string} $fit
+     * @return SavedFit
+     */
+    private function write(Alignment $alignment, array $fit, string $uid, bool $new): array
     {
-        $alignment->setMatrix($matrix);
-        $alignment->setMedianMm($median);
+        $alignment->setMatrix($fit['matrix']);
+        $alignment->setMedianMm($fit['median']);
+        $alignment->setOpenScale($fit['openScale']);
+        $alignment->setContentTag($fit['contentTag']);
         $alignment->setUpdatedBy($uid);
         $alignment->setUpdatedAt($this->time->getTime());
         $saved = $new ? $this->mapper->insert($alignment) : $this->mapper->update($alignment);
@@ -140,6 +157,7 @@ class AlignmentService
         return [
             'matrix' => $matrix,
             'medianMm' => $alignment->getMedianMm(),
+            'openScale' => $alignment->getOpenScale(),
             'updatedBy' => $alignment->getUpdatedBy(),
             'updatedAt' => $alignment->getUpdatedAt(),
         ];

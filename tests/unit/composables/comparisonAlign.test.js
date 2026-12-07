@@ -234,7 +234,8 @@ describe('saving a fit', () => {
 
 		await comparison.align(openModel, { openMmPerUnit: 1 })
 
-		expect(comparison.alignmentFit.value).toEqual({ matrix: fit.toArray(), medianMm: 0.25 })
+		// With the millimetres in one unit of the open root, for a version laid again in another
+		expect(comparison.alignmentFit.value).toEqual({ matrix: fit.toArray(), medianMm: 0.25, openScale: 1 })
 		comparison.clearAlignment()
 		expect(comparison.alignmentFit.value).toBeNull()
 	})
@@ -253,7 +254,26 @@ describe('saving a fit', () => {
 		comparison.placingOf(openModel).elements.forEach((value, i) => expect(value).toBeCloseTo(expected.elements[i], 6))
 		expect(comparison.aligned.value).toBe(true)
 		expect(comparison.alignMedianMm.value).toBe(0.4)
-		expect(comparison.alignmentFit.value).toEqual({ matrix: fit.toArray(), medianMm: 0.4 })
+		expect(comparison.alignmentFit.value).toEqual({ matrix: fit.toArray(), medianMm: 0.4, openScale: 1 })
+	})
+
+	test('a version\'s fit saved before the file\'s unit changed lays it where it was, its median in the new unit', async () => {
+		// Saved with the file in millimetres
+		const fit = new THREE.Matrix4().makeRotationZ(0.3).setPosition(5, -2, 1)
+		const before = await compare(model([10, 0, 0]), model([10, 0, 0]))
+		fits(fit, { median: 0.4 })
+		await before.comparison.align(before.scene.children[0], { openMmPerUnit: 1 })
+		const expected = before.comparison.placingOf(before.scene.children[0])
+		const saved = before.comparison.alignmentFit.value
+
+		// The file is in inches after all: both the model and its version are 25.4 times larger
+		const openModel = model([10, 0, 0])
+		const { comparison } = await compare(openModel, model([10, 0, 0]), { fileUnit: 'in' })
+		comparison.applyAlignment(openModel, { ...saved, sameUnit: true, openMmPerUnit: 25.4 })
+
+		comparison.placingOf(openModel).elements.forEach((value, i) => expect(value).toBeCloseTo(expected.elements[i], 6))
+		expect(comparison.alignMedianMm.value).toBeCloseTo(0.4 * 25.4, 9)
+		expect(comparison.alignmentFit.value.openScale).toBeCloseTo(25.4, 9)
 	})
 
 	test('a version has no file id of its own; a file picked from the files does, until it goes', async () => {

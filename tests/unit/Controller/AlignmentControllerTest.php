@@ -12,6 +12,7 @@ use OCA\ThreeDViewer\Service\NoteAccess;
 use OCA\ThreeDViewer\Service\NoteAccessResult;
 use OCA\ThreeDViewer\Service\ResponseBuilder;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
+use OCP\Files\File;
 use OCP\ICache;
 use OCP\ICacheFactory;
 use OCP\IRequest;
@@ -24,7 +25,7 @@ use Psr\Log\LoggerInterface;
 class AlignmentControllerTest extends TestCase
 {
     private const MATRIX = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 5, 0, 0, 1];
-    private const FIT = ['matrix' => [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 5.0, 0.0, 0.0, 1.0], 'medianMm' => 0.1, 'updatedBy' => 'alice', 'updatedAt' => 1];
+    private const FIT = ['matrix' => [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 5.0, 0.0, 0.0, 1.0], 'medianMm' => 0.1, 'openScale' => 1.0, 'updatedBy' => 'alice', 'updatedAt' => 1];
 
     private NoteAccess&MockObject $access;
     private AlignmentService&MockObject $alignments;
@@ -63,11 +64,23 @@ class AlignmentControllerTest extends TestCase
      *
      * @param array<int, ?bool> $canEdit File id → whether the caller may edit it, or null
      */
-    private function rights(array $canEdit): void
+    private function rights(array $canEdit, string $modelEtag = 'etag-7'): void
     {
-        $this->access->method('forUser')->willReturnCallback(
-            fn (int $fileId, string $uid) => ($canEdit[$fileId] ?? null) === null ? null : new NoteAccessResult($canEdit[$fileId], 'f' . $fileId . '.ply')
-        );
+        $this->access->method('forUser')->willReturnCallback(function (int $fileId, string $uid) use ($canEdit, $modelEtag) {
+            if (($canEdit[$fileId] ?? null) === null) {
+                return null;
+            }
+            $file = $this->createMock(File::class);
+            $file->method('getEtag')->willReturn($fileId === 7 ? $modelEtag : 'etag-' . $fileId);
+
+            return new NoteAccessResult($canEdit[$fileId], 'f' . $fileId . '.ply', $file);
+        });
+    }
+
+    /** The tag of the files' contents: the model's etag, and the other file's for a file pair */
+    private static function tag(string $modelEtag, string $otherEtag = ''): string
+    {
+        return sha1($modelEtag . '|' . $otherEtag);
     }
 
     private function body(array $params): void
@@ -116,7 +129,7 @@ class AlignmentControllerTest extends TestCase
     public function testAReaderOfBothGetsTheFitAndTheirRights(): void
     {
         $this->rights([7 => false, 42 => false]);
-        $this->alignments->method('find')->with(7, 'file-42')->willReturn(self::FIT);
+        $this->alignments->method('find')->with(7, 'file-42', self::tag('etag-7', 'etag-42'))->willReturn(self::FIT);
 
         $response = $this->controller->show(7, 'file-42');
 
@@ -127,7 +140,7 @@ class AlignmentControllerTest extends TestCase
     public function testNothingSavedIsNullNotAnError(): void
     {
         $this->rights([7 => true]);
-        $this->alignments->method('find')->with(7, 'version-1765000000')->willReturn(null);
+        $this->alignments->method('find')->with(7, 'version-1765000000', self::tag('etag-7'))->willReturn(null);
 
         $this->assertSame(['canEdit' => true, 'alignment' => null], $this->controller->show(7, 'version-1765000000')->getData());
     }
@@ -146,13 +159,23 @@ class AlignmentControllerTest extends TestCase
     public function testAnEditorSavesAFitAndGetsItBack(): void
     {
         $this->rights([7 => true, 42 => false]);
-        $this->body(['matrix' => self::MATRIX, 'medianMm' => 0.1]);
-        $this->alignments->expects($this->once())->method('save')->with(7, 'file-42', self::MATRIX, 0.1, 'alice')->willReturn(self::FIT);
+        $this->body(['matrix' => self::MATRIX, 'medianMm' => 0.1, 'openScale' => 25.4]);
+        $this->alignments->expects($this->once())->method('save')
+            ->with(7, 'file-42', self::MATRIX, 0.1, 25.4, self::tag('etag-7', 'etag-42'), 'alice')->willReturn(self::FIT);
 
         $response = $this->controller->update(7, 'file-42');
 
         $this->assertSame(200, $response->getStatus());
         $this->assertSame(['canEdit' => true, 'alignment' => self::FIT], $response->getData());
+    }
+
+    public function testAFitIsAskedForWithTheModelAsItIsNow(): void
+    {
+        // The model was uploaded again since: its etag is another
+        $this->rights([7 => true], 'etag-7-reuploaded');
+        $this->alignments->expects($this->once())->method('find')->with(7, 'version-1765000000', self::tag('etag-7-reuploaded'))->willReturn(null);
+
+        $this->controller->show(7, 'version-1765000000');
     }
 
     public function testAFitTheServiceRefusesIs400(): void

@@ -32,7 +32,7 @@ class AlignmentHttpTest extends HttpTestCase
         $url = self::alignmentUrl($scan->getId(), 'file-' . $cad->getId());
 
         $this->assertSame(['canEdit' => true, 'alignment' => null], self::json($this->basic($owner)->get($url)));
-        $saved = $this->basic($owner)->put($url, ['json' => ['matrix' => self::MATRIX, 'medianMm' => 0.12]]);
+        $saved = $this->basic($owner)->put($url, ['json' => ['matrix' => self::MATRIX, 'medianMm' => 0.12, 'openScale' => 1.0]]);
         $this->assertSame(200, $saved->getStatusCode());
 
         $read = self::json($this->basic($reader)->get($url));
@@ -40,6 +40,21 @@ class AlignmentHttpTest extends HttpTestCase
         $this->assertEqualsWithDelta(self::MATRIX, $read['alignment']['matrix'], 1e-12);
         $this->assertEqualsWithDelta(0.12, $read['alignment']['medianMm'], 1e-12);
         $this->assertSame($owner, $read['alignment']['updatedBy']);
+    }
+
+    public function testAFitIsNotGivenOnceEitherFileWasUploadedAgain(): void
+    {
+        $owner = $this->newUser();
+        $scan = $this->newModel($owner, 'scan.ply');
+        $cad = $this->newModel($owner, 'part.stl');
+        $url = self::alignmentUrl($scan->getId(), 'file-' . $cad->getId());
+        $this->basic($owner)->put($url, ['json' => ['matrix' => self::MATRIX, 'medianMm' => 0.12, 'openScale' => 1.0]]);
+        $this->assertNotNull(self::json($this->basic($owner)->get($url))['alignment']);
+
+        // Exported again, perhaps with another origin: the fit was for the old one
+        $cad->putContent("solid moved\nendsolid moved\n");
+
+        $this->assertSame(['canEdit' => true, 'alignment' => null], self::json($this->basic($owner)->get($url)));
     }
 
     public function testAReaderOfTheModelAloneGetsNothingAboutTheOtherFile(): void
@@ -50,7 +65,7 @@ class AlignmentHttpTest extends HttpTestCase
         $cad = $this->newModel($owner, 'part.stl');
         $this->shareWithUser($scan, $owner, $reader, Constants::PERMISSION_READ);
         $url = self::alignmentUrl($scan->getId(), 'file-' . $cad->getId());
-        $this->basic($owner)->put($url, ['json' => ['matrix' => self::MATRIX, 'medianMm' => 0.12]]);
+        $this->basic($owner)->put($url, ['json' => ['matrix' => self::MATRIX, 'medianMm' => 0.12, 'openScale' => 1.0]]);
 
         $this->assertSame(404, $this->basic($reader)->get($url)->getStatusCode());
     }
@@ -62,9 +77,9 @@ class AlignmentHttpTest extends HttpTestCase
         $scan = $this->newModel($owner, 'scan.ply');
         $this->shareWithUser($scan, $owner, $reader, Constants::PERMISSION_READ);
         $url = self::alignmentUrl($scan->getId(), 'version-1765000000');
-        $this->basic($owner)->put($url, ['json' => ['matrix' => self::MATRIX, 'medianMm' => 0.1]]);
+        $this->basic($owner)->put($url, ['json' => ['matrix' => self::MATRIX, 'medianMm' => 0.1, 'openScale' => 1.0]]);
 
-        $this->assertSame(403, $this->basic($reader)->put($url, ['json' => ['matrix' => self::MATRIX, 'medianMm' => 0.5]])->getStatusCode());
+        $this->assertSame(403, $this->basic($reader)->put($url, ['json' => ['matrix' => self::MATRIX, 'medianMm' => 0.5, 'openScale' => 1.0]])->getStatusCode());
         $this->assertSame(403, $this->basic($reader)->delete($url)->getStatusCode());
         $this->assertEqualsWithDelta(0.1, self::json($this->basic($owner)->get($url))['alignment']['medianMm'], 1e-12);
     }
@@ -76,8 +91,8 @@ class AlignmentHttpTest extends HttpTestCase
         $url = self::alignmentUrl($scan->getId(), 'version-1765000000');
         $client = $this->basic($owner);
 
-        $client->put($url, ['json' => ['matrix' => self::MATRIX, 'medianMm' => 0.1]]);
-        $client->put($url, ['json' => ['matrix' => self::MATRIX, 'medianMm' => 0.3]]);
+        $client->put($url, ['json' => ['matrix' => self::MATRIX, 'medianMm' => 0.1, 'openScale' => 1.0]]);
+        $client->put($url, ['json' => ['matrix' => self::MATRIX, 'medianMm' => 0.3, 'openScale' => 1.0]]);
         $this->assertEqualsWithDelta(0.3, self::json($client->get($url))['alignment']['medianMm'], 1e-12);
 
         $this->assertSame(200, $client->delete($url)->getStatusCode());
@@ -89,7 +104,7 @@ class AlignmentHttpTest extends HttpTestCase
         $owner = $this->newUser();
         $scan = $this->newModel($owner, 'scan.ply');
 
-        $response = $this->basic($owner)->put(self::alignmentUrl($scan->getId(), 'version-1'), ['json' => ['matrix' => [1, 2, 3], 'medianMm' => 0.1]]);
+        $response = $this->basic($owner)->put(self::alignmentUrl($scan->getId(), 'version-1'), ['json' => ['matrix' => [1, 2, 3], 'medianMm' => 0.1, 'openScale' => 1.0]]);
 
         $this->assertSame(400, $response->getStatusCode());
     }
@@ -102,7 +117,7 @@ class AlignmentHttpTest extends HttpTestCase
         $url = self::alignmentUrl($scan->getId(), 'version-1765000000');
 
         $this->assertSame(404, $this->basic($stranger)->get($url)->getStatusCode());
-        $this->assertSame(404, $this->basic($stranger)->put($url, ['json' => ['matrix' => self::MATRIX, 'medianMm' => 0.1]])->getStatusCode());
+        $this->assertSame(404, $this->basic($stranger)->put($url, ['json' => ['matrix' => self::MATRIX, 'medianMm' => 0.1, 'openScale' => 1.0]])->getStatusCode());
     }
 
     public function testASessionWriteWithoutTheRequestTokenIsRejected(): void
@@ -112,8 +127,8 @@ class AlignmentHttpTest extends HttpTestCase
         $url = self::alignmentUrl($scan->getId(), 'version-1765000000');
         [$client, $token] = $this->session($owner);
 
-        $without = $client->put($url, ['json' => ['matrix' => self::MATRIX, 'medianMm' => 0.1]]);
-        $with = $client->put($url, ['json' => ['matrix' => self::MATRIX, 'medianMm' => 0.1], 'headers' => ['requesttoken' => $token]]);
+        $without = $client->put($url, ['json' => ['matrix' => self::MATRIX, 'medianMm' => 0.1, 'openScale' => 1.0]]);
+        $with = $client->put($url, ['json' => ['matrix' => self::MATRIX, 'medianMm' => 0.1, 'openScale' => 1.0], 'headers' => ['requesttoken' => $token]]);
 
         $this->assertSame(412, $without->getStatusCode());
         $this->assertSame(200, $with->getStatusCode());

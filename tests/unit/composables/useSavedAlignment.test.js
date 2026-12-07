@@ -25,9 +25,10 @@ function fakeComparison({ source = 'version', versionId = '1765000000', fileId =
 		comparisonFileId: ref(fileId),
 		aligned: ref(false),
 		alignmentFit: ref(null),
-		applyAlignment: jest.fn((root, { matrix, medianMm }) => {
+		// A version's fit is laid again in the unit chosen since, here twice the one saved in
+		applyAlignment: jest.fn((root, { matrix, medianMm, sameUnit }) => {
 			comparison.aligned.value = true
-			comparison.alignmentFit.value = { matrix, medianMm }
+			comparison.alignmentFit.value = { matrix, medianMm: sameUnit ? medianMm * 2 : medianMm, openScale: 25.4 }
 		}),
 	}
 	return comparison
@@ -49,14 +50,16 @@ function setup(comparison = fakeComparison(), { fileId = 7, isPublic = false } =
 beforeEach(() => jest.clearAllMocks())
 
 test('a fit saved for the pair is laid, as Align would, and told as saved', async () => {
-	fetchAlignment.mockResolvedValue({ canEdit: false, alignment: { matrix: MATRIX, medianMm: 0.12 } })
+	fetchAlignment.mockResolvedValue({ canEdit: false, alignment: { matrix: MATRIX, medianMm: 0.12, openScale: 12.7 } })
 	const { saved, comparison, onApplied } = setup()
 
 	await saved.load()
 
 	expect(fetchAlignment).toHaveBeenCalledWith(7, 'version-1765000000')
-	expect(comparison.applyAlignment).toHaveBeenCalledWith({ name: 'open' }, { matrix: MATRIX, medianMm: 0.12, openMmPerUnit: 25.4 })
+	// A version is in the open file's unit: its fit follows that unit
+	expect(comparison.applyAlignment).toHaveBeenCalledWith({ name: 'open' }, { matrix: MATRIX, medianMm: 0.12, openScale: 12.7, sameUnit: true, openMmPerUnit: 25.4 })
 	expect(onApplied).toHaveBeenCalledTimes(1)
+	// Laid in today's unit, it is still the fit saved
 	expect(saved.saved.value).toBe(true)
 	expect(saved.canEdit.value).toBe(false)
 	expect(saved.canSave.value).toBe(false)
@@ -72,6 +75,16 @@ test('another file is asked for by its id; none saved lays nothing', async () =>
 	expect(comparison.applyAlignment).not.toHaveBeenCalled()
 	expect(saved.saved.value).toBe(false)
 	expect(saved.canEdit.value).toBe(true)
+})
+
+test('another file\'s fit is laid in true millimetres, each file in its own unit', async () => {
+	fetchAlignment.mockResolvedValue({ canEdit: true, alignment: { matrix: MATRIX, medianMm: 0.12, openScale: 1 } })
+	const { saved, comparison } = setup(fakeComparison({ source: 'file', fileId: 42 }))
+
+	await saved.load()
+
+	expect(comparison.applyAlignment).toHaveBeenCalledWith({ name: 'open' }, { matrix: MATRIX, medianMm: 0.12, openScale: 1, sameUnit: false, openMmPerUnit: 25.4 })
+	expect(saved.saved.value).toBe(true)
 })
 
 test('nothing is asked for a model from the computer, on a public page, or without an open file', async () => {
@@ -111,12 +124,12 @@ test('an editor saves the fit in view; a new fit can be saved again; forgetting 
 	await saved.load()
 
 	comparison.aligned.value = true
-	comparison.alignmentFit.value = { matrix: MATRIX, medianMm: 0.12 }
+	comparison.alignmentFit.value = { matrix: MATRIX, medianMm: 0.12, openScale: 25.4 }
 	await nextTick()
 	expect(saved.canSave.value).toBe(true)
 
 	await saved.save()
-	expect(saveAlignment).toHaveBeenCalledWith(7, 'version-1765000000', { matrix: MATRIX, medianMm: 0.12 })
+	expect(saveAlignment).toHaveBeenCalledWith(7, 'version-1765000000', { matrix: MATRIX, medianMm: 0.12, openScale: 25.4 })
 	expect(saved.saved.value).toBe(true)
 	expect(saved.canSave.value).toBe(false)
 

@@ -18,6 +18,9 @@ class AlignmentServiceTest extends TestCase
 {
     private const MATRIX = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 12.5, -3, 0.25, 1];
 
+    /** The files' contents the fit was found for */
+    private const TAG = 'b1946ac92492d2347c6235b4d2611184aaaaaaaa';
+
     private AlignmentMapper&MockObject $mapper;
     private AlignmentService $service;
 
@@ -70,7 +73,14 @@ class AlignmentServiceTest extends TestCase
     {
         $this->mapper->method('findPair')->with(7, 'file-42')->willReturn(null);
 
-        $this->assertNull($this->service->find(7, 'file-42'));
+        $this->assertNull($this->service->find(7, 'file-42', self::TAG));
+    }
+
+    public function testGivesNothingForAFitFoundForFilesSinceChanged(): void
+    {
+        $this->mapper->method('findPair')->willReturn($this->alignment());
+
+        $this->assertNull($this->service->find(7, 'file-42', 'another-content'));
     }
 
     public function testGivesASavedFitBack(): void
@@ -78,8 +88,8 @@ class AlignmentServiceTest extends TestCase
         $this->mapper->method('findPair')->with(7, 'version-1765000000')->willReturn($this->alignment());
 
         $this->assertSame(
-            ['matrix' => array_map('floatval', self::MATRIX), 'medianMm' => 0.12, 'updatedBy' => 'alice', 'updatedAt' => 1_700_000_000],
-            $this->service->find(7, 'version-1765000000'),
+            ['matrix' => array_map('floatval', self::MATRIX), 'medianMm' => 0.12, 'openScale' => 25.4, 'updatedBy' => 'alice', 'updatedAt' => 1_700_000_000],
+            $this->service->find(7, 'version-1765000000', self::TAG),
         );
     }
 
@@ -90,10 +100,11 @@ class AlignmentServiceTest extends TestCase
         $this->mapper->expects($this->once())->method('insert')->with($this->callback(
             fn (Alignment $a) => $a->getFileId() === 7 && $a->getWithKey() === 'file-42'
                 && json_decode($a->getMatrix(), true) == self::MATRIX && $a->getMedianMm() === 0.12
+                && $a->getOpenScale() === 2.0 && $a->getContentTag() === self::TAG
                 && $a->getUpdatedBy() === 'bob' && $a->getUpdatedAt() === 1_800_000_000
         ))->willReturnArgument(0);
 
-        $saved = $this->service->save(7, 'file-42', self::MATRIX, 0.12, 'bob');
+        $saved = $this->service->save(7, 'file-42', self::MATRIX, 0.12, 2, self::TAG, 'bob');
 
         $this->assertSame(array_map('floatval', self::MATRIX), $saved['matrix']);
         $this->assertSame('bob', $saved['updatedBy']);
@@ -104,13 +115,13 @@ class AlignmentServiceTest extends TestCase
         $this->mapper->method('findPair')->willReturn($this->alignment());
         $this->mapper->expects($this->never())->method('insert');
         $this->mapper->expects($this->once())->method('update')
-            ->with($this->callback(fn (Alignment $a) => $a->getMedianMm() === 0.5 && $a->getUpdatedBy() === 'bob'))
+            ->with($this->callback(fn (Alignment $a) => $a->getMedianMm() === 0.5 && $a->getUpdatedBy() === 'bob' && $a->getContentTag() === 'new-content'))
             ->willReturnArgument(0);
 
-        $this->assertSame(0.5, $this->service->save(7, 'file-42', self::MATRIX, 0.5, 'bob')['medianMm']);
+        $this->assertSame(0.5, $this->service->save(7, 'file-42', self::MATRIX, 0.5, 1.0, 'new-content', 'bob')['medianMm']);
     }
 
-    /** @return array<string, array{0: mixed, 1: mixed}> */
+    /** @return array<string, array{0: mixed, 1: mixed, 2?: mixed}> */
     public static function badFits(): array
     {
         $short = array_slice(self::MATRIX, 0, 15);
@@ -130,17 +141,23 @@ class AlignmentServiceTest extends TestCase
             'no matrix' => [null, 0.1],
             'negative median' => [self::MATRIX, -1],
             'median not a number' => [self::MATRIX, '0.1'],
+            'no scale' => [self::MATRIX, 0.1, null],
+            'zero scale' => [self::MATRIX, 0.1, 0],
+            'negative scale' => [self::MATRIX, 0.1, -1.0],
+            'scale not finite' => [self::MATRIX, 0.1, INF],
+            'scale as text' => [self::MATRIX, 0.1, '1'],
+            'scale too large' => [self::MATRIX, 0.1, 1e12],
         ];
     }
 
     #[DataProvider('badFits')]
-    public function testRefusesAMatrixOrMedianThatIsNotAFit(mixed $matrix, mixed $median): void
+    public function testRefusesAMatrixMedianOrScaleThatIsNotAFit(mixed $matrix, mixed $median, mixed $scale = 1.0): void
     {
         $this->mapper->expects($this->never())->method('insert');
         $this->mapper->expects($this->never())->method('update');
         $this->expectException(InvalidFileSettingException::class);
 
-        $this->service->save(7, 'file-42', $matrix, $median, 'bob');
+        $this->service->save(7, 'file-42', $matrix, $median, $scale, self::TAG, 'bob');
     }
 
     public function testAModelKeepsAtMostAHundredFits(): void
@@ -150,7 +167,7 @@ class AlignmentServiceTest extends TestCase
         $this->mapper->expects($this->never())->method('insert');
         $this->expectException(InvalidFileSettingException::class);
 
-        $this->service->save(7, 'file-42', self::MATRIX, 0.1, 'bob');
+        $this->service->save(7, 'file-42', self::MATRIX, 0.1, 1.0, self::TAG, 'bob');
     }
 
     public function testAConcurrentFirstSaveUpdatesTheOtherOne(): void
@@ -166,7 +183,7 @@ class AlignmentServiceTest extends TestCase
         });
         $this->mapper->expects($this->once())->method('update')->with($raced)->willReturnArgument(0);
 
-        $this->assertSame(0.3, $this->service->save(7, 'file-42', self::MATRIX, 0.3, 'bob')['medianMm']);
+        $this->assertSame(0.3, $this->service->save(7, 'file-42', self::MATRIX, 0.3, 1.0, self::TAG, 'bob')['medianMm']);
     }
 
     public function testForgetsAFit(): void
@@ -183,6 +200,8 @@ class AlignmentServiceTest extends TestCase
         $alignment->setWithKey('file-42');
         $alignment->setMatrix(json_encode(self::MATRIX));
         $alignment->setMedianMm(0.12);
+        $alignment->setOpenScale(25.4);
+        $alignment->setContentTag(self::TAG);
         $alignment->setUpdatedBy('alice');
         $alignment->setUpdatedAt(1_700_000_000);
 

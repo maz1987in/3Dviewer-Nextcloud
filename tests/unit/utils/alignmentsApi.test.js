@@ -23,9 +23,9 @@ test('a pair is named by the other file, or by the version of this one', () => {
 })
 
 test('reads the fit saved for a pair, with the caller\'s rights', async () => {
-	axios.get.mockResolvedValue({ data: { canEdit: true, alignment: { matrix: MATRIX, medianMm: 0.12, updatedBy: 'alice', updatedAt: 1 } } })
+	axios.get.mockResolvedValue({ data: { canEdit: true, alignment: { matrix: MATRIX, medianMm: 0.12, openScale: 25.4, updatedBy: 'alice', updatedAt: 1 } } })
 
-	expect(await fetchAlignment(7, 'file-42')).toEqual({ canEdit: true, alignment: { matrix: MATRIX, medianMm: 0.12 } })
+	expect(await fetchAlignment(7, 'file-42')).toEqual({ canEdit: true, alignment: { matrix: MATRIX, medianMm: 0.12, openScale: 25.4 } })
 	expect(axios.get).toHaveBeenCalledWith(URL)
 })
 
@@ -36,7 +36,11 @@ test('none saved, a pair the caller cannot open, or an answer that is not a fit:
 	axios.get.mockRejectedValueOnce(Object.assign(new Error('404'), { response: { status: 404 } }))
 	expect(await fetchAlignment(7, 'file-42')).toEqual({ canEdit: false, alignment: null })
 
-	axios.get.mockResolvedValueOnce({ data: { canEdit: true, alignment: { matrix: [1, 2], medianMm: 0.1 } } })
+	axios.get.mockResolvedValueOnce({ data: { canEdit: true, alignment: { matrix: [1, 2], medianMm: 0.1, openScale: 1 } } })
+	expect(await fetchAlignment(7, 'file-42')).toEqual({ canEdit: true, alignment: null })
+
+	// Without the scale it was saved in, a version's fit could not follow the file's unit
+	axios.get.mockResolvedValueOnce({ data: { canEdit: true, alignment: { matrix: MATRIX, medianMm: 0.1, openScale: 0 } } })
 	expect(await fetchAlignment(7, 'file-42')).toEqual({ canEdit: true, alignment: null })
 
 	// Any other failure is the caller's to report
@@ -45,11 +49,11 @@ test('none saved, a pair the caller cannot open, or an answer that is not a fit:
 })
 
 test('saves a fit and forgets one', async () => {
-	axios.put.mockResolvedValue({ data: { canEdit: true, alignment: { matrix: MATRIX, medianMm: 0.12 } } })
+	axios.put.mockResolvedValue({ data: { canEdit: true, alignment: { matrix: MATRIX, medianMm: 0.12, openScale: 2 } } })
 	axios.delete.mockResolvedValue({ data: { canEdit: true, alignment: null } })
 
-	expect(await saveAlignment(7, 'file-42', { matrix: MATRIX, medianMm: 0.12 })).toEqual({ canEdit: true, alignment: { matrix: MATRIX, medianMm: 0.12 } })
-	expect(axios.put).toHaveBeenCalledWith(URL, { matrix: MATRIX, medianMm: 0.12 })
+	expect(await saveAlignment(7, 'file-42', { matrix: MATRIX, medianMm: 0.12, openScale: 2 })).toEqual({ canEdit: true, alignment: { matrix: MATRIX, medianMm: 0.12, openScale: 2 } })
+	expect(axios.put).toHaveBeenCalledWith(URL, { matrix: MATRIX, medianMm: 0.12, openScale: 2 })
 
 	await forgetAlignment(7, 'file-42')
 	expect(axios.delete).toHaveBeenCalledWith(URL)

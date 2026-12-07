@@ -76,7 +76,12 @@ class Version031600Date20261207000000Test extends TestCase
             []
         );
 
-        $this->assertSame(['id', 'file_id', 'with_key', 'matrix', 'median_mm', 'updated_by', 'updated_at'], array_keys($recorded['columns']));
+        $this->assertSame(['id', 'file_id', 'with_key', 'matrix', 'median_mm', 'open_scale', 'content_tag', 'updated_by', 'updated_at'], array_keys($recorded['columns']));
+        // Millimetres in one unit of the model's root when saved: a version's fit follows the
+        // file's unit
+        $this->assertSame(Types::FLOAT, $recorded['columns']['open_scale']['type']);
+        // A sha1 of the files' etags: a fit found for other contents is not laid
+        $this->assertSame(40, $recorded['columns']['content_tag']['spec']['length']);
         $this->assertSame(Types::BIGINT, $recorded['columns']['file_id']['type']);
         $this->assertSame(32, $recorded['columns']['with_key']['spec']['length']);
         // Sixteen numbers as JSON text, so no database rounds them

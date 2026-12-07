@@ -67,7 +67,10 @@ export function useSavedAlignment({ comparison, fileId, isPublic, openRoot, open
 		canEdit.value = answer.canEdit
 		savedFit.value = answer.alignment
 		if (answer.alignment && !comparison.aligned.value) {
-			comparison.applyAlignment(openRoot(), { ...answer.alignment, openMmPerUnit: openMmPerUnit() })
+			// A version is in the open file's unit, and its fit follows a unit chosen since
+			comparison.applyAlignment(openRoot(), { ...answer.alignment, sameUnit: pair.startsWith('version-'), openMmPerUnit: openMmPerUnit() })
+			// The fit as laid in today's unit is the one saved
+			savedFit.value = comparison.alignmentFit.value
 			onApplied()
 		}
 	}
@@ -82,7 +85,7 @@ export function useSavedAlignment({ comparison, fileId, isPublic, openRoot, open
 		if (!canSave.value || busy.value) {
 			return
 		}
-		const sent = { matrix: [...fit.matrix], medianMm: fit.medianMm }
+		const sent = { matrix: [...fit.matrix], medianMm: fit.medianMm, openScale: fit.openScale }
 		busy.value = true
 		try {
 			await saveAlignment(fileId(), key.value, sent)

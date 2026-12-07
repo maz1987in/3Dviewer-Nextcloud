@@ -508,8 +508,8 @@ async function routeAlignments(page: Page, store: { fits: Record<string, object>
 		const pair = decodeURIComponent(request.url().split('/alignments/')[1].split('?')[0])
 		store.requests.push(`${request.method()} ${pair}`)
 		if (request.method() === 'PUT') {
-			const { matrix, medianMm } = request.postDataJSON()
-			store.fits[pair] = { matrix, medianMm }
+			const { matrix, medianMm, openScale } = request.postDataJSON()
+			store.fits[pair] = { matrix, medianMm, openScale }
 		} else if (request.method() === 'DELETE') {
 			delete store.fits[pair]
 		}

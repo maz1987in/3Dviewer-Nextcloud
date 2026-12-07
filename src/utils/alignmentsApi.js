@@ -30,16 +30,17 @@ export function alignmentKey({ source, fileId = null, versionId = null }) {
 
 /**
  * @param {object} data - A response body
- * @return {{canEdit: boolean, alignment: ?{matrix: number[], medianMm: number}}} The answer,
- *   with a fit that is not sixteen finite numbers and a size dropped
+ * @return {{canEdit: boolean, alignment: ?{matrix: number[], medianMm: number, openScale: number}}} The
+ *   answer, with a fit that is not sixteen finite numbers, a size and a scale dropped
  */
 function answerFrom(data) {
 	const fit = data?.alignment
 	const matrix = Array.isArray(fit?.matrix) && fit.matrix.length === 16 && fit.matrix.every(Number.isFinite) ? fit.matrix : null
 	const medianMm = Number.isFinite(fit?.medianMm) && fit.medianMm >= 0 ? fit.medianMm : null
+	const openScale = Number.isFinite(fit?.openScale) && fit.openScale > 0 ? fit.openScale : null
 	return {
 		canEdit: data?.canEdit === true,
-		alignment: matrix && medianMm !== null ? { matrix, medianMm } : null,
+		alignment: matrix && medianMm !== null && openScale !== null ? { matrix, medianMm, openScale } : null,
 	}
 }
 
@@ -72,10 +73,11 @@ export async function fetchAlignment(fileId, withKey) {
  * @param {number[]} fit.matrix - Sixteen numbers, column-major, from the compared model's
  *   millimetres to the open model's
  * @param {number} fit.medianMm - Half the points were within this, in millimetres
- * @return {Promise<{canEdit: boolean, alignment: ?{matrix: number[], medianMm: number}}>} What is now saved
+ * @param {number} fit.openScale - Millimetres in one unit of the open model's root
+ * @return {Promise<{canEdit: boolean, alignment: ?{matrix: number[], medianMm: number, openScale: number}}>} What is now saved
  */
-export async function saveAlignment(fileId, withKey, { matrix, medianMm }) {
-	const { data } = await axios.put(pairUrl(fileId, withKey), { matrix, medianMm })
+export async function saveAlignment(fileId, withKey, { matrix, medianMm, openScale }) {
+	const { data } = await axios.put(pairUrl(fileId, withKey), { matrix, medianMm, openScale })
 	return answerFrom(data)
 }
 

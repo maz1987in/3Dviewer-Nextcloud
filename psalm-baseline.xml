@@ -597,17 +597,21 @@
   </file>
   <file src="lib/Db/Alignment.php">
     <MissingPropertyType>
+      <code><![CDATA[$contentTag]]></code>
       <code><![CDATA[$fileId]]></code>
       <code><![CDATA[$matrix]]></code>
       <code><![CDATA[$medianMm]]></code>
+      <code><![CDATA[$openScale]]></code>
       <code><![CDATA[$updatedAt]]></code>
       <code><![CDATA[$updatedBy]]></code>
       <code><![CDATA[$withKey]]></code>
     </MissingPropertyType>
     <PossiblyUnusedProperty>
+      <code><![CDATA[$contentTag]]></code>
       <code><![CDATA[$fileId]]></code>
       <code><![CDATA[$matrix]]></code>
       <code><![CDATA[$medianMm]]></code>
+      <code><![CDATA[$openScale]]></code>
       <code><![CDATA[$updatedAt]]></code>
       <code><![CDATA[$updatedBy]]></code>
       <code><![CDATA[$withKey]]></code>
@@ -851,6 +855,8 @@
   </file>
   <file src="lib/Migration/Version031600Date20261207000000.php">
     <UndefinedDocblockClass>
+      <code><![CDATA[$table]]></code>
+      <code><![CDATA[$table]]></code>
       <code><![CDATA[$table]]></code>
       <code><![CDATA[$table]]></code>
       <code><![CDATA[$table]]></code>
