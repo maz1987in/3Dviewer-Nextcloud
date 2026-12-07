@@ -236,7 +236,7 @@ import { isScanExtension } from '../pointclouds/scanExtensions.js'
 import { isSplatExtension } from '../splats/splatExtensions.js'
 import { disposeSplat } from '../splats/disposeSplat.js'
 import { defaultDisplayUnit, displayLengthFactor, isUnitChangeable, millimetresPerFileUnit, millimetresPerUnit } from '../utils/sourceUnits.js'
-import { VIEWER_CONFIG } from '../config/viewer-config.js'
+import { MULTI_FILE_FORMATS, VIEWER_CONFIG } from '../config/viewer-config.js'
 import { useViewInAR } from '../composables/useViewInAR.js'
 import { AR_PATH, arButtonLabel, isArBusy, lightViewerOffersAr } from '../utils/viewInAr.js'
 import { offToolsFor } from '../utils/offTools.js'
@@ -1325,8 +1325,8 @@ export default {
 				// Extract directory path from filename for multi-file loading
 				const dirPath = this.filename.substring(0, this.filename.lastIndexOf('/'))
 
-				// Check if this is a multi-file format
-				const isMultiFile = ['obj', 'gltf', 'fbx', '3ds', 'dae', 'x3d'].includes(extension)
+				// A format that names files beside it (viewer-config's multiFile)
+				const isMultiFile = MULTI_FILE_FORMATS.includes(extension)
 
 				if (isMultiFile) {
 					logger.info('ViewerComponent', 'Multi-file format detected, loading with dependencies')

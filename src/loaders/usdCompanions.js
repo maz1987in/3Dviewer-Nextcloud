@@ -15,6 +15,12 @@ import { USDCParser } from 'three/examples/jsm/loaders/usd/USDCParser.js'
  *   (`textures/checker.png`), or none when the path leaves that folder or is absolute.
  */
 
+/**
+ * @param {string} extension - A file's extension
+ * @return {boolean} Whether it is a loose USD stage, which names files beside it
+ */
+export const isUsdStage = (extension) => ['usd', 'usda', 'usdc'].includes(String(extension).toLowerCase())
+
 /** At most this many files are fetched for one stage, its layers' companions included. */
 export const MAX_USD_FILES = 256
 

@@ -13,6 +13,8 @@ import { loadModelWithDependencies } from '../../../src/loaders/multiFileHelpers
 import * as THREE from 'three'
 import X3dLoader from '../../../src/loaders/types/x3d.js'
 import DaeLoader from '../../../src/loaders/types/dae.js'
+import fs from 'fs'
+import path from 'path'
 
 jest.mock('@nextcloud/router', () => ({
 	generateUrl: (p) => `/index.php${p}`,
@@ -64,6 +66,9 @@ const MB = 1048576
 function bytes(content) {
 	if (typeof content === 'number') {
 		return new ArrayBuffer(content)
+	}
+	if (content instanceof Uint8Array) {
+		return content.buffer.slice(content.byteOffset, content.byteOffset + content.byteLength)
 	}
 	const buffer = Buffer.from(content, 'utf8')
 	return buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength)
@@ -293,6 +298,44 @@ describe('loadModelForBackground', () => {
 		expect(fromX3d.dependencies.map((file) => file.name)).toEqual(['stone.png'])
 		expect(fromX3d.missingFiles).toEqual([])
 		expect(server.urls().filter((url) => new URL(url, 'http://localhost').hostname === 'example.com')).toEqual([])
+	})
+
+	describe('a loose USD stage', () => {
+		// tests/fixtures/usd-assembly (scripts/make-usd-fixture.py), in /scenes
+		const fixture = (name) => fs.readFileSync(path.join(__dirname, '..', '..', 'fixtures', 'usd-assembly', name))
+		const SCENE = () => ({
+			'scenes/assembly.usda': { id: 60, body: fixture('assembly.usda') },
+			'scenes/parts/bolt.usdc': { id: 61, body: fixture('parts/bolt.usdc') },
+			'scenes/parts/nut.usda': { id: 62, body: fixture('parts/nut.usda') },
+			'scenes/textures/checker.png': { id: 63, body: fixture('textures/checker.png') },
+		})
+
+		it('fetches the layers it references and the textures they name, each with the keys the loader packs it under', async () => {
+			const server = serve(SCENE())
+
+			const result = await loadModelForBackground(60, 'assembly.usda', 'usda', '/scenes', { budgetBytes: MB })
+
+			expect(result.dependencies.map((file) => [file.name, file._usdKeys])).toEqual([
+				['bolt.usdc', ['parts/bolt.usdc']],
+				['nut.usda', ['parts/nut.usda']],
+				['checker.png', ['parts/../textures/checker.png']],
+			])
+			expect(result.missingFiles).toEqual([])
+			// Where each is, never through `..`, and not the sub-layer three does not read
+			const looked = server.urls().filter((url) => url.includes('/api/files/find')).map((url) => new URL(url, 'http://localhost').searchParams.get('path'))
+			expect(looked).toEqual(['scenes/parts/bolt.usdc', 'scenes/parts/nut.usda', 'scenes/textures/checker.png'])
+		})
+
+		it('reports a texture that is not there missing, so no thumbnail is made without it', async () => {
+			const scene = SCENE()
+			delete scene['scenes/textures/checker.png']
+			serve(scene)
+
+			const result = await loadModelForBackground(60, 'assembly.usda', 'usda', '/scenes', { budgetBytes: MB })
+
+			expect(result.missingFiles).toEqual(['../textures/checker.png'])
+			expect(result.dependencies.map((file) => file.name)).toEqual(['bolt.usdc', 'nut.usda'])
+		})
 	})
 
 	it('a COLLADA image that is not beside the model is reported missing', async () => {

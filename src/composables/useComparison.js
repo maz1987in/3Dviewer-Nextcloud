@@ -8,6 +8,7 @@ import * as THREE from 'three'
 import { AnimationMixer, LoopRepeat } from 'three'
 import { generateUrl } from '@nextcloud/router'
 import { loadModelByExtension } from '../loaders/registry.js'
+import { MULTI_FILE_FORMATS } from '../config/viewer-config.js'
 import { logger } from '../utils/logger.js'
 import { disposeObject } from '../utils/three-utils.js'
 import { isHelperMesh } from '../utils/modelScaleUtils.js'
@@ -22,8 +23,9 @@ import { SCAN_CEILING_BYTES } from '../pointclouds/limits.js'
 export const GHOST_COLOR = 0x5b9bd5
 export const GHOST_OPACITY = 0.35
 
-// Formats whose model names other files (buffers, materials, textures) to load beside it
-export const MULTI_FILE_FORMATS = ['obj', 'gltf', 'fbx', '3ds', 'dae']
+// Formats whose model names other files (buffers, materials, layers, textures) to load
+// beside it: viewer-config's multiFile, re-exported for the viewer
+export { MULTI_FILE_FORMATS }
 
 // A scan compared with the open one is read with this share of the device's point budget:
 // the open scan may already hold all of it

@@ -1,0 +1,156 @@
+/**
+ * A loose USD stage's layers and textures, found in the user's files where the stage says they
+ * are and fetched by id; on a public share, not looked for at all, since the server serves no
+ * USD companion there yet.
+ *
+ * tests/fixtures/usd-assembly (scripts/make-usd-fixture.py) is served from /scenes: a text
+ * root referencing parts/bolt.usdc and parts/nut.usda, the bolt's texture named as
+ * ../textures/checker.png.
+ */
+
+import fs from 'fs'
+import path from 'path'
+
+jest.mock('@nextcloud/router', () => ({
+	generateUrl: (p) => `/index.php${p}`,
+	// viewer-config pulls this in for its format icons; irrelevant here.
+	imagePath: (app, p) => `/apps/${app}/img/${p}`,
+	generateOcsUrl: (p, params) => {
+		const filled = Object.entries(params || {}).reduce(
+			(acc, [k, v]) => acc.replace(`{${k}}`, String(v)),
+			p,
+		)
+		return `/ocs/v2.php/${filled}`
+	},
+}))
+
+jest.mock('../../../src/utils/dependencyCache.js', () => ({
+	getCached: jest.fn(),
+	setCached: jest.fn(),
+	generateCacheKey: jest.fn(),
+	isCacheAvailable: () => false,
+}))
+
+// jsdom's Blob predates Blob.text(); browsers have had it since 2019 and the loader
+// relies on it to read a material back out. Faithful stand-in over FileReader.
+if (typeof Blob.prototype.text !== 'function') {
+	Blob.prototype.text = function () {
+		return new Promise((resolve, reject) => {
+			const reader = new FileReader()
+			reader.onload = () => resolve(reader.result)
+			reader.onerror = reject
+			reader.readAsText(this)
+		})
+	}
+}
+
+
+const ASSEMBLY = path.join(__dirname, '..', '..', 'fixtures', 'usd-assembly')
+const IDS = { 'scenes/parts/bolt.usdc': 71, 'scenes/parts/nut.usda': 72, 'scenes/textures/checker.png': 73 }
+
+/** @type {string[]} */
+let requested
+
+/** Serve the fixture from /scenes: lookups by path, files by id; 404 for anything else */
+function serveAssembly() {
+	requested = []
+	const byId = Object.fromEntries(Object.entries(IDS).map(([where, id]) => [id, where.slice('scenes/'.length)]))
+	global.fetch = jest.fn(async (url) => {
+		requested.push(url)
+		if (url.includes('/api/files/find')) {
+			const where = new URL(url, 'https://cloud.example.com').searchParams.get('path')
+			return IDS[where]
+				? { ok: true, status: 200, json: async () => ({ id: IDS[where] }) }
+				: { ok: false, status: 404, json: async () => ({}) }
+		}
+		// A folder's files, as the server lists them; images are looked for this way
+		if (url.includes('/api/files/list')) {
+			const folder = new URL(url, 'https://cloud.example.com').searchParams.get('folder') ?? ''
+			const files = Object.entries(IDS)
+				.filter(([where]) => where.slice(0, where.lastIndexOf('/')) === folder)
+				.map(([where, id]) => ({ id, name: where.split('/').pop() }))
+			return { ok: true, status: 200, json: async () => ({ files, folders: [] }) }
+		}
+		const id = Number(url.split('/').pop())
+		if ((url.includes('/api/file/') || url.includes('/public/file/')) && (byId[id] || id === 70)) {
+			const bytes = fs.readFileSync(path.join(ASSEMBLY, byId[id] ?? 'assembly.usda'))
+			const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
+			return { ok: true, status: 200, statusText: 'OK', headers: { get: () => 'application/octet-stream' }, arrayBuffer: async () => buffer }
+		}
+		return { ok: false, status: 404, statusText: 'Not Found', json: async () => ({}) }
+	})
+}
+
+/**
+ * Import the helpers with the public-share initial state present or absent.
+ *
+ * @param {object|null} state - share context, or null for an authenticated page
+ * @return {Promise<object>} freshly imported module
+ */
+async function loadHelpers(state) {
+	document.body.replaceChildren()
+	if (state !== null) {
+		const el = document.createElement('input')
+		el.type = 'hidden'
+		el.id = 'initial-state-threedviewer-publicShare'
+		el.value = btoa(JSON.stringify(state))
+		document.body.appendChild(el)
+	}
+	jest.resetModules()
+	const share = await import('../../../src/composables/usePublicShare.js')
+	share.__resetPublicShareContext()
+
+	return import('../../../src/loaders/multiFileHelpers.js')
+}
+
+const listings = () => requested.filter((u) => u.includes('/api/files/list')).map((u) => new URL(u, 'https://cloud.example.com').searchParams.get('folder'))
+const finds = () => requested.filter((u) => u.includes('/api/files/find')).map((u) => new URL(u, 'https://cloud.example.com').searchParams.get('path'))
+
+describe('a loose USD stage, signed in', () => {
+	it.each(['usda', 'usdc', 'usd'])('a .%s is loaded with the files it names', async (extension) => {
+		serveAssembly()
+		const { loadModelWithDependencies } = await loadHelpers(null)
+
+		const result = await loadModelWithDependencies(70, `scenes/assembly.${extension}`, extension, 'scenes')
+
+		expect(result.dependencies.map((file) => [file._relativePath, file._usdKeys])).toEqual([
+			['parts/bolt.usdc', ['parts/bolt.usdc']],
+			['parts/nut.usda', ['parts/nut.usda']],
+			['textures/checker.png', ['parts/../textures/checker.png']],
+		])
+		expect(result.missingFiles).toEqual([])
+		// Each where the stage says, never a path with `..`, nor the sub-layer three does not read
+		expect(finds()).toEqual(['scenes/parts/bolt.usdc', 'scenes/parts/nut.usda'])
+		expect(listings()).toEqual(['scenes/textures'])
+	})
+
+	it('says which files it could not find', async () => {
+		serveAssembly()
+		delete IDS['scenes/textures/checker.png']
+		try {
+			const { loadModelWithDependencies } = await loadHelpers(null)
+
+			const result = await loadModelWithDependencies(70, 'scenes/assembly.usda', 'usda', 'scenes')
+
+			expect(result.dependencies.map((file) => file._relativePath)).toEqual(['parts/bolt.usdc', 'parts/nut.usda'])
+			expect(result.missingFiles).toEqual(['../textures/checker.png'])
+			// Where the layer says, then by its name beside the model
+			expect(listings().slice(0, 2)).toEqual(['scenes/textures', 'scenes'])
+		} finally {
+			IDS['scenes/textures/checker.png'] = 73
+		}
+	})
+})
+
+describe('a loose USD stage on a public share', () => {
+	it('is loaded alone, with no request for what it names', async () => {
+		serveAssembly()
+		const { loadModelWithDependencies } = await loadHelpers({ token: 'Ed96SnZ8K4PW4dx', fileId: 70, isSingleFile: true })
+
+		const result = await loadModelWithDependencies(70, 'assembly.usda', 'usda', '')
+
+		expect(result.dependencies).toEqual([])
+		expect(requested).toHaveLength(1)
+		expect(requested[0]).toContain('/public/file/Ed96SnZ8K4PW4dx/70')
+	})
+})

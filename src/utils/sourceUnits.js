@@ -12,7 +12,6 @@
  *
  * metres
  *   gltf, glb, vrm   glTF is metres by specification; GLTFLoader keeps it.
- *   usd, usda, usdc  what the USDZ exporter writes (metersPerUnit = 1); not opened.
  *   dae              ColladaLoader scales the scene by the file's <unit meter=…>, so the
  *                    scene is in metres whatever the file was written in.
  *   ifc              web-ifc applies the file's IfcUnitAssignment and returns metres: a
@@ -49,7 +48,8 @@
  *                    shrinks a model larger than 50 units to 5, for lighting, and records
  *                    that factor in userData.viewerScale, which is divided back out; see
  *                    `fbxUnit` and `viewerScale`.
- *   usdz             the stage's metersPerUnit, in metres per unit; centimetres when absent,
+ *   usdz, usd, usda, usdc
+ *                    the stage's metersPerUnit, in metres per unit; centimetres when absent,
  *                    as USD has it. three's USDLoader scales the root by it and the app's
  *                    loader records it as userData.usdMetersPerUnit, and the scale as
  *                    userData.viewerScale, which is divided back out; see `usdzUnit`.
@@ -394,7 +394,7 @@ export function millimetresPerFileUnit(filename, root = null, chosenUnit = null)
 	if (extension === 'fbx') {
 		return fbxUnit(root) ?? CENTIMETRE
 	}
-	if (extension === 'usdz') {
+	if (['usdz', 'usd', 'usda', 'usdc'].includes(extension)) {
 		return usdzUnit(root) ?? METRE
 	}
 	return SOURCE_UNITS[extension] ?? MILLIMETRE
