@@ -6,17 +6,18 @@
 import * as THREE from 'three'
 import { useComparison } from '../../../src/composables/useComparison.js'
 import { useVersionChanges } from '../../../src/composables/useVersionChanges.js'
-import { measureChanges, measureScanChanges } from '../../../src/printCheck/printCheckClient.js'
+import { measureChanges, measureScanChanges, measureSurfaceChanges } from '../../../src/printCheck/printCheckClient.js'
 import { loadModelByExtension } from '../../../src/loaders/registry.js'
 import { fetchVersion } from '../../../src/utils/fileVersions.js'
 import { centerObject } from '../../../src/utils/three-utils.js'
 import { buildPointCloud } from '../../../src/pointclouds/buildPointCloud.js'
+import { MOVED_BY, rememberOwnTransform } from '../../../src/utils/viewerTransforms.js'
 
 jest.mock('@nextcloud/dialogs', () => ({ getFilePickerBuilder: jest.fn() }), { virtual: true })
 jest.mock('../../../src/loaders/registry.js', () => ({ loadModelByExtension: jest.fn() }))
 jest.mock('../../../src/utils/fileVersions.js', () => ({ fetchVersion: jest.fn() }))
 jest.mock('../../../src/loaders/multiFileHelpers.js', () => ({ getFileIdByPath: jest.fn(), loadModelWithDependencies: jest.fn() }))
-jest.mock('../../../src/printCheck/printCheckClient.js', () => ({ measureChanges: jest.fn(), measureScanChanges: jest.fn() }))
+jest.mock('../../../src/printCheck/printCheckClient.js', () => ({ measureChanges: jest.fn(), measureScanChanges: jest.fn(), measureSurfaceChanges: jest.fn() }))
 jest.mock('@nextcloud/router', () => ({ ...jest.requireActual('@nextcloud/router'), generateUrl: (url) => url }))
 
 const VERSION = { id: '1', url: '/v/1', mtime: 1000, size: 1000, label: null, author: null }
@@ -197,12 +198,14 @@ test('stopped while it measures, it says so and draws nothing', async () => {
 	expect(extras(scene, openModel, earlier)).toEqual([])
 })
 
-test('a scan against a mesh is not measured', async () => {
+test('a scan that also holds a mesh is not measured against a mesh', async () => {
 	const openModel = scan([1000, 2000, 30])
+	openModel.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial()))
 	const { changes, earlier } = await compare(openModel, mesh(), { filename: 'site.ply' })
 
 	await changes.run(openModel, earlier)
 
+	expect(measureSurfaceChanges).not.toHaveBeenCalled()
 	expect(measureScanChanges).not.toHaveBeenCalled()
 	expect(measureChanges).not.toHaveBeenCalled()
 	expect(changes.state.value.state).toBe('idle')
@@ -252,5 +255,119 @@ test('given a placing, as after Align, the earlier scan is measured where that p
 	FILE_POINTS.forEach((point, i) => {
 		const local = new THREE.Vector3(...point.map((value, axis) => value - [1000, 2000, 30][axis])).applyMatrix4(placing)
 		local.toArray().forEach((value, axis) => expect(earlierPlaced[i][axis]).toBeCloseTo(value, 3))
+	})
+})
+
+describe('a scan against a mesh', () => {
+	/** What the worker would answer for a scan against a mesh */
+	function answerSurface({ added = [], removed = [], tolerance = 0.5, range = 2, largestAdded = 0, largestRemoved = 0 } = {}) {
+		measureSurfaceChanges.mockImplementation((points, surfaces, { onProgress }) => {
+			onProgress?.(1, 1)
+			return Promise.resolve({
+				tolerance,
+				range,
+				largestAdded,
+				largestRemoved,
+				added: { positions: new Float32Array(added.flatMap(([p]) => p)), change: new Float32Array(added.map(([, c]) => c)) },
+				removed: { positions: new Float32Array(removed.flatMap(([p]) => p)), change: new Float32Array(removed.map(([, c]) => c)) },
+			})
+		})
+	}
+
+	/** Every vertex of a mesh's geometry, xyz */
+	const vertices = (geometry) => {
+		const list = []
+		const position = geometry.attributes.position
+		for (let i = 0; i < position.count; i++) {
+			list.push([position.getX(i), position.getY(i), position.getZ(i)])
+		}
+		return list
+	}
+	/** xyz triples of a flat array */
+	const triples = (positions) => Array.from({ length: positions.length / 3 }, (_, i) => [positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]])
+
+	test('an open scan is measured against the mesh compared, in the scan\'s own space, outside the mesh as added', async () => {
+		const openModel = scan([1000, 2000, 30])
+		const { changes, earlier } = await compare(openModel, mesh(), { filename: 'site.ply' })
+		answerSurface()
+
+		await changes.run(openModel, earlier)
+
+		expect(measureScanChanges).not.toHaveBeenCalled()
+		expect(measureSurfaceChanges).toHaveBeenCalledTimes(1)
+		const [points, surfaces, options] = measureSurfaceChanges.mock.calls[0]
+		expect(options.sign).toBe(1)
+		expect(options.millimetresPerUnit).toBeCloseTo(1000, 6)
+		placed(points, options.matrix).forEach((point, i) => point.forEach((value, axis) => expect(value).toBeCloseTo(FILE_POINTS[i][axis] - [1000, 2000, 30][axis], 4)))
+		// The mesh in its file's coordinates, shifted by the scan's origin as Overlay lays it
+		const box = vertices(new THREE.BoxGeometry(1, 1, 1))
+		expect(surfaces).toHaveLength(1)
+		triples(surfaces[0].positions).forEach((point, i) => point.forEach((value, axis) => expect(value).toBeCloseTo(box[i][axis] - [1000, 2000, 30][axis], 4)))
+	})
+
+	test('an open mesh is measured against the scan compared, the scan placed by Align, with the sign turned round', async () => {
+		const openModel = mesh()
+		const part = openModel.children[0]
+		rememberOwnTransform(part, MOVED_BY.exploded)
+		part.position.x += 100
+		openModel.updateMatrixWorld(true)
+		const { changes, earlier } = await compare(openModel, scan([1000, 2000, 30]), { filename: 'part.ply', mmPerUnit: 1 })
+		answerSurface()
+		const placing = new THREE.Matrix4().makeRotationZ(Math.PI / 2).setPosition(5, 0, 0)
+
+		await changes.run(openModel, earlier, placing)
+
+		const [points, surfaces, options] = measureSurfaceChanges.mock.calls[0]
+		expect(options.sign).toBe(-1)
+		expect(options.millimetresPerUnit).toBeCloseTo(1, 6)
+		placed(points, options.matrix).forEach((point, i) => {
+			const expected = new THREE.Vector3(...FILE_POINTS[i].map((value, axis) => value - [1000, 2000, 30][axis])).applyMatrix4(placing)
+			point.forEach((value, axis) => expect(value).toBeCloseTo(expected.getComponent(axis), 3))
+		})
+		// The open mesh with its parts together, in its root's own space
+		const box = vertices(new THREE.BoxGeometry(1, 1, 1))
+		triples(surfaces[0].positions).forEach((point, i) => point.forEach((value, axis) => expect(value).toBeCloseTo(box[i][axis], 4)))
+		// And the view keeps them spread
+		expect(part.position.x).toBeGreaterThan(99)
+	})
+
+	test('what differs is reported in millimetres and drawn over the open mesh, following it', async () => {
+		const openModel = mesh()
+		const { scene, changes, earlier } = await compare(openModel, scan([1000, 2000, 30]), { filename: 'part.ply', mmPerUnit: 1 })
+		answerSurface({ added: [[[0.5, 0, 0], 0.2]], removed: [[[0, 3, 0], -2]], tolerance: 0.01, largestAdded: 0.2, largestRemoved: 2 })
+
+		await changes.run(openModel, earlier, new THREE.Matrix4())
+
+		expect(changes.state.value).toMatchObject({ state: 'done', progress: 1, tolerance: 0.01, largestAdded: 0.2, largestRemoved: 2, unchanged: false })
+		const [group] = extras(scene, openModel, earlier)
+		expect(group.children.map((points) => points.geometry.getAttribute('change').count)).toEqual([1, 1])
+		openModel.position.set(7, 0, 0)
+		openModel.updateMatrixWorld(true)
+		changes.sync()
+		group.updateMatrixWorld(true)
+		expect(group.matrixWorld.equals(openModel.matrixWorld)).toBe(true)
+
+		changes.clear()
+		expect(extras(scene, openModel, earlier)).toEqual([])
+	})
+
+	test('pointing at a colour over the open mesh reads its change', async () => {
+		const openModel = mesh()
+		const { scene, earlier } = await compare(openModel, scan([1000, 2000, 30]), { filename: 'part.ply', mmPerUnit: 1 })
+		const canvas = document.createElement('canvas')
+		canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100 })
+		const at = new THREE.Vector3(0, 3, 0).applyMatrix4(openModel.matrixWorld)
+		const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 1000)
+		camera.position.copy(at).add(new THREE.Vector3(0, 0, 40))
+		camera.lookAt(at)
+		camera.updateMatrixWorld(true)
+		const changes = useVersionChanges({ scene: () => scene, camera: () => camera, renderer: () => ({ domElement: canvas }), mmPerUnit: () => 1 })
+		answerSurface({ removed: [[[0, 3, 0], -2]], tolerance: 0.01, largestRemoved: 2 })
+
+		await changes.run(openModel, earlier, new THREE.Matrix4())
+		canvas.dispatchEvent(new MouseEvent('pointermove', { clientX: 50, clientY: 50 }))
+		await new Promise((resolve) => setTimeout(resolve, 50))
+
+		expect(changes.hoverMm.value).toBeCloseTo(-2, 4)
 	})
 })
