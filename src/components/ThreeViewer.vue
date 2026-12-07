@@ -347,9 +347,9 @@
 					<ViewerIcon class="btn-icon" name="comparison" :size="18" />
 					<span class="btn-text">{{ t('threedviewer', 'Overlay') }}</span>
 				</button>
-				<!-- Colours the open model where it differs from the earlier version: two meshes, or
-					two scans; a scan against a mesh would be another measure -->
-				<button v-if="(comparisonSource === 'version' || aligned) && diffStats && ((!diffStats.original.points && !diffStats.comparison.points) || (diffStats.original.points && diffStats.comparison.points && !diffStats.original.meshes && !diffStats.comparison.meshes))"
+				<!-- Colours where the two differ: two meshes, two scans, or a scan against a mesh
+					(compare/changesOffered.js) -->
+				<button v-if="changesAvailable"
 					type="button"
 					class="comparison-btn"
 					:class="{ 'active': changesState.state === 'done' }"
@@ -1012,6 +1012,7 @@ import { setViewerWireframe } from '../utils/viewerMaterialProps.js'
 import { applyGcodeColorScheme } from '../utils/gcodeColorScheme.js'
 import { VIEWER_CONFIG } from '../config/viewer-config.js'
 import { POINT_SIZE } from '../pointclouds/limits.js'
+import { changesOffered } from '../compare/changesOffered.js'
 import { initCache, clearExpired, clearAll, getCacheStats } from '../utils/dependencyCache.js'
 
 export default {
@@ -3321,6 +3322,7 @@ export default {
 		const versionChanges = shallowRef(null)
 		let versionChangesLoading = null
 		const changesState = computed(() => versionChanges.value?.state.value ?? CHANGES_IDLE)
+		const changesAvailable = computed(() => changesOffered(comparison.diffStats.value, { source: comparison.comparisonSource.value, aligned: comparison.aligned.value }))
 		const changesHoverMm = computed(() => versionChanges.value?.hoverMm.value ?? null)
 		const loadVersionChanges = () => {
 			versionChangesLoading ??= import('../composables/useVersionChanges.js').then(({ useVersionChanges }) => {
@@ -5349,6 +5351,7 @@ export default {
 			onVersionPickerCancel,
 			toggleOverlay,
 			toggleChanges,
+			changesAvailable,
 			changesState,
 			changesHoverMm,
 			changeLength,
