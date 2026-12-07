@@ -1634,6 +1634,14 @@
       <code><![CDATA[RemoveLegacyThumbnailsTest]]></code>
     </UnusedClass>
   </file>
+  <file src="tests/unit/Repair/RepairStepsTest.php">
+    <UndefinedClass>
+      <code><![CDATA[TestCase]]></code>
+    </UndefinedClass>
+    <UnusedClass>
+      <code><![CDATA[RepairStepsTest]]></code>
+    </UnusedClass>
+  </file>
   <file src="tests/unit/Search/ModelSearchProviderTest.php">
     <UndefinedClass>
       <code><![CDATA[TestCase]]></code>
