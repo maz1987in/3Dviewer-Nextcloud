@@ -462,3 +462,65 @@ test('Align lays a version that was turned and moved on the model, says how clos
 	expect(back.some((value, i) => Math.abs(value - compared[i]) > 5)).toBe(true)
 	expect(errors).toEqual([])
 })
+
+/**
+ * Boxes as an ASCII PLY mesh.
+ * @param boxes - [min, max] per box
+ */
+function plyBoxes(boxes: number[][][]): string {
+	const quads = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]]
+	const vertices: string[] = []
+	const faces: string[] = []
+	boxes.forEach(([min, max], b) => {
+		for (const c of [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]]) {
+			vertices.push(c.map((k, axis) => (k ? max[axis] : min[axis])).join(' '))
+		}
+		quads.forEach((quad) => faces.push(`4 ${quad.map((i) => b * 8 + i).join(' ')}`))
+	})
+	return ['ply', 'format ascii 1.0', `element vertex ${vertices.length}`, 'property float x', 'property float y', 'property float z',
+		`element face ${faces.length}`, 'property list uchar int vertex_indices', 'end_header', ...vertices, ...faces, ''].join('\n')
+}
+
+/**
+ * Points as an ASCII PLY scan.
+ * @param points - xyz per point
+ */
+function plyPoints(points: number[][]): string {
+	return ['ply', 'format ascii 1.0', `element vertex ${points.length}`, 'property float x', 'property float y', 'property float z',
+		'end_header', ...points.map((p) => p.join(' ')), ''].join('\n')
+}
+
+test('Changes colours a scan where it stands off the mesh compared with it, and takes the colours away again', async ({ page }) => {
+	// A scan of the bracket's base: its top face, with a bump 2 mm proud of it and a dent 1 mm into it
+	const top: number[][] = []
+	for (let x = 12; x <= 28; x += 2) {
+		for (let y = 1; y <= 9; y += 2) {
+			top.push([x, y, 10])
+		}
+	}
+	const scan = [...top, [20, 5, 12], [21, 5, 12], [22, 5, 12], [14, 3, 9], [15, 3, 9]]
+	await mockVersions(page, fixture('owner-two-versions.xml'), Buffer.from(plyBoxes(BRACKET)))
+	const { errors } = await openViewer(page, server.url, { id: 5154, name: 'bracket.ply', body: plyPoints(scan) })
+	const colours = () => page.evaluate(() => {
+		const viewer = (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer
+		const group = viewer.scene.children.find((child: any) => child.name === 'tdv-scan-changes')
+		return group ? group.children.map((points: any) => Array.from(points.geometry.getAttribute('change').array).map((value: any) => Math.round(value * 10) / 10)) : null
+	})
+
+	await versionButton(page).click()
+	await page.locator('.version-row').first().click()
+	const changes = page.getByRole('button', { name: /^Changes/ })
+	await changes.click()
+
+	await expect(changes).toHaveAttribute('aria-pressed', 'true', { timeout: 30000 })
+	const key = page.locator('.diff-changes')
+	await expect(key).toContainText('Added, up to')
+	await expect(key).toContainText('Removed, up to')
+	// The bump's three points are added, 2 mm out; the dent's two removed, 1 mm in; the rest lie on it
+	await expect.poll(colours).toEqual([[2, 2, 2], [-1, -1]])
+
+	await changes.click()
+	await expect(changes).toHaveAttribute('aria-pressed', 'false')
+	await expect.poll(colours).toBeNull()
+	expect(errors).toEqual([])
+})

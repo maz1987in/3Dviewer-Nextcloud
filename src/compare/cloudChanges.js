@@ -89,6 +89,31 @@ function coloured(positions, distance, sign) {
 }
 
 /**
+ * The change shown at full strength: the larger of 4 tolerances and the 95th percentile of
+ * the changes coloured, so a few far points do not leave the rest too faint to see.
+ *
+ * @param {Float32Array} added - The changes coloured as added
+ * @param {Float32Array} removed - The changes coloured as removed
+ * @param {number} tolerance - The smallest change coloured
+ * @return {number} The range, in the changes' units
+ */
+export function colourRange(added, removed, tolerance) {
+	// A typed array sorts numbers without a comparison function, fast for millions of them
+	const sizes = new Float32Array(added.length + removed.length)
+	let finite = 0
+	for (const values of [added, removed]) {
+		for (const value of values) {
+			if (Number.isFinite(value)) {
+				sizes[finite++] = Math.abs(value)
+			}
+		}
+	}
+	const sorted = sizes.subarray(0, finite).sort()
+	const percentile = finite ? sorted[Math.floor(RANGE_PERCENTILE * (finite - 1))] : 0
+	return Math.max(MIN_RANGE_IN_TOLERANCES * tolerance, percentile)
+}
+
+/**
  * Measure what changed between two scans, both given in the same space, placed as the
  * Overlay places them. The arrays are reordered, in place, so a worker measures its own
  * copies without copying them again; the points coloured come back in that order.
@@ -164,18 +189,6 @@ export function measureCloudChanges(open, earlier, { millimetresPerUnit = 1, onP
 		removed: coloured(earlier, removed.distance, -1),
 	}
 
-	// A typed array sorts numbers without a comparison function, fast for millions of them
-	const sizes = new Float32Array(result.added.change.length + result.removed.change.length)
-	let finite = 0
-	for (const values of [result.added.change, result.removed.change]) {
-		for (const value of values) {
-			if (Number.isFinite(value)) {
-				sizes[finite++] = Math.abs(value)
-			}
-		}
-	}
-	const sorted = sizes.subarray(0, finite).sort()
-	const percentile = finite ? sorted[Math.floor(RANGE_PERCENTILE * (finite - 1))] : 0
-	result.range = Math.max(MIN_RANGE_IN_TOLERANCES * tolerance, percentile)
+	result.range = colourRange(result.added.change, result.removed.change, tolerance)
 	return result
 }

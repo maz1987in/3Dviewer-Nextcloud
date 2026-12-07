@@ -44,7 +44,7 @@ the key.
   scan). Two clouds have no surface to be inside or outside of; added and removed come from
   measuring both ways.
 - **A scan against a mesh.** The distance from each point to the mesh's surface is a different
-  measure, with its own sign. Not offered.
+  measure, with its own sign. Not offered. Done: `2026-12-07-scan-mesh-changes-design.md`.
 - **Aligning the two scans** (registration). They are measured where Overlay puts them, in the
   coordinates their files were written in.
 - **Telling a change from a part scanned only once.** Where one scan reaches further than the

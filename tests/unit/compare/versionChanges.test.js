@@ -4,7 +4,7 @@
  * material) and negative where it is inside (removed material).
  */
 import * as THREE from 'three'
-import { measureChanges, changeTolerance } from '../../../src/compare/versionChanges.js'
+import { measureChanges, measureSurfaceChanges, changeTolerance } from '../../../src/compare/versionChanges.js'
 
 function partOf(geometry, matrix = null) {
 	const copy = matrix ? geometry.clone().applyMatrix4(matrix) : geometry
@@ -155,5 +155,107 @@ describe('changeTolerance', () => {
 
 	test('treats an unknown unit as millimetres', () => {
 		expect(changeTolerance(1, 0)).toBeCloseTo(0.01, 8)
+	})
+})
+
+describe('measureSurfaceChanges: a scan\'s points against a mesh\'s surface', () => {
+	const points = (...list) => new Float32Array(list.flat())
+	const cube = (size = 10) => [partOf(box(size))]
+	/** The points coloured each way, as [x, y, z, change] */
+	const listed = ({ positions, change }) => [...change].map((value, i) => [positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2], value])
+
+	test('points on the surface are not coloured', () => {
+		const result = measureSurfaceChanges(points([5, 0, 0], [0, -5, 1], [2, 3, 5], [-5, -5, -5]), cube())
+		expect(result.added.change).toHaveLength(0)
+		expect(result.removed.change).toHaveLength(0)
+		expect(result.largestAdded).toBe(0)
+		expect(result.largestRemoved).toBe(0)
+	})
+
+	test('a point outside is added and one inside removed, each as far as it is from the surface', () => {
+		const result = measureSurfaceChanges(points([6, 0, 0], [0, -3, 1], [1, 1, 1]), cube())
+		expect(listed(result.added)).toEqual([[6, 0, 0, expect.closeTo(1, 5)]])
+		expect(listed(result.removed)).toEqual([[0, -3, 1, expect.closeTo(-2, 5)], [1, 1, 1, expect.closeTo(-4, 5)]])
+		expect(result.largestAdded).toBeCloseTo(1, 5)
+		expect(result.largestRemoved).toBeCloseTo(4, 5)
+	})
+
+	test('with the mesh open, the sign is turned round: a scanned point outside it is what it lacks', () => {
+		const result = measureSurfaceChanges(points([6, 0, 0], [0, -3, 1]), cube(), { sign: -1 })
+		expect(listed(result.removed)).toEqual([[6, 0, 0, expect.closeTo(-1, 5)]])
+		expect(listed(result.added)).toEqual([[0, -3, 1, expect.closeTo(2, 5)]])
+		expect(result.largestAdded).toBeCloseTo(2, 5)
+		expect(result.largestRemoved).toBeCloseTo(1, 5)
+	})
+
+	test('points off a corner and an edge are outside', () => {
+		const result = measureSurfaceChanges(points([6, 6, 6], [6, -6, 0]), cube())
+		expect(listed(result.added).map((row) => row[3])).toEqual([expect.closeTo(Math.sqrt(3), 5), expect.closeTo(Math.sqrt(2), 5)])
+		expect(result.removed.change).toHaveLength(0)
+	})
+
+	test('the tolerance is the mesh\'s, from its diagonal, however far the points reach', () => {
+		// A 100-unit cube: diagonal 173.2, tolerance 0.0866 at a millimetre a unit
+		const result = measureSurfaceChanges(points([50.05, 0, 0], [50.2, 0, 0], [5000, 0, 0]), cube(100), { millimetresPerUnit: 1 })
+		expect(result.tolerance).toBeCloseTo(changeTolerance(Math.sqrt(3) * 100, 1), 6)
+		expect(listed(result.added).map((row) => row[0])).toEqual([expect.closeTo(50.2, 4), 5000])
+	})
+
+	test('the floor of the tolerance is in millimetres', () => {
+		// A 10 m cube in metres: 0.05 % of its diagonal is 8.7 mm
+		const metres = measureSurfaceChanges(points([5.005, 0, 0]), cube(), { millimetresPerUnit: 1000 })
+		expect(metres.tolerance).toBeCloseTo(changeTolerance(Math.sqrt(3) * 10, 1000), 8)
+		expect(metres.added.change).toHaveLength(0)
+	})
+
+	test('the colours are at full strength from the 95th percentile on, so a few far points do not fade the rest', () => {
+		const far = Array.from({ length: 100 }, (_, i) => [5 + (i + 1), 0, 0])
+		const result = measureSurfaceChanges(points(...far), cube())
+		expect(result.range).toBeCloseTo(95, 4)
+		expect(result.largestAdded).toBeCloseTo(100, 4)
+	})
+
+	test('the range is never under four tolerances', () => {
+		const result = measureSurfaceChanges(points([5.02, 0, 0]), cube())
+		expect(result.range).toBeCloseTo(4 * result.tolerance, 8)
+	})
+
+	test('with no surface at all, every point is as far as can be', () => {
+		const result = measureSurfaceChanges(points([1, 2, 3], [4, 5, 6]), [])
+		expect([...result.added.change]).toEqual([Infinity, Infinity])
+		expect(result.largestAdded).toBe(Infinity)
+		expect(result.largestRemoved).toBe(0)
+		const turned = measureSurfaceChanges(points([1, 2, 3]), [], { sign: -1 })
+		expect([...turned.removed.change]).toEqual([-Infinity])
+		expect(turned.largestRemoved).toBe(Infinity)
+	})
+
+	test('a point at the tolerance is coloured or not once, never leaving an empty place among those coloured', () => {
+		// A point off the corner, whose distance a Float32Array rounds down: the tolerance is put
+		// between the two, so the point is past it in full precision and within it once stored
+		let e = 0
+		let d = 0
+		for (let x = 5.4; ; x += 1e-4) {
+			e = Math.fround(x) - 5
+			d = Math.hypot(e, e, e)
+			if (Math.fround(d) < d) {
+				break
+			}
+		}
+		const tolerance = (d + Math.fround(d)) / 2
+		const result = measureSurfaceChanges(points([5 + e, 5 + e, 5 + e], [7, 0, 0]), cube(), { millimetresPerUnit: 0.01 / tolerance })
+		expect(result.tolerance).toBeGreaterThan(Math.fround(d))
+		expect(result.tolerance).toBeLessThan(d)
+		expect(listed(result.added)).toEqual([[7, 0, 0, expect.closeTo(2, 5)]])
+	})
+
+	test('progress reaches the total and never goes past it', () => {
+		const calls = []
+		const many = Array.from({ length: 500 }, (_, i) => [Math.cos(i), Math.sin(i), (i % 20) - 10])
+		measureSurfaceChanges(points(...many), cube(), { onProgress: (done, total) => calls.push([done, total]) })
+		expect(calls.length).toBeGreaterThan(1)
+		const [lastDone, lastTotal] = calls[calls.length - 1]
+		expect(lastDone).toBe(lastTotal)
+		expect(calls.every(([done, total]) => done <= total)).toBe(true)
 	})
 })

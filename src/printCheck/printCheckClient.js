@@ -180,6 +180,26 @@ export function measureScanChanges(open, earlier, { matrices, millimetresPerUnit
 }
 
 /**
+ * How far each point of a scan is from a mesh's surface (compare/versionChanges.measureSurfaceChanges),
+ * off the page's thread. The scan's positions are copied to the worker and moved there by
+ * `matrix`; the mesh's parts are given already in the space measured in.
+ *
+ * @param {Float32Array} points - xyz per point of the scan
+ * @param {Array<{positions: Float32Array, index: ?Uint32Array}>} surfaces - The mesh's parts
+ * @param {object} options - Options
+ * @param {?number[]} options.matrix - 16 numbers (column-major) taking the points into the
+ *   space measured in, or null to leave them
+ * @param {number} options.millimetresPerUnit - Millimetres in one unit of that space
+ * @param {number} options.sign - 1 when the scan is the open model, -1 when the mesh is
+ * @param {AbortSignal} [options.signal] - Stops it, and ends the worker
+ * @param {function(number, number): void} [options.onProgress] - Progress, `(done, total)`
+ * @return {Promise<object>} measureSurfaceChanges' result, in that space's units
+ */
+export function measureSurfaceChanges(points, surfaces, { matrix, millimetresPerUnit, sign, signal, onProgress } = {}) {
+	return run('surfaceChanges', [{ positions: points }, ...surfaces], { signal, onProgress, extra: { matrix, millimetresPerUnit, sign } })
+}
+
+/**
  * A worker that keeps one model for Print check's measurements.
  *
  * @param {Array<object>} parts - The model's parts, in their own space: `positions`

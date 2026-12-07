@@ -21,6 +21,7 @@
 import * as THREE from 'three'
 import { MeshBVH } from 'three-mesh-bvh'
 import { measureBounds, weldTolerance, weldVertices } from '../printCheck/meshWeld.js'
+import { colourRange } from './cloudChanges.js'
 
 // Changes smaller than this share of the model's diagonal are not shown: two exports of the
 // same CAD model differ by about that much where curves are cut into triangles
@@ -127,30 +128,17 @@ function cornerNormals(positions, index, ids, count) {
 }
 
 /**
- * Measure how far each vertex of the open version is from the earlier version.
+ * A surface to measure against: the parts as one, in a bounding volume hierarchy.
  *
- * Both are given in the same space, placed as the Overlay places them, so a part that did
- * not change lies on its earlier self.
- *
- * @param {Array<{positions: Float32Array, index: ?(Uint16Array|Uint32Array)}>} current - The
- *   open version's parts
- * @param {Array<{positions: Float32Array, index: ?(Uint16Array|Uint32Array)}>} earlier - The
- *   earlier version's parts, measured against as one surface
- * @param {object} [options] - Options
- * @param {function(number, number): void} [options.onProgress] - Called as `(done, total)` in
- *   vertices, at most every 2% of the work
- * @return {{distance: Float32Array[], largestAdded: number, largestRemoved: number}} Per part of
- *   `current`, a signed distance per vertex in its units (Infinity when there is no earlier
- *   surface); and the furthest any vertex moved out and in, both 0 or more
+ * @param {Array<{positions: Float32Array, index: ?(Uint16Array|Uint32Array)}>} parts - Its parts
+ * @return {?{signedDistance: function(number, number, number): number, diagonal: number}} How
+ *   far a point is from it, positive outside it and negative inside, Infinity where it has
+ *   no nearest point; and its diagonal. Null when it has no triangles.
  */
-export function measureChanges(current, earlier, { onProgress = null } = {}) {
-	const distance = current.map((part) => new Float32Array(Math.floor(part.positions.length / 3)))
-	const total = distance.reduce((sum, values) => sum + values.length, 0)
-	const merged = merge(earlier)
+function surfaceOf(parts) {
+	const merged = merge(parts)
 	if (merged.index.length === 0) {
-		distance.forEach((values) => values.fill(Infinity))
-		onProgress?.(total, total)
-		return { distance, largestAdded: total > 0 ? Infinity : 0, largestRemoved: 0 }
+		return null
 	}
 
 	// Corners shared by several faces, and the same corner written once per face in an STL,
@@ -177,7 +165,7 @@ export function measureChanges(current, earlier, { onProgress = null } = {}) {
 	 * @param {number} x - x of the point
 	 * @param {number} y - y of the point
 	 * @param {number} z - z of the point
-	 * @return {number} Its signed distance to the earlier surface
+	 * @return {number} Its signed distance to the surface
 	 */
 	const signedDistance = (x, y, z) => {
 		point.set(x, y, z)
@@ -215,6 +203,38 @@ export function measureChanges(current, earlier, { onProgress = null } = {}) {
 		return away.dot(facing) < 0 ? -hit.distance : hit.distance
 	}
 
+	const diagonal = Math.hypot(bounds.max[0] - bounds.min[0], bounds.max[1] - bounds.min[1], bounds.max[2] - bounds.min[2])
+	return { signedDistance, diagonal }
+}
+
+/**
+ * Measure how far each vertex of the open version is from the earlier version.
+ *
+ * Both are given in the same space, placed as the Overlay places them, so a part that did
+ * not change lies on its earlier self.
+ *
+ * @param {Array<{positions: Float32Array, index: ?(Uint16Array|Uint32Array)}>} current - The
+ *   open version's parts
+ * @param {Array<{positions: Float32Array, index: ?(Uint16Array|Uint32Array)}>} earlier - The
+ *   earlier version's parts, measured against as one surface
+ * @param {object} [options] - Options
+ * @param {function(number, number): void} [options.onProgress] - Called as `(done, total)` in
+ *   vertices, at most every 2% of the work
+ * @return {{distance: Float32Array[], largestAdded: number, largestRemoved: number}} Per part of
+ *   `current`, a signed distance per vertex in its units (Infinity when there is no earlier
+ *   surface); and the furthest any vertex moved out and in, both 0 or more
+ */
+export function measureChanges(current, earlier, { onProgress = null } = {}) {
+	const distance = current.map((part) => new Float32Array(Math.floor(part.positions.length / 3)))
+	const total = distance.reduce((sum, values) => sum + values.length, 0)
+	const surface = surfaceOf(earlier)
+	if (!surface) {
+		distance.forEach((values) => values.fill(Infinity))
+		onProgress?.(total, total)
+		return { distance, largestAdded: total > 0 ? Infinity : 0, largestRemoved: 0 }
+	}
+	const { signedDistance } = surface
+
 	const step = Math.max(1, Math.floor(total / 50))
 	let done = 0
 	let largestAdded = 0
@@ -248,4 +268,77 @@ export function measureChanges(current, earlier, { onProgress = null } = {}) {
 		}
 	})
 	return { distance, largestAdded, largestRemoved }
+}
+
+/**
+ * Measure how far each point of a scan is from a mesh's surface, both given in the same space,
+ * placed as the Overlay places them. Only the points further than the tolerance are returned,
+ * as added and removed, in the shape compare/cloudChanges.measureCloudChanges returns, so the
+ * same overlay draws them.
+ *
+ * The tolerance is the mesh's (changeTolerance of its diagonal): the design is what is
+ * measured against, and a scan's own extent (the bench it was scanned on) would move it.
+ *
+ * @param {Float32Array} points - xyz per point of the scan
+ * @param {Array<{positions: Float32Array, index: ?(Uint16Array|Uint32Array)}>} surfaces - The
+ *   mesh's parts, measured against as one surface
+ * @param {object} [options] - Options
+ * @param {number} [options.millimetresPerUnit] - Millimetres in one unit of the positions
+ * @param {number} [options.sign] - 1 when the scan is the open model, -1 when the mesh is: a
+ *   change is positive where the open model has material the compared one does not
+ * @param {function(number, number): void} [options.onProgress] - Called as `(done, total)` in
+ *   points, at most every 2% of the work
+ * @return {{tolerance: number, range: number, largestAdded: number, largestRemoved: number,
+ *   added: {positions: Float32Array, change: Float32Array},
+ *   removed: {positions: Float32Array, change: Float32Array}}} In the positions' units, as
+ *   measureCloudChanges gives them; Infinity for every point when the mesh has no triangles
+ */
+export function measureSurfaceChanges(points, surfaces, { millimetresPerUnit = 1, sign = 1, onProgress = null } = {}) {
+	const count = Math.floor(points.length / 3)
+	const surface = surfaceOf(surfaces)
+	const tolerance = changeTolerance(surface?.diagonal ?? 0, millimetresPerUnit)
+	const change = new Float32Array(count)
+	const step = Math.max(1, Math.floor(count / 50))
+	let added = 0
+	let removed = 0
+	let largestAdded = 0
+	let largestRemoved = 0
+	for (let i = 0; i < count; i++) {
+		change[i] = sign * (surface ? surface.signedDistance(points[i * 3], points[i * 3 + 1], points[i * 3 + 2]) : Infinity)
+		// Read back as stored, so a change at the tolerance is sorted here as it is below
+		const value = change[i]
+		if (value > tolerance) {
+			added++
+			largestAdded = Math.max(largestAdded, value)
+		} else if (-value > tolerance) {
+			removed++
+			largestRemoved = Math.max(largestRemoved, -value)
+		}
+		if (onProgress && ((i + 1) % step === 0 || i + 1 === count)) {
+			onProgress(i + 1, count)
+		}
+	}
+
+	const result = {
+		tolerance,
+		largestAdded,
+		largestRemoved,
+		added: { positions: new Float32Array(added * 3), change: new Float32Array(added) },
+		removed: { positions: new Float32Array(removed * 3), change: new Float32Array(removed) },
+	}
+	let a = 0
+	let r = 0
+	for (let i = 0; i < count; i++) {
+		const value = change[i]
+		const side = value > tolerance ? result.added : (-value > tolerance ? result.removed : null)
+		if (side) {
+			const k = side === result.added ? a++ : r++
+			side.positions[k * 3] = points[i * 3]
+			side.positions[k * 3 + 1] = points[i * 3 + 1]
+			side.positions[k * 3 + 2] = points[i * 3 + 2]
+			side.change[k] = value
+		}
+	}
+	result.range = colourRange(result.added.change, result.removed.change, tolerance)
+	return result
 }
