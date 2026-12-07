@@ -451,6 +451,26 @@ describe('what an element is made of', () => {
 		expect((await material(fakeApi({ units }), 26)).properties[0].value).toBe(value)
 	})
 
+	it('gives a tapered member\'s profiles at its start and its end', async () => {
+		const api = fakeApi({ extra: {
+			33: { Name: wrap('Tapered column') },
+			34: { Name: wrap('Column of one section') },
+			160: { Material: { value: 103 }, Profile: { value: 161 }, Name: null },
+			161: { ProfileName: wrap('HEA300') },
+			162: { MaterialProfiles: [{ value: 160 }] },
+			163: { ForProfileSet: { value: 132 }, CardinalPoint: null, ReferenceExtent: null, ForProfileEndSet: { value: 162 }, CardinalEndPoint: null },
+			164: { ForProfileSet: { value: 132 }, CardinalPoint: null, ReferenceExtent: null, ForProfileEndSet: { value: 132 }, CardinalEndPoint: null },
+			206: { RelatingMaterial: { value: 163 }, RelatedObjects: [{ value: 33 }] },
+			207: { RelatingMaterial: { value: 164 }, RelatedObjects: [{ value: 34 }] },
+		} })
+		expect((await material(api, 33)).properties).toEqual([
+			{ name: 'Profile 1 at the start', value: 'Steel S355, HEA200' },
+			{ name: 'Profile 1 at the end', value: 'Steel S355, HEA300' },
+		])
+		// The same set at both ends: one section
+		expect((await material(api, 34)).properties).toEqual([{ name: 'Profile 1', value: 'Steel S355, HEA200' }])
+	})
+
 	it('takes the first of two materials an element is given, in the panel and the filter alike', async () => {
 		const api = fakeApi({ extra: { 206: { RelatingMaterial: { value: 102 }, RelatedObjects: [{ value: 26 }, { value: 28 }] } } })
 		expect((await material(api, 26)).properties[0]).toEqual({ name: 'Layer 1', value: 'Plaster, 12.5 mm' })
@@ -693,6 +713,11 @@ describe('how an element is classified', () => {
 		expect((await classification(api, 13)).properties).toEqual([{ name: 'Classification', value: 'Uniclass 2015' }])
 	})
 
+	it('gives a reference with only its location that, under its system', async () => {
+		const api = fakeApi({ 42: { Location: wrap('https://uniclass.thenbs.com/taxon/ss_25', 'IFCURIREFERENCE'), Identification: null, Name: null, ReferencedSource: { type: 5, value: 20 }, Description: null, Sort: null }, 903: { RelatingClassification: { value: 42 }, RelatedObjects: [{ value: 13 }] } })
+		expect((await classification(api, 13)).properties).toEqual([{ name: 'Uniclass 2015', value: 'https://uniclass.thenbs.com/taxon/ss_25' }])
+	})
+
 	it('lists nothing for an element of none', async () => {
 		expect(await classification(fakeApi(), 13)).toBeUndefined()
 	})
@@ -762,7 +787,7 @@ describe('how an element is classified', () => {
 		expect(rows(11)).toEqual(['Uniclass 2015: EF_25_10 – External walls', 'OmniClass: 21-02 10 10 – Exterior Walls'])
 		expect(rows(12)).toContain('Classification: B20 10')
 		expect(rows(13).filter((row) => row.startsWith('Classification') || row.startsWith('Uniclass'))).toEqual([])
-		expect((index.get(10) ?? []).flat().find((p) => p.value === 'Ss_25_10_30 – Wall systems').text).toBe('uniclass 2015: ss_25_10_30 – wall systems')
+		expect((index.get(10) ?? []).flat().find((p) => p.value === 'Ss_25_10_30 – Wall systems').text).toBe('uniclass 2015: ss_25_10_30 - wall systems')
 		await reader.index([10])
 		expect(api.GetLineIDsWithType.mock.calls.filter(([, type]) => type === 7)).toHaveLength(1)
 	})
@@ -836,6 +861,13 @@ describe('units', () => {
 		expect(propertyRow({ Name: wrap('Min'), LowerBoundValue: measure(1, 'IFCLENGTHMEASURE'), UpperBoundValue: null }, unitOf)).toEqual({ name: 'Min', value: '≥ 1 mm' })
 		expect(propertyRow({ Name: wrap('Max'), LowerBoundValue: null, UpperBoundValue: measure(10, 'IFCLENGTHMEASURE') }, unitOf)).toEqual({ name: 'Max', value: '≤ 10 mm' })
 		expect(propertyRow({ Name: wrap('Max'), UpperBoundValue: measure(10, 'IFCLENGTHMEASURE') })).toEqual({ name: 'Max', value: '≤ 10' })
+	})
+
+	it('gives a list of numbers its unit once, and a list of anything else none', () => {
+		const unitOf = (wrapped) => (measureUnitType(wrapped) === 'LENGTHUNIT' ? 'mm' : '')
+		expect(propertyRow({ Name: wrap('Widths'), ListValues: [measure(1, 'IFCLENGTHMEASURE'), measure(2, 'IFCLENGTHMEASURE')] }, unitOf)).toEqual({ name: 'Widths', value: '1, 2 mm' })
+		expect(propertyRow({ Name: wrap('Marks'), ListValues: [measure(1, 'IFCLENGTHMEASURE'), wrap('A')] }, unitOf)).toEqual({ name: 'Marks', value: '1, A' })
+		expect(propertyRow({ Name: wrap('Widths'), ListValues: [measure(1, 'IFCLENGTHMEASURE')] })).toEqual({ name: 'Widths', value: '1' })
 	})
 
 	it('gives a unit only to a number: a yes, a no or a label stays as it is', () => {

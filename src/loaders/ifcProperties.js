@@ -157,6 +157,9 @@ export function propertyRow(line, unitOf = () => '') {
 		if (value !== '') {
 			if (typeof line[field]?.value === 'number') {
 				value = withUnit(value, unitOf(line[field], line))
+			} else if (Array.isArray(line[field]) && line[field].every((item) => typeof item?.value === 'number')) {
+				// A list of numbers: its unit once, after the last, from its first
+				value = withUnit(value, unitOf(line[field][0], line))
 			}
 			break
 		}
@@ -317,6 +320,18 @@ export async function openIfcProperties(file) {
 		const listed = (field, row) => refs(field).slice(0, MAX_MATERIAL_ROWS)
 			.map((part, i) => row(materialLine(part), i + 1))
 			.filter(({ value }) => value !== '')
+		if ('ForProfileEndSet' in line) {
+			// A tapered member: its profiles at its start, and at its end where they differ
+			const start = materialRowsOf(line.ForProfileSet?.value, depth + 1)
+			const end = line.ForProfileEndSet?.value === line.ForProfileSet?.value ? [] : materialRowsOf(line.ForProfileEndSet?.value, depth + 1)
+			if (end.length === 0 || JSON.stringify(end) === JSON.stringify(start)) {
+				return start
+			}
+			return [
+				...start.map(({ name, value }) => ({ name: t('threedviewer', '{name} at the start', { name }), value })),
+				...end.map(({ name, value }) => ({ name: t('threedviewer', '{name} at the end', { name }), value })),
+			]
+		}
 		if ('ForLayerSet' in line || 'ForProfileSet' in line) {
 			return materialRowsOf((line.ForLayerSet ?? line.ForProfileSet)?.value, depth + 1)
 		}
@@ -401,7 +416,8 @@ export async function openIfcProperties(file) {
 			const value = formatValue(line.Name)
 			return value === '' ? null : { name: unnamed, value }
 		}
-		const value = [...new Set([formatValue(line.Identification ?? line.ItemReference), formatValue(line.Name)])].filter(Boolean).join(' – ')
+		// A code and a title, or the location of a reference that gives neither
+		const value = [...new Set([formatValue(line.Identification ?? line.ItemReference), formatValue(line.Name)])].filter(Boolean).join(' – ') || formatValue(line.Location)
 		return value === '' ? null : { name: systemOf(line) || unnamed, value }
 	}
 	const classificationRows = (ids) => [...new Set(ids)]
