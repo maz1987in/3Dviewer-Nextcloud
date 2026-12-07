@@ -38,7 +38,8 @@ zipping them shows no overlay at all, though either can take seconds.
 - `exportPartsEach(parts, naming, write, { onFile, download, onProgress })`: `onProgress`
   is optional and called with `{ step: 'part', index, total, label }` before each part is
   written, `{ step: 'save', index, total }` before each file is saved, and
-  `{ step: 'zip' }` before the files are zipped. `index` counts from 0. `total` is the
+  `{ step: 'zip' }` before the files are zipped, and `{ step: 'done', total }` once they are
+  saved or downloaded, never when the set fails. `index` counts from 0. `total` is the
   number of parts for `part`, the number of files for `save`. `writePartsEach` passes it
   through.
 - `eachPartPercentage(step, inner)` in `utils/eachPartExport.js`: the set's percentage
@@ -49,3 +50,5 @@ zipping them shows no overlay at all, though either can take seconds.
   - The overlay shows while `isExporting || eachPartStep`.
   - `exportProgressShown` (computed) is the single export's progress outside a set, and
     during one the set's stage text with `eachPartPercentage`.
+  - After the set is written, `handleExport` waits `SET_DONE_MS` (500 ms), the bar full and
+    "Export complete" shown, before the success toast, as a single export holds its 100 %.

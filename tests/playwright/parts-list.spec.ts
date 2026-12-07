@@ -821,10 +821,11 @@ test.describe('exporting only the parts showing', () => {
 		await onlyChosen(page).click()
 		await panel(page).getByRole('switch', { name: 'Each to its own file' }).click()
 		await panel(page).getByLabel('Export model format').selectOption('stl')
-		// Each time the overlay is put on the page
+		// Each time the overlay is put on the page, and each step and percentage it shows
 		await page.evaluate(() => {
-			const win = window as unknown as { overlaysShown: number }
+			const win = window as unknown as { overlaysShown: number, overlaySaid: string[] }
 			win.overlaysShown = 0
+			win.overlaySaid = []
 			new MutationObserver((records) => {
 				for (const record of records) {
 					for (const node of record.addedNodes) {
@@ -833,7 +834,12 @@ test.describe('exporting only the parts showing', () => {
 						}
 					}
 				}
-			}).observe(document.body, { childList: true, subtree: true })
+				const overlay = document.querySelector('.export-progress-overlay')
+				const said = overlay ? `${overlay.querySelector('.export-stage')?.textContent?.trim()} ${overlay.querySelector('.export-percentage')?.textContent?.trim()}` : null
+				if (said && win.overlaySaid[win.overlaySaid.length - 1] !== said) {
+					win.overlaySaid.push(said)
+				}
+			}).observe(document.body, { childList: true, subtree: true, characterData: true })
 		})
 
 		await panel(page).getByRole('button', { name: 'Save STL next to the model' }).click()
@@ -843,11 +849,10 @@ test.describe('exporting only the parts showing', () => {
 		// Both parts written: the set's bar at 80 %, the saves its last fifth
 		await expect(overlay.locator('.export-percentage')).toHaveText('80%')
 		release()
-		// Complete, its bar full, for a moment before it closes
-		await expect(overlay.locator('.export-stage')).toHaveText('Export complete')
-		await expect(overlay.locator('.export-percentage')).toHaveText('100%')
 		await expect(page.getByText('Saved 2 files next to the model')).toBeVisible()
 		await expect(overlay).toHaveCount(0)
+		// Complete, its bar full, before it closed
+		expect(await page.evaluate(() => (window as unknown as { overlaySaid: string[] }).overlaySaid.at(-1))).toBe('Export complete 100%')
 		expect(puts).toEqual(['assembly - Bolt.stl', 'assembly - Housing.stl'])
 		// Up once for the whole set, not once for each part
 		expect(await page.evaluate(() => (window as unknown as { overlaysShown: number }).overlaysShown)).toBe(1)

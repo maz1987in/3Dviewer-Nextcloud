@@ -155,9 +155,13 @@ describe('exportPartsEach, when a save fails or there is no part', () => {
 			}
 		})
 
-		await expect(exportPartsEach(parts, { base: 'm', ext: 'stl' }, write, { onFile, download: jest.fn() }))
+		const onProgress = jest.fn()
+
+		await expect(exportPartsEach(parts, { base: 'm', ext: 'stl' }, write, { onFile, download: jest.fn(), onProgress }))
 			.rejects.toMatchObject({ name: 'ExportSaveError', saved: 1, total: 3 })
 		expect(onFile).toHaveBeenCalledTimes(2)
+		// Not shown complete before the toast says it failed
+		expect(onProgress).not.toHaveBeenCalledWith(expect.objectContaining({ step: 'done' }))
 	})
 
 	test('with no part at all, nothing is written, and it says so as an export of nothing would', async () => {
@@ -165,7 +169,9 @@ describe('exportPartsEach, when a save fails or there is no part', () => {
 		const onFile = jest.fn()
 
 		await expect(exportPartsEach([], { base: 'm', ext: 'stl' }, write, { download })).rejects.toMatchObject({ name: 'NothingToExportError', format: 'STL' })
-		await expect(exportPartsEach([], { base: 'm', ext: 'stl' }, write, { onFile, download })).rejects.toMatchObject({ name: 'NothingToExportError' })
+		const onProgress = jest.fn()
+		await expect(exportPartsEach([], { base: 'm', ext: 'stl' }, write, { onFile, download, onProgress })).rejects.toMatchObject({ name: 'NothingToExportError' })
+		expect(onProgress).not.toHaveBeenCalledWith(expect.objectContaining({ step: 'done' }))
 		expect(download).not.toHaveBeenCalled()
 		expect(onFile).not.toHaveBeenCalled()
 	})
