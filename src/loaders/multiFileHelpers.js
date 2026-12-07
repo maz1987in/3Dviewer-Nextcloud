@@ -264,6 +264,11 @@ export async function getFileIdByPath(filePath) {
  * Both cases are listed because the lookup is by exact path when the listing is
  * unavailable; where a listing exists, matching against it is case-insensitive anyway.
  */
+// The image types the folder fallback (fetchFbxDependencies) takes from a model's folder,
+// and a name ending in one of them
+const FOLDER_IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'tga', 'tif', 'tiff', 'bmp', 'gif']
+const NAMES_AN_IMAGE = new RegExp(`\\.(?:${FOLDER_IMAGE_EXTENSIONS.join('|')})(?![a-z0-9])`, 'i')
+
 const COMMON_TEXTURE_DIRS = [
 	'textures', 'texture', 'Texture', 'TEXTURE', 'TEXTURES',
 	'images', 'image', 'Image', 'IMAGE',
@@ -1027,7 +1032,7 @@ async function fetchFbxDependencies(baseFilename, fileId, dirPath) {
 	const dependencies = []
 	const missingFiles = [] // FBX/3DS speculatively loads all textures, so missing is usually empty
 
-	const textureExtensions = ['png', 'jpg', 'jpeg', 'tga', 'tif', 'tiff', 'bmp', 'gif']
+	const textureExtensions = FOLDER_IMAGE_EXTENSIONS
 	const visited = new Set()
 
 	// Strip leading slash from the model's root directory so we can compute
@@ -1193,6 +1198,32 @@ export async function fetchUsdDependencies(buffer, filename, fileId, dirPath) {
 	}
 }
 
+/**
+ * Whether a model names an image file anywhere in it: a ".png" or ".JPG" ending a name,
+ * in its text or in the strings of its binary structures. The folder fallback downloads
+ * the images a model's folder holds so the loader can match them to the names the model
+ * uses; a model that names none has nothing they could stand in for.
+ *
+ * @param {string|ArrayBuffer|Uint8Array} source - The model's text or bytes
+ * @return {boolean} True when an image file name appears in it
+ */
+export function namesAnImage(source) {
+	if (typeof source === 'string') {
+		return NAMES_AN_IMAGE.test(source)
+	}
+	const view = source instanceof Uint8Array ? source : new Uint8Array(source)
+	// Read in slices, as latin1 so each byte is one character; a slice overlaps the next
+	// by a name's ending so one split across the boundary is still seen
+	const SLICE = 1 << 20
+	const decoder = new TextDecoder('latin1')
+	for (let at = 0; at < view.length; at += SLICE) {
+		if (NAMES_AN_IMAGE.test(decoder.decode(view.subarray(at, Math.min(view.length, at + SLICE + 6))))) {
+			return true
+		}
+	}
+	return false
+}
+
 export async function loadModelWithDependencies(fileId, filename, extension, dirPath) {
 	logger.info('MultiFileHelpers', ' Loading model with dependencies:', {
 		fileId,
@@ -1298,7 +1329,8 @@ export async function loadModelWithDependencies(fileId, filename, extension, dir
 		// than before; on a share page there is nothing to fall back to. A model with
 		// embedded textures was understood, so it does not go downloading the folder's
 		// images for textures it already holds.
-		if (dependencyResult.found.length === 0 && dependencyResult.embedded.length === 0 && !isPublicShare()) {
+		// A model that names no image file has no texture for the folder's images to be.
+		if (dependencyResult.found.length === 0 && dependencyResult.embedded.length === 0 && !isPublicShare() && namesAnImage(arrayBuffer)) {
 			dependencyResult = await fetchFbxDependencies(filename, fileId, dirPath)
 		}
 	} else if (isUsdStage(extension)) {
@@ -1313,7 +1345,8 @@ export async function loadModelWithDependencies(fileId, filename, extension, dir
 		// find its textures by listing the folder. Keep that as a fallback so this is
 		// not a regression for files the patterns do not cover; on a share page the
 		// listing is unavailable and there is nothing to fall back to.
-		if (dependencyResult.found.length === 0 && !isPublicShare()) {
+		// A document that names no image file has no texture for the folder's images to be.
+		if (dependencyResult.found.length === 0 && !isPublicShare() && namesAnImage(xmlText)) {
 			dependencyResult = await fetchFbxDependencies(filename, fileId, dirPath)
 		}
 	}

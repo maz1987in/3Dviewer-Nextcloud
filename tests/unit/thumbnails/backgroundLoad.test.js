@@ -169,17 +169,12 @@ describe('loadModelForBackground', () => {
 		expect(result.dependencies).toEqual([])
 	})
 
-	it('(the viewer\'s loader, for contrast, lists the tree and downloads every image)', async () => {
+	it('(the viewer\'s loader, which can list the tree, does not for an FBX that names no image)', async () => {
 		const server = serve(PHOTO_FOLDER)
 
 		await loadModelWithDependencies(10, 'robot.fbx', 'fbx', 'Projects')
 
-		expect(server.urls().filter((url) => url.includes('/api/files/list')).length).toBeGreaterThan(0)
-		expect(server.urls()).toEqual(expect.arrayContaining([
-			'/index.php/apps/threedviewer/api/file/11',
-			'/index.php/apps/threedviewer/api/file/12',
-			'/index.php/apps/threedviewer/api/file/14',
-		]))
+		expect(server.urls()).toEqual(['/index.php/apps/threedviewer/api/file/10'])
 	})
 
 	it('a .gltf whose .bin is over the remaining budget stops before fetching it', async () => {
