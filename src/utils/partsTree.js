@@ -557,7 +557,7 @@ export function createPartsVisibility(model) {
 		 * @return {boolean} Whether it is one of the rows isolated
 		 */
 		isIsolated(record) {
-			return isolated !== null && isolated.ids.includes(record.id)
+			return isolated !== null && isolated.idSet.has(record.id)
 		},
 
 		/** @return {number} How many nodes the user has hidden */
@@ -640,7 +640,14 @@ export function createPartsVisibility(model) {
 				}
 				return false
 			}
-			const records = all.filter((record, i) => !isInsideGiven(record) && all.findIndex((other) => other.id === record.id) === i)
+			const seen = new Set()
+			const records = all.filter((record) => {
+				if (isInsideGiven(record) || seen.has(record.id)) {
+					return false
+				}
+				seen.add(record.id)
+				return true
+			})
 			// The rows drawn: those given and every row they are inside
 			const kept = new Set()
 			records.forEach((record) => {
@@ -662,7 +669,7 @@ export function createPartsVisibility(model) {
 					hid.add(node)
 				}
 			}
-			isolated = { ids: records.map((record) => record.id), undo, hid }
+			isolated = { ids: records.map((record) => record.id), idSet: seen, undo, hid }
 
 			// Beside each row kept, what is not kept is hidden, and the rows kept are shown
 			const done = new Set()

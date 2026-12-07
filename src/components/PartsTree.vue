@@ -225,7 +225,8 @@
 			</div>
 			<!-- Several chosen: how many, and which, in place of one part's properties -->
 			<div v-else-if="several" class="parts-detail">
-				<p class="parts-detail-name">
+				<!-- Read out as it changes: Select all and Ctrl-clicks change nothing else said -->
+				<p class="parts-detail-name" role="status">
 					{{ n('threedviewer', '%n part chosen', '%n parts chosen', chosen.count) }}
 				</p>
 				<ul class="parts-chosen">
@@ -511,10 +512,14 @@ export default {
 			}
 		}
 
+		// A, or the key in A's place where it types no Latin letter (Arabic, Russian), as the
+		// browser's own Ctrl+A does; not that key where it types another letter (Q on AZERTY)
+		const isSelectAllKey = (event) => event.key === 'a' || event.key === 'A' || (event.code === 'KeyA' && !/^[a-z]$/i.test(event.key))
+
 		const onKeydown = (event) => {
 			const command = event.ctrlKey || event.metaKey
 			// Ctrl+A or ⌘+A chooses every row listed, rather than the page's text
-			if (command && !event.altKey && (event.key === 'a' || event.key === 'A')) {
+			if (command && !event.altKey && isSelectAllKey(event)) {
 				props.parts.selectAll()
 				event.preventDefault()
 				event.stopPropagation()

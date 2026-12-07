@@ -328,9 +328,10 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 	 */
 	const isolationIs = (records) => {
 		const isolatedIds = visibility ? visibility.isolatedIds : []
+		const given = new Set(records.map((record) => record.id))
 		return records.length > 0 && isolatedIds.length > 0
 			&& records.every(isInsideIsolated)
-			&& isolatedIds.every((id) => records.some((record) => record.id === id))
+			&& isolatedIds.every((id) => given.has(id))
 	}
 
 	/** How many names the panel lists of the parts chosen. */
@@ -478,7 +479,17 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 			anchorId = null
 			highlight?.clear()
 		} else {
-			highlight.show(ids.flatMap((id) => model.renderablesOf(model.get(id))))
+			// A row inside another chosen row is tinted with it, once
+			const chosenIds = new Set(ids)
+			const outermost = ids.map((id) => model.get(id)).filter((record) => {
+				for (let row = record?.parent; row; row = row.parent) {
+					if (chosenIds.has(row.id)) {
+						return false
+					}
+				}
+				return Boolean(record)
+			})
+			highlight.show(outermost.flatMap((record) => model.renderablesOf(record)))
 		}
 		ifc.value = { id: null, state: 'idle', data: null }
 		touch()
@@ -508,7 +519,12 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 		}
 		if (mode === 'toggle') {
 			if (chosenSet.value.has(record.id)) {
-				const rest = selectedIds.value.filter((other) => other !== record.id)
+				// A chosen row above it would still hold it in Hide and Isolate: it goes too
+				const above = new Set()
+				for (let row = record.parent; row; row = row.parent) {
+					above.add(row.id)
+				}
+				const rest = selectedIds.value.filter((other) => other !== record.id && !above.has(other))
 				anchorId = rest.length > 0 ? rest[rest.length - 1] : null
 				// The list stays where the row was taken out: it follows the last one
 				// chosen only while that one still is

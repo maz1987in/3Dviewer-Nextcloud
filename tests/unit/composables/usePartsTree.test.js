@@ -1243,6 +1243,22 @@ describe('choosing every row listed', () => {
 		parts.toggleExpanded(id('Assembly'), true)
 		parts.selectAll()
 		expect(parts.selectedIds).toEqual([id('Assembly'), id('Left'), id('Right'), id('Pin')])
+		// Each mesh tinted once, though Left is chosen and inside Assembly, which is chosen too
+		expect(tinted()).toBe(3)
+	})
+
+	it('taking a row out takes out the rows chosen above it, so Isolate and Hide leave it out', () => {
+		const { parts, id } = opened()
+		parts.toggleExpanded(id('Assembly'), true)
+		parts.selectAll()
+
+		parts.select(id('Left'), 'toggle')
+
+		expect(parts.selectedIds).toEqual([id('Right'), id('Pin')])
+		parts.isolate(parts.chosen.ids)
+		const shown = parts.rows.filter((row) => !row.hidden && !row.covered).map((row) => row.label)
+		expect(shown).not.toContain('Left')
+		expect(shown).toEqual(expect.arrayContaining(['Right', 'Pin']))
 	})
 
 	it('with a filter typed, chooses its matches', () => {
