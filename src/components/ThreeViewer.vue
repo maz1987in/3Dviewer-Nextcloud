@@ -415,7 +415,7 @@
 		<div
 			v-if="isComparisonMode && hasComparisonModel && diffStats && showDiffOverlay"
 			class="comparison-diff-overlay"
-			:class="{ 'mobile': isMobile }">
+			:class="{ 'mobile': isMobile, 'is-offset': toolsPanelOpen && !isMobile }">
 			<div class="diff-header">
 				<span class="diff-title">{{ t('threedviewer', 'Scene Diff') }}</span>
 				<button
@@ -991,7 +991,7 @@ import FileUnitControl from './FileUnitControl.vue'
 import { getPublicShareContext } from '../composables/usePublicShare.js'
 import { awaitStatusBeforeDownload, scheduleCapture } from '../thumbnails/captureFromViewer.js'
 import { measurementsFromJson, measurementsToJson } from '../utils/measurementJson.js'
-import { millimetresPerUnit, millimetresPerFileUnit, defaultDisplayUnit, formatLength } from '../utils/sourceUnits.js'
+import { millimetresPerUnit, millimetresPerFileUnit, defaultDisplayUnit, formatLength, changeDigits } from '../utils/sourceUnits.js'
 import { usePerformance } from '../composables/usePerformance.js'
 import { useExport, getGeometryStats } from '../composables/useExport.js'
 import { useModelStats } from '../composables/useModelStats.js'
@@ -3596,9 +3596,8 @@ export default {
 			}
 			const value = diffLength(millimetres)
 			const size = Math.abs(value)
-			const digits = size >= 10 ? 1 : (size >= 1 ? 2 : 3)
 			const sign = signed && size > 0 ? (value > 0 ? '+' : '−') : ''
-			return `${sign}${size.toFixed(digits)} ${modelStatsComposable.unitConfig.value.suffix}`
+			return `${sign}${changeDigits(size)} ${modelStatsComposable.unitConfig.value.suffix}`
 		}
 
 		// The key's size field reads and writes the panel's unit
@@ -6357,6 +6356,12 @@ export default {
 	min-width: 250px;
 	max-width: 320px;
 	font-size: 11px;
+}
+
+/* Beside the tools panel while it is open, as the measurement panel is: under it, the
+   Changes key's size field and Automatic could not be reached */
+.comparison-diff-overlay.is-offset {
+	inset-inline-end: 352px;
 }
 
 .comparison-diff-overlay .diff-header {

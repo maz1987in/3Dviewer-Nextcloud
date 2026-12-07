@@ -172,7 +172,11 @@ export function measureCloudChanges(open, earlier, { millimetresPerUnit = 1, tol
 
 	const spacing = Math.max(spacingOf(open, openTree), spacingOf(earlier, earlierTree))
 	const unit = millimetresPerUnit > 0 && Number.isFinite(millimetresPerUnit) ? millimetresPerUnit : 1
-	const tolerance = chosenTolerance(toleranceMm, unit) ?? Math.max(TOLERANCE_FLOOR_MM / unit, SPACINGS_IN_TOLERANCE * spacing)
+	const chosen = chosenTolerance(toleranceMm, unit)
+	const tolerance = chosen ?? Math.max(TOLERANCE_FLOOR_MM / unit, SPACINGS_IN_TOLERANCE * spacing)
+	// A size chosen is the size coloured everywhere: where the scans are sparser than it,
+	// their sampling shows as change, which says that size cannot be told apart there
+	const sparseCheck = chosen === null
 
 	// Each point against the other scan's tree; `others` holds that scan's points in the
 	// tree's order, since the trees were built in place
@@ -183,7 +187,7 @@ export function measureCloudChanges(open, earlier, { millimetresPerUnit = 1, tol
 			const d = Math.sqrt(tree.nearestSq(positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]))
 			if (d > tolerance) {
 				// Where the other scan is sparser, a point has to be further from it
-				const j = tree.lastFound()
+				const j = sparseCheck ? tree.lastFound() : -1
 				const local = j >= 0 ? Math.sqrt(tree.nearestOtherSq(others[j * 3], others[j * 3 + 1], others[j * 3 + 2])) : 0
 				if (!(d <= SPACINGS_IN_TOLERANCE * local)) {
 					distance[i] = d

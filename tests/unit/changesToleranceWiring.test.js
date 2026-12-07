@@ -33,3 +33,14 @@ test('a size set while Changes is shown or measuring measures again with it, and
 test('another comparison or model goes back to the automatic size', () => {
 	expect(SOURCE).toMatch(/watch\(\(\) => \[comparison\.comparisonModel\.value, modelRoot\.value\], \(\) => \{\s*versionChanges\.value\?\.clear\(\)\s*changesToleranceMm\.value = null\s*\}\)/)
 })
+
+test('the key writes a change as its field does, with three figures under one of the unit', () => {
+	const changeLength = /const changeLength = \(millimetres, signed = false\) => \{[\s\S]*?\n\t\t\}/.exec(SOURCE)?.[0] ?? ''
+	expect(changeLength).toContain('changeDigits(size)')
+})
+
+test('the comparison\'s panel, the key in it, stands beside the tools panel while it is open', () => {
+	const panel = /<div\s+v-if="isComparisonMode && hasComparisonModel && diffStats && showDiffOverlay"[\s\S]*?>/.exec(SOURCE)?.[0] ?? ''
+	expect(panel).toContain("'is-offset': toolsPanelOpen && !isMobile")
+	expect(SOURCE).toMatch(/\.comparison-diff-overlay\.is-offset \{\s*inset-inline-end: 352px;/)
+})

@@ -7,6 +7,7 @@ const { nextTick } = require('vue')
 
 const MODULES = {
 	'@nextcloud/l10n': { translate: (_app, text, vars = {}) => text.replace(/{(\w+)}/g, (_, k) => String(vars[k])) },
+	'../utils/sourceUnits.js': require('../../src/utils/sourceUnits.js'),
 }
 
 const done = (overrides = {}) => ({ state: 'done', progress: 1, tolerance: 0.087, automatic: true, largestAdded: 1.2, largestRemoved: 0.4, unchanged: false, ...overrides })
@@ -27,7 +28,8 @@ afterEach(() => document.body.replaceChildren())
 
 test('shows the size in use in the key\'s unit, named, and asks for a size typed, in millimetres', () => {
 	const { events } = mount({ state: done(), perMillimetre: 1 / 25.4, unitSuffix: 'in' })
-	expect(field().value).toBe('0.003')
+	// Three significant figures: 0.087 mm is 0.00343 in, not 0.003
+	expect(field().value).toBe('0.00343')
 	expect(field().getAttribute('aria-label')).toBe('Smallest change coloured, in in')
 	expect(document.body.textContent).toContain('Colour changes over')
 
@@ -72,4 +74,31 @@ test('with nothing changed by more than the size, the field is there to lower it
 	mount({ state: done({ unchanged: true, tolerance: 5, automatic: false }), chosenMm: 5 })
 	expect(document.body.textContent).toContain('Nothing changed by more than 5 mm')
 	expect(field().value).toBe('5.00')
+})
+
+test('a size far under one of the unit keeps three figures, so the field shows the size in use', () => {
+	mount({ state: done({ tolerance: 0.0127, automatic: false }), chosenMm: 0.0127, perMillimetre: 1 / 25.4, unitSuffix: 'in' })
+	expect(field().value).toBe('0.000500')
+})
+
+test('what is typed stays while it measures, however often the progress changes', async () => {
+	const { props } = mount({ state: done() })
+	field().focus()
+	field().value = '0.4'
+	field().dispatchEvent(new Event('input'))
+	props.state = { ...done(), state: 'running', progress: 0.2 }
+	await nextTick()
+	props.state = { ...done(), state: 'running', progress: 0.4 }
+	await nextTick()
+	expect(field().value).toBe('0.4')
+})
+
+test('text the browser cannot read as a number asks for nothing, and the size in use comes back', async () => {
+	const { events } = mount({ state: done({ tolerance: 0.5 }) })
+	// A browser reads "0,2" in a field for numbers as empty, and says the input is bad
+	Object.defineProperty(field(), 'validity', { value: { badInput: true } })
+	change('')
+	await nextTick()
+	expect(events).toEqual([])
+	expect(field().value).toBe('0.500')
 })

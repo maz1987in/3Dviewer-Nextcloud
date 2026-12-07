@@ -347,9 +347,8 @@ test('a smallest change typed in the key measures again with it, and Automatic p
 	await changes.click()
 	await expect(key).toContainText('Nothing changed by more than 12.0 mm')
 
-	// From the keyboard: the tools panel covers the key's far end in this window's size
-	await key.getByRole('button', { name: 'Automatic' }).focus()
-	await page.keyboard.press('Enter')
+	// With the tools panel open, the key stands beside it, where the pointer reaches it
+	await key.getByRole('button', { name: 'Automatic' }).click()
 	await expect(key).toContainText('Removed, up to 10.0 mm')
 	await expect.poll(() => overlayCount(page)).toBe(1)
 	await expect(key.getByRole('button', { name: 'Automatic' })).toHaveCount(0)
