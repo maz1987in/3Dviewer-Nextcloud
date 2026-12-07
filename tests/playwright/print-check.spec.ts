@@ -137,24 +137,33 @@ test('cancelling a running check stops it', async ({ page }) => {
 	// Loads the 240,000-triangle sphere, which takes most of the default 30 s on a CI runner's
 	// software renderer (see the test below that opens print check on it)
 	test.slow()
-	// A check runs in a worker of its own. Hold the second worker's script back (the first
-	// is the closed-model check), so the thickness check is still running when Cancel is
-	// pressed: on a fast machine even a large model finishes before a click lands.
+	// A check runs in a worker of its own. Hold every worker's script after the first (the
+	// session's, which measures) until Cancel has been pressed, so the thickness check is
+	// still running when the click lands: on a fast machine even a large model finishes
+	// before a click does, and on a slow one the button can take seconds to hold still
+	// while the model is drawn, so a hold of fixed length can run out first.
 	let workers = 0
+	let release = () => {}
+	const held = new Promise<void>((resolve) => { release = resolve })
 	await page.route('**/js/print-check-worker-*.mjs', async (route) => {
 		workers++
 		if (workers >= 2) {
-			await new Promise((resolve) => setTimeout(resolve, 4000))
+			await held
 		}
 		await route.continue().catch(() => {})
 	})
-	await openPrintCheck(page, 'big')
-	await expect(card(page)).toContainText('of filament (estimate)', { timeout: 10000 })
-	await card(page).getByRole('button', { name: 'Check wall thickness' }).click()
-	const cancel = card(page).getByRole('button', { name: 'Cancel' })
-	await expect(cancel).toBeVisible()
-	await cancel.click()
-	await expect(card(page).getByRole('button', { name: 'Check wall thickness' })).toBeVisible()
+	try {
+		await openPrintCheck(page, 'big')
+		await expect(card(page)).toContainText('of filament (estimate)', { timeout: 10000 })
+		await card(page).getByRole('button', { name: 'Check wall thickness' }).click()
+		const cancel = card(page).getByRole('button', { name: 'Cancel' })
+		await expect(cancel).toBeVisible()
+		await cancel.click()
+		await expect(card(page).getByRole('button', { name: 'Check wall thickness' })).toBeVisible()
+	} finally {
+		release()
+	}
+	// The cancelled check's worker is gone: nothing it would have found comes in later
 	await page.waitForTimeout(4500)
 	await expect(card(page)).not.toContainText('of the surface is thinner')
 })
