@@ -11,6 +11,8 @@
  * Chrome WebXR Device API Emulator extension.
  */
 
+// eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
+import { translate as t } from '@nextcloud/l10n'
 import { ref, computed } from 'vue'
 import { logger } from '../utils/logger.js'
 
@@ -55,7 +57,7 @@ export function useWebXR() {
 	 */
 	const enterVR = async (renderer) => {
 		if (!renderer || !navigator.xr) {
-			error.value = 'WebXR not available'
+			error.value = t('threedviewer', 'WebXR not available')
 			return false
 		}
 

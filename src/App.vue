@@ -1105,7 +1105,7 @@ export default {
 				this.showSlicerModal = true
 			} else {
 				this.pushToast({
-					message: 'No model loaded',
+					message: this.t('threedviewer', 'No model loaded'),
 					type: 'error',
 					duration: 3000,
 				})
@@ -1153,7 +1153,7 @@ export default {
 		onSlicerError(error) {
 			// Show error toast
 			this.pushToast({
-				message: `Failed to send to slicer: ${error.message}`,
+				message: this.t('threedviewer', 'Failed to send to slicer: {error}', { error: error.message }, undefined, { escape: false, sanitize: false }),
 				type: 'error',
 				duration: 5000,
 			})
