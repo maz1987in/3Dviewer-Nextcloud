@@ -122,7 +122,11 @@ const BUDGETS = [
   // stays here is the switch and when it is offered, the option carried through App and the
   // viewer, the parts read with their labels, and the toasts for a set saved and a set that
   // stopped part-way: 419.0 KB → 420.0 KB raw, 118.9 KB → 119.2 KB gzip.
-  { pattern: /^App-.*\.chunk\.mjs$/, name: 'app', maxRaw: 431000, maxGzip: 123000 },
+  // Raw raised to 435 KB for keeping the Changes sizes per pair compared: reading and writing
+  // them in localStorage (changesSizes.js) and naming the pair (comparedPair.js, split out of
+  // alignmentsApi so the fit's API still loads with the first comparison), read when a pair
+  // is compared: 420.2 KB → 421.5 KB raw, 119.2 KB → 119.7 KB gzip.
+  { pattern: /^App-.*\.chunk\.mjs$/, name: 'app', maxRaw: 435000, maxGzip: 123000 },
   { pattern: /^three-core-.*\.chunk\.mjs$/, name: 'three-core', maxRaw: 800000, maxGzip: 210000 }, // Three.js core
   // Three chunks are named index-<hash>: the main one, a ~280 KB one and a 250-byte one.
   // This used to separate them with /^index-[A-Z][a-z]/, written to exclude one specific

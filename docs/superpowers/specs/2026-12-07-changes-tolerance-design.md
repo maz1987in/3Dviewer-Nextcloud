@@ -38,7 +38,7 @@ job:
 
 - **Choosing the colours.** Orange and purple were picked to be told apart with any colour
   vision and from the ghost's blue; a choice adds a control for little gain.
-- Remembering the size between sessions, or per file.
+- Remembering the size between sessions, or per file. (Done per pair compared: `2026-12-07-remember-changes-sizes-design.md`.)
 - A separate size for what was added and what was removed.
 - Colouring by a maximum as well (a band).
 

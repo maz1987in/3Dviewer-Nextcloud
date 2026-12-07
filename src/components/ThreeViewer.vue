@@ -1008,6 +1008,8 @@ import { applyUp } from '../pointclouds/upAxis.js'
 import { UPS } from '../pointclouds/upValues.js'
 import FileUnitControl from './FileUnitControl.vue'
 import { getPublicShareContext } from '../composables/usePublicShare.js'
+import { alignmentKey } from '../utils/comparedPair.js'
+import { changesSizesKey, readChangesSizes, writeChangesSizes } from '../utils/changesSizes.js'
 import { awaitStatusBeforeDownload, scheduleCapture } from '../thumbnails/captureFromViewer.js'
 import { measurementsFromJson, measurementsToJson } from '../utils/measurementJson.js'
 import { millimetresPerUnit, millimetresPerFileUnit, defaultDisplayUnit, formatLength, changeDigits } from '../utils/sourceUnits.js'
@@ -3397,12 +3399,25 @@ export default {
 		const changesAvailable = computed(() => changesOffered(comparison.diffStats.value, { source: comparison.comparisonSource.value, aligned: comparison.aligned.value }))
 		const changesHoverMm = computed(() => versionChanges.value?.hoverMm.value ?? null)
 		// The smallest change Changes colours, as chosen in its key, in millimetres; null:
-		// the automatic size. Kept while the same two models are compared
+		// the automatic size. Kept for the pair compared, in this browser
 		const changesToleranceMm = ref(null)
 		// For a scan against a mesh, how far a point may be from the mesh before it is left
 		// out, in millimetres; null leaves none out. Kept as the size above is
 		const changesFarMm = ref(null)
 		const changesSizes = () => ({ toleranceMm: changesToleranceMm.value, farMm: changesFarMm.value })
+		// The pair the sizes are kept for: the open file and the file or version compared;
+		// none on a public share or for a model not saved in Nextcloud
+		const changesPairKey = computed(() => {
+			if (getPublicShareContext()) {
+				return null
+			}
+			return changesSizesKey(props.fileId, alignmentKey({
+				source: comparison.comparisonSource.value,
+				fileId: comparison.comparisonFileId.value,
+				versionId: comparison.comparisonVersion.value?.id ?? null,
+			}))
+		})
+		const keepChangesSizes = () => writeChangesSizes(changesPairKey.value, changesSizes())
 		const loadVersionChanges = () => {
 			versionChangesLoading ??= import('../composables/useVersionChanges.js').then(({ useVersionChanges }) => {
 				versionChanges.value = markRaw(useVersionChanges({
@@ -3466,6 +3481,7 @@ export default {
 		 */
 		const setChangesTolerance = (mm) => {
 			changesToleranceMm.value = mm
+			keepChangesSizes()
 			measureChangesAgain()
 		}
 
@@ -3477,15 +3493,18 @@ export default {
 		 */
 		const setChangesFar = (mm) => {
 			changesFarMm.value = mm
+			keepChangesSizes()
 			measureChangesAgain()
 		}
 
 		// Another version, another file, or no comparison at all: the colours no longer apply,
-		// nor the size chosen for them
-		watch(() => [comparison.comparisonModel.value, modelRoot.value], () => {
+		// and the sizes are the new pair's, as last typed for it, or none. The compared file's
+		// id is set after its model, so the pair's key is watched too
+		watch(() => [comparison.comparisonModel.value, modelRoot.value, changesPairKey.value], () => {
 			versionChanges.value?.clear()
-			changesToleranceMm.value = null
-			changesFarMm.value = null
+			const kept = readChangesSizes(changesPairKey.value)
+			changesToleranceMm.value = kept.toleranceMm
+			changesFarMm.value = kept.farMm
 		})
 
 		const toggleTransformGizmo = () => {
