@@ -7,6 +7,7 @@ import { ref, shallowRef, computed } from 'vue'
 import { Plane, Vector3, DoubleSide } from 'three'
 import { logger } from '../utils/logger.js'
 import { restoreOwn, setForViewer } from '../utils/viewerMaterialProps.js'
+import { clearCutPlanes, setCutPlanes } from '../utils/cutPlanes.js'
 
 export function useClippingPlane() {
 	// State
@@ -20,6 +21,8 @@ export function useClippingPlane() {
 	const rendererRef = shallowRef(null)
 	const sceneRef = shallowRef(null)
 	const modelBounds = ref({ min: -1, max: 1 })
+	// The cut as picking reads it (utils/cutPlanes.js)
+	const readCut = () => rendererRef.value?.clippingPlanes ?? []
 
 	// Box-mode state.
 	// Each face has an offset in [0, 1]:
@@ -61,6 +64,8 @@ export function useClippingPlane() {
 		// Enable clipping on the renderer
 		renderer.clippingPlanes = []
 		renderer.localClippingEnabled = true
+		// Picking passes through what the cut takes away: it reads the planes drawn
+		setCutPlanes(readCut)
 
 		// Create the single cross-section plane (plane mode, inactive initially)
 		plane.value = new Plane(new Vector3(0, -1, 0), 0)
@@ -311,6 +316,7 @@ export function useClippingPlane() {
 		if (rendererRef.value) {
 			rendererRef.value.clippingPlanes = []
 		}
+		clearCutPlanes(readCut)
 		plane.value = null
 		rendererRef.value = null
 		sceneRef.value = null

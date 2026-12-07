@@ -6,6 +6,7 @@
 import * as THREE from 'three'
 import { logError } from './error-handler.js'
 import { MARKER_COLORS } from '../config/viewer-config.js'
+import { cutPlanes, keptByCut } from './cutPlanes.js'
 
 /**
  * True if an object is viewer furniture — a gizmo, a picker, a helper, or one of the
@@ -605,12 +606,33 @@ export function raycastHit(event, camera, scene, options = {}) {
 		// Perform raycasting
 		const intersects = raycaster.intersectObjects(intersectableObjects, recursive)
 
-		return intersects.length > 0 ? intersects[0] : null
+		// The first drawn: what the cross-section cuts away is passed through, and a hit
+		// reached that way says so (`throughCut`), being seen from the inside
+		const planes = cutPlanes()
+		const hit = planes.length ? intersects.find((each) => keptByCut(hitPoint(each), planes)) : intersects[0]
+		if (!hit) {
+			return null
+		}
+		hit.throughCut = hit !== intersects[0]
+		return hit
 
 	} catch (error) {
 		logError('modelScaleUtils', 'Failed to perform raycasting', error)
 		return null
 	}
+}
+
+/**
+ * Where a hit is: on a scan, the point itself rather than where the ray passed it.
+ *
+ * @param {object} hit - A raycaster intersection
+ * @return {THREE.Vector3} The point in world space
+ */
+function hitPoint(hit) {
+	if (hit.object.isPoints && hit.index !== undefined) {
+		return new THREE.Vector3().fromBufferAttribute(hit.object.geometry.getAttribute('position'), hit.index).applyMatrix4(hit.object.matrixWorld)
+	}
+	return hit.point.clone()
 }
 
 /**
@@ -627,11 +649,7 @@ export function raycastIntersection(event, camera, scene, options = {}) {
 	if (!hit) {
 		return null
 	}
-	// On a scan, the point itself rather than where the ray passed it
-	if (hit.object.isPoints && hit.index !== undefined) {
-		return new THREE.Vector3().fromBufferAttribute(hit.object.geometry.getAttribute('position'), hit.index).applyMatrix4(hit.object.matrixWorld)
-	}
-	return hit.point.clone()
+	return hitPoint(hit)
 }
 
 /**

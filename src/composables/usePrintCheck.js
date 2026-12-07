@@ -1171,11 +1171,12 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 		// The face's direction as it is drawn: a scaled or exploded part's own
 		const normal = hit.face.normal.clone().applyMatrix3(new THREE.Matrix3().getNormalMatrix(hit.object.matrixWorld)).normalize()
 		// Toward the side that was clicked: a face wound the wrong way, drawn from both sides,
-		// has its normal on the side behind it
+		// has its normal on the side behind it. Not a face seen through an open cut: that is the
+		// inside of a wall, whose own normal points the way the wall would be laid
 		const looking = view.isOrthographicCamera
 			? view.getWorldDirection(new THREE.Vector3())
 			: hit.point.clone().sub(view.getWorldPosition(new THREE.Vector3()))
-		if (normal.dot(looking) > 0) {
+		if (!hit.throughCut && normal.dot(looking) > 0) {
 			normal.negate()
 		}
 		layDown(root, normal)
