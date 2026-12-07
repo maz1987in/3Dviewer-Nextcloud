@@ -13,7 +13,7 @@
 
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import { translate as t } from '@nextcloud/l10n'
-import { IFCPROJECT, IFCRELASSOCIATESMATERIAL, IFCRELCONTAINEDINSPATIALSTRUCTURE, IFCRELDEFINESBYPROPERTIES, IFCRELDEFINESBYTYPE, IFCUNITASSIGNMENT } from 'web-ifc'
+import { IFCPROJECT, IFCRELASSOCIATESCLASSIFICATION, IFCRELASSOCIATESMATERIAL, IFCRELCONTAINEDINSPATIALSTRUCTURE, IFCRELDEFINESBYPROPERTIES, IFCRELDEFINESBYTYPE, IFCUNITASSIGNMENT } from 'web-ifc'
 import { createIfcApi, ifcTypeLabel } from './ifcRuntime.js'
 import { searchable } from '../utils/partSearch.js'
 
@@ -49,6 +49,10 @@ const UNITLESS = new Set(['COUNT', 'RATIO', 'NORMALISEDRATIO', 'PARAMETERVALUE',
 
 /** How many materials or layers of one element are listed at most. */
 const MAX_MATERIAL_ROWS = 50
+// The most classification references listed for one element
+const MAX_CLASSIFICATION_ROWS = 20
+// How far a reference's sources are followed to find its classification system
+const MAX_SOURCE_STEPS = 8
 
 /**
  * The references in a field that holds one or a list, as line IDs.
@@ -362,6 +366,65 @@ export async function openIfcProperties(file) {
 		return typed.length > 0 ? { name: t('threedviewer', 'Material'), fromType: true, properties: typed } : null
 	}
 
+	// A classification system: an IfcClassification, which has a source or an edition and,
+	// unlike a reference, no source of its own
+	const isSystem = (line) => !('ReferencedSource' in line) && ('Source' in line || 'Edition' in line)
+	// The name of the system a reference belongs to, up its sources; '' if they end elsewhere
+	const systemOf = (line) => {
+		const seen = new Set()
+		for (let step = 0; step <= MAX_SOURCE_STEPS && line; step++) {
+			if (isSystem(line)) {
+				return formatValue(line.Name)
+			}
+			const next = line.ReferencedSource?.value
+			if (!Number.isFinite(next) || seen.has(next)) {
+				return ''
+			}
+			seen.add(next)
+			line = materialLine(next)
+		}
+		return ''
+	}
+	// A row of what a relation classifies an element as: under its system's name, its code
+	// (IFC4's Identification, IFC2X3's ItemReference) and title; an IFC2X3 notation's facets
+	const classificationRow = (id) => {
+		const line = materialLine(id)
+		const unnamed = t('threedviewer', 'Classification')
+		if (!line) {
+			return null
+		}
+		if ('NotationFacets' in line) {
+			const value = refs(line.NotationFacets).map((facet) => formatValue(materialLine(facet)?.NotationValue)).filter(Boolean).join(' ')
+			return value === '' ? null : { name: unnamed, value }
+		}
+		if (isSystem(line)) {
+			const value = formatValue(line.Name)
+			return value === '' ? null : { name: unnamed, value }
+		}
+		const value = [...new Set([formatValue(line.Identification ?? line.ItemReference), formatValue(line.Name)])].filter(Boolean).join(' – ')
+		return value === '' ? null : { name: systemOf(line) || unnamed, value }
+	}
+	const classificationRows = (ids) => [...new Set(ids)]
+		.map(classificationRow)
+		.filter(Boolean)
+		.slice(0, MAX_CLASSIFICATION_ROWS)
+	/**
+	 * How an element is classified: its own references, and its type's in the systems it has
+	 * none of its own in (an element's code in a system stands for its type's there).
+	 *
+	 * @param {number[]} ownIDs - What the element's relations name
+	 * @param {function(): number[]} typeIDs - What its type's name
+	 * @return {{name: string, fromType: boolean, properties: {name: string, value: string}[]}[]} Its own set and its type's, those that list anything
+	 */
+	const classificationSets = (ownIDs, typeIDs) => {
+		const own = classificationRows(ownIDs)
+		const systems = new Set(own.map((row) => row.name))
+		const typed = classificationRows(typeIDs()).filter((row) => !systems.has(row.name))
+		return [[false, own], [true, typed]]
+			.filter(([, properties]) => properties.length > 0)
+			.map(([fromType, properties]) => ({ name: t('threedviewer', 'Classification'), fromType, properties }))
+	}
+
 	// One element's own relations, which web-ifc gives as its inverse attributes, so a chosen
 	// element is read without going through the file's relations
 	const inverseOf = (id, key) => {
@@ -371,43 +434,74 @@ export async function openIfcProperties(file) {
 			return []
 		}
 	}
-	const ownMaterialOf = (id) => inverseOf(id, 'HasAssociations')
-		.map((relationID) => materialLine(relationID)?.RelatingMaterial?.value)
-		.find(Number.isFinite) ?? null
-	// IFC4 names an element's type in IsTypedBy, IFC2X3 among IsDefinedBy
-	const typeOfElement = (id) => ['IsTypedBy', 'IsDefinedBy']
-		.flatMap((key) => inverseOf(id, key))
-		.map((relationID) => materialLine(relationID)?.RelatingType?.value)
-		.find(Number.isFinite) ?? null
+	// What an object's association relations name, by their field: RelatingMaterial, say
+	const associatedBy = (relations, field) => relations
+		.map((relationID) => materialLine(relationID)?.[field]?.value)
+		.filter(Number.isFinite)
+	// IFC4 names an element's type in IsTypedBy, IFC2X3 among IsDefinedBy, asked only if
+	// IsTypedBy names none (each costs web-ifc a pass over that kind of relation)
+	const typeOfElement = (id) => {
+		for (const key of ['IsTypedBy', 'IsDefinedBy']) {
+			const typeID = inverseOf(id, key)
+				.map((relationID) => materialLine(relationID)?.RelatingType?.value)
+				.find(Number.isFinite)
+			if (typeID !== undefined) {
+				return typeID
+			}
+		}
+		return null
+	}
+	// Whether the file classifies anything: if not, a chosen element's type is not asked for it
+	let classifies = null
+	const fileClassifies = () => {
+		if (classifies === null) {
+			try {
+				classifies = api.GetLineIDsWithType(modelID, IFCRELASSOCIATESCLASSIFICATION).size() > 0
+			} catch {
+				classifies = false
+			}
+		}
+		return classifies
+	}
 
 	/**
-	 * Which material each element and each type is given, from the file's relations, for the
-	 * filter: the first relation naming an object is its own.
+	 * What each element and each type is associated with by one kind of relation, from the
+	 * file's relations, for the filter: the first relation naming an object, or all of them
+	 * in the file's order.
 	 *
+	 * @param {number} type - The relation's type: IFCRELASSOCIATESMATERIAL, say
+	 * @param {string} field - The relation's field naming what it associates
+	 * @param {boolean} all - Whether to keep each object's every one, not its first alone
 	 * @param {function(): Promise<boolean>} turn - Gives the browser a turn when due; false
 	 *   once the model is closed
-	 * @return {Promise<?Map<number, number>>} Each object's material; null once closed
+	 * @return {Promise<?Map<number, number|number[]>>} Each object's; null once closed
 	 */
-	let links = null
-	const materialLinks = async (turn) => {
-		if (links) {
-			return links
+	const links = new Map()
+	const associations = async (type, field, all, turn) => {
+		if (links.has(type)) {
+			return links.get(type)
 		}
 		const own = new Map()
 		let relations
 		try {
-			relations = api.GetLineIDsWithType(modelID, IFCRELASSOCIATESMATERIAL)
+			relations = api.GetLineIDsWithType(modelID, type)
 		} catch {
 			relations = { size: () => 0 }
 		}
 		for (let i = 0; i < relations.size(); i++) {
 			try {
 				const relation = api.GetLine(modelID, relations.get(i), false)
-				const material = relation?.RelatingMaterial?.value
-				if (Number.isFinite(material)) {
+				const target = relation?.[field]?.value
+				if (Number.isFinite(target)) {
 					for (const object of refs(relation.RelatedObjects)) {
-						if (!own.has(object)) {
-							own.set(object, material)
+						if (!all) {
+							if (!own.has(object)) {
+								own.set(object, target)
+							}
+						} else if (own.has(object)) {
+							own.get(object).push(target)
+						} else {
+							own.set(object, [target])
 						}
 					}
 				}
@@ -416,8 +510,8 @@ export async function openIfcProperties(file) {
 				return null
 			}
 		}
-		links = own
-		return links
+		links.set(type, own)
+		return own
 	}
 
 	return {
@@ -491,12 +585,22 @@ export async function openIfcProperties(file) {
 			if (attributes.length > 0) {
 				sets.push({ name: t('threedviewer', 'Attributes'), fromType: false, properties: attributes })
 			}
-			const material = materialSet(ownMaterialOf(expressID), () => {
-				const typeID = typeOfElement(expressID)
-				return typeID === null ? null : ownMaterialOf(typeID)
-			})
+			// The element's associations, and its type's, each asked of web-ifc once, when needed
+			const own = inverseOf(expressID, 'HasAssociations')
+			let typed = null
+			const typeAssociations = () => {
+				if (typed === null) {
+					const typeID = typeOfElement(expressID)
+					typed = typeID === null ? [] : inverseOf(typeID, 'HasAssociations')
+				}
+				return typed
+			}
+			const material = materialSet(associatedBy(own, 'RelatingMaterial')[0], () => associatedBy(typeAssociations(), 'RelatingMaterial')[0])
 			if (material) {
 				sets.push(material)
+			}
+			if (fileClassifies()) {
+				sets.push(...classificationSets(associatedBy(own, 'RelatingClassification'), () => associatedBy(typeAssociations(), 'RelatingClassification')))
 			}
 			for (const [fromType, includeTypes] of [[false, false], [true, true]]) {
 				let found = []
@@ -637,14 +741,20 @@ export async function openIfcProperties(file) {
 				}
 			}
 			// What each is made of, as the panel lists it
-			const own = await materialLinks(async () => !due() || pause())
-			if (!own) {
+			const turn = async () => !due() || pause()
+			const made = await associations(IFCRELASSOCIATESMATERIAL, 'RelatingMaterial', false, turn)
+			// How each is classified, as the panel lists it
+			const classed = made && await associations(IFCRELASSOCIATESCLASSIFICATION, 'RelatingClassification', true, turn)
+			if (!classed) {
 				return new Map()
 			}
 			for (const expressID of wanted) {
-				const material = materialSet(own.get(expressID), () => own.get(typeOf.get(expressID)))
+				const material = materialSet(made.get(expressID), () => made.get(typeOf.get(expressID)))
 				if (material) {
 					add(expressID, material.properties.map(({ name, value }) => searchable(name, value)), 'material')
+				}
+				for (const classification of classificationSets(classed.get(expressID) ?? [], () => classed.get(typeOf.get(expressID)) ?? [])) {
+					add(expressID, classification.properties.map(({ name, value }) => searchable(name, value)), 'classification')
 				}
 				if (due() && !await pause()) {
 					return new Map()

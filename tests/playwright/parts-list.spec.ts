@@ -1042,6 +1042,10 @@ test.describe('IFC', () => {
 		await quantities.locator('summary').click()
 		await expect(quantities).toContainText(/Width\s*0\.2 m(?![m²³])/)
 		await expect(quantities).toContainText(/NetVolume\s*2\.4 m³/)
+		// How it is classified: its code and title, under its system
+		const classification = detail.locator('details', { hasText: 'Classification' })
+		await classification.locator('summary').click()
+		await expect(classification).toContainText(/Uniclass 2015\s*Ss_25_10_30 – Wall systems/)
 
 		// The other wall has none
 		await row(page, /^South wall/).click()
@@ -1077,6 +1081,10 @@ test.describe('IFC', () => {
 		// A quantity, by its value with its unit
 		await filter.fill('2.4 m³')
 		await expect(row(page, /^North wall/)).toHaveAccessibleName('North wall, NetVolume: 2.4 m³, Level 1')
+		// A classification code
+		await filter.fill('Ss_25_10')
+		await expect(row(page, /^North wall/)).toHaveAccessibleName('North wall, Uniclass 2015: Ss_25_10_30 – Wall systems, Level 1')
+		await expect(row(page, /^South wall/)).toHaveCount(0)
 		expect(errors).toEqual([])
 	})
 
