@@ -460,6 +460,7 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 		})
 		lastPlacement.copy(root.matrixWorld)
 		alreadyBest.value = false
+		bestSideFailed.value = false
 		const request = { up: up.value, bedEpsilon: BED_EPSILON_MM / unit }
 		const asked = ++measureRequest
 		const opened = generation

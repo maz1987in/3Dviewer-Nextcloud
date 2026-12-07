@@ -1214,6 +1214,19 @@ describe('laying the model on its best side, when things change or fail', () => 
 		await again
 	})
 
+	test('the failure is no longer said once the way up changes: it was for the other way', async () => {
+		withSearch(() => Promise.reject(new Error('out of memory')))
+		const { mesh, printCheck } = setup({ fileId: 965 })
+		plate(mesh)
+		printCheck.open()
+		await flush()
+
+		await printCheck.layBestSide()
+		expect(printCheck.bestSideFailed.value).toBe(true)
+		printCheck.setUp('z')
+		expect(printCheck.bestSideFailed.value).toBe(false)
+	})
+
 	test('a search stopped by closing is not a failure', async () => {
 		const later = deferred()
 		withSearch(() => later.promise)
