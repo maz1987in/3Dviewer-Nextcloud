@@ -48,13 +48,16 @@ textures, skinned meshes and animations.
 - **Loader:** `src/loaders/types/usdz.js` runs three's `USDLoader` with a
   `companionLoadingManager()` and no companions. Any texture URL that is not a `blob:` or
   `data:` URL becomes the placeholder that requests nothing.
-- **Textures:** the loader waits for `USDLoader`'s `onLoad`, which comes once every texture
-  has settled, before handing the model over. A texture that fails is left out (three
+- **Textures:** the loader hands the model over once every texture has settled: the
+  root's, which `USDLoader`'s `onLoad` waits for, and those of the layers it references,
+  which have composers of their own. A texture that fails is left out (three
   warns), and the model still opens.
 - **Unit:** the scene is in metres. three scales the root by the stage's `metersPerUnit`
   when it is authored. When it is not, or is not a length above 0, the loader scales by
-  0.01. `sourceUnits`
-  lists `usdz` as metres, and it is not a unit the user picks.
+  0.01. The value used is recorded on the root as `userData.usdMetersPerUnit`, the file's
+  unit, and as `userData.viewerScale`, which the unit code divides back out as it does
+  for FBX. So measurements, the 3D tab and Align read a centimetre stage in centimetres
+  and a metre stage in metres. It is not a unit the user picks.
 - **Telling unauthored from 1:** three's `USDComposer.compose` is wrapped once to record,
   for the group it returns, the root layer's `metersPerUnit` as authored (in a `WeakMap`,
   so nothing shows in Parts). A unit test on a stage without it pins this to three's

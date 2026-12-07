@@ -13,6 +13,7 @@ import path from 'path'
 import * as THREE from 'three'
 import { zipSync } from 'three/examples/jsm/libs/fflate.module.js'
 import { NO_TEXTURE_URL } from '../../../src/loaders/BaseLoader.js'
+import { USDCParser } from 'three/examples/jsm/loaders/usd/USDCParser.js'
 import UsdzLoader from '../../../src/loaders/types/usdz.js'
 import { isSupportedExtension, loadModelByExtension } from '../../../src/loaders/registry.js'
 import { MODEL_EXTENSIONS, SUPPORTED_FORMATS } from '../../../src/config/viewer-config.js'
@@ -189,6 +190,33 @@ describe('a binary package, as a phone or Blender writes it', () => {
 	})
 })
 
+it('waits for the textures of a layer the stage references, as for its own', async () => {
+	const root = `#usda 1.0
+(
+    metersPerUnit = 1
+)
+def Xform "Part" (
+    prepend references = @./part.usda@
+)
+{
+}
+`
+	const part = triangle('metersPerUnit = 1\ndefaultPrim = "Triangle"', texturedWith('checker.png'))
+	const png = new Uint8Array(fs.readFileSync(path.join(__dirname, '..', '..', 'fixtures', 'checker.png')))
+	const zip = zipSync({
+		'root.usda': new Uint8Array(Buffer.from(root, 'utf8')),
+		'part.usda': new Uint8Array(Buffer.from(part, 'utf8')),
+		'checker.png': png,
+	})
+
+	const { object3D } = await load(own(zip))
+
+	// three names a referenced layer's one mesh after the prim that references it
+	const map = mesh(object3D, 'Part')?.material.map
+	expect(map).toBeTruthy()
+	expect(map.image?.src).toMatch(/^blob:/)
+})
+
 describe('the stage\'s unit', () => {
 	it.each([
 		['centimetres, when the stage does not say, as USD has it', 'upAxis = "Y"', 1],
@@ -200,6 +228,9 @@ describe('the stage\'s unit', () => {
 		const { object3D } = await load(usdz(triangle(metadata)))
 
 		expect(sizeOf(object3D).x).toBeCloseTo(metres, 9)
+		// What the unit code reads: the file's unit, and the scale that made the scene metres
+		expect(object3D.userData.usdMetersPerUnit).toBeCloseTo(metres / 100, 12)
+		expect(object3D.userData.viewerScale).toBeCloseTo(metres / 100, 12)
 	})
 })
 
@@ -242,4 +273,24 @@ it('is a format the viewer opens, under IANA\'s type', async () => {
 	const { object3D } = await loadModelByExtension('usdz', box(), { fileExtension: 'usdz' })
 
 	expect(mesh(object3D, 'Lid')).toBeTruthy()
+})
+
+/*
+ * OpenUSD writes a vector of whole numbers from -128 to 127 into the value itself, a signed
+ * byte each. three r187 read that for float and int vectors only; the fixture's translate
+ * is a double3. The other four kinds three left unread are read the same way.
+ */
+it.each([
+	['double2', 19, [1, -2]],
+	['double3', 23, [1, -2, 3]],
+	['half3', 25, [1, -2, 3]],
+	['double4', 27, [1, -2, 3, -4]],
+	['half4', 29, [1, -2, 3, -4]],
+])('reads a whole-number %s packed into its value', (_kind, typeEnum, components) => {
+	new UsdzLoader()
+	const bytes = new DataView(new ArrayBuffer(4))
+	components.forEach((value, i) => bytes.setInt8(i, value))
+	const valueRep = { typeEnum, getInlinedValue: () => bytes.getUint32(0, true) }
+
+	expect(new USDCParser()._readInlinedValue(valueRep)).toEqual(components)
 })

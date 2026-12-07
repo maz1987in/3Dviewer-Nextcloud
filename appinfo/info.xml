@@ -114,6 +114,8 @@ Built with Three.js for high-performance WebGL rendering. ✨]]></description>
 		<post-migration>
 			<!-- Retire the per-user thumbnail store; thumbnails now live under thumbnails-v2 -->
 			<step>OCA\ThreeDViewer\Repair\RemoveLegacyThumbnails</step>
+			<!-- Map the formats a new version adds; a type the site maps on its own is kept -->
+			<step>OCA\ThreeDViewer\Repair\RegisterThreeDMimeTypes</step>
 		</post-migration>
 		<install>
 			<!-- Register 3D model MIME types in database and create config files -->

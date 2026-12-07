@@ -196,3 +196,27 @@ describe('changeDigits', () => {
 		expect(changeDigits(0.00015)).toBe('0.000150')
 	})
 })
+
+describe('USDZ', () => {
+	/** A stage as the USDZ loader hands it over: scaled by its metersPerUnit into metres, which it records */
+	const stage = (metersPerUnit) => {
+		const root = new THREE.Group()
+		root.scale.setScalar(metersPerUnit)
+		root.userData.usdMetersPerUnit = metersPerUnit
+		root.userData.viewerScale = metersPerUnit
+		return root
+	}
+
+	it('a stage in centimetres is a file in centimetres, whose scene is still in metres', () => {
+		expect(millimetresPerFileUnit('box.usdz', stage(0.01))).toBeCloseTo(10, 9)
+		expect(millimetresPerUnit('box.usdz', stage(0.01))).toBeCloseTo(1000, 9)
+		expect(defaultDisplayUnit('box.usdz', stage(0.01))).toBe('centimeters')
+		expect(isUnitChangeable('box.usdz', stage(0.01))).toBe(false)
+	})
+
+	it('a stage in metres is metres, as is a USDZ before it is loaded', () => {
+		expect(millimetresPerFileUnit('box.usdz', stage(1))).toBe(1000)
+		expect(defaultDisplayUnit('box.usdz', stage(1))).toBe('meters')
+		expect(millimetresPerUnit('box.usdz')).toBe(1000)
+	})
+})

@@ -870,14 +870,14 @@ test.describe('thumbnail worker', () => {
       expect(stats.layers).toBeGreaterThan(0)
     })
 
-    test('a usdz is metres at its stage\'s size, upright, with the texture its package holds', async ({ page }) => {
+    test('a usdz is in its stage\'s unit at its size, upright, with the texture its package holds', async ({ page }) => {
       await openHarness(page, server.origin, appRoot)
 
       const { stats } = await measureSample(page, appRoot, SAMPLES.find(s => s.name === 'usdz'))
 
       // 10 × 10 × 5 cm, written in centimetres, Z-up
-      expect(stats).toMatchObject({ kind: 'mesh', parts: 2, unit: { mm: 1000, changeable: false } })
-      expect(stats.size.map((length: number) => Math.round(length * 1000))).toEqual([100, 50, 100])
+      expect(stats).toMatchObject({ kind: 'mesh', parts: 2, unit: { mm: 10, changeable: false } })
+      expect(stats.size.map((length: number) => Math.round(length * 1000) / 1000)).toEqual([10, 5, 10])
       expect(stats.textures).toBe(1)
     })
 

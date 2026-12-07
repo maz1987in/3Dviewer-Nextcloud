@@ -34,13 +34,13 @@ function model(min) {
 }
 
 /** The open model and a compared one, side by side as Compare lays them out. */
-async function compare(openModel, comparedModel, { fileUnit = null } = {}) {
+async function compare(openModel, comparedModel, { fileUnit = null, filename = 'a.stl' } = {}) {
 	const scene = new THREE.Scene()
 	scene.add(openModel)
 	fetchVersion.mockResolvedValue(new ArrayBuffer(1))
 	loadModelByExtension.mockResolvedValue({ object3D: comparedModel, animations: [] })
 	const comparison = useComparison()
-	await comparison.loadComparisonModelFromVersion(VERSION, { fileId: 1, filename: 'a.stl', dirPath: '/' }, { THREE, scene, fileUnit })
+	await comparison.loadComparisonModelFromVersion(VERSION, { fileId: 1, filename, dirPath: '/' }, { THREE, scene, fileUnit })
 	comparison.fitBothModelsToView(openModel, comparison.comparisonModel.value, jest.fn(), scene)
 	return { scene, comparison }
 }
@@ -111,6 +111,23 @@ test('each model is fitted in millimetres of its own unit, and lies on the other
 	comparison.setOverlay(true, openModel, null, scene)
 	const box = new THREE.Box3().setFromObject(comparison.comparisonModel.value)
 	expect(box.getSize(new THREE.Vector3()).x).toBeCloseTo(25.4, 3)
+})
+
+test('a USDZ stage in centimetres is fitted in millimetres, though its loader scaled it into metres', async () => {
+	const openModel = model([0, 0, 0])
+	// A 10 cm cube, scaled by its stage's 0.01 into metres as the USDZ loader does
+	const stage = new THREE.Group()
+	stage.add(new THREE.Mesh(new THREE.BoxGeometry(10, 10, 10), new THREE.MeshStandardMaterial()))
+	stage.scale.setScalar(0.01)
+	stage.userData.usdMetersPerUnit = 0.01
+	stage.userData.viewerScale = 0.01
+	const { comparison } = await compare(openModel, stage, { filename: 'box.usdz' })
+	fits(new THREE.Matrix4())
+
+	await comparison.align(openModel, { openMmPerUnit: 1 })
+
+	const [source] = alignModels.mock.calls[0]
+	expect(extent(source).x).toBeCloseTo(100, 3)
 })
 
 test('taking the alignment away lays the version in its file\'s coordinates again', async () => {

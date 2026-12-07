@@ -19,6 +19,15 @@ const authoredMetersPerUnit = new WeakMap()
 const INSTALLED = Symbol.for('threedviewer.usdPatches')
 
 /**
+ * While a parse runs, the texture decodes of every composer in it. three composes each
+ * layer the stage references with a composer of its own, and USDLoader's onLoad waits only
+ * for the root's. A parse is synchronous, so one list at a time is enough.
+ *
+ * @type {?Array<Promise<void>[]>}
+ */
+let textureDecodes = null
+
+/**
  * The vectors OpenUSD writes into a value itself when every component is a whole number
  * from -128 to 127, one signed byte each, and three r187's USDCParser does not read:
  * GfVec2d, GfVec3d, GfVec3h, GfVec4d and GfVec4h (crate type numbers to component counts).
@@ -40,6 +49,7 @@ function installUsdPatches() {
 	USDComposer.prototype.compose = function(parsedData, ...rest) {
 		const group = compose.call(this, parsedData, ...rest)
 		authoredMetersPerUnit.set(group, parsedData?.specsByPath?.['/']?.fields?.metersPerUnit)
+		textureDecodes?.push(this.texturePromises)
 		return group
 	}
 
@@ -73,8 +83,8 @@ function drawsSomething(root) {
  *
  * - Nothing the file names outside the package is requested: the loading manager turns
  *   every texture URL that is not the package's own `blob:` into one that requests nothing.
- * - The model is handed over once its textures are decoded (USDLoader's onLoad), so the
- *   first frame and a thumbnail have them. A texture that fails is left out.
+ * - The model is handed over once its textures are decoded, its referenced layers' too,
+ *   so the first frame and a thumbnail have them. A texture that fails is left out.
  * - The scene is in metres: three scales the root by the stage's metersPerUnit, and a
  *   stage without one, or with one that is not a length, is centimetres. A Z-up stage is
  *   turned upright by three, on the root.
@@ -93,18 +103,29 @@ class UsdzLoader extends BaseLoader {
 	 */
 	async loadModel(arrayBuffer, context) {
 		const loader = new USDLoader(companionLoadingManager())
+		const decodes = []
 		const group = await new Promise((resolve, reject) => {
-			loader.parse(arrayBuffer, '', resolve, reject)
+			textureDecodes = decodes
+			try {
+				loader.parse(arrayBuffer, '', resolve, reject)
+			} finally {
+				textureDecodes = null
+			}
 		})
+		// The referenced layers' textures too; each decode settles, loaded or not
+		await Promise.all(decodes.flat())
 
 		if (!drawsSomething(group)) {
 			throw new Error('No geometry found in the USDZ file')
 		}
 		// A stage that says no length, or one that is no length at all, is centimetres
-		const metersPerUnit = authoredMetersPerUnit.get(group)
-		if (!(Number.isFinite(metersPerUnit) && metersPerUnit > 0)) {
-			group.scale.setScalar(FALLBACK_METERS_PER_UNIT)
-		}
+		const authored = authoredMetersPerUnit.get(group)
+		const metersPerUnit = Number.isFinite(authored) && authored > 0 ? authored : FALLBACK_METERS_PER_UNIT
+		group.scale.setScalar(metersPerUnit)
+		// The file's unit, and the scale that made its numbers metres, for the unit code to
+		// divide back out (utils/sourceUnits.js: usdzUnit, viewerScale) as it does an FBX's
+		group.userData.usdMetersPerUnit = metersPerUnit
+		group.userData.viewerScale = metersPerUnit
 
 		this.logInfo('USDZ model loaded successfully', {
 			animations: group.animations.length,
