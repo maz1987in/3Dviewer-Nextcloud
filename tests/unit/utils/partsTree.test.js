@@ -197,6 +197,12 @@ describe('the tree', () => {
 		expect(model.pathTo(mesh('Elsewhere'))).toBeNull()
 	})
 
+	it('matches a dash in a name with any dash typed, as properties are matched', () => {
+		const model = createPartsModel(group('Scene', mesh('Wall – 01'), mesh('W-8')))
+		expect(model.search('wall - 01').matches.map((row) => row.label)).toEqual(['Wall – 01'])
+		expect(model.search('W−8').matches.map((row) => row.label)).toEqual(['W-8'])
+	})
+
 	it('searches names and types across the whole tree as a flat list, up to a limit', () => {
 		const { root } = assembly()
 		const model = createPartsModel(root)

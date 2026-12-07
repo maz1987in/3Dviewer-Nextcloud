@@ -99,6 +99,10 @@ describe('searchParts', () => {
 		expect(found(searchParts(m, '1 - 10 mm', props))).toEqual([['Nut', 'Size: 1 – 10 mm']])
 		expect(found(searchParts(m, 'W–8', props))).toEqual([['Washer', 'partNumber: W-8']])
 		expect(found(searchParts(m, 'W—8', props))).toEqual([['Washer', 'partNumber: W-8']])
+		// Each other dash, the minus sign, and the full-width and small hyphen-minus
+		for (const dash of ['\u2010', '\u2011', '\u2012', '\u2015', '\u2212', '\uFE58', '\uFE63', '\uFF0D']) {
+			expect(found(searchParts(m, `W${dash}8`, props))).toEqual([['Washer', 'partNumber: W-8']])
+		}
 	})
 
 	it('counts both kinds of match against the limit', () => {

@@ -7,24 +7,13 @@
  * a row's properties, made searchable once by `searchable`.
  */
 
-import { SEARCH_LIMIT } from './partsTree.js'
+import { SEARCH_LIMIT, matchable } from './partsTree.js'
 
 /**
  * @typedef {{name: string, value: string, text: string}} SearchableProperty
  *   A property as the panel shows it, and "name: value" in lower case, each dash a hyphen,
  *   to match against
  */
-
-// Hyphens, dashes and the minus sign, which a reader types as a hyphen whichever is shown
-const DASHES = /[\u2010-\u2015\u2212]/g
-
-/**
- * @param {string} text - Text to match, or to match against
- * @return {string} It in lower case, each dash a hyphen
- */
-function matchable(text) {
-	return text.toLowerCase().replace(DASHES, '-')
-}
 
 /**
  * @param {string} name - The property's name
