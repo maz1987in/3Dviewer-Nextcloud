@@ -23,7 +23,7 @@ import { logger } from '../utils/logger.js'
 import { VIEWER_CONFIG } from '../config/viewer-config.js'
 import { clearRaycastCache, isHelperMesh, raycastObject } from '../utils/modelScaleUtils.js'
 import { createPartHighlight } from '../utils/partHighlight.js'
-import { createPartsModel, createPartsVisibility, ifcElementOf, ifcTypesOf, isRenderable, rhinoLayersOf } from '../utils/partsTree.js'
+import { createPartsModel, createPartsVisibility, ifcElementOf, ifcTypesOf, isRenderable, rhinoLayersOf, SEARCH_LIMIT } from '../utils/partsTree.js'
 import { applyPartsShown, captureChosen as chosenAsLinked, capturePartsShown, partNumbers, rowsChosen } from '../utils/partsInView.js'
 import { partPropertiesOf } from '../utils/partProperties.js'
 import { searchable, searchParts } from '../utils/partSearch.js'
@@ -201,7 +201,8 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 			return null
 		}
 		const start = performance.now()
-		const result = searchParts(model, query.value, propertiesOf)
+		// Every match, so Select all can choose them all; the list shows the first of them
+		const result = searchParts(model, query.value, propertiesOf, Infinity)
 		// Kept until the model goes: a quick search, such as one stopped by the limit, can be
 		// followed by a slow one
 		slowToSearch ||= performance.now() - start > SLOW_SEARCH_MS
@@ -214,8 +215,8 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 			return []
 		}
 		if (searchResult.value) {
-			const { matches } = searchResult.value
-			return matches.map(({ record, property }, i) => describe(record, i + 1, matches.length, {
+			const listed = searchResult.value.matches.slice(0, SEARCH_LIMIT)
+			return listed.map(({ record, property }, i) => describe(record, i + 1, listed.length, {
 				level: 1,
 				expandable: false,
 				expanded: false,
@@ -259,8 +260,10 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 			hidden: visibility ? visibility.hiddenCount : 0,
 			isolated: visibility ? visibility.isolatedIds.length > 0 : false,
 			searching: searchResult.value !== null,
+			// How many parts match, and how many of them are listed
 			matches: searchResult.value ? searchResult.value.matches.length : 0,
-			truncated: searchResult.value ? searchResult.value.truncated : false,
+			listed: searchResult.value ? Math.min(searchResult.value.matches.length, SEARCH_LIMIT) : 0,
+			truncated: searchResult.value ? searchResult.value.matches.length > SEARCH_LIMIT : false,
 			// Whether an IFC model's properties are being read for the filter, or could not be
 			propertySearch: propertyIndex.value.state,
 		}
@@ -577,17 +580,20 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 	}
 
 	/**
-	 * Choose every row in the list as it is shown: a filter's matches, or the rows of the tree
-	 * that are open. No row is the last one chosen, so the list stays where it is; a Shift
-	 * choice afterwards runs from the first row. With nothing listed, nothing changes.
+	 * Choose every row in the list as it is shown: every match of a filter, those past the
+	 * rows listed too, or the rows of the tree that are open. No row is the last one chosen,
+	 * so the list stays where it is; a Shift choice afterwards runs from the first row. With
+	 * nothing listed, nothing changes.
 	 */
 	const selectAll = () => {
-		const listed = rows.value.map((row) => row.id)
-		if (listed.length === 0) {
+		const ids = searchResult.value
+			? searchResult.value.matches.map(({ record }) => record.id)
+			: rows.value.map((row) => row.id)
+		if (ids.length === 0) {
 			return
 		}
-		anchorId = listed[0]
-		choose(listed, null)
+		anchorId = ids[0]
+		choose(ids, null)
 	}
 
 	/**
