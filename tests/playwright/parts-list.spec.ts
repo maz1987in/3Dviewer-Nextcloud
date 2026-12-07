@@ -739,6 +739,56 @@ test.describe('exporting only the parts showing', () => {
 		expect(await exportStl(page)).toBe(6 * 12)
 		expect(errors).toEqual([])
 	})
+	const onlyChosen = (page: Page) => panel(page).getByRole('switch', { name: 'Only the parts chosen' })
+
+	test('only the parts chosen: offered while parts are chosen, and writes them with all inside them', async ({ page }) => {
+		const { errors } = await openViewer(page, server.url, ASSEMBLY)
+		await openParts(page)
+		await panel(page).locator('.section-header[aria-controls="panel-section-export"]').click()
+		await expect(onlyChosen(page)).toHaveCount(0)
+
+		// The bolt, and the housing with its lid and base: three cubes of six
+		await row(page, /^Bolt/).click()
+		await row(page, /^Housing/).click({ modifiers: ['ControlOrMeta'] })
+		await expect(onlyChosen(page)).toHaveAttribute('aria-checked', 'false')
+		expect(await exportStl(page)).toBe(6 * 12)
+
+		await onlyChosen(page).click()
+		expect(await exportStl(page)).toBe(3 * 12)
+		// Nothing on screen changed: every part is still drawn
+		expect(await sceneState(page)).toMatchObject({ housing: true, bolt: true })
+
+		// With the parts showing too: the housing hidden, the bolt alone is written
+		await row(page, /^Housing/).click()
+		await action(page, 'Hide').click()
+		await row(page, /^Bolt/).click({ modifiers: ['ControlOrMeta'] })
+		await onlyShowing(page).click()
+		expect(await exportStl(page)).toBe(12)
+		expect(errors).toEqual([])
+	})
+
+	test('only the parts chosen: Send to Slicer sends those parts', async ({ page }) => {
+		const uploads: Buffer[] = []
+		await page.route('**/apps/threedviewer/api/slicer/temp*', (route) => {
+			uploads.push(route.request().postDataBuffer() ?? Buffer.alloc(0))
+			return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, downloadUrl: 'http://127.0.0.1:9/model.stl', fileId: 1 }) })
+		})
+		const { errors } = await openViewer(page, server.url, ASSEMBLY)
+		await openParts(page)
+		await panel(page).locator('.section-header[aria-controls="panel-section-export"]').click()
+		await row(page, /^Bolt/).click()
+		await row(page, /^Housing/).click({ modifiers: ['ControlOrMeta'] })
+		await onlyChosen(page).click()
+
+		await panel(page).getByRole('button', { name: /^Send to Slicer/ }).click()
+		await expect(page.locator('.slicer-modal')).toBeVisible()
+		await page.locator('.slicer-modal').getByRole('button', { name: /^Open in / }).first().click()
+
+		await expect.poll(() => uploads.length).toBe(1)
+		// The bolt, and the housing's lid and base: three cubes of six
+		expect(uploads[0].readUInt32LE(80)).toBe(3 * 12)
+		expect(errors).toEqual([])
+	})
 })
 
 test.describe('the Parts tree from the keyboard', () => {

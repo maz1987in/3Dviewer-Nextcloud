@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three'
 import { planShownOnly, withPlan, withShownOnly } from '../../../src/utils/shownForExport.js'
-import { offersShownOnly } from '../../../src/utils/shownOnlyOffer.js'
+import { offersChosenOnly, offersShownOnly } from '../../../src/utils/shownOnlyOffer.js'
 import { isOwnGeometryOff, setOwnGeometryOff } from '../../../src/utils/viewerHidden.js'
 import { createPartsModel, createPartsVisibility } from '../../../src/utils/partsTree.js'
 
@@ -157,5 +157,15 @@ describe('offersShownOnly', () => {
 		expect(offersShownOnly(null, 'stl')).toBe(false)
 		expect(offersShownOnly(undefined, 'stl')).toBe(false)
 		expect(offersShownOnly({ hidden: 3, isolated: true }, 'zip')).toBe(false)
+	})
+})
+
+describe('offersChosenOnly', () => {
+	it('offers the parts chosen while one or more are, for any format but a ZIP', () => {
+		expect(offersChosenOnly({ count: 2 }, 'stl')).toBe(true)
+		expect(offersChosenOnly({ count: 1 }, 'glb')).toBe(true)
+		expect(offersChosenOnly({ count: 0 }, 'stl')).toBe(false)
+		expect(offersChosenOnly({ count: 3 }, 'zip')).toBe(false)
+		expect(offersChosenOnly(undefined, 'stl')).toBe(false)
 	})
 })

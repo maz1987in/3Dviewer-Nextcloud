@@ -133,6 +133,30 @@ describe.each(Object.keys(WRITERS))('a %s of only the parts showing', (format) =
 	})
 })
 
+describe.each(Object.keys(WRITERS))('a %s of only the parts chosen', (format) => {
+	it('writes the parts chosen, not the mesh they are inside nor the rest, and leaves the model whole', async () => {
+		const { root, rows } = assembly()
+
+		expect(boxesIn[format](await write(format, root, { chosen: [rows.Wheel.head, rows.Bolt.head] }))).toBe(2)
+		expect(root.children.map((child) => child.name)).toEqual(['Housing', 'Bolt', 'Body'])
+		expect(root.children[2].isMesh).toBe(true)
+	})
+
+	it('with only the parts showing too, leaves out a chosen part that is hidden', async () => {
+		const { root, rows, visibility } = assembly()
+		visibility.setHidden(rows.Bolt, true)
+
+		expect(boxesIn[format](await write(format, root, { shownOnly: true, chosen: [rows.Wheel.head, rows.Bolt.head] }))).toBe(1)
+	})
+
+	it('makes no file when the parts chosen hold nothing it can write', async () => {
+		const { root, rows, visibility } = assembly()
+		visibility.setHidden(rows.Bolt, true)
+
+		await expect(write(format, root, { shownOnly: true, chosen: [rows.Bolt.head] })).rejects.toMatchObject({ name: 'NothingToExportError' })
+	})
+})
+
 describe('without shownOnly', () => {
 	it('an STL still holds every part, as it does today', async () => {
 		const { root, rows, visibility } = assembly()

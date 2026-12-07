@@ -124,5 +124,6 @@ describe('Send to Slicer of only the parts showing', () => {
 
 	it('never sends the file as it is, which holds every part', () => {
 		expect(sendsFileAsIs({ ...passthrough, shownOnly: true })).toBe(false)
+		expect(sendsFileAsIs({ ...passthrough, chosen: [] })).toBe(false)
 	})
 })

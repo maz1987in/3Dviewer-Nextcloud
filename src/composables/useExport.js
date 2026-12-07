@@ -32,13 +32,20 @@ export function getGeometryStats(object) {
 }
 
 /**
- * The code that leaves out the parts not showing (shownForExport.js), loaded only for an
- * export that asks for it.
+ * The code that leaves out the parts not showing or not chosen (shownForExport.js), loaded
+ * only for an export that asks for it, bound to what the export writes.
  *
  * @param {boolean} shownOnly - Only the parts showing
- * @return {Promise<?object>} The module, or null for an export of the whole model
+ * @param {?THREE.Object3D[]} chosen - Only these parts, with all under them; null for all
+ * @return {Promise<?object>} Its `exportScope`, or null for an export of the whole model
  */
-const loadShown = (shownOnly) => (shownOnly ? import('../utils/shownForExport.js') : Promise.resolve(null))
+async function loadShown(shownOnly, chosen) {
+	if (!shownOnly && !chosen) {
+		return null
+	}
+	const { exportScope } = await import('../utils/shownForExport.js')
+	return exportScope({ shown: Boolean(shownOnly), chosen: chosen ?? null })
+}
 
 /**
  * The model a GLB or USDZ is written from: the model itself, or a copy of the parts
@@ -145,9 +152,10 @@ export function useExport() {
 	 * @param {Function} [options.onFile] - async (blob, filename) => void, given the file
 	 *   instead of it being downloaded
 	 * @param {boolean} [options.shownOnly] - Write only the parts showing
+	 * @param {?THREE.Object3D[]} [options.chosen] - Write only these parts, with all under them
 	 * @return {Promise<void>}
 	 */
-	const exportAsGLB = async (object, filename = 'model', { onFile, shownOnly = false } = {}) => {
+	const exportAsGLB = async (object, filename = 'model', { onFile, shownOnly = false, chosen = null } = {}) => {
 		if (!object) {
 			throw new Error('No object provided for export')
 		}
@@ -164,7 +172,7 @@ export function useExport() {
 
 			const { GLTFExporter } = await import('three/examples/jsm/exporters/GLTFExporter.js')
 			const exporter = new GLTFExporter()
-			const input = await exportInput(object, await loadShown(shownOnly), 'GLB')
+			const input = await exportInput(object, await loadShown(shownOnly, chosen), 'GLB')
 
 			return new Promise((resolve, reject) => {
 				exportProgress.value = { stage: 'Exporting to GLB...', percentage: 30 }
@@ -322,9 +330,10 @@ export function useExport() {
 	 * @param {Function} [options.onFile] - async (blob, filename) => void, given the file
 	 *   instead of it being downloaded
 	 * @param {boolean} [options.shownOnly] - Write only the parts showing
+	 * @param {?THREE.Object3D[]} [options.chosen] - Write only these parts, with all under them
 	 * @return {Promise<void>}
 	 */
-	const exportAsSTL = async (object, filename = 'model', { onFile, shownOnly = false } = {}) => {
+	const exportAsSTL = async (object, filename = 'model', { onFile, shownOnly = false, chosen = null } = {}) => {
 		if (!object) {
 			throw new Error('No object provided for export')
 		}
@@ -348,7 +357,7 @@ export function useExport() {
 			// The model as an export writes it, for exactly this synchronous call: a
 			// render mode's stand-ins come off and exploded parts go back together, as
 			// placed with the gizmo and posed by its animation
-			const shown = await loadShown(shownOnly)
+			const shown = await loadShown(shownOnly, chosen)
 			const result = writeSync(object, shown, 'STL', () => exporter.parse(object, { binary: true }))
 
 			exportProgress.value = { stage: 'Creating binary STL file...', percentage: 70 }
@@ -384,9 +393,10 @@ export function useExport() {
 	 * @param {Function} [options.onFile] - async (blob, filename) => void, given the file
 	 *   instead of it being downloaded
 	 * @param {boolean} [options.shownOnly] - Write only the parts showing
+	 * @param {?THREE.Object3D[]} [options.chosen] - Write only these parts, with all under them
 	 * @return {Promise<void>}
 	 */
-	const exportAsOBJ = async (object, filename = 'model', { onFile, shownOnly = false } = {}) => {
+	const exportAsOBJ = async (object, filename = 'model', { onFile, shownOnly = false, chosen = null } = {}) => {
 		if (!object) {
 			throw new Error('No object provided for export')
 		}
@@ -409,7 +419,7 @@ export function useExport() {
 			// Parse returns a string
 			// OBJ names each part's material; write the model's own, not a stand-in's, and
 			// its parts together, not where Exploded view moved them
-			const shown = await loadShown(shownOnly)
+			const shown = await loadShown(shownOnly, chosen)
 			const result = writeSync(object, shown, 'OBJ', () => exporter.parse(object))
 
 			exportProgress.value = { stage: 'Creating text file...', percentage: 70 }
@@ -450,16 +460,17 @@ export function useExport() {
 	 * @param {boolean} [spec.points] - The format holds point clouds as well as meshes
 	 * @param {Function} [spec.onFile] - async (blob, filename) => void, given the file
 	 *   instead of it being downloaded
+	 * @param {?THREE.Object3D[]} [spec.chosen] - Only these parts are written
 	 * @param {boolean} [spec.shownOnly] - Only the parts showing are written; `produce`
 	 *   leaves the others out, and this checks that something is left
 	 * @return {Promise<void>}
 	 * @throws {NothingToExportError} When the model has nothing the format can hold
 	 */
-	const runExport = async ({ label, object, filename, extension, mimeType, produce, points = false, onFile, shownOnly = false }) => {
+	const runExport = async ({ label, object, filename, extension, mimeType, produce, points = false, onFile, shownOnly = false, chosen = null }) => {
 		if (!object) {
 			throw new Error('No object provided for export')
 		}
-		const shown = await loadShown(shownOnly)
+		const shown = await loadShown(shownOnly, chosen)
 		const check = () => hasSurfaces(object, { points })
 		if (!(shown ? shown.withShownOnly(object, check) : check())) {
 			const error = new NothingToExportError(label)
@@ -504,11 +515,13 @@ export function useExport() {
 	 * @param {Function} [options.onFile] - async (blob, filename) => void, given the file
 	 *   instead of it being downloaded
 	 * @param {boolean} [options.shownOnly] - Write only the parts showing
+	 * @param {?THREE.Object3D[]} [options.chosen] - Write only these parts, with all under them
 	 * @return {Promise<void>}
 	 */
-	const exportAsPLY = (object, filename = 'model', { onFile, shownOnly = false } = {}) => runExport({
+	const exportAsPLY = (object, filename = 'model', { onFile, shownOnly = false, chosen = null } = {}) => runExport({
 		onFile,
 		shownOnly,
+		chosen,
 		label: 'PLY',
 		object,
 		filename,
@@ -544,11 +557,13 @@ export function useExport() {
 	 * @param {Function} [options.onFile] - async (blob, filename) => void, given the file
 	 *   instead of it being downloaded
 	 * @param {boolean} [options.shownOnly] - Write only the parts showing
+	 * @param {?THREE.Object3D[]} [options.chosen] - Write only these parts, with all under them
 	 * @return {Promise<void>}
 	 */
-	const exportAs3MF = (object, filename = 'model', { millimetresPerUnit = 1, onFile, shownOnly = false } = {}) => runExport({
+	const exportAs3MF = (object, filename = 'model', { millimetresPerUnit = 1, onFile, shownOnly = false, chosen = null } = {}) => runExport({
 		onFile,
 		shownOnly,
+		chosen,
 		label: '3MF',
 		object,
 		filename,
@@ -581,11 +596,13 @@ export function useExport() {
 	 * @param {Function} [options.onFile] - async (blob, filename) => void, given the file
 	 *   instead of it being downloaded
 	 * @param {boolean} [options.shownOnly] - Write only the parts showing
+	 * @param {?THREE.Object3D[]} [options.chosen] - Write only these parts, with all under them
 	 * @return {Promise<void>}
 	 */
-	const exportAsUSDZ = (object, filename = 'model', { millimetresPerUnit = 1, onFile, shownOnly = false } = {}) => runExport({
+	const exportAsUSDZ = (object, filename = 'model', { millimetresPerUnit = 1, onFile, shownOnly = false, chosen = null } = {}) => runExport({
 		onFile,
 		shownOnly,
+		chosen,
 		label: 'USDZ',
 		object,
 		filename,

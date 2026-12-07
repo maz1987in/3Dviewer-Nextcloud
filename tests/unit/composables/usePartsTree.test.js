@@ -1294,3 +1294,18 @@ describe('choosing every row listed', () => {
 		expect(parts.selectedIds).toEqual([id('Assembly'), id('Left')])
 	})
 })
+
+describe('the parts chosen, for an export of only them', () => {
+	it('gives each chosen row\'s outermost node, in the order chosen, and none with nothing chosen', () => {
+		const { world, root } = scene()
+		const parts = usePartsTree()
+		parts.init(root, world)
+		const row = (label) => parts.rows.find((each) => each.label === label)
+		expect(parts.chosenNodes()).toEqual([])
+
+		parts.selectAll()
+		const names = parts.chosenNodes().map((node) => node.name)
+		expect(names).toEqual(['Assembly', 'Pin'])
+		expect(parts.chosenNodes()[1]).toBe(root.getObjectByProperty('uuid', row('Pin').id))
+	})
+})

@@ -3751,8 +3751,10 @@ export default {
 		 * @param {boolean} [options.save] - Save it next to the model instead
 		 * @param {boolean} [options.shownOnly] - Write only the parts showing, not the
 		 *   whole model (shownForExport.js); a ZIP is the source files, always all of them
+		 * @param {boolean} [options.chosenOnly] - Write only the parts chosen in Parts, as
+		 *   chosen when the export starts; with shownOnly, those of them showing
 		 */
-		const handleExport = async (format, { save = false, shownOnly = false } = {}) => {
+		const handleExport = async (format, { save = false, shownOnly = false, chosenOnly = false } = {}) => {
 			// Export saves meshes, and a scan is points (pointclouds/unavailable.js)
 			if (pointCloud.value) {
 				return
@@ -3814,14 +3816,16 @@ export default {
 			// Every part is exported, whatever the Parts panel has hidden, unless only the
 			// parts showing are asked for
 			const onlyShown = shownOnly && format.toLowerCase() !== 'zip'
+			// The parts chosen, read before Parts is set aside, and kept for the whole export
+			const chosen = chosenOnly && format.toLowerCase() !== 'zip' ? (partsApi.value?.chosenNodes() ?? []) : null
 			const partsToken = partsApi.value && !onlyShown ? partsApi.value.suspend() : null
 
 			try {
 				logger.info('ThreeViewer', 'Starting export', { format })
 
 				// Pre-export geometry check
-				// Of what will be written: only the parts showing, when those are asked for
-				const shown = onlyShown ? await import('../utils/shownForExport.js') : null
+				// Of what will be written: only the parts showing or chosen, when asked for
+				const shown = onlyShown || chosen ? (await import('../utils/shownForExport.js')).exportScope({ shown: onlyShown, chosen }) : null
 				const stats = shown
 					? shown.withShownOnly(modelRoot.value, () => getGeometryStats(modelRoot.value))
 					: getGeometryStats(modelRoot.value)
@@ -3848,15 +3852,15 @@ export default {
 				// Export based on format
 				switch (format.toLowerCase()) {
 				case 'glb':
-					await exportComposable.exportAsGLB(modelRoot.value, baseFilename, { onFile, shownOnly: onlyShown })
+					await exportComposable.exportAsGLB(modelRoot.value, baseFilename, { onFile, shownOnly: onlyShown, chosen })
 					exported(`${baseFilename}.glb`)
 					break
 				case 'stl':
-					await exportComposable.exportAsSTL(modelRoot.value, baseFilename, { onFile, shownOnly: onlyShown })
+					await exportComposable.exportAsSTL(modelRoot.value, baseFilename, { onFile, shownOnly: onlyShown, chosen })
 					exported(`${baseFilename}.stl`)
 					break
 				case 'obj':
-					await exportComposable.exportAsOBJ(modelRoot.value, baseFilename, { onFile, shownOnly: onlyShown })
+					await exportComposable.exportAsOBJ(modelRoot.value, baseFilename, { onFile, shownOnly: onlyShown, chosen })
 					exported(`${baseFilename}.obj`)
 					break
 				case 'ply':
@@ -3873,6 +3877,7 @@ export default {
 						millimetresPerUnit: modelMillimetresPerUnit.value,
 						onFile,
 						shownOnly: onlyShown,
+						chosen,
 					})
 					exported(`${baseFilename}.${ext}`)
 					break

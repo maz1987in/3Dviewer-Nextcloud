@@ -27,7 +27,9 @@ isolate the bolt in a STEP assembly, then export the bolt as an STL to print or 
 ## Non-goals
 
 - Choosing several parts (the other half of the follow-up), and exporting the chosen part
-  rather than the shown ones.
+  rather than the shown ones. Both done: choosing several in
+  `2026-12-05-parts-multi-select-design.md`, exporting them in
+  `2026-12-07-export-chosen-parts-design.md`.
 - Changing what an export writes with the box unticked. STL and OBJ still write parts the
   file itself hides, as they do today; GLB, USDZ, 3MF and PLY still leave them out.
 - Remembering the box between models or sessions. It is panel state, like the format.

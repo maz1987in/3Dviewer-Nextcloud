@@ -13,7 +13,7 @@ import { withExportState, withMillimetres } from './ownDisplayState.js'
  * @param {number} millimetresPerUnit - Millimetres per scene unit (utils/sourceUnits.js)
  * @param {Function} parse - A single synchronous exporter `parse()`
  * @param {object} [options] - Options
- * @param {?object} [options.shown] - shownForExport.js, to write only the parts showing:
+ * @param {?object} [options.shown] - shownForExport.js's `exportScope`, to write only the parts showing or chosen:
  *   listed before withExportState shows the hidden ones again, left out around `parse`
  *   itself (passed in, so it loads only for such an export)
  * @return {*} What `parse` returns
@@ -40,11 +40,12 @@ export function parseInMillimetres(object, millimetresPerUnit, parse, { shown = 
  * @param {number} file.millimetresPerUnit - Millimetres per scene unit
  * @param {boolean} [file.shownOnly] - Only the parts showing are to be sent, which the
  *   file, holding every part, is not
+ * @param {?THREE.Object3D[]} [file.chosen] - Only these parts are to be sent, likewise
  * @return {boolean}
  */
-export function sendsFileAsIs({ extension, passthroughFormats, fileId, unitChosen, millimetresPerUnit, shownOnly = false }) {
+export function sendsFileAsIs({ extension, passthroughFormats, fileId, unitChosen, millimetresPerUnit, shownOnly = false, chosen = null }) {
 	const list = Array.isArray(passthroughFormats) ? passthroughFormats.map((format) => String(format).toLowerCase()) : []
-	if (shownOnly || !extension || !list.includes(extension) || !fileId) {
+	if (shownOnly || chosen || !extension || !list.includes(extension) || !fileId) {
 		return false
 	}
 	return !unitChosen || millimetresPerUnit === 1
@@ -77,7 +78,7 @@ export function sendFormat({ linkFormats, selected, extension, asIs }) {
  *
  * @param {THREE.Object3D} object - The model
  * @param {object} [options] - Options
- * @param {?object} [options.shown] - shownForExport.js, to count only the parts showing
+ * @param {?object} [options.shown] - shownForExport.js's `exportScope`, to count only the parts showing or chosen
  * @return {boolean}
  */
 export function hasSurface(object, { shown = null } = {}) {

@@ -14,6 +14,11 @@
  * the hidden parts visible again; it is applied innermost, around the exporter's call,
  * once parts are together and in their final place, so a stand-in copies final matrices.
  *
+ * The same plan writes only the parts chosen in the Parts panel (`planExport` with
+ * `chosen`): the chosen nodes with all under them, the nodes above them to place them (and
+ * the bones a chosen skinned mesh is bound to), and nothing else, with the own geometry of a
+ * mesh above a chosen part left out as above.
+ *
  * Plain module, no Vue and no DOM.
  */
 
@@ -27,28 +32,74 @@ import { isOwnGeometryOff } from './viewerHidden.js'
  */
 
 /**
+ * Whether a node draws something of its own, which a node above a chosen part must not.
+ *
+ * @param {THREE.Object3D} node - A node
+ * @return {boolean}
+ */
+const drawsItself = (node) => Boolean(node.isMesh || node.isLine || node.isPoints)
+
+/**
+ * List what an export leaves out: the parts not showing, the parts not chosen, or both.
+ * Changes nothing.
+ *
+ * @param {THREE.Object3D} root - The model
+ * @param {object} [options] - What to write
+ * @param {boolean} [options.shown] - Only the parts showing
+ * @param {?THREE.Object3D[]} [options.chosen] - Only these nodes and all under them; null
+ *   for every part
+ * @return {ShownPlan}
+ */
+export function planExport(root, { shown = true, chosen = null } = {}) {
+	const leftOut = []
+	const standIns = []
+	const kept = chosen ? new Set(chosen) : null
+	// The nodes a chosen one is under, which are kept to place it
+	const above = new Set()
+	const keepAbove = (node) => {
+		for (let up = node; up && up !== root && !above.has(up); up = up.parent) {
+			above.add(up)
+		}
+	}
+	for (const node of chosen ?? []) {
+		keepAbove(node.parent)
+		// A skinned mesh chosen is drawn by its bones: they are kept to bind it, as nodes
+		// that place, and what else hangs off them is left out unless chosen
+		node.traverse((inside) => {
+			if (inside.isSkinnedMesh) {
+				inside.skeleton?.bones.forEach((bone) => bone && keepAbove(bone))
+			}
+		})
+	}
+	const walk = (node, inside) => {
+		for (const child of node.children) {
+			if (shown && !child.visible) {
+				leftOut.push(child)
+				continue
+			}
+			const childInside = inside || kept.has(child)
+			if (!childInside && !above.has(child)) {
+				leftOut.push(child)
+				continue
+			}
+			if ((shown && isOwnGeometryOff(child)) || (!childInside && drawsItself(child))) {
+				standIns.push(child)
+			}
+			walk(child, childInside)
+		}
+	}
+	walk(root, !kept || kept.has(root))
+	return { leftOut, standIns }
+}
+
+/**
  * List what an export of the parts showing leaves out. Changes nothing.
  *
  * @param {THREE.Object3D} root - The model
  * @return {ShownPlan}
  */
 export function planShownOnly(root) {
-	const leftOut = []
-	const standIns = []
-	const walk = (node) => {
-		for (const child of node.children) {
-			if (!child.visible) {
-				leftOut.push(child)
-				continue
-			}
-			if (isOwnGeometryOff(child)) {
-				standIns.push(child)
-			}
-			walk(child)
-		}
-	}
-	walk(root)
-	return { leftOut, standIns }
+	return planExport(root, { shown: true })
 }
 
 /**
@@ -159,7 +210,21 @@ export function withShownOnly(root, fn) {
  * @return {THREE.Object3D} The copy
  */
 export function copyShown(root, cloneTree) {
-	return withShownOnly(root, () => {
+	return copyWithin(withShownOnly, root, cloneTree)
+}
+
+/**
+ * A copy of the model made within `scope`, which runs one synchronous call with parts left
+ * out (see `copyShown`).
+ *
+ * @param {(root: THREE.Object3D, fn: () => THREE.Object3D) => THREE.Object3D} scope - Runs
+ *   one call with parts left out, as `withShownOnly`
+ * @param {THREE.Object3D} root - The model
+ * @param {(node: THREE.Object3D) => THREE.Object3D} cloneTree - three's `SkeletonUtils.clone`
+ * @return {THREE.Object3D} The copy
+ */
+function copyWithin(scope, root, cloneTree) {
+	return scope(root, () => {
 		const nodes = []
 		root.traverse((node) => nodes.push([node, node.userData]))
 		nodes.forEach(([node]) => { node.userData = {} })
@@ -173,4 +238,26 @@ export function copyShown(root, cloneTree) {
 		copy.traverse((node) => { node.userData = nodes[i++][1] })
 		return copy
 	})
+}
+
+/**
+ * The calls an export makes to leave parts out (`planShownOnly`, `withPlan`,
+ * `withShownOnly`, `copyShown`), bound to what it writes: the parts showing, the parts
+ * chosen, or the parts chosen that are showing.
+ *
+ * @param {object} what - What to write
+ * @param {boolean} [what.shown] - Only the parts showing
+ * @param {?THREE.Object3D[]} [what.chosen] - Only these nodes and all under them
+ * @return {object} `planShownOnly(root)`, `withPlan(plan, fn)`, `withShownOnly(root, fn)` and
+ *   `copyShown(root, cloneTree)`, as this module's own
+ */
+export function exportScope({ shown = true, chosen = null } = {}) {
+	const plan = (root) => planExport(root, { shown, chosen })
+	const within = (root, fn) => withPlan(plan(root), fn)
+	return {
+		planShownOnly: plan,
+		withPlan,
+		withShownOnly: within,
+		copyShown: (root, cloneTree) => copyWithin(within, root, cloneTree),
+	}
 }
