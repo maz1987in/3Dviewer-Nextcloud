@@ -46,13 +46,16 @@ export function partFileNames(labels, base, ext) {
  * @param {function({node: object, label: string}, string): Promise<{blob: Blob, name: string}>} writeOne -
  *   Writes one part under a name without extension; throws NothingToExportError when the
  *   part has nothing the format holds
+ * @param {function(number): void} [onPart] - Told each part's place before it is written,
+ *   ahead of the browser's turn, so the page can show it while the part is written
  * @return {Promise<Array<{blob: Blob, name: string}>>} The files written
  */
-export async function exportEach(parts, { base, ext }, writeOne) {
+export async function exportEach(parts, { base, ext }, writeOne, onPart = () => {}) {
 	const names = partFileNames(parts.map(({ label }) => label), base, ext)
 	const files = []
 	let nothing = null
 	for (let i = 0; i < parts.length; i++) {
+		onPart(i)
 		// A turn for the browser before each part: STL and OBJ are written in one call each,
 		// and without it the whole set would run in one task, the page frozen and the
 		// export's progress never drawn
@@ -98,11 +101,15 @@ export async function zipped(files) {
  * @param {object} deliver - Where the files go
  * @param {function(Blob, string): Promise<void>} [deliver.onFile] - Each file, in order
  * @param {function(Blob, string): void} deliver.download - The ZIP, without `onFile`
+ * @param {function(object): void} [deliver.onProgress] - Told each step of the set:
+ *   `{ step: 'part', index, total, label }` before each part is written,
+ *   `{ step: 'save', index, total }` before each file is saved (`total` the files written),
+ *   `{ step: 'zip' }` before the files are zipped
  * @return {Promise<Array<{blob: Blob, name: string}>>} The files written
  * @throws {NothingToExportError} With no part that has anything the format holds
  * @throws {Error} A save's failure, with `saved` (how many were saved before it) and `total`
  */
-export async function exportPartsEach(parts, naming, write, { onFile, download }) {
+export async function exportPartsEach(parts, naming, write, { onFile, download, onProgress = () => {} }) {
 	const files = await exportEach(parts, naming, async (part, name) => {
 		let file = null
 		await write(name, {
@@ -112,13 +119,14 @@ export async function exportPartsEach(parts, naming, write, { onFile, download }
 			},
 		})
 		return file
-	})
+	}, (index) => onProgress({ step: 'part', index, total: parts.length, label: parts[index].label }))
 	// No part at all (the choice gone): nothing to write, as an export of nothing
 	if (files.length === 0) {
 		throw new NothingToExportError(naming.ext.toUpperCase())
 	}
 	if (onFile) {
 		for (let saved = 0; saved < files.length; saved++) {
+			onProgress({ step: 'save', index: saved, total: files.length })
 			try {
 				await onFile(files[saved].blob, files[saved].name)
 			} catch (error) {
@@ -129,9 +137,32 @@ export async function exportPartsEach(parts, naming, write, { onFile, download }
 			}
 		}
 	} else {
+		onProgress({ step: 'zip' })
 		download(await zipped(files), `${naming.base}-parts.zip`)
 	}
 	return files
+}
+
+// Of the set's bar: writing the parts fills it this far, saving or zipping the rest
+const WRITTEN = 80
+
+/**
+ * The set's bar, from its step and the single export's own percentage: each part its
+ * share of the first 80 %, moved by its export within that share; each file saved its
+ * share of the rest; the ZIP halfway through the rest.
+ *
+ * @param {{step: string, index?: number, total?: number}} step - The step, as onProgress tells it
+ * @param {number} inner - The single export's own percentage, 0–100
+ * @return {number} The set's percentage, whole, at most 100
+ */
+export function eachPartPercentage({ step, index = 0, total = 1 }, inner) {
+	const share = Math.min(Math.max(Number(inner) || 0, 0), 100) / 100
+	const done = step === 'part'
+		? ((index + share) / total) * WRITTEN
+		: step === 'save'
+			? WRITTEN + (index / total) * (100 - WRITTEN)
+			: (WRITTEN + 100) / 2
+	return Math.min(100, Math.round(done))
 }
 
 // Each format's export in useExport
@@ -157,13 +188,14 @@ const WRITERS = {
  * @param {number} [options.millimetresPerUnit] - For 3MF and USDZ
  * @param {boolean} [options.shownOnly] - Only the parts showing in each
  * @param {function(Blob, string): Promise<void>} [options.onFile] - A save of each file
+ * @param {function(object): void} [options.onProgress] - Each step of the set, as exportPartsEach tells it
  * @return {Promise<Array<{blob: Blob, name: string}>>} The files written
  */
-export function writePartsEach(exporter, root, parts, { format, base, millimetresPerUnit, shownOnly, onFile }) {
+export function writePartsEach(exporter, root, parts, { format, base, millimetresPerUnit, shownOnly, onFile, onProgress }) {
 	const ext = format.toLowerCase()
 	const writer = exporter[WRITERS[ext]]
 	if (!writer) {
 		return Promise.reject(new Error(`Unsupported export format: ${format}`))
 	}
-	return exportPartsEach(parts, { base, ext }, (name, options) => writer(root, name, { millimetresPerUnit, shownOnly, paced: false, ...options }), { onFile, download: exporter.downloadFile })
+	return exportPartsEach(parts, { base, ext }, (name, options) => writer(root, name, { millimetresPerUnit, shownOnly, paced: false, ...options }), { onFile, download: exporter.downloadFile, onProgress })
 }

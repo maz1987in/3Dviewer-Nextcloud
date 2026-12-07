@@ -64,12 +64,49 @@ describe('the viewer\'s export of each part to its own file', () => {
 	})
 
 	test('writes them with the format\'s own export, one part chosen at a time, downloaded as one ZIP or each saved', () => {
-		expect(handleExport).toContain("const { writePartsEach } = await import('../utils/eachPartExport.js')")
-		expect(handleExport).toContain('await writePartsEach(exportComposable, modelRoot.value, eachParts, { format, base: baseFilename, millimetresPerUnit: modelMillimetresPerUnit.value, shownOnly: onlyShown, onFile })')
+		expect(handleExport).toContain("const { writePartsEach, eachPartPercentage } = await import('../utils/eachPartExport.js')")
+		expect(handleExport).toContain('await writePartsEach(exportComposable, modelRoot.value, eachParts, { format, base: baseFilename, millimetresPerUnit: modelMillimetresPerUnit.value, shownOnly: onlyShown, onFile, onProgress })')
 		// One file left of the set is "1 file"
 		expect(handleExport).toContain("n('threedviewer', 'Saved {count} file next to the model', 'Saved {count} files next to the model', savedFiles, { count: savedFiles })")
 		expect(handleExport).toContain("n('threedviewer', 'Model exported as {name} ({count} file)', 'Model exported as {name} ({count} files)', count, { name, count })")
 		expect(handleExport).toContain('exported(`${baseFilename}-parts.zip`, files.length, save ? files.length : 0)')
+	})
+})
+
+describe('the export overlay while each part is written', () => {
+	const handleExport = /const handleExport = async \(format, \{[^}]*\} = \{\}\) => \{[\s\S]*?\n\t\t\}\n/.exec(VIEWER)?.[0] ?? ''
+	const overlay = /<!-- Export progress overlay -->[\s\S]*?\n\t\t<\/div>\n/.exec(VIEWER)?.[0] ?? ''
+	const shown = /const exportProgressShown = computed\(\(\) => \{[\s\S]*?\n\t\t\}\)\n/.exec(VIEWER)?.[0] ?? ''
+
+	test('stays up for the whole set, from the first part until the files are saved or zipped', () => {
+		expect(overlay).toContain('<div v-if="isExporting || eachPartStep"')
+		// Each step of the set kept, with the set's bar for it
+		expect(handleExport).toContain('const onProgress = (step) => {\n\t\t\t\t\t\teachPartStep.value = { ...step, bar: (inner) => eachPartPercentage(step, inner) }\n\t\t\t\t\t}')
+		const cleared = handleExport.lastIndexOf('eachPartStep.value = null')
+		expect(cleared).toBeGreaterThan(handleExport.lastIndexOf('} finally {'))
+		expect(VIEWER).toMatch(/\n\t\t\teachPartStep,\n/)
+	})
+
+	test('shows the set\'s step and its one bar, and a single export\'s own progress otherwise', () => {
+		expect(overlay).toContain("{{ exportProgressShown.stage || t('threedviewer', 'Preparing export...') }}")
+		expect(overlay).toContain('{{ exportProgressShown.percentage }}%')
+		expect(overlay).toContain(':value="exportProgressShown.percentage"')
+		expect(overlay).not.toMatch(/exportProgress\./)
+		expect(shown).toContain('if (!step) {\n\t\t\t\treturn single\n\t\t\t}')
+		// A part's name as it is, not escaped for HTML: the overlay's text is not HTML
+		expect(shown).toContain("t('threedviewer', 'Writing part {n} of {total}: {name}', { n: step.index + 1, total: step.total, name: step.label }, undefined, { escape: false, sanitize: false })")
+		expect(shown).toContain("t('threedviewer', 'Writing part {n} of {total}', { n: step.index + 1, total: step.total })")
+		expect(shown).toContain("t('threedviewer', 'Saving file {n} of {total}', { n: step.index + 1, total: step.total })")
+		expect(shown).toContain("t('threedviewer', 'Packing the files into a ZIP')")
+		// The part's own export moves the bar only while it runs: between two parts, the last
+		// one's 100 % is not the next one's
+		expect(shown).toContain('step.bar(exportComposable.exporting.value ? single.percentage : 0)')
+		expect(VIEWER).toMatch(/\n\t\t\texportProgressShown,\n/)
+	})
+
+	test('a part\'s long name with no spaces wraps inside the card, not past its edge', () => {
+		const rule = /\n\.export-stage \{[^}]*\}/.exec(VIEWER)?.[0] ?? ''
+		expect(rule).toContain('overflow-wrap: anywhere;')
 	})
 })
 

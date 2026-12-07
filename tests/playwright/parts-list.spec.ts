@@ -793,6 +793,64 @@ test.describe('exporting only the parts showing', () => {
 		expect(errors).toEqual([])
 	})
 
+	test('each to its own file, saved: one overlay for the set, counting the files saved', async ({ page }) => {
+		// The folder may take files; the first file's save is held until the overlay is read
+		let release = () => {}
+		const held = new Promise<void>((resolve) => { release = resolve })
+		const puts: string[] = []
+		await page.route('**/remote.php/dav/files/alice/**', async (route) => {
+			const request = route.request()
+			if (request.method() === 'PUT') {
+				puts.push(decodeURIComponent(request.url().split('/').pop() ?? ''))
+				if (puts.length === 1) {
+					await held
+				}
+				await route.fulfill({ status: 201 })
+				return
+			}
+			const body = request.headers().depth === '0'
+				? '<?xml version="1.0"?><d:multistatus xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns"><d:response><d:href>/remote.php/dav/files/alice/models/</d:href><d:propstat><d:prop><oc:permissions>RGDNVCK</oc:permissions></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>'
+				: '<?xml version="1.0"?><d:multistatus xmlns:d="DAV:"><d:response><d:href>/remote.php/dav/files/alice/models/</d:href><d:propstat><d:prop><d:displayname>models</d:displayname></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>'
+			await route.fulfill({ status: 207, contentType: 'application/xml', body })
+		})
+		const { errors } = await openViewer(page, server.url, ASSEMBLY)
+		await openParts(page)
+		await panel(page).locator('.section-header[aria-controls="panel-section-export"]').click()
+		await row(page, /^Bolt/).click()
+		await row(page, /^Housing/).click({ modifiers: ['ControlOrMeta'] })
+		await onlyChosen(page).click()
+		await panel(page).getByRole('switch', { name: 'Each to its own file' }).click()
+		await panel(page).getByLabel('Export model format').selectOption('stl')
+		// Each time the overlay is put on the page
+		await page.evaluate(() => {
+			const win = window as unknown as { overlaysShown: number }
+			win.overlaysShown = 0
+			new MutationObserver((records) => {
+				for (const record of records) {
+					for (const node of record.addedNodes) {
+						if (node instanceof HTMLElement && node.classList.contains('export-progress-overlay')) {
+							win.overlaysShown++
+						}
+					}
+				}
+			}).observe(document.body, { childList: true, subtree: true })
+		})
+
+		await panel(page).getByRole('button', { name: 'Save STL next to the model' }).click()
+
+		const overlay = page.locator('.export-progress-overlay')
+		await expect(overlay.locator('.export-stage')).toHaveText('Saving file 1 of 2')
+		// Both parts written: the set's bar at 80 %, the saves its last fifth
+		await expect(overlay.locator('.export-percentage')).toHaveText('80%')
+		release()
+		await expect(page.getByText('Saved 2 files next to the model')).toBeVisible()
+		await expect(overlay).toHaveCount(0)
+		expect(puts).toEqual(['assembly - Bolt.stl', 'assembly - Housing.stl'])
+		// Up once for the whole set, not once for each part
+		expect(await page.evaluate(() => (window as unknown as { overlaysShown: number }).overlaysShown)).toBe(1)
+		expect(errors).toEqual([])
+	})
+
 	test('only the parts chosen: Send to Slicer sends those parts', async ({ page }) => {
 		const uploads: Buffer[] = []
 		await page.route('**/apps/threedviewer/api/slicer/temp*', (route) => {
