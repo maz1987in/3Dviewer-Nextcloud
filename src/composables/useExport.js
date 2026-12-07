@@ -147,6 +147,7 @@ export function useExport() {
 	/**
 	 * A pause that lets one export's progress be read; none for an export of many files, each
 	 * part to its own, where they would add up to most of the time taken.
+	 *
 	 * @param {number} ms - How long
 	 * @param {boolean} paced - Whether to pause at all
 	 * @return {Promise<void>}
