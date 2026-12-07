@@ -36,7 +36,7 @@ the wrong thing on screen, and are fixed before the features reach a release.
 
 - Save offered to a read-only user after a failed ask (the server refuses and says so).
 - `slicerChosen` holding the nodes chosen until the next dialog.
-- The hover readings of Changes and of the thickness shading, and the statistics' pick, still read what the cut takes away.
+- The hover readings of Changes and of the thickness shading, and the statistics' pick, still read what the cut takes away. *(Done: they take the first hit drawn through `modelScaleUtils.firstDrawn`, as clicks do.)*
 
 ## Testing
 
