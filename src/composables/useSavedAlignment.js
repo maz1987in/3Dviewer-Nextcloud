@@ -50,7 +50,9 @@ export function useSavedAlignment({ comparison, fileId, isPublic, openRoot, open
 	 * Ask for the fit saved for the pair now compared, and lay it unless the model was
 	 * aligned meanwhile. An answer for a comparison since replaced is dropped.
 	 *
-	 * @return {Promise<void>} Settled when asked; a failure to ask is the caller's to log
+	 * @return {Promise<void>} Settled when asked; a failure to ask is the caller's to log. Asking
+	 *   having failed, Save is still offered once Align fits the pair: a save the server refuses
+	 *   says so
 	 */
 	const load = async () => {
 		reset()
@@ -60,7 +62,15 @@ export function useSavedAlignment({ comparison, fileId, isPublic, openRoot, open
 		if (!pair || !id || id === 'comparison' || isPublic() || !model) {
 			return
 		}
-		const answer = await fetchAlignment(id, pair)
+		let answer
+		try {
+			answer = await fetchAlignment(id, pair)
+		} catch (error) {
+			if (toRaw(comparison.comparisonModel.value) === model && key.value === pair) {
+				canEdit.value = true
+			}
+			throw error
+		}
 		if (toRaw(comparison.comparisonModel.value) !== model || key.value !== pair) {
 			return
 		}

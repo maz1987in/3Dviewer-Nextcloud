@@ -271,11 +271,15 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 		if (started !== generation) {
 			return
 		}
+		// A scan against a mesh keeps its far field, with its size, as the key keeps the
+		// smallest change's
+		const { scanMesh, farMm: far } = state.value
+		const kept = { scanMesh, farMm: scanMesh ? far : null }
 		if (error?.name === 'AbortError') {
-			state.value = { ...IDLE, state: 'cancelled' }
+			state.value = { ...IDLE, ...kept, state: 'cancelled' }
 		} else {
 			logger.warn('useVersionChanges', 'Could not measure what changed between the versions', error)
-			state.value = { ...IDLE, state: 'error' }
+			state.value = { ...IDLE, ...kept, state: 'error' }
 		}
 	}
 

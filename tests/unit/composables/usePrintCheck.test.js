@@ -1129,6 +1129,120 @@ describe('laying the model on its best side', () => {
 	})
 })
 
+describe('laying the model on its best side, when things change or fail', () => {
+	const plate = (mesh) => {
+		const geometry = new THREE.BoxGeometry(2, 40, 40)
+		geometry.translate(0, 20, 0)
+		mesh.geometry = geometry
+	}
+	const answer = { down: [1, 0, 0], better: true, overhangArea: 0, contactArea: 1600, totalArea: 3520, current: { overhangArea: 0, contactArea: 80 } }
+	const withSearch = (bestSide) => openSurfaceSession.mockImplementation((parts) => ({
+		measure: (request) => Promise.resolve(measureSurface(parts, request)),
+		checkClosed: () => checkClosed(parts),
+		bestSide,
+		close: closeSession,
+	}))
+
+	test('an answer that comes after the way up changed lays nothing: it was best for the other way', async () => {
+		const later = deferred()
+		withSearch(() => later.promise)
+		const { root, mesh, printCheck } = setup({ fileId: 960 })
+		plate(mesh)
+		printCheck.open()
+		await flush()
+
+		const working = printCheck.layBestSide()
+		printCheck.setUp('z')
+		later.resolve(answer)
+		await working
+
+		expect(root.quaternion.equals(new THREE.Quaternion())).toBe(true)
+		expect(printCheck.canUndoLay.value).toBe(false)
+		expect(printCheck.findingBestSide.value).toBe(false)
+	})
+
+	test('an answer that comes after the overhang angle changed lays nothing', async () => {
+		const later = deferred()
+		withSearch(() => later.promise)
+		const { root, mesh, printCheck } = setup({ fileId: 961 })
+		plate(mesh)
+		printCheck.open()
+		await flush()
+
+		const working = printCheck.layBestSide()
+		printCheck.setOverhangAngle(60)
+		later.resolve(answer)
+		await working
+
+		expect(root.quaternion.equals(new THREE.Quaternion())).toBe(true)
+		expect(printCheck.canUndoLay.value).toBe(false)
+	})
+
+	test('an answer that comes after the unit changed lays nothing', async () => {
+		const later = deferred()
+		withSearch(() => later.promise)
+		let unit = 1
+		const { root, mesh, printCheck } = setup({ fileId: 962, mmPerUnit: () => unit })
+		plate(mesh)
+		printCheck.open()
+		await flush()
+
+		const working = printCheck.layBestSide()
+		unit = 25.4
+		printCheck.unitChanged()
+		later.resolve(answer)
+		await working
+
+		expect(root.quaternion.equals(new THREE.Quaternion())).toBe(true)
+	})
+
+	test('a search that fails says so, until the next press', async () => {
+		const search = jest.fn(() => Promise.reject(new Error('out of memory')))
+		withSearch(search)
+		const { mesh, printCheck } = setup({ fileId: 963 })
+		plate(mesh)
+		printCheck.open()
+		await flush()
+
+		await printCheck.layBestSide()
+		expect(printCheck.bestSideFailed.value).toBe(true)
+		expect(printCheck.findingBestSide.value).toBe(false)
+
+		search.mockImplementation(() => Promise.resolve(answer))
+		const again = printCheck.layBestSide()
+		expect(printCheck.bestSideFailed.value).toBe(false)
+		await again
+	})
+
+	test('the failure is no longer said once the way up changes: it was for the other way', async () => {
+		withSearch(() => Promise.reject(new Error('out of memory')))
+		const { mesh, printCheck } = setup({ fileId: 965 })
+		plate(mesh)
+		printCheck.open()
+		await flush()
+
+		await printCheck.layBestSide()
+		expect(printCheck.bestSideFailed.value).toBe(true)
+		printCheck.setUp('z')
+		expect(printCheck.bestSideFailed.value).toBe(false)
+	})
+
+	test('a search stopped by closing is not a failure', async () => {
+		const later = deferred()
+		withSearch(() => later.promise)
+		const { mesh, printCheck } = setup({ fileId: 964 })
+		plate(mesh)
+		printCheck.open()
+		await flush()
+
+		const working = printCheck.layBestSide()
+		printCheck.close()
+		later.reject(new Error('worker ended'))
+		await working
+		expect(printCheck.bestSideFailed.value).toBe(false)
+	})
+})
+
 describe('laying the model on a face', () => {
 	// Each test opens a file of its own id: Print check remembers the up chosen for each file
 	// Looking at the cube's +z face from in front of it

@@ -152,6 +152,9 @@
 							<p v-if="state.alreadyBest" class="tdv-secondary">
 								{{ t('threedviewer', 'This side already has the least overhang') }}
 							</p>
+							<p v-if="state.bestSideFailed" class="tdv-secondary">
+								{{ t('threedviewer', 'Couldn\'t find the best side') }}
+							</p>
 						</div>
 					</div>
 

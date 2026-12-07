@@ -305,6 +305,29 @@ describe('a scan against a mesh', () => {
 	/** xyz triples of a flat array */
 	const triples = (positions) => Array.from({ length: positions.length / 3 }, (_, i) => [positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]])
 
+	test('stopped or failed, the key keeps the far field and its size, as it keeps the smallest change\'s', async () => {
+		const openModel = scan([1000, 2000, 30])
+		const { changes, earlier } = await compare(openModel, mesh(), { filename: 'site.ply' })
+
+		measureSurfaceChanges.mockRejectedValue(new DOMException('stopped', 'AbortError'))
+		await changes.run(openModel, earlier, null, { farMm: 20 })
+		expect(changes.state.value).toMatchObject({ state: 'cancelled', scanMesh: true, farMm: 20 })
+
+		measureSurfaceChanges.mockRejectedValue(new Error('out of memory'))
+		await changes.run(openModel, earlier, null, { farMm: 20 })
+		expect(changes.state.value).toMatchObject({ state: 'error', scanMesh: true, farMm: 20 })
+	})
+
+	test('two scans stopped have no far field', async () => {
+		const openModel = scan([1000, 2000, 30])
+		const { changes, earlier } = await compare(openModel, scan([1000, 2000, 30]))
+		measureScanChanges.mockRejectedValue(new DOMException('stopped', 'AbortError'))
+
+		await changes.run(openModel, earlier, null, { farMm: 20 })
+
+		expect(changes.state.value).toMatchObject({ state: 'cancelled', scanMesh: false, farMm: null })
+	})
+
 	test('a size chosen is given to the measure', async () => {
 		const openModel = scan([1000, 2000, 30])
 		const { changes, earlier } = await compare(openModel, mesh(), { filename: 'site.ply' })

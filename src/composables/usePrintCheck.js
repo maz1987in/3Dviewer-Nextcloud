@@ -276,6 +276,8 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 	// already on it, which the card says until the model moves or a setting changes
 	const findingBestSide = ref(false)
 	const alreadyBest = ref(false)
+	// The last search failed: said until the next press, a lay, or the model moving
+	const bestSideFailed = ref(false)
 	// Where the last press on the canvas was, to tell a click from a drag
 	let pressedAt = null
 
@@ -458,6 +460,7 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 		})
 		lastPlacement.copy(root.matrixWorld)
 		alreadyBest.value = false
+		bestSideFailed.value = false
 		const request = { up: up.value, bedEpsilon: BED_EPSILON_MM / unit }
 		const asked = ++measureRequest
 		const opened = generation
@@ -547,6 +550,7 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 		canUndoLay.value = false
 		findingBestSide.value = false
 		alreadyBest.value = false
+		bestSideFailed.value = false
 		generation++
 		thicknessController?.abort()
 		thicknessController = null
@@ -1135,6 +1139,7 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 		layPlacement.copy(root.matrixWorld)
 		canUndoLay.value = true
 		alreadyBest.value = false
+		bestSideFailed.value = false
 	}
 
 	/**
@@ -1181,8 +1186,9 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 	/**
 	 * Lay the model on the flat side with the least overhang (printCheck/bestSide.js), found
 	 * in the session's worker. A model already on it is left, and `alreadyBest` says so. An
-	 * answer for a Print check since closed, another model, or a model moved meanwhile is
-	 * dropped: the side was for where it was.
+	 * answer for a Print check since closed, another model, a model moved meanwhile, or
+	 * another way up, overhang angle or unit is dropped: the side was for what was asked. A
+	 * search that fails sets `bestSideFailed`.
 	 *
 	 * @return {Promise<void>} Settled once laid, or left
 	 */
@@ -1199,8 +1205,11 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 		})
 		const placement = root.matrixWorld.clone()
 		const opened = generation
+		const asked = { up: up.value, angle: settings.value.overhangAngle, unit }
+		const askedFor = () => asked.up === up.value && asked.angle === settings.value.overhangAngle && asked.unit === (read(mmPerUnit) || 1)
 		laying.value = false
 		alreadyBest.value = false
+		bestSideFailed.value = false
 		findingBestSide.value = true
 		try {
 			const result = await session.bestSide({
@@ -1209,7 +1218,7 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 				thresholdDeg: settings.value.overhangAngle,
 				bedEpsilon: BED_EPSILON_MM / unit,
 			})
-			if (opened !== generation || read(modelRoot) !== root || !root.matrixWorld.equals(placement)) {
+			if (opened !== generation || read(modelRoot) !== root || !root.matrixWorld.equals(placement) || !askedFor()) {
 				return
 			}
 			if (result.better) {
@@ -1220,6 +1229,7 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 		} catch (error) {
 			if (opened === generation && error?.name !== 'AbortError') {
 				logger.warn('usePrintCheck', 'Could not find the best side', error)
+				bestSideFailed.value = true
 			}
 		} finally {
 			if (opened === generation) {
@@ -1260,6 +1270,7 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 			lastPlacement.copy(root.matrixWorld)
 			// "Already on its best side" was said of where it was
 			alreadyBest.value = false
+			bestSideFailed.value = false
 			if (layUndo.length > 0 && !root.matrixWorld.equals(layPlacement)) {
 				layUndo = []
 				canUndoLay.value = false
@@ -1327,6 +1338,7 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 		canUndoLay,
 		findingBestSide,
 		alreadyBest,
+		bestSideFailed,
 		layBestSide,
 		setLaying,
 		layAt,

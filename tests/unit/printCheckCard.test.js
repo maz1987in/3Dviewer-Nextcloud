@@ -526,6 +526,14 @@ describe('lay on the best side', () => {
 		expect(text()).toContain('This side already has the least overhang')
 	})
 
+	test('a search that failed says so', () => {
+		mount(meshState({ laying: false, canUndoLay: false, findingBestSide: false, alreadyBest: false, bestSideFailed: true }))
+		expect(text()).toContain('Couldn\'t find the best side')
+		document.body.replaceChildren()
+		mount(meshState({ laying: false, canUndoLay: false, findingBestSide: false, alreadyBest: false, bestSideFailed: false }))
+		expect(text()).not.toContain('Couldn\'t find the best side')
+	})
+
 	test('there is none for G-code or points', () => {
 		mount(meshState({ kind: 'gcode', laying: false, canUndoLay: false, findingBestSide: false, alreadyBest: false }))
 		expect(button('Lay on the best side')).toBeUndefined()
