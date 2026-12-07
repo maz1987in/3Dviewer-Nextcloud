@@ -31,7 +31,7 @@ export const INDEX = `${BASE_URL}/index.php`
  */
 export const APP_ASSET_ROOT = '/custom_apps/threedviewer/'
 
-export type ModelKind = 'stl' | 'step' | '3dm'
+export type ModelKind = 'stl' | 'step' | '3dm' | 'usdz'
 
 export type ModelSpec = {
 	kind: ModelKind
@@ -47,6 +47,9 @@ export const MODELS: Record<ModelKind, ModelSpec> = {
 	stl: { kind: 'stl', fixture: 'triangle.stl', remote: 'e2e-triangle.stl' },
 	step: { kind: 'step', fixture: 'cube.step', remote: 'e2e-cube.step', decoder: `${APP_ASSET_ROOT}occt/occt-import-js.wasm` },
 	'3dm': { kind: '3dm', fixture: 'shapes.3dm', remote: 'e2e-shapes.3dm', decoder: `${APP_ASSET_ROOT}rhino3dm/rhino3dm.wasm` },
+	// Opens from Files only once the app has mapped .usdz to its type, and draws a texture
+	// from inside its package, as a blob: image, under the server's policy
+	usdz: { kind: 'usdz', fixture: 'box-cm.usdz', remote: 'e2e-box.usdz' },
 }
 
 /** What global-setup recorded about the uploaded models */

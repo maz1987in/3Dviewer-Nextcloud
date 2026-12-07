@@ -300,6 +300,15 @@ class SupportedFormatsTest extends TestCase
         $this->assertSame(1024 ** 3, SupportedFormats::SPLAT_MAX_BYTES);
     }
 
+    /** USDZ, the package phones and AR tools save, under IANA's type (src/loaders/types/usdz.js). */
+    public function testUsdzIsRegistered(): void
+    {
+        $this->assertSame(['model/vnd.usdz+zip'], SupportedFormats::EXT_MIME_MAP['usdz']);
+        $this->assertSame('model/vnd.usdz+zip', SupportedFormats::CONTENT_TYPE_MAP['usdz']);
+        $this->assertTrue(SupportedFormats::isSupported('usdz'));
+        $this->assertMatchesRegularExpression(SupportedFormats::getPreviewMimeRegex(), 'model/vnd.usdz+zip');
+    }
+
     public function testASitesOwnSplatMappingIsLeftAlone(): void
     {
         $mappable = SupportedFormats::mappableExtensions(['splat' => ['application/x-other-splat']]);

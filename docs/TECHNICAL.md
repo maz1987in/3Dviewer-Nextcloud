@@ -250,7 +250,7 @@ const loaders = {
 
 #### Model Units
 
-A scene unit is not always a millimetre. `src/utils/sourceUnits.js` says what it is for each format: metres for glTF, USD, COLLADA, IFC, X3D, VRML and dotbim, millimetres for STL, OBJ, PLY, OFF, 3DS, AMF, the OCCT CAD formats and G-code, and the file's own unit for Rhino (`modelUnitSystem`), 3MF (the `unit` attribute of `<model>`) and FBX (`UnitScaleFactor`, centimetres per unit; centimetres when absent). Loaders record a file's unit on the model (`userData.threeMFUnit`, `userData.unitScaleFactor`) and never rescale the scene for it, so framing and thumbnails are unaffected. Two loaders do rescale a model to fit the viewer: the FBX loader shrinks one larger than 50 units to 5, and the OBJ loader one larger than 1000 units to 1000. Each records its factor as `userData.viewerScale`, which is divided back out; a loader that adds such a rescale must record it the same way.
+A scene unit is not always a millimetre. `src/utils/sourceUnits.js` says what it is for each format: metres for glTF, COLLADA, IFC, X3D, VRML and dotbim, millimetres for STL, OBJ, PLY, OFF, 3DS, AMF, the OCCT CAD formats and G-code, and the file's own unit for Rhino (`modelUnitSystem`), 3MF (the `unit` attribute of `<model>`) FBX (`UnitScaleFactor`, centimetres per unit; centimetres when absent) and USDZ (the stage's `metersPerUnit`; centimetres when absent, as USD has it). Loaders record a file's unit on the model (`userData.threeMFUnit`, `userData.unitScaleFactor`, `userData.usdMetersPerUnit`). Most never rescale the scene for it, so framing and thumbnails are unaffected; ColladaLoader scales the scene into metres itself. Three loaders do rescale a model: the FBX loader shrinks one larger than 50 units to 5 and the OBJ loader one larger than 1000 units to 1000, to fit the viewer, and three's USDLoader scales a USDZ stage by its `metersPerUnit` into metres. Each records its factor as `userData.viewerScale`, which is divided back out; a loader that adds such a rescale must record it the same way.
 
 `ThreeViewer` calls `millimetresPerUnit(filename, root)` once per model load and hands the result to `useMeasurement.setModelScale`, `useModelStats.setModelScale` (with `millimetresPerFileUnit` too), the comparison table and the 3MF and USDZ exporters. Lengths scale by the factor, areas by its square and volumes by its cube; angles have no unit. Both unit pickers start in `defaultDisplayUnit(filename, root)`, the model's own unit, until the user picks one (`suggestUnit` versus `setUnit`); the pick lives in the composables, so it lasts as long as the `ThreeViewer` instance. In the 3D Viewer app that is until the page is reloaded: `App.vue` mounts one `ThreeViewer` (`key="three-viewer"`) and changes its `fileId` prop to open another model. It is not saved anywhere. The Files viewer (`ViewerComponent.vue`, via `ViewerWrapper.js`) has no measurement or statistics panels. "Generic Units" (`fileUnits: true` in `VIEWER_CONFIG.measurement.unitScales`) shows the file's own numbers: scene units with any `viewerScale` divided out. Shared notes and the annotations JSON store model-space points only, so they carry no unit and need no conversion.
 
@@ -326,6 +326,16 @@ An FCStd file is a ZIP of `Document.xml`, `GuiDocument.xml` and one `.brp` B-Rep
 - everything is drawn, as before, when `GuiDocument.xml` is missing (FreeCADCmd saves none) or either document cannot be parsed, when nothing visible is in the archive, and when no visible shape can be tessellated.
 
 The XML is read with the global `DOMParser`: the browser's on the page, the worker's own in the background (see the background thumbnails section). A document too long for the worker's parser fails the load rather than falling back to drawing everything.
+
+#### USDZ (`.usdz`)
+
+A USDZ is a ZIP whose first entry is the root layer, text (USDA) or binary (USDC), followed by the textures and layers it names. `types/usdz.js` runs three's `USDLoader` and adds three things to it:
+
+- **Nothing outside the package is requested.** The loader's manager is a `companionLoadingManager()` with no companions, so a texture path the package does not hold (`https://…`, `../../x.png`) becomes the placeholder that requests nothing. three would otherwise ask the page's own server for it, relative to the page.
+- **A stage with no `metersPerUnit` is centimetres**, USD's fallback, rather than the metres three assumes. `USDComposer.compose` is wrapped once to record the root layer's authored value for the group it returns, in a `WeakMap`. The value used is the root's scale, and is recorded as `userData.usdMetersPerUnit` (the file's unit) and `userData.viewerScale` (divided back out), so measurements, the 3D tab and Align read a centimetre stage in centimetres.
+- **Whole-number vectors are read.** OpenUSD packs a vector whose components are whole numbers from -128 to 127 into its value representation, a signed byte each. three r187's `USDCParser` reads that for float and int vectors but not for `double2/3/4` or `half3/4`, so a binary stage with a `translate (0, 0, 4)` failed to open. `_readInlinedValue` is wrapped once for those five types.
+
+The model is handed over once every texture has settled. That includes the textures of layers the stage references, which three composes with composers of their own, while `onLoad` waits only on the root's. A Z-up stage is turned upright by three, on the root, as `dae.js` turns a Collada scene, and the root's animations are handed over as the glTF and DAE loaders hand theirs. Loose `.usd`, `.usda` and `.usdc` layers are not opened: they name files beside them.
 
 #### Memory Management
 
@@ -1175,6 +1185,7 @@ All 3D model format definitions are centralized in `lib/Constants/SupportedForma
 - **3DS**: 3ds → `types/threeDS.js` (application/x-3ds)
 - **X3D**: x3d → `types/x3d.js` (model/x3d+xml)
 - **VRML**: vrml, wrl → `types/vrml.js` (model/vrml)
+- **USDZ**: usdz → `types/usdz.js` (model/vnd.usdz+zip)
 
 **Adding a New Format:**
 

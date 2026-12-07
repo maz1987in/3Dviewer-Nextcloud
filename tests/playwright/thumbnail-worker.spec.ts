@@ -534,6 +534,8 @@ const SAMPLES: Sample[] = [
   { name: 'spz', extension: 'spz', files: [`${FIXTURES}splats/grid.spz`] },
   { name: 'splat ply', extension: 'ply', files: [`${FIXTURES}splats/grid.ply`] },
   { name: 'thinned splat', extension: 'splat', files: [`${GENERATED}many.splat`] },
+  // A binary USD stage in centimetres, Z-up, with its texture inside the package
+  { name: 'usdz', extension: 'usdz', files: [`${FIXTURES}box-cm.usdz`] },
 ]
 
 function startStaticServer(): Promise<{ origin: string, close: () => Promise<void> }> {
@@ -866,6 +868,17 @@ test.describe('thumbnail worker', () => {
 
       expect(stats.kind).toBe('toolpath')
       expect(stats.layers).toBeGreaterThan(0)
+    })
+
+    test('a usdz is in its stage\'s unit at its size, upright, with the texture its package holds', async ({ page }) => {
+      await openHarness(page, server.origin, appRoot)
+
+      const { stats } = await measureSample(page, appRoot, SAMPLES.find(s => s.name === 'usdz'))
+
+      // 10 × 10 × 5 cm, written in centimetres, Z-up
+      expect(stats).toMatchObject({ kind: 'mesh', parts: 2, unit: { mm: 10, changeable: false } })
+      expect(stats.size.map((length: number) => Math.round(length * 1000) / 1000)).toEqual([10, 5, 10])
+      expect(stats.textures).toBe(1)
     })
 
     test('a textured obj counts its texture', async ({ page }) => {

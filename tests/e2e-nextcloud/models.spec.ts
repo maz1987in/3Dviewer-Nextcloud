@@ -4,8 +4,10 @@
  *
  * STL needs nothing but the app's own bundle. STEP (OpenCascade) and 3DM (rhino3dm) each load
  * a WebAssembly decoder from the app's directory and start it under the server's
- * Content-Security-Policy, which is what #169, #188 and #204 broke. Every test also runs under
- * the guard in helpers.ts: no CSP violation, and no 404 for the app's own files.
+ * Content-Security-Policy, which is what #169, #188 and #204 broke. USDZ opens from Files only
+ * once the app has mapped .usdz to its type, and draws a texture from inside its package as a
+ * blob: image. Every test also runs under the guard in helpers.ts: no CSP violation, and no 404
+ * for the app's own files.
  */
 import {
 	INDEX, MODELS, expect, expectModelShown, expectServed, expectStandaloneLoaded, readState, test,
