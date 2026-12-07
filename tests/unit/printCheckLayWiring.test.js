@@ -28,6 +28,9 @@ test('the card\'s events reach Print check, and its state the card', () => {
 	expect(SOURCE).toContain('@undoLay="printCheck.undoLay()"')
 	expect(SOURCE).toContain('laying: check.laying.value,')
 	expect(SOURCE).toContain('canUndoLay: check.canUndoLay.value,')
+	expect(SOURCE).toContain('@layBestSide="printCheck.layBestSide()"')
+	expect(SOURCE).toContain('findingBestSide: check.findingBestSide.value,')
+	expect(SOURCE).toContain('alreadyBest: check.alreadyBest.value,')
 })
 
 test('turning on another tool that takes clicks stops asking for a face, so its click is its own', () => {

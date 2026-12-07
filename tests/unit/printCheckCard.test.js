@@ -507,6 +507,31 @@ describe('mesh problems and repair', () => {
 	})
 })
 
+describe('lay on the best side', () => {
+	test('a button asks for it, and says so while the side is found', () => {
+		const { events } = mount(meshState({ laying: false, canUndoLay: false, findingBestSide: false, alreadyBest: false }))
+		const best = button('Lay on the best side')
+		expect(best.disabled).toBe(false)
+		best.click()
+		expect(events).toContainEqual(['layBestSide', []])
+
+		document.body.replaceChildren()
+		mount(meshState({ laying: false, canUndoLay: false, findingBestSide: true, alreadyBest: false }))
+		expect(button('Lay on the best side')).toBeUndefined()
+		expect(button('Finding the best side…').disabled).toBe(true)
+	})
+
+	test('a model already on its best side is said to be', () => {
+		mount(meshState({ laying: false, canUndoLay: false, findingBestSide: false, alreadyBest: true }))
+		expect(text()).toContain('This side already has the least overhang')
+	})
+
+	test('there is none for G-code or points', () => {
+		mount(meshState({ kind: 'gcode', laying: false, canUndoLay: false, findingBestSide: false, alreadyBest: false }))
+		expect(button('Lay on the best side')).toBeUndefined()
+	})
+})
+
 describe('lay on a face', () => {
 	test('a toggle asks for a face, says so while it asks, and passes the choice on', () => {
 		const { events } = mount(meshState({ laying: false, canUndoLay: false }))

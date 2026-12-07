@@ -134,9 +134,11 @@ describe('a surface session', () => {
 		await expect(session.measure(request)).resolves.toEqual(MEASURED)
 		await expect(session.measure({ ...request, thresholdDeg: 60 })).resolves.toEqual(MEASURED)
 		await expect(session.checkClosed()).resolves.toEqual([{ closed: true, boundaryEdges: 0, nonManifoldEdges: 0 }])
+		await session.bestSide(request)
 
 		expect(createPrintCheckWorker).toHaveBeenCalledTimes(1)
-		expect(worker.posted.map(({ message }) => message.type)).toEqual(['load', 'measure', 'measure', 'closed'])
+		expect(worker.posted.map(({ message }) => message.type)).toEqual(['load', 'measure', 'measure', 'closed', 'bestSide'])
+		expect(worker.posted[4].message).toMatchObject({ matrices: request.matrices, axes: request.axes, thresholdDeg: 45, bedEpsilon: 0.05 })
 		expect(worker.posted[0].message.parts[0]).toBe(part)
 		expect(worker.posted[0].transfer).toEqual([part.positions.buffer, part.index.buffer])
 		expect(worker.posted[2].message.thresholdDeg).toBe(60)

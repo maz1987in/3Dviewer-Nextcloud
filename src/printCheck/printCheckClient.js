@@ -209,9 +209,10 @@ export function measureSurfaceChanges(points, surfaces, { matrix, millimetresPer
  *   (xyz per vertex), `index` (or null) and `surface` (a mesh, rather than points or
  *   lines). Their arrays are transferred to the worker, so they must be copies the caller
  *   lets go of.
- * @return {{measure: function(object): Promise<object>, checkClosed: function(): Promise<Array>, close: function(): void}}
+ * @return {{measure: function(object): Promise<object>, bestSide: function(object): Promise<object>, checkClosed: function(): Promise<Array>, close: function(): void}}
  *   `measure` takes `{ matrices, axes, thresholdDeg, bedEpsilon }` and resolves with
- *   surfaceMeasures.measureSurface's result; `checkClosed` resolves with an edge report per
+ *   surfaceMeasures.measureSurface's result; `bestSide` takes the same and resolves with
+ *   bestSide.bestSide's; `checkClosed` resolves with an edge report per
  *   surface part (closedMesh.edgeReport); `close` ends the worker, and every request still
  *   waiting rejects as an AbortError. Requests are answered in the order they were made, so
  *   nothing slow is sent here: the mesh analysis runs apart (analyzeParts).
@@ -273,6 +274,7 @@ export function openSurfaceSession(parts) {
 
 	return {
 		measure: ({ matrices, axes, thresholdDeg, bedEpsilon }) => send({ type: 'measure', matrices, axes, thresholdDeg, bedEpsilon }),
+		bestSide: ({ matrices, axes, thresholdDeg, bedEpsilon }) => send({ type: 'bestSide', matrices, axes, thresholdDeg, bedEpsilon }),
 		checkClosed: () => send({ type: 'closed' }),
 		close,
 	}

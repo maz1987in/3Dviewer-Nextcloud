@@ -37,7 +37,9 @@ sending the model to a slicer or exporting it.
 
 - **Choosing the best side automatically** (least overhang, least support). Lay on a face lets
   the person try sides and read the share, which is what slicers' automatic orientation also
-  trades against things Print check does not know: the surface finish wanted, bridges.
+  trades against things Print check does not know: the surface finish wanted, bridges. Done for
+  the least overhang in `2026-12-07-best-side-design.md`: Lay on the best side tries the model's
+  larger flat sides and lays it on the one that overhangs least.
 - **Laying on a curved surface's average plane**, or on three points. The clicked triangle's own
   plane is used: on a flat face every triangle shares it.
 - **Moving the model on the bed**, or several copies.

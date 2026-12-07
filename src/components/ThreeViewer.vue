@@ -391,7 +391,8 @@
 			@cancel-thickness="printCheck.cancelThickness"
 			@repair="printCheck.repairAction"
 			@layFace="printCheck.setLaying"
-			@undoLay="printCheck.undoLay()" />
+			@undoLay="printCheck.undoLay()"
+			@layBestSide="printCheck.layBestSide()" />
 
 		<VersionPickerDialog v-if="versionPicker.open"
 			:versions="versionPicker.versions"
@@ -3200,6 +3201,8 @@ export default {
 				repair: check.repair.value,
 				laying: check.laying.value,
 				canUndoLay: check.canUndoLay.value,
+				findingBestSide: check.findingBestSide.value,
+				alreadyBest: check.alreadyBest.value,
 				hoverMm: printCheckHoverMm.value,
 			}
 		})

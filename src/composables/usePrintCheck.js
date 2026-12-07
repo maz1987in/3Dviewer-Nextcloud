@@ -272,6 +272,10 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 	// Where the last lay or undo left the model: moved from there by anything else, the undo
 	// steps would throw that move away, so they are forgotten
 	const layPlacement = new THREE.Matrix4()
+	// Lay on the best side: whether the worker is finding it, and whether it found the model
+	// already on it, which the card says until the model moves or a setting changes
+	const findingBestSide = ref(false)
+	const alreadyBest = ref(false)
 	// Where the last press on the canvas was, to tell a click from a drag
 	let pressedAt = null
 
@@ -453,6 +457,7 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 			return sessionObjects.map((object) => Float64Array.from(object.matrixWorld.elements))
 		})
 		lastPlacement.copy(root.matrixWorld)
+		alreadyBest.value = false
 		const request = { up: up.value, bedEpsilon: BED_EPSILON_MM / unit }
 		const asked = ++measureRequest
 		const opened = generation
@@ -540,6 +545,8 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 		laying.value = false
 		layUndo = []
 		canUndoLay.value = false
+		findingBestSide.value = false
+		alreadyBest.value = false
 		generation++
 		thicknessController?.abort()
 		thicknessController = null
@@ -1116,6 +1123,21 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 	}
 
 	/**
+	 * Turn the model so `down` points at the bed, as a step Undo lay puts back.
+	 *
+	 * @param {THREE.Object3D} root - The model
+	 * @param {THREE.Vector3} down - A world direction
+	 */
+	const layDown = (root, down) => {
+		// The gizmo's placing: Reset turns it back, a thumbnail draws the model as loaded
+		rememberOwnTransform(root, MOVED_BY.gizmo)
+		layUndo.push(layOnFace(root, down, bedAxes(up.value)))
+		layPlacement.copy(root.matrixWorld)
+		canUndoLay.value = true
+		alreadyBest.value = false
+	}
+
+	/**
 	 * A click on the canvas while a face is asked for: the model is laid on the face clicked,
 	 * and asking ends. A click on nothing changes nothing, and asking goes on.
 	 *
@@ -1151,13 +1173,59 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 		if (normal.dot(looking) > 0) {
 			normal.negate()
 		}
-		// The gizmo's placing: Reset turns it back, a thumbnail draws the model as loaded
-		rememberOwnTransform(root, MOVED_BY.gizmo)
-		layUndo.push(layOnFace(root, normal, bedAxes(up.value)))
-		layPlacement.copy(root.matrixWorld)
-		canUndoLay.value = true
+		layDown(root, normal)
 		laying.value = false
 		return true
+	}
+
+	/**
+	 * Lay the model on the flat side with the least overhang (printCheck/bestSide.js), found
+	 * in the session's worker. A model already on it is left, and `alreadyBest` says so. An
+	 * answer for a Print check since closed, another model, or a model moved meanwhile is
+	 * dropped: the side was for where it was.
+	 *
+	 * @return {Promise<void>} Settled once laid, or left
+	 */
+	const layBestSide = async () => {
+		const root = read(modelRoot)
+		if (!active.value || !root || !session || kind.value !== 'mesh' || findingBestSide.value) {
+			return
+		}
+		const axes = bedAxes(up.value)
+		const unit = read(mmPerUnit) || 1
+		const matrices = withPartsTogether(root, () => {
+			root.updateMatrixWorld(true)
+			return sessionObjects.map((object) => Float64Array.from(object.matrixWorld.elements))
+		})
+		const placement = root.matrixWorld.clone()
+		const opened = generation
+		laying.value = false
+		alreadyBest.value = false
+		findingBestSide.value = true
+		try {
+			const result = await session.bestSide({
+				matrices,
+				axes: { up: axes.up.toArray(), width: axes.width.toArray(), depth: axes.depth.toArray() },
+				thresholdDeg: settings.value.overhangAngle,
+				bedEpsilon: BED_EPSILON_MM / unit,
+			})
+			if (opened !== generation || read(modelRoot) !== root || !root.matrixWorld.equals(placement)) {
+				return
+			}
+			if (result.better) {
+				layDown(root, new THREE.Vector3().fromArray(result.down))
+			} else {
+				alreadyBest.value = true
+			}
+		} catch (error) {
+			if (opened === generation && error?.name !== 'AbortError') {
+				logger.warn('usePrintCheck', 'Could not find the best side', error)
+			}
+		} finally {
+			if (opened === generation) {
+				findingBestSide.value = false
+			}
+		}
 	}
 
 	/** Put the model back as it was before the last lay. */
@@ -1168,6 +1236,7 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 		if (!root || !was) {
 			return
 		}
+		alreadyBest.value = false
 		root.position.copy(was.position)
 		root.quaternion.copy(was.quaternion)
 		root.scale.copy(was.scale)
@@ -1189,6 +1258,8 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 		const root = read(modelRoot)
 		if (root && !root.matrixWorld.equals(lastPlacement)) {
 			lastPlacement.copy(root.matrixWorld)
+			// "Already on its best side" was said of where it was
+			alreadyBest.value = false
 			if (layUndo.length > 0 && !root.matrixWorld.equals(layPlacement)) {
 				layUndo = []
 				canUndoLay.value = false
@@ -1254,6 +1325,9 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 		thicknessAt,
 		laying,
 		canUndoLay,
+		findingBestSide,
+		alreadyBest,
+		layBestSide,
 		setLaying,
 		layAt,
 		notePointerDown,
