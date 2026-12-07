@@ -18,11 +18,11 @@
  *      { id, type: 'changes', parts: [{ positions, index }], split }    the open version's
  *                                                                        parts, then the earlier's
  *      { id, type: 'cloudChanges', parts: [{ positions }, { positions }], matrices,
- *        millimetresPerUnit }                                            the open scan, then the
+ *        millimetresPerUnit, toleranceMm }                               the open scan, then the
  *                                                                        earlier, each moved by
  *                                                                        its matrix
  *      { id, type: 'surfaceChanges', parts: [{ positions }, { positions, index }, …],
- *        matrix, millimetresPerUnit, sign }                              a scan's points, moved
+ *        matrix, millimetresPerUnit, sign, toleranceMm }                 a scan's points, moved
  *                                                                        by the matrix, then a
  *                                                                        mesh's parts
  *      { id, type: 'align', parts: [{ positions, normals }, …] }       the model to move, then
@@ -77,7 +77,7 @@ function transformPoints(positions, m) {
 let held = []
 
 self.onmessage = (event) => {
-	const { id, type, parts, budget, scales, millimetresPerUnit, split, matrices, matrix, sign } = event.data
+	const { id, type, parts, budget, scales, millimetresPerUnit, toleranceMm, split, matrices, matrix, sign } = event.data
 	try {
 		if (type === 'load') {
 			held = parts
@@ -132,6 +132,7 @@ self.onmessage = (event) => {
 			parts.forEach((part, i) => transformPoints(part.positions, matrices?.[i]))
 			const result = measureCloudChanges(parts[0].positions, parts[1].positions, {
 				millimetresPerUnit,
+				toleranceMm,
 				onProgress: (done, total) => self.postMessage({ id, type: 'progress', done, total }),
 			})
 			const buffers = [result.added.positions, result.added.change, result.removed.positions, result.removed.change].map((values) => values.buffer)
@@ -143,6 +144,7 @@ self.onmessage = (event) => {
 			transformPoints(parts[0].positions, matrix)
 			const result = measureSurfaceChanges(parts[0].positions, parts.slice(1), {
 				millimetresPerUnit,
+				toleranceMm,
 				sign,
 				onProgress: (done, total) => self.postMessage({ id, type: 'progress', done, total }),
 			})

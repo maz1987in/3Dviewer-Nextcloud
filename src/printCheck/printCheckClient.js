@@ -171,12 +171,13 @@ export function measureChanges(current, earlier, { signal, onProgress } = {}) {
  * @param {Array<?number[]>} options.matrices - For each, 16 numbers (column-major) into the
  *   space measured in, or null to leave it
  * @param {number} options.millimetresPerUnit - Millimetres in one unit of that space
+ * @param {?number} [options.toleranceMm] - The smallest change coloured, chosen; none for the automatic one
  * @param {AbortSignal} [options.signal] - Stops it, and ends the worker
  * @param {function(number, number): void} [options.onProgress] - Progress, `(done, total)`
  * @return {Promise<object>} measureCloudChanges' result, in that space's units
  */
-export function measureScanChanges(open, earlier, { matrices, millimetresPerUnit, signal, onProgress } = {}) {
-	return run('cloudChanges', [{ positions: open }, { positions: earlier }], { signal, onProgress, extra: { matrices, millimetresPerUnit } })
+export function measureScanChanges(open, earlier, { matrices, millimetresPerUnit, toleranceMm = null, signal, onProgress } = {}) {
+	return run('cloudChanges', [{ positions: open }, { positions: earlier }], { signal, onProgress, extra: { matrices, millimetresPerUnit, toleranceMm } })
 }
 
 /**
@@ -191,12 +192,13 @@ export function measureScanChanges(open, earlier, { matrices, millimetresPerUnit
  *   space measured in, or null to leave them
  * @param {number} options.millimetresPerUnit - Millimetres in one unit of that space
  * @param {number} options.sign - 1 when the scan is the open model, -1 when the mesh is
+ * @param {?number} [options.toleranceMm] - The smallest change coloured, chosen; none for the mesh's
  * @param {AbortSignal} [options.signal] - Stops it, and ends the worker
  * @param {function(number, number): void} [options.onProgress] - Progress, `(done, total)`
  * @return {Promise<object>} measureSurfaceChanges' result, in that space's units
  */
-export function measureSurfaceChanges(points, surfaces, { matrix, millimetresPerUnit, sign, signal, onProgress } = {}) {
-	return run('surfaceChanges', [{ positions: points }, ...surfaces], { signal, onProgress, extra: { matrix, millimetresPerUnit, sign } })
+export function measureSurfaceChanges(points, surfaces, { matrix, millimetresPerUnit, sign, toleranceMm = null, signal, onProgress } = {}) {
+	return run('surfaceChanges', [{ positions: points }, ...surfaces], { signal, onProgress, extra: { matrix, millimetresPerUnit, sign, toleranceMm } })
 }
 
 /**
