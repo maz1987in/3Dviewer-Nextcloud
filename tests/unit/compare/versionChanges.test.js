@@ -164,6 +164,17 @@ describe('measureSurfaceChanges: a scan\'s points against a mesh\'s surface', ()
 	/** The points coloured each way, as [x, y, z, change] */
 	const listed = ({ positions, change }) => [...change].map((value, i) => [positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2], value])
 
+	test('a size given is the tolerance, in the positions\' units, and none is the mesh\'s', () => {
+		const near = points([5.3, 0, 0], [0, 0, 7])
+		expect(measureSurfaceChanges(near, cube(), { millimetresPerUnit: 1 }).added.change).toHaveLength(2)
+		const wide = measureSurfaceChanges(near, cube(), { millimetresPerUnit: 1, toleranceMm: 0.5 })
+		expect(wide.tolerance).toBeCloseTo(0.5, 9)
+		expect(listed(wide.added)).toEqual([[0, 0, 7, expect.closeTo(2, 5)]])
+		// In inches, 0.5 mm is 0.5 / 25.4 of a unit
+		expect(measureSurfaceChanges(near, cube(), { millimetresPerUnit: 25.4, toleranceMm: 0.5 }).tolerance).toBeCloseTo(0.5 / 25.4, 9)
+		expect(measureSurfaceChanges(near, cube(), { millimetresPerUnit: 1, toleranceMm: -1 }).tolerance).toBe(changeTolerance(Math.sqrt(300), 1))
+	})
+
 	test('points on the surface are not coloured', () => {
 		const result = measureSurfaceChanges(points([5, 0, 0], [0, -5, 1], [2, 3, 5], [-5, -5, -5]), cube())
 		expect(result.added.change).toHaveLength(0)

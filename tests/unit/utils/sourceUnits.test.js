@@ -3,7 +3,7 @@
  * (millimetres) and USDZ (metres) export need to write a model at its real size.
  */
 import * as THREE from 'three'
-import { millimetresPerUnit, millimetresPerFileUnit, defaultDisplayUnit, isUnitChangeable, fileUnitKey, unitSuffix, rhinoUnit, threeMFUnit, SOURCE_UNITS } from '../../../src/utils/sourceUnits.js'
+import { millimetresPerUnit, millimetresPerFileUnit, defaultDisplayUnit, isUnitChangeable, fileUnitKey, unitSuffix, rhinoUnit, threeMFUnit, SOURCE_UNITS, changeDigits } from '../../../src/utils/sourceUnits.js'
 import { MODEL_EXTENSIONS } from '../../../src/config/viewer-config.js'
 
 describe('millimetresPerUnit', () => {
@@ -183,5 +183,15 @@ describe('splats', () => {
 			expect(isUnitChangeable(name, root)).toBe(true)
 			expect(millimetresPerFileUnit(name, root, 'cm')).toBe(10)
 		}
+	})
+})
+
+describe('changeDigits', () => {
+	test('as many decimals as the stats give a length, and three significant figures under one', () => {
+		expect(changeDigits(12.345)).toBe('12.3')
+		expect(changeDigits(2)).toBe('2.00')
+		expect(changeDigits(0.5)).toBe('0.500')
+		expect(changeDigits(0.087 / 25.4)).toBe('0.00343')
+		expect(changeDigits(0.00015)).toBe('0.000150')
 	})
 })

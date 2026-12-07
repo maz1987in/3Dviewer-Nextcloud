@@ -257,3 +257,23 @@ test('given a placing, as after Align, the earlier version is measured where tha
 	const shift = (part) => Array.from(part.positions).filter((_, i) => i % 3 === 0)
 	shift(before[0]).forEach((x, i) => expect(x).toBeCloseTo(shift(current[0])[i] + 3, 4))
 })
+
+test('a size chosen, in millimetres, is the smallest change coloured, whatever the model\'s own unit', async () => {
+	const openModel = loadedModel(cube([0, 0, 0]))
+	// Inches: a change of 0.1 inch is 2.54 mm
+	const { changes, earlier } = await compare(openModel, loadedModel(cube([0, 0, 0])), { mmPerUnit: 25.4 })
+	answerAll(0.1)
+
+	await changes.run(openModel, earlier)
+	expect(changes.state.value).toMatchObject({ state: 'done', unchanged: false, automatic: true })
+
+	changes.clear()
+	await changes.run(openModel, earlier, null, { toleranceMm: 3 })
+	expect(changes.state.value).toMatchObject({ state: 'done', unchanged: true, automatic: false })
+	expect(changes.state.value.tolerance).toBeCloseTo(3, 9)
+
+	changes.clear()
+	await changes.run(openModel, earlier, null, { toleranceMm: 2 })
+	expect(changes.state.value).toMatchObject({ unchanged: false, automatic: false })
+	expect(changes.state.value.tolerance).toBeCloseTo(2, 9)
+})

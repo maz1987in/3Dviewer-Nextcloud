@@ -89,6 +89,22 @@ function coloured(positions, distance, sign) {
 }
 
 /**
+ * The tolerance someone chose, in the positions' units, or null when they chose none: an
+ * empty, zero, negative or unreadable size is the automatic one.
+ *
+ * @param {?number} toleranceMm - The size chosen, in millimetres
+ * @param {number} millimetresPerUnit - Millimetres in one unit of the positions
+ * @return {?number}
+ */
+export function chosenTolerance(toleranceMm, millimetresPerUnit) {
+	if (!(Number.isFinite(toleranceMm) && toleranceMm > 0)) {
+		return null
+	}
+	const unit = millimetresPerUnit > 0 && Number.isFinite(millimetresPerUnit) ? millimetresPerUnit : 1
+	return toleranceMm / unit
+}
+
+/**
  * The change shown at full strength: the larger of 4 tolerances and the 95th percentile of
  * the changes coloured, so a few far points do not leave the rest too faint to see.
  *
@@ -122,6 +138,8 @@ export function colourRange(added, removed, tolerance) {
  * @param {Float32Array} earlier - xyz per point of the earlier scan
  * @param {object} [options] - Options
  * @param {number} [options.millimetresPerUnit] - Millimetres in one unit of the positions
+ * @param {?number} [options.toleranceMm] - The smallest change coloured, chosen, in
+ *   millimetres; none for the automatic one
  * @param {function(number, number): void} [options.onProgress] - Called as `(done, total)`, at
  *   most every 2% of the work
  * @return {{tolerance: number, range: number, largestAdded: number, largestRemoved: number,
@@ -132,7 +150,7 @@ export function colourRange(added, removed, tolerance) {
  *   has no points), and the points coloured,
  *   `change` positive for added and negative for removed
  */
-export function measureCloudChanges(open, earlier, { millimetresPerUnit = 1, onProgress = null } = {}) {
+export function measureCloudChanges(open, earlier, { millimetresPerUnit = 1, toleranceMm = null, onProgress = null } = {}) {
 	const openCount = Math.floor(open.length / 3)
 	const earlierCount = Math.floor(earlier.length / 3)
 	const total = Math.ceil(openCount * BUILD_WEIGHT) + Math.ceil(earlierCount * BUILD_WEIGHT) + openCount + earlierCount
@@ -154,7 +172,11 @@ export function measureCloudChanges(open, earlier, { millimetresPerUnit = 1, onP
 
 	const spacing = Math.max(spacingOf(open, openTree), spacingOf(earlier, earlierTree))
 	const unit = millimetresPerUnit > 0 && Number.isFinite(millimetresPerUnit) ? millimetresPerUnit : 1
-	const tolerance = Math.max(TOLERANCE_FLOOR_MM / unit, SPACINGS_IN_TOLERANCE * spacing)
+	const chosen = chosenTolerance(toleranceMm, unit)
+	const tolerance = chosen ?? Math.max(TOLERANCE_FLOOR_MM / unit, SPACINGS_IN_TOLERANCE * spacing)
+	// A size chosen is the size coloured everywhere: where the scans are sparser than it,
+	// their sampling shows as change, which says that size cannot be told apart there
+	const sparseCheck = chosen === null
 
 	// Each point against the other scan's tree; `others` holds that scan's points in the
 	// tree's order, since the trees were built in place
@@ -165,7 +187,7 @@ export function measureCloudChanges(open, earlier, { millimetresPerUnit = 1, onP
 			const d = Math.sqrt(tree.nearestSq(positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]))
 			if (d > tolerance) {
 				// Where the other scan is sparser, a point has to be further from it
-				const j = tree.lastFound()
+				const j = sparseCheck ? tree.lastFound() : -1
 				const local = j >= 0 ? Math.sqrt(tree.nearestOtherSq(others[j * 3], others[j * 3 + 1], others[j * 3 + 2])) : 0
 				if (!(d <= SPACINGS_IN_TOLERANCE * local)) {
 					distance[i] = d

@@ -415,7 +415,7 @@
 		<div
 			v-if="isComparisonMode && hasComparisonModel && diffStats && showDiffOverlay"
 			class="comparison-diff-overlay"
-			:class="{ 'mobile': isMobile }">
+			:class="{ 'mobile': isMobile, 'is-offset': toolsPanelOpen && !isMobile }">
 			<div class="diff-header">
 				<span class="diff-title">{{ t('threedviewer', 'Scene Diff') }}</span>
 				<button
@@ -555,7 +555,11 @@
 			<VersionChangesKey v-if="changesState.state !== 'idle'"
 				:state="changesState"
 				:hover-mm="changesHoverMm"
-				:format="changeLength" />
+				:format="changeLength"
+				:chosenMm="changesToleranceMm"
+				:perMillimetre="changesPerMillimetre"
+				:unitSuffix="changesUnitSuffix"
+				@setTolerance="setChangesTolerance" />
 		</div>
 
 		<!-- Texture Loading Indicator (Bottom-Right) -->
@@ -987,7 +991,7 @@ import FileUnitControl from './FileUnitControl.vue'
 import { getPublicShareContext } from '../composables/usePublicShare.js'
 import { awaitStatusBeforeDownload, scheduleCapture } from '../thumbnails/captureFromViewer.js'
 import { measurementsFromJson, measurementsToJson } from '../utils/measurementJson.js'
-import { millimetresPerUnit, millimetresPerFileUnit, defaultDisplayUnit, formatLength } from '../utils/sourceUnits.js'
+import { millimetresPerUnit, millimetresPerFileUnit, defaultDisplayUnit, formatLength, changeDigits } from '../utils/sourceUnits.js'
 import { usePerformance } from '../composables/usePerformance.js'
 import { useExport, getGeometryStats } from '../composables/useExport.js'
 import { useModelStats } from '../composables/useModelStats.js'
@@ -3341,6 +3345,9 @@ export default {
 		const changesState = computed(() => versionChanges.value?.state.value ?? CHANGES_IDLE)
 		const changesAvailable = computed(() => changesOffered(comparison.diffStats.value, { source: comparison.comparisonSource.value, aligned: comparison.aligned.value }))
 		const changesHoverMm = computed(() => versionChanges.value?.hoverMm.value ?? null)
+		// The smallest change Changes colours, as chosen in its key, in millimetres; null:
+		// the automatic size. Kept while the same two models are compared
+		const changesToleranceMm = ref(null)
 		const loadVersionChanges = () => {
 			versionChangesLoading ??= import('../composables/useVersionChanges.js').then(({ useVersionChanges }) => {
 				versionChanges.value = markRaw(useVersionChanges({
@@ -3382,12 +3389,32 @@ export default {
 				// The key to the colours is in the diff panel
 				comparison.showDiffOverlayPanel()
 				// Where Align fitted the compared model, or the files' own coordinates
-				await changes.run(modelRoot.value, comparison.comparisonModel.value, comparison.placingOf(modelRoot.value))
+				await changes.run(modelRoot.value, comparison.comparisonModel.value, comparison.placingOf(modelRoot.value), { toleranceMm: changesToleranceMm.value })
 			}
 		}
 
-		// Another version, another file, or no comparison at all: the colours no longer apply
-		watch(() => [comparison.comparisonModel.value, modelRoot.value], () => versionChanges.value?.clear())
+		/**
+		 * A smallest change chosen in the key (null: automatic). Shown or measuring, Changes
+		 * is measured again with it; off, it is used the next time Changes is pressed.
+		 *
+		 * @param {?number} mm - The size, in millimetres
+		 */
+		const setChangesTolerance = (mm) => {
+			changesToleranceMm.value = mm
+			const changes = versionChanges.value
+			if (!changes || changes.state.value.state === 'idle') {
+				return
+			}
+			changes.clear()
+			changes.run(modelRoot.value, comparison.comparisonModel.value, comparison.placingOf(modelRoot.value), { toleranceMm: mm })
+		}
+
+		// Another version, another file, or no comparison at all: the colours no longer apply,
+		// nor the size chosen for them
+		watch(() => [comparison.comparisonModel.value, modelRoot.value], () => {
+			versionChanges.value?.clear()
+			changesToleranceMm.value = null
+		})
 
 		const toggleTransformGizmo = () => {
 			// Turn off measurement/annotation when enabling gizmo
@@ -3569,10 +3596,13 @@ export default {
 			}
 			const value = diffLength(millimetres)
 			const size = Math.abs(value)
-			const digits = size >= 10 ? 1 : (size >= 1 ? 2 : 3)
 			const sign = signed && size > 0 ? (value > 0 ? '+' : '−') : ''
-			return `${sign}${size.toFixed(digits)} ${modelStatsComposable.unitConfig.value.suffix}`
+			return `${sign}${changeDigits(size)} ${modelStatsComposable.unitConfig.value.suffix}`
 		}
+
+		// The key's size field reads and writes the panel's unit
+		const changesPerMillimetre = computed(() => diffLength(1))
+		const changesUnitSuffix = computed(() => modelStatsComposable.unitConfig.value.suffix)
 
 		/**
 		 * Pick a CSS class for the diff column based on delta sign.
@@ -5376,6 +5406,10 @@ export default {
 			changesAvailable,
 			changesState,
 			changesHoverMm,
+			changesToleranceMm,
+			changesPerMillimetre,
+			changesUnitSuffix,
+			setChangesTolerance,
 			changeLength,
 			showDiffOverlay: comparison.showDiffOverlay,
 			dismissDiffOverlay: comparison.dismissDiffOverlay,
@@ -6322,6 +6356,12 @@ export default {
 	min-width: 250px;
 	max-width: 320px;
 	font-size: 11px;
+}
+
+/* Beside the tools panel while it is open, as the measurement panel is: under it, the
+   Changes key's size field and Automatic could not be reached */
+.comparison-diff-overlay.is-offset {
+	inset-inline-end: 352px;
 }
 
 .comparison-diff-overlay .diff-header {

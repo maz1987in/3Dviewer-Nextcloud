@@ -83,4 +83,17 @@ test('surfaceChanges moves the scan by its matrix, measures it against the mesh,
 	send({ id: 8, type: 'surfaceChanges', parts: [{ positions: Float32Array.from([1.5, 0.5, 0.5]) }, { positions: part.positions, index: part.index }], matrix: null, millimetresPerUnit: 1, sign: -1 })
 	const turned = posted.find(({ message: m }) => m.id === 8 && m.type === 'result').message.result
 	expect(turned.removed.change[0]).toBeCloseTo(-0.5, 5)
+
+	// A size given: the point 1 off the face is under 2 mm, so nothing is coloured
+	send({ id: 9, type: 'surfaceChanges', parts: [{ positions: Float32Array.from([1.5, 0.5, 0.5]) }, { positions: part.positions, index: part.index }], matrix, millimetresPerUnit: 1, sign: 1, toleranceMm: 2 })
+	const sized = posted.find(({ message: m }) => m.id === 9 && m.type === 'result').message.result
+	expect(sized.tolerance).toBe(2)
+	expect(sized.added.change).toHaveLength(0)
+})
+
+test('cloudChanges takes the size chosen as its tolerance', () => {
+	send({ id: 10, type: 'cloudChanges', parts: [{ positions: Float32Array.from([0, 0, 0, 3, 0, 0]) }, { positions: Float32Array.from([0, 0, 0]) }], matrices: [null, null], millimetresPerUnit: 1, toleranceMm: 5 })
+	const { result } = posted.find(({ message: m }) => m.id === 10 && m.type === 'result').message
+	expect(result.tolerance).toBe(5)
+	expect(result.added.change).toHaveLength(0)
 })

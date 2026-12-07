@@ -21,7 +21,7 @@
 import * as THREE from 'three'
 import { MeshBVH } from 'three-mesh-bvh'
 import { measureBounds, weldTolerance, weldVertices } from '../printCheck/meshWeld.js'
-import { colourRange } from './cloudChanges.js'
+import { chosenTolerance, colourRange } from './cloudChanges.js'
 
 // Changes smaller than this share of the model's diagonal are not shown: two exports of the
 // same CAD model differ by about that much where curves are cut into triangles
@@ -284,6 +284,8 @@ export function measureChanges(current, earlier, { onProgress = null } = {}) {
  *   mesh's parts, measured against as one surface
  * @param {object} [options] - Options
  * @param {number} [options.millimetresPerUnit] - Millimetres in one unit of the positions
+ * @param {?number} [options.toleranceMm] - The smallest change coloured, chosen, in
+ *   millimetres; none for the mesh's
  * @param {number} [options.sign] - 1 when the scan is the open model, -1 when the mesh is: a
  *   change is positive where the open model has material the compared one does not
  * @param {function(number, number): void} [options.onProgress] - Called as `(done, total)` in
@@ -293,10 +295,10 @@ export function measureChanges(current, earlier, { onProgress = null } = {}) {
  *   removed: {positions: Float32Array, change: Float32Array}}} In the positions' units, as
  *   measureCloudChanges gives them; Infinity for every point when the mesh has no triangles
  */
-export function measureSurfaceChanges(points, surfaces, { millimetresPerUnit = 1, sign = 1, onProgress = null } = {}) {
+export function measureSurfaceChanges(points, surfaces, { millimetresPerUnit = 1, toleranceMm = null, sign = 1, onProgress = null } = {}) {
 	const count = Math.floor(points.length / 3)
 	const surface = surfaceOf(surfaces)
-	const tolerance = changeTolerance(surface?.diagonal ?? 0, millimetresPerUnit)
+	const tolerance = chosenTolerance(toleranceMm, millimetresPerUnit) ?? changeTolerance(surface?.diagonal ?? 0, millimetresPerUnit)
 	const change = new Float32Array(count)
 	const step = Math.max(1, Math.floor(count / 50))
 	let added = 0

@@ -49,7 +49,7 @@ const FAR = 1e30
 
 const read = (source) => toRaw(isRef(source) ? source.value : (typeof source === 'function' ? source() : source))
 
-const IDLE = Object.freeze({ state: 'idle', progress: 0, tolerance: 0, largestAdded: 0, largestRemoved: 0, unchanged: false })
+const IDLE = Object.freeze({ state: 'idle', progress: 0, tolerance: 0, automatic: true, largestAdded: 0, largestRemoved: 0, unchanged: false })
 
 /**
  * A model's meshes, the ones a tool draws over it left out.
@@ -253,6 +253,8 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 	let measured = null
 	// Bumped by clear(): a run that settles after it has nothing left to draw on
 	let generation = 0
+	// The smallest change coloured, as chosen for this run, in millimetres; null: automatic
+	let chosenMm = null
 
 	const unit = () => read(mmPerUnit) || 1
 
@@ -391,6 +393,7 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 			state: 'done',
 			progress: 1,
 			tolerance: result.tolerance * mmPerLocal,
+			automatic: chosenMm === null,
 			largestAdded: result.largestAdded * mmPerLocal,
 			largestRemoved: result.largestRemoved * mmPerLocal,
 			unchanged,
@@ -432,6 +435,7 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 		const result = await measureScanChanges(open.positions, earlier.positions, {
 			matrices: [open.matrix, earlier.matrix],
 			millimetresPerUnit: mmPerLocal,
+			toleranceMm: chosenMm,
 			signal: controller.signal,
 			onProgress: (done, total) => {
 				if (started === generation) {
@@ -478,6 +482,7 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 			matrix: points.matrix,
 			millimetresPerUnit: mmPerLocal,
 			sign: scanIsOpen ? 1 : -1,
+			toleranceMm: chosenMm,
 			signal: controller.signal,
 			onProgress: (done, total) => {
 				if (started === generation) {
@@ -499,9 +504,12 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 	 * @param {THREE.Object3D} comparisonWrapper - The earlier version, as Compare holds it
 	 * @param {THREE.Matrix4|null} [placing] - From the compared root's space into the open
 	 *   root's, as Compare's placingOf gives it after Align; null for the files' own coordinates
+	 * @param {object} [options] - Options
+	 * @param {?number} [options.toleranceMm] - The smallest change coloured, in millimetres, as
+	 *   chosen in the key; none, 0 or less for the automatic size
 	 * @return {Promise<void>} Settled when done, cancelled or failed; never rejects
 	 */
-	const run = async (openRoot, comparisonWrapper, placing = null) => {
+	const run = async (openRoot, comparisonWrapper, placing = null, { toleranceMm = null } = {}) => {
 		openRoot = toRaw(openRoot)
 		comparisonWrapper = toRaw(comparisonWrapper)
 		if (!openRoot || !comparisonWrapper || state.value.state === 'running') {
@@ -520,6 +528,7 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 			return
 		}
 		const started = ++generation
+		chosenMm = Number.isFinite(toleranceMm) && toleranceMm > 0 ? toleranceMm : null
 		dropColours()
 		controller = new AbortController()
 		state.value = { ...IDLE, state: 'running' }
@@ -552,7 +561,7 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 				diagonal: box.isEmpty() ? 0 : box.getSize(new THREE.Vector3()).length(),
 			}
 		})
-		const tolerance = changeTolerance(diagonal, unit())
+		const tolerance = chosenMm === null ? changeTolerance(diagonal, unit()) : chosenMm / unit()
 
 		try {
 			const result = await measureChanges(current, earlier, {
@@ -573,6 +582,7 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 				state: 'done',
 				progress: 1,
 				tolerance: tolerance * unit(),
+				automatic: chosenMm === null,
 				largestAdded: result.largestAdded * unit(),
 				largestRemoved: result.largestRemoved * unit(),
 				unchanged,

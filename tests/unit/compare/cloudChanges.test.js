@@ -147,3 +147,27 @@ test('a change in the sparser part is still coloured when it is larger than its 
 	const result = measureCloudChanges(open, earlier, { millimetresPerUnit: 1000 })
 	expect(Array.from(result.added.change)).toEqual([6])
 })
+
+test('a size given is the tolerance, in the positions\' units, however the scans are spaced', () => {
+	const open = join(plane(20, 0.1), [5, 5, 0.3])
+	const earlier = join(plane(20, 0.1))
+	// Positions in metres: 0.5 mm is 0.0005 of them
+	const fine = measureCloudChanges(open, earlier, { millimetresPerUnit: 1000, toleranceMm: 0.5 })
+	expect(fine.tolerance).toBeCloseTo(0.0005, 9)
+	const coarse = measureCloudChanges(open, earlier, { millimetresPerUnit: 1000, toleranceMm: 10000 })
+	expect(coarse.tolerance).toBeCloseTo(10, 9)
+	expect(coarse.added.positions).toHaveLength(0)
+	// None given, or none that is a size: the automatic one
+	const automatic = measureCloudChanges(open, earlier, { millimetresPerUnit: 1000 }).tolerance
+	expect(measureCloudChanges(open, earlier, { millimetresPerUnit: 1000, toleranceMm: 0 }).tolerance).toBe(automatic)
+	expect(measureCloudChanges(open, earlier, { millimetresPerUnit: 1000, toleranceMm: null }).tolerance).toBe(automatic)
+})
+
+test('a size given colours what moved further, however sparse the scans are there', () => {
+	// Points a metre apart, and one a metre and a half off them: below the scans' own spacing
+	const open = join(plane(10, 1), [4.5, 4.5, 1.5])
+	const earlier = join(plane(10, 1))
+	const result = measureCloudChanges(open, earlier, { millimetresPerUnit: 1000, toleranceMm: 1000 })
+	expect(triples(result.added.positions)).toEqual([[4.5, 4.5, 1.5]])
+	expect(result.removed.positions).toHaveLength(0)
+})

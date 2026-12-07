@@ -460,3 +460,15 @@ export function formatLength(value, minDecimals = 3) {
 	// Smaller than a billionth of the unit: a long row of zeros says less than an exponent
 	return decimals > 9 ? value.toExponential(2) : value.toFixed(decimals)
 }
+
+/**
+ * A change's size as the key writes it: as many decimals as the stats give a length of
+ * that size, and three significant figures under one of the unit
+ *
+ * @param {number} size - In the panel's unit
+ * @return {string} For example "12.3", "0.500" or "0.00343"
+ */
+export function changeDigits(size) {
+	const magnitude = Math.abs(size)
+	return formatLength(size, magnitude >= 10 ? 1 : (magnitude >= 1 ? 2 : 3))
+}
