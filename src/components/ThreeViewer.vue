@@ -4629,9 +4629,11 @@ export default {
 		watch(() => [comparison.comparisonModel.value, modelRoot.value], ([compared, root]) => {
 			alignController?.abort()
 			comparison.clearAlignment()
-			// A fit saved for the new pair is laid as Align would lay it
+			// A fit saved for the new pair is laid as Align would lay it, once the compared model
+			// is laid out beside the open one (wrapped): laid before, it would be under Overlay
+			// when Fit Both comes, which then leaves the model as it is
 			savedAlignment.value?.reset()
-			if (compared && root) {
+			if (compared && root && toRaw(compared).userData?.comparisonWrapper) {
 				loadSavedAlignment()
 					.then((saved) => (toRaw(comparison.comparisonModel.value) === toRaw(compared) ? saved.load() : null))
 					.catch((error) => logger.warn('ThreeViewer', 'Could not read the saved alignment', error))

@@ -26,8 +26,10 @@ test('the saved fit is the open file\'s, signed in, and is laid as Align lays a 
 	expect(SOURCE).toMatch(/if \(result\.refused\) \{[\s\S]*?return\s*\}\s*showAlignment\(root\)/)
 })
 
-test('another pair forgets what was asked for the last, and asks for its own', () => {
-	expect(SOURCE).toMatch(/watch\(\(\) => \[comparison\.comparisonModel\.value, modelRoot\.value\], \(\[compared, root\]\) => \{\s*alignController\?\.abort\(\)\s*comparison\.clearAlignment\(\)[\s\S]*?savedAlignment\.value\?\.reset\(\)\s*if \(compared && root\) \{\s*loadSavedAlignment\(\)\s*\.then\(\(saved\) => \(toRaw\(comparison\.comparisonModel\.value\) === toRaw\(compared\) \? saved\.load\(\) : null\)\)/)
+// Asked for once the compared model is laid out beside the open one, wrapped: a fit laid
+// before then is under Overlay when Fit Both comes, which leaves the model unwrapped
+test('another pair forgets what was asked for the last, and asks for its own once laid out', () => {
+	expect(SOURCE).toMatch(/watch\(\(\) => \[comparison\.comparisonModel\.value, modelRoot\.value\], \(\[compared, root\]\) => \{\s*alignController\?\.abort\(\)\s*comparison\.clearAlignment\(\)[\s\S]*?savedAlignment\.value\?\.reset\(\)\s*if \(compared && root && toRaw\(compared\)\.userData\?\.comparisonWrapper\) \{\s*loadSavedAlignment\(\)\s*\.then\(\(saved\) => \(toRaw\(comparison\.comparisonModel\.value\) === toRaw\(compared\) \? saved\.load\(\) : null\)\)/)
 })
 
 test('the code for saved fits is loaded with the first comparison, not with the viewer', () => {

@@ -527,12 +527,9 @@ test('a fit saved for a version is laid when the version is compared again, and 
 	await page.locator('.version-row').first().click()
 	const align = page.getByRole('button', { name: /^Align/ })
 	await expect(align).toBeVisible()
-	// Asked for, and none saved. The compared model is set as it loads and again once wrapped,
-	// and each asks: the first answer is dropped
-	await expect.poll(() => store.requests.length).toBeGreaterThan(0)
+	// Asked for once it is laid out, and none saved
+	await expect.poll(() => store.requests).toEqual([expect.stringMatching(/^GET version-\d+$/)])
 	const pair = store.requests[0].split(' ')[1]
-	expect(pair).toMatch(/^version-\d+$/)
-	expect(store.requests.every((request) => request === `GET ${pair}`)).toBe(true)
 	await expect(page.getByRole('button', { name: 'Save alignment' })).toBeHidden()
 
 	await align.click()
