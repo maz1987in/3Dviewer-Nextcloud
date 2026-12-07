@@ -27,6 +27,12 @@ export const isUsdStage = (extension) => ['usd', 'usda', 'usdc'].includes(String
 export const MAX_USD_FILES = 256
 
 const LAYER = /\.(?:usd|usda|usdc)$/i
+
+/**
+ * @param {string} path - A path a stage names
+ * @return {boolean} Whether it names a layer (a model), not an image
+ */
+export const isUsdLayerPath = (path) => LAYER.test(path)
 // The images three's package reader keeps, less AVIF, which the server does not serve as a companion
 const COMPANION = /\.(?:usd|usda|usdc|png|jpe?g)$/i
 // Read by three's composer; what they name is never drawn

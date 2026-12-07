@@ -119,8 +119,22 @@ GET /ocs/v2.php/apps/threedviewer/public/file/{token}/{id}/mtl/{mtlName}   # dep
 buffer — for the model identified by `{id}`. Anonymous callers cannot reach the
 file-listing API, so there is no id to fetch these by; the name is the handle instead.
 A name is only served when the model itself declares it (`mtllib`, `map_*`, `bump`,
-`refl`, or a glTF `buffers[].uri` / `images[].uri`), which is what stops a share link
-from becoming a way to name-guess files beside the model that were never shared.
+`refl`, a glTF `buffers[].uri` / `images[].uri`, or a PNG or JPEG a loose USD stage names),
+which is what stops a share link from becoming a way to name-guess files beside the model
+that were never shared. A model format is never served this way, whoever names it: a USD
+layer the shared stage references is not shared by being referenced.
+
+A USD stage's images are read two ways (`usdDependencies()`). A text layer's are the values
+between `@` marks, found by a forward scan that stops at `BinaryModelScanner::MAX_TEXTURES`
+(a crafted layer of millions of `@a.png@` would otherwise be built into an array first).
+A binary layer's (a crate, told apart from a text `.usd` by its `PXR-USDC` magic) are in its
+TOKENS section, where every name and asset path of the stage is kept once: the bootstrap
+gives the table of contents' offset, the table the section's, and since crate 0.4.0 the
+tokens are LZ4-compressed (OpenUSD's TfFastCompression: a leading 0, then one LZ4 block).
+`BinaryModelScanner::usdTexturePaths()` reads them with seeks, decompresses at most 4 MiB
+(`lz4Block()` checks every length against what is left of the input and the limit), and
+takes the tokens ending in `.png`, `.jpg` or `.jpeg`. Only the shared stage's own
+declarations count, so the textures of a layer it references are not served either.
 
 Each declared reference is reduced to a path inside the model's folder by
 `ModelDependencyResolver::normalise()`, and the client asks for the names the same rules
@@ -347,7 +361,7 @@ three composes a stage's references and textures only inside a package, so a loo
 - its package key (`packageKey`): the path joined to the naming layer's folder with `LoaderUtils.resolveURL`, as `USDComposer._resolveFilePath` joins them, `./` dropped and `.` and `..` folded (`parts/../textures/checker.png` is `textures/checker.png`). three does not fold them, so `types/usdz.js` wraps `_resolveFilePath` once to fold what it returns, for USDZ packages too. Unfolded, two layers naming each other through `..` made a longer key on every turn, and every spelling of one file was another copy in the package;
 - where it is in the user's files (`folderPath`), from the stage's folder, `.` and `..` folded; none for a path that climbs above that folder, is absolute, or has a scheme or drive letter.
 
-`gatherUsdCompanions` fetches breadth first, a layer's own companions once the layer has arrived: each at its folder path, then by its name beside the stage, each path once and each key once, at most `MAX_USD_FILES` (256) fetches. A file named by several layers is fetched once and keeps every key; layers that reference each other end. In the viewer the fetch is `locateDependency` and the dependency cache (`fetchUsdDependencies` in `multiFileHelpers.js`); on a public share nothing is looked for, because the server serves only companions it can read from a model's declarations and it cannot read USD's yet. The thumbnail worker gathers them the same way through its own lookup and budget, and reports a missing file as the layer writes it. A file handed to the thumbnail worker loses the properties set on it, so `workerRenderer.js` posts each companion's `_relativePath` and `_usdKeys` beside it as `filePaths`, and the worker sets them again.
+On a public share `fetchUsdDependencies` asks only for the images, each once by its name through `/dep/{name}`, and never for a layer, which the server does not serve: a layer is reported missing, and a stage whose drawing is all in its layers has nothing to draw. `gatherUsdCompanions` fetches breadth first, a layer's own companions once the layer has arrived: each at its folder path, then by its name beside the stage, each path once and each key once, at most `MAX_USD_FILES` (256) fetches. A file named by several layers is fetched once and keeps every key; layers that reference each other end. In the viewer the fetch is `locateDependency` and the dependency cache (`fetchUsdDependencies` in `multiFileHelpers.js`); The thumbnail worker gathers them the same way through its own lookup and budget, and reports a missing file as the layer writes it. A file handed to the thumbnail worker loses the properties set on it, so `workerRenderer.js` posts each companion's `_relativePath` and `_usdKeys` beside it as `filePaths`, and the worker sets them again.
 
 #### Memory Management
 

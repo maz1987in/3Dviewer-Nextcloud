@@ -1,11 +1,12 @@
 /**
  * A loose USD stage's layers and textures, found in the user's files where the stage says they
- * are and fetched by id; on a public share, not looked for at all, since the server serves no
- * USD companion there yet.
+ * are and fetched by id; on a public share, only the images, by name, which is all the server
+ * serves there: a layer is a model, and being named by the shared one is not being shared.
  *
  * tests/fixtures/usd-assembly (scripts/make-usd-fixture.py) is served from /scenes: a text
  * root referencing parts/bolt.usdc and parts/nut.usda, the bolt's texture named as
- * ../textures/checker.png.
+ * ../textures/checker.png; and crate.usdc, a binary stage on its own, as Blender exports one,
+ * textured with textures/checker.png.
  */
 
 import fs from 'fs'
@@ -51,6 +52,16 @@ const IDS = { 'scenes/parts/bolt.usdc': 71, 'scenes/parts/nut.usda': 72, 'scenes
 /** @type {string[]} */
 let requested
 
+/** The models by id, and what a public share serves by name beside them */
+const MODELS = { 70: 'assembly.usda', 80: 'crate.usdc' }
+let publicDeps = { 'checker.png': 'textures/checker.png' }
+
+const answer = (where) => {
+	const bytes = fs.readFileSync(path.join(ASSEMBLY, where))
+	const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
+	return { ok: true, status: 200, statusText: 'OK', headers: { get: () => 'application/octet-stream' }, arrayBuffer: async () => buffer }
+}
+
 /** Serve the fixture from /scenes: lookups by path, files by id; 404 for anything else */
 function serveAssembly() {
 	requested = []
@@ -71,11 +82,13 @@ function serveAssembly() {
 				.map(([where, id]) => ({ id, name: where.split('/').pop() }))
 			return { ok: true, status: 200, json: async () => ({ files, folders: [] }) }
 		}
+		if (url.includes('/public/file/') && url.includes('/dep/')) {
+			const name = decodeURIComponent(url.split('/').pop())
+			return publicDeps[name] ? answer(publicDeps[name]) : { ok: false, status: 404, statusText: 'Not Found', json: async () => ({}) }
+		}
 		const id = Number(url.split('/').pop())
-		if ((url.includes('/api/file/') || url.includes('/public/file/')) && (byId[id] || id === 70)) {
-			const bytes = fs.readFileSync(path.join(ASSEMBLY, byId[id] ?? 'assembly.usda'))
-			const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
-			return { ok: true, status: 200, statusText: 'OK', headers: { get: () => 'application/octet-stream' }, arrayBuffer: async () => buffer }
+		if ((url.includes('/api/file/') || url.includes('/public/file/')) && (byId[id] || MODELS[id])) {
+			return answer(byId[id] ?? MODELS[id])
 		}
 		return { ok: false, status: 404, statusText: 'Not Found', json: async () => ({}) }
 	})
@@ -143,14 +156,47 @@ describe('a loose USD stage, signed in', () => {
 })
 
 describe('a loose USD stage on a public share', () => {
-	it('is loaded alone, with no request for what it names', async () => {
+	const SHARE = { token: 'Ed96SnZ8K4PW4dx', fileId: 80, isSingleFile: true }
+	const deps = () => requested.filter((url) => url.includes('/dep/')).map((url) => decodeURIComponent(url.split('/').pop()))
+
+	it('is loaded with the texture it names, asked for by its name', async () => {
 		serveAssembly()
-		const { loadModelWithDependencies } = await loadHelpers({ token: 'Ed96SnZ8K4PW4dx', fileId: 70, isSingleFile: true })
+		const { loadModelWithDependencies } = await loadHelpers(SHARE)
+
+		const result = await loadModelWithDependencies(80, 'crate.usdc', 'usdc', '')
+
+		expect(result.dependencies.map((file) => [file.name, file._usdKeys])).toEqual([['checker.png', ['textures/checker.png']]])
+		expect(result.missingFiles).toEqual([])
+		expect(deps()).toEqual(['checker.png'])
+		expect(requested.filter((url) => url.includes('/api/'))).toEqual([])
+	})
+
+	it('never asks for a layer it references, which the server does not serve, and says it is missing', async () => {
+		serveAssembly()
+		const { loadModelWithDependencies } = await loadHelpers({ ...SHARE, fileId: 70 })
 
 		const result = await loadModelWithDependencies(70, 'assembly.usda', 'usda', '')
 
 		expect(result.dependencies).toEqual([])
+		expect(result.missingFiles).toEqual(['./parts/bolt.usdc', 'parts/nut.usda'])
 		expect(requested).toHaveLength(1)
 		expect(requested[0]).toContain('/public/file/Ed96SnZ8K4PW4dx/70')
+	})
+
+	it('asks for a texture that is not there once, and says it is missing', async () => {
+		serveAssembly()
+		const served = publicDeps
+		publicDeps = {}
+		try {
+			const { loadModelWithDependencies } = await loadHelpers(SHARE)
+
+			const result = await loadModelWithDependencies(80, 'crate.usdc', 'usdc', '')
+
+			expect(result.dependencies).toEqual([])
+			expect(result.missingFiles).toEqual(['textures/checker.png'])
+			expect(deps()).toEqual(['checker.png'])
+		} finally {
+			publicDeps = served
+		}
 	})
 })

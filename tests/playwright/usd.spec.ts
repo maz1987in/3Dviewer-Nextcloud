@@ -105,3 +105,45 @@ test('opens without a texture that is not there, and says which', async ({ page 
 	expect(requested.some((where) => where.includes('unused'))).toBe(false)
 	expect(errors).toEqual([])
 })
+
+test.describe('on a public link', () => {
+	const TOKEN = 'Ed96SnZ8K4PW4dx'
+	const CRATE = { id: 9200, name: 'crate.usdc', body: fs.readFileSync(path.join(ASSEMBLY, 'crate.usdc')) }
+
+	/** Answer the share's companion route by name, as the server does for what the stage names; record each request */
+	async function serveShare(page: Page, held: Record<string, string>) {
+		const requested: string[] = []
+		await page.route(`**/apps/threedviewer/public/file/${TOKEN}/*/dep/*`, (route) => {
+			const name = decodeURIComponent(new URL(route.request().url()).pathname.split('/').pop() ?? '')
+			requested.push(name)
+			return held[name]
+				? route.fulfill({ status: 200, contentType: 'application/octet-stream', body: fs.readFileSync(path.join(ASSEMBLY, held[name])) })
+				: route.fulfill({ status: 404, contentType: 'application/json', body: '{"error":"Dependency not found"}' })
+		})
+		await page.route('**/apps/threedviewer/api/**', (route) => {
+			requested.push(`signed-in route: ${route.request().url()}`)
+			return route.fulfill({ status: 401, body: '' })
+		})
+		return requested
+	}
+
+	test('a stage exported on its own opens with the texture it names', async ({ page }) => {
+		const requested = await serveShare(page, { 'checker.png': 'textures/checker.png' })
+		const { errors } = await openViewer(page, server.url, CRATE, { user: null, publicToken: TOKEN, openPanel: false })
+
+		const meshes = await drawn(page)
+		// A layer opened on its own names its one mesh after the mesh's own prim
+		expect(meshes.Box).toEqual({ size: [40, 40, 40], texture: 64 })
+		expect(requested).toEqual(['checker.png'])
+		expect(errors).toEqual([])
+	})
+
+	test('asks for none of the layers a stage references, which are not shared, and says it has nothing to draw without them', async ({ page }) => {
+		const requested = await serveShare(page, {})
+		await openViewer(page, server.url, { ...STAGE, id: 9210 }, { user: null, publicToken: TOKEN, openPanel: false, loads: false })
+
+		// All the assembly draws is in its layers
+		await expect(page.getByText(/No geometry found in the USD file/).first()).toBeVisible({ timeout: 30000 })
+		expect(requested).toEqual([])
+	})
+})

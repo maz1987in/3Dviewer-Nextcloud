@@ -208,7 +208,7 @@ The UI will also call `POST /apps/threedviewer/api/files/index` the first time i
 | OFF    | `.off`    | No | Geomview Object File Format (plain-text, COFF vertex colors) |
 | AMF    | `.amf`    | Yes (ZIP-compressed) | Additive Manufacturing Format (XML, ISO/ASTM 52915) |
 | USDZ   | `.usdz`   | No (one package) | Universal Scene Description, as phones, Reality Composer and Blender save it for AR: text or binary USD with its textures and animations, at the stage's unit and upright |
-| USD    | `.usd`, `.usda`, `.usdc` | Yes (referenced layers, PNG and JPEG textures) | A loose USD stage, as Blender, Houdini, Maya and Omniverse save one: opened with the layers it references and the textures they name, found in its folder or beside it, at the stage's unit and upright; on a public link, the stage alone |
+| USD    | `.usd`, `.usda`, `.usdc` | Yes (referenced layers, PNG and JPEG textures) | A loose USD stage, as Blender, Houdini, Maya and Omniverse save one: opened with the layers it references and the textures they name, found in its folder or beside it, at the stage's unit and upright; on a public link, with the textures it names itself, but not the layers it references, which are models that are not shared |
 | 3DM    | `.3dm`    | No | Rhinoceros (WASM, ~4 MB lazy-loaded) |
 | BIM    | `.bim`    | No | dotbim (JSON-based BIM, zero WASM) |
 | IFC    | `.ifc`    | No | Industry Foundation Classes (BIM, web-ifc WASM ~5 MB lazy-loaded) |

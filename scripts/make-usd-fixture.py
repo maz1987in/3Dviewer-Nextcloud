@@ -8,6 +8,8 @@ per part, with a texture in a folder of its own.
       parts/bolt.usdc       binary; Shaft, 2 x 10 x 2 cm, textured with ../textures/checker.png
       parts/nut.usda        text; Body, 4 x 2 x 4 cm, plain red
       textures/checker.png  tests/fixtures/checker.png
+      crate.usdc            binary, alone, as Blender exports one: Box, 4 x 4 x 4 cm,
+                            textured with textures/checker.png beside it
 
 /Assembly/Bolt references @./parts/bolt.usdc@ and stands on y = 0; /Assembly/Nut references
 @parts/nut.usda@ and is moved 20 cm along x. The root also names a sub-layer,
@@ -92,6 +94,7 @@ def main():
 
     part(os.path.join(OUT, 'parts', 'bolt.usdc'), 'Bolt', 'Shaft', (2, 10, 2), texture='../textures/checker.png')
     part(os.path.join(OUT, 'parts', 'nut.usda'), 'Nut', 'Body', (4, 2, 4), colour=(0.8, 0.1, 0.1))
+    part(os.path.join(OUT, 'crate.usdc'), 'Crate', 'Box', (4, 4, 4), texture='textures/checker.png')
 
     stage = Usd.Stage.CreateNew(os.path.join(OUT, 'assembly.usda'))
     UsdGeom.SetStageMetersPerUnit(stage, 0.01)

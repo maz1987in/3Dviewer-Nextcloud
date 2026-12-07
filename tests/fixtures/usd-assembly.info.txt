@@ -6,6 +6,8 @@ scripts/make-usd-fixture.py, as Blender, Houdini or Pixar's samples save one:
                                      ../textures/checker.png
   usd-assembly/parts/nut.usda        text layer; /Nut/Body, 4 x 2 x 4 cm, plain red
   usd-assembly/textures/checker.png  the checker of tests/fixtures/checker.png
+  usd-assembly/crate.usdc            binary stage on its own, as Blender exports one; /Crate/Box,
+                                     4 x 4 x 4 cm, textured with textures/checker.png
 
 /Assembly/Bolt references @./parts/bolt.usdc@; /Assembly/Nut references @parts/nut.usda@ and
 is moved 20 cm along x. The root names a sub-layer, @./unused.usda@, that is not there:

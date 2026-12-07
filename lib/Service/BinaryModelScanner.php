@@ -63,6 +63,24 @@ final class BinaryModelScanner
 
     private const THREE_DS_MAIN = 0x4d4d;
 
+    private const USD_CRATE_MAGIC = 'PXR-USDC';
+
+    /** Magic, version and the table of contents' offset: the start of a crate's 88-byte bootstrap. */
+    private const USD_BOOTSTRAP_BYTES = 24;
+
+    /** A crate has six or seven sections; a table claiming more is not one OpenUSD wrote. */
+    private const USD_MAX_SECTIONS = 32;
+
+    /**
+     * How long a crate's token table may be once decompressed. Every name, attribute and
+     * asset path of the stage is one token, so a stage of thousands of prims holds a few
+     * hundred kilobytes; the bound keeps a crafted size from being decompressed.
+     */
+    private const USD_MAX_TOKEN_BYTES = 4 * 1024 * 1024;
+
+    /** The images three's package reader keeps and the server serves; mirrors COMPANION in src/loaders/usdCompanions.js. */
+    private const USD_IMAGE = '/\.(?:png|jpe?g)$/i';
+
     private const THREE_DS_MAPNAME = 0xa300;
 
     /**
@@ -161,6 +179,183 @@ final class BinaryModelScanner
     public static function threeDsTexturePaths($handle): array
     {
         return (new self($handle))->scanThreeDs();
+    }
+
+    /**
+     * The image paths a binary USD layer (a crate) names, in token order.
+     *
+     * A crate keeps every name, token and asset path of the stage once, in its TOKENS
+     * section, which crates since 0.4.0 compress with LZ4 (OpenUSD's TfFastCompression).
+     * An asset value refers to its token, so the table holds every texture the layer names;
+     * the paths ending in an image extension are taken, as the viewer's own reader takes
+     * them (src/loaders/usdCompanions.js), whichever field holds them. The section is
+     * found through the table of contents at the end of the file, so a large crate costs
+     * three small reads and the table itself.
+     *
+     * @param resource $handle
+     *
+     * @return list<string>
+     */
+    public static function usdTexturePaths($handle): array
+    {
+        return (new self($handle))->scanUsdCrate();
+    }
+
+    /** @return list<string> */
+    private function scanUsdCrate(): array
+    {
+        $tokens = $this->readUsdTokens();
+        if ($tokens === null) {
+            return [];
+        }
+        foreach (explode("\0", $tokens) as $token) {
+            if (count($this->found) >= self::MAX_TEXTURES) {
+                break;
+            }
+            if (preg_match(self::USD_IMAGE, $token) === 1) {
+                $this->found[] = $token;
+            }
+        }
+
+        return $this->found;
+    }
+
+    /** The crate's TOKENS section, decompressed: the tokens, each ended by a NUL; null when it is not one. */
+    private function readUsdTokens(): ?string
+    {
+        $bootstrap = $this->read(0, self::USD_BOOTSTRAP_BYTES);
+        if (strlen($bootstrap) < self::USD_BOOTSTRAP_BYTES || !str_starts_with($bootstrap, self::USD_CRATE_MAGIC)) {
+            return null;
+        }
+        $compressed = !(ord($bootstrap[8]) === 0 && ord($bootstrap[9]) < 4);
+        $toc = self::uint64(substr($bootstrap, 16, 8));
+        if ($toc === null || $toc > $this->size) {
+            return null;
+        }
+        $count = self::uint64($this->read($toc, 8));
+        if ($count === null || $count > self::USD_MAX_SECTIONS) {
+            return null;
+        }
+
+        $entries = $this->read($toc + 8, $count * 32);
+        for ($i = 0; $i + 32 <= strlen($entries); $i += 32) {
+            if (rtrim(substr($entries, $i, 16), "\0") !== 'TOKENS') {
+                continue;
+            }
+            $start = self::uint64(substr($entries, $i + 16, 8));
+            $length = self::uint64(substr($entries, $i + 24, 8));
+            if ($start === null || $length === null || $length > $this->size - $start) {
+                return null;
+            }
+
+            return $compressed ? $this->compressedUsdTokens($start, $length) : $this->plainUsdTokens($start, $length);
+        }
+
+        return null;
+    }
+
+    /** Before 0.4.0: the count, the length, then the tokens as they are. */
+    private function plainUsdTokens(int $start, int $length): ?string
+    {
+        $bytes = self::uint64($this->read($start + 8, 8));
+        if ($bytes === null || $bytes > $length - 16 || $bytes > self::USD_MAX_TOKEN_BYTES) {
+            return null;
+        }
+
+        return $this->read($start + 16, $bytes);
+    }
+
+    /** Since 0.4.0: the count, the decompressed and compressed lengths, then the LZ4 data. */
+    private function compressedUsdTokens(int $start, int $length): ?string
+    {
+        $sizes = $this->read($start + 8, 16);
+        $plain = self::uint64(substr($sizes, 0, 8));
+        $packed = self::uint64(substr($sizes, 8, 8));
+        if ($plain === null || $packed === null || $plain > self::USD_MAX_TOKEN_BYTES || $packed < 1 || $packed > $length - 24) {
+            return null;
+        }
+        $data = $this->read($start + 24, $packed);
+        // TfFastCompression: a leading 0 is one LZ4 block; more chunks only past 2 GB
+        if (strlen($data) !== $packed || $data[0] !== "\0") {
+            return null;
+        }
+
+        return self::lz4Block(substr($data, 1), $plain);
+    }
+
+    /**
+     * Decompress one LZ4 block (the block format, no frame), to at most $limit bytes.
+     *
+     * Every length is checked against what is left of the input and of the limit before
+     * it is used, so a crafted block ends in null rather than a read out of bounds or an
+     * output past the limit. A match that overlaps what it copies (an offset shorter than
+     * its length) repeats the bytes it starts on, as LZ4 defines it.
+     */
+    private static function lz4Block(string $input, int $limit): ?string
+    {
+        $output = '';
+        $at = 0;
+        $end = strlen($input);
+        while ($at < $end) {
+            $token = ord($input[$at++]);
+            $literals = self::lz4Length($input, $at, $token >> 4);
+            if ($literals === null || $literals > $end - $at || strlen($output) + $literals > $limit) {
+                return null;
+            }
+            $output .= substr($input, $at, $literals);
+            $at += $literals;
+            if ($at >= $end) {
+                break;
+            }
+            if ($end - $at < 2) {
+                return null;
+            }
+            $offset = ord($input[$at]) | (ord($input[$at + 1]) << 8);
+            $at += 2;
+            $match = self::lz4Length($input, $at, $token & 0x0f);
+            if ($match === null) {
+                return null;
+            }
+            $match += 4;
+            $written = strlen($output);
+            if ($offset === 0 || $offset > $written || $written + $match > $limit) {
+                return null;
+            }
+            $from = substr($output, $written - $offset, min($offset, $match));
+            $output .= $match <= $offset ? $from : substr(str_repeat($from, intdiv($match, $offset) + 1), 0, $match);
+        }
+
+        return $output;
+    }
+
+    /** A literal or match length: the nibble, and while it is 15, each byte after it added on. */
+    private static function lz4Length(string $input, int &$at, int $nibble): ?int
+    {
+        $length = $nibble;
+        if ($nibble === 15) {
+            $end = strlen($input);
+            do {
+                if ($at >= $end) {
+                    return null;
+                }
+                $byte = ord($input[$at++]);
+                $length += $byte;
+            } while ($byte === 255);
+        }
+
+        return $length;
+    }
+
+    /** A little-endian unsigned 64-bit value, or null when it is short or does not fit a PHP int. */
+    private static function uint64(string $bytes): ?int
+    {
+        if (strlen($bytes) !== 8) {
+            return null;
+        }
+        /** @var array{1: int} $value */
+        $value = unpack('P', $bytes);
+
+        return $value[1] >= 0 ? $value[1] : null;
     }
 
     /** @return list<string> */
