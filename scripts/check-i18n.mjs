@@ -21,13 +21,18 @@
  *   node scripts/check-i18n.mjs --strict  # non-zero exit on WARN as well
  *   node scripts/check-i18n.mjs --sync-en # add missing keys to en.json (value = key)
  *   node scripts/check-i18n.mjs --prune   # also remove orphan keys from en.json
+ *   node scripts/check-i18n.mjs --bundles # write l10n/<lang>.js from each <lang>.json
+ *
+ * The browser loads translations only from l10n/<lang>.js (scripts/l10n-bundle.mjs builds
+ * it); a language whose bundle is missing or out of date with its .json is an ERROR.
  *
  * Limitations: regex-based extractor. Dynamic strings (`t('app', someVar)`)
  * are silently ignored — refactor to literal arguments for coverage.
  */
-import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { resolve, dirname, relative, extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { pluralCount, renderBundle, usableTranslations } from './l10n-bundle.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const ROOT = resolve(__dirname, '..')
@@ -37,6 +42,7 @@ const L10N_DIR = join(ROOT, 'l10n')
 const STRICT = process.argv.includes('--strict')
 const SYNC_EN = process.argv.includes('--sync-en')
 const PRUNE = process.argv.includes('--prune')
+const BUNDLES = process.argv.includes('--bundles')
 
 let errors = 0
 let warnings = 0
@@ -201,6 +207,34 @@ for (const { code, path } of locales) {
 		: Math.round(100 * (enKeys.size - missing.length - untranslated.length) / enKeys.size)
 
 	console.log(`[i18n] ${code}: ${coverage}% translated  (missing ${missing.length}, passthrough ${untranslated.length}, orphan ${orphan.length} / ${enKeys.size} keys)`)
+}
+
+// 3a. Browser bundles: l10n/<lang>.js built from <lang>.json, both holding only usable entries.
+const staleBundles = []
+for (const { code, path } of locales) {
+	const loc = JSON.parse(readFileSync(path, 'utf-8'))
+	const usable = usableTranslations(loc.translations, pluralCount(loc.pluralForm))
+	const dropped = Object.keys(loc.translations || {}).length - Object.keys(usable).length
+	const bundlePath = join(L10N_DIR, `${code}.js`)
+	const bundle = renderBundle('threedviewer', usable, loc.pluralForm)
+	if (BUNDLES) {
+		if (dropped > 0) {
+			writeFileSync(path, JSON.stringify({ ...loc, translations: usable }, null, 2) + '\n', 'utf-8')
+			console.log(`[i18n] l10n/${code}.json: dropped ${dropped} entries Nextcloud cannot use (an empty translation, or a plural missing forms)`)
+		}
+		if (!existsSync(bundlePath) || readFileSync(bundlePath, 'utf-8') !== bundle) {
+			writeFileSync(bundlePath, bundle, 'utf-8')
+			console.log(`[i18n] l10n/${code}.js written`)
+		}
+	} else if (dropped > 0 || !existsSync(bundlePath) || readFileSync(bundlePath, 'utf-8') !== bundle) {
+		staleBundles.push(code)
+	}
+}
+if (staleBundles.length > 0) {
+	errors++
+	console.error(`\n[i18n] ERROR: the browser bundle of ${staleBundles.join(', ')} is missing or out of date with its .json, or the .json holds entries Nextcloud cannot use. Run npm run i18n:sync.`)
+} else {
+	console.log('[i18n] OK: every language has a browser bundle built from its .json')
 }
 
 // 4. Exit code.

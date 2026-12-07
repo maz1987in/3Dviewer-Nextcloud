@@ -43,6 +43,7 @@ jobs:
               - 'lib/**'
               - 'l10n/**'
               - 'scripts/check-i18n.mjs'
+              - 'scripts/l10n-bundle.mjs'
               - 'appinfo/info.xml'
               - 'package.json'
               - 'package-lock.json'

@@ -21,6 +21,8 @@ describe('the strings Transifex translates from', () => {
 		}
 
 		expect(output).toContain('[i18n] OK: every source string has an en.json entry')
+		// The browser reads l10n/<lang>.js; a language whose bundle is missing or out of date fails CI
+		expect(output).toContain('[i18n] OK: every language has a browser bundle built from its .json')
 	})
 
 	// Copying the measurement report once translated these through a local helper the check
