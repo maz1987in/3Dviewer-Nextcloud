@@ -54,7 +54,7 @@ the same fit back, and wants others to see what they saw.
 | Question | Decision |
 |---|---|
 | Key | `with` is `file-<fileId>` for another file, or `version-<versionId>` for a version of the open file (its timestamp in seconds). |
-| Matrix | 16 finite numbers, column-major, from the compared model's millimetres to the open model's (`alignModels`' own `matrix`); median in millimetres. `useComparison` keeps the last fit's `matrixMm` and lays a saved one with `applyAlignment(open, { matrixMm, medianMm, openMmPerUnit })`, which scales into each root's units as `align` does. |
+| Matrix | 16 finite numbers, column-major, from the compared model's millimetres to the open model's (`alignModels`' own `matrix`); median in millimetres. `useComparison` keeps the last fit as `alignmentFit` (`{ matrix, medianMm }`) and lays a saved one with `applyAlignment(open, { matrix, medianMm, openMmPerUnit })`, which scales into each root's units as `align` does. |
 | Rights | GET: the caller can open the model, and for `file-<id>` the other file too; otherwise 404, the same as no fit. PUT and DELETE: the caller may edit the model (as for units), and can open the other file. Logged-in only. |
 | Limits | At most 100 per model; a 101st is refused with 400. |
 | Cleanup | The orphan job also deletes the fits of models permanently deleted. A fit to a file since deleted is not given (the caller can no longer open it). |

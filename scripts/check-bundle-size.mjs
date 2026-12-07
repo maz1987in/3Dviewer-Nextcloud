@@ -113,7 +113,11 @@ const BUDGETS = [
   // the panel's line, and the placing it gives Overlay and Changes. The sampling and the fit
   // load on first use and run in the print-check worker. 419.3 KB → 423.8 KB raw,
   // 118.9 KB → 120.2 KB gzip.
-  { pattern: /^App-.*\.chunk\.mjs$/, name: 'app', maxRaw: 428000, maxGzip: 122000 },
+  // Raw raised to 431 KB for saving an alignment: the routes and asking for, laying, saving
+  // and forgetting a pair's fit (alignmentsApi, useSavedAlignment) load with the first
+  // comparison. What stays here is laying a fit from millimetres, the panel's Save and Forget,
+  // and loading them: 416.3 KB → 418.7 KB raw, 118.2 KB → 118.8 KB gzip.
+  { pattern: /^App-.*\.chunk\.mjs$/, name: 'app', maxRaw: 431000, maxGzip: 122000 },
   { pattern: /^three-core-.*\.chunk\.mjs$/, name: 'three-core', maxRaw: 800000, maxGzip: 210000 }, // Three.js core
   // Three chunks are named index-<hash>: the main one, a ~280 KB one and a 250-byte one.
   // This used to separate them with /^index-[A-Z][a-z]/, written to exclude one specific

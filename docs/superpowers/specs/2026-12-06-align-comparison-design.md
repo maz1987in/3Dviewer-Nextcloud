@@ -47,7 +47,7 @@ Today they see the two side by side and nothing more.
 - **Scaling.** A model in the wrong unit is not stretched to fit: that would hide a real change
   of size, which is what Changes is for. Its unit can be set on its file.
 - **Choosing matching points by hand.** The fit is automatic.
-- **Saving an alignment** with the file or a view link.
+- **Saving an alignment** with the file or a view link. Done with the file in `2026-12-07-save-alignment-design.md`: a fit is saved with the open model for a pair, another file or a version, and laid when the pair is compared again. A view link still holds no comparison.
 - **Splats.** Compare is off for them.
 
 ## Anti-goals
