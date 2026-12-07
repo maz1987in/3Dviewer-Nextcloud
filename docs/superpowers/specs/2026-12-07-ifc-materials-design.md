@@ -39,7 +39,20 @@ filter could not find "concrete".
 - Rows are read by the fields of what a relation names, not by its class: the lines are
   read without recursion, and a set's use is followed to its set at most two steps.
 - The file's length unit comes from `IfcUnitAssignment`: an SI length unit with its prefix
-  (`mm`, `cm`, `dm`, `m`, `km`) or a converted foot, inch, yard or mile; otherwise none.
-- The relations are read once per file into an element → material map and an element →
-  type map, sliced for the filter as its other reading is. Each material's rows and each
-  material line are read once, however many elements share them. At most 50 rows.
+  (`nm`, `µm`, `mm`, `cm`, `dm`, `m`, `dam`, `hm`, `km`) or a converted foot, inch, yard or
+  mile; otherwise none.
+- A chosen element's material is found through its own relations, which web-ifc gives as
+  inverse attributes (`HasAssociations`; the type by `IsTypedBy` in IFC4, `IsDefinedBy` in
+  IFC2X3), not by going through the file's relations: the first click on a large building
+  must answer at once.
+- The filter's index reads the file's material relations once, sliced as its other reading
+  is. Each material's rows and each material line are read once, however many elements
+  share them. At most 50 rows.
+- An element whose own material lists nothing takes its type's.
+- A layer, profile or constituent given alone is read as a set of one.
+- The length unit is the project's (`IfcProject.UnitsInContext`) before any other
+  assignment in the file.
+
+## Deferred
+
+- A tapered profile set's end section (`ForProfileEndSet`): the start set is shown.

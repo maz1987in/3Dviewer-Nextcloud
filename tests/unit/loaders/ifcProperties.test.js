@@ -8,7 +8,7 @@ import { formatValue, openIfcProperties, propertyRow } from '../../../src/loader
 import { createIfcApi, ifcTypeLabel } from '../../../src/loaders/ifcRuntime.js'
 
 // The WASM build is not loaded here
-jest.mock('web-ifc', () => ({ IfcAPI: class {}, IFCRELCONTAINEDINSPATIALSTRUCTURE: 1, IFCRELDEFINESBYPROPERTIES: 2, IFCRELDEFINESBYTYPE: 3, IFCRELASSOCIATESMATERIAL: 4, IFCUNITASSIGNMENT: 5 }))
+jest.mock('web-ifc', () => ({ IfcAPI: class {}, IFCRELCONTAINEDINSPATIALSTRUCTURE: 1, IFCRELDEFINESBYPROPERTIES: 2, IFCRELDEFINESBYTYPE: 3, IFCRELASSOCIATESMATERIAL: 4, IFCUNITASSIGNMENT: 5, IFCPROJECT: 6 }))
 jest.mock('../../../src/loaders/ifcRuntime.js', () => ({
 	...jest.requireActual('../../../src/loaders/ifcRuntime.js'),
 	createIfcApi: jest.fn(),
@@ -333,7 +333,7 @@ describe('what an element is made of', () => {
 	 * steel column of a profile (29), a window of constituents (30), a door of a list (31),
 	 * and a beam of nothing (32); lengths in millimetres
 	 */
-	const fakeApi = ({ units = [301, 302], extra = {} } = {}) => {
+	const fakeApi = ({ units = [301, 302], extra = {}, assignments = [300], project = 300 } = {}) => {
 		const lines = {
 			26: { Name: wrap('North wall') },
 			27: { Name: wrap('South wall') },
@@ -379,12 +379,22 @@ describe('what an element is made of', () => {
 			304: { UnitType: enumValue('LENGTHUNIT'), Name: wrap('FOOT'), ConversionFactor: { value: 999 } },
 			...extra,
 		}
-		const relations = { 3: [210], 4: [200, 201, 202, 203, 204, 205, ...Object.keys(extra).filter((id) => lines[id].RelatingMaterial).map(Number)], 5: [300] }
+		lines[310] = { UnitsInContext: project === null ? null : { value: project } }
+		const relations = { 3: [210], 4: [200, 201, 202, 203, 204, 205, ...Object.keys(extra).filter((id) => lines[id].RelatingMaterial).map(Number).sort((a, b) => a - b)], 5: assignments, 6: [310] }
+		// What web-ifc gives as an element's inverse attributes: the relations naming it
+		const inverse = { HasAssociations: {}, IsTypedBy: {} }
+		for (const [key, type] of [['HasAssociations', 4], ['IsTypedBy', 3]]) {
+			for (const relation of relations[type]) {
+				for (const { value } of lines[relation].RelatedObjects) {
+					(inverse[key][value] ??= []).push({ type: 5, value: relation })
+				}
+			}
+		}
 		const ids = (list) => ({ size: () => list.length, get: (i) => list[i] })
 		return {
 			OpenModel: jest.fn().mockReturnValue(7),
 			CloseModel: jest.fn(),
-			GetLine: jest.fn((model, id) => lines[id]),
+			GetLine: jest.fn((model, id, flatten, withInverse, key) => (withInverse && lines[id] ? { ...lines[id], [key]: inverse[key]?.[id] ?? [] } : lines[id])),
 			GetLineIDsWithType: jest.fn((model, type) => ids(relations[type] ?? [])),
 			properties: {
 				getPropertySets: jest.fn(async (model, id, recursive, includeTypes) => (id === 28 && !includeTypes ? [{ Name: wrap('Pset_SlabCommon'), HasProperties: [{ value: 400 }] }] : [])),
@@ -443,22 +453,80 @@ describe('what an element is made of', () => {
 
 	it('lists nothing for a material it cannot read, and never follows a set into itself', async () => {
 		const api = fakeApi({ extra: {
+			32: { Name: wrap('Beam'), Description: wrap('Spare') },
+			33: { Name: wrap('Plate') },
 			500: { ForLayerSet: { value: 500 } },
 			501: { RelatingMaterial: { value: 500 }, RelatedObjects: [{ value: 32 }] },
-			502: { RelatingMaterial: { value: 999 }, RelatedObjects: [{ value: 31 }] },
+			502: { RelatingMaterial: { value: 999 }, RelatedObjects: [{ value: 33 }] },
 		} })
 		expect(await material(api, 32)).toBeUndefined()
-		// The door's list is still read: the first relation naming an element is its own
-		expect((await material(api, 31)).properties).toEqual([{ name: 'Material', value: 'Oak, Brick' }])
+		expect(await material(api, 33)).toBeUndefined()
+		expect(api.GetLine).toHaveBeenCalledWith(7, 999, false)
 	})
 
-	it('reads the file\'s material relations once, however many elements are read', async () => {
+	it('reads only the chosen element\'s own relations, not the whole file\'s, so a large model answers at once', async () => {
 		const api = fakeApi()
 		createIfcApi.mockResolvedValue(api)
 		const reader = await openIfcProperties(file())
 		await reader.read(26)
 		await reader.read(27)
-		expect(api.GetLineIDsWithType.mock.calls.filter(([, type]) => type === 4)).toHaveLength(1)
+		expect(api.GetLineIDsWithType.mock.calls.filter(([, type]) => type === 4 || type === 3)).toEqual([])
+		expect(api.GetLine).toHaveBeenCalledWith(7, 27, false, true, 'HasAssociations')
+	})
+
+	it('reads a layer, a profile or a constituent given on its own as a set of one would be', async () => {
+		const api = fakeApi({ extra: {
+			33: { Name: wrap('Plate') },
+			34: { Name: wrap('Strut') },
+			35: { Name: wrap('Panel') },
+			// IFC2X3's layer has no name
+			510: { Material: { value: 100 }, LayerThickness: length(12.5) },
+			511: { Name: wrap('Start'), Material: { value: 103 }, Profile: { value: 131 }, Priority: null, Category: null },
+			512: { Name: wrap('Frame'), Material: { value: 101 }, Fraction: null, Category: null },
+			520: { RelatingMaterial: { value: 510 }, RelatedObjects: [{ value: 33 }] },
+			521: { RelatingMaterial: { value: 511 }, RelatedObjects: [{ value: 34 }] },
+			522: { RelatingMaterial: { value: 512 }, RelatedObjects: [{ value: 35 }] },
+		} })
+		expect((await material(api, 33)).properties).toEqual([{ name: 'Layer 1', value: 'Plaster, 12.5 mm' }])
+		expect((await material(api, 34)).properties).toEqual([{ name: 'Start', value: 'Steel S355, HEA200' }])
+		expect((await material(api, 35)).properties).toEqual([{ name: 'Frame', value: 'Brick' }])
+	})
+
+	it('takes the type\'s material when the element\'s own lists nothing', async () => {
+		const api = fakeApi({ extra: {
+			530: { Materials: [] },
+			531: { RelatingMaterial: { value: 530 }, RelatedObjects: [{ value: 27 }] },
+			// A set of constituents with none is not named as a material
+			540: { Name: wrap('Window set'), MaterialConstituents: null },
+			541: { RelatingMaterial: { value: 540 }, RelatedObjects: [{ value: 32 }] },
+		} })
+		expect(await material(api, 27)).toEqual({ name: 'Material', fromType: true, properties: [{ name: 'Material', value: 'Brick' }] })
+		expect(await material(api, 32)).toBeUndefined()
+	})
+
+	it('asks for no line of a reference that is not there', async () => {
+		const api = fakeApi({ extra: { 130: { Material: { value: 103 }, Profile: null, Name: null }, 121: { ForLayerSet: null } } })
+		createIfcApi.mockResolvedValue(api)
+		const reader = await openIfcProperties(file())
+		for (const id of [26, 27, 28, 29, 30, 31, 32]) {
+			await reader.read(id)
+		}
+		await reader.index([26, 27, 28, 29, 30, 31, 32])
+		expect(api.GetLine.mock.calls.filter(([, id]) => !Number.isFinite(id))).toEqual([])
+		expect((await reader.read(29)).sets.find((set) => set.name === 'Material').properties).toEqual([{ name: 'Profile 1', value: 'Steel S355' }])
+	})
+
+	it('takes the project\'s length unit over one assigned elsewhere earlier in the file', async () => {
+		// An IFC4 project library in inches, written before the project's own millimetres
+		const extra = { 320: { Units: [{ value: 304 }] } }
+		expect((await material(fakeApi({ extra, assignments: [320, 300], project: 300 }), 26)).properties[0].value).toBe('Plaster, 12.5 mm')
+		// Without a project naming its units, the first length unit in the file
+		expect((await material(fakeApi({ extra, assignments: [320, 300], project: null }), 26)).properties[0].value).toBe('Plaster, 12.5 ft')
+	})
+
+	it('writes a micrometre with its symbol', async () => {
+		const extra = { 305: { UnitType: enumValue('LENGTHUNIT'), Prefix: enumValue('MICRO'), Name: enumValue('METRE') } }
+		expect((await material(fakeApi({ units: [305], extra }), 26)).properties[0].value).toBe('Plaster, 12.5 µm')
 	})
 
 	it('lets the filter find an element by what it is made of', async () => {
