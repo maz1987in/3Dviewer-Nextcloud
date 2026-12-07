@@ -3,7 +3,7 @@
  * passed on, and a cancelled call ends its worker and rejects as an AbortError; one worker
  * per open Print check for everything else, sent the model once.
  */
-import { analyzeParts, measureChanges, measureThickness, openSurfaceSession, repairParts } from '../../../src/printCheck/printCheckClient.js'
+import { analyzeParts, measureChanges, measureSurfaceChanges, measureThickness, openSurfaceSession, repairParts } from '../../../src/printCheck/printCheckClient.js'
 import { createPrintCheckWorker } from '../../../src/printCheck/createPrintCheckWorker.js'
 
 jest.mock('../../../src/printCheck/createPrintCheckWorker.js', () => ({ createPrintCheckWorker: jest.fn() }))
@@ -221,5 +221,21 @@ test('a cancelled change measurement ends its worker', async () => {
 	const running = measureChanges([PART], [PART], { signal: controller.signal })
 	controller.abort()
 	await expect(running).rejects.toMatchObject({ name: 'AbortError' })
+	expect(worker.terminated).toBe(true)
+})
+
+test('a scan against a mesh sends the scan first, as a copy, with its matrix, unit and sign', async () => {
+	const result = { tolerance: 0.1, range: 1, largestAdded: 0, largestRemoved: 0 }
+	const worker = fakeWorker(() => [{ type: 'result', result }])
+	createPrintCheckWorker.mockReturnValue(worker)
+	const points = new Float32Array([1, 2, 3])
+	const matrix = new Array(16).fill(0)
+
+	await expect(measureSurfaceChanges(points, [PART, PART], { matrix, millimetresPerUnit: 25.4, sign: -1 })).resolves.toBe(result)
+
+	const { message } = worker.posted[0]
+	expect(message).toMatchObject({ type: 'surfaceChanges', matrix, millimetresPerUnit: 25.4, sign: -1 })
+	expect(message.parts.map((part) => part.positions.length)).toEqual([3, 9, 9])
+	expect(message.parts[0].positions).not.toBe(points)
 	expect(worker.terminated).toBe(true)
 })

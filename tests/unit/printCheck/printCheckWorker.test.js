@@ -65,3 +65,22 @@ test('changes answers with a signed distance per vertex of the open version, and
 	expect(message.result.largestAdded).toBeGreaterThan(0)
 	expect(transfer).toEqual([distance.buffer])
 })
+
+test('surfaceChanges moves the scan by its matrix, measures it against the mesh, and transfers the points coloured', () => {
+	const part = openCube()
+	// Points at x = 1.5 and 0.5 before the move, 0.5 further along x after it: 1 outside the
+	// cube's x = 1 face, and on its x = 1 face
+	const points = Float32Array.from([1.5, 0.5, 0.5, 0.5, 0.5, 0.5])
+	const matrix = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.5, 0, 0, 1]
+	send({ id: 7, type: 'surfaceChanges', parts: [{ positions: points }, { positions: part.positions, index: part.index }], matrix, millimetresPerUnit: 1, sign: 1 })
+	const { message, transfer } = posted.find(({ message: m }) => m.id === 7 && m.type === 'result')
+	expect([...message.result.added.positions]).toEqual([2, 0.5, 0.5])
+	expect(message.result.added.change[0]).toBeCloseTo(1, 5)
+	expect(message.result.removed.change).toHaveLength(0)
+	expect(transfer).toEqual([message.result.added.positions.buffer, message.result.added.change.buffer, message.result.removed.positions.buffer, message.result.removed.change.buffer])
+	expect(posted.some(({ message: m }) => m.id === 7 && m.type === 'progress')).toBe(true)
+
+	send({ id: 8, type: 'surfaceChanges', parts: [{ positions: Float32Array.from([1.5, 0.5, 0.5]) }, { positions: part.positions, index: part.index }], matrix: null, millimetresPerUnit: 1, sign: -1 })
+	const turned = posted.find(({ message: m }) => m.id === 8 && m.type === 'result').message.result
+	expect(turned.removed.change[0]).toBeCloseTo(-0.5, 5)
+})

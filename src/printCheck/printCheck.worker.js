@@ -21,6 +21,10 @@
  *        millimetresPerUnit }                                            the open scan, then the
  *                                                                        earlier, each moved by
  *                                                                        its matrix
+ *      { id, type: 'surfaceChanges', parts: [{ positions }, { positions, index }, …],
+ *        matrix, millimetresPerUnit, sign }                              a scan's points, moved
+ *                                                                        by the matrix, then a
+ *                                                                        mesh's parts
  *      { id, type: 'align', parts: [{ positions, normals }, …] }       the model to move, then
  *                                                                        the one it fits, in mm,
  *                                                                        with normals for a mesh
@@ -35,7 +39,8 @@
  * Compare's "Changes" (compare/versionChanges.js) runs here too, in a worker of its own: it
  * needs three-mesh-bvh, which is loaded nowhere else. So does Changes between two scans
  * (compare/cloudChanges.js), which needs no more than its own k-d tree but shares the
- * client, the progress and the cancelling.
+ * client, the progress and the cancelling. A scan against a mesh is measured point to
+ * surface here too (versionChanges.measureSurfaceChanges).
  */
 
 import { edgeReport } from './closedMesh.js'
@@ -43,7 +48,7 @@ import { analyzeMesh } from './meshAnalysis.js'
 import { repairMesh } from './meshRepair.js'
 import { measurePartThickness } from './thickness.js'
 import { measureSurface } from './surfaceMeasures.js'
-import { measureChanges } from '../compare/versionChanges.js'
+import { measureChanges, measureSurfaceChanges } from '../compare/versionChanges.js'
 import { measureCloudChanges } from '../compare/cloudChanges.js'
 import { alignPoints } from '../compare/align.js'
 
@@ -72,7 +77,7 @@ function transformPoints(positions, m) {
 let held = []
 
 self.onmessage = (event) => {
-	const { id, type, parts, budget, scales, millimetresPerUnit, split, matrices } = event.data
+	const { id, type, parts, budget, scales, millimetresPerUnit, split, matrices, matrix, sign } = event.data
 	try {
 		if (type === 'load') {
 			held = parts
@@ -127,6 +132,18 @@ self.onmessage = (event) => {
 			parts.forEach((part, i) => transformPoints(part.positions, matrices?.[i]))
 			const result = measureCloudChanges(parts[0].positions, parts[1].positions, {
 				millimetresPerUnit,
+				onProgress: (done, total) => self.postMessage({ id, type: 'progress', done, total }),
+			})
+			const buffers = [result.added.positions, result.added.change, result.removed.positions, result.removed.change].map((values) => values.buffer)
+			self.postMessage({ id, type: 'result', result }, buffers)
+			return
+		}
+		if (type === 'surfaceChanges') {
+			// A scan against a mesh: the scan's points, this worker's own copy, moved in place
+			transformPoints(parts[0].positions, matrix)
+			const result = measureSurfaceChanges(parts[0].positions, parts.slice(1), {
+				millimetresPerUnit,
+				sign,
 				onProgress: (done, total) => self.postMessage({ id, type: 'progress', done, total }),
 			})
 			const buffers = [result.added.positions, result.added.change, result.removed.positions, result.removed.change].map((values) => values.buffer)
