@@ -972,6 +972,13 @@ test.describe('IFC', () => {
 		await expect(pset).toContainText('IsExternal')
 		await expect(pset).toContainText('Yes')
 		await expect(detail.locator('details', { hasText: 'Attributes' })).toContainText('Exterior wall')
+		// What it is made of: its layers, each with its material and thickness in the file's unit
+		const material = detail.locator('details', { hasText: 'Material' })
+		await material.locator('summary').click()
+		await expect(material).toContainText('Layer 1')
+		await expect(material).toContainText('Plaster, 0.0125 m')
+		await expect(material).toContainText('Core')
+		await expect(material).toContainText('Brick, 0.1875 m')
 
 		// The other wall has none
 		await row(page, /^South wall/).click()
@@ -997,6 +1004,13 @@ test.describe('IFC', () => {
 		// An element's attributes are searched as well as its property sets
 		await filter.fill('exterior')
 		await expect(row(page, /^North wall/)).toHaveAccessibleName('North wall, Description: Exterior wall, Level 1')
+
+		// And what an element is made of
+		await filter.fill('concrete')
+		await expect(tree(page).getByRole('treeitem')).toHaveCount(1)
+		await expect(tree(page).getByRole('treeitem').first()).toHaveAccessibleName(/Upper wall, Material: Concrete C30\/37/)
+		await filter.fill('brick')
+		await expect(row(page, /^North wall/)).toHaveAccessibleName('North wall, Core: Brick, 0.1875 m, Level 1')
 		expect(errors).toEqual([])
 	})
 
