@@ -469,6 +469,7 @@ class ModelDependencyResolver
             if (!is_resource($handle)) {
                 return [];
             }
+
             try {
                 $paths = BinaryModelScanner::usdTexturePaths($handle);
             } finally {

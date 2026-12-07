@@ -1688,6 +1688,7 @@ class ModelDependencyResolverTest extends TestCase
             }
             $memory = memory_get_usage();
             $started = microtime(true);
+
             try {
                 $this->resolver->resolve($model, 'x.png');
                 $this->fail('x.png was served');
