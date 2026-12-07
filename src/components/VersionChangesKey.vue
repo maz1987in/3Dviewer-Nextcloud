@@ -11,7 +11,9 @@
 				{{ t('threedviewer', 'Stopped measuring what changed') }}
 			</p>
 			<p v-else-if="state.unchanged" class="diff-changes-note">
-				{{ t('threedviewer', 'Nothing changed by more than {size}', { size: format(state.tolerance) }) }}
+				{{ state.leftOut > 0
+					? t('threedviewer', 'Nothing changed by more than {size}, besides the points left out', { size: format(state.tolerance) })
+					: t('threedviewer', 'Nothing changed by more than {size}', { size: format(state.tolerance) }) }}
 			</p>
 			<template v-else>
 				<ul class="diff-changes-key">
@@ -34,6 +36,9 @@
 						: t('threedviewer', 'Here: {change}', { change: format(hoverMm, true) }) }}
 				</p>
 			</template>
+			<p v-if="state.state === 'done' && state.leftOut > 0" class="diff-changes-note">
+				{{ n('threedviewer', '{count} point further than {size} left out', '{count} points further than {size} left out', state.leftOut, { count: state.leftOut.toLocaleString(), size: format(state.farMm) }) }}
+			</p>
 		</div>
 		<!--
 			The smallest change coloured, in the key's unit: typed and confirmed (Enter, or
@@ -47,7 +52,7 @@
 				type="number"
 				min="0"
 				step="any"
-				:value="draft"
+				:value="sizeDraft"
 				:aria-label="t('threedviewer', 'Smallest change coloured, in {unit}', { unit: unitSuffix })"
 				@input="onSizeInput"
 				@change="onSizeChange"
@@ -60,12 +65,29 @@
 				{{ t('threedviewer', 'Automatic') }}
 			</button>
 		</div>
+		<!--
+			A scan against a mesh: points further than this from the mesh (the bench, a hand)
+			are left out and counted. Empty leaves none out. There while it measures, as above.
+		-->
+		<div v-if="state.scanMesh" class="diff-changes-size">
+			<span aria-hidden="true">{{ t('threedviewer', 'Leave out points further than') }}</span>
+			<input class="diff-changes-size-input diff-changes-far-input"
+				type="number"
+				min="0"
+				step="any"
+				:value="farDraft"
+				:aria-label="t('threedviewer', 'Leave out points further than this, in {unit}', { unit: unitSuffix })"
+				@input="onFarInput"
+				@change="onFarChange"
+				@blur="onFarBlur">
+			<span aria-hidden="true">{{ unitSuffix }}</span>
+		</div>
 	</div>
 </template>
 
 <script>
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
-import { translate as t } from '@nextcloud/l10n'
+import { translate as t, translatePlural as n } from '@nextcloud/l10n'
 import { computed, ref, watch } from 'vue'
 import { changeDigits } from '../utils/sourceUnits.js'
 
@@ -90,9 +112,11 @@ export default {
 		unitSuffix: { type: String, default: 'mm' },
 		/** The smallest change coloured as chosen, in millimetres, or null for the automatic size */
 		chosenMm: { type: Number, default: null },
+		/** For a scan against a mesh, how far a point may be before it is left out, in millimetres; null: none left out */
+		farMm: { type: Number, default: null },
 	},
 
-	emits: ['setTolerance'],
+	emits: ['setTolerance', 'setFar'],
 
 	setup(props, { emit }) {
 		// The size last measured with, kept while it measures again (the state's is 0 then)
@@ -102,55 +126,73 @@ export default {
 				lastMm.value = mm
 			}
 		})
-		// As the key writes a length of that size
-		const shownSize = computed(() => changeDigits((props.chosenMm ?? lastMm.value) * props.perMillimetre))
-		// The field's text: what is typed stays while the key is drawn again for progress
-		const draft = ref(shownSize.value)
-		let typing = false
-		watch(shownSize, (size) => {
-			if (!typing) {
-				draft.value = size
-			}
-		})
 		/**
-		 * Keeps the field's text as typed
-		 *
-		 * @param {Event} event - The field's input
-		 */
-		const onSizeInput = (event) => {
-			typing = true
-			draft.value = event.target.value
-		}
-		/**
-		 * A size confirmed in the field: asked for in millimetres; nothing that is a size
-		 * (empty, 0 or less) asks for the automatic one. Text the browser cannot read as a
+		 * A size field's text and its handlers: what is typed stays while the key is drawn
+		 * again for progress; confirmed, a size in millimetres is asked for, and nothing that
+		 * is a size (empty, 0 or less) asks for null. Text the browser cannot read as a
 		 * number, such as "0,2" where it writes "0.2", asks for nothing: the size in use comes
 		 * back.
 		 *
-		 * @param {Event} event - The field's change
+		 * @param {import('vue').ComputedRef<string>} shown - The size in use, as written
+		 * @param {string} event - What is emitted with the size asked for
+		 * @return {object} `draft`, and `input`, `change` and `blur` for the field's events
 		 */
-		const onSizeChange = (event) => {
-			typing = false
-			if (event.target.validity?.badInput) {
-				draft.value = shownSize.value
-				event.target.value = shownSize.value
-				return
+		const sizeText = (shown, event) => {
+			const draft = ref(shown.value)
+			let typing = false
+			watch(shown, (size) => {
+				if (!typing) {
+					draft.value = size
+				}
+			})
+			return {
+				draft,
+
+				input: (e) => {
+					typing = true
+					draft.value = e.target.value
+				},
+
+				change: (e) => {
+					typing = false
+					if (e.target.validity?.badInput) {
+						draft.value = shown.value
+						e.target.value = shown.value
+						return
+					}
+					const value = Number(String(e.target.value).trim() || NaN)
+					emit(event, Number.isFinite(value) && value > 0 ? value / props.perMillimetre : null)
+				},
+
+				blur: () => {
+					typing = false
+					draft.value = shown.value
+				},
 			}
-			const value = Number(String(event.target.value).trim() || NaN)
-			emit('setTolerance', Number.isFinite(value) && value > 0 ? value / props.perMillimetre : null)
 		}
-		/** Left without a change: the size in use */
-		const onSizeBlur = () => {
-			typing = false
-			draft.value = shownSize.value
-		}
+		// As the key writes a length of that size
+		const size = sizeText(computed(() => changeDigits((props.chosenMm ?? lastMm.value) * props.perMillimetre)), 'setTolerance')
+		const far = sizeText(computed(() => (props.farMm === null ? '' : changeDigits(props.farMm * props.perMillimetre))), 'setFar')
 		const sizeField = ref(null)
 		/** The automatic size back; the button goes with it, so the keyboard goes to the field */
 		const automatic = () => {
 			emit('setTolerance', null)
 			sizeField.value?.focus()
 		}
-		return { t, draft, onSizeInput, onSizeChange, onSizeBlur, sizeField, automatic }
+		return {
+			t,
+			n,
+			sizeDraft: size.draft,
+			onSizeInput: size.input,
+			onSizeChange: size.change,
+			onSizeBlur: size.blur,
+			farDraft: far.draft,
+			onFarInput: far.input,
+			onFarChange: far.change,
+			onFarBlur: far.blur,
+			sizeField,
+			automatic,
+		}
 	},
 }
 </script>

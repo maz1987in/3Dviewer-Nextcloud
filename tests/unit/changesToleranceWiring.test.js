@@ -19,19 +19,26 @@ test('the key shows the size chosen in the panel\'s unit, and sets it', () => {
 	expect(SOURCE).toMatch(/const changesPerMillimetre = computed\(\(\) => diffLength\(1\)\)/)
 })
 
-test('Changes is measured with the size chosen', () => {
-	expect(SOURCE).toContain('await changes.run(modelRoot.value, comparison.comparisonModel.value, comparison.placingOf(modelRoot.value), { toleranceMm: changesToleranceMm.value })')
+test('Changes is measured with the sizes chosen', () => {
+	expect(SOURCE).toMatch(/const changesSizes = \(\) => \(\{ toleranceMm: changesToleranceMm\.value, farMm: changesFarMm\.value \}\)/)
+	expect(SOURCE).toContain('await changes.run(modelRoot.value, comparison.comparisonModel.value, comparison.placingOf(modelRoot.value), changesSizes())')
 })
 
 test('a size set while Changes is shown or measuring measures again with it, and none while it is off', () => {
-	const handler = /const setChangesTolerance = \(mm\) => \{[\s\S]*?\n\t\t\}\n/.exec(SOURCE)?.[0] ?? ''
-	expect(handler).toContain('changesToleranceMm.value = mm')
-	expect(handler).toMatch(/if \(!changes \|\| changes\.state\.value\.state === 'idle'\) \{\s*return\s*\}/)
-	expect(handler).toMatch(/changes\.clear\(\)\s*changes\.run\(modelRoot\.value, comparison\.comparisonModel\.value, comparison\.placingOf\(modelRoot\.value\), \{ toleranceMm: mm \}\)/)
+	const again = /const measureChangesAgain = \(\) => \{[\s\S]*?\n\t\t\}\n/.exec(SOURCE)?.[0] ?? ''
+	expect(again).toMatch(/if \(!changes \|\| changes\.state\.value\.state === 'idle'\) \{\s*return\s*\}/)
+	expect(again).toMatch(/changes\.clear\(\)\s*changes\.run\(modelRoot\.value, comparison\.comparisonModel\.value, comparison\.placingOf\(modelRoot\.value\), changesSizes\(\)\)/)
+	expect(SOURCE).toMatch(/const setChangesTolerance = \(mm\) => \{\s*changesToleranceMm\.value = mm\s*measureChangesAgain\(\)\s*\}/)
+	expect(SOURCE).toMatch(/const setChangesFar = \(mm\) => \{\s*changesFarMm\.value = mm\s*measureChangesAgain\(\)\s*\}/)
 })
 
-test('another comparison or model goes back to the automatic size', () => {
-	expect(SOURCE).toMatch(/watch\(\(\) => \[comparison\.comparisonModel\.value, modelRoot\.value\], \(\) => \{\s*versionChanges\.value\?\.clear\(\)\s*changesToleranceMm\.value = null\s*\}\)/)
+test('the key shows the far size chosen and sets it', () => {
+	expect(key).toContain(':farMm="changesFarMm"')
+	expect(key).toContain('@setFar="setChangesFar"')
+})
+
+test('another comparison or model goes back to the automatic size, and leaves no points out', () => {
+	expect(SOURCE).toMatch(/watch\(\(\) => \[comparison\.comparisonModel\.value, modelRoot\.value\], \(\) => \{\s*versionChanges\.value\?\.clear\(\)\s*changesToleranceMm\.value = null\s*changesFarMm\.value = null\s*\}\)/)
 })
 
 test('the key writes a change as its field does, with three figures under one of the unit', () => {

@@ -556,3 +556,40 @@ test('Changes colours a scan where it stands off the mesh compared with it, and 
 	await expect.poll(colours).toBeNull()
 	expect(errors).toEqual([])
 })
+
+test('a scan\'s points far from the mesh, the bench it sat on, are left out with a size typed, and counted', async ({ page }) => {
+	// The base's top face with a bump 2 proud of it, and four points of the bench 20 under the base
+	// (a PLY is in metres: the key writes them so)
+	const top: number[][] = []
+	for (let x = 12; x <= 28; x += 2) {
+		for (let y = 1; y <= 9; y += 2) {
+			top.push([x, y, 10])
+		}
+	}
+	const scan = [...top, [20, 5, 12], [21, 5, 12], [5, 5, -20], [15, 5, -20], [25, 5, -20], [35, 5, -20]]
+	await mockVersions(page, fixture('owner-two-versions.xml'), Buffer.from(plyBoxes(BRACKET)))
+	const { errors } = await openViewer(page, server.url, { id: 5154, name: 'bracket.ply', body: plyPoints(scan) })
+	const added = () => page.evaluate(() => {
+		const viewer = (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer
+		const group = viewer.scene.children.find((child: any) => child.name === 'tdv-scan-changes')
+		return group ? group.children[0].geometry.getAttribute('change').count : null
+	})
+
+	await versionButton(page).click()
+	await page.locator('.version-row').first().click()
+	await page.getByRole('button', { name: /^Changes/ }).click()
+	const key = page.locator('.diff-changes')
+	// The bench's furthest point, past the base's end
+	await expect(key).toContainText('Added, up to 20.6 m', { timeout: 30000 })
+	await expect.poll(added).toBe(6)
+
+	const far = key.getByRole('spinbutton', { name: /^Leave out points further than this, in/ })
+	await far.fill('5')
+	await far.press('Enter')
+
+	await expect(key).toContainText('4 points further than 5.00 m left out')
+	await expect(key).toContainText('Added, up to 2.00 m')
+	await expect.poll(added).toBe(2)
+	await expect(far).toBeFocused()
+	expect(errors).toEqual([])
+})

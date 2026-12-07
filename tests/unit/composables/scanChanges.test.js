@@ -325,7 +325,10 @@ describe('a scan against a mesh', () => {
 		expect(changes.state.value).toMatchObject({ scanMesh: true, farMm: null })
 
 		changes.clear()
-		await changes.run(openModel, earlier, null, { farMm: 20 })
+		// While it measures, the key already knows it is a scan against a mesh
+		const running = changes.run(openModel, earlier, null, { farMm: 20 })
+		expect(changes.state.value).toMatchObject({ state: 'running', scanMesh: true, farMm: 20 })
+		await running
 		expect(measureSurfaceChanges.mock.calls[1][2].farMm).toBe(20)
 		expect(changes.state.value).toMatchObject({ scanMesh: true, farMm: 20, leftOut: 12 })
 	})

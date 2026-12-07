@@ -559,7 +559,9 @@
 				:chosenMm="changesToleranceMm"
 				:perMillimetre="changesPerMillimetre"
 				:unitSuffix="changesUnitSuffix"
-				@setTolerance="setChangesTolerance" />
+				:farMm="changesFarMm"
+				@setTolerance="setChangesTolerance"
+				@setFar="setChangesFar" />
 		</div>
 
 		<!-- Texture Loading Indicator (Bottom-Right) -->
@@ -3348,6 +3350,10 @@ export default {
 		// The smallest change Changes colours, as chosen in its key, in millimetres; null:
 		// the automatic size. Kept while the same two models are compared
 		const changesToleranceMm = ref(null)
+		// For a scan against a mesh, how far a point may be from the mesh before it is left
+		// out, in millimetres; null leaves none out. Kept as the size above is
+		const changesFarMm = ref(null)
+		const changesSizes = () => ({ toleranceMm: changesToleranceMm.value, farMm: changesFarMm.value })
 		const loadVersionChanges = () => {
 			versionChangesLoading ??= import('../composables/useVersionChanges.js').then(({ useVersionChanges }) => {
 				versionChanges.value = markRaw(useVersionChanges({
@@ -3389,8 +3395,18 @@ export default {
 				// The key to the colours is in the diff panel
 				comparison.showDiffOverlayPanel()
 				// Where Align fitted the compared model, or the files' own coordinates
-				await changes.run(modelRoot.value, comparison.comparisonModel.value, comparison.placingOf(modelRoot.value), { toleranceMm: changesToleranceMm.value })
+				await changes.run(modelRoot.value, comparison.comparisonModel.value, comparison.placingOf(modelRoot.value), changesSizes())
 			}
+		}
+
+		/** Shown or measuring, Changes is measured again with the sizes chosen; off, nothing */
+		const measureChangesAgain = () => {
+			const changes = versionChanges.value
+			if (!changes || changes.state.value.state === 'idle') {
+				return
+			}
+			changes.clear()
+			changes.run(modelRoot.value, comparison.comparisonModel.value, comparison.placingOf(modelRoot.value), changesSizes())
 		}
 
 		/**
@@ -3401,12 +3417,18 @@ export default {
 		 */
 		const setChangesTolerance = (mm) => {
 			changesToleranceMm.value = mm
-			const changes = versionChanges.value
-			if (!changes || changes.state.value.state === 'idle') {
-				return
-			}
-			changes.clear()
-			changes.run(modelRoot.value, comparison.comparisonModel.value, comparison.placingOf(modelRoot.value), { toleranceMm: mm })
+			measureChangesAgain()
+		}
+
+		/**
+		 * For a scan against a mesh, how far a point may be from the mesh before it is left
+		 * out (null: none left out), chosen in the key; measured again as the size above is.
+		 *
+		 * @param {?number} mm - The size, in millimetres
+		 */
+		const setChangesFar = (mm) => {
+			changesFarMm.value = mm
+			measureChangesAgain()
 		}
 
 		// Another version, another file, or no comparison at all: the colours no longer apply,
@@ -3414,6 +3436,7 @@ export default {
 		watch(() => [comparison.comparisonModel.value, modelRoot.value], () => {
 			versionChanges.value?.clear()
 			changesToleranceMm.value = null
+			changesFarMm.value = null
 		})
 
 		const toggleTransformGizmo = () => {
@@ -5410,6 +5433,8 @@ export default {
 			changesPerMillimetre,
 			changesUnitSuffix,
 			setChangesTolerance,
+			changesFarMm,
+			setChangesFar,
 			changeLength,
 			showDiffOverlay: comparison.showDiffOverlay,
 			dismissDiffOverlay: comparison.dismissDiffOverlay,

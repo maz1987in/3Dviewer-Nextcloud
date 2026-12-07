@@ -389,6 +389,7 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 	 * @param {THREE.Points} cloud - The scan the points are from: the colours are a pixel larger
 	 * @param {number} mmPerLocal - Millimetres in one unit of the open root's own space
 	 * @param {?THREE.Plane[]} clippingPlanes - The open model's cut, if any
+	 * @param {boolean} [scanMesh] - A scan against a mesh: the key offers to leave far points out
 	 */
 	const showPointChanges = (result, openRoot, cloud, mmPerLocal, clippingPlanes, scanMesh = false) => {
 		const unchanged = result.added.change.length === 0 && result.removed.change.length === 0
@@ -541,7 +542,9 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 		farMm = Number.isFinite(far) && far > 0 ? far : null
 		dropColours()
 		controller = new AbortController()
-		state.value = { ...IDLE, state: 'running' }
+		// The key's field for far points is there from the start, so it keeps the keyboard
+		const scanMesh = (openKind === 'scan') !== (earlierKind === 'scan')
+		state.value = { ...IDLE, state: 'running', scanMesh, farMm: scanMesh ? farMm : null }
 
 		if (openKind === 'scan' || earlierKind === 'scan') {
 			try {

@@ -49,7 +49,8 @@ by how far it is from the design's surface, on one side or the other.
 - **Colouring the mesh.** A CAD export's flat face is two triangles; colours at their four corners
   would be spread over the whole face. The scan's points carry the measure where it was taken.
 - **Leaving out points far from the mesh** (the bench the part sat on, a hand holding it). They
-  are coloured as added at full strength; the range is taken so they do not fade the rest.
+  are coloured as added at full strength; the range is taken so they do not fade the rest. Done
+  in `2026-12-07-scan-far-points-design.md`, with a distance typed in the key.
 - **Several scans or several meshes merged.** One model each side, as now.
 
 ## Anti-goals
