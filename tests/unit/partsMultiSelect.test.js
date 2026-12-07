@@ -98,3 +98,17 @@ describe('choosing several on a touch screen', () => {
 		expect(script).toContain("'threedviewer.partsHoldLearned'")
 	})
 })
+
+describe('choosing every row listed', () => {
+	it('takes Ctrl+A and ⌘+A in the list, and keeps them from the page', () => {
+		const onKeydown = /const onKeydown = \(event\) => \{[\s\S]*?\n\t\t\}\n/.exec(script)?.[0] ?? ''
+		expect(onKeydown).toMatch(/if \(command && !event\.altKey && \(event\.key === 'a' \|\| event\.key === 'A'\)\) \{\s*props\.parts\.selectAll\(\)\s*event\.preventDefault\(\)\s*event\.stopPropagation\(\)\s*return\s*\}/)
+		// Before the guard that leaves other Ctrl keys to the page
+		expect(onKeydown.indexOf('selectAll')).toBeLessThan(onKeydown.indexOf("if (event.altKey || (command && event.key !== ' ')) {"))
+	})
+
+	it('has Select all beside Done while choosing several by touch', () => {
+		const bar = /<div v-if="choosingSeveral" class="parts-several-bar"[\s\S]*?<\/div>/.exec(template)?.[0] ?? ''
+		expect(bar).toMatch(/<button type="button" class="parts-btn" @click="parts\.selectAll\(\)">\s*\{\{ t\('threedviewer', 'Select all'\) \}\}/)
+	})
+})

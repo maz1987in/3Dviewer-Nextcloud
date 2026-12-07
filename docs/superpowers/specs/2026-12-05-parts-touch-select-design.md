@@ -25,7 +25,8 @@ user can only ever choose one. That design left touch as a follow-up.
 
 - A mouse or pen hold: they have Ctrl and Shift. Only `pointerType === 'touch'` holds.
 - A hold on the twisty or the eye, which keep their own taps.
-- Select all, and dragging across rows to choose them.
+- Select all, and dragging across rows to choose them. (Select all is done in
+  `2026-12-07-parts-select-all-design.md`: a button in the bar while choosing several.)
 
 ## Approaches
 

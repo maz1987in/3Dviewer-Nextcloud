@@ -114,6 +114,9 @@
 			<!-- Choosing several by touch: a tap adds a row or takes it out until Done -->
 			<div v-if="choosingSeveral" class="parts-several-bar" role="status">
 				<span>{{ t('threedviewer', 'Tap parts to add or take them out') }}</span>
+				<button type="button" class="parts-btn" @click="parts.selectAll()">
+					{{ t('threedviewer', 'Select all') }}
+				</button>
 				<button type="button" class="parts-btn" @click="choosingSeveral = false">
 					{{ t('threedviewer', 'Done') }}
 				</button>
@@ -510,6 +513,13 @@ export default {
 
 		const onKeydown = (event) => {
 			const command = event.ctrlKey || event.metaKey
+			// Ctrl+A or ⌘+A chooses every row listed, rather than the page's text
+			if (command && !event.altKey && (event.key === 'a' || event.key === 'A')) {
+				props.parts.selectAll()
+				event.preventDefault()
+				event.stopPropagation()
+				return
+			}
 			// Ctrl+Space adds or takes out a row; other keys with Ctrl, ⌘ or Alt are not the tree's
 			if (event.altKey || (command && event.key !== ' ')) {
 				return
@@ -794,6 +804,12 @@ export default {
 	padding: 4px 4px 4px 8px;
 	border-radius: var(--tdv-radius-row);
 	background: var(--tdv-color-primary-light);
+	flex-wrap: wrap;
+}
+
+/* The note takes the room, and Select all and Done sit together after it */
+.parts-several-bar > span {
+	flex: 1;
 }
 
 .parts-hint {
