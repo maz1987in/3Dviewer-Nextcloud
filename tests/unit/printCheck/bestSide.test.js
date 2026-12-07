@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three'
 import { bestSide } from '../../../src/printCheck/bestSide.js'
-import { overhangAreas } from '../../../src/printCheck/surfaceMeasures.js'
+import { overhangAreas, measureSurface } from '../../../src/printCheck/surfaceMeasures.js'
 import { bedAxes } from '../../../src/printCheck/buildVolume.js'
 
 const AXES = (() => {
@@ -109,4 +109,87 @@ test('a model with no surface has no side to choose', () => {
 
 	expect(result.better).toBe(false)
 	expect(result.totalArea).toBe(0)
+})
+
+describe('what the card shows after the lay', () => {
+	/** The card's measurement with the model as it is */
+	const card = (parts, matrices, request = REQUEST) => measureSurface(parts, { ...request, matrices })
+	/** The card's measurement once laid with `down` pointing at the bed */
+	const cardLaid = (parts, matrices, down, request) => {
+		const turn = new THREE.Matrix4().makeRotationFromQuaternion(
+			new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(...down).normalize(), new THREE.Vector3(0, -1, 0)))
+		return card(parts, matrices.map((m) => turn.clone().multiply(new THREE.Matrix4().fromArray(m)).toArray()), request)
+	}
+	/** The score agrees with the card, before and after, and the lay never shows more overhang */
+	const agrees = (parts, matrices, request = REQUEST) => {
+		const result = bestSide(parts, { ...request, matrices })
+		const now = card(parts, matrices, request).overhangArea
+		const after = cardLaid(parts, matrices, result.down, request).overhangArea
+		expect(result.current.overhangArea).toBeCloseTo(now, 6)
+		expect(result.overhangArea).toBeCloseTo(after, 6)
+		expect(after).toBeLessThanOrEqual(now + 1e-9)
+		return result
+	}
+
+	test('a base tilted by half a degree is tried as a side, and the model is laid flat on it', () => {
+		// A plate with a boss on it, tilted: most of its base is lifted off the bed
+		const parts = [box([0, 0, 0], [100, 10, 100]), box([40, 10, 40], [60, 40, 60])]
+		const tilt = turned([1, 0, 0], 0.5 * Math.PI / 180)
+		const matrices = parts.map(() => tilt)
+		const base = new THREE.Vector3(0, -1, 0).applyMatrix4(new THREE.Matrix4().fromArray(tilt))
+
+		const result = agrees(parts, matrices)
+
+		expect(result.better).toBe(true)
+		expect(new THREE.Vector3(...result.down).dot(base)).toBeGreaterThan(Math.cos(1e-6))
+	})
+
+	test('the bed is the card\'s: the lowest of every vertex, a stray one too, and none that is not a number', () => {
+		const plate = box([0, 0, 0], [40, 2, 40])
+		// A triangle of no area, one corner 3 below the plate's broad face
+		const stray = { positions: Float32Array.from([10, 0, 10, 10, 0, 10, 10, -3, 10]), index: null, surface: true }
+		const nan = { positions: Float32Array.from([NaN, 0, 0, 1, 1, 1]), index: null, surface: false }
+		agrees([plate, stray, nan], [0, 1, 2].map(() => turned([1, 0, 0], Math.PI / 2)))
+
+		const cube = bestSide([box([0, 0, 0], [10, 10, 10]), nan], { ...REQUEST, matrices: [IDENTITY, IDENTITY] })
+		expect(cube.better).toBe(false)
+		expect(cube.overhangArea).toBeCloseTo(0, 9)
+	})
+
+	test('a face at exactly the overhang angle is judged as the card judges it', () => {
+		// A bar with a 45° chamfer along a bottom edge
+		const shape = new THREE.Shape([[3.7, 0], [20, 0], [20, 20], [0, 20], [0, 3.7]].map(([x, y]) => new THREE.Vector2(x, y)))
+		const geometry = new THREE.ExtrudeGeometry(shape, { depth: 100, bevelEnabled: false })
+		const bar = { positions: Float32Array.from(geometry.attributes.position.array), index: null, surface: true }
+
+		agrees([bar], [IDENTITY])
+		agrees([bar], [turned([0, 0, 1], Math.PI / 2)])
+	})
+
+	test('a side resting on more is not chosen when it overhangs more than the way the model lies', () => {
+		// A plate on its edge with a small cube on one face: lying flat, the cube's underside
+		// overhangs a little
+		const parts = [box([0, 0, 0], [10, 100, 100]), box([10, 47, 47], [16, 53, 53])]
+
+		agrees(parts, [IDENTITY, IDENTITY])
+	})
+
+	test('a model with no flat side is not turned to one that overhangs more', () => {
+		// A UV sphere: its rings are its "flat sides", each resting on a little more
+		const positions = []
+		const point = (i, j) => {
+			const theta = Math.PI * j / 64
+			const phi = 2 * Math.PI * i / 128
+			return [50 * Math.sin(theta) * Math.cos(phi), 50 * Math.cos(theta), 50 * Math.sin(theta) * Math.sin(phi)]
+		}
+		for (let j = 0; j < 64; j++) {
+			for (let i = 0; i < 128; i++) {
+				const [a, b, c, d] = [point(i, j), point(i + 1, j), point(i + 1, j + 1), point(i, j + 1)]
+				if (j > 0) positions.push(...a, ...b, ...c)
+				if (j < 63) positions.push(...a, ...c, ...d)
+			}
+		}
+
+		agrees([{ positions: Float32Array.from(positions), index: null, surface: true }], [IDENTITY], { ...REQUEST, bedEpsilon: 0.05 })
+	})
 })

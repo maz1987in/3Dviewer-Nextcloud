@@ -54,8 +54,8 @@ lowest.
 |---|---|
 | Where | `printCheck/bestSide.js`: `bestSide(parts, { matrices, axes, thresholdDeg, bedEpsilon })` returns `{ down: number[], overhangArea, totalArea, contactArea, current: { overhangArea, contactArea }, better: boolean }`. A `bestSide` job of the session worker; `session.bestSide(request)` in `printCheckClient.js`. |
 | Candidates | Each triangle's unit normal binned by rounding to a 5° step of both spherical angles, with its area added to the bin and its area-weighted normal summed. The 24 bins with the most area, each its mean normal, plus `-up` (as it lies). |
-| Score | For a candidate `d` (the direction to point down): the bed is the lowest vertex along `-d`; a triangle overhangs when `n·d > sin(threshold)` and its highest corner is above the bed by more than `bedEpsilon`; a triangle resting on the bed whose `n·d > cos(5°)` counts as contact. As `overhangAreas`, with `-d` as up. |
-| Choice | The sides whose overhang is within 0.5% of the total area of the least; of them, the most contact. The way it lies keeps a tie: when it is among them and its contact is within 1% of the most, it is chosen. `better` is whether the side chosen is another than the way it lies. |
+| Score | For a candidate `d` (the direction to point down), exactly as the card measures once laid, with `-d` as up: the bed is the lowest finite vertex of every part (`extentAlong`), a stray one included; a triangle overhangs by `overhangAreas`' own test (`asin(n·d)` above the threshold) when its highest corner is above the bed by more than `bedEpsilon`; a triangle resting on the bed whose `n·d > cos(5°)` counts as contact. |
+| Choice | Only sides with no more overhang than the way it lies are taken, so the card never shows more after the lay. The way it lies is scored apart from the flat sides, so a flat side within a degree of it (a base lifted at one edge) is still tried. Of the sides taken, those whose overhang is within 0.5% of the total area of the least; of them, the most contact. The way it lies keeps a tie: when it is among them and its contact is within 1% of the most, it is chosen. `better` is whether the side chosen is another than the way it lies. |
 | Laying | `usePrintCheck.layBestSide()`: the matrices with the parts together, as `recompute` sends them; on an answer for the same model and session, `layOnFace(root, down, axes)` with an undo step, as `layAt` does. |
 | The card | A button "Lay on the best side", disabled and reading "Finding the best side…" while it works; a note "This side already has the least overhang" until the model is moved or laid. Event `layBestSide`. |
 
@@ -66,7 +66,10 @@ lowest.
   - a cube already lying on a face is not better on any other: `better` false;
   - ties go to the most contact (a plate is laid flat, not on an edge);
   - the overhang it reports for a side is what `overhangAreas` measures once laid that way;
-  - parts with their own matrices.
+  - parts with their own matrices;
+  - what the card shows after the lay agrees with the score, and is never more than before: a
+    base tilted by half a degree, a stray vertex and a NaN one setting the bed, a face at exactly
+    the overhang angle, a plate with a small cube, and a sphere.
 - `printCheckClient` session sends `bestSide`.
 - `usePrintCheck` (`printCheckLay.test.js`): `layBestSide` lays the model on the side given,
   adds an undo step, and an answer for a model since closed is dropped; `better` false sets the
