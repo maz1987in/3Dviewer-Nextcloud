@@ -4,6 +4,8 @@
  */
 
 import { ref, readonly } from 'vue'
+// eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
+import { translate as t } from '@nextcloud/l10n'
 import { NothingToExportError } from '../utils/exportErrors.js'
 import { buildUsdz, hasSurfaces } from '../utils/usdz.js'
 import { withExportState } from '../utils/ownDisplayState.js'
@@ -174,7 +176,7 @@ export function useExport() {
 
 		exporting.value = true
 		exportError.value = null
-		exportProgress.value = { stage: 'Preparing GLB export...', percentage: 0 }
+		exportProgress.value = { stage: t('threedviewer', 'Preparing GLB export…'), percentage: 0 }
 
 		try {
 			logger.info('useExport', 'Starting GLB export', { filename })
@@ -187,16 +189,16 @@ export function useExport() {
 			const input = await exportInput(object, await loadShown(shownOnly, chosen), 'GLB')
 
 			return new Promise((resolve, reject) => {
-				exportProgress.value = { stage: 'Exporting to GLB...', percentage: 30 }
+				exportProgress.value = { stage: t('threedviewer', 'Exporting to GLB…'), percentage: 30 }
 
 				exporter.parse(
 					input,
 					async (result) => {
 						try {
-							exportProgress.value = { stage: 'Processing model data...', percentage: 60 }
+							exportProgress.value = { stage: t('threedviewer', 'Processing model data…'), percentage: 60 }
 							await pause(100, paced)
 
-							exportProgress.value = { stage: 'Creating download file...', percentage: 80 }
+							exportProgress.value = { stage: t('threedviewer', 'Creating download file…'), percentage: 80 }
 							await pause(100, paced)
 
 							// Result is ArrayBuffer for binary export
@@ -210,12 +212,12 @@ export function useExport() {
 								logger.warn('useExport', 'Large file export', { sizeMB: `${sizeMB}MB` })
 							}
 
-							exportProgress.value = { stage: 'Triggering download...', percentage: 95 }
+							exportProgress.value = { stage: t('threedviewer', 'Starting the download…'), percentage: 95 }
 							await pause(100, paced)
 
 							await deliver(blob, `${filename}.glb`, onFile)
 
-							exportProgress.value = { stage: 'Export complete!', percentage: 100 }
+							exportProgress.value = { stage: t('threedviewer', 'Export complete'), percentage: 100 }
 
 							// Keep progress visible for a moment before closing
 							await pause(500, paced)
@@ -266,7 +268,7 @@ export function useExport() {
 
 		exporting.value = true
 		exportError.value = null
-		exportProgress.value = { stage: 'Preparing GLTF export...', percentage: 0 }
+		exportProgress.value = { stage: t('threedviewer', 'Preparing GLTF export…'), percentage: 0 }
 
 		try {
 			logger.info('useExport', 'Starting GLTF export', { filename })
@@ -277,19 +279,19 @@ export function useExport() {
 			const exporter = new GLTFExporter()
 
 			return new Promise((resolve, reject) => {
-				exportProgress.value = { stage: 'Exporting to GLTF...', percentage: 30 }
+				exportProgress.value = { stage: t('threedviewer', 'Exporting to GLTF…'), percentage: 30 }
 
 				exporter.parse(
 					object,
 					async (result) => {
 						try {
-							exportProgress.value = { stage: 'Converting to JSON...', percentage: 60 }
+							exportProgress.value = { stage: t('threedviewer', 'Converting to JSON…'), percentage: 60 }
 							await new Promise(resolve => setTimeout(resolve, 100))
 
 							// Result is JSON object for non-binary export
 							const json = JSON.stringify(result, null, 2)
 
-							exportProgress.value = { stage: 'Creating JSON file...', percentage: 80 }
+							exportProgress.value = { stage: t('threedviewer', 'Creating JSON file…'), percentage: 80 }
 							await new Promise(resolve => setTimeout(resolve, 100))
 
 							const blob = new Blob([json], { type: 'application/json' })
@@ -297,12 +299,12 @@ export function useExport() {
 							const sizeMB = (blob.size / 1024 / 1024).toFixed(2)
 							logger.info('useExport', 'GLTF export complete', { filename, sizeMB: `${sizeMB}MB` })
 
-							exportProgress.value = { stage: 'Triggering download...', percentage: 95 }
+							exportProgress.value = { stage: t('threedviewer', 'Starting the download…'), percentage: 95 }
 							await new Promise(resolve => setTimeout(resolve, 100))
 
 							await deliver(blob, `${filename}.gltf`, onFile)
 
-							exportProgress.value = { stage: 'Export complete!', percentage: 100 }
+							exportProgress.value = { stage: t('threedviewer', 'Export complete'), percentage: 100 }
 							await new Promise(resolve => setTimeout(resolve, 500))
 
 							exporting.value = false
@@ -354,7 +356,7 @@ export function useExport() {
 
 		exporting.value = true
 		exportError.value = null
-		exportProgress.value = { stage: 'Preparing STL export...', percentage: 0 }
+		exportProgress.value = { stage: t('threedviewer', 'Preparing STL export…'), percentage: 0 }
 
 		try {
 			logger.info('useExport', 'Starting STL export', { filename })
@@ -364,7 +366,7 @@ export function useExport() {
 			const { STLExporter } = await import('three/examples/jsm/exporters/STLExporter.js')
 			const exporter = new STLExporter()
 
-			exportProgress.value = { stage: 'Exporting geometry to STL...', percentage: 40 }
+			exportProgress.value = { stage: t('threedviewer', 'Exporting geometry to STL…'), percentage: 40 }
 			await pause(150, paced)
 
 			// Parse with binary option for smaller file size
@@ -374,7 +376,7 @@ export function useExport() {
 			const shown = await loadShown(shownOnly, chosen)
 			const result = writeSync(object, shown, 'STL', () => exporter.parse(object, { binary: true }))
 
-			exportProgress.value = { stage: 'Creating binary STL file...', percentage: 70 }
+			exportProgress.value = { stage: t('threedviewer', 'Creating binary STL file…'), percentage: 70 }
 			await pause(100, paced)
 
 			const blob = new Blob([result], { type: 'model/stl' })
@@ -382,12 +384,12 @@ export function useExport() {
 			const sizeMB = (blob.size / 1024 / 1024).toFixed(2)
 			logger.info('useExport', 'STL export complete', { filename, sizeMB: `${sizeMB}MB` })
 
-			exportProgress.value = { stage: 'Triggering download...', percentage: 95 }
+			exportProgress.value = { stage: t('threedviewer', 'Starting the download…'), percentage: 95 }
 			await pause(100, paced)
 
 			await deliver(blob, `${filename}.stl`, onFile)
 
-			exportProgress.value = { stage: 'Export complete!', percentage: 100 }
+			exportProgress.value = { stage: t('threedviewer', 'Export complete'), percentage: 100 }
 			await pause(500, paced)
 
 			exporting.value = false
@@ -419,7 +421,7 @@ export function useExport() {
 
 		exporting.value = true
 		exportError.value = null
-		exportProgress.value = { stage: 'Preparing OBJ export...', percentage: 0 }
+		exportProgress.value = { stage: t('threedviewer', 'Preparing OBJ export…'), percentage: 0 }
 
 		try {
 			logger.info('useExport', 'Starting OBJ export', { filename })
@@ -429,7 +431,7 @@ export function useExport() {
 			const { OBJExporter } = await import('three/examples/jsm/exporters/OBJExporter.js')
 			const exporter = new OBJExporter()
 
-			exportProgress.value = { stage: 'Exporting geometry to OBJ...', percentage: 40 }
+			exportProgress.value = { stage: t('threedviewer', 'Exporting geometry to OBJ…'), percentage: 40 }
 			await pause(150, paced)
 
 			// Parse returns a string
@@ -438,7 +440,7 @@ export function useExport() {
 			const shown = await loadShown(shownOnly, chosen)
 			const result = writeSync(object, shown, 'OBJ', () => exporter.parse(object))
 
-			exportProgress.value = { stage: 'Creating text file...', percentage: 70 }
+			exportProgress.value = { stage: t('threedviewer', 'Creating text file…'), percentage: 70 }
 			await pause(100, paced)
 
 			const blob = new Blob([result], { type: 'model/obj' })
@@ -446,12 +448,12 @@ export function useExport() {
 			const sizeMB = (blob.size / 1024 / 1024).toFixed(2)
 			logger.info('useExport', 'OBJ export complete', { filename, sizeMB: `${sizeMB}MB` })
 
-			exportProgress.value = { stage: 'Triggering download...', percentage: 95 }
+			exportProgress.value = { stage: t('threedviewer', 'Starting the download…'), percentage: 95 }
 			await pause(100, paced)
 
 			await deliver(blob, `${filename}.obj`, onFile)
 
-			exportProgress.value = { stage: 'Export complete!', percentage: 100 }
+			exportProgress.value = { stage: t('threedviewer', 'Export complete'), percentage: 100 }
 			await pause(500, paced)
 
 			exporting.value = false
@@ -496,24 +498,24 @@ export function useExport() {
 
 		exporting.value = true
 		exportError.value = null
-		exportProgress.value = { stage: `Preparing ${label} export...`, percentage: 0 }
+		exportProgress.value = { stage: t('threedviewer', 'Preparing {format} export…', { format: label }), percentage: 0 }
 
 		try {
 			logger.info('useExport', `Starting ${label} export`, { filename })
 
-			exportProgress.value = { stage: `Exporting geometry to ${label}...`, percentage: 40 }
+			exportProgress.value = { stage: t('threedviewer', 'Exporting geometry to {format}…', { format: label }), percentage: 40 }
 			const result = await produce(object, (fraction) => {
-				exportProgress.value = { stage: `Exporting geometry to ${label}...`, percentage: 40 + Math.round(fraction * 50) }
+				exportProgress.value = { stage: t('threedviewer', 'Exporting geometry to {format}…', { format: label }), percentage: 40 + Math.round(fraction * 50) }
 			}, shown)
 
 			const blob = new Blob([result], { type: mimeType })
 			const sizeMB = (blob.size / 1024 / 1024).toFixed(2)
 			logger.info('useExport', `${label} export complete`, { filename, sizeMB: `${sizeMB}MB` })
 
-			exportProgress.value = { stage: 'Triggering download...', percentage: 95 }
+			exportProgress.value = { stage: t('threedviewer', 'Starting the download…'), percentage: 95 }
 			await deliver(blob, `${filename}.${extension}`, onFile)
 
-			exportProgress.value = { stage: 'Export complete!', percentage: 100 }
+			exportProgress.value = { stage: t('threedviewer', 'Export complete'), percentage: 100 }
 			exporting.value = false
 		} catch (error) {
 			logger.error('useExport', `${label} export error`, error)
@@ -643,7 +645,7 @@ export function useExport() {
 
 		exporting.value = true
 		exportError.value = null
-		exportProgress.value = { stage: 'Preparing ZIP archive...', percentage: 0 }
+		exportProgress.value = { stage: t('threedviewer', 'Preparing ZIP archive…'), percentage: 0 }
 
 		try {
 			logger.info('useExport', 'Starting ZIP export', { filename, fileCount: sourceFiles.length })
@@ -658,7 +660,7 @@ export function useExport() {
 				const file = sourceFiles[i]
 				const progress = Math.round(((i + 1) / totalFiles) * 80)
 				exportProgress.value = {
-					stage: `Packing ${file.name} (${i + 1}/${totalFiles})...`,
+					stage: t('threedviewer', 'Packing {file} ({n} of {total})…', { file: file.name, n: i + 1, total: totalFiles }, undefined, { escape: false, sanitize: false }),
 					percentage: progress,
 				}
 
@@ -669,12 +671,12 @@ export function useExport() {
 				zipData[entryPath] = new Uint8Array(buffer)
 			}
 
-			exportProgress.value = { stage: 'Compressing...', percentage: 85 }
+			exportProgress.value = { stage: t('threedviewer', 'Compressing…'), percentage: 85 }
 			await new Promise(resolve => setTimeout(resolve, 50))
 
 			const zipped = zipSync(zipData, { level: 6 })
 
-			exportProgress.value = { stage: 'Creating download file...', percentage: 95 }
+			exportProgress.value = { stage: t('threedviewer', 'Creating download file…'), percentage: 95 }
 			await new Promise(resolve => setTimeout(resolve, 50))
 
 			const blob = new Blob([zipped], { type: 'application/zip' })
@@ -687,7 +689,7 @@ export function useExport() {
 
 			await deliver(blob, `${filename}.zip`, onFile)
 
-			exportProgress.value = { stage: 'Export complete!', percentage: 100 }
+			exportProgress.value = { stage: t('threedviewer', 'Export complete'), percentage: 100 }
 			await new Promise(resolve => setTimeout(resolve, 500))
 
 			exporting.value = false

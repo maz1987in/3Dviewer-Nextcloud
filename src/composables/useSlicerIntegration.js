@@ -3,6 +3,8 @@
  * Supports URL schemes and fallback STL downloads for popular 3D printing slicers
  */
 
+// eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
+import { translate as t } from '@nextcloud/l10n'
 import { ref, readonly } from 'vue'
 import { imagePath } from '@nextcloud/router'
 import { logger } from '../utils/logger.js'
@@ -334,7 +336,7 @@ export function useSlicerIntegration() {
 			return true
 		} catch (e) {
 			logger.error('useSlicerIntegration', 'Failed to open URL scheme', e)
-			error.value = `Failed to open ${slicer.name}: ${e.message}`
+			error.value = t('threedviewer', 'Failed to open {slicer}: {error}', { slicer: slicer.name, error: e.message }, undefined, { escape: false, sanitize: false })
 			processing.value = false
 			return false
 		}

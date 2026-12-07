@@ -443,7 +443,7 @@ test('cancel while Spark parses a large splat leaves no model and no error', asy
 	const pressed = await page.evaluate(() => new Promise<string>((resolve) => {
 		const viewer = (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer
 		const tick = () => {
-			if (viewer.progress?.message === 'Parsing model...') {
+			if (viewer.progress?.message === 'Parsing model…') {
 				const message = viewer.progress.message
 				const button = [...document.querySelectorAll('button')].find((b) => b.textContent?.includes('Cancel loading'))
 				button?.click()
@@ -454,7 +454,7 @@ test('cancel while Spark parses a large splat leaves no model and no error', asy
 		}
 		tick()
 	}))
-	expect(pressed).toBe('Parsing model...')
+	expect(pressed).toBe('Parsing model…')
 
 	await expect(page.locator('.loading')).toBeHidden({ timeout: 20000 })
 	await page.waitForTimeout(3000)

@@ -1236,7 +1236,7 @@ export default {
 		const canRetry = computed(() => modelLoading.canRetry.value)
 		const progress = computed(() => {
 			if (initializing.value && !modelLoading.isLoading.value) {
-				return { loaded: 0, total: 0, message: 'Initializing viewer...' }
+				return { loaded: 0, total: 0, message: t('threedviewer', 'Initializing viewer…') }
 			}
 			return modelLoading.progress.value
 		})
@@ -2043,10 +2043,10 @@ export default {
 						// Emit warning toast
 						emit('push-toast', {
 							type: 'warning',
-							title: 'Model loaded with warnings',
+							title: t('threedviewer', 'Model loaded with warnings'),
 							message: totalMissing === 1
-								? `1 texture could not be loaded: ${missingList[0]}`
-								: `${totalMissing} textures could not be loaded`,
+								? t('threedviewer', 'A texture could not be loaded: {file}', { file: missingList[0] }, undefined, { escape: false, sanitize: false })
+								: n('threedviewer', '%n texture could not be loaded', '%n textures could not be loaded', totalMissing),
 							timeout: 8000,
 						})
 					}
@@ -3839,15 +3839,15 @@ export default {
 
 				emit('push-toast', {
 					type: 'success',
-					title: 'Cache Cleared',
-					message: 'Dependency cache has been cleared successfully',
+					title: t('threedviewer', 'Cache cleared'),
+					message: t('threedviewer', 'The dependency cache has been cleared'),
 				})
 			} catch (error) {
 				logger.error('ThreeViewer', 'Failed to clear cache', error)
 				emit('push-toast', {
 					type: 'error',
-					title: 'Clear Cache Failed',
-					message: error.message || 'Failed to clear cache',
+					title: t('threedviewer', 'Clearing the cache failed'),
+					message: error.message || t('threedviewer', 'Failed to clear cache'),
 				})
 			}
 		}
@@ -3861,8 +3861,8 @@ export default {
 				logger.warn('ThreeViewer', 'No renderer available for screenshot')
 				emit('push-toast', {
 					type: 'error',
-					title: 'Screenshot Failed',
-					message: 'Renderer not initialized',
+					title: t('threedviewer', 'Screenshot failed'),
+					message: t('threedviewer', 'The viewer is not ready yet'),
 				})
 				return
 			}
@@ -3897,15 +3897,15 @@ export default {
 
 				emit('push-toast', {
 					type: 'success',
-					title: 'Screenshot Captured',
-					message: `Screenshot saved as ${screenshotOptions.filename}`,
+					title: t('threedviewer', 'Screenshot captured'),
+					message: t('threedviewer', 'Screenshot saved as {file}', { file: screenshotOptions.filename }, undefined, { escape: false, sanitize: false }),
 				})
 			} catch (error) {
 				logger.error('ThreeViewer', 'Failed to capture screenshot', error)
 				emit('push-toast', {
 					type: 'error',
-					title: 'Screenshot Failed',
-					message: error.message || 'Failed to capture screenshot',
+					title: t('threedviewer', 'Screenshot failed'),
+					message: error.message || t('threedviewer', 'Failed to capture screenshot'),
 				})
 			}
 		}

@@ -100,7 +100,7 @@ test('opens without a texture that is not there, and says which', async ({ page 
 	expect(meshes.Bolt.size).toEqual([20, 100, 20])
 	expect(meshes.Bolt.texture).not.toBe(64)
 	expect(meshes.Nut.size).toEqual([40, 20, 40])
-	await expect(page.getByText('1 texture could not be loaded: ../textures/checker.png')).toBeVisible()
+	await expect(page.getByText('A texture could not be loaded: ../textures/checker.png')).toBeVisible()
 	// Never the sub-layer three does not read
 	expect(requested.some((where) => where.includes('unused'))).toBe(false)
 	expect(errors).toEqual([])

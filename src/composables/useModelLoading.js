@@ -3,6 +3,8 @@
  * Handles model loading, file processing, and error management
  */
 
+// eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
+import { translate as t } from '@nextcloud/l10n'
 import { ref, shallowRef, computed, markRaw } from 'vue'
 import * as THREE from 'three'
 import { loadModelByExtension, isSupportedExtension } from '../loaders/registry.js'
@@ -137,7 +139,7 @@ export function useModelLoading() {
 			loading.value = true
 			error.value = null
 			errorState.value = null
-			updateProgress(0, 0, LOADING_STAGES.INITIALIZING, 'Initializing model loading...')
+			updateProgress(0, 0, LOADING_STAGES.INITIALIZING, t('threedviewer', 'Getting the model ready…'))
 
 			// Extract directory path for multi-file loading
 			// Use dirPath from context if provided, otherwise extract from filename
@@ -172,7 +174,7 @@ export function useModelLoading() {
 
 				try {
 					// Update progress
-					updateProgress(0, 0, LOADING_STAGES.DOWNLOADING, 'Loading model dependencies...')
+					updateProgress(0, 0, LOADING_STAGES.DOWNLOADING, t('threedviewer', 'Loading the files the model uses…'))
 
 					// Load model with dependencies
 					const result = await loadModelWithDependencies(fileId, filename, extension, dirPath)
@@ -183,7 +185,7 @@ export function useModelLoading() {
 					})
 
 					// Update progress
-					updateProgress(50, 100, LOADING_STAGES.PROCESSING, 'Processing model data...')
+					updateProgress(50, 100, LOADING_STAGES.PROCESSING, t('threedviewer', 'Processing model data…'))
 
 					// Convert main file to ArrayBuffer
 					const arrayBuffer = await result.mainFile.arrayBuffer()
@@ -211,7 +213,7 @@ export function useModelLoading() {
 
 						// Clear loading state
 						loading.value = false
-						updateProgress(100, 100, LOADING_STAGES.COMPLETE, 'Model loaded successfully')
+						updateProgress(100, 100, LOADING_STAGES.COMPLETE, t('threedviewer', 'Model loaded'))
 
 						logger.info('useModelLoading', 'Multi-file model loaded successfully', {
 							fileId,
@@ -237,7 +239,7 @@ export function useModelLoading() {
 			}
 
 			// Single-file loading (fallback or non-multi-file formats)
-			progress.value = { loaded: 0, total: 0, message: 'Downloading model...' }
+			progress.value = { loaded: 0, total: 0, message: t('threedviewer', 'Downloading model…') }
 
 			// buildFileUrl picks the public token endpoint on a share page, where the
 			// session-authenticated route below would 404.
@@ -293,7 +295,7 @@ export function useModelLoading() {
 			const contentLength = parseInt(response.headers.get('content-length') || '0', 10)
 			const showDownloaded = (loaded) => {
 				// Without a content-length, just show bytes downloaded
-				progress.value = { loaded, total: contentLength > 0 ? contentLength : 0, message: 'Downloading model...' }
+				progress.value = { loaded, total: contentLength > 0 ? contentLength : 0, message: t('threedviewer', 'Downloading model…') }
 			}
 
 			// A scan is kept as a Blob, never one ArrayBuffer: the browser may hold a large
@@ -346,7 +348,7 @@ export function useModelLoading() {
 			if (signal.aborted) {
 				throw new DOMException('Aborted', 'AbortError')
 			}
-			progress.value = { loaded: receivedLength, total: receivedLength, message: 'Parsing model...' }
+			progress.value = { loaded: receivedLength, total: receivedLength, message: t('threedviewer', 'Parsing model…') }
 
 			// Prepare context
 			const loadingContext = {
@@ -375,7 +377,7 @@ export function useModelLoading() {
 
 				// Clear loading state
 				loading.value = false
-				progress.value = { loaded: receivedLength, total: receivedLength, message: 'Complete' }
+				progress.value = { loaded: receivedLength, total: receivedLength, message: t('threedviewer', 'Complete') }
 
 				logger.info('useModelLoading', 'Model loaded successfully', {
 					fileId,
@@ -408,7 +410,7 @@ export function useModelLoading() {
 		loading.value = true
 		error.value = null
 		errorState.value = null
-		progress.value = { loaded: 0, total: arrayBuffer.byteLength, message: 'Loading...' }
+		progress.value = { loaded: 0, total: arrayBuffer.byteLength, message: t('threedviewer', 'Loading…') }
 
 		try {
 			// Create abort controller for this load
@@ -435,7 +437,7 @@ export function useModelLoading() {
 
 				// Clear loading state
 				loading.value = false
-				progress.value = { loaded: arrayBuffer.byteLength, total: arrayBuffer.byteLength, message: 'Complete' }
+				progress.value = { loaded: arrayBuffer.byteLength, total: arrayBuffer.byteLength, message: t('threedviewer', 'Complete') }
 
 				logger.info('useModelLoading', 'Model loaded successfully', {
 					fileId: currentFileId.value,
@@ -712,14 +714,14 @@ export function useModelLoading() {
 	 */
 	const getStageText = (stage) => {
 		const stageTexts = {
-			[LOADING_STAGES.INITIALIZING]: 'Initializing...',
-			[LOADING_STAGES.DOWNLOADING]: 'Downloading...',
-			[LOADING_STAGES.DOWNLOADED]: 'Downloaded',
-			[LOADING_STAGES.PARSING]: 'Parsing...',
-			[LOADING_STAGES.PROCESSING]: 'Processing...',
-			[LOADING_STAGES.COMPLETE]: 'Complete',
-			[LOADING_STAGES.RETRYING]: 'Retrying...',
-			[LOADING_STAGES.ERROR]: 'Error',
+			[LOADING_STAGES.INITIALIZING]: t('threedviewer', 'Initializing…'),
+			[LOADING_STAGES.DOWNLOADING]: t('threedviewer', 'Downloading…'),
+			[LOADING_STAGES.DOWNLOADED]: t('threedviewer', 'Downloaded'),
+			[LOADING_STAGES.PARSING]: t('threedviewer', 'Parsing…'),
+			[LOADING_STAGES.PROCESSING]: t('threedviewer', 'Processing…'),
+			[LOADING_STAGES.COMPLETE]: t('threedviewer', 'Complete'),
+			[LOADING_STAGES.RETRYING]: t('threedviewer', 'Retrying…'),
+			[LOADING_STAGES.ERROR]: t('threedviewer', 'Error'),
 		}
 
 		return stageTexts[stage] || stage
