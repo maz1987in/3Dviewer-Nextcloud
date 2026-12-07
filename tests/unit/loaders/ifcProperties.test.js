@@ -4,7 +4,7 @@
  * property sets (and those of its type) are read from the lines that belong to it, and that
  * the whole file's are read in one pass for the filter to search.
  */
-import { formatValue, openIfcProperties, propertyRow } from '../../../src/loaders/ifcProperties.js'
+import { formatValue, measureUnitType, openIfcProperties, propertyRow, unitSymbol, withUnit } from '../../../src/loaders/ifcProperties.js'
 import { createIfcApi, ifcTypeLabel } from '../../../src/loaders/ifcRuntime.js'
 
 // The WASM build is not loaded here
@@ -543,5 +543,184 @@ describe('what an element is made of', () => {
 		expect(found(32)).toEqual([])
 		// A material's lines are read once, however many elements it is given to
 		expect(api.GetLine.mock.calls.filter(([, id]) => id === 101)).toHaveLength(1)
+	})
+})
+
+describe('units', () => {
+	const enumValue = (value) => ({ type: 3, value })
+	const si = (type, name, prefix = null) => ({ UnitType: enumValue(type), Prefix: prefix && enumValue(prefix), Name: enumValue(name) })
+	const converted = (type, name) => ({ UnitType: enumValue(type), Name: wrap(name), ConversionFactor: { type: 5, value: 1 } })
+	const measure = (value, name) => wrap(value, name)
+
+	it.each([
+		[si('LENGTHUNIT', 'METRE'), 'm'],
+		[si('LENGTHUNIT', 'METRE', 'MILLI'), 'mm'],
+		[si('AREAUNIT', 'SQUARE_METRE'), 'm²'],
+		[si('AREAUNIT', 'SQUARE_METRE', 'MILLI'), 'mm²'],
+		[si('VOLUMEUNIT', 'CUBIC_METRE'), 'm³'],
+		[si('MASSUNIT', 'GRAM', 'KILO'), 'kg'],
+		[si('TIMEUNIT', 'SECOND'), 's'],
+		[si('THERMODYNAMICTEMPERATUREUNIT', 'DEGREE_CELSIUS'), '°C'],
+		[si('PRESSUREUNIT', 'PASCAL', 'KILO'), 'kPa'],
+		[si('POWERUNIT', 'WATT'), 'W'],
+		[si('PLANEANGLEUNIT', 'RADIAN'), 'rad'],
+		[converted('LENGTHUNIT', 'FOOT'), 'ft'],
+		[converted('LENGTHUNIT', 'inch'), 'in'],
+		[converted('AREAUNIT', 'square foot'), 'ft²'],
+		[converted('VOLUMEUNIT', 'CUBIC_FOOT'), 'ft³'],
+		[converted('MASSUNIT', 'pound'), 'lb'],
+		[converted('PLANEANGLEUNIT', 'DEGREE'), '°'],
+		[converted('LENGTHUNIT', 'furlong'), ''],
+		// An IfcContextDependentUnit has no prefix and no factor: its name is not an SI unit's
+		[{ UnitType: enumValue('LENGTHUNIT'), Name: wrap('METRE') }, ''],
+		[{ UnitType: enumValue('USERDEFINED'), Elements: [] }, ''],
+		[null, ''],
+	])('the symbol of %j is %j', (unit, symbol) => {
+		expect(unitSymbol(unit)).toBe(symbol)
+	})
+
+	it('knows a measure\'s kind of unit by its type', () => {
+		expect(measureUnitType(measure(200, 'IFCPOSITIVELENGTHMEASURE'))).toBe('LENGTHUNIT')
+		expect(measureUnitType(measure(2, 'IFCNONNEGATIVELENGTHMEASURE'))).toBe('LENGTHUNIT')
+		expect(measureUnitType(measure(12, 'IFCAREAMEASURE'))).toBe('AREAUNIT')
+		expect(measureUnitType(measure(500, 'IFCMASSMEASURE'))).toBe('MASSUNIT')
+		expect(measureUnitType(measure(20, 'IFCTHERMODYNAMICTEMPERATUREMEASURE'))).toBe('THERMODYNAMICTEMPERATUREUNIT')
+		expect(measureUnitType(measure(15, 'IFCPOSITIVEPLANEANGLEMEASURE'))).toBe('PLANEANGLEUNIT')
+		expect(measureUnitType(measure('2HR', 'IFCLABEL'))).toBeNull()
+		expect(measureUnitType(measure(3, 'IFCCOUNTMEASURE'))).toBeNull()
+		expect(measureUnitType(measure(0.5, 'IFCRATIOMEASURE'))).toBeNull()
+		expect(measureUnitType(null)).toBeNull()
+	})
+
+	it('writes a value with its unit: a space before a symbol, none before a degree of angle', () => {
+		expect(withUnit('200', 'mm')).toBe('200 mm')
+		expect(withUnit('20', '°C')).toBe('20 °C')
+		expect(withUnit('15', '°')).toBe('15°')
+		expect(withUnit('3', '')).toBe('3')
+		expect(withUnit('', 'mm')).toBe('')
+	})
+
+	it('gives a row its unit, and a range its unit once', () => {
+		const unitOf = (wrapped) => (measureUnitType(wrapped) === 'LENGTHUNIT' ? 'mm' : '')
+		expect(propertyRow({ Name: wrap('Width'), NominalValue: measure(200, 'IFCLENGTHMEASURE') }, unitOf)).toEqual({ name: 'Width', value: '200 mm' })
+		expect(propertyRow({ Name: wrap('FireRating'), NominalValue: wrap('2HR') }, unitOf)).toEqual({ name: 'FireRating', value: '2HR' })
+		expect(propertyRow({ Name: wrap('Range'), LowerBoundValue: measure(1, 'IFCLENGTHMEASURE'), UpperBoundValue: measure(10, 'IFCLENGTHMEASURE') }, unitOf)).toEqual({ name: 'Range', value: '1 – 10 mm' })
+		// Without units, as before
+		expect(propertyRow({ Name: wrap('Width'), NominalValue: measure(200, 'IFCLENGTHMEASURE') })).toEqual({ name: 'Width', value: '200' })
+	})
+
+	it('gives a range with one bound its unit, as at least or at most that', () => {
+		const unitOf = () => 'mm'
+		expect(propertyRow({ Name: wrap('Min'), LowerBoundValue: measure(1, 'IFCLENGTHMEASURE'), UpperBoundValue: null }, unitOf)).toEqual({ name: 'Min', value: '≥ 1 mm' })
+		expect(propertyRow({ Name: wrap('Max'), LowerBoundValue: null, UpperBoundValue: measure(10, 'IFCLENGTHMEASURE') }, unitOf)).toEqual({ name: 'Max', value: '≤ 10 mm' })
+		expect(propertyRow({ Name: wrap('Max'), UpperBoundValue: measure(10, 'IFCLENGTHMEASURE') })).toEqual({ name: 'Max', value: '≤ 10' })
+	})
+
+	it('gives a unit only to a number: a yes, a no or a label stays as it is', () => {
+		const unitOf = () => 'mm'
+		expect(propertyRow({ Name: wrap('Load bearing'), NominalValue: wrap(true, 'IFCBOOLEAN') }, unitOf)).toEqual({ name: 'Load bearing', value: 'Yes' })
+		expect(propertyRow({ Name: wrap('Mark'), NominalValue: wrap('W1') }, unitOf)).toEqual({ name: 'Mark', value: 'W1' })
+		expect(propertyRow({ Name: wrap('Range'), LowerBoundValue: wrap('A'), UpperBoundValue: wrap('C') }, unitOf)).toEqual({ name: 'Range', value: 'A – C' })
+	})
+
+	describe('in a file', () => {
+		/** A wall with a set of properties and a set of quantities; the file in mm, kg and degrees */
+		const fakeApi = (change = () => {}) => {
+			const lines = {
+				26: { Name: wrap('North wall') },
+				11: { Name: wrap('Width'), NominalValue: measure(200, 'IFCPOSITIVELENGTHMEASURE'), Unit: null },
+				12: { Name: wrap('FireRating'), NominalValue: wrap('2HR'), Unit: null },
+				13: { Name: wrap('Slope'), NominalValue: measure(15, 'IFCPLANEANGLEMEASURE'), Unit: null },
+				22: { Name: wrap('Temperature'), NominalValue: measure(20, 'IFCTHERMODYNAMICTEMPERATUREMEASURE'), Unit: null },
+				23: { Name: wrap('Own unit'), NominalValue: measure(2, 'IFCLENGTHMEASURE'), Unit: { type: 5, value: 120 } },
+				14: { Name: wrap('Length'), LengthValue: measure(4000, 'IFCLENGTHMEASURE'), Unit: null },
+				15: { Name: wrap('NetArea'), AreaValue: measure(12, 'IFCAREAMEASURE'), Unit: null },
+				16: { Name: wrap('NetVolume'), VolumeValue: measure(2.4, 'IFCVOLUMEMEASURE'), Unit: null },
+				17: { Name: wrap('GrossWeight'), WeightValue: measure(500, 'IFCMASSMEASURE'), Unit: null },
+				18: { Name: wrap('Count'), CountValue: measure(3, 'IFCCOUNTMEASURE'), Unit: null },
+				19: { Name: wrap('Height'), LengthValue: measure(3, 'IFCLENGTHMEASURE'), Unit: { type: 5, value: 120 } },
+				50: { Name: wrap('Pset_WallCommon'), HasProperties: [11, 12, 13, 22, 23].map((value) => ({ value })) },
+				51: { Name: wrap('Qto_WallBaseQuantities'), Quantities: [14, 15, 16, 17, 18, 19].map((value) => ({ value })) },
+				70: { RelatingPropertyDefinition: { value: 50 }, RelatedObjects: [{ value: 26 }] },
+				71: { RelatingPropertyDefinition: { value: 51 }, RelatedObjects: [{ value: 26 }] },
+				101: si('LENGTHUNIT', 'METRE', 'MILLI'),
+				102: si('AREAUNIT', 'SQUARE_METRE'),
+				103: si('VOLUMEUNIT', 'CUBIC_METRE'),
+				104: si('MASSUNIT', 'GRAM', 'KILO'),
+				105: si('THERMODYNAMICTEMPERATUREUNIT', 'DEGREE_CELSIUS'),
+				106: converted('PLANEANGLEUNIT', 'DEGREE'),
+				// An earlier assignment, of a library: its feet are not the project's
+				109: converted('LENGTHUNIT', 'FOOT'),
+				110: { Units: [{ value: 109 }] },
+				111: { Units: [101, 102, 103, 104, 105, 106].map((value) => ({ value })) },
+				112: { UnitsInContext: { value: 111 } },
+				120: si('LENGTHUNIT', 'METRE'),
+			}
+			const relations = { 2: [70, 71], 5: [110, 111], 6: [112] }
+			change(lines, relations)
+			const ids = (list) => ({ size: () => list.length, get: (i) => list[i] })
+			return {
+				OpenModel: jest.fn().mockReturnValue(7),
+				CloseModel: jest.fn(),
+				GetLine: jest.fn((model, id) => lines[id]),
+				GetLineIDsWithType: jest.fn((model, type) => ids(relations[type] ?? [])),
+				properties: {
+					getPropertySets: jest.fn(async (model, id, recursive, includeTypes) => (includeTypes ? [] : [lines[50], lines[51]])),
+				},
+			}
+		}
+		const file = () => ({ arrayBuffer: async () => new ArrayBuffer(8) })
+		const shown = [
+			'Width: 200 mm', 'FireRating: 2HR', 'Slope: 15°', 'Temperature: 20 °C', 'Own unit: 2 m',
+			'Length: 4000 mm', 'NetArea: 12 m²', 'NetVolume: 2.4 m³', 'GrossWeight: 500 kg', 'Count: 3', 'Height: 3 m',
+		]
+
+		it('shows each property and quantity in the project\'s unit for its kind, or its own', async () => {
+			createIfcApi.mockResolvedValue(fakeApi())
+			const reader = await openIfcProperties(file())
+			const { sets } = await reader.read(26)
+			expect(sets.flatMap((set) => set.properties.map((p) => `${p.name}: ${p.value}`))).toEqual(shown)
+		})
+
+		it('lets the filter find them with their units', async () => {
+			createIfcApi.mockResolvedValue(fakeApi())
+			const reader = await openIfcProperties(file())
+			const index = await reader.index([26])
+			expect(index.get(26).flat().map((p) => `${p.name}: ${p.value}`)).toEqual(shown)
+			expect(index.get(26).flat()[0].text).toBe('width: 200 mm')
+		})
+
+		it('reads the file\'s units once', async () => {
+			const api = fakeApi()
+			createIfcApi.mockResolvedValue(api)
+			const reader = await openIfcProperties(file())
+			await reader.read(26)
+			await reader.read(26)
+			await reader.index([26])
+			expect(api.GetLineIDsWithType.mock.calls.filter(([, type]) => type === 6)).toHaveLength(1)
+		})
+
+		it('gives no unit of a library to a kind the project leaves out', async () => {
+			createIfcApi.mockResolvedValue(fakeApi((lines) => {
+				lines[108] = converted('AREAUNIT', 'square foot')
+				lines[110] = { Units: [{ value: 109 }, { value: 108 }] }
+				lines[111] = { Units: [101, 103, 104, 105, 106].map((value) => ({ value })) }
+			}))
+			const reader = await openIfcProperties(file())
+			const { sets } = await reader.read(26)
+			const rows = sets.flatMap((set) => set.properties.map((p) => `${p.name}: ${p.value}`))
+			expect(rows).toContain('NetArea: 12')
+			expect(rows).toContain('Width: 200 mm')
+		})
+
+		it('takes the units a file assigns when it has no project to give them', async () => {
+			createIfcApi.mockResolvedValue(fakeApi((lines, relations) => {
+				relations[5] = [111]
+				relations[6] = []
+			}))
+			const reader = await openIfcProperties(file())
+			const { sets } = await reader.read(26)
+			expect(sets.flatMap((set) => set.properties.map((p) => `${p.name}: ${p.value}`))).toEqual(shown)
+		})
 	})
 })
