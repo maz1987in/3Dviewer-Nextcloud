@@ -3937,21 +3937,8 @@ export default {
 				// Each part chosen to a file of its own, by the format's own export with only
 				// that part chosen: one ZIP downloaded, or each file saved next to the model
 				if (eachParts) {
-					const { exportPartsEach } = await import('../utils/eachPartExport.js')
-					const ext = format.toLowerCase()
-					const writers = {
-						glb: exportComposable.exportAsGLB,
-						stl: exportComposable.exportAsSTL,
-						obj: exportComposable.exportAsOBJ,
-						ply: exportComposable.exportAsPLY,
-						'3mf': exportComposable.exportAs3MF,
-						usdz: exportComposable.exportAsUSDZ,
-					}
-					const writer = writers[ext]
-					if (!writer) {
-						throw new Error(`Unsupported export format: ${format}`)
-					}
-					const files = await exportPartsEach(eachParts, { base: baseFilename, ext }, (name, options) => writer(modelRoot.value, name, { millimetresPerUnit: modelMillimetresPerUnit.value, shownOnly: onlyShown, ...options }), { onFile, download: exportComposable.downloadFile })
+					const { writePartsEach } = await import('../utils/eachPartExport.js')
+					const files = await writePartsEach(exportComposable, modelRoot.value, eachParts, { format, base: baseFilename, millimetresPerUnit: modelMillimetresPerUnit.value, shownOnly: onlyShown, onFile })
 					exported(`${baseFilename}-parts.zip`, files.length, save ? files.length : 0)
 					return
 				}

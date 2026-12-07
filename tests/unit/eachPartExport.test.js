@@ -7,7 +7,7 @@
  */
 import * as THREE from 'three'
 import { unzipSync, strFromU8 } from 'three/examples/jsm/libs/fflate.module.js'
-import { partFileNames, exportEach, zipped, exportPartsEach } from '../../src/utils/eachPartExport.js'
+import { partFileNames, exportEach, zipped, exportPartsEach, writePartsEach } from '../../src/utils/eachPartExport.js'
 import { ExportSaveError, NothingToExportError } from '../../src/utils/exportErrors.js'
 import { useExport } from '../../src/composables/useExport.js'
 
@@ -168,5 +168,28 @@ describe('exportPartsEach, when a save fails or there is no part', () => {
 		await expect(exportPartsEach([], { base: 'm', ext: 'stl' }, write, { onFile, download })).rejects.toMatchObject({ name: 'NothingToExportError' })
 		expect(download).not.toHaveBeenCalled()
 		expect(onFile).not.toHaveBeenCalled()
+	})
+})
+
+describe('writePartsEach, the viewer\'s call', () => {
+	test('picks the format\'s export and downloads the set through the export\'s own download', async () => {
+		const root = new THREE.Group()
+		const bolt = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial())
+		bolt.name = 'Bolt'
+		root.add(bolt)
+		new THREE.Scene().add(root)
+		root.updateMatrixWorld(true)
+		const exporter = { ...useExport(), downloadFile: jest.fn() }
+		const exportAsSTL = jest.spyOn(exporter, 'exportAsSTL')
+
+		const files = await writePartsEach(exporter, root, [{ node: bolt, label: 'Bolt' }], { format: 'STL', base: 'm', millimetresPerUnit: 1, shownOnly: true })
+
+		expect(files.map(({ name }) => name)).toEqual(['m - Bolt.stl'])
+		expect(exportAsSTL).toHaveBeenCalledWith(root, 'm - Bolt', expect.objectContaining({ shownOnly: true, millimetresPerUnit: 1, chosen: [bolt] }))
+		expect(exporter.downloadFile).toHaveBeenCalledWith(expect.any(Blob), 'm-parts.zip')
+	})
+
+	test('a format with no export of its own is refused', async () => {
+		await expect(writePartsEach(useExport(), new THREE.Group(), [{ node: null, label: 'A' }], { format: 'zip', base: 'm' })).rejects.toThrow('Unsupported export format: zip')
 	})
 })

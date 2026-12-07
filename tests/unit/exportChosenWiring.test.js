@@ -64,8 +64,8 @@ describe('the viewer\'s export of each part to its own file', () => {
 	})
 
 	test('writes them with the format\'s own export, one part chosen at a time, downloaded as one ZIP or each saved', () => {
-		expect(handleExport).toContain("const { exportPartsEach } = await import('../utils/eachPartExport.js')")
-		expect(handleExport).toMatch(/exportPartsEach\(eachParts, \{ base: baseFilename, ext \}, \(name, options\) => writer\(modelRoot\.value, name, \{[^}]*shownOnly: onlyShown,[^}]*\.\.\.options \}\), \{ onFile, download: exportComposable\.downloadFile \}\)/)
+		expect(handleExport).toContain("const { writePartsEach } = await import('../utils/eachPartExport.js')")
+		expect(handleExport).toContain('await writePartsEach(exportComposable, modelRoot.value, eachParts, { format, base: baseFilename, millimetresPerUnit: modelMillimetresPerUnit.value, shownOnly: onlyShown, onFile })')
 		expect(handleExport).toContain("t('threedviewer', 'Saved {count} files next to the model', { count: savedFiles })")
 		expect(handleExport).toContain('exported(`${baseFilename}-parts.zip`, files.length, save ? files.length : 0)')
 	})

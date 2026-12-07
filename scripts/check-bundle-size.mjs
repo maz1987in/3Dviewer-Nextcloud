@@ -117,7 +117,12 @@ const BUDGETS = [
   // and forgetting a pair's fit (alignmentsApi, useSavedAlignment) load with the first
   // comparison. What stays here is laying a fit from millimetres, the panel's Save and Forget,
   // and loading them: 416.3 KB → 418.7 KB raw, 118.2 KB → 118.8 KB gzip.
-  { pattern: /^App-.*\.chunk\.mjs$/, name: 'app', maxRaw: 431000, maxGzip: 122000 },
+  // Gzip raised to 123 KB for exporting each chosen part to a file of its own: naming,
+  // writing and zipping the set (eachPartExport.js) load when such an export starts. What
+  // stays here is the switch and when it is offered, the option carried through App and the
+  // viewer, the parts read with their labels, and the toasts for a set saved and a set that
+  // stopped part-way: 419.0 KB → 420.0 KB raw, 118.9 KB → 119.2 KB gzip.
+  { pattern: /^App-.*\.chunk\.mjs$/, name: 'app', maxRaw: 431000, maxGzip: 123000 },
   { pattern: /^three-core-.*\.chunk\.mjs$/, name: 'three-core', maxRaw: 800000, maxGzip: 210000 }, // Three.js core
   // Three chunks are named index-<hash>: the main one, a ~280 KB one and a 250-byte one.
   // This used to separate them with /^index-[A-Z][a-z]/, written to exclude one specific

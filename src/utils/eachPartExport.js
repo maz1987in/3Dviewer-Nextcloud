@@ -128,3 +128,37 @@ export async function exportPartsEach(parts, naming, write, { onFile, download }
 	}
 	return files
 }
+
+// Each format's export in useExport
+const WRITERS = {
+	glb: 'exportAsGLB',
+	stl: 'exportAsSTL',
+	obj: 'exportAsOBJ',
+	ply: 'exportAsPLY',
+	'3mf': 'exportAs3MF',
+	usdz: 'exportAsUSDZ',
+}
+
+/**
+ * The viewer's export of each part to a file of its own, by the format's export in
+ * `exporter` (useExport), downloaded through its `downloadFile` or each given to `onFile`.
+ *
+ * @param {object} exporter - From useExport
+ * @param {object} root - The model
+ * @param {Array<{node: object, label: string}>} parts - The parts
+ * @param {object} options - How
+ * @param {string} options.format - The format, as the panel names it
+ * @param {string} options.base - The model's name, without its extension
+ * @param {number} [options.millimetresPerUnit] - For 3MF and USDZ
+ * @param {boolean} [options.shownOnly] - Only the parts showing in each
+ * @param {function(Blob, string): Promise<void>} [options.onFile] - A save of each file
+ * @return {Promise<Array<{blob: Blob, name: string}>>} The files written
+ */
+export function writePartsEach(exporter, root, parts, { format, base, millimetresPerUnit, shownOnly, onFile }) {
+	const ext = format.toLowerCase()
+	const writer = exporter[WRITERS[ext]]
+	if (!writer) {
+		return Promise.reject(new Error(`Unsupported export format: ${format}`))
+	}
+	return exportPartsEach(parts, { base, ext }, (name, options) => writer(root, name, { millimetresPerUnit, shownOnly, ...options }), { onFile, download: exporter.downloadFile })
+}
