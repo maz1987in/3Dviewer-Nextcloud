@@ -167,20 +167,19 @@ describe('leaving out points far from the mesh', () => {
 		expect(document.body.textContent).toContain('1 point further than 0.1 mm left out')
 	})
 
+	const farUnder = (props) => mount(props).host.querySelector('.diff-changes-far-under')
+
 	test('a far size at or under the smallest change coloured is said to leave nothing to colour', () => {
-		mount({ state: scanMesh({ unchanged: true, farMm: 0.05, leftOut: 40 }), farMm: 0.05 })
-		const note = document.querySelector('.diff-changes-far-under')
-		expect(note.textContent).toContain('Nothing can be coloured: points further than 0.05 mm are left out, and only changes over 0.087 mm are coloured')
-		mount({ state: scanMesh({ unchanged: true, farMm: 0.087, leftOut: 40 }), farMm: 0.087 })
-		expect(document.querySelector('.diff-changes-far-under')).not.toBeNull()
+		expect(farUnder({ state: scanMesh({ unchanged: true, farMm: 0.05, leftOut: 40 }), farMm: 0.05 }).textContent)
+			.toContain('Nothing can be coloured: points further than 0.05 mm are left out, and only changes over 0.087 mm are coloured')
+		expect(farUnder({ state: scanMesh({ unchanged: true, farMm: 0.087, leftOut: 40 }), farMm: 0.087 })).not.toBeNull()
+		// The same size typed in both, the smallest change a rounding under it after a unit's round trip
+		expect(farUnder({ state: scanMesh({ unchanged: true, tolerance: 0.6789999999999999, farMm: 0.679, leftOut: 40 }), farMm: 0.679 })).not.toBeNull()
 	})
 
 	test('a far size over the smallest change, or none, says nothing of it', () => {
-		mount({ state: scanMesh({ farMm: 20, leftOut: 3 }), farMm: 20 })
-		expect(document.querySelector('.diff-changes-far-under')).toBeNull()
-		mount({ state: scanMesh({ farMm: null, leftOut: 0 }) })
-		expect(document.querySelector('.diff-changes-far-under')).toBeNull()
-		mount({ state: { ...scanMesh({ farMm: 0.05 }), state: 'running', progress: 0.5 }, farMm: 0.05 })
-		expect(document.querySelector('.diff-changes-far-under')).toBeNull()
+		expect(farUnder({ state: scanMesh({ farMm: 20, leftOut: 3 }), farMm: 20 })).toBeNull()
+		expect(farUnder({ state: scanMesh({ farMm: null, leftOut: 0 }) })).toBeNull()
+		expect(farUnder({ state: { ...scanMesh({ farMm: 0.05 }), state: 'running', progress: 0.5 }, farMm: 0.05 })).toBeNull()
 	})
 })

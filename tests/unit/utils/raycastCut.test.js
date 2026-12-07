@@ -65,3 +65,10 @@ test('the cut moved after it was given is the one used', () => {
 	plane.constant = 10
 	expect(raycastHit(click, camera(), twoBoxes(), options).object.name).toBe('near')
 })
+
+test('a hit reached through what the cut takes away says so, and the first one drawn does not', () => {
+	expect(raycastHit(click, camera(), twoBoxes(), options).throughCut).toBe(false)
+	const plane = new THREE.Plane(new THREE.Vector3(0, 0, -1), 0)
+	setCutPlanes(() => [plane])
+	expect(raycastHit(click, camera(), twoBoxes(), options).throughCut).toBe(true)
+})

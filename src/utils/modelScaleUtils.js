@@ -606,12 +606,15 @@ export function raycastHit(event, camera, scene, options = {}) {
 		// Perform raycasting
 		const intersects = raycaster.intersectObjects(intersectableObjects, recursive)
 
-		// The first drawn: what the cross-section cuts away is passed through
+		// The first drawn: what the cross-section cuts away is passed through, and a hit
+		// reached that way says so (`throughCut`), being seen from the inside
 		const planes = cutPlanes()
-		if (!planes.length) {
-			return intersects[0] ?? null
+		const hit = planes.length ? intersects.find((each) => keptByCut(hitPoint(each), planes)) : intersects[0]
+		if (!hit) {
+			return null
 		}
-		return intersects.find((hit) => keptByCut(hitPoint(hit), planes)) ?? null
+		hit.throughCut = hit !== intersects[0]
+		return hit
 
 	} catch (error) {
 		logError('modelScaleUtils', 'Failed to perform raycasting', error)

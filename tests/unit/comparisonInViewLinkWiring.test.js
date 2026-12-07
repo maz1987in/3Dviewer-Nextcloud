@@ -91,3 +91,11 @@ test('a link\'s choice or comparison that fails is logged, not left unhandled', 
 	expect(apply).toMatch(/Promise\.resolve\(hiding\)\.then\(\(\) => applyLinkedChoice\(view\.chosen\)\)\s*\.catch\(\(error\) => logger\.warn\('ThreeViewer', 'Could not choose the parts in a view link', error\)\)/)
 	expect(apply).toMatch(/openLinkedComparison\(view\)\?\.catch\(\(error\) => logger\.warn\('ThreeViewer', 'Could not open the comparison in a view link', error\)\)/)
 })
+
+test('a link that fails while the reader compares, or after another model came, leaves theirs alone', () => {
+	const open = block('function openLinkedComparison(view) {')
+	expect(open).toMatch(/let entered = false/)
+	expect(open.match(/comparison\.toggleComparisonMode\(\)\s*entered = true/g)).toHaveLength(2)
+	expect(open).toMatch(/\} catch \(error\) \{\s*\/\/[^\n]*\n\s*if \(!entered\) \{\s*notComparing\(\)\s*\}\s*stillOpen\(\)\s*throw error/)
+	expect(open).toMatch(/fail: \(error\) => \{[\s\S]*?if \(entered && comparison\.isComparisonMode\.value\) \{\s*comparison\.clearComparison\(\)\s*comparison\.toggleComparisonMode\(\)/)
+})

@@ -4795,6 +4795,8 @@ export default {
 			if (!userId || props.fileId === null || props.fileId === undefined || getPublicShareContext() || splat.value || !root || comparison.isComparisonMode.value) {
 				return null
 			}
+			// Whether the link entered comparison mode, which only it then leaves
+			let entered = false
 			const stillOpen = () => {
 				if (modelRoot.value !== root) {
 					throw new DOMException('Another model was opened', 'AbortError')
@@ -4809,26 +4811,37 @@ export default {
 			}
 			return applyLinkedComparison(view.comparison, {
 				load: async (linked) => {
-					if (linked.source === 'version') {
-						const versions = await listVersions({ userId, fileId: props.fileId })
-						const version = versions.find((each) => String(each.id) === linked.id)
-						if (!version) {
-							throw new Error('The version is no longer kept')
+					try {
+						if (linked.source === 'version') {
+							const versions = await listVersions({ userId, fileId: props.fileId })
+							const version = versions.find((each) => String(each.id) === linked.id)
+							if (!version) {
+								throw new Error('The version is no longer kept')
+							}
+							notComparing()
+							comparison.toggleComparisonMode()
+							entered = true
+							await loadVersionComparison(version)
+						} else {
+							const { fetchStatus } = await import('../thumbnails/thumbnailApi.js')
+							const path = comparedPath((await fetchStatus([linked.id])).get(linked.id))
+							if (!path) {
+								throw new Error('The file cannot be read')
+							}
+							notComparing()
+							comparison.toggleComparisonMode()
+							entered = true
+							await loadFileComparison(path)
 						}
-						notComparing()
-						comparison.toggleComparisonMode()
-						await loadVersionComparison(version)
-					} else {
-						const { fetchStatus } = await import('../thumbnails/thumbnailApi.js')
-						const path = comparedPath((await fetchStatus([linked.id])).get(linked.id))
-						if (!path) {
-							throw new Error('The file cannot be read')
+						stillOpen()
+					} catch (error) {
+						// The reader comparing meanwhile, or another model: theirs is left as it is
+						if (!entered) {
+							notComparing()
 						}
-						notComparing()
-						comparison.toggleComparisonMode()
-						await loadFileComparison(path)
+						stillOpen()
+						throw error
 					}
-					stillOpen()
 				},
 				savedFit: async () => {
 					await nextTick()
@@ -4852,7 +4865,7 @@ export default {
 					logger.warn('ThreeViewer', 'Could not open the comparison in a view link', error)
 					renderPaused.value = false
 					notify({ type: 'error', message: t('threedviewer', 'Couldn\'t open the comparison in this link'), timeout: 5000 })
-					if (comparison.isComparisonMode.value) {
+					if (entered && comparison.isComparisonMode.value) {
 						comparison.clearComparison()
 						comparison.toggleComparisonMode()
 					}

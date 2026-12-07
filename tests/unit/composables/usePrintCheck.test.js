@@ -2,6 +2,7 @@
  * Print check's state: what it draws (always in the scene, never in the model), what it
  * measures, and that it lets go of everything when it closes or the model changes.
  */
+import { setCutPlanes } from '../../../src/utils/cutPlanes.js'
 import * as THREE from 'three'
 import { ref, nextTick } from 'vue'
 import { usePrintCheck } from '../../../src/composables/usePrintCheck.js'
@@ -1375,6 +1376,23 @@ describe('laying the model on a face', () => {
 		printCheck.layAt(clickAt(50, 50), lookingAtFront())
 
 		expect(facing(mesh, new THREE.Vector3(0, 0, 1)).y).toBeCloseTo(-1, 6)
+	})
+
+	test('with the cut open, the inside of a far wall clicked through it is the face laid, not the near one cut away', async () => {
+		const { mesh, printCheck } = setup({ fileId: 900 })
+		// The cross-section draws both sides, and keeps what is behind the cube's middle
+		mesh.material.side = THREE.DoubleSide
+		mesh.updateWorldMatrix(true, false)
+		const middle = new THREE.Box3().setFromObject(mesh).getCenter(new THREE.Vector3())
+		setCutPlanes(() => [new THREE.Plane(new THREE.Vector3(0, 0, -1), middle.z)])
+		printCheck.open()
+		await flush()
+		printCheck.setLaying(true)
+
+		printCheck.layAt(clickAt(50, 50), lookingAtFront())
+
+		expect(facing(mesh, new THREE.Vector3(0, 0, -1)).y).toBeCloseTo(-1, 6)
+		setCutPlanes(null)
 	})
 
 	test('closing stops asking and forgets the undo steps; the model stays as it was laid', async () => {

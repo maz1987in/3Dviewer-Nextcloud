@@ -27,12 +27,16 @@ the wrong thing on screen, and are fixed before the features reach a release.
 |---|---|
 | Where picking learns the cut | `utils/cutPlanes.js`: `useClippingPlane.init` gives it a reader of the renderer's own `clippingPlanes` (moved in place, so always the cut drawn); `dispose` clears it only if it is still its own. The composables that pick have no renderer, and one full viewer per page has a cross-section. |
 | Which hit | `raycastHit` returns the first intersection on the kept side of every plane (three.js clips a fragment on the negative side of any global plane); a scan's hit is tested by its point. |
+| A face laid through the cut | `raycastHit` marks a hit reached past what the cut took away (`throughCut`); `layAt` does not turn its normal toward the eye, since a ray reaches the inside of a closed solid only through the cut, and that inside is the wall clicked. |
+| A link's lookup that fails | While the link has not entered comparison mode itself, a failure with the reader comparing, or another model open, counts as stopped; `fail` leaves comparison mode only when the link entered it (`entered`). |
+| Equal sizes | The smallest change has been through the model's unit and back: the note allows a rounding (`1e-9` of it). |
 | The note's place | In the key's live region, after the count of points left out, only once measured. |
 
 ## Deferred, unchanged
 
 - Save offered to a read-only user after a failed ask (the server refuses and says so).
 - `slicerChosen` holding the nodes chosen until the next dialog.
+- The hover readings of Changes and of the thickness shading, and the statistics' pick, still read what the cut takes away.
 
 ## Testing
 
