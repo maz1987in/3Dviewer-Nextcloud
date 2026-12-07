@@ -13,7 +13,7 @@
 
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import { translate as t } from '@nextcloud/l10n'
-import { IFCPROJECT, IFCRELASSOCIATESCLASSIFICATION, IFCRELASSOCIATESMATERIAL, IFCRELCONTAINEDINSPATIALSTRUCTURE, IFCRELDEFINESBYPROPERTIES, IFCRELDEFINESBYTYPE, IFCUNITASSIGNMENT } from 'web-ifc'
+import { IFCPROJECT, IFCRELASSIGNSTOGROUP, IFCRELASSIGNSTOGROUPBYFACTOR, IFCRELASSOCIATESCLASSIFICATION, IFCRELASSOCIATESMATERIAL, IFCRELCONTAINEDINSPATIALSTRUCTURE, IFCRELDEFINESBYPROPERTIES, IFCRELDEFINESBYTYPE, IFCUNITASSIGNMENT } from 'web-ifc'
 import { createIfcApi, ifcTypeLabel } from './ifcRuntime.js'
 import { searchable } from '../utils/partSearch.js'
 
@@ -53,6 +53,39 @@ const MAX_MATERIAL_ROWS = 50
 const MAX_CLASSIFICATION_ROWS = 20
 // How far a reference's sources are followed to find its classification system
 const MAX_SOURCE_STEPS = 8
+// The most groups listed for one element
+const MAX_GROUP_ROWS = 20
+
+/**
+ * A group's kind, by its class as web-ifc names it, and where its rows go: systems first,
+ * then circuits, zones, assets, and any other group.
+ *
+ * @param {string} className - Such as "IfcDistributionSystem"
+ * @return {{rank: number, name: string}} Its kind
+ */
+function groupKind(className) {
+	switch (String(className).toUpperCase()) {
+	case 'IFCSYSTEM':
+	case 'IFCDISTRIBUTIONSYSTEM':
+	case 'IFCBUILDINGSYSTEM':
+	case 'IFCBUILTSYSTEM': // IFC4X3's name for IfcBuildingSystem
+		// TRANSLATORS: A building's system an IFC element is part of, such as its supply air or its facade
+		return { rank: 0, name: t('threedviewer', 'System') }
+	case 'IFCDISTRIBUTIONCIRCUIT':
+	case 'IFCELECTRICALCIRCUIT': // IFC2X3's
+		// TRANSLATORS: An electrical circuit an IFC element is on
+		return { rank: 1, name: t('threedviewer', 'Circuit') }
+	case 'IFCZONE':
+		// TRANSLATORS: A zone of a building a space is in, such as a fire zone or a tenancy
+		return { rank: 2, name: t('threedviewer', 'Zone') }
+	case 'IFCASSET':
+		// TRANSLATORS: An asset, as a facility manager keeps it, that an IFC element belongs to
+		return { rank: 3, name: t('threedviewer', 'Asset') }
+	default:
+		// TRANSLATORS: Any other group of IFC elements an element belongs to
+		return { rank: 4, name: t('threedviewer', 'Group') }
+	}
+}
 
 /**
  * The references in a field that holds one or a list, as line IDs.
@@ -480,6 +513,54 @@ export async function openIfcProperties(file) {
 		}
 		return null
 	}
+	// A group an element is assigned to, as a row: its kind, and its name with its long name
+	const groupRow = (id) => {
+		const line = materialLine(id)
+		if (!line) {
+			return null
+		}
+		const name = formatValue(line.Name)
+		const long = formatValue(line.LongName)
+		const value = name && long && long !== name ? `${name} (${long})` : name || long
+		if (value === '') {
+			return null
+		}
+		let className = ''
+		try {
+			className = api.GetNameFromTypeCode(line.type)
+		} catch { /* a group of a class it cannot name is a group */ }
+		const kind = groupKind(className)
+		return { id, rank: kind.rank, name: kind.name, value }
+	}
+	/**
+	 * The groups an element is assigned to, each once: systems first, and each kind in the
+	 * order of the groups in the file, so the panel and the filter list and cut the same.
+	 *
+	 * @param {number[]} ids - The groups its relations name
+	 * @return {?{name: string, fromType: boolean, properties: {name: string, value: string}[]}} The set
+	 */
+	const groupSet = (ids) => {
+		const properties = [...new Set(ids)]
+			.map(groupRow)
+			.filter(Boolean)
+			.sort((a, b) => a.rank - b.rank || a.id - b.id)
+			.slice(0, MAX_GROUP_ROWS)
+			.map(({ name, value }) => ({ name, value }))
+		return properties.length > 0 ? { name: t('threedviewer', 'Groups'), fromType: false, properties } : null
+	}
+	// Whether the file assigns anything to a group: if not, a chosen element is not asked
+	let groups = null
+	const fileGroups = () => {
+		if (groups === null) {
+			try {
+				groups = api.GetLineIDsWithType(modelID, IFCRELASSIGNSTOGROUP).size() > 0
+					|| api.GetLineIDsWithType(modelID, IFCRELASSIGNSTOGROUPBYFACTOR).size() > 0
+			} catch {
+				groups = false
+			}
+		}
+		return groups
+	}
 	// Whether the file classifies anything: if not, a chosen element's type is not asked for it
 	let classifies = null
 	const fileClassifies = () => {
@@ -631,6 +712,10 @@ export async function openIfcProperties(file) {
 			if (fileClassifies()) {
 				sets.push(...classificationSets(associatedBy(own, 'RelatingClassification'), () => associatedBy(typeAssociations(), 'RelatingClassification')))
 			}
+			const grouped = fileGroups() ? groupSet(associatedBy(inverseOf(expressID, 'HasAssignments'), 'RelatingGroup')) : null
+			if (grouped) {
+				sets.push(grouped)
+			}
 			for (const [fromType, includeTypes] of [[false, false], [true, true]]) {
 				let found = []
 				try {
@@ -774,7 +859,11 @@ export async function openIfcProperties(file) {
 			const made = await associations(IFCRELASSOCIATESMATERIAL, 'RelatingMaterial', false, turn)
 			// How each is classified, as the panel lists it
 			const classed = made && await associations(IFCRELASSOCIATESCLASSIFICATION, 'RelatingClassification', true, turn)
-			if (!classed) {
+			// And the groups each is in, by either kind of relation
+			const assigned = classed && await associations(IFCRELASSIGNSTOGROUP, 'RelatingGroup', true, turn)
+			const assignedByFactor = assigned && await associations(IFCRELASSIGNSTOGROUPBYFACTOR, 'RelatingGroup', true, turn)
+			const groupLists = new Map()
+			if (!assignedByFactor) {
 				return new Map()
 			}
 			for (const expressID of wanted) {
@@ -784,6 +873,17 @@ export async function openIfcProperties(file) {
 				}
 				for (const classification of classificationSets(classed.get(expressID) ?? [], () => classed.get(typeOf.get(expressID)) ?? [])) {
 					add(expressID, classification.properties.map(({ name, value }) => searchable(name, value)), 'classification')
+				}
+				const groupIDs = [...new Set([...(assigned.get(expressID) ?? []), ...(assignedByFactor.get(expressID) ?? [])])].sort((a, b) => a - b)
+				if (groupIDs.length > 0) {
+					// One list for every element in the same groups: a system's thousands of ducts
+					const key = groupIDs.join(',')
+					if (!groupLists.has(key)) {
+						groupLists.set(key, groupSet(groupIDs)?.properties.map(({ name, value }) => searchable(name, value)) ?? null)
+					}
+					if (groupLists.get(key)) {
+						add(expressID, groupLists.get(key), 'groups')
+					}
 				}
 				if (due() && !await pause()) {
 					return new Map()
