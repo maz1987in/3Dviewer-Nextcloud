@@ -37,7 +37,9 @@ import { openSurfaceSession, analyzeParts, measureThickness, repairParts } from 
 import { measuredObjects, surfacePart } from '../printCheck/surfaceMeasures.js'
 import { loadPrintCheckSettings, savePrintCheckSettings, flushPrintCheckSettings, sanitizePrintCheckSettings } from '../printCheck/printCheckSettings.js'
 import { PRINTERS, MATERIALS, NEAR_THIN_FACTOR, BED_EPSILON_MM } from '../printCheck/printers.js'
-import { withPartsTogether } from '../utils/viewerTransforms.js'
+import { MOVED_BY, rememberOwnTransform, withPartsTogether } from '../utils/viewerTransforms.js'
+import { isHelperMesh, raycastHit } from '../utils/modelScaleUtils.js'
+import { layOnFace } from '../printCheck/layOnFace.js'
 import { logger } from '../utils/logger.js'
 
 const FIT_COLOUR = 0x9e9e9e
@@ -260,6 +262,11 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 	let generation = 0
 	// The model's world matrix when the fit was last measured
 	const lastPlacement = new THREE.Matrix4()
+	// Lay on a face: whether a click on the model is asked for, and the transforms the lays
+	// replaced, the last one last
+	const laying = ref(false)
+	const canUndoLay = ref(false)
+	let layUndo = []
 
 	const fileKey = () => `${read(fileId) ?? ''}:${read(filename) ?? ''}`
 	const volume = () => {
@@ -523,6 +530,9 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 
 	const teardown = () => {
 		followCamera()
+		laying.value = false
+		layUndo = []
+		canUndoLay.value = false
 		generation++
 		thicknessController?.abort()
 		thicknessController = null
@@ -1081,6 +1091,58 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 	}
 
 	/**
+	 * Ask for a face of the model to lay it on, or stop asking. Only for a mesh, while open.
+	 * @param {boolean} on - Whether to ask
+	 */
+	const setLaying = (on) => {
+		laying.value = Boolean(on) && active.value && kind.value === 'mesh'
+	}
+
+	/**
+	 * A click on the canvas while a face is asked for: the model is laid on the face clicked,
+	 * and asking ends. A click on nothing changes nothing, and asking goes on.
+	 * @param {MouseEvent} event - The click
+	 * @param {THREE.Camera} view - The camera it was made through
+	 * @return {boolean} Whether Print check took the click, so no other tool gets it
+	 */
+	const layAt = (event, view) => {
+		const root = read(modelRoot)
+		if (!laying.value || !root) {
+			return false
+		}
+		const hit = raycastHit(event, view, root, {
+			filterMesh: (mesh) => mesh.isMesh && !mesh.userData?.viewerOverlay && !isHelperMesh(mesh),
+			useCache: false,
+			maxDistance: Infinity,
+		})
+		if (!hit?.face) {
+			return true
+		}
+		// The face's direction as it is drawn: a scaled or exploded part's own
+		const normal = hit.face.normal.clone().applyMatrix3(new THREE.Matrix3().getNormalMatrix(hit.object.matrixWorld)).normalize()
+		// The gizmo's placing: Reset turns it back, a thumbnail draws the model as loaded
+		rememberOwnTransform(root, MOVED_BY.gizmo)
+		layUndo.push(layOnFace(root, normal, bedAxes(up.value)))
+		canUndoLay.value = true
+		laying.value = false
+		return true
+	}
+
+	/** Put the model back as it was before the last lay. */
+	const undoLay = () => {
+		const root = read(modelRoot)
+		const was = layUndo.pop()
+		canUndoLay.value = layUndo.length > 0
+		if (!root || !was) {
+			return
+		}
+		root.position.copy(was.position)
+		root.quaternion.copy(was.quaternion)
+		root.scale.copy(was.scale)
+		root.updateMatrixWorld(true)
+	}
+
+	/**
 	 * Called every frame: overlays follow their parts, and a model that moved (the
 	 * transform gizmo, or anything else) is measured again once it settles.
 	 */
@@ -1153,6 +1215,11 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 		buildRepairedFile,
 		repairAction,
 		thicknessAt,
+		laying,
+		canUndoLay,
+		setLaying,
+		layAt,
+		undoLay,
 		modelMoved: recomputeSoon,
 		unitChanged,
 		onFrame,
