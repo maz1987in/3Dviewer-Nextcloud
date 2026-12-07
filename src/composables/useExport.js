@@ -145,6 +145,15 @@ export function useExport() {
 	}
 
 	/**
+	 * A pause that lets one export's progress be read; none for an export of many files, each
+	 * part to its own, where they would add up to most of the time taken.
+	 * @param {number} ms - How long
+	 * @param {boolean} paced - Whether to pause at all
+	 * @return {Promise<void>}
+	 */
+	const pause = (ms, paced) => (paced ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve())
+
+	/**
 	 * Export model as GLB (binary glTF)
 	 * @param {THREE.Object3D} object - 3D object to export
 	 * @param {string} filename - Base filename (without extension)
@@ -153,9 +162,11 @@ export function useExport() {
 	 *   instead of it being downloaded
 	 * @param {boolean} [options.shownOnly] - Write only the parts showing
 	 * @param {?THREE.Object3D[]} [options.chosen] - Write only these parts, with all under them
+	 * @param {boolean} [options.paced] - Pause so the progress can be read (each part to its
+	 *   own file does not)
 	 * @return {Promise<void>}
 	 */
-	const exportAsGLB = async (object, filename = 'model', { onFile, shownOnly = false, chosen = null } = {}) => {
+	const exportAsGLB = async (object, filename = 'model', { onFile, shownOnly = false, chosen = null, paced = true } = {}) => {
 		if (!object) {
 			throw new Error('No object provided for export')
 		}
@@ -168,7 +179,7 @@ export function useExport() {
 			logger.info('useExport', 'Starting GLB export', { filename })
 
 			// Small delay to show initial progress
-			await new Promise(resolve => setTimeout(resolve, 100))
+			await pause(100, paced)
 
 			const { GLTFExporter } = await import('three/examples/jsm/exporters/GLTFExporter.js')
 			const exporter = new GLTFExporter()
@@ -182,10 +193,10 @@ export function useExport() {
 					async (result) => {
 						try {
 							exportProgress.value = { stage: 'Processing model data...', percentage: 60 }
-							await new Promise(resolve => setTimeout(resolve, 100))
+							await pause(100, paced)
 
 							exportProgress.value = { stage: 'Creating download file...', percentage: 80 }
-							await new Promise(resolve => setTimeout(resolve, 100))
+							await pause(100, paced)
 
 							// Result is ArrayBuffer for binary export
 							const blob = new Blob([result], { type: 'model/gltf-binary' })
@@ -199,14 +210,14 @@ export function useExport() {
 							}
 
 							exportProgress.value = { stage: 'Triggering download...', percentage: 95 }
-							await new Promise(resolve => setTimeout(resolve, 100))
+							await pause(100, paced)
 
 							await deliver(blob, `${filename}.glb`, onFile)
 
 							exportProgress.value = { stage: 'Export complete!', percentage: 100 }
 
 							// Keep progress visible for a moment before closing
-							await new Promise(resolve => setTimeout(resolve, 500))
+							await pause(500, paced)
 
 							exporting.value = false
 							resolve()
@@ -331,9 +342,11 @@ export function useExport() {
 	 *   instead of it being downloaded
 	 * @param {boolean} [options.shownOnly] - Write only the parts showing
 	 * @param {?THREE.Object3D[]} [options.chosen] - Write only these parts, with all under them
+	 * @param {boolean} [options.paced] - Pause so the progress can be read (each part to its
+	 *   own file does not)
 	 * @return {Promise<void>}
 	 */
-	const exportAsSTL = async (object, filename = 'model', { onFile, shownOnly = false, chosen = null } = {}) => {
+	const exportAsSTL = async (object, filename = 'model', { onFile, shownOnly = false, chosen = null, paced = true } = {}) => {
 		if (!object) {
 			throw new Error('No object provided for export')
 		}
@@ -345,13 +358,13 @@ export function useExport() {
 		try {
 			logger.info('useExport', 'Starting STL export', { filename })
 
-			await new Promise(resolve => setTimeout(resolve, 100))
+			await pause(100, paced)
 
 			const { STLExporter } = await import('three/examples/jsm/exporters/STLExporter.js')
 			const exporter = new STLExporter()
 
 			exportProgress.value = { stage: 'Exporting geometry to STL...', percentage: 40 }
-			await new Promise(resolve => setTimeout(resolve, 150))
+			await pause(150, paced)
 
 			// Parse with binary option for smaller file size
 			// The model as an export writes it, for exactly this synchronous call: a
@@ -361,7 +374,7 @@ export function useExport() {
 			const result = writeSync(object, shown, 'STL', () => exporter.parse(object, { binary: true }))
 
 			exportProgress.value = { stage: 'Creating binary STL file...', percentage: 70 }
-			await new Promise(resolve => setTimeout(resolve, 100))
+			await pause(100, paced)
 
 			const blob = new Blob([result], { type: 'model/stl' })
 
@@ -369,12 +382,12 @@ export function useExport() {
 			logger.info('useExport', 'STL export complete', { filename, sizeMB: `${sizeMB}MB` })
 
 			exportProgress.value = { stage: 'Triggering download...', percentage: 95 }
-			await new Promise(resolve => setTimeout(resolve, 100))
+			await pause(100, paced)
 
 			await deliver(blob, `${filename}.stl`, onFile)
 
 			exportProgress.value = { stage: 'Export complete!', percentage: 100 }
-			await new Promise(resolve => setTimeout(resolve, 500))
+			await pause(500, paced)
 
 			exporting.value = false
 		} catch (error) {
@@ -394,9 +407,11 @@ export function useExport() {
 	 *   instead of it being downloaded
 	 * @param {boolean} [options.shownOnly] - Write only the parts showing
 	 * @param {?THREE.Object3D[]} [options.chosen] - Write only these parts, with all under them
+	 * @param {boolean} [options.paced] - Pause so the progress can be read (each part to its
+	 *   own file does not)
 	 * @return {Promise<void>}
 	 */
-	const exportAsOBJ = async (object, filename = 'model', { onFile, shownOnly = false, chosen = null } = {}) => {
+	const exportAsOBJ = async (object, filename = 'model', { onFile, shownOnly = false, chosen = null, paced = true } = {}) => {
 		if (!object) {
 			throw new Error('No object provided for export')
 		}
@@ -408,13 +423,13 @@ export function useExport() {
 		try {
 			logger.info('useExport', 'Starting OBJ export', { filename })
 
-			await new Promise(resolve => setTimeout(resolve, 100))
+			await pause(100, paced)
 
 			const { OBJExporter } = await import('three/examples/jsm/exporters/OBJExporter.js')
 			const exporter = new OBJExporter()
 
 			exportProgress.value = { stage: 'Exporting geometry to OBJ...', percentage: 40 }
-			await new Promise(resolve => setTimeout(resolve, 150))
+			await pause(150, paced)
 
 			// Parse returns a string
 			// OBJ names each part's material; write the model's own, not a stand-in's, and
@@ -423,7 +438,7 @@ export function useExport() {
 			const result = writeSync(object, shown, 'OBJ', () => exporter.parse(object))
 
 			exportProgress.value = { stage: 'Creating text file...', percentage: 70 }
-			await new Promise(resolve => setTimeout(resolve, 100))
+			await pause(100, paced)
 
 			const blob = new Blob([result], { type: 'model/obj' })
 
@@ -431,12 +446,12 @@ export function useExport() {
 			logger.info('useExport', 'OBJ export complete', { filename, sizeMB: `${sizeMB}MB` })
 
 			exportProgress.value = { stage: 'Triggering download...', percentage: 95 }
-			await new Promise(resolve => setTimeout(resolve, 100))
+			await pause(100, paced)
 
 			await deliver(blob, `${filename}.obj`, onFile)
 
 			exportProgress.value = { stage: 'Export complete!', percentage: 100 }
-			await new Promise(resolve => setTimeout(resolve, 500))
+			await pause(500, paced)
 
 			exporting.value = false
 		} catch (error) {

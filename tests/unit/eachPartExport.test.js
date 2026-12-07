@@ -185,7 +185,8 @@ describe('writePartsEach, the viewer\'s call', () => {
 		const files = await writePartsEach(exporter, root, [{ node: bolt, label: 'Bolt' }], { format: 'STL', base: 'm', millimetresPerUnit: 1, shownOnly: true })
 
 		expect(files.map(({ name }) => name)).toEqual(['m - Bolt.stl'])
-		expect(exportAsSTL).toHaveBeenCalledWith(root, 'm - Bolt', expect.objectContaining({ shownOnly: true, millimetresPerUnit: 1, chosen: [bolt] }))
+		// Each file without the pauses that let one export's progress be read: a part takes what it takes
+		expect(exportAsSTL).toHaveBeenCalledWith(root, 'm - Bolt', expect.objectContaining({ shownOnly: true, millimetresPerUnit: 1, chosen: [bolt], paced: false }))
 		expect(exporter.downloadFile).toHaveBeenCalledWith(expect.any(Blob), 'm-parts.zip')
 	})
 

@@ -160,5 +160,5 @@ export function writePartsEach(exporter, root, parts, { format, base, millimetre
 	if (!writer) {
 		return Promise.reject(new Error(`Unsupported export format: ${format}`))
 	}
-	return exportPartsEach(parts, { base, ext }, (name, options) => writer(root, name, { millimetresPerUnit, shownOnly, ...options }), { onFile, download: exporter.downloadFile })
+	return exportPartsEach(parts, { base, ext }, (name, options) => writer(root, name, { millimetresPerUnit, shownOnly, paced: false, ...options }), { onFile, download: exporter.downloadFile })
 }
