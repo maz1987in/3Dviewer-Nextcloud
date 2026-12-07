@@ -1745,7 +1745,7 @@ All user-visible strings must be wrapped in `t('threedviewer', '...')`. The tran
 
 1. Wrap the string: `t('threedviewer', 'Your text here')`
 2. For variables use `{key}` placeholders: `t('threedviewer', '{count} items', { count: 5 })`
-3. Add the key to `l10n/en.json` in the `translations` object
+3. Add the key to `l10n/en.json` in the `translations` object: `npm run i18n:sync` adds every missing one (and removes those no source uses). A plural, `n('threedviewer', '%n part', '%n parts', count)` or PHP's `$l->n(…)`, is keyed `_%n part_::_%n parts_` with the value `["%n part", "%n parts"]`, which is how Nextcloud's `n()` looks it up
 4. Import: use `import { translate as t } from '@nextcloud/l10n'` in `<script setup>` or composables; use global `t` in Options API components via `app.config.globalProperties`
 5. Avoid: `OC.L10N.translate` (legacy pattern, only in PersonalSettings.vue)
 
@@ -1758,7 +1758,7 @@ All user-visible strings must be wrapped in `t('threedviewer', '...')`. The tran
 | `l10n/de.json` | German |
 | `l10n/es.json` | Spanish |
 
-Translations are maintained manually. There is no automated extraction tool — when adding new `t()` calls, always update `l10n/en.json`.
+`l10n/en.json` is the file Transifex translates from (`.tx/config`), so a string missing from it is never translated. `scripts/check-i18n.mjs` (`npm run i18n:check`) extracts every literal `t()` and `n()` call from `src/` and `lib/` and fails when one is missing from `l10n/en.json`; CI runs it in the eslint workflow, and `tests/unit/l10nSource.test.js` holds the file to it. The extractor is a regular expression, so a string passed in a variable is not seen; write the string where `t()` is called.
 
 ---
 

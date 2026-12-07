@@ -4,8 +4,11 @@
  *
  * Walks all .vue / .js / .ts files under src/ plus .php files under lib/ and
  * extracts every translation call:
- *   JS / Vue: t('threedviewer', 'String', ...)
- *   PHP:      $this->l10n->t('String') / $l->t('String')
+ *   JS / Vue: t('threedviewer', 'String', ...), n('threedviewer', 'One', 'Many', count, ...)
+ *   PHP:      $this->l10n->t('String') / $l->t('String'), $l->n('One', 'Many', $count)
+ *
+ * A plural is keyed `_One_::_Many_` with the value [One, Many], which is how Nextcloud's
+ * n() looks it up in a language file.
  *
  * Compares the extracted string set against l10n/en.json and each other locale
  * file. Reports:
@@ -57,6 +60,15 @@ function walk(dir, exts) {
 // components use (it's registered as a global property by main.js).
 const JS_T_RE = /(?:^|[^a-zA-Z0-9_$.]|this\.)t\s*\(\s*(['"])threedviewer\1\s*,\s*(['"])((?:\\.|(?!\2).)*)\2/g
 const PHP_T_RE = /->t\s*\(\s*(['"])((?:\\.|(?!\1).)*)\1/g
+const JS_N_RE = /(?:^|[^a-zA-Z0-9_$.]|this\.)n\s*\(\s*(['"])threedviewer\1\s*,\s*(['"])((?:\\.|(?!\2).)*)\2\s*,\s*(['"])((?:\\.|(?!\4).)*)\4/g
+const PHP_N_RE = /->n\s*\(\s*(['"])((?:\\.|(?!\1).)*)\1\s*,\s*(['"])((?:\\.|(?!\3).)*)\3/g
+
+/**
+ * @param {string} one - The singular
+ * @param {string} many - The plural
+ * @return {[string, string[]]} Its key in a language file, and its English value
+ */
+const plural = (one, many) => [`_${one}_::_${many}_`, [one, many]]
 
 function unescape(s) {
 	return s.replace(/\\(['"\\nt])/g, (_, ch) => {
@@ -68,34 +80,48 @@ function unescape(s) {
 	})
 }
 
+/** @return {Array<[string, string|string[]]>} Each string's key in en.json and its English value */
 function extractJsStrings(filePath) {
 	const src = readFileSync(filePath, 'utf-8')
-	const matches = [...src.matchAll(JS_T_RE)]
-	return matches.map(m => unescape(m[3]))
+	return [
+		...[...src.matchAll(JS_T_RE)].map(m => [unescape(m[3]), unescape(m[3])]),
+		...[...src.matchAll(JS_N_RE)].map(m => plural(unescape(m[3]), unescape(m[5]))),
+	]
 }
 
+/** @return {Array<[string, string|string[]]>} Each string's key in en.json and its English value */
 function extractPhpStrings(filePath) {
 	const src = readFileSync(filePath, 'utf-8')
-	const matches = [...src.matchAll(PHP_T_RE)]
-	return matches.map(m => unescape(m[2]))
+	return [
+		...[...src.matchAll(PHP_T_RE)].map(m => [unescape(m[2]), unescape(m[2])]),
+		...[...src.matchAll(PHP_N_RE)].map(m => plural(unescape(m[2]), unescape(m[4]))),
+	]
 }
 
 // 1. Collect all translation strings from source.
 const sourceStrings = new Set()
+// The English value of each, the key itself or a plural's two forms
+const sourceValues = new Map()
 const perFileCounts = new Map()
 
 for (const root of SRC_ROOTS) {
 	for (const f of walk(join(ROOT, root), ['.vue', '.js', '.ts', '.mjs'])) {
 		const strings = extractJsStrings(f)
 		if (strings.length > 0) perFileCounts.set(relative(ROOT, f), strings.length)
-		for (const s of strings) sourceStrings.add(s)
+		for (const [key, value] of strings) {
+			sourceStrings.add(key)
+			sourceValues.set(key, value)
+		}
 	}
 }
 for (const root of PHP_ROOTS) {
 	for (const f of walk(join(ROOT, root), ['.php'])) {
 		const strings = extractPhpStrings(f)
 		if (strings.length > 0) perFileCounts.set(relative(ROOT, f), strings.length)
-		for (const s of strings) sourceStrings.add(s)
+		for (const [key, value] of strings) {
+			sourceStrings.add(key)
+			sourceValues.set(key, value)
+		}
 	}
 }
 
@@ -131,9 +157,9 @@ if (SYNC_EN || PRUNE) {
 	let added = 0
 	let removed = 0
 	if (SYNC_EN) {
-		// Add missing keys with value = key. Sorted for a stable diff.
+		// Add missing keys with their English value: the key, or a plural's two forms. Sorted for a stable diff.
 		for (const s of [...missingInEn].sort()) {
-			nextTranslations[s] = s
+			nextTranslations[s] = sourceValues.get(s)
 			added++
 		}
 	}
