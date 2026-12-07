@@ -192,6 +192,11 @@ describe('measureSurfaceChanges: a scan\'s points against a mesh\'s surface', ()
 		expect(measureSurfaceChanges(list, cube(), { millimetresPerUnit: 25.4, farMm: 50.8 }).leftOut).toBe(3)
 		// None, 0 or less leaves none out
 		expect(measureSurfaceChanges(list, cube(), { millimetresPerUnit: 1, farMm: 0 }).leftOut).toBe(0)
+		// With the mesh open, the same points are left out, the sides turned round
+		const turned = measureSurfaceChanges(list, cube(), { millimetresPerUnit: 1, farMm: 3, sign: -1 })
+		expect(turned.leftOut).toBe(3)
+		expect(turned.added.change).toHaveLength(0)
+		expect(listed(turned.removed).map((row) => row[3])).toEqual([expect.closeTo(-1, 5), expect.closeTo(-2, 5)])
 	})
 
 	test('points on the surface are not coloured', () => {

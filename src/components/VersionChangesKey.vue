@@ -21,13 +21,17 @@
 						<span class="diff-swatch diff-swatch-added" aria-hidden="true" />
 						{{ state.largestAdded > state.tolerance
 							? t('threedviewer', 'Added, up to {size}', { size: format(state.largestAdded) })
-							: t('threedviewer', 'Nothing added') }}
+							: (state.leftOut > 0
+								? t('threedviewer', 'Nothing added within {size}', { size: format(state.farMm) })
+								: t('threedviewer', 'Nothing added')) }}
 					</li>
 					<li>
 						<span class="diff-swatch diff-swatch-removed" aria-hidden="true" />
 						{{ state.largestRemoved > state.tolerance
 							? t('threedviewer', 'Removed, up to {size}', { size: format(state.largestRemoved) })
-							: t('threedviewer', 'Nothing removed') }}
+							: (state.leftOut > 0
+								? t('threedviewer', 'Nothing removed within {size}', { size: format(state.farMm) })
+								: t('threedviewer', 'Nothing removed')) }}
 					</li>
 				</ul>
 				<p class="diff-changes-note">

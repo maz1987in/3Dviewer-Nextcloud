@@ -141,6 +141,13 @@ describe('leaving out points far from the mesh', () => {
 		expect(document.body.textContent).toContain(`${(1204).toLocaleString()} points further than 20 mm left out`)
 	})
 
+	test('with the points left out all on one side, that side is said to be empty only within the size', () => {
+		mount({ state: scanMesh({ largestAdded: 0, largestRemoved: 0.3, farMm: 10, leftOut: 5000 }), farMm: 10 })
+		expect(document.body.textContent).toContain('Nothing added within 10 mm')
+		expect(document.body.textContent).toContain('Removed, up to 0.3 mm')
+		expect(document.body.textContent).not.toMatch(/Nothing added(?! within)/)
+	})
+
 	test('with nothing coloured besides the points left out, the key says so', () => {
 		mount({ state: scanMesh({ unchanged: true, farMm: 0.1, leftOut: 1 }), farMm: 0.1 })
 		expect(document.body.textContent).toContain('Nothing changed by more than 0.087 mm, besides the points left out')
