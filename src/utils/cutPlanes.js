@@ -3,7 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  *
  * The cross-section's cut, for picking: what the cut takes away is not drawn, so a click
- * passes through it (utils/modelScaleUtils.js `raycastHit`). The cross-section gives the
+ * passes through it, as do the hover readings and the statistics' pick (utils/modelScaleUtils.js
+ * `firstDrawn`, which `raycastHit` uses). The cross-section gives the
  * renderer's own planes (composables/useClippingPlane.js), which it moves in place, so the
  * cut read is always the one drawn. One full viewer per page has a cross-section.
  */
