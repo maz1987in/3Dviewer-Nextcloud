@@ -60,7 +60,7 @@ type the same sizes. A link copied while comparing should open comparing.
 | Question | Decision |
 |---|---|
 | The field | `v` (versus; `c` is the camera): `s` `'v'` (a version) or `'f'` (another file); `i` the version's id (its timestamp, digits) or the file's id (a positive integer); `o` 1 with Overlay on; `x` 1 with Changes on; `t` and `d` the smallest change and the far size in millimetres, when chosen. `viewLink.js` checks each; a malformed `v` is dropped and the rest of the view kept. |
-| Capture | `captureViewState({ comparison })` from `ThreeViewer.linkedComparison()`: null unless comparing a version or a Nextcloud file with its model loaded; `x` only while Changes is shown, `t`/`d` from `changesToleranceMm`/`changesFarMm`. A bookmark deletes it, as `chosen`; the public link takes only the camera and parts. |
+| Capture | `captureViewState({ comparison })` from `ThreeViewer.linkedComparisonNow()` (`utils/linkedComparison.js` `linkedComparison`): null unless comparing a version or a Nextcloud file with its model loaded; `x` only while Changes is shown, `t`/`d` from `changesToleranceMm`/`changesFarMm`. A bookmark deletes it, as `chosen`; the public link takes only the camera and parts. |
 | Apply | `applyLinkedComparison(c, view)`, from `applyLinkedView` when the link names one, in the full viewer for a logged-in user with a model loaded that Compare is offered for: enters comparison mode, loads the version or the file as the pickers do, awaits the placing (`addLoadedComparisonModel` now returns a promise settled after its fit) and the saved fit, turns Overlay on, sets the link's sizes after the pair's own are read, runs Changes when offered, and puts the link's camera back last. Any failure: the toast, comparison mode left, the rest as applied. |
 | The file's path | `fetchStatus([id])`: `dir` and `name` (relative to the reader's home); `'/' + name` for a file at the top. A file the reader cannot read is absent from the answer. |
 | Waiting for the saved fit | `useSavedAlignment` is asked as now, by the watch; `applyLinkedComparison` waits for that ask (`savedAlignmentAsked`, the watch's promise) before Changes. |
@@ -73,6 +73,6 @@ type the same sizes. A link copied while comparing should open comparing.
 - `linkedComparison` helper tests: capture for a version, a file, a local model (none); the path
   from a status; apply's order with fakes (load, placing, overlay, sizes, Changes, camera) and its
   failures (no version, no status, a load that fails).
-- Browser (`view-links.spec.ts`): a link copied while comparing with an earlier version with
+- Browser (`version-comparison.spec.ts`, which mocks the versions): a link copied while comparing with an earlier version with
   Overlay on and Changes on carries `v`; opened, it compares the same version with Overlay and
   Changes on.

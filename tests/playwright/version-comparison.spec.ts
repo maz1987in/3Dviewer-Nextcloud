@@ -707,3 +707,42 @@ test('a scan\'s points far from the mesh, the bench it sat on, are left out with
 	await expect(far).toBeFocused()
 	expect(errors).toEqual([])
 })
+
+const viewLink = (view: object) => `1.${Buffer.from(JSON.stringify(view)).toString('base64url')}`
+const readViewLink = (value: string) => JSON.parse(Buffer.from(value.slice(2), 'base64url').toString())
+
+test('a view link names the version compared, Overlay and Changes, and opens them again', async ({ page, context }) => {
+	await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+	const { errors } = await compareWithVersion(page)
+	await page.getByRole('button', { name: 'Overlay' }).click()
+	await page.getByRole('button', { name: /^Changes/ }).click()
+	const key = page.locator('.diff-changes')
+	await expect(key).toContainText('Removed, up to 10.0 mm')
+	const size = key.getByRole('spinbutton', { name: /^Smallest change coloured, in/ })
+	await size.fill('12')
+	await size.press('Enter')
+	await expect(key).toContainText('Nothing changed by more than 12.0 mm')
+
+	await page.locator('.slide-out-panel').getByRole('button', { name: /^Copy link to this view/ }).click()
+	const copied = new URL(await page.evaluate(() => navigator.clipboard.readText()))
+	const compared = readViewLink(copied.searchParams.get('view')!).v
+	expect(compared).toEqual({ s: 'v', i: expect.stringMatching(/^[0-9]+$/), o: 1, x: 1, t: 12 })
+
+	// Opened by someone with none of the sizes kept: the link's size is used
+	await page.evaluate(() => localStorage.removeItem('threedviewer:changes-sizes'))
+	await openViewer(page, server.url, MODEL, { user: 'alice', openPanel: false, query: `view=${copied.searchParams.get('view')}` })
+	await expect(page.locator('.diff-label-comp')).not.toHaveText('', { timeout: 30000 })
+	await expect(page.getByRole('button', { name: 'Overlay' })).toHaveAttribute('aria-pressed', 'true')
+	await expect(page.getByRole('button', { name: /^Changes/ })).toHaveAttribute('aria-pressed', 'true')
+	await expect(key).toContainText('Nothing changed by more than 12.0 mm', { timeout: 30000 })
+	await expect(size).toHaveValue('12.0')
+	expect(errors).toEqual([])
+})
+
+test('a view link to a version no longer kept says so, and opens the model alone', async ({ page }) => {
+	await mockVersions(page, fixture('owner-two-versions.xml'))
+	await openViewer(page, server.url, MODEL, { user: 'alice', query: `view=${viewLink({ c: { p: [30, 40, 50], t: [5, 5, 5], z: 1, o: 0 }, v: { s: 'v', i: '1000000001' } })}` })
+	await expect(page.getByText("Couldn't open the comparison in this link")).toBeVisible({ timeout: 30000 })
+	await expect(page.locator('.diff-label-comp')).toHaveCount(0)
+	await expect(versionButton(page)).toBeVisible()
+})

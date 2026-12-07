@@ -31,7 +31,7 @@ the same fit back, and wants others to see what they saw.
 
 ## Non-goals
 
-- A view link holding a comparison and its alignment. View links hold no comparison today.
+- A view link holding a comparison and its alignment. View links hold no comparison today. *(Done: a view link now names the comparison, which opens laid by its saved fit; see `2026-12-07-comparison-in-view-links-design.md`.)*
 - Saving more than one fit for a pair, or naming them.
 - Applying a saved fit again after a unit is changed during the same comparison; comparing again
   does.
