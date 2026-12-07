@@ -75,10 +75,13 @@ export function comparedPath(status) {
  * @param {function(LinkedComparison): Promise<void>} steps.load - Find, load and place it
  * @param {function(): Promise<void>} steps.savedFit - Settled once the saved fit was asked for
  * @param {function(): void} steps.overlay - Lay it over the open model
+ * @param {function(): boolean} steps.overlayOffered - Whether Overlay is offered for the pair: another
+ *   file only once aligned, as its button is
  * @param {function({toleranceMm: ?number, farMm: ?number}): void} steps.setSizes - Changes' sizes
  * @param {function(): boolean} steps.changesOffered - Whether Changes is offered for the pair
  * @param {function(): Promise<void>} steps.showChanges - Measure and colour what changed
- * @param {function(): void} steps.camera - Put the link's camera back
+ * @param {function(): (void|Promise<void>)} steps.camera - Put the link's camera back, once the fits
+ *   the loads, Overlay and a saved fit asked for (a frame later) are done
  * @param {function(Error): void} steps.fail - Say it could not be opened
  * @return {Promise<boolean>} Whether the comparison was opened
  */
@@ -90,18 +93,18 @@ export async function applyLinkedComparison(linked, steps) {
 			return false
 		}
 		steps.fail(error)
-		steps.camera()
+		await steps.camera()
 		return false
 	}
 	// A fit that cannot be asked for leaves the pair as Compare placed it
 	await steps.savedFit().catch(() => {})
-	if (linked.overlay) {
+	if (linked.overlay && steps.overlayOffered()) {
 		steps.overlay()
 	}
 	if (linked.changes && steps.changesOffered()) {
 		steps.setSizes({ toleranceMm: linked.toleranceMm, farMm: linked.farMm })
 		await steps.showChanges()
 	}
-	steps.camera()
+	await steps.camera()
 	return true
 }

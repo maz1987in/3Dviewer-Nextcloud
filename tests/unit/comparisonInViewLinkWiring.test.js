@@ -43,7 +43,7 @@ test('a link naming a comparison opens it, in the full viewer for someone signed
 	expect(open).toContain("await import('../thumbnails/thumbnailApi.js')")
 	expect(open).toContain('comparedPath(')
 	// The link's camera, after the fits loading and Overlay make
-	expect(open).toContain('camera: () => applyLinkedCamera(view,')
+	expect(open).toContain('applyLinkedCamera(view,')
 	// The link's sizes are for this comparison, not kept as the reader's own
 	expect(open).not.toContain('keepChangesSizes')
 	expect(open).not.toContain('setChangesTolerance')
@@ -59,4 +59,22 @@ test('the ask for a saved fit can be waited for', () => {
 	expect(VIEWER).toContain('savedAlignmentAsked = loadSavedAlignment()')
 	const open = block('function openLinkedComparison(view) {')
 	expect(open).toMatch(/savedFit: async \(\) => \{\s*await nextTick\(\)\s*await savedAlignmentAsked\s*\}/)
+})
+
+test('Overlay from a link only for a pair it is offered for, as its button is', () => {
+	const open = block('function openLinkedComparison(view) {')
+	expect(open).toContain("overlayOffered: () => comparison.comparisonSource.value === 'version' || comparison.aligned.value,")
+})
+
+test('the link\'s camera waits two frames, for the fits Overlay and a saved fit ask for', () => {
+	const open = block('function openLinkedComparison(view) {')
+	expect(open).toMatch(/camera: async \(\) => \{[^\n]*\n(\s*\/\/[^\n]*\n)?\s*await new Promise\(\(resolve\) => requestAnimationFrame\(\(\) => requestAnimationFrame\(resolve\)\)\)\s*applyLinkedCamera\(view,/)
+})
+
+test('a size from a link is never kept as the reader\'s own: only the size typed is', () => {
+	const open = block('function openLinkedComparison(view) {')
+	expect(open).toContain('linkedSizesKey = changesPairKey.value')
+	expect(VIEWER).toMatch(/const keepChangesSizes = \(typed\) => \{\s*const key = changesPairKey\.value\s*const sizes = key !== null && key === linkedSizesKey \? \{ \.\.\.readChangesSizes\(key\), \[typed\]: changesSizes\(\)\[typed\] \} : changesSizes\(\)\s*writeChangesSizes\(key, sizes\)\s*\}/)
+	expect(VIEWER).toMatch(/const setChangesTolerance = \(mm\) => \{\s*changesToleranceMm\.value = mm\s*keepChangesSizes\('toleranceMm'\)/)
+	expect(VIEWER).toMatch(/const setChangesFar = \(mm\) => \{\s*changesFarMm\.value = mm\s*keepChangesSizes\('farMm'\)/)
 })

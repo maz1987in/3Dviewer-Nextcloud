@@ -746,3 +746,36 @@ test('a view link to a version no longer kept says so, and opens the model alone
 	await expect(page.locator('.diff-label-comp')).toHaveCount(0)
 	await expect(versionButton(page)).toBeVisible()
 })
+
+/** The camera, in the open model's own space, which is what a link holds. */
+const cameraInModel = (page: Page) => page.evaluate(() => {
+	const viewer = (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer
+	const model = viewer.modelRoot
+	model.updateWorldMatrix(true, false)
+	return model.worldToLocal(viewer.camera.camera.value.position.clone()).toArray() as number[]
+})
+
+test('a view link with Overlay and no Changes keeps its sender\'s camera, not the fit Overlay makes', async ({ page }) => {
+	await mockVersions(page, fixture('owner-two-versions.xml'))
+	const view = viewLink({ c: { p: [30, 40, 50], t: [5, 5, 5], z: 1, o: 0 }, v: { s: 'v', i: '1793160498', o: 1 } })
+	const { errors } = await openViewer(page, server.url, MODEL, { user: 'alice', query: `view=${view}` })
+	await expect(page.getByRole('button', { name: 'Overlay' })).toHaveAttribute('aria-pressed', 'true', { timeout: 30000 })
+	await page.waitForTimeout(500)
+	const [x, y, z] = await cameraInModel(page)
+	expect(Math.abs(x - 30) + Math.abs(y - 40) + Math.abs(z - 50)).toBeLessThan(1)
+	expect(errors).toEqual([])
+})
+
+test('a size typed after opening a link is kept, and the link\'s other size is not', async ({ page }) => {
+	await mockVersions(page, fixture('owner-two-versions.xml'))
+	const view = viewLink({ c: { p: [30, 40, 50], t: [5, 5, 5], z: 1, o: 0 }, v: { s: 'v', i: '1793160498', x: 1, t: 12, d: 5000 } })
+	await openViewer(page, server.url, MODEL, { user: 'alice', query: `view=${view}` })
+	const key = page.locator('.diff-changes')
+	await expect(key).toContainText('Nothing changed by more than 12.0 mm', { timeout: 30000 })
+	expect(await page.evaluate(() => localStorage.getItem('threedviewer:changes-sizes'))).toBeNull()
+
+	await key.getByRole('button', { name: 'Automatic' }).click()
+	await expect(key).toContainText('Removed, up to 10.0 mm')
+	// Automatic and no far size typed: nothing is kept for the pair, not the link's 5 m
+	expect(await page.evaluate(() => localStorage.getItem('threedviewer:changes-sizes') ?? '')).not.toContain('5000')
+})

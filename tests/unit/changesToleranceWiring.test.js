@@ -50,9 +50,9 @@ test('the pair is the open file and the file or version compared, and none on a 
 })
 
 test('a size typed is kept for the pair', () => {
-	expect(SOURCE).toMatch(/const keepChangesSizes = \(\) => writeChangesSizes\(changesPairKey\.value, changesSizes\(\)\)/)
-	expect(SOURCE).toMatch(/const setChangesTolerance = \(mm\) => \{\s*changesToleranceMm\.value = mm\s*keepChangesSizes\(\)\s*measureChangesAgain\(\)\s*\}/)
-	expect(SOURCE).toMatch(/const setChangesFar = \(mm\) => \{\s*changesFarMm\.value = mm\s*keepChangesSizes\(\)\s*measureChangesAgain\(\)\s*\}/)
+	expect(SOURCE).toMatch(/const keepChangesSizes = \(typed\) => \{[\s\S]*?writeChangesSizes\(key, sizes\)/)
+	expect(SOURCE).toMatch(/const setChangesTolerance = \(mm\) => \{\s*changesToleranceMm\.value = mm\s*keepChangesSizes\('toleranceMm'\)\s*measureChangesAgain\(\)\s*\}/)
+	expect(SOURCE).toMatch(/const setChangesFar = \(mm\) => \{\s*changesFarMm\.value = mm\s*keepChangesSizes\('farMm'\)\s*measureChangesAgain\(\)\s*\}/)
 })
 
 test('the key writes a change as its field does, with three figures under one of the unit', () => {

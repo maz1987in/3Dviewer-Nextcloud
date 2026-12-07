@@ -3425,7 +3425,14 @@ export default {
 				versionId: comparison.comparisonVersion.value?.id ?? null,
 			}))
 		})
-		const keepChangesSizes = () => writeChangesSizes(changesPairKey.value, changesSizes())
+		// The pair whose sizes a view link set: they are its sender's, so typing one size there
+		// keeps that size and leaves the other as the reader last kept it
+		let linkedSizesKey = null
+		const keepChangesSizes = (typed) => {
+			const key = changesPairKey.value
+			const sizes = key !== null && key === linkedSizesKey ? { ...readChangesSizes(key), [typed]: changesSizes()[typed] } : changesSizes()
+			writeChangesSizes(key, sizes)
+		}
 		const loadVersionChanges = () => {
 			versionChangesLoading ??= import('../composables/useVersionChanges.js').then(({ useVersionChanges }) => {
 				versionChanges.value = markRaw(useVersionChanges({
@@ -3489,7 +3496,7 @@ export default {
 		 */
 		const setChangesTolerance = (mm) => {
 			changesToleranceMm.value = mm
-			keepChangesSizes()
+			keepChangesSizes('toleranceMm')
 			measureChangesAgain()
 		}
 
@@ -3501,7 +3508,7 @@ export default {
 		 */
 		const setChangesFar = (mm) => {
 			changesFarMm.value = mm
-			keepChangesSizes()
+			keepChangesSizes('farMm')
 			measureChangesAgain()
 		}
 
@@ -4820,13 +4827,19 @@ export default {
 					await savedAlignmentAsked
 				},
 				overlay: () => comparison.setOverlay(true, modelRoot.value, fitCameraToModels, scene.value),
+				overlayOffered: () => comparison.comparisonSource.value === 'version' || comparison.aligned.value,
 				setSizes: ({ toleranceMm, farMm }) => {
+					linkedSizesKey = changesPairKey.value
 					changesToleranceMm.value = toleranceMm
 					changesFarMm.value = farMm
 				},
 				changesOffered: () => changesAvailable.value,
 				showChanges: () => toggleChanges(),
-				camera: () => applyLinkedCamera(view, new THREE.Box3().setFromObject(modelRoot.value ?? root)),
+				camera: async () => {
+					// Overlay and a saved fit fit the camera to the models a frame later
+					await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+					applyLinkedCamera(view, new THREE.Box3().setFromObject(modelRoot.value ?? root))
+				},
 				fail: (error) => {
 					logger.warn('ThreeViewer', 'Could not open the comparison in a view link', error)
 					renderPaused.value = false

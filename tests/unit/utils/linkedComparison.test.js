@@ -42,7 +42,7 @@ describe('comparedPath', () => {
 })
 
 describe('applyLinkedComparison', () => {
-	function steps({ offered = true, load = () => Promise.resolve(), savedFit = () => Promise.resolve() } = {}) {
+	function steps({ offered = true, overlayOffered = true, camera, load = () => Promise.resolve(), savedFit = () => Promise.resolve() } = {}) {
 		const order = []
 		const record = (name, result) => jest.fn((...args) => {
 			order.push(args.length ? [name, ...args] : name)
@@ -54,10 +54,11 @@ describe('applyLinkedComparison', () => {
 				load: record('load', load),
 				savedFit: record('savedFit', savedFit),
 				overlay: record('overlay'),
+				overlayOffered: jest.fn(() => overlayOffered),
 				setSizes: record('setSizes'),
 				changesOffered: jest.fn(() => offered),
 				showChanges: record('showChanges', () => Promise.resolve()),
-				camera: record('camera'),
+				camera: record('camera', camera),
 				fail: record('fail'),
 			},
 		}
@@ -102,5 +103,35 @@ describe('applyLinkedComparison', () => {
 		const { order, steps: s } = steps({ load: () => Promise.reject(stopped) })
 		await expect(applyLinkedComparison(linked, s)).resolves.toBe(false)
 		expect(order).toEqual([['load', linked]])
+	})
+
+	test('Overlay is left off for a pair it is not offered for, another file not aligned', async () => {
+		const { order, steps: s } = steps({ overlayOffered: false, offered: false })
+		await expect(applyLinkedComparison(linked, s)).resolves.toBe(true)
+		expect(order).toEqual([['load', linked], 'savedFit', 'camera'])
+	})
+
+	test('settles only once the camera is put back, after the fits waiting for a frame', async () => {
+		let placed
+		const { steps: s } = steps({ camera: () => new Promise((resolve) => { placed = resolve }) })
+		let settled = false
+		const applied = applyLinkedComparison(linked, s).then(() => { settled = true })
+		await new Promise((resolve) => setTimeout(resolve, 0))
+		expect(s.camera).toHaveBeenCalled()
+		expect(settled).toBe(false)
+		placed()
+		await applied
+		expect(settled).toBe(true)
+	})
+
+	test('a comparison that cannot be opened waits for the camera too', async () => {
+		let placed
+		const { steps: s } = steps({ load: () => Promise.reject(new Error('gone')), camera: () => new Promise((resolve) => { placed = resolve }) })
+		let settled = false
+		const applied = applyLinkedComparison(linked, s).then(() => { settled = true })
+		await new Promise((resolve) => setTimeout(resolve, 0))
+		expect(settled).toBe(false)
+		placed()
+		await expect(applied).resolves.toBeUndefined()
 	})
 })
