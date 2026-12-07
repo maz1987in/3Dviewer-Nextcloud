@@ -104,6 +104,15 @@ describe('the export overlay while each part is written', () => {
 		expect(VIEWER).toMatch(/\n\t\t\texportProgressShown,\n/)
 	})
 
+	test('shows the set complete, its bar full, for a moment before the overlay closes, as a single export does', () => {
+		expect(shown).toMatch(/\} else if \(step\.step === 'done'\) \{\s*stage = t\('threedviewer', 'Export complete'\)/)
+		const written = handleExport.indexOf('await writePartsEach(')
+		const held = handleExport.indexOf('await new Promise((resolve) => setTimeout(resolve, SET_DONE_MS))')
+		expect(held).toBeGreaterThan(written)
+		expect(held).toBeLessThan(handleExport.indexOf('exported(`${baseFilename}-parts.zip`'))
+		expect(VIEWER).toContain('const SET_DONE_MS = 500')
+	})
+
 	test('a part\'s long name with no spaces wraps inside the card, not past its edge', () => {
 		const rule = /\n\.export-stage \{[^}]*\}/.exec(VIEWER)?.[0] ?? ''
 		expect(rule).toContain('overflow-wrap: anywhere;')

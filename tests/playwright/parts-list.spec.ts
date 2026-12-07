@@ -843,6 +843,9 @@ test.describe('exporting only the parts showing', () => {
 		// Both parts written: the set's bar at 80 %, the saves its last fifth
 		await expect(overlay.locator('.export-percentage')).toHaveText('80%')
 		release()
+		// Complete, its bar full, for a moment before it closes
+		await expect(overlay.locator('.export-stage')).toHaveText('Export complete')
+		await expect(overlay.locator('.export-percentage')).toHaveText('100%')
 		await expect(page.getByText('Saved 2 files next to the model')).toBeVisible()
 		await expect(overlay).toHaveCount(0)
 		expect(puts).toEqual(['assembly - Bolt.stl', 'assembly - Housing.stl'])

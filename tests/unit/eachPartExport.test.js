@@ -189,7 +189,7 @@ describe('the set\'s progress', () => {
 	const write = async (name, { onFile }) => onFile(new Blob([name]), `${name}.stl`)
 	const parts = ['Bolt', 'Nut'].map((label) => ({ node: label, label }))
 
-	test('says which part is written, then each file saved', async () => {
+	test('says which part is written, then each file saved, then that the set is done', async () => {
 		const onProgress = jest.fn()
 
 		await exportPartsEach(parts, { base: 'm', ext: 'stl' }, write, { onFile: jest.fn(), download: jest.fn(), onProgress })
@@ -199,17 +199,18 @@ describe('the set\'s progress', () => {
 			{ step: 'part', index: 1, total: 2, label: 'Nut' },
 			{ step: 'save', index: 0, total: 2 },
 			{ step: 'save', index: 1, total: 2 },
+			{ step: 'done', total: 2 },
 		])
 	})
 
-	test('says the files are zipped before the download', async () => {
+	test('says the files are zipped before the download, and the set done after it', async () => {
 		const events = []
 		const onProgress = jest.fn(({ step }) => events.push(step))
 		const download = jest.fn(() => events.push('download'))
 
 		await exportPartsEach(parts, { base: 'm', ext: 'stl' }, write, { download, onProgress })
 
-		expect(events).toEqual(['part', 'part', 'zip', 'download'])
+		expect(events).toEqual(['part', 'part', 'zip', 'download', 'done'])
 	})
 
 	test('counts the files saved, not the parts, when a part had nothing the format holds', async () => {
@@ -246,6 +247,8 @@ describe('the set\'s progress', () => {
 		[{ step: 'save', index: 0, total: 2 }, 0, 80],
 		[{ step: 'save', index: 1, total: 2 }, 0, 90],
 		[{ step: 'zip' }, 0, 90],
+		// Once the files are saved or downloaded, the bar is full, as a single export's is
+		[{ step: 'done', total: 2 }, 0, 100],
 		[{ step: 'part', index: 0, total: 1 }, 250, 80],
 	])('the bar for the set at %j, the single export at %d%%: %d%%', (step, inner, expected) => {
 		expect(eachPartPercentage(step, inner)).toBe(expected)

@@ -18,10 +18,14 @@ zipping them shows no overlay at all, though either can take seconds.
 - The overlay says which step the set is on:
   - "Writing part {n} of {total}: {name}", the part's label as Parts shows it;
   - "Saving file {n} of {total}", while each file is saved next to the model;
-  - "Packing the files into a ZIP", before the download.
+  - "Packing the files into a ZIP", before the download;
+  - "Export complete", once the files are saved or downloaded.
 - One bar for the set. Writing the parts fills it to 80 %, each part its share, moved by
   that part's own export within its share; saving moves it from 80 % to 100 % file by file;
-  the ZIP stands at 90 %.
+  the ZIP stands at 90 %. Once the set is done the bar is full, and it stays on screen for
+  500 ms before it closes, as a single export's 100 % does. (Added later: before, the
+  overlay closed at 90 % for a ZIP, and short of 100 % for files saved, so the set never
+  looked finished.)
 
 ## Non-goals
 

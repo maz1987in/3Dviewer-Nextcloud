@@ -104,7 +104,8 @@ export async function zipped(files) {
  * @param {function(object): void} [deliver.onProgress] - Told each step of the set:
  *   `{ step: 'part', index, total, label }` before each part is written,
  *   `{ step: 'save', index, total }` before each file is saved (`total` the files written),
- *   `{ step: 'zip' }` before the files are zipped
+ *   `{ step: 'zip' }` before the files are zipped, `{ step: 'done', total }` once they are
+ *   saved or downloaded
  * @return {Promise<Array<{blob: Blob, name: string}>>} The files written
  * @throws {NothingToExportError} With no part that has anything the format holds
  * @throws {Error} A save's failure, with `saved` (how many were saved before it) and `total`
@@ -140,6 +141,7 @@ export async function exportPartsEach(parts, naming, write, { onFile, download, 
 		onProgress({ step: 'zip' })
 		download(await zipped(files), `${naming.base}-parts.zip`)
 	}
+	onProgress({ step: 'done', total: files.length })
 	return files
 }
 
@@ -149,7 +151,7 @@ const WRITTEN = 80
 /**
  * The set's bar, from its step and the single export's own percentage: each part its
  * share of the first 80 %, moved by its export within that share; each file saved its
- * share of the rest; the ZIP halfway through the rest.
+ * share of the rest; the ZIP halfway through the rest; the set done, all of it.
  *
  * @param {{step: string, index?: number, total?: number}} step - The step, as onProgress tells it
  * @param {number} inner - The single export's own percentage, 0–100
@@ -157,6 +159,9 @@ const WRITTEN = 80
  */
 export function eachPartPercentage({ step, index = 0, total = 1 }, inner) {
 	const share = Math.min(Math.max(Number(inner) || 0, 0), 100) / 100
+	if (step === 'done') {
+		return 100
+	}
 	const done = step === 'part'
 		? ((index + share) / total) * WRITTEN
 		: step === 'save'
