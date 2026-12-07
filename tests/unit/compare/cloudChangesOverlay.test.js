@@ -52,11 +52,11 @@ test('the points left out are drawn grey at full strength, after the colours, an
 	expect(group.children.map((points) => points.name)).toEqual(['tdv-scan-changes-added', 'tdv-scan-changes-removed', 'tdv-scan-changes-left-out'])
 	const grey = group.children[2]
 	expect(Array.from(grey.geometry.getAttribute('position').array)).toEqual([0, 0, -9, 1, 1, -9])
-	expect(Array.from(grey.geometry.getAttribute('change').array).every(Number.isNaN)).toBe(true)
-	const colour = grey.geometry.getAttribute('color')
-	expect([colour.getX(1), colour.getY(1), colour.getZ(1)].map((v) => v.toFixed(2))).toEqual(rgb(LEFT_OUT_COLOR).map((v) => v.toFixed(2)))
-	expect(colour.getW(0)).toBeCloseTo(STRONGEST, 2)
-	expect(grey.material).toMatchObject({ size: 3, vertexColors: true, transparent: true, depthWrite: false })
+	// One colour for them all, and no change to read: nothing per point but where it is
+	expect(Object.keys(grey.geometry.attributes)).toEqual(['position'])
+	expect(grey.material.color.toArray().map((v) => v.toFixed(4))).toEqual(rgb(LEFT_OUT_COLOR).map((v) => v.toFixed(4)))
+	expect(grey.material.opacity).toBeCloseTo(STRONGEST, 6)
+	expect(grey.material).toMatchObject({ size: 3, vertexColors: false, transparent: true, depthWrite: false })
 	expect(grey.material.clippingPlanes).toBe(planes)
 	expect(grey.userData.viewerOverlay).toBe(true)
 })

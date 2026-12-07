@@ -33,7 +33,7 @@ import { createOverlaySet, compileQuietly } from '../printCheck/surfaceOverlay.j
 import { measureChanges, measureScanChanges, measureSurfaceChanges } from '../printCheck/printCheckClient.js'
 import { changeTolerance } from '../compare/versionChanges.js'
 import { ADDED_COLOR, REMOVED_COLOR, FAINTEST, STRONGEST } from '../compare/changeColours.js'
-import { createCloudChangesOverlay, disposeCloudChangesOverlay } from '../compare/cloudChangesOverlay.js'
+import { createCloudChangesOverlay, disposeCloudChangesOverlay, LEFT_OUT_NAME } from '../compare/cloudChangesOverlay.js'
 import { withPartsTogether } from '../utils/viewerTransforms.js'
 import { isHelperMesh } from '../utils/modelScaleUtils.js'
 import { comparisonModelRoot, originOf } from './useComparison.js'
@@ -364,9 +364,12 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 		const { group, mmPerLocal } = scanColours
 		// Its matrix is set by sync; its world matrix otherwise waits for the next render
 		group.updateMatrixWorld(true)
+		// Only the coloured points have a change to read: the points left out (a bench, a room)
+		// are often most of the scan, and one nearer the eye would hide a colour's reading
+		const coloured = group.children.filter((points) => points.name !== LEFT_OUT_NAME)
 		// Six pixels where the colours are: over the open model, which may be the mesh
 		const sphere = new THREE.Sphere()
-		for (const points of group.children) {
+		for (const points of coloured) {
 			if (!points.geometry.boundingSphere) {
 				points.geometry.computeBoundingSphere()
 			}
@@ -375,7 +378,7 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 		// In the colours' own units: three.js scales the threshold by the points' own scale only,
 		// not by the open root's (a loader's rescale) above them
 		raycaster.params.Points.threshold = pixelsAt(view, rect.height, sphere.center.applyMatrix4(group.matrixWorld), 6) / (group.matrixWorld.getMaxScaleOnAxis() || 1)
-		const hit = raycaster.intersectObject(group, true)[0]
+		const hit = raycaster.intersectObjects(coloured, false)[0]
 		const value = hit ? hit.object.geometry.getAttribute('change').getX(hit.index) : NaN
 		return Number.isFinite(value) ? value * mmPerLocal : null
 	}
@@ -417,7 +420,10 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 		scanColours = { group, openRoot, cloud, mmPerLocal }
 		syncScanColours()
 		read(scene).add(group)
-		startHover(pickScanChange)
+		// With only points left out, nothing is coloured to read
+		if (!unchanged) {
+			startHover(pickScanChange)
+		}
 	}
 
 	/**

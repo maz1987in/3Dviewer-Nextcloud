@@ -464,6 +464,40 @@ describe('a scan against a mesh', () => {
 		expect(changes.hoverMm.value).toBeNull()
 	})
 
+	test('a point left out nearer the eye does not hide the change of a coloured point behind it', async () => {
+		const openModel = mesh()
+		const { scene, earlier } = await compare(openModel, scan([1000, 2000, 30]), { filename: 'part.ply', mmPerUnit: 1 })
+		const canvas = document.createElement('canvas')
+		canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100 })
+		const at = new THREE.Vector3(0, 3, 0).applyMatrix4(openModel.matrixWorld)
+		const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 1000)
+		camera.position.copy(at).add(new THREE.Vector3(0, 0, 40))
+		camera.lookAt(at)
+		camera.updateMatrixWorld(true)
+		const changes = useVersionChanges({ scene: () => scene, camera: () => camera, renderer: () => ({ domElement: canvas }), mmPerUnit: () => 1 })
+		answerSurface({ far: [[0, 3, 5]], removed: [[[0, 3, 0], -2]], tolerance: 0.01, largestRemoved: 2 })
+
+		await changes.run(openModel, earlier, new THREE.Matrix4(), { farMm: 20 })
+		canvas.dispatchEvent(new MouseEvent('pointermove', { clientX: 50, clientY: 50 }))
+		await new Promise((resolve) => setTimeout(resolve, 50))
+
+		expect(changes.hoverMm.value).toBeCloseTo(-2, 4)
+	})
+
+	test('with only points left out, there is nothing to read, and the pointer is not followed', async () => {
+		const openModel = mesh()
+		const { scene, earlier } = await compare(openModel, scan([1000, 2000, 30]), { filename: 'part.ply', mmPerUnit: 1 })
+		const canvas = document.createElement('canvas')
+		const listen = jest.spyOn(canvas, 'addEventListener')
+		const changes = useVersionChanges({ scene: () => scene, camera: () => new THREE.PerspectiveCamera(), renderer: () => ({ domElement: canvas }), mmPerUnit: () => 1 })
+		answerSurface({ far: [[0, 3, 0]] })
+
+		await changes.run(openModel, earlier, new THREE.Matrix4(), { farMm: 20 })
+
+		expect(scene.children.find((child) => child.name === 'tdv-scan-changes')).toBeDefined()
+		expect(listen).not.toHaveBeenCalledWith('pointermove', expect.anything())
+	})
+
 	test('pointing beside a colour over an open mesh scaled by its loader still reads it', async () => {
 		const openModel = mesh()
 		// An FBX in centimetres, say: the loader scales its root
