@@ -155,7 +155,7 @@ self.onmessage = (event) => {
 				sign,
 				onProgress: (done, total) => self.postMessage({ id, type: 'progress', done, total }),
 			})
-			const buffers = [result.added.positions, result.added.change, result.removed.positions, result.removed.change].map((values) => values.buffer)
+			const buffers = [result.added.positions, result.added.change, result.removed.positions, result.removed.change, result.far.positions].map((values) => values.buffer)
 			self.postMessage({ id, type: 'result', result }, buffers)
 			return
 		}

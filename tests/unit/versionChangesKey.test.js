@@ -141,6 +141,19 @@ describe('leaving out points far from the mesh', () => {
 		expect(document.body.textContent).toContain(`${(1204).toLocaleString()} points further than 20 mm left out`)
 	})
 
+	test('the count of points left out has the grey swatch they are drawn in', () => {
+		mount({ state: scanMesh({ farMm: 20, leftOut: 3 }), farMm: 20 })
+		const swatch = document.querySelector('.diff-swatch-left-out')
+		expect(swatch).not.toBeNull()
+		expect(swatch.getAttribute('aria-hidden')).toBe('true')
+		expect(swatch.parentElement.textContent).toContain('3 points further than 20 mm left out')
+	})
+
+	test('with none left out, there is no grey swatch', () => {
+		mount({ state: scanMesh({ farMm: 20, leftOut: 0 }), farMm: 20 })
+		expect(document.querySelector('.diff-swatch-left-out')).toBeNull()
+	})
+
 	test('with the points left out all on one side, that side is said to be empty only within the size', () => {
 		mount({ state: scanMesh({ largestAdded: 0, largestRemoved: 0.3, farMm: 10, leftOut: 5000 }), farMm: 10 })
 		expect(document.body.textContent).toContain('Nothing added within 10 mm')

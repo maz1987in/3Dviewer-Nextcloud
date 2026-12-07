@@ -77,7 +77,7 @@ test('surfaceChanges moves the scan by its matrix, measures it against the mesh,
 	expect([...message.result.added.positions]).toEqual([2, 0.5, 0.5])
 	expect(message.result.added.change[0]).toBeCloseTo(1, 5)
 	expect(message.result.removed.change).toHaveLength(0)
-	expect(transfer).toEqual([message.result.added.positions.buffer, message.result.added.change.buffer, message.result.removed.positions.buffer, message.result.removed.change.buffer])
+	expect(transfer).toEqual([message.result.added.positions.buffer, message.result.added.change.buffer, message.result.removed.positions.buffer, message.result.removed.change.buffer, message.result.far.positions.buffer])
 	expect(posted.some(({ message: m }) => m.id === 7 && m.type === 'progress')).toBe(true)
 
 	send({ id: 8, type: 'surfaceChanges', parts: [{ positions: Float32Array.from([1.5, 0.5, 0.5]) }, { positions: part.positions, index: part.index }], matrix: null, millimetresPerUnit: 1, sign: -1 })
@@ -94,6 +94,8 @@ test('surfaceChanges moves the scan by its matrix, measures it against the mesh,
 	send({ id: 11, type: 'surfaceChanges', parts: [{ positions: Float32Array.from([1.5, 0.5, 0.5]) }, { positions: part.positions, index: part.index }], matrix, millimetresPerUnit: 1, sign: 1, toleranceMm: 0.1, farMm: 0.5 })
 	const far = posted.find(({ message: m }) => m.id === 11 && m.type === 'result').message.result
 	expect(far.leftOut).toBe(1)
+	// Where it is, moved, to be drawn grey
+	expect([...far.far.positions]).toEqual([2, 0.5, 0.5])
 	expect(far.added.change).toHaveLength(0)
 })
 

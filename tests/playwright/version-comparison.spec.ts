@@ -626,7 +626,7 @@ test('Changes colours a scan where it stands off the mesh compared with it, and 
 	expect(errors).toEqual([])
 })
 
-test('a scan\'s points far from the mesh, the bench it sat on, are left out with a size typed, and counted', async ({ page }) => {
+test('a scan\'s points far from the mesh, the bench it sat on, are left out with a size typed, counted, and drawn grey', async ({ page }) => {
 	// The base's top face with a bump 2 proud of it, and four points of the bench 20 under the base
 	// (a PLY is in metres: the key writes them so)
 	const top: number[][] = []
@@ -643,6 +643,13 @@ test('a scan\'s points far from the mesh, the bench it sat on, are left out with
 		const group = viewer.scene.children.find((child: any) => child.name === 'tdv-scan-changes')
 		return group ? group.children[0].geometry.getAttribute('change').count : null
 	})
+	// The points left out, drawn grey
+	const grey = () => page.evaluate(() => {
+		const viewer = (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer
+		const group = viewer.scene.children.find((child: any) => child.name === 'tdv-scan-changes')
+		const points = group?.children.find((child: any) => child.name === 'tdv-scan-changes-left-out')
+		return points ? points.geometry.getAttribute('position').count : 0
+	})
 
 	await versionButton(page).click()
 	await page.locator('.version-row').first().click()
@@ -651,6 +658,7 @@ test('a scan\'s points far from the mesh, the bench it sat on, are left out with
 	// The bench's furthest point, past the base's end
 	await expect(key).toContainText('Added, up to 20.6 m', { timeout: 30000 })
 	await expect.poll(added).toBe(6)
+	expect(await grey()).toBe(0)
 
 	const far = key.getByRole('spinbutton', { name: /^Leave out points further than this, in/ })
 	await far.fill('5')
@@ -659,6 +667,8 @@ test('a scan\'s points far from the mesh, the bench it sat on, are left out with
 	await expect(key).toContainText('4 points further than 5.00 m left out')
 	await expect(key).toContainText('Added, up to 2.00 m')
 	await expect.poll(added).toBe(2)
+	await expect.poll(grey).toBe(4)
+	await expect(key.locator('.diff-swatch-left-out')).toBeVisible()
 	await expect(far).toBeFocused()
 	expect(errors).toEqual([])
 })
