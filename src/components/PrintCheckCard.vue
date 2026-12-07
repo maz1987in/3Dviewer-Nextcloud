@@ -124,6 +124,26 @@
 								{{ measuringText }}
 							</p>
 						</div>
+						<div class="print-check-lay">
+							<button type="button"
+								class="print-check-toggle"
+								:class="{ active: state.laying }"
+								:aria-pressed="state.laying ? 'true' : 'false'"
+								@click="$emit('layFace', !state.laying)">
+								{{ t('threedviewer', 'Lay on a face') }}
+							</button>
+							<button v-if="state.canUndoLay"
+								type="button"
+								class="tdv-btn tdv-btn--secondary"
+								@click="$emit('undoLay')">
+								{{ t('threedviewer', 'Undo lay') }}
+							</button>
+						</div>
+						<div aria-live="polite">
+							<p v-if="state.laying" class="tdv-secondary">
+								{{ t('threedviewer', 'Click a face of the model to lay it on the bed') }}
+							</p>
+						</div>
 					</div>
 
 					<div class="print-check-section">
@@ -376,7 +396,9 @@ export default {
 	emits: ['close', 'set-unit', 'set-printer', 'set-custom', 'set-up', 'set-overhang-angle', 'set-infill', 'set-material', 'set-min-thickness', 'run-thickness', 'cancel-thickness',
 		// One event for the repair's controls: its action ('run', 'cancel', 'undo', 'highlight',
 		// 'save', 'download', 'check') and the value that goes with it, a format or whether to show
-		'repair'],
+		'repair',
+		// Lay on a face: whether to ask for a face, and putting back the last lay
+		'layFace', 'undoLay'],
 
 	data() {
 		return {
@@ -658,6 +680,14 @@ export default {
 .print-check-up {
 	display: flex;
 	gap: 6px;
+}
+
+.print-check-lay {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	align-items: center;
+	margin-top: 8px;
 }
 
 .print-check-toggle.print-check-toggle {

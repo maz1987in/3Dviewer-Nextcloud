@@ -28,7 +28,9 @@ This design adds four tools:
 - Slicing, generating supports, and print-time estimates for models that haven't been sliced. A real slicer is a separate program; the existing "send to slicer" button covers it.
 - Naming, approving, restoring or branching versions. Nextcloud's own version sidebar does that.
 - Colouring exactly which surfaces changed between two versions (a geometric diff). It may come later.
-- Fixing thin walls, or turning the model to a better print orientation.
+- Fixing thin walls, or turning the model to a better print orientation. Turning it by hand
+  is done in `2026-12-07-lay-on-face-design.md`: **Lay on a face** turns it so a clicked face
+  lies on the bed.
 - GIF output, or camera paths beyond one full turn.
 
 ## Anti-goals

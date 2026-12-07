@@ -395,3 +395,96 @@ test('two quick clicks while print check first loads leave nothing behind once i
 	})
 	expect(overlays).toBe(0)
 })
+
+/**
+ * Look down at the model from above its bed, and say where on the page the middle of its top
+ * face is drawn, and how low it stands, along the bed's up
+ */
+const lookDownOnTop = (page: Page, up: 'y' | 'z') => page.evaluate((upAxis) => {
+	const viewer = (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer
+	const root = viewer.modelRoot
+	const Vector3 = root.position.constructor
+	const upward = upAxis === 'z' ? new Vector3(0, 0, 1) : new Vector3(0, 1, 0)
+	const aside = upAxis === 'z' ? new Vector3(0, 1, 0) : new Vector3(0, 0, 1)
+	root.updateWorldMatrix(true, true)
+	let low = Infinity
+	let high = -Infinity
+	const middle = new Vector3()
+	let count = 0
+	const point = new Vector3()
+	root.traverse((child: any) => {
+		const position = child.isMesh && child.geometry?.attributes?.position
+		if (!position) return
+		for (let i = 0; i < position.count; i++) {
+			point.fromBufferAttribute(position, i).applyMatrix4(child.matrixWorld)
+			const along = point.dot(upward)
+			low = Math.min(low, along)
+			high = Math.max(high, along)
+			middle.add(point)
+			count++
+		}
+	})
+	middle.divideScalar(count)
+	const top = middle.clone().addScaledVector(upward, high - middle.dot(upward))
+	const camera = viewer.camera.camera.value
+	const controls = viewer.camera.controls.value
+	camera.position.copy(top).addScaledVector(upward, 60).addScaledVector(aside, 6)
+	controls.target.copy(top)
+	controls.update()
+	camera.updateMatrixWorld(true)
+	const onScreen = top.clone().project(camera)
+	const rect = viewer.renderer.domElement.getBoundingClientRect()
+	return {
+		x: rect.left + ((onScreen.x + 1) / 2) * rect.width,
+		y: rect.top + ((1 - onScreen.y) / 2) * rect.height,
+		low,
+	}
+}, up)
+
+const lowestAlong = (page: Page, up: 'y' | 'z') => page.evaluate((upAxis) => {
+	const viewer = (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer
+	const root = viewer.modelRoot
+	const Vector3 = root.position.constructor
+	const upward = upAxis === 'z' ? new Vector3(0, 0, 1) : new Vector3(0, 1, 0)
+	root.updateWorldMatrix(true, true)
+	let low = Infinity
+	const point = new Vector3()
+	root.traverse((child: any) => {
+		const position = child.isMesh && child.geometry?.attributes?.position
+		if (!position) return
+		for (let i = 0; i < position.count; i++) {
+			low = Math.min(low, point.fromBufferAttribute(position, i).applyMatrix4(child.matrixWorld).dot(upward))
+		}
+	})
+	return low
+}, up)
+
+test('laying a T on the top of its bar stands it on the bar, overhanging less, and Undo stands it back', async ({ page }) => {
+	const { errors } = await openPrintCheck(page, 'tee')
+	await expect(card(page)).toContainText(/[1-9]\d* % of the surface overhangs/)
+	const before = (await card(page).textContent())?.match(/(\d+) % of the surface overhangs/)?.[1]
+	const up = (await card(page).getByRole('button', { name: 'Z up' }).getAttribute('aria-pressed')) === 'true' ? 'z' : 'y'
+
+	const lay = card(page).getByRole('button', { name: 'Lay on a face' })
+	await lay.click()
+	await expect(lay).toHaveAttribute('aria-pressed', 'true')
+	await expect(card(page)).toContainText('Click a face of the model to lay it on the bed')
+
+	const { x, y, low } = await lookDownOnTop(page, up)
+	await page.mouse.click(x, y)
+
+	await expect(lay).toHaveAttribute('aria-pressed', 'false')
+	// Its bar's underside lies on the bed. What overhangs still is the stem's old top, inside
+	// the bar: the file is two boxes that overlap, and that face now points down above the bed
+	await expect(card(page).getByRole('button', { name: 'Undo lay' })).toBeVisible()
+	await expect.poll(async () => Number((await card(page).textContent())?.match(/(\d+) % of the surface overhangs/)?.[1]))
+		.toBeLessThan(Number(before) / 2)
+	expect(Math.abs(await lowestAlong(page, up) - low)).toBeLessThan(1e-3)
+	await expect(card(page)).toContainText('Fits the build volume')
+
+	await card(page).getByRole('button', { name: 'Undo lay' }).click()
+	await expect(card(page)).toContainText(`${before} % of the surface overhangs`)
+	await expect(card(page).getByRole('button', { name: 'Undo lay' })).toBeHidden()
+	expect(Math.abs(await lowestAlong(page, up) - low)).toBeLessThan(1e-3)
+	expect(errors).toEqual([])
+})

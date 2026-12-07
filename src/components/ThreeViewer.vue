@@ -389,7 +389,9 @@
 			@set-min-thickness="printCheck.setMinThickness"
 			@run-thickness="printCheck.runThickness"
 			@cancel-thickness="printCheck.cancelThickness"
-			@repair="printCheck.repairAction" />
+			@repair="printCheck.repairAction"
+			@layFace="printCheck.setLaying"
+			@undoLay="printCheck.undoLay()" />
 
 		<VersionPickerDialog v-if="versionPicker.open"
 			:versions="versionPicker.versions"
@@ -1156,6 +1158,9 @@ export default {
 		// The Parts panel's state (composables/usePartsTree.js), loaded as its own chunk
 		// the first time its section is opened on a model with parts
 		const partsApi = shallowRef(null)
+		// Print check: fit, overhangs, filament and wall thickness for the open model. Loaded
+		// the first time someone opens it, so viewing a model downloads none of it.
+		const printCheck = shallowRef(null)
 		const transformGizmo = useTransformGizmo()
 		const webxr = useWebXR()
 		// View in AR on a phone (Quick Look on iOS, a WebXR session on Android)
@@ -2499,6 +2504,11 @@ export default {
 		}
 
 		const onCanvasClick = (event) => {
+			// While Print check asks for a face to lay the model on, the click is for it alone
+			if (printCheck.value?.layAt(event, camera.camera.value)) {
+				return
+			}
+
 			// Handle stats mesh-pick mode (one-shot)
 			if (isPickingMesh.value) {
 				handleMeshPickClick(event)
@@ -2526,6 +2536,7 @@ export default {
 
 		const onCanvasPointerDown = (event) => {
 			partsApi.value?.notePointerDown(event)
+			printCheck.value?.notePointerDown(event)
 		}
 
 		/**
@@ -3139,9 +3150,6 @@ export default {
 		})
 		watch(() => comparison.comparisonMode.value, (active) => emit('comparison-active', active))
 
-		// Print check: fit, overhangs, filament and wall thickness for the open model. Loaded
-		// the first time someone opens it, so viewing a model downloads none of it.
-		const printCheck = shallowRef(null)
 		const printCheckActive = computed(() => printCheck.value?.active.value ?? false)
 		// The wall thickness under the pointer, in mm, once a check has run
 		const printCheckHoverMm = ref(null)
@@ -3162,6 +3170,8 @@ export default {
 				thickness: check.thickness.value,
 				problems: check.problems.value,
 				repair: check.repair.value,
+				laying: check.laying.value,
+				canUndoLay: check.canUndoLay.value,
 				hoverMm: printCheckHoverMm.value,
 			}
 		})
@@ -3170,6 +3180,13 @@ export default {
 		watch(() => comparison.comparisonMode.value, (comparing) => {
 			if (comparing) {
 				printCheck.value?.close()
+			}
+		})
+		// Turning on a tool that takes clicks stops asking for a face to lay the model on, so a
+		// click meant for the tool does not turn the model
+		watch(() => measurement.isActive.value || annotation.isActive.value || transformGizmo.isActive.value || isPickingMesh.value, (taken) => {
+			if (taken) {
+				printCheck.value?.setLaying(false)
 			}
 		})
 

@@ -9,6 +9,7 @@ import { openSurfaceSession, analyzeParts, measureThickness, repairParts } from 
 import { measureSurface } from '../../../src/printCheck/surfaceMeasures.js'
 import { loadPrintCheckSettings, savePrintCheckSettings, flushPrintCheckSettings } from '../../../src/printCheck/printCheckSettings.js'
 import { PRINT_CHECK_DEFAULTS } from '../../../src/printCheck/printers.js'
+import { ownTransformOf } from '../../../src/utils/viewerTransforms.js'
 
 jest.mock('../../../src/printCheck/printCheckClient.js', () => ({ openSurfaceSession: jest.fn(), analyzeParts: jest.fn(), measureThickness: jest.fn(), repairParts: jest.fn() }))
 
@@ -1037,5 +1038,180 @@ describe('when the mesh is checked for problems', () => {
 		printCheck.close()
 		printCheck.repairAction('check')
 		expect(printCheck.problems.value.state).toBe('idle')
+	})
+})
+
+describe('laying the model on a face', () => {
+	// Each test opens a file of its own id: Print check remembers the up chosen for each file
+	// Looking at the cube's +z face from in front of it
+	const lookingAtFront = () => {
+		const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 1000)
+		camera.position.set(0, 5, 40)
+		camera.lookAt(0, 5, 0)
+		camera.updateMatrixWorld(true)
+		return camera
+	}
+	const clickAt = (x, y) => ({
+		target: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }) },
+		clientX: x,
+		clientY: y,
+	})
+	const facing = (mesh, local) => {
+		mesh.updateWorldMatrix(true, false)
+		return local.clone().applyMatrix3(new THREE.Matrix3().getNormalMatrix(mesh.matrixWorld)).normalize()
+	}
+
+	test('asking for a face, a click on one lays the model on it and stops asking', async () => {
+		const { root, mesh, printCheck } = setup({ fileId: 900 })
+		printCheck.open()
+		await flush()
+
+		printCheck.setLaying(true)
+		expect(printCheck.laying.value).toBe(true)
+		expect(printCheck.layAt(clickAt(50, 50), lookingAtFront())).toBe(true)
+
+		const front = facing(mesh, new THREE.Vector3(0, 0, 1))
+		expect(front.y).toBeCloseTo(-1, 6)
+		// Still standing on the floor it stood on
+		const box = new THREE.Box3().setFromObject(root)
+		expect(box.min.y).toBeCloseTo(0, 6)
+		expect(printCheck.laying.value).toBe(false)
+		expect(printCheck.canUndoLay.value).toBe(true)
+		// Recorded as the gizmo's placing, so Reset and thumbnails know the model's own
+		expect(ownTransformOf(root).quaternion.equals(new THREE.Quaternion())).toBe(true)
+	})
+
+	test('a click on nothing keeps asking, and is taken so nothing else gets it', async () => {
+		const { root, printCheck } = setup({ fileId: 900 })
+		printCheck.open()
+		await flush()
+		printCheck.setLaying(true)
+
+		expect(printCheck.layAt(clickAt(1, 1), lookingAtFront())).toBe(true)
+
+		expect(printCheck.laying.value).toBe(true)
+		expect(root.quaternion.equals(new THREE.Quaternion())).toBe(true)
+	})
+
+	test('a drag that turns the view and ends over the model lays nothing, and keeps asking', async () => {
+		const { root, printCheck } = setup({ fileId: 900 })
+		printCheck.open()
+		await flush()
+		printCheck.setLaying(true)
+
+		printCheck.notePointerDown({ clientX: 20, clientY: 50 })
+		expect(printCheck.layAt(clickAt(50, 50), lookingAtFront())).toBe(true)
+		expect(printCheck.laying.value).toBe(true)
+		expect(root.quaternion.equals(new THREE.Quaternion())).toBe(true)
+
+		// A press and release in one place is a click
+		printCheck.notePointerDown({ clientX: 49, clientY: 51 })
+		expect(printCheck.layAt(clickAt(50, 50), lookingAtFront())).toBe(true)
+		expect(printCheck.laying.value).toBe(false)
+	})
+
+	test('not asking, a click is left to the others', async () => {
+		const { root, printCheck } = setup({ fileId: 900 })
+		printCheck.open()
+		await flush()
+
+		expect(printCheck.layAt(clickAt(50, 50), lookingAtFront())).toBe(false)
+		expect(root.quaternion.equals(new THREE.Quaternion())).toBe(true)
+	})
+
+	test('Undo puts the model back, one lay at a time', async () => {
+		const { root, printCheck } = setup({ fileId: 900 })
+		printCheck.open()
+		await flush()
+		const start = root.matrix.clone()
+		printCheck.setLaying(true)
+		printCheck.layAt(clickAt(50, 50), lookingAtFront())
+		const first = root.matrix.clone()
+		printCheck.setLaying(true)
+		printCheck.layAt(clickAt(50, 50), lookingAtFront())
+
+		printCheck.undoLay()
+		root.matrix.elements.forEach((value, i) => expect(value).toBeCloseTo(first.elements[i], 9))
+		expect(printCheck.canUndoLay.value).toBe(true)
+		printCheck.undoLay()
+		root.matrix.elements.forEach((value, i) => expect(value).toBeCloseTo(start.elements[i], 9))
+		expect(printCheck.canUndoLay.value).toBe(false)
+	})
+
+	test('a move after a lay, with the gizmo or its Reset, forgets the undo steps rather than undoing the move', async () => {
+		const { root, printCheck } = setup({ fileId: 900 })
+		printCheck.open()
+		await flush()
+		printCheck.setLaying(true)
+		printCheck.layAt(clickAt(50, 50), lookingAtFront())
+		// The lay itself is no move of anyone else's
+		printCheck.onFrame()
+		expect(printCheck.canUndoLay.value).toBe(true)
+
+		root.position.x += 50
+		root.updateMatrixWorld(true)
+		printCheck.onFrame()
+		expect(printCheck.canUndoLay.value).toBe(false)
+		const moved = root.matrix.clone()
+		printCheck.undoLay()
+		expect(root.matrix.equals(moved)).toBe(true)
+	})
+
+	test('a face drawn wound the wrong way is laid by the side that was clicked, not the one behind it', async () => {
+		const { mesh, printCheck } = setup({ fileId: 900 })
+		const index = mesh.geometry.index
+		for (let i = 0; i < index.count; i += 3) {
+			const b = index.getX(i + 1)
+			index.setX(i + 1, index.getX(i + 2))
+			index.setX(i + 2, b)
+		}
+		mesh.material.side = THREE.DoubleSide
+		printCheck.open()
+		await flush()
+		printCheck.setLaying(true)
+
+		printCheck.layAt(clickAt(50, 50), lookingAtFront())
+
+		expect(facing(mesh, new THREE.Vector3(0, 0, 1)).y).toBeCloseTo(-1, 6)
+	})
+
+	test('closing stops asking and forgets the undo steps; the model stays as it was laid', async () => {
+		const { root, printCheck } = setup({ fileId: 900 })
+		printCheck.open()
+		await flush()
+		printCheck.setLaying(true)
+		printCheck.layAt(clickAt(50, 50), lookingAtFront())
+		printCheck.setLaying(true)
+		const laid = root.quaternion.clone()
+
+		printCheck.close()
+
+		expect(printCheck.laying.value).toBe(false)
+		expect(printCheck.canUndoLay.value).toBe(false)
+		expect(root.quaternion.equals(laid)).toBe(true)
+	})
+
+	test('another model stops asking and forgets the undo steps', async () => {
+		const { root, modelRoot, printCheck } = setup({ fileId: 900 })
+		printCheck.open()
+		await flush()
+		printCheck.setLaying(true)
+		printCheck.layAt(clickAt(50, 50), lookingAtFront())
+		printCheck.setLaying(true)
+
+		modelRoot.value = root.clone()
+		await nextTick()
+
+		expect(printCheck.laying.value).toBe(false)
+		expect(printCheck.canUndoLay.value).toBe(false)
+	})
+
+	test('a G-code toolpath is never laid on a face', () => {
+		const { printCheck } = setup({ filename: 'part.gcode' })
+		printCheck.open()
+
+		printCheck.setLaying(true)
+
+		expect(printCheck.laying.value).toBe(false)
 	})
 })
