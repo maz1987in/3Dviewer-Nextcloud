@@ -206,9 +206,10 @@ export function copyShown(root, cloneTree) {
  * A copy of the model made within `scope`, which runs one synchronous call with parts left
  * out (see `copyShown`).
  *
- * @param {Function} scope - `(root, fn)`, as `withShownOnly`
+ * @param {(root: THREE.Object3D, fn: () => THREE.Object3D) => THREE.Object3D} scope - Runs
+ *   one call with parts left out, as `withShownOnly`
  * @param {THREE.Object3D} root - The model
- * @param {Function} cloneTree - three's `SkeletonUtils.clone`
+ * @param {(node: THREE.Object3D) => THREE.Object3D} cloneTree - three's `SkeletonUtils.clone`
  * @return {THREE.Object3D} The copy
  */
 function copyWithin(scope, root, cloneTree) {
@@ -236,7 +237,8 @@ function copyWithin(scope, root, cloneTree) {
  * @param {object} what - What to write
  * @param {boolean} [what.shown] - Only the parts showing
  * @param {?THREE.Object3D[]} [what.chosen] - Only these nodes and all under them
- * @return {{planShownOnly: Function, withPlan: Function, withShownOnly: Function, copyShown: Function}}
+ * @return {object} `planShownOnly(root)`, `withPlan(plan, fn)`, `withShownOnly(root, fn)` and
+ *   `copyShown(root, cloneTree)`, as this module's own
  */
 export function exportScope({ shown = true, chosen = null } = {}) {
 	const plan = (root) => planExport(root, { shown, chosen })

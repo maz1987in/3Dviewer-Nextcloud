@@ -65,6 +65,7 @@
 					:millimetres-per-unit="getModelMillimetresPerUnit()"
 					:unit-chosen="getModelUnitChosen()"
 					:shown-only="slicerShownOnly"
+					:chosenParts="slicerChosen"
 					@close="showSlicerModal = false"
 					@success="onSlicerSuccess"
 					@error="onSlicerError" />
@@ -458,6 +459,8 @@ export default {
 			partsApi: null,
 			// Whether Send to Slicer was asked for only the parts showing
 			slicerShownOnly: false,
+			// The parts chosen in Parts that Send to Slicer sends, or null for every part
+			slicerChosen: null,
 			// Exploded view
 			explodedViewActive: false,
 			explodedViewAvailable: false,
@@ -1067,28 +1070,31 @@ export default {
 			this.$refs.viewer?.toggleModelStats?.()
 		},
 
-		async onExportModel(format, { save = false, shownOnly = false } = {}) {
+		async onExportModel(format, { save = false, shownOnly = false, chosenOnly = false } = {}) {
 			// Trigger export on the viewer. The format menu is disabled until it is done, so a
 			// second export cannot start under the first. With shownOnly, only the parts
-			// showing are written (the panel asks only while the Parts panel hides some).
+			// showing are written (the panel asks only while the Parts panel hides some); with
+			// chosenOnly, only the parts chosen in it.
 			if (this.exporting) return
 			if (save && !this.canSaveExport) return
 			this.exporting = true
 			try {
-				await this.$refs.viewer?.handleExport?.(format, { save, shownOnly })
+				await this.$refs.viewer?.handleExport?.(format, { save, shownOnly, chosenOnly })
 			} finally {
 				this.exporting = false
 			}
 		},
-		onSaveExport(format, { shownOnly = false } = {}) {
-			return this.onExportModel(format, { save: true, shownOnly })
+		onSaveExport(format, { shownOnly = false, chosenOnly = false } = {}) {
+			return this.onExportModel(format, { save: true, shownOnly, chosenOnly })
 		},
 
-		onSendToSlicer({ shownOnly = false } = {}) {
+		onSendToSlicer({ shownOnly = false, chosenOnly = false } = {}) {
 			if (this.isOff('export')) return
 			// Open the slicer modal, for only the parts showing when the panel asks
 			if (this.modelLoaded) {
 				this.slicerShownOnly = shownOnly
+				// The parts chosen as the dialog opens, which it sends whatever is chosen later
+				this.slicerChosen = chosenOnly ? (this.partsApi?.chosenNodes?.() ?? []) : null
 				this.showSlicerModal = true
 			} else {
 				this.pushToast({

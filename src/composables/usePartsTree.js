@@ -354,6 +354,14 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 		}
 	})
 
+	/**
+	 * The parts chosen, for an export of only them: each chosen row's outermost node, which
+	 * holds all the row stands for.
+	 *
+	 * @return {THREE.Object3D[]}
+	 */
+	const chosenNodes = () => (model ? selectedIds.value.map((id) => model.get(id)?.head).filter(Boolean) : [])
+
 	/** Re-tint the chosen part, after it or what covers it has changed. */
 	const refreshHighlight = () => {
 		highlight?.refresh()
@@ -908,6 +916,7 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 	return reactive({
 		rows,
 		summary,
+		chosenNodes,
 		selection,
 		chosen,
 		filter,
