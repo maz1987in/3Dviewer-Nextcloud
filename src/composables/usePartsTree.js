@@ -533,6 +533,20 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 	}
 
 	/**
+	 * Choose every row in the list as it is shown: a filter's matches, or the rows of the tree
+	 * that are open. No row is the last one chosen, so the list stays where it is; a Shift
+	 * choice afterwards runs from the first row. With nothing listed, nothing changes.
+	 */
+	const selectAll = () => {
+		const listed = rows.value.map((row) => row.id)
+		if (listed.length === 0) {
+			return
+		}
+		anchorId = listed[0]
+		choose(listed, null)
+	}
+
+	/**
 	 * Open the rows above a part so its own is in the list.
 	 *
 	 * @param {PartRecord[]} path - Rows from the first level to the part
@@ -890,6 +904,7 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 		clear,
 		dispose: clear,
 		select,
+		selectAll,
 		toggleExpanded,
 		toggleHidden,
 		isolate,
