@@ -8,7 +8,7 @@
 import * as THREE from 'three'
 import { unzipSync, strFromU8 } from 'three/examples/jsm/libs/fflate.module.js'
 import { partFileNames, exportEach, zipped, exportPartsEach } from '../../src/utils/eachPartExport.js'
-import { NothingToExportError } from '../../src/utils/exportErrors.js'
+import { ExportSaveError, NothingToExportError } from '../../src/utils/exportErrors.js'
 import { useExport } from '../../src/composables/useExport.js'
 
 jest.mock('../../src/utils/logger.js', () => ({
@@ -141,5 +141,32 @@ describe('exportPartsEach, with the STL export itself', () => {
 		expect(saved).toEqual([['m - Wheel.stl', 12], ['m - Bolt.stl', 12]])
 		expect(files).toHaveLength(2)
 		expect(download).not.toHaveBeenCalled()
+	})
+})
+
+describe('exportPartsEach, when a save fails or there is no part', () => {
+	const write = async (name, { onFile }) => onFile(new Blob([name]), `${name}.stl`)
+	const parts = ['A', 'B', 'C'].map((label) => ({ node: label, label }))
+
+	test('a save failing part-way says how many of the set were saved before it', async () => {
+		const onFile = jest.fn(async (blob, name) => {
+			if (name === 'm - B.stl') {
+				throw new ExportSaveError({ response: { status: 507 } })
+			}
+		})
+
+		await expect(exportPartsEach(parts, { base: 'm', ext: 'stl' }, write, { onFile, download: jest.fn() }))
+			.rejects.toMatchObject({ name: 'ExportSaveError', saved: 1, total: 3 })
+		expect(onFile).toHaveBeenCalledTimes(2)
+	})
+
+	test('with no part at all, nothing is written, and it says so as an export of nothing would', async () => {
+		const download = jest.fn()
+		const onFile = jest.fn()
+
+		await expect(exportPartsEach([], { base: 'm', ext: 'stl' }, write, { download })).rejects.toMatchObject({ name: 'NothingToExportError', format: 'STL' })
+		await expect(exportPartsEach([], { base: 'm', ext: 'stl' }, write, { onFile, download })).rejects.toMatchObject({ name: 'NothingToExportError' })
+		expect(download).not.toHaveBeenCalled()
+		expect(onFile).not.toHaveBeenCalled()
 	})
 })

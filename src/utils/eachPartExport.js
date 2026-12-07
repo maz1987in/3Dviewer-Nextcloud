@@ -6,6 +6,8 @@
  * zipped for one download (a browser stops a page that downloads many files at once).
  */
 
+import { NothingToExportError } from './exportErrors.js'
+
 // Characters a file name cannot hold on some system, and control characters
 // eslint-disable-next-line no-control-regex
 const FORBIDDEN = /[/\\:*?"<>|\u0000-\u001f\u007f]/g
@@ -92,6 +94,8 @@ export async function zipped(files) {
  * @param {function(Blob, string): Promise<void>} [deliver.onFile] - Each file, in order
  * @param {function(Blob, string): void} deliver.download - The ZIP, without `onFile`
  * @return {Promise<Array<{blob: Blob, name: string}>>} The files written
+ * @throws {NothingToExportError} With no part that has anything the format holds
+ * @throws {Error} A save's failure, with `saved` (how many were saved before it) and `total`
  */
 export async function exportPartsEach(parts, naming, write, { onFile, download }) {
 	const files = await exportEach(parts, naming, async (part, name) => {
@@ -104,9 +108,20 @@ export async function exportPartsEach(parts, naming, write, { onFile, download }
 		})
 		return file
 	})
+	// No part at all (the choice gone): nothing to write, as an export of nothing
+	if (files.length === 0) {
+		throw new NothingToExportError(naming.ext.toUpperCase())
+	}
 	if (onFile) {
-		for (const { blob, name } of files) {
-			await onFile(blob, name)
+		for (let saved = 0; saved < files.length; saved++) {
+			try {
+				await onFile(files[saved].blob, files[saved].name)
+			} catch (error) {
+				// The files saved before it are in the folder: say how many
+				error.saved = saved
+				error.total = files.length
+				throw error
+			}
 		}
 	} else {
 		download(await zipped(files), `${naming.base}-parts.zip`)

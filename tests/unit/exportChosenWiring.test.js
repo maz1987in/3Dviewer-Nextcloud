@@ -70,3 +70,8 @@ describe('the viewer\'s export of each part to its own file', () => {
 		expect(handleExport).toContain('exported(`${baseFilename}-parts.zip`, files.length, save ? files.length : 0)')
 	})
 })
+
+test('the viewer says how many of a set were saved when a save stops part-way', () => {
+	expect(VIEWER).toContain('? exportSaveErrorMessage(error)')
+	expect(VIEWER).not.toContain('exportSaveFailure(error.cause)')
+})

@@ -60,3 +60,18 @@ export function exportSaveFailure(cause) {
 		return t('threedviewer', 'Couldn\'t save the file next to the model. Download it instead.')
 	}
 }
+
+/**
+ * What the viewer says for a failed save: why it failed, and for a set of files that
+ * stopped part-way (each part to a file of its own), how many of them were saved first, so
+ * no one takes the files already in the folder for nothing.
+ *
+ * @param {ExportSaveError} error - The failed save; `saved` and `total` for a set
+ * @return {string} The message
+ */
+export function exportSaveErrorMessage(error) {
+	const reason = exportSaveFailure(error?.cause)
+	return error?.saved > 0
+		? `${t('threedviewer', 'Saved {saved} of {total} files next to the model; the others were not saved.', { saved: error.saved, total: error.total })} ${reason}`
+		: reason
+}

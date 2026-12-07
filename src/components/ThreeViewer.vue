@@ -992,7 +992,7 @@ import { useModelLoading } from '../composables/useModelLoading.js'
 import { useComparison, MULTI_FILE_FORMATS } from '../composables/useComparison.js'
 import { useTurntable } from '../composables/useTurntable.js'
 import { saveFolder } from '../utils/turntable.js'
-import { ExportSaveError, exportSaveFailure } from '../utils/exportErrors.js'
+import { ExportSaveError, exportSaveErrorMessage } from '../utils/exportErrors.js'
 import { listVersions, formatVersionDate } from '../utils/fileVersions.js'
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import { getCurrentUser } from '@nextcloud/auth'
@@ -4016,7 +4016,7 @@ export default {
 					message: error?.name === 'NothingToExportError'
 						? t('threedviewer', 'This model has no surfaces to save as {format}.', { format: error.format })
 						: error instanceof ExportSaveError
-							? exportSaveFailure(error.cause)
+							? exportSaveErrorMessage(error)
 							: (error.message || t('threedviewer', 'Failed to export model')),
 				})
 			} finally {

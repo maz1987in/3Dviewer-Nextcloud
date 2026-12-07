@@ -31,6 +31,8 @@ write them all, one file each.
   ("This model has no surfaces to save as {format}.").
 - **A part chosen inside another chosen part** is written with the outer one, not again on
   its own.
+- **A save failing part-way** says how many of the set were saved before it, then why the
+  rest were not, so the files already in the folder are not a surprise.
 - **Send to Slicer** is not changed: it sends one file, the chosen parts together.
 
 ## Non-goals
