@@ -29,3 +29,8 @@ test('the card\'s events reach Print check, and its state the card', () => {
 	expect(SOURCE).toContain('laying: check.laying.value,')
 	expect(SOURCE).toContain('canUndoLay: check.canUndoLay.value,')
 })
+
+test('turning on another tool that takes clicks stops asking for a face, so its click is its own', () => {
+	const stop = /watch\(\(\) => measurement\.isActive\.value \|\| annotation\.isActive\.value \|\| transformGizmo\.isActive\.value \|\| isPickingMesh\.value,\s*\(taken\) => \{\s*if \(taken\) \{\s*printCheck\.value\?\.setLaying\(false\)/
+	expect(SOURCE).toMatch(stop)
+})

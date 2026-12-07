@@ -1138,6 +1138,43 @@ describe('laying the model on a face', () => {
 		expect(printCheck.canUndoLay.value).toBe(false)
 	})
 
+	test('a move after a lay, with the gizmo or its Reset, forgets the undo steps rather than undoing the move', async () => {
+		const { root, printCheck } = setup({ fileId: 900 })
+		printCheck.open()
+		await flush()
+		printCheck.setLaying(true)
+		printCheck.layAt(clickAt(50, 50), lookingAtFront())
+		// The lay itself is no move of anyone else's
+		printCheck.onFrame()
+		expect(printCheck.canUndoLay.value).toBe(true)
+
+		root.position.x += 50
+		root.updateMatrixWorld(true)
+		printCheck.onFrame()
+		expect(printCheck.canUndoLay.value).toBe(false)
+		const moved = root.matrix.clone()
+		printCheck.undoLay()
+		expect(root.matrix.equals(moved)).toBe(true)
+	})
+
+	test('a face drawn wound the wrong way is laid by the side that was clicked, not the one behind it', async () => {
+		const { mesh, printCheck } = setup({ fileId: 900 })
+		const index = mesh.geometry.index
+		for (let i = 0; i < index.count; i += 3) {
+			const b = index.getX(i + 1)
+			index.setX(i + 1, index.getX(i + 2))
+			index.setX(i + 2, b)
+		}
+		mesh.material.side = THREE.DoubleSide
+		printCheck.open()
+		await flush()
+		printCheck.setLaying(true)
+
+		printCheck.layAt(clickAt(50, 50), lookingAtFront())
+
+		expect(facing(mesh, new THREE.Vector3(0, 0, 1)).y).toBeCloseTo(-1, 6)
+	})
+
 	test('closing stops asking and forgets the undo steps; the model stays as it was laid', async () => {
 		const { root, printCheck } = setup({ fileId: 900 })
 		printCheck.open()

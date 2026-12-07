@@ -3182,6 +3182,13 @@ export default {
 				printCheck.value?.close()
 			}
 		})
+		// Turning on a tool that takes clicks stops asking for a face to lay the model on, so a
+		// click meant for the tool does not turn the model
+		watch(() => measurement.isActive.value || annotation.isActive.value || transformGizmo.isActive.value || isPickingMesh.value, (taken) => {
+			if (taken) {
+				printCheck.value?.setLaying(false)
+			}
+		})
 
 		// One load for every click that lands while the code is on its way, and none once the
 		// viewer has gone: a second instance would hold overlays the card can't close

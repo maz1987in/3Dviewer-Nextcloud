@@ -66,7 +66,9 @@ sending the model to a slicer or exporting it.
 | The bed's up | Print check's own axes (`bedAxes(up)`), so Z up lays on the Z-up bed. |
 | Placing recorded | `rememberOwnTransform(root, MOVED_BY.gizmo)` before the first turn, as the gizmo does before it first moves the model. |
 | The click | `usePrintCheck.laying` (a ref) and `layAt(event, camera)`. `ThreeViewer.onCanvasClick` hands the click to it first while laying, and to nothing else. Its raycast goes over the model's meshes and leaves out overlays and helpers. |
-| Undo | A list of the transforms replaced, in `usePrintCheck`, emptied when Print check closes or tears down. `undoLay()` puts the last one back. |
+| Undo | A list of the transforms replaced, in `usePrintCheck`, emptied when Print check closes or tears down, and when the model is moved from where the last lay or undo left it (a gizmo move or Reset would otherwise be thrown away by putting a step back). `undoLay()` puts the last one back. |
+| A face wound the wrong way | Its normal is turned toward the camera before laying, since double-sided models are hit from behind their winding. |
+| Other tools | Turning on Measure, Notes, the gizmo or the stats' pick stops asking. |
 | The card | A toggle (`aria-pressed`) labelled "Lay on a face", a note while it asks, and an Undo button while there is something to undo, all under the overhang angle. Events `layFace` and `undoLay` (camelCase, as the linter asks of new events; the card's older ones are kebab-case). |
 
 ## Testing

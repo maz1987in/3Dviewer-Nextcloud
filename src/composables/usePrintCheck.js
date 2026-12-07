@@ -269,6 +269,9 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 	const laying = ref(false)
 	const canUndoLay = ref(false)
 	let layUndo = []
+	// Where the last lay or undo left the model: moved from there by anything else, the undo
+	// steps would throw that move away, so they are forgotten
+	const layPlacement = new THREE.Matrix4()
 	// Where the last press on the canvas was, to tell a click from a drag
 	let pressedAt = null
 
@@ -1140,9 +1143,18 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 		}
 		// The face's direction as it is drawn: a scaled or exploded part's own
 		const normal = hit.face.normal.clone().applyMatrix3(new THREE.Matrix3().getNormalMatrix(hit.object.matrixWorld)).normalize()
+		// Toward the side that was clicked: a face wound the wrong way, drawn from both sides,
+		// has its normal on the side behind it
+		const looking = view.isOrthographicCamera
+			? view.getWorldDirection(new THREE.Vector3())
+			: hit.point.clone().sub(view.getWorldPosition(new THREE.Vector3()))
+		if (normal.dot(looking) > 0) {
+			normal.negate()
+		}
 		// The gizmo's placing: Reset turns it back, a thumbnail draws the model as loaded
 		rememberOwnTransform(root, MOVED_BY.gizmo)
 		layUndo.push(layOnFace(root, normal, bedAxes(up.value)))
+		layPlacement.copy(root.matrixWorld)
 		canUndoLay.value = true
 		laying.value = false
 		return true
@@ -1160,6 +1172,7 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 		root.quaternion.copy(was.quaternion)
 		root.scale.copy(was.scale)
 		root.updateMatrixWorld(true)
+		layPlacement.copy(root.matrixWorld)
 	}
 
 	/**
@@ -1176,6 +1189,10 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 		const root = read(modelRoot)
 		if (root && !root.matrixWorld.equals(lastPlacement)) {
 			lastPlacement.copy(root.matrixWorld)
+			if (layUndo.length > 0 && !root.matrixWorld.equals(layPlacement)) {
+				layUndo = []
+				canUndoLay.value = false
+			}
 			recomputeSoon()
 			// The repaired meshes are where the model was, and the model has moved
 			if (repairState.value.state === 'done') {
