@@ -317,3 +317,46 @@ describe('which parts a view shows', () => {
 		expect(captureViewState(base).parts).toBeUndefined()
 	})
 })
+
+describe('which parts a view has chosen', () => {
+	const camera = { c: { p: [0, 0, 5], t: [0, 0, 0], z: 1, o: 0 } }
+
+	it('round-trips the rows chosen, in order, beside the parts drawn', () => {
+		const chosen = { count: 1200, rows: [[40, 3], [0, 2, 10, 1]] }
+		const parts = { count: 1200, runs: [40, 3, 1157] }
+		const view = decodeView(encodeView({ camera: full.camera, parts, chosen }))
+		expect(view.chosen).toEqual(chosen)
+		expect(view.parts).toEqual(parts)
+	})
+
+	it.each([
+		['not a list', 'bolt'],
+		['a count alone', [12]],
+		['no parts', [0, 1, 0]],
+		['a row with no runs', [10, 0]],
+		['a row whose runs go past the count', [10, 2, 8, 4]],
+		['a row that holds no part', [10, 2, 0, 4]],
+		['a row with fewer runs than it says', [10, 3, 1, 1]],
+		['a fraction', [10, 2, 1.5, 1]],
+		['a negative run', [10, 2, -1, 3]],
+		['too many parts', [20000001, 2, 0, 1]],
+	])('drops %s, and keeps the rest of the view', (_, s) => {
+		const view = decodeView(raw({ ...camera, s, p: [10, 4, 6], r: 'clay' }))
+		expect(view.chosen).toBeUndefined()
+		expect(view.parts).toEqual({ count: 10, runs: [4, 6] })
+		expect(view.renderMode).toBe('clay')
+	})
+
+	it('drops more rows, or more numbers, than a link anyone sent', () => {
+		const rows = new Array(1001).fill([1, 0, 1]).flat()
+		expect(decodeView(raw({ ...camera, s: [5, ...rows] })).chosen).toBeUndefined()
+		const runs = new Array(100002).fill(1)
+		expect(decodeView(raw({ ...camera, s: [200000, runs.length, ...runs] })).chosen).toBeUndefined()
+	})
+
+	it('is captured when the viewer says what is chosen', () => {
+		const base = { camera: { position: new THREE.Vector3(0, 0, 5), zoom: 1, isOrthographicCamera: false }, controls: { target: new THREE.Vector3() }, renderMode: 'standard', wireframe: false, lightingPreset: 'default' }
+		expect(captureViewState({ ...base, chosen: { count: 3, rows: [[1, 2]] } }).chosen).toEqual({ count: 3, rows: [[1, 2]] })
+		expect(captureViewState(base).chosen).toBeUndefined()
+	})
+})

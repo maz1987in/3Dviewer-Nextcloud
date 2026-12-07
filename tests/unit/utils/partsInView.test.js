@@ -6,7 +6,7 @@
  * the same file the same way.
  */
 import * as THREE from 'three'
-import { applyPartsShown, capturePartsShown, flagsOf, hidePartsOf, partNumbers, runsOf } from '../../../src/utils/partsInView.js'
+import { applyPartsShown, captureChosen, capturePartsShown, flagsOf, hidePartsOf, MAX_LINKED_CHOSEN, partNumbers, rowsChosen, runsOf } from '../../../src/utils/partsInView.js'
 import { createPartsModel, createPartsVisibility, NOT_DRAWN_LAYER } from '../../../src/utils/partsTree.js'
 import { withViewerHiddenShown } from '../../../src/utils/viewerHidden.js'
 
@@ -289,5 +289,104 @@ describe('several parts isolated inside a mesh, as the link\'s sender left them'
 		const { receiver } = sendAndOpen({}, ({ visibility, row }) => visibility.setHidden(row('Hood'), true))
 		expect(drawn(receiver.root)).toEqual(['Body', 'Wheel', 'Door', 'Bolt'])
 		expect(receiver.visibility.isolatedIds).toEqual([])
+	})
+})
+
+describe('the rows chosen, as a link names them', () => {
+	/** Scene > [ Housing > [Lid, Base], Bolt, Body (a mesh) > [Wheel, Door], Light ] */
+	function assembly() {
+		const body = mesh('Body')
+		body.add(mesh('Wheel'), mesh('Door'))
+		const root = group('Scene', group('Housing', mesh('Lid'), mesh('Base')), mesh('Bolt'), body, new THREE.PointLight())
+		root.updateMatrixWorld(true)
+		const model = createPartsModel(root)
+		const row = (label) => {
+			const top = model.topLevel()
+			const named = (rows) => rows.find((each) => each.label === label)
+			return named(top) ?? top.map((each) => named(model.childrenOf(each))).find(Boolean)
+		}
+		return { root, model, row }
+	}
+	const chosenIn = (sender, labels) => captureChosen(sender.root, labels.map(sender.row), (record) => sender.model.renderablesOf(record))
+
+	test('names each row by the numbers of its parts, as runs, the parts in it first', () => {
+		const sender = assembly()
+		// Lid 0, Base 1, Bolt 2, Body 3, Wheel 4, Door 5
+		expect(chosenIn(sender, ['Housing', 'Bolt', 'Wheel'])).toEqual({ count: 6, rows: [[2], [0, 2, 1], [0, 4, 1]] })
+		expect(chosenIn(sender, [])).toBeNull()
+	})
+
+	test('finds the same rows in another copy of the file, in the order chosen', () => {
+		const chosen = chosenIn(assembly(), ['Wheel', 'Housing', 'Body'])
+		const receiver = assembly()
+
+		expect(rowsChosen(receiver.model, chosen).map((record) => record.label)).toEqual(['Wheel', 'Housing', 'Body'])
+	})
+
+	test('a set of parts no one row is, is left out, and the rest are found', () => {
+		const receiver = assembly()
+		// Lid and Bolt: in no row together alone
+		const chosen = { count: 6, rows: [[1, 1, 1], [0, 2, 1]] }
+
+		expect(rowsChosen(receiver.model, chosen).map((record) => record.label)).toEqual(['Bolt'])
+	})
+
+	test('a file with other parts than the link was made for chooses nothing', () => {
+		expect(rowsChosen(assembly().model, { count: 7, rows: [[0, 2, 1]] })).toBeNull()
+	})
+
+	test('a model grouped after it was numbered, as Parts groups an IFC model, finds its rows by the file\'s order', () => {
+		const chosen = chosenIn(assembly(), ['Bolt', 'Lid'])
+		const receiver = assembly()
+		partNumbers(receiver.root)
+		// Regrouped: Bolt moved into a new storey before the list is made
+		const bolt = receiver.root.getObjectByName('Bolt')
+		receiver.root.add(group('Level 1', bolt))
+		const regrouped = createPartsModel(receiver.root)
+
+		const found = rowsChosen(regrouped, chosen)
+		expect(found.map((record) => regrouped.renderablesOf(record).map((node) => node.name))).toEqual([['Bolt'], ['Lid']])
+	})
+})
+
+describe('the rows chosen, kept to what a link can carry and quick to find', () => {
+	/** 400 parts side by side */
+	function flat() {
+		const root = group('Scene', ...Array.from({ length: 400 }, (_, i) => mesh(`Part ${i}`)))
+		const model = createPartsModel(root)
+		return { root, model }
+	}
+
+	test('a choice too long for a link to carry is left out of it, not the rest of the view', () => {
+		const { root, model } = flat()
+		const every = (step, rows) => rows.filter((_, i) => i % step === 0)
+		const renderables = (record) => model.renderablesOf(record)
+
+		// Every other part: a row of four numbers each, past what a web server takes in a URL
+		expect(captureChosen(root, every(2, model.topLevel()), renderables)).toBeNull()
+		const few = captureChosen(root, every(20, model.topLevel()), renderables)
+		expect(few.rows).toHaveLength(20)
+		expect(few.rows.reduce((sum, runs) => sum + 1 + runs.length, 1)).toBeLessThanOrEqual(MAX_LINKED_CHOSEN)
+	})
+
+	test('a row holding more parts than the set is not walked, and each row is found from its own parts once', () => {
+		// Scene > [ Assembly > [400 parts], Stand ]: the assembly is a row around each part
+		const nested = () => {
+			const root = group('Scene', group('Assembly', ...Array.from({ length: 400 }, (_, i) => mesh(`Part ${i}`))), mesh('Stand'))
+			return { root, model: createPartsModel(root) }
+		}
+		const sent = nested()
+		const inside = sent.model.childrenOf(sent.model.topLevel()[0])
+		const chosen = captureChosen(sent.root, [inside[7], inside[300]], (record) => sent.model.renderablesOf(record))
+		const { model } = nested()
+		const renderablesOf = jest.spyOn(model, 'renderablesOf')
+		const pathTo = jest.spyOn(model, 'pathTo')
+
+		const found = rowsChosen(model, chosen)
+
+		expect(found.map((record) => record.label)).toEqual(['Part 7', 'Part 300'])
+		expect(pathTo).toHaveBeenCalledTimes(2)
+		// Each part's own row only: the model's root row is never traversed
+		expect(renderablesOf.mock.calls.every(([record]) => record.parts === 1)).toBe(true)
 	})
 })

@@ -24,7 +24,7 @@ import { VIEWER_CONFIG } from '../config/viewer-config.js'
 import { clearRaycastCache, isHelperMesh, raycastObject } from '../utils/modelScaleUtils.js'
 import { createPartHighlight } from '../utils/partHighlight.js'
 import { createPartsModel, createPartsVisibility, ifcElementOf, ifcTypesOf, isRenderable, rhinoLayersOf } from '../utils/partsTree.js'
-import { applyPartsShown, capturePartsShown, partNumbers } from '../utils/partsInView.js'
+import { applyPartsShown, captureChosen as chosenAsLinked, capturePartsShown, partNumbers, rowsChosen } from '../utils/partsInView.js'
 import { partPropertiesOf } from '../utils/partProperties.js'
 import { searchable, searchParts } from '../utils/partSearch.js'
 
@@ -923,6 +923,53 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 		return changed
 	}
 
+	/**
+	 * The rows chosen, for a view link, in the order chosen.
+	 *
+	 * @return {?{count: number, rows: number[][]}} null while nothing is chosen
+	 */
+	const captureChosen = () => {
+		if (!model || selectedIds.value.length === 0) {
+			return null
+		}
+		const records = selectedIds.value.map(recordOf).filter(Boolean)
+		return chosenAsLinked(model.root, records, (record) => model.renderablesOf(record))
+	}
+
+	/**
+	 * Choose what a view link chose, once the list for the model is made: the rows opened up
+	 * to, the last one the row shown, as a click would leave it.
+	 *
+	 * @param {{count: number, rows: number[][]}} chosen - The link's rows chosen
+	 * @return {Promise<?boolean>} Whether anything was chosen; null when the model was
+	 *   replaced first, or has other parts than the link was made for
+	 */
+	const applyChosen = async (chosen) => {
+		const token = generation
+		if (!(await ready) || token !== generation || !model) {
+			return null
+		}
+		const records = rowsChosen(model, chosen)
+		if (!records) {
+			return null
+		}
+		if (records.length === 0) {
+			return false
+		}
+		// Opened up to through the rows above each, as found
+		records.forEach((record) => {
+			const path = []
+			for (let row = record; row; row = row.parent) {
+				path.unshift(row)
+			}
+			reveal(path)
+		})
+		const ids = [...new Set(records.map((record) => record.id))]
+		anchorId = ids[ids.length - 1]
+		choose(ids, ids[ids.length - 1])
+		return true
+	}
+
 	/** @return {number} A token for `resume`; the parts are all shown until then */
 	const suspend = () => (visibility ? visibility.suspend() : -1)
 
@@ -966,5 +1013,7 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 		resume,
 		captureParts,
 		applyParts,
+		captureChosen,
+		applyChosen,
 	})
 }

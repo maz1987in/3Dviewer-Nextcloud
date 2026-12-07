@@ -2837,7 +2837,11 @@ export default {
 			}
 			if (view.colourBy && pointCloud.value) setColourBy(view.colourBy)
 			if (view.pointSize !== undefined && pointCloud.value) setPointSize(view.pointSize)
-			if (view.parts) applyLinkedParts(view.parts, { announce: true })
+			// The parts chosen once the hidden ones are, so no hide covers a choice
+			const hiding = view.parts ? applyLinkedParts(view.parts, { announce: true }) : null
+			if (view.chosen) {
+				Promise.resolve(hiding).then(() => applyLinkedChoice(view.chosen))
+			}
 			emit('view-applied', {
 				wireframe: unshaded ? undefined : view.wireframe,
 				projection: camera.camera?.value?.isOrthographicCamera ? 'orthographic' : 'perspective',
@@ -2875,6 +2879,25 @@ export default {
 		}
 
 		/**
+		 * Choose the parts a view link chose, through the Parts panel, which is loaded for it:
+		 * their rows chosen and opened up to, and the parts tinted.
+		 *
+		 * @param {{count: number, rows: number[][]}} chosen - The rows chosen (utils/partsInView.js)
+		 * @return {Promise<?boolean>} Whether anything was chosen; null when nothing could be
+		 */
+		const applyLinkedChoice = async (chosen) => {
+			const root = modelRoot.value
+			if (!root || pointCloud.value || splat.value || root.name === 'GCodeToolpath') {
+				return null
+			}
+			await loadParts()
+			if (modelRoot.value !== root || !partsApi.value) {
+				return null
+			}
+			return partsApi.value.applyChosen(chosen)
+		}
+
+		/**
 		 * The view this viewer is showing, as a link records it.
 		 *
 		 * @param {{position: number[], target: number[]}|null} [at] - another camera place,
@@ -2902,6 +2925,7 @@ export default {
 			highlightedNoteId: highlightedNoteId.value,
 			pointCloud: pointCloud.value,
 			parts: partsApi.value?.captureParts?.() ?? null,
+			chosen: partsApi.value?.captureChosen?.() ?? null,
 		})
 
 		/**

@@ -1328,3 +1328,70 @@ describe('the parts chosen, each for a file of its own', () => {
 		expect(parts.chosenParts().map(({ label }) => label)).toEqual(['Pin', 'Assembly'])
 	})
 })
+
+describe('the parts chosen, in a view link', () => {
+	it('names the rows chosen, in order, and nothing with none chosen', () => {
+		const { world, root } = scene()
+		const parts = usePartsTree()
+		parts.init(root, world)
+		const id = (label) => parts.rows.find((each) => each.label === label).id
+		expect(parts.captureChosen()).toBeNull()
+
+		parts.toggleExpanded(id('Assembly'), true)
+		parts.select(id('Pin'))
+		parts.select(id('Right'), 'toggle')
+		// Left 0, Right 1, Pin 2
+		expect(parts.captureChosen()).toEqual({ count: 3, rows: [[0, 2, 1], [0, 1, 1]] })
+	})
+
+	it('chooses what a link chose, opened up to, the last one as the one shown', async () => {
+		const sent = scene()
+		const sender = usePartsTree()
+		sender.init(sent.root, sent.world)
+		const sentId = (label) => sender.rows.find((each) => each.label === label).id
+		sender.toggleExpanded(sentId('Assembly'), true)
+		sender.select(sentId('Pin'))
+		sender.select(sentId('Right'), 'toggle')
+
+		const { world, root } = scene()
+		const parts = usePartsTree()
+		parts.init(root, world)
+		await expect(parts.applyChosen(sender.captureChosen())).resolves.toBe(true)
+
+		const chosen = parts.selectedIds.map((each) => parts.rows.find((row) => row.id === each)?.label)
+		expect(chosen).toEqual(['Pin', 'Right'])
+		expect(parts.rows.find((row) => row.id === parts.selectedId).label).toBe('Right')
+	})
+
+	it('chooses nothing in a model with other parts, or one replaced before it was listed', async () => {
+		const { world, root } = scene()
+		const parts = usePartsTree()
+		parts.init(root, world)
+		await expect(parts.applyChosen({ count: 4, rows: [[0, 2, 1]] })).resolves.toBeNull()
+		expect(parts.selectedIds).toEqual([])
+
+		const asked = parts.applyChosen({ count: 3, rows: [[0, 2, 1]] })
+		const other = scene()
+		parts.init(other.root, other.world)
+		await expect(asked).resolves.toBeNull()
+		expect(parts.selectedIds).toEqual([])
+	})
+})
+
+test('a link\'s rows are opened up to from the rows found, without finding them again', async () => {
+	const { world, root } = scene()
+	const sender = usePartsTree()
+	sender.init(root, world)
+	const sentId = (label) => sender.rows.find((each) => each.label === label).id
+	sender.toggleExpanded(sentId('Assembly'), true)
+	sender.select(sentId('Right'))
+	const chosen = sender.captureChosen()
+
+	const other = scene()
+	const parts = usePartsTree()
+	parts.init(other.root, other.world)
+	await expect(parts.applyChosen(chosen)).resolves.toBe(true)
+
+	expect(parts.rows.map((row) => row.label)).toEqual(['Assembly', 'Left', 'Right', 'Pin'])
+	expect(parts.rows.find((row) => row.id === parts.selectedId).label).toBe('Right')
+})

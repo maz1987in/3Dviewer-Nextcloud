@@ -39,7 +39,8 @@ It is the last open follow-up of the Parts design.
   `2026-12-05-parts-touch-select-design.md`: press and hold a row, then tap.
 - Select all, and properties of several parts side by side. (Select all is done in
   `2026-12-07-parts-select-all-design.md`: Ctrl+A or ⌘+A chooses every row listed.)
-- Keeping which parts are chosen in a view link or a bookmark.
+- Keeping which parts are chosen in a view link or a bookmark. Done for view links in
+  `2026-12-07-chosen-parts-in-view-links-design.md`; a bookmark still keeps none.
 
 ## Anti-goals
 

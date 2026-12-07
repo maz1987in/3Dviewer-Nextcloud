@@ -478,6 +478,29 @@ test('a link copied with a part isolated opens with the same part isolated', asy
 	await colleague.close()
 })
 
+test('a link copied with a part chosen opens with the same part chosen, beside a part hidden', async ({ page, context, browser }) => {
+	await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+	await open(page)
+	await tools(page).getByRole('button', { name: 'Parts', exact: true }).click()
+	await partRow(page, /^left/).click()
+	await partAction(page, 'Hide').click()
+	await partRow(page, /^right/).click()
+	await tools(page).getByRole('button', { name: /^Copy link to this view/ }).click()
+	const view = new URL(await page.evaluate(() => navigator.clipboard.readText())).searchParams.get('view')!
+	// Two parts: the second chosen, the first hidden
+	expect(decode(view).s).toEqual([2, 3, 0, 1, 1])
+	expect(decode(view).p).toEqual([2, 0, 1, 1])
+
+	const colleague = await browser.newPage()
+	const { errors } = await open(colleague, `view=${view}`)
+	await expect.poll(() => drawnBoxes(colleague)).toEqual(['right'])
+	await tools(colleague).getByRole('button', { name: 'Parts', exact: true }).click()
+	await expect(partRow(colleague, /^right/)).toHaveAttribute('aria-selected', 'true')
+	await expect(partRow(colleague, /^left/)).toHaveAttribute('aria-selected', 'false')
+	expect(errors).toEqual([])
+	await colleague.close()
+})
+
 test('a bookmark keeps the parts hidden when it was saved', async ({ page }) => {
 	await open(page)
 	await isolate(page, /^right/)

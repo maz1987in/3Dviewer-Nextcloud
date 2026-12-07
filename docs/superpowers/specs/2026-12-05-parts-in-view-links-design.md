@@ -31,7 +31,8 @@ design listed this as its first follow-up.
   number, and an edited file numbers them differently; the count tells that apart and the
   parts are skipped.
 - The light viewer getting a Parts panel. It gets a note and Show all.
-- Which part is chosen (the tint). A link shows the parts, not a selection.
+- Which part is chosen (the tint). A link shows the parts, not a selection. Done for the full
+  viewer in `2026-12-07-chosen-parts-in-view-links-design.md`.
 
 ## Decisions (my calls)
 

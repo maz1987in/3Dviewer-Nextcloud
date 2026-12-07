@@ -141,3 +141,9 @@ describe('saying how many are chosen', () => {
 		expect(list).toMatch(/<p class="parts-detail-name" role="status">\s*\{\{ n\('threedviewer', '%n part chosen', '%n parts chosen', chosen\.count\) \}\}/)
 	})
 })
+
+describe('a choice made before the list was shown, by a view link', () => {
+	it('the list goes to the row chosen when it first shows, as it follows one chosen later', () => {
+		expect(script).toMatch(/watch\(\(\) => props\.parts\?\.selectedId, async \(id\) => \{[\s\S]*?scrollTo\(rows\.value\.findIndex\(\(row\) => row\.id === id\)\)\s*\}, \{ immediate: true \}\)/)
+	})
+})
