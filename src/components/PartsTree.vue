@@ -114,6 +114,9 @@
 			<!-- Choosing several by touch: a tap adds a row or takes it out until Done -->
 			<div v-if="choosingSeveral" class="parts-several-bar" role="status">
 				<span>{{ t('threedviewer', 'Tap parts to add or take them out') }}</span>
+				<button type="button" class="parts-btn" @click="parts.selectAll()">
+					{{ t('threedviewer', 'Select all') }}
+				</button>
 				<button type="button" class="parts-btn" @click="choosingSeveral = false">
 					{{ t('threedviewer', 'Done') }}
 				</button>
@@ -222,7 +225,8 @@
 			</div>
 			<!-- Several chosen: how many, and which, in place of one part's properties -->
 			<div v-else-if="several" class="parts-detail">
-				<p class="parts-detail-name">
+				<!-- Read out as it changes: Select all and Ctrl-clicks change nothing else said -->
+				<p class="parts-detail-name" role="status">
 					{{ n('threedviewer', '%n part chosen', '%n parts chosen', chosen.count) }}
 				</p>
 				<ul class="parts-chosen">
@@ -508,8 +512,19 @@ export default {
 			}
 		}
 
+		// A, or the key in A's place where it types no Latin letter (Arabic, Russian), as the
+		// browser's own Ctrl+A does; not that key where it types another letter (Q on AZERTY)
+		const isSelectAllKey = (event) => event.key === 'a' || event.key === 'A' || (event.code === 'KeyA' && !/^[a-z]$/i.test(event.key))
+
 		const onKeydown = (event) => {
 			const command = event.ctrlKey || event.metaKey
+			// Ctrl+A or ⌘+A chooses every row listed, rather than the page's text
+			if (command && !event.altKey && isSelectAllKey(event)) {
+				props.parts.selectAll()
+				event.preventDefault()
+				event.stopPropagation()
+				return
+			}
 			// Ctrl+Space adds or takes out a row; other keys with Ctrl, ⌘ or Alt are not the tree's
 			if (event.altKey || (command && event.key !== ' ')) {
 				return
@@ -794,6 +809,12 @@ export default {
 	padding: 4px 4px 4px 8px;
 	border-radius: var(--tdv-radius-row);
 	background: var(--tdv-color-primary-light);
+	flex-wrap: wrap;
+}
+
+/* The note takes the room, and Select all and Done sit together after it */
+.parts-several-bar > span {
+	flex: 1;
 }
 
 .parts-hint {

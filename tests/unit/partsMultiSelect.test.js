@@ -98,3 +98,46 @@ describe('choosing several on a touch screen', () => {
 		expect(script).toContain("'threedviewer.partsHoldLearned'")
 	})
 })
+
+describe('choosing every row listed', () => {
+	it('takes Ctrl+A and ⌘+A in the list, and keeps them from the page', () => {
+		const onKeydown = /const onKeydown = \(event\) => \{[\s\S]*?\n\t\t\}\n/.exec(script)?.[0] ?? ''
+		expect(onKeydown).toMatch(/if \(command && !event\.altKey && isSelectAllKey\(event\)\) \{\s*props\.parts\.selectAll\(\)\s*event\.preventDefault\(\)\s*event\.stopPropagation\(\)\s*return\s*\}/)
+		// Before the guard that leaves other Ctrl keys to the page
+		expect(onKeydown.indexOf('selectAll')).toBeLessThan(onKeydown.indexOf("if (event.altKey || (command && event.key !== ' ')) {"))
+	})
+
+	it('has Select all beside Done while choosing several by touch', () => {
+		const bar = /<div v-if="choosingSeveral" class="parts-several-bar"[\s\S]*?<\/div>/.exec(template)?.[0] ?? ''
+		expect(bar).toMatch(/<button type="button" class="parts-btn" @click="parts\.selectAll\(\)">\s*\{\{ t\('threedviewer', 'Select all'\) \}\}/)
+	})
+})
+
+describe('the key that selects all', () => {
+	// The function as the component has it, run on its own
+	const body = /const isSelectAllKey = \(event\) => ([^\n]+)\n/.exec(script)?.[1] ?? 'false'
+	// eslint-disable-next-line no-new-func
+	const isSelectAllKey = new Function('event', `return ${body}`)
+
+	it('is A on a Latin layout, with or without Caps Lock', () => {
+		expect(isSelectAllKey({ key: 'a', code: 'KeyA' })).toBe(true)
+		expect(isSelectAllKey({ key: 'A', code: 'KeyA' })).toBe(true)
+	})
+
+	it('is the A key on a layout whose letter there is not Latin, as the browser takes it', () => {
+		expect(isSelectAllKey({ key: 'ش', code: 'KeyA' })).toBe(true)
+		expect(isSelectAllKey({ key: 'ф', code: 'KeyA' })).toBe(true)
+	})
+
+	it('is not the key at A\'s place when it types another Latin letter, as Q on AZERTY', () => {
+		expect(isSelectAllKey({ key: 'q', code: 'KeyA' })).toBe(false)
+		expect(isSelectAllKey({ key: 'a', code: 'KeyQ' })).toBe(true)
+	})
+})
+
+describe('saying how many are chosen', () => {
+	it('is a status, read out when Select all chooses several', () => {
+		const list = /<div v-else-if="several" class="parts-detail">[\s\S]*?<\/div>/.exec(template)?.[0] ?? ''
+		expect(list).toMatch(/<p class="parts-detail-name" role="status">\s*\{\{ n\('threedviewer', '%n part chosen', '%n parts chosen', chosen\.count\) \}\}/)
+	})
+})

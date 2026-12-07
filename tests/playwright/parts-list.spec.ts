@@ -529,6 +529,18 @@ test.describe('choosing several parts on a touch screen', () => {
 		expect(errors).toEqual([])
 	})
 
+	test('Select all, while choosing several, chooses every row listed', async ({ page }) => {
+		const { errors } = await openViewer(page, server.url, ASSEMBLY)
+		await openParts(page)
+
+		await hold(page, /^Shaft/)
+		await panel(page).getByRole('button', { name: 'Select all', exact: true }).click()
+
+		await expect(chosenRows(page)).toHaveCount(await tree(page).locator('[role="treeitem"]').count())
+		await expect(panel(page).getByText('Tap parts to add or take them out')).toBeVisible()
+		expect(errors).toEqual([])
+	})
+
 	test('a finger that moves is not a hold, and taking out the last row ends choosing several', async ({ page }) => {
 		const { errors } = await openViewer(page, server.url, ASSEMBLY)
 		await openParts(page)
@@ -633,6 +645,34 @@ test.describe('choosing several parts', () => {
 		// Space alone chooses this row by itself again
 		await page.keyboard.press('Space')
 		await expect(chosenRows(page)).toHaveCount(1)
+		expect(errors).toEqual([])
+	})
+
+	test('Ctrl+A in the list chooses every row listed, a filter\'s matches too, and not from the filter box', async ({ page }) => {
+		const { errors } = await openViewer(page, server.url, ASSEMBLY)
+		await openParts(page)
+		const listed = tree(page).locator('[role="treeitem"]')
+
+		// In the filter box it selects the box's text, as anywhere else
+		const filter = panel(page).getByRole('searchbox', { name: 'Filter parts by name or property' })
+		await filter.fill('s')
+		await filter.press('ControlOrMeta+a')
+		await expect(chosenRows(page)).toHaveCount(0)
+
+		const matches = await listed.count()
+		expect(matches).toBeGreaterThan(1)
+		await tree(page).focus()
+		await page.keyboard.press('ControlOrMeta+a')
+		await expect(chosenRows(page)).toHaveCount(matches)
+		await expect(panel(page).getByText(`${matches} parts chosen`)).toBeVisible()
+		await action(page, 'Isolate').click()
+		await expect(action(page, 'Isolate')).toHaveAttribute('aria-pressed', 'true')
+
+		// Without a filter, the rows of the tree as it is open
+		await filter.fill('')
+		await tree(page).focus()
+		await page.keyboard.press('ControlOrMeta+a')
+		await expect(chosenRows(page)).toHaveCount(await listed.count())
 		expect(errors).toEqual([])
 	})
 

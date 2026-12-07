@@ -37,7 +37,8 @@ It is the last open follow-up of the Parts design.
 
 - Choosing several on a touch screen, which has no Ctrl or Shift. Done in
   `2026-12-05-parts-touch-select-design.md`: press and hold a row, then tap.
-- Select all, and properties of several parts side by side.
+- Select all, and properties of several parts side by side. (Select all is done in
+  `2026-12-07-parts-select-all-design.md`: Ctrl+A or ⌘+A chooses every row listed.)
 - Keeping which parts are chosen in a view link or a bookmark.
 
 ## Anti-goals

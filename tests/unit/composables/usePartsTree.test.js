@@ -1218,3 +1218,79 @@ describe('the parts a view link shows', () => {
 		expect(parts.summary.hidden).toBe(0)
 	})
 })
+
+describe('choosing every row listed', () => {
+	const opened = () => {
+		const { world, root } = scene()
+		const parts = usePartsTree()
+		parts.init(root, world)
+		const id = (label) => parts.rows.find((row) => row.label === label)?.id
+		const tinted = () => world.children.find((child) => child.name === 'parts-highlight')?.children.length ?? 0
+		return { parts, id, tinted }
+	}
+
+	it('chooses every row in the list as it is shown, and none inside a closed row', () => {
+		const { parts, id, tinted } = opened()
+		expect(labels(parts)).toEqual(['Assembly', 'Pin'])
+
+		parts.selectAll()
+		expect(parts.selectedIds).toEqual([id('Assembly'), id('Pin')])
+		expect(parts.chosen).toMatchObject({ count: 2, names: ['Assembly', 'Pin'] })
+		// No row is the one last chosen, so the list stays where it is
+		expect(parts.selectedId).toBeNull()
+		expect(tinted()).toBe(3)
+
+		parts.toggleExpanded(id('Assembly'), true)
+		parts.selectAll()
+		expect(parts.selectedIds).toEqual([id('Assembly'), id('Left'), id('Right'), id('Pin')])
+		// Each mesh tinted once, though Left is chosen and inside Assembly, which is chosen too
+		expect(tinted()).toBe(3)
+	})
+
+	it('taking a row out takes out the rows chosen above it, so Isolate and Hide leave it out', () => {
+		const { parts, id } = opened()
+		parts.toggleExpanded(id('Assembly'), true)
+		parts.selectAll()
+
+		parts.select(id('Left'), 'toggle')
+
+		expect(parts.selectedIds).toEqual([id('Right'), id('Pin')])
+		parts.isolate(parts.chosen.ids)
+		const shown = parts.rows.filter((row) => !row.hidden && !row.covered).map((row) => row.label)
+		expect(shown).not.toContain('Left')
+		expect(shown).toEqual(expect.arrayContaining(['Right', 'Pin']))
+	})
+
+	it('with a filter typed, chooses its matches', () => {
+		const { parts } = opened()
+		parts.setFilter('i')
+		expect(labels(parts)).toEqual(['Right', 'Pin'])
+
+		parts.selectAll()
+
+		expect(parts.rows.filter((row) => row.selected).map((row) => row.label)).toEqual(['Right', 'Pin'])
+		expect(parts.chosen.count).toBe(2)
+	})
+
+	it('with nothing listed, changes nothing', () => {
+		const { parts, id } = opened()
+		const pin = id('Pin')
+		parts.select(pin)
+		parts.setFilter('nothing has this name')
+		expect(parts.rows).toHaveLength(0)
+
+		parts.selectAll()
+
+		expect(parts.selectedIds).toEqual([pin])
+	})
+
+	it('a Shift choice afterwards runs from the first row listed', () => {
+		const { parts, id } = opened()
+		parts.toggleExpanded(id('Assembly'), true)
+		parts.selectAll()
+
+		parts.select(id('Left'), 'range')
+
+		expect(parts.selectedIds).toEqual([id('Assembly'), id('Left')])
+	})
+})
