@@ -14,6 +14,7 @@ describe('millimetresPerUnit', () => {
 		['building.ifc', 1000],
 		['part.dae', 1000],
 		['world.wrl', 1000],
+		['capture.usdz', 1000],
 		['part.stl', 1],
 		['part.3mf', 1],
 		['bracket.step', 1],

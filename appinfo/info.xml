@@ -7,7 +7,7 @@
 	<description><![CDATA[A comprehensive 3D model viewer that allows you to view, interact with, and analyze 3D models directly within Nextcloud. Supports 25+ formats across mesh, CAD, BIM, point cloud and Gaussian splat families with full material and texture support.
 
 **📦 Format Support:**
-- 🎨 Mesh formats: GLB, GLTF, OBJ+MTL, STL, PLY, FBX, 3MF, 3DS, DAE, X3D, VRML, OFF, AMF
+- 🎨 Mesh formats: GLB, GLTF, OBJ+MTL, STL, PLY, FBX, 3MF, 3DS, DAE, X3D, VRML, OFF, AMF, USDZ
 - 🏗️ CAD formats: STEP (.step/.stp), IGES (.iges/.igs), BREP (.brep/.brp), FCSTD (FreeCAD) — powered by a shared OpenCascade (OCCT) runtime
 - 🏛️ BIM formats: IFC (via web-ifc WASM), BIM (dotbim JSON), 3DM (Rhinoceros via rhino3dm WASM)
 - 🛰️ Point clouds: LAS, LAZ, E57, PCD, XYZ and PLY scans, coloured by their colours, height, intensity or classification, and thinned to what the device can draw

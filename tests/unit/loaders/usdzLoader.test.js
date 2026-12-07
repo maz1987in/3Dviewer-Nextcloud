@@ -1,0 +1,245 @@
+/**
+ * A USDZ opens as phones and AR tools save it: with its textures, upright and at its real
+ * size, its prims named as in the file and its animation ready to play.
+ *
+ * box-cm.usdz is written by OpenUSD itself (scripts/make-usdz-fixture.py): a binary
+ * (USDC) stage in centimetres, Z-up, with a textured 10 × 10 × 4 cm Base and a red
+ * 10 × 10 × 1 cm Lid on it that rises 2 cm over one second. The stages for the edge cases
+ * are text (USDA), zipped here with fflate, which three ships.
+ */
+
+import fs from 'fs'
+import path from 'path'
+import * as THREE from 'three'
+import { zipSync } from 'three/examples/jsm/libs/fflate.module.js'
+import { NO_TEXTURE_URL } from '../../../src/loaders/BaseLoader.js'
+import UsdzLoader from '../../../src/loaders/types/usdz.js'
+import { isSupportedExtension, loadModelByExtension } from '../../../src/loaders/registry.js'
+import { MODEL_EXTENSIONS, SUPPORTED_FORMATS } from '../../../src/config/viewer-config.js'
+
+jest.mock('../../../src/utils/logger.js', () => ({
+	logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() },
+}))
+
+/**
+ * @param {Uint8Array} bytes - Bytes from any realm
+ * @return {ArrayBuffer} A copy in this realm's ArrayBuffer, as the viewer hands a loader
+ */
+function own(bytes) {
+	const copy = new Uint8Array(bytes.length)
+	copy.set(bytes)
+	return copy.buffer
+}
+
+/** @return {ArrayBuffer} tests/fixtures/box-cm.usdz */
+const box = () => own(fs.readFileSync(path.join(__dirname, '..', '..', 'fixtures', 'box-cm.usdz')))
+
+/**
+ * A USDZ of one text layer.
+ *
+ * @param {string} usda - The layer
+ * @param {string} [name] - Its name in the package, which may put it in a folder
+ * @return {ArrayBuffer} The package
+ */
+function usdz(usda, name = 'model.usda') {
+	const zip = zipSync({ [name]: new Uint8Array(Buffer.from(usda, 'utf8')) })
+	return own(zip)
+}
+
+/**
+ * A stage of one triangle, 100 units along x and 50 along y (or z).
+ *
+ * @param {string} metadata - The stage's metadata lines
+ * @param {string} [material] - A material for the triangle, bound as </Mat>
+ * @return {string} The layer
+ */
+function triangle(metadata, material = '') {
+	return `#usda 1.0
+(
+${metadata}
+)
+def Mesh "Triangle" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    point3f[] points = [(0, 0, 0), (100, 0, 0), (0, 50, 0)]
+    int[] faceVertexCounts = [3]
+    int[] faceVertexIndices = [0, 1, 2]
+    texCoord2f[] primvars:st = [(0, 0), (1, 0), (0, 1)] (interpolation = "vertex")
+    ${material ? 'rel material:binding = </Mat>' : ''}
+}
+${material}
+`
+}
+
+/**
+ * @param {string} file - What the texture's `inputs:file` names
+ * @return {string} A material whose colour is that texture
+ */
+const texturedWith = (file) => `def Material "Mat"
+{
+    token outputs:surface.connect = </Mat/Surface.outputs:surface>
+    def Shader "Surface"
+    {
+        uniform token info:id = "UsdPreviewSurface"
+        color3f inputs:diffuseColor.connect = </Mat/Image.outputs:rgb>
+        token outputs:surface
+    }
+    def Shader "Image"
+    {
+        uniform token info:id = "UsdUVTexture"
+        asset inputs:file = @${file}@
+        float3 outputs:rgb
+    }
+}`
+
+let imageLoads
+
+beforeEach(() => {
+	// What three loads: the URL after the loader's manager has had its say. The image is
+	// decoded a moment later, as a browser decodes one
+	imageLoads = []
+	jest.spyOn(THREE.ImageLoader.prototype, 'load').mockImplementation(function(url, onLoad) {
+		const resolved = this.manager.resolveURL(url)
+		imageLoads.push(resolved)
+		const image = { width: 1, height: 1, src: resolved }
+		setTimeout(() => onLoad?.(image), 0)
+		return image
+	})
+	global.fetch = jest.fn(async (url) => {
+		throw new Error(`no request may be made, not even for ${url}`)
+	})
+	let made = 0
+	URL.createObjectURL = jest.fn(() => `blob:test/${++made}`)
+	URL.revokeObjectURL = jest.fn()
+})
+
+afterEach(() => {
+	jest.restoreAllMocks()
+})
+
+/**
+ * @param {ArrayBuffer} buffer - The file
+ * @return {Promise<object>} What the loader hands the viewer
+ */
+const load = (buffer) => new UsdzLoader().loadModel(buffer, { fileExtension: 'usdz' })
+
+/**
+ * @param {THREE.Object3D} object - A loaded model
+ * @return {THREE.Vector3} Its size in the scene, which is in metres
+ */
+function sizeOf(object) {
+	object.updateMatrixWorld(true)
+	return new THREE.Box3().setFromObject(object).getSize(new THREE.Vector3())
+}
+
+/**
+ * @param {THREE.Object3D} object - A loaded model
+ * @param {string} name - A mesh's name
+ * @return {THREE.Mesh} That mesh
+ */
+function mesh(object, name) {
+	let found = null
+	object.traverse((child) => {
+		if (child.isMesh && child.name === name) {
+			found = child
+		}
+	})
+	return found
+}
+
+describe('a binary package, as a phone or Blender writes it', () => {
+	it('opens in metres, upright, with its prims named as in the file', async () => {
+		const { object3D } = await load(box())
+
+		const size = sizeOf(object3D)
+		// 10 × 10 cm across, and 5 cm tall once Z-up is turned to Y-up
+		expect(size.x).toBeCloseTo(0.1, 6)
+		expect(size.y).toBeCloseTo(0.05, 6)
+		expect(size.z).toBeCloseTo(0.1, 6)
+		const names = []
+		object3D.traverse((child) => child.isMesh && names.push(child.name))
+		expect(names).toEqual(['Base', 'Lid'])
+	})
+
+	it('puts the lid where its whole-number translate says, which USD packs into the value itself', async () => {
+		const { object3D } = await load(box())
+		object3D.updateMatrixWorld(true)
+
+		const base = new THREE.Box3().setFromObject(mesh(object3D, 'Base'))
+		const lid = new THREE.Box3().setFromObject(mesh(object3D, 'Lid'))
+		expect(lid.min.y - base.min.y).toBeCloseTo(0.04, 6)
+	})
+
+	it('hands the model over with its texture decoded, from the package itself', async () => {
+		const { object3D } = await load(box())
+
+		const map = mesh(object3D, 'Base').material.map
+		expect(map).toBeTruthy()
+		expect(map.image?.src).toMatch(/^blob:/)
+		expect(mesh(object3D, 'Lid').material.map).toBeFalsy()
+		expect(global.fetch).not.toHaveBeenCalled()
+	})
+
+	it('hands over its animation, as glTF and Collada models hand over theirs', async () => {
+		const { animations } = await load(box())
+
+		expect(animations).toHaveLength(1)
+		expect(animations[0].tracks.map((track) => track.name)).toEqual(['Lid.position'])
+	})
+})
+
+describe('the stage\'s unit', () => {
+	it.each([
+		['centimetres, when the stage does not say, as USD has it', 'upAxis = "Y"', 1],
+		['metres', 'metersPerUnit = 1\nupAxis = "Y"', 100],
+		['millimetres', 'metersPerUnit = 0.001\nupAxis = "Y"', 0.1],
+		['centimetres, when the stage says no length at all', 'metersPerUnit = 0\nupAxis = "Y"', 1],
+		['centimetres, when the stage says a length below nothing', 'metersPerUnit = -1\nupAxis = "Y"', 1],
+	])('is %s', async (_unit, metadata, metres) => {
+		const { object3D } = await load(usdz(triangle(metadata)))
+
+		expect(sizeOf(object3D).x).toBeCloseTo(metres, 9)
+	})
+})
+
+it('turns a Z-up stage upright', async () => {
+	const zUp = triangle('metersPerUnit = 1\nupAxis = "Z"').replace('(0, 50, 0)', '(0, 0, 50)')
+
+	const size = sizeOf((await load(usdz(zUp))).object3D)
+
+	expect(size.y).toBeCloseTo(50, 9)
+	expect(size.z).toBeCloseTo(0, 9)
+})
+
+describe('a texture the package does not hold', () => {
+	it.each([
+		['a remote URL', 'model.usda', 'https://example.invalid/x.png'],
+		['a protocol-relative URL', 'model.usda', '//evil-host/x.png'],
+		['a relative path', 'model.usda', 'textures/x.png'],
+		['a path above a layer in a folder', 'scene/model.usda', '../../secret/x.png'],
+	])('is not requested: %s', async (_what, layer, file) => {
+		const { object3D } = await load(usdz(triangle('metersPerUnit = 1', texturedWith(file)), layer))
+
+		expect(imageLoads.length).toBeGreaterThan(0)
+		expect(imageLoads.every((url) => url === NO_TEXTURE_URL)).toBe(true)
+		expect(global.fetch).not.toHaveBeenCalled()
+		expect(mesh(object3D, 'Triangle')).toBeTruthy()
+	})
+})
+
+it('a package with nothing to draw fails as such', async () => {
+	const empty = '#usda 1.0\n(\n    metersPerUnit = 1\n)\ndef Xform "Nothing"\n{\n}\n'
+
+	await expect(load(usdz(empty))).rejects.toThrow('No geometry found in the USDZ file')
+})
+
+it('is a format the viewer opens, under IANA\'s type', async () => {
+	expect(MODEL_EXTENSIONS).toContain('usdz')
+	expect(SUPPORTED_FORMATS.usdz.mimeType).toBe('model/vnd.usdz+zip')
+	expect(isSupportedExtension('USDZ')).toBe(true)
+
+	const { object3D } = await loadModelByExtension('usdz', box(), { fileExtension: 'usdz' })
+
+	expect(mesh(object3D, 'Lid')).toBeTruthy()
+})

@@ -773,6 +773,15 @@ export const SUPPORTED_FORMATS = {
 		displayOrder: 40,
 		icon: imagePath('threedviewer', 'filetypes/spz.svg'),
 	},
+	usdz: {
+		name: 'USDZ',
+		description: 'Universal Scene Description package',
+		mimeType: 'model/vnd.usdz+zip',
+		features: ['materials', 'textures', 'animations'],
+		multiFile: false,
+		displayOrder: 41,
+		icon: imagePath('threedviewer', 'filetypes/usdz.svg'),
+	},
 }
 
 /**

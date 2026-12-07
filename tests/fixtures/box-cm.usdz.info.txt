@@ -1,0 +1,8 @@
+USDZ written by OpenUSD itself (usd-core 0.26.11, UsdUtils.CreateNewUsdzPackage) with
+scripts/make-usdz-fixture.py: a binary (USDC) root layer, box-cm.usdc, packaged with
+checker.png, as a phone or Blender saves one. The stage is in centimetres
+(metersPerUnit 0.01) and Z-up. /Box holds two meshes: Base, 10 x 10 x 4 cm, textured with
+the checker, and Lid, 10 x 10 x 1 cm, plain red, whose translate goes from (0, 0, 4) to
+(0, 0, 6) over frames 0 to 24 at 24 frames a second. Those whole-number translates are
+packed into the crate's value representations as signed bytes, which three r187's
+USDCParser did not read for double vectors.

@@ -45,6 +45,7 @@ const loaders = {
 	e57: () => import('./types/e57.js'),
 	splat: () => import('./types/splat.js'),
 	spz: () => import('./types/spz.js'),
+	usdz: () => import('./types/usdz.js'),
 }
 
 export async function loadModelByExtension(ext, arrayBuffer, context) {

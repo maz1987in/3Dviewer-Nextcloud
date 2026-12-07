@@ -1,0 +1,123 @@
+import { USDLoader } from 'three/examples/jsm/loaders/USDLoader.js'
+import { USDCParser } from 'three/examples/jsm/loaders/usd/USDCParser.js'
+import { USDComposer } from 'three/examples/jsm/loaders/usd/USDComposer.js'
+import { BaseLoader, companionLoadingManager } from '../BaseLoader.js'
+
+/**
+ * How long a stage's unit is when the stage does not say: USD's fallback for
+ * `metersPerUnit` is centimetres, and AR Quick Look draws such a file in centimetres.
+ */
+export const FALLBACK_METERS_PER_UNIT = 0.01
+
+/**
+ * The root layer's `metersPerUnit` as the file authors it, for each group three's
+ * composer returns: three applies it when it is there and treats a stage without one as
+ * metres. Kept here, not in userData, which Parts would show.
+ */
+const authoredMetersPerUnit = new WeakMap()
+
+const INSTALLED = Symbol.for('threedviewer.usdPatches')
+
+/**
+ * The vectors OpenUSD writes into a value itself when every component is a whole number
+ * from -128 to 127, one signed byte each, and three r187's USDCParser does not read:
+ * GfVec2d, GfVec3d, GfVec3h, GfVec4d and GfVec4h (crate type numbers to component counts).
+ * Unread, a `translate (0, 0, 4)` reached the composer as a number, and the file failed to
+ * open. The float and int vectors three already reads, the same way.
+ */
+const INLINED_BYTE_VECTORS = new Map([[19, 2], [23, 3], [25, 3], [27, 4], [29, 4]])
+
+/**
+ * Teach three's USD reader the two things above, once for the page or worker.
+ */
+function installUsdPatches() {
+	if (USDComposer.prototype[INSTALLED]) {
+		return
+	}
+	USDComposer.prototype[INSTALLED] = true
+
+	const compose = USDComposer.prototype.compose
+	USDComposer.prototype.compose = function(parsedData, ...rest) {
+		const group = compose.call(this, parsedData, ...rest)
+		authoredMetersPerUnit.set(group, parsedData?.specsByPath?.['/']?.fields?.metersPerUnit)
+		return group
+	}
+
+	const readInlinedValue = USDCParser.prototype._readInlinedValue
+	USDCParser.prototype._readInlinedValue = function(valueRep) {
+		const components = INLINED_BYTE_VECTORS.get(valueRep.typeEnum)
+		if (components === undefined) {
+			return readInlinedValue.call(this, valueRep)
+		}
+		const bytes = new DataView(new ArrayBuffer(4))
+		bytes.setUint32(0, valueRep.getInlinedValue(), true)
+		return Array.from({ length: components }, (_, i) => bytes.getInt8(i))
+	}
+}
+
+/**
+ * @param {import('three').Object3D} root - A loaded model
+ * @return {boolean} Whether it has anything to draw
+ */
+function drawsSomething(root) {
+	let found = false
+	root.traverse((child) => {
+		found ||= child.isMesh || child.isPoints || child.isLine
+	})
+	return found
+}
+
+/**
+ * USDZ, the package phones, Reality Composer and AR tools save: a USD stage, text (USDA)
+ * or binary (USDC), with its textures. Read by three's USDLoader.
+ *
+ * - Nothing the file names outside the package is requested: the loading manager turns
+ *   every texture URL that is not the package's own `blob:` into one that requests nothing.
+ * - The model is handed over once its textures are decoded (USDLoader's onLoad), so the
+ *   first frame and a thumbnail have them. A texture that fails is left out.
+ * - The scene is in metres: three scales the root by the stage's metersPerUnit, and a
+ *   stage without one, or with one that is not a length, is centimetres. A Z-up stage is
+ *   turned upright by three, on the root.
+ */
+class UsdzLoader extends BaseLoader {
+
+	constructor() {
+		super('USDLoader', ['usdz'])
+		installUsdPatches()
+	}
+
+	/**
+	 * @param {ArrayBuffer} arrayBuffer - The .usdz file
+	 * @param {object} context - Loading context
+	 * @return {Promise<object>} The processed model, with its animations if it has any
+	 */
+	async loadModel(arrayBuffer, context) {
+		const loader = new USDLoader(companionLoadingManager())
+		const group = await new Promise((resolve, reject) => {
+			loader.parse(arrayBuffer, '', resolve, reject)
+		})
+
+		if (!drawsSomething(group)) {
+			throw new Error('No geometry found in the USDZ file')
+		}
+		// A stage that says no length, or one that is no length at all, is centimetres
+		const metersPerUnit = authoredMetersPerUnit.get(group)
+		if (!(Number.isFinite(metersPerUnit) && metersPerUnit > 0)) {
+			group.scale.setScalar(FALLBACK_METERS_PER_UNIT)
+		}
+
+		this.logInfo('USDZ model loaded successfully', {
+			animations: group.animations.length,
+			metersPerUnit: group.scale.x,
+		})
+
+		const result = this.processModel(group, context)
+		if (group.animations.length > 0) {
+			result.animations = group.animations
+		}
+		return result
+	}
+
+}
+
+export default UsdzLoader

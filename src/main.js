@@ -71,6 +71,7 @@ const SUPPORTED_MIMES = [
 	'model/e57', // .e57 — laser scan
 	'model/x-gaussian-splat', // .splat — Gaussian splat
 	'model/x-spz', // .spz — compressed Gaussian splat
+	'model/vnd.usdz+zip', // .usdz — Universal Scene Description package
 ]
 
 // Mode 1: Register simple viewer handler with Viewer API (modal preview)
