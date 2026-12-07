@@ -304,3 +304,86 @@ export function applyPartsShown(model, visibility, shown) {
 	}
 	return true
 }
+
+/**
+ * The rows chosen in Parts, as a link names them: each by the numbers of its parts, as runs
+ * along them with the parts in it first (`[0, 3, 2]` is parts 3 and 4), with no run after
+ * the last part in it. A part's meshes sit together in the file, so a row is a few numbers.
+ *
+ * @param {THREE.Object3D} root - The model
+ * @param {object[]} records - The rows chosen, in the order chosen
+ * @param {function(object): THREE.Object3D[]} renderablesOf - A row's parts
+ * @return {?{count: number, rows: number[][]}} null with nothing chosen
+ */
+export function captureChosen(root, records, renderablesOf) {
+	const parts = partNumbers(root)
+	const numberOf = new Map(parts.map((node, i) => [node, i]))
+	const rows = records.map((record) => {
+		const numbers = renderablesOf(record).map((node) => numberOf.get(node)).filter((n) => n !== undefined).sort((a, b) => a - b)
+		const runs = []
+		let at = 0
+		for (let i = 0; i < numbers.length;) {
+			let end = i
+			while (end + 1 < numbers.length && numbers[end + 1] === numbers[end] + 1) {
+				end += 1
+			}
+			// The parts before it not in the row; a first run of none in it, if it starts later
+			if (numbers[i] > at) {
+				if (runs.length === 0) {
+					runs.push(0)
+				}
+				runs.push(numbers[i] - at)
+			}
+			runs.push(end - i + 1)
+			at = numbers[end] + 1
+			i = end + 1
+		}
+		return runs
+	}).filter((runs) => runs.length > 0)
+	return rows.length > 0 ? { count: parts.length, rows } : null
+}
+
+/**
+ * The rows a link chose, found in this model: for each, the outermost row whose parts are
+ * exactly the link's set. A set no one row is, is left out.
+ *
+ * @param {object} model - From `createPartsModel`
+ * @param {{count: number, rows: number[][]}} chosen - A link's rows chosen
+ * @return {?object[]} The rows, in the link's order; null when the model has another number
+ *   of parts than the link was made for
+ */
+export function rowsChosen(model, chosen) {
+	const parts = partNumbers(model.root)
+	if (!chosen || parts.length !== chosen.count) {
+		return null
+	}
+	return chosen.rows.map((runs) => {
+		const members = []
+		let at = 0
+		runs.forEach((run, i) => {
+			if (i % 2 === 0) {
+				for (let k = 0; k < run; k++) {
+					members.push(parts[at + k])
+				}
+			}
+			at += run
+		})
+		const set = new Set(members)
+		const path = members.length > 0 ? model.pathTo(members[0]) : null
+		if (!path) {
+			return null
+		}
+		// From the deepest row out: a row holds more parts the further out it is
+		let found = null
+		for (let i = path.length - 1; i >= 0; i--) {
+			const inside = model.renderablesOf(path[i])
+			if (inside.length > set.size) {
+				break
+			}
+			if (inside.length === set.size && inside.every((node) => set.has(node))) {
+				found = path[i]
+			}
+		}
+		return found
+	}).filter(Boolean)
+}

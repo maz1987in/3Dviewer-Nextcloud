@@ -6,7 +6,7 @@
  * the same file the same way.
  */
 import * as THREE from 'three'
-import { applyPartsShown, capturePartsShown, flagsOf, hidePartsOf, partNumbers, runsOf } from '../../../src/utils/partsInView.js'
+import { applyPartsShown, captureChosen, capturePartsShown, flagsOf, hidePartsOf, partNumbers, rowsChosen, runsOf } from '../../../src/utils/partsInView.js'
 import { createPartsModel, createPartsVisibility, NOT_DRAWN_LAYER } from '../../../src/utils/partsTree.js'
 import { withViewerHiddenShown } from '../../../src/utils/viewerHidden.js'
 
@@ -289,5 +289,62 @@ describe('several parts isolated inside a mesh, as the link\'s sender left them'
 		const { receiver } = sendAndOpen({}, ({ visibility, row }) => visibility.setHidden(row('Hood'), true))
 		expect(drawn(receiver.root)).toEqual(['Body', 'Wheel', 'Door', 'Bolt'])
 		expect(receiver.visibility.isolatedIds).toEqual([])
+	})
+})
+
+describe('the rows chosen, as a link names them', () => {
+	/** Scene > [ Housing > [Lid, Base], Bolt, Body (a mesh) > [Wheel, Door], Light ] */
+	function assembly() {
+		const body = mesh('Body')
+		body.add(mesh('Wheel'), mesh('Door'))
+		const root = group('Scene', group('Housing', mesh('Lid'), mesh('Base')), mesh('Bolt'), body, new THREE.PointLight())
+		root.updateMatrixWorld(true)
+		const model = createPartsModel(root)
+		const row = (label) => {
+			const top = model.topLevel()
+			const named = (rows) => rows.find((each) => each.label === label)
+			return named(top) ?? top.map((each) => named(model.childrenOf(each))).find(Boolean)
+		}
+		return { root, model, row }
+	}
+	const chosenIn = (sender, labels) => captureChosen(sender.root, labels.map(sender.row), (record) => sender.model.renderablesOf(record))
+
+	test('names each row by the numbers of its parts, as runs, the parts in it first', () => {
+		const sender = assembly()
+		// Lid 0, Base 1, Bolt 2, Body 3, Wheel 4, Door 5
+		expect(chosenIn(sender, ['Housing', 'Bolt', 'Wheel'])).toEqual({ count: 6, rows: [[2], [0, 2, 1], [0, 4, 1]] })
+		expect(chosenIn(sender, [])).toBeNull()
+	})
+
+	test('finds the same rows in another copy of the file, in the order chosen', () => {
+		const chosen = chosenIn(assembly(), ['Wheel', 'Housing', 'Body'])
+		const receiver = assembly()
+
+		expect(rowsChosen(receiver.model, chosen).map((record) => record.label)).toEqual(['Wheel', 'Housing', 'Body'])
+	})
+
+	test('a set of parts no one row is, is left out, and the rest are found', () => {
+		const receiver = assembly()
+		// Lid and Bolt: in no row together alone
+		const chosen = { count: 6, rows: [[1, 1, 1], [0, 2, 1]] }
+
+		expect(rowsChosen(receiver.model, chosen).map((record) => record.label)).toEqual(['Bolt'])
+	})
+
+	test('a file with other parts than the link was made for chooses nothing', () => {
+		expect(rowsChosen(assembly().model, { count: 7, rows: [[0, 2, 1]] })).toBeNull()
+	})
+
+	test('a model grouped after it was numbered, as Parts groups an IFC model, finds its rows by the file\'s order', () => {
+		const chosen = chosenIn(assembly(), ['Bolt', 'Lid'])
+		const receiver = assembly()
+		partNumbers(receiver.root)
+		// Regrouped: Bolt moved into a new storey before the list is made
+		const bolt = receiver.root.getObjectByName('Bolt')
+		receiver.root.add(group('Level 1', bolt))
+		const regrouped = createPartsModel(receiver.root)
+
+		const found = rowsChosen(regrouped, chosen)
+		expect(found.map((record) => regrouped.renderablesOf(record).map((node) => node.name))).toEqual([['Bolt'], ['Lid']])
 	})
 })

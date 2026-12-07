@@ -44,6 +44,8 @@ const MAX_COORDINATE = 1e7
 const ZOOM_RANGE = [0.01, 100]
 /** More parts than this is not a model anyone made, but an edited link. */
 const MAX_PARTS = 10_000_000
+/** More rows chosen than this is not a link anyone would send. */
+const MAX_CHOSEN_ROWS = 1000
 /** More runs of shown and hidden parts than this is not a link anyone could send. */
 const MAX_RUNS = 100_000
 const AXES = ['x', 'y', 'z']
@@ -67,6 +69,9 @@ const isVector = (v) => Array.isArray(v) && v.length === 3 && v.every((n) => isN
  * @property {string} [colourBy] - what a scan is coloured by, one of COLOUR_BY
  * @property {{count: number, runs: number[]}} [parts] - which of the model's parts are
  *   drawn: how many it has, and runs along their numbers, drawn first (utils/partsInView.js)
+ * @property {{count: number, rows: number[][]}} [chosen] - the rows chosen in Parts: how many
+ *   parts the model has, and each row's parts as runs along their numbers, those in it first
+ *   (utils/partsInView.js `captureChosen`)
  */
 
 /**
@@ -114,6 +119,7 @@ export function encodeView(view) {
 	if (view.pointSize !== undefined) out.ps = Math.round(view.pointSize / POINT_SIZE.step) * POINT_SIZE.step
 	if (view.colourBy !== undefined) out.cb = view.colourBy
 	if (view.parts) out.p = [view.parts.count, ...view.parts.runs]
+	if (view.chosen) out.s = [view.chosen.count, ...view.chosen.rows.flatMap((runs) => [runs.length, ...runs])]
 	return `${VIEW_VERSION}.${toBase64Url(JSON.stringify(out))}`
 }
 
@@ -147,6 +153,29 @@ function decodeParts(p) {
 	// A view that hides nothing says nothing about parts
 	if (!runs.some((run, i) => i % 2 === 1 && run > 0)) return undefined
 	return { count, runs }
+}
+
+/**
+ * @param {*} s - the compact rows chosen: the count, then each row's number of runs and runs
+ * @return {object|undefined} the rows chosen, or undefined when they don't check out
+ */
+function decodeChosen(s) {
+	if (!Array.isArray(s) || s.length < 3 || s.length > MAX_RUNS + 1) return undefined
+	if (!s.every((n) => Number.isSafeInteger(n) && n >= 0)) return undefined
+	const count = s[0]
+	if (count < 1 || count > MAX_PARTS) return undefined
+	const rows = []
+	for (let at = 1; at < s.length;) {
+		const length = s[at]
+		const runs = s.slice(at + 1, at + 1 + length)
+		// Each row: its runs all there, within the parts, and at least one part in it
+		if (length < 1 || runs.length !== length || rows.length === MAX_CHOSEN_ROWS) return undefined
+		if (runs.reduce((sum, run) => sum + run, 0) > count) return undefined
+		if (!runs.some((run, i) => i % 2 === 0 && run > 0)) return undefined
+		rows.push(runs)
+		at += 1 + length
+	}
+	return { count, rows }
 }
 
 /**
@@ -190,6 +219,8 @@ export function decodeView(raw) {
 	if (COLOUR_BY.includes(data.cb)) view.colourBy = data.cb
 	const parts = decodeParts(data.p)
 	if (parts) view.parts = parts
+	const chosen = decodeChosen(data.s)
+	if (chosen) view.chosen = chosen
 	return view
 }
 
@@ -334,9 +365,10 @@ export function isUsableCamera(position, target, box) {
  * @param {?{pointSize: number, colourBy: string}} [state.pointCloud] - a scan's, when the model is one
  * @param {?{count: number, runs: number[]}} [state.parts] - which parts are drawn, while
  *   some are hidden (utils/partsInView.js)
+ * @param {?{count: number, rows: number[][]}} [state.chosen] - the rows chosen in Parts
  * @return {ViewState|null} null without a camera
  */
-export function captureViewState({ camera, controls, model, renderMode, wireframe, lightingPreset, clipping, exploded, highlightedNoteId, pointCloud = null, parts = null }) {
+export function captureViewState({ camera, controls, model, renderMode, wireframe, lightingPreset, clipping, exploded, highlightedNoteId, pointCloud = null, parts = null, chosen = null }) {
 	if (!camera?.position || !controls?.target) return null
 	const view = {
 		camera: cameraFromScene(camera, controls, model),
@@ -356,6 +388,7 @@ export function captureViewState({ camera, controls, model, renderMode, wirefram
 		view.colourBy = pointCloud.colourBy
 	}
 	if (parts) view.parts = parts
+	if (chosen) view.chosen = chosen
 	return view
 }
 
