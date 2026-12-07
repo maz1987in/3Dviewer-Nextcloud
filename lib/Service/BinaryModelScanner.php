@@ -212,7 +212,8 @@ final class BinaryModelScanner
             if (count($this->found) >= self::MAX_TEXTURES) {
                 break;
             }
-            if (preg_match(self::USD_IMAGE, $token) === 1) {
+            // The viewer trims a value before reading it as a path
+            if (preg_match(self::USD_IMAGE, trim($token, " \t\n\r\v\f")) === 1) {
                 $this->found[] = $token;
             }
         }
@@ -237,21 +238,24 @@ final class BinaryModelScanner
             return null;
         }
 
+        // The last TOKENS entry, as three's reader keeps the last section of each name
         $entries = $this->read($toc + 8, $count * 32);
+        $tokens = null;
         for ($i = 0; $i + 32 <= strlen($entries); $i += 32) {
-            if (rtrim(substr($entries, $i, 16), "\0") !== 'TOKENS') {
-                continue;
+            if (rtrim(substr($entries, $i, 16), "\0") === 'TOKENS') {
+                $tokens = $i;
             }
-            $start = self::uint64(substr($entries, $i + 16, 8));
-            $length = self::uint64(substr($entries, $i + 24, 8));
-            if ($start === null || $length === null || $length > $this->size - $start) {
-                return null;
-            }
-
-            return $compressed ? $this->compressedUsdTokens($start, $length) : $this->plainUsdTokens($start, $length);
+        }
+        if ($tokens === null) {
+            return null;
+        }
+        $start = self::uint64(substr($entries, $tokens + 16, 8));
+        $length = self::uint64(substr($entries, $tokens + 24, 8));
+        if ($start === null || $length === null || $length > $this->size - $start) {
+            return null;
         }
 
-        return null;
+        return $compressed ? $this->compressedUsdTokens($start, $length) : $this->plainUsdTokens($start, $length);
     }
 
     /** Before 0.4.0: the count, the length, then the tokens as they are. */
@@ -265,13 +269,21 @@ final class BinaryModelScanner
         return $this->read($start + 16, $bytes);
     }
 
-    /** Since 0.4.0: the count, the decompressed and compressed lengths, then the LZ4 data. */
+    /**
+     * Since 0.4.0: the count, the decompressed and compressed lengths, then the LZ4 data.
+     *
+     * The compressed length is bounded by what its output could need before anything is
+     * read: an LZ4 block is at most its output, a 255th of it and a few bytes more (LZ4's
+     * own LZ4_COMPRESSBOUND), plus TfFastCompression's leading byte. Bounded only by the
+     * file, a crafted crate had every request read the whole model into memory.
+     */
     private function compressedUsdTokens(int $start, int $length): ?string
     {
         $sizes = $this->read($start + 8, 16);
         $plain = self::uint64(substr($sizes, 0, 8));
         $packed = self::uint64(substr($sizes, 8, 8));
-        if ($plain === null || $packed === null || $plain > self::USD_MAX_TOKEN_BYTES || $packed < 1 || $packed > $length - 24) {
+        if ($plain === null || $packed === null || $plain > self::USD_MAX_TOKEN_BYTES
+            || $packed < 1 || $packed > $length - 24 || $packed > $plain + intdiv($plain, 255) + 16 + 1) {
             return null;
         }
         $data = $this->read($start + 24, $packed);
@@ -280,7 +292,7 @@ final class BinaryModelScanner
             return null;
         }
 
-        return self::lz4Block(substr($data, 1), $plain);
+        return self::lz4Block($data, 1, $plain);
     }
 
     /**
@@ -291,10 +303,9 @@ final class BinaryModelScanner
      * output past the limit. A match that overlaps what it copies (an offset shorter than
      * its length) repeats the bytes it starts on, as LZ4 defines it.
      */
-    private static function lz4Block(string $input, int $limit): ?string
+    private static function lz4Block(string $input, int $at, int $limit): ?string
     {
         $output = '';
-        $at = 0;
         $end = strlen($input);
         while ($at < $end) {
             $token = ord($input[$at++]);

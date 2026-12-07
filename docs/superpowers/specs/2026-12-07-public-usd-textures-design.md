@@ -38,13 +38,17 @@ should look as it does for its owner.
 
 ## Decisions
 
-- **Text:** a forward `strpos` scan for `@…@` values on one line, at most 64 images; not
-  `preg_match_all`, which builds every match of a crafted layer into an array first.
+- **Text:** a forward `strpos` scan for `@…@` values on one line in the first 16 MiB, at
+  most 64 images and 100,000 marks; not `preg_match_all`, which builds every match of a
+  crafted layer into an array first.
 - **Binary:** bootstrap → table of contents → TOKENS, with seeks (the bounded buffer when
   the storage cannot seek, as for FBX). Uncompressed before crate 0.4.0, one LZ4 block since
   (TfFastCompression's leading 0; more chunks only past 2 GB, not read). At most 4 MiB
-  decompressed, 32 sections, 64 images.
-- **Which tokens:** those ending in `.png`, `.jpg` or `.jpeg`, as the viewer's reader takes
-  them, whichever field holds them.
+  decompressed, and a compressed length within LZ4's bound for that, checked before it is
+  read (review finding: bounded only by the file, each request read the whole model); 32
+  sections, 64 images; the last TOKENS entry, as three reads it.
+- **Which tokens:** those ending in `.png`, `.jpg` or `.jpeg` once trimmed, as the viewer's
+  reader takes them, whichever field holds them; and of those, only the ones whose path
+  names an image once normalised (a `file:` URL loses its query and fragment).
 - **Client:** on a public share only images are asked for, each once by name; a layer is
   not asked for and is reported missing.

@@ -65,6 +65,12 @@ class ModelDependencyResolver
      */
     private const BLANKS = " \t\n\r\v\f";
 
+    /**
+     * How many `@` marks a text layer's scan looks at. A stage names a few asset paths, a
+     * large one some thousands; 16 MiB of `@` alone would be eight million turns of the scan.
+     */
+    private const USD_MAX_MARKS = 100000;
+
     /** Longer than any path a file system takes; a longer `@…@` span is not an asset path. */
     private const USD_MAX_PATH_LENGTH = 4096;
 
@@ -475,7 +481,12 @@ class ModelDependencyResolver
         /** @var array<string, string> $map */
         $map = [];
         foreach ($paths as $path) {
-            $this->register($map, $path);
+            // The file served is what the path names once normalised: a `file:` URL loses
+            // its query and fragment, so `file:///x/a.mtl?.png` is a.mtl, not an image
+            $normalised = $this->normalise($path);
+            if ($normalised !== null && preg_match(self::USD_IMAGE, basename($normalised)) === 1) {
+                $this->register($map, $path);
+            }
         }
 
         return $map;
@@ -495,7 +506,9 @@ class ModelDependencyResolver
     {
         $paths = [];
         $at = 0;
-        while (count($paths) < BinaryModelScanner::MAX_TEXTURES && ($open = strpos($document, '@', $at)) !== false) {
+        $marks = 0;
+        while (count($paths) < BinaryModelScanner::MAX_TEXTURES && ++$marks <= self::USD_MAX_MARKS
+            && ($open = strpos($document, '@', $at)) !== false) {
             $close = strpos($document, '@', $open + 1);
             if ($close === false) {
                 break;

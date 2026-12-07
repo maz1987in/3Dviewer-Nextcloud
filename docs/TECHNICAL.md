@@ -125,15 +125,20 @@ that were never shared. A model format is never served this way, whoever names i
 layer the shared stage references is not shared by being referenced.
 
 A USD stage's images are read two ways (`usdDependencies()`). A text layer's are the values
-between `@` marks, found by a forward scan that stops at `BinaryModelScanner::MAX_TEXTURES`
-(a crafted layer of millions of `@a.png@` would otherwise be built into an array first).
+between `@` marks in its first 16 MiB, as for glTF and COLLADA, found by a forward scan that
+stops at `BinaryModelScanner::MAX_TEXTURES` images or 100,000 marks (a crafted layer of
+millions of `@a.png@` would otherwise be built into an array first).
 A binary layer's (a crate, told apart from a text `.usd` by its `PXR-USDC` magic) are in its
 TOKENS section, where every name and asset path of the stage is kept once: the bootstrap
 gives the table of contents' offset, the table the section's, and since crate 0.4.0 the
 tokens are LZ4-compressed (OpenUSD's TfFastCompression: a leading 0, then one LZ4 block).
-`BinaryModelScanner::usdTexturePaths()` reads them with seeks, decompresses at most 4 MiB
-(`lz4Block()` checks every length against what is left of the input and the limit), and
-takes the tokens ending in `.png`, `.jpg` or `.jpeg`. Only the shared stage's own
+`BinaryModelScanner::usdTexturePaths()` reads the last TOKENS entry, as three does, with
+seeks; refuses a compressed length longer than its output could need (LZ4's compress bound)
+before reading it, so a crafted crate cannot have each request read the whole model;
+decompresses at most 4 MiB (`lz4Block()` checks every length against what is left of the
+input and the limit); and takes the tokens ending in `.png`, `.jpg` or `.jpeg`, trimmed as
+the viewer trims them. Either way a path is declared only if the file it names once
+normalised is an image: `file:///x/a.mtl?.png` names `a.mtl`. Only the shared stage's own
 declarations count, so the textures of a layer it references are not served either.
 
 Each declared reference is reduced to a path inside the model's folder by
