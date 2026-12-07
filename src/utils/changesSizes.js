@@ -4,11 +4,14 @@
  *
  * The sizes typed in Compare's Changes key, kept per pair compared in this browser: the
  * smallest change coloured and, for a scan against a mesh, how far a point may be from the
- * mesh before it is left out. A pair is the open file and the file or version compared with
- * it. Kept in localStorage as a list of [key, sizes], the pair used longest ago first, so
+ * mesh before it is left out. A pair is the open file and the file compared with it, or the
+ * open file and any of its earlier versions: last week's check and this week's compare other
+ * versions, and the sizes are the file's. Kept in localStorage as a list of [key, sizes], the pair used longest ago first, so
  * the oldest is the one forgotten past MAX_CHANGES_PAIRS. Storage that is full, blocked or
  * unreadable is as if nothing were kept; nothing here throws.
  */
+
+import { alignmentKey } from './comparedPair.js'
 
 const STORAGE_KEY = 'threedviewer:changes-sizes'
 
@@ -18,8 +21,23 @@ export const MAX_CHANGES_PAIRS = 100
 const NONE = Object.freeze({ toleranceMm: null, farMm: null })
 
 /**
+ * What the open model is compared with, as its sizes are kept: another file by its id, as a
+ * saved fit names it; any earlier version of the open file as one.
+ *
+ * @param {object} compared - The comparison
+ * @param {?string} compared.source - Compare's comparisonSource: 'file' or 'version'
+ * @param {?(number|string)} [compared.fileId] - The other file's id
+ * @param {?string} [compared.versionId] - The version's id
+ * @return {?string} `file-<id>` or `version`; null for a model with no Nextcloud file
+ */
+export function changesPairName({ source, fileId = null, versionId = null }) {
+	const named = alignmentKey({ source, fileId, versionId })
+	return named && source === 'version' ? 'version' : named
+}
+
+/**
  * @param {?(number|string)} openFileId - The open model's file id
- * @param {?string} pair - The compared file or version, as alignmentKey names it
+ * @param {?string} pair - What it is compared with, from changesPairName
  * @return {?string} The pair's key, or null without a saved file or a pair
  */
 export function changesSizesKey(openFileId, pair) {

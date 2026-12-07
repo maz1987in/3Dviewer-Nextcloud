@@ -1,7 +1,7 @@
 /**
  * The sizes typed in Changes' key, kept per pair compared in this browser.
  */
-import { changesSizesKey, readChangesSizes, writeChangesSizes, MAX_CHANGES_PAIRS } from '../../../src/utils/changesSizes.js'
+import { changesSizesKey, changesPairName, readChangesSizes, writeChangesSizes, MAX_CHANGES_PAIRS } from '../../../src/utils/changesSizes.js'
 
 /** A storage like localStorage, in memory */
 function memory() {
@@ -26,6 +26,23 @@ describe('changesSizesKey', () => {
 		expect(changesSizesKey('comparison', 'file-7')).toBeNull()
 		expect(changesSizesKey(0, 'file-7')).toBeNull()
 		expect(changesSizesKey(42, null)).toBeNull()
+	})
+})
+
+describe('changesPairName', () => {
+	test('another file is named by its id, as a saved fit names it', () => {
+		expect(changesPairName({ source: 'file', fileId: 7, versionId: null })).toBe('file-7')
+		expect(changesPairName({ source: 'file', fileId: null })).toBeNull()
+	})
+
+	test('every earlier version is the same pair: last week\'s check and this week\'s compare other versions', () => {
+		expect(changesPairName({ source: 'version', fileId: null, versionId: '1700000000' })).toBe('version')
+		expect(changesPairName({ source: 'version', fileId: null, versionId: '1800000000' })).toBe('version')
+		expect(changesPairName({ source: 'version', versionId: null })).toBeNull()
+	})
+
+	test('no comparison is no pair', () => {
+		expect(changesPairName({ source: null, fileId: null, versionId: null })).toBeNull()
 	})
 })
 

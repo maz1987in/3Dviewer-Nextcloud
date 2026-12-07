@@ -1008,8 +1008,7 @@ import { applyUp } from '../pointclouds/upAxis.js'
 import { UPS } from '../pointclouds/upValues.js'
 import FileUnitControl from './FileUnitControl.vue'
 import { getPublicShareContext } from '../composables/usePublicShare.js'
-import { alignmentKey } from '../utils/comparedPair.js'
-import { changesSizesKey, readChangesSizes, writeChangesSizes } from '../utils/changesSizes.js'
+import { changesPairName, changesSizesKey, readChangesSizes, writeChangesSizes } from '../utils/changesSizes.js'
 import { awaitStatusBeforeDownload, scheduleCapture } from '../thumbnails/captureFromViewer.js'
 import { measurementsFromJson, measurementsToJson } from '../utils/measurementJson.js'
 import { millimetresPerUnit, millimetresPerFileUnit, defaultDisplayUnit, formatLength, changeDigits } from '../utils/sourceUnits.js'
@@ -3405,13 +3404,14 @@ export default {
 		// out, in millimetres; null leaves none out. Kept as the size above is
 		const changesFarMm = ref(null)
 		const changesSizes = () => ({ toleranceMm: changesToleranceMm.value, farMm: changesFarMm.value })
-		// The pair the sizes are kept for: the open file and the file or version compared;
-		// none on a public share or for a model not saved in Nextcloud
+		// The pair the sizes are kept for: the open file and the file compared, or the open
+		// file and any of its versions; none on a public share or for a model not saved in
+		// Nextcloud
 		const changesPairKey = computed(() => {
 			if (getPublicShareContext()) {
 				return null
 			}
-			return changesSizesKey(props.fileId, alignmentKey({
+			return changesSizesKey(props.fileId, changesPairName({
 				source: comparison.comparisonSource.value,
 				fileId: comparison.comparisonFileId.value,
 				versionId: comparison.comparisonVersion.value?.id ?? null,

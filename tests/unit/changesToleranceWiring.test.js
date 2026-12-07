@@ -43,7 +43,7 @@ test('another comparison or model takes the sizes kept for its pair, or none', (
 test('the pair is the open file and the file or version compared, and none on a public share', () => {
 	const pair = /const changesPairKey = computed\(\(\) => [\s\S]*?\)\)\n/.exec(SOURCE)?.[0] ?? ''
 	expect(pair).toContain('getPublicShareContext()')
-	expect(pair).toContain('changesSizesKey(props.fileId, alignmentKey({')
+	expect(pair).toContain('changesSizesKey(props.fileId, changesPairName({')
 	expect(pair).toContain('source: comparison.comparisonSource.value')
 	expect(pair).toContain('fileId: comparison.comparisonFileId.value')
 	expect(pair).toContain('versionId: comparison.comparisonVersion.value?.id ?? null')

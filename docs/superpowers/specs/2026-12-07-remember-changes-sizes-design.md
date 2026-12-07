@@ -15,9 +15,10 @@ A fit for the pair is already kept (`2026-12-07-save-alignment-design.md`); its 
 
 ## Behaviour
 
-- **A size typed for a pair is kept for that pair**: the open file and the file or version compared
-  with it. Comparing the same pair again, in this session or a later one, starts Changes with the
-  sizes last typed for it, the fields showing them.
+- **A size typed for a pair is kept for that pair**: the open file and another file compared with
+  it, or the open file and its earlier versions, which are one pair: last week's check compares
+  another version than this week's, and the sizes are the file's. Comparing the pair again, in this
+  session or a later one, starts Changes with the sizes last typed for it, the fields showing them.
 - **Another pair** starts with its own sizes, or none: the automatic tolerance and no points left
   out, as now.
 - **Both sizes back to automatic and empty** forget the pair.
@@ -44,7 +45,7 @@ A fit for the pair is already kept (`2026-12-07-save-alignment-design.md`); its 
 
 | | Approach | Trade-off |
 |---|---|---|
-| **A (chosen)** | `localStorage`, `threedviewer:changes-sizes`, keyed `<open file id>|<pair>` with the pair as the saved fit names it (`alignmentKey`: `file-<id>` or `version-<id>`). | No server change; kept per browser, as the panel's state; nothing to migrate. |
+| **A (chosen)** | `localStorage`, `threedviewer:changes-sizes`, keyed `<open file id>|<pair>`: `file-<id>` as the saved fit names another file (`alignmentKey`), and `version` for any earlier version. | No server change; kept per browser, as the panel's state; nothing to migrate. |
 | B | On the server, beside the saved fit. | Follows the user across devices, but a table, an API and permissions for two numbers, and a fit is saved deliberately while a size is just typed. |
 | C | In the URL of a view link. | Links hold no comparison today. |
 
@@ -53,7 +54,7 @@ A fit for the pair is already kept (`2026-12-07-save-alignment-design.md`); its 
 | Question | Decision |
 |---|---|
 | The store | `utils/changesSizes.js`: `changesSizesKey(openFileId, pair)` (null for an id that is not a positive integer or no pair); `readChangesSizes(key, storage)` gives `{ toleranceMm, farMm }`, each a positive finite number or null, both null for a key not kept, unreadable storage or JSON; `writeChangesSizes(key, sizes, storage)` keeps them, newest last, at most `MAX_CHANGES_PAIRS = 100`, and forgets the key with both null; it never throws. |
-| The pair | `ThreeViewer.changesPairKey`: null on a public share; else `changesSizesKey(props.fileId, alignmentKey({ source, fileId, versionId }))`. |
+| The pair | `changesPairName({ source, fileId, versionId })`: `alignmentKey`'s `file-<id>`, or `version` for any version (a saved fit is per version, as each version is placed differently; a size is the file's). `ThreeViewer.changesPairKey`: null on a public share; else `changesSizesKey(props.fileId, changesPairName(…))`. |
 | Load | The watch that clears Changes for another comparison or model also watches `changesPairKey`, and sets both sizes from `readChangesSizes`: the compared file's id is set after its model, so the key can change after the model does. |
 | Save | `setChangesTolerance` and `setChangesFar` write both sizes for the pair. |
 
