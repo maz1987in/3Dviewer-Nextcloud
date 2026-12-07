@@ -553,7 +553,15 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 					above.add(row.id)
 				}
 				const rest = selectedIds.value.filter((other) => other !== record.id && !above.has(other))
-				anchorId = rest.length > 0 ? rest[rest.length - 1] : null
+				// Shift runs through the rows listed: from the last chosen that is, as every match
+				// of a filter can be chosen and only the first are listed
+				const listed = new Set(rows.value.map((row) => row.id))
+				anchorId = null
+				for (let i = rest.length - 1; i >= 0 && anchorId === null; i--) {
+					if (listed.has(rest[i])) {
+						anchorId = rest[i]
+					}
+				}
 				// The list stays where the row was taken out: it follows the last one
 				// chosen only while that one still is
 				choose(rest, selectedId.value === record.id ? null : selectedId.value)
@@ -577,17 +585,21 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 	}
 
 	/**
-	 * Choose every row in the list as it is shown: a filter's matches, or the rows of the tree
-	 * that are open. No row is the last one chosen, so the list stays where it is; a Shift
-	 * choice afterwards runs from the first row. With nothing listed, nothing changes.
+	 * Choose every row in the list as it is shown: every match of a filter, those past the
+	 * rows listed too, or the rows of the tree that are open. No row is the last one chosen,
+	 * so the list stays where it is; a Shift choice afterwards runs from the first row. With
+	 * nothing listed, nothing changes.
 	 */
 	const selectAll = () => {
-		const listed = rows.value.map((row) => row.id)
-		if (listed.length === 0) {
+		const found = searchResult.value
+		// The list stops at the first matches, so typing stays quick; the rest are found now
+		const matches = found?.truncated ? searchParts(model, query.value, propertiesOf, Infinity).matches : found?.matches
+		const ids = matches ? matches.map(({ record }) => record.id) : rows.value.map((row) => row.id)
+		if (ids.length === 0) {
 			return
 		}
-		anchorId = listed[0]
-		choose(listed, null)
+		anchorId = ids[0]
+		choose(ids, null)
 	}
 
 	/**

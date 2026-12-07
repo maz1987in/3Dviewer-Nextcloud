@@ -11,6 +11,7 @@ import { openIfcProperties } from '../../../src/loaders/ifcProperties.js'
 import { partPropertiesOf } from '../../../src/utils/partProperties.js'
 import { setFileProperties } from '../../../src/utils/fileProperties.js'
 import { searchable } from '../../../src/utils/partSearch.js'
+import { SEARCH_LIMIT } from '../../../src/utils/partsTree.js'
 
 jest.mock('../../../src/utils/logger.js', () => ({
 	logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() },
@@ -1245,6 +1246,65 @@ describe('choosing every row listed', () => {
 		expect(parts.selectedIds).toEqual([id('Assembly'), id('Left'), id('Right'), id('Pin')])
 		// Each mesh tinted once, though Left is chosen and inside Assembly, which is chosen too
 		expect(tinted()).toBe(3)
+	})
+
+	/** The scene with a group of more bolts than the filter lists, and a pin found by its part number */
+	const manyBolts = () => {
+		const { world, root, pin } = scene()
+		const bolts = new THREE.Group()
+		bolts.name = 'Fixings'
+		for (let i = 0; i < SEARCH_LIMIT + 50; i++) bolts.add(box(`Bolt ${i}`, 0))
+		root.add(bolts)
+		setFileProperties(pin, { kind: 'gltf', node: { partNumber: 'BOLT-PIN' }, mesh: null })
+		world.updateMatrixWorld(true)
+		const parts = usePartsTree()
+		parts.init(root, world)
+		return { parts, bolts, pin }
+	}
+
+	it('chooses every match of a filter, the ones past those listed too', () => {
+		const { parts, bolts, pin } = manyBolts()
+
+		parts.setFilter('bolt')
+		expect(parts.rows).toHaveLength(SEARCH_LIMIT)
+		expect(parts.summary).toMatchObject({ matches: SEARCH_LIMIT, truncated: true })
+
+		parts.selectAll()
+		// Every bolt, and the pin its part number finds, after them
+		expect(parts.chosen.count).toBe(SEARCH_LIMIT + 51)
+		expect(parts.selectedIds[0]).toBe(parts.rows[0].id)
+		const last = bolts.children[bolts.children.length - 1]
+		expect(parts.chosenNodes()).toContain(last)
+		expect(parts.chosenNodes()[parts.chosen.count - 1]).toBe(pin)
+
+		// Isolate shows them all, the last bolt with the first
+		parts.isolate(parts.chosen.ids)
+		expect(last.visible && bolts.children[0].visible).toBe(true)
+	})
+
+	it('stops looking once a filter has more matches than it lists, until they are all chosen', () => {
+		const { parts } = manyBolts()
+		partPropertiesOf.mockClear()
+
+		// Typing stays quick: no part's properties are looked through
+		parts.setFilter('bolt')
+		expect(parts.rows).toHaveLength(SEARCH_LIMIT)
+		expect(partPropertiesOf).not.toHaveBeenCalled()
+
+		parts.selectAll()
+		expect(partPropertiesOf).toHaveBeenCalled()
+	})
+
+	it('runs Shift from a listed row after one is taken out of every match', () => {
+		const { parts } = manyBolts()
+		parts.setFilter('bolt')
+		parts.selectAll()
+
+		parts.select(parts.rows[0].id, 'toggle')
+		parts.select(parts.rows[10].id, 'range')
+
+		// From the last row chosen that is listed, not from one past the list
+		expect(parts.selectedIds).toEqual(parts.rows.slice(10).map((row) => row.id))
 	})
 
 	it('taking a row out takes out the rows chosen above it, so Isolate and Hide leave it out', () => {
