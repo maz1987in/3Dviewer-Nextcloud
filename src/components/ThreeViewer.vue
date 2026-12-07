@@ -6106,6 +6106,9 @@ export default {
 	font-weight: 500;
 	margin-bottom: 12px;
 	color: #fff;
+
+	/* A part's name in "Writing part 2 of 5: …" may be one long word */
+	overflow-wrap: anywhere;
 }
 
 .export-percentage {

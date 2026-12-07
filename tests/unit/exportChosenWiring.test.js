@@ -103,6 +103,11 @@ describe('the export overlay while each part is written', () => {
 		expect(shown).toContain('step.bar(exportComposable.exporting.value ? single.percentage : 0)')
 		expect(VIEWER).toMatch(/\n\t\t\texportProgressShown,\n/)
 	})
+
+	test('a part\'s long name with no spaces wraps inside the card, not past its edge', () => {
+		const rule = /\n\.export-stage \{[^}]*\}/.exec(VIEWER)?.[0] ?? ''
+		expect(rule).toContain('overflow-wrap: anywhere;')
+	})
 })
 
 test('the viewer says how many of a set were saved when a save stops part-way', () => {
