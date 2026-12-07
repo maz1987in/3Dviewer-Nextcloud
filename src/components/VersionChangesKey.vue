@@ -44,6 +44,10 @@
 				<span class="diff-swatch diff-swatch-left-out" aria-hidden="true" />
 				{{ n('threedviewer', '{count} point further than {size} left out', '{count} points further than {size} left out', state.leftOut, { count: state.leftOut.toLocaleString(), size: format(state.farMm) }) }}
 			</p>
+			<!-- Every point the far size keeps is within the smallest change: none can be coloured -->
+			<p v-if="state.state === 'done' && state.farMm != null && state.farMm <= state.tolerance" class="diff-changes-note diff-changes-far-under">
+				{{ t('threedviewer', 'Nothing can be coloured: points further than {far} are left out, and only changes over {size} are coloured', { far: format(state.farMm), size: format(state.tolerance) }) }}
+			</p>
 		</div>
 		<!--
 			The smallest change coloured, in the key's unit: typed and confirmed (Enter, or

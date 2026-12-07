@@ -78,3 +78,16 @@ test('a size from a link is never kept as the reader\'s own: only the size typed
 	expect(VIEWER).toMatch(/const setChangesTolerance = \(mm\) => \{\s*changesToleranceMm\.value = mm\s*keepChangesSizes\('toleranceMm'\)/)
 	expect(VIEWER).toMatch(/const setChangesFar = \(mm\) => \{\s*changesFarMm\.value = mm\s*keepChangesSizes\('farMm'\)/)
 })
+
+test('a comparison started meanwhile is left as it is: the link opens none of its own', () => {
+	const open = block('function openLinkedComparison(view) {')
+	expect(open).toMatch(/const notComparing = \(\) => \{\s*stillOpen\(\)\s*if \(comparison\.isComparisonMode\.value\) \{\s*throw new DOMException\('Compare was started meanwhile', 'AbortError'\)/)
+	expect(open.match(/notComparing\(\)\s*comparison\.toggleComparisonMode\(\)/g)).toHaveLength(2)
+	expect(open).not.toMatch(/stillOpen\(\)\s*comparison\.toggleComparisonMode\(\)/)
+})
+
+test('a link\'s choice or comparison that fails is logged, not left unhandled', () => {
+	const apply = block('const applyLinkedView = (view, cameraFromUrl) => {')
+	expect(apply).toMatch(/Promise\.resolve\(hiding\)\.then\(\(\) => applyLinkedChoice\(view\.chosen\)\)\s*\.catch\(\(error\) => logger\.warn\('ThreeViewer', 'Could not choose the parts in a view link', error\)\)/)
+	expect(apply).toMatch(/openLinkedComparison\(view\)\?\.catch\(\(error\) => logger\.warn\('ThreeViewer', 'Could not open the comparison in a view link', error\)\)/)
+})

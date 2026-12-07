@@ -2845,9 +2845,10 @@ export default {
 			const hiding = view.parts ? applyLinkedParts(view.parts, { announce: true }) : null
 			if (view.chosen) {
 				Promise.resolve(hiding).then(() => applyLinkedChoice(view.chosen))
+					.catch((error) => logger.warn('ThreeViewer', 'Could not choose the parts in a view link', error))
 			}
 			if (view.comparison) {
-				openLinkedComparison(view)
+				openLinkedComparison(view)?.catch((error) => logger.warn('ThreeViewer', 'Could not open the comparison in a view link', error))
 			}
 			emit('view-applied', {
 				wireframe: unshaded ? undefined : view.wireframe,
@@ -4799,6 +4800,13 @@ export default {
 					throw new DOMException('Another model was opened', 'AbortError')
 				}
 			}
+			// Someone who starts Compare while the link looks for its file keeps their own
+			const notComparing = () => {
+				stillOpen()
+				if (comparison.isComparisonMode.value) {
+					throw new DOMException('Compare was started meanwhile', 'AbortError')
+				}
+			}
 			return applyLinkedComparison(view.comparison, {
 				load: async (linked) => {
 					if (linked.source === 'version') {
@@ -4807,7 +4815,7 @@ export default {
 						if (!version) {
 							throw new Error('The version is no longer kept')
 						}
-						stillOpen()
+						notComparing()
 						comparison.toggleComparisonMode()
 						await loadVersionComparison(version)
 					} else {
@@ -4816,7 +4824,7 @@ export default {
 						if (!path) {
 							throw new Error('The file cannot be read')
 						}
-						stillOpen()
+						notComparing()
 						comparison.toggleComparisonMode()
 						await loadFileComparison(path)
 					}
