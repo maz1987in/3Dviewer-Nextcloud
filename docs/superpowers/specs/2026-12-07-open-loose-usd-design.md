@@ -32,7 +32,8 @@ Uploaded to Nextcloud, these files cannot be opened, have no thumbnail and do no
 - `subLayers`, `inherits`, `specializes` and variant choices: three's composer does not use
   them, so nothing they name is fetched.
 - Textures in formats a USDZ cannot carry in three (EXR, TGA, TIFF and WebP). three's
-  package reader keeps PNG, JPEG and AVIF.
+  package reader keeps PNG, JPEG and AVIF; AVIF is left out too, because the server does not
+  serve it as a model's companion (review finding, builder's call).
 
 ## Anti-goals
 
@@ -63,12 +64,16 @@ Uploaded to Nextcloud, these files cannot be opened, have no thumbnail and do no
   textures were not loaded on the app's own page or in Compare.
 - **What a stage names** (`src/loaders/usdCompanions.js`): each layer is read with three's own
   `USDAParser` or `USDCParser`. Every value in its specs is looked through, `subLayers` left
-  out, for paths to a layer (`.usd`, `.usda`, `.usdc`) or an image (`.png`, `.jpg`, `.jpeg`,
-  `.avif`), the `@` marks and a `<prim>` path removed.
+  out, for paths to a layer (`.usd`, `.usda`, `.usdc`) or an image (`.png`, `.jpg`, `.jpeg`),
+  the `@` marks and a `<prim>` path removed. A fetched layer that three's parser cannot read is
+  not packed and is reported missing, since three would fail to open the whole package.
 - **Where a companion goes in the package:** under the key three's composer looks it up by,
   worked out with three's own `LoaderUtils.resolveURL` from the folder of the layer that names
-  it, and `./` removed. The key can hold `..` (`parts/../textures/a.png`), which three does not
-  tidy, so neither does the key.
+  it, `./` removed and `.` and `..` folded (`parts/../textures/a.png` is `textures/a.png`).
+  three does not fold them, so the USDZ loader teaches its composer to
+  (`USDComposer._resolveFilePath`, wrapped once). Unfolded, two layers that name each other
+  through `..` made a longer key on every turn and the search never ended, and every spelling
+  of one file was another copy in the package (review finding).
 - **Where it is in the user's files:** the same path resolved against the layer's folder, `.`
   and `..` folded. A path that leaves the root model's folder, or is absolute, is the name
   beside the model. A path not found is tried by its name beside the model too.

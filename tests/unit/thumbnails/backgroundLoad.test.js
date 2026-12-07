@@ -318,7 +318,7 @@ describe('loadModelForBackground', () => {
 			expect(result.dependencies.map((file) => [file.name, file._usdKeys])).toEqual([
 				['bolt.usdc', ['parts/bolt.usdc']],
 				['nut.usda', ['parts/nut.usda']],
-				['checker.png', ['parts/../textures/checker.png']],
+				['checker.png', ['textures/checker.png']],
 			])
 			expect(result.missingFiles).toEqual([])
 			// Where each is, never through `..`, and not the sub-layer three does not read

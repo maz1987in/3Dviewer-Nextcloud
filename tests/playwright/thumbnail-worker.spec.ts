@@ -543,7 +543,7 @@ const SAMPLES: Sample[] = [
     name: 'usd assembly',
     extension: 'usda',
     files: ['assembly.usda', 'parts/bolt.usdc', 'parts/nut.usda', 'textures/checker.png'].map(file => `${FIXTURES}usd-assembly/${file}`),
-    usdKeys: [['parts/bolt.usdc'], ['parts/nut.usda'], ['parts/../textures/checker.png']],
+    usdKeys: [['parts/bolt.usdc'], ['parts/nut.usda'], ['textures/checker.png']],
   },
 ]
 

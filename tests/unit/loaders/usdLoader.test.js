@@ -102,6 +102,31 @@ describe('a stage with the files it names', () => {
 	})
 })
 
+describe('a package whose paths climb through `..`', () => {
+	it('finds a layer and a texture under the folded path three is taught to look them up by', async () => {
+		const root = new TextEncoder().encode(`#usda 1.0
+(
+    metersPerUnit = 0.01
+)
+def Xform "Assembly"
+{
+    def Xform "Bolt" (
+        prepend references = @./parts/../parts/bolt.usdc@
+    )
+    {
+    }
+}
+`)
+		const bolt = Object.assign(new File([read('parts/bolt.usdc')], 'bolt.usdc'), { _usdKeys: ['parts/bolt.usdc'] })
+		const checker = Object.assign(new File([read('textures/checker.png')], 'checker.png'), { _usdKeys: ['textures/checker.png'] })
+
+		const { object3D } = await new UsdLoader().loadModel(root.buffer, { fileExtension: 'usda', filename: 'scene.usda', additionalFiles: [bolt, checker] })
+
+		expect(measure(object3D, 'Bolt').size).toEqual([20, 100, 20])
+		expect(mesh(object3D, 'Bolt').material.map?.image?.src).toMatch(/^blob:/)
+	})
+})
+
 describe('a stage without the files it names', () => {
 	it('opens a binary layer alone, untextured, without asking anywhere for its texture', async () => {
 		const { object3D } = await new UsdLoader().loadModel(read('parts/bolt.usdc'), { fileExtension: 'usdc', filename: 'bolt.usdc' })

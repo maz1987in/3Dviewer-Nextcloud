@@ -30,7 +30,7 @@ describe('the paths a layer names', () => {
 		expect(usdPathsIn(read('parts/nut.usda'))).toEqual([])
 	})
 
-	it('reads a payload, a reference to a prim, an asset attribute, and an extension in capitals, once each', () => {
+	it('reads a payload, a reference to a prim, an asset attribute, and an extension in capitals, once each; not an image the server will not serve', () => {
 		const layer = `#usda 1.0
 def Xform "A" (
     prepend payload = @./heavy.usdc@</Heavy>
@@ -42,6 +42,7 @@ def Xform "A" (
         asset inputs:file = @textures/Wood.PNG@
         string inputs:note = "not a path"
         asset inputs:normal = @textures/normal.exr@
+        asset inputs:roughness = @textures/rough.avif@
     }
 }
 `
@@ -58,9 +59,11 @@ describe('where a file goes in the package', () => {
 	it.each([
 		['assembly.usda', './parts/bolt.usdc', 'parts/bolt.usdc'],
 		['assembly.usda', 'parts/nut.usda', 'parts/nut.usda'],
-		// As three's composer joins a layer's folder and a path: `..` is kept
-		['parts/bolt.usdc', '../textures/checker.png', 'parts/../textures/checker.png'],
+		// Joined to the layer's folder, `.` and `..` folded, as the viewer teaches three's composer to
+		['parts/bolt.usdc', '../textures/checker.png', 'textures/checker.png'],
+		['parts/sub/../bolt.usdc', './../textures/./checker.png', 'textures/checker.png'],
 		['assembly.usda', '../shared/nut.usda', '../shared/nut.usda'],
+		['parts/bolt.usdc', '../../shared/nut.usda', '../shared/nut.usda'],
 		['assembly.usda', '/Users/bob/wood.png', '/Users/bob/wood.png'],
 	])('a layer at %s naming %s: %s', (layer, ref, key) => {
 		expect(packageKey(layer, ref)).toBe(key)
@@ -110,7 +113,7 @@ describe('gathering a stage\'s companions', () => {
 		expect(files.map(({ path: where, keys }) => [where, keys])).toEqual([
 			['parts/bolt.usdc', ['parts/bolt.usdc']],
 			['parts/nut.usda', ['parts/nut.usda']],
-			['textures/checker.png', ['parts/../textures/checker.png']],
+			['textures/checker.png', ['textures/checker.png']],
 		])
 		expect(files.every(({ file }) => file instanceof File)).toBe(true)
 		expect(missing).toEqual([])
@@ -169,7 +172,71 @@ def Xform "P"
 		})
 
 		expect(asked).toEqual(['parts/a.usda', 'parts/b.usda', 'textures/t.png'])
-		expect(files.find(({ path: where }) => where === 'textures/t.png').keys).toEqual(['parts/../textures/t.png'])
+		expect(files.find(({ path: where }) => where === 'textures/t.png').keys).toEqual(['textures/t.png'])
+	})
+
+	it('packs a file once however differently the layers spell it', async () => {
+		const root = text(`#usda 1.0
+def Xform "A" (
+    prepend references = [@./parts/a.usda@, @./other/b.usda@, @./textures/../textures/t.png@]
+)
+{
+}
+`)
+		const layer = text(`#usda 1.0
+def Xform "P"
+{
+    def Shader "Image"
+    {
+        asset inputs:file = @../textures/t.png@
+    }
+}
+`)
+		const store = { 'parts/a.usda': layer, 'other/b.usda': layer, 'textures/t.png': text('png') }
+		const { files } = await gatherUsdCompanions('scene.usda', root, async (where) => (store[where] ? new File([store[where]], where.split('/').pop()) : null))
+
+		expect(files.map(({ path: where, keys }) => [where, keys])).toEqual([
+			['parts/a.usda', ['parts/a.usda']],
+			['other/b.usda', ['other/b.usda']],
+			['textures/t.png', ['textures/t.png']],
+		])
+	})
+
+	it('ends when layers reference each other through the folder above them', async () => {
+		const layer = (other) => text(`#usda 1.0
+def Xform "L" (
+    prepend references = @${other}@
+)
+{
+}
+`)
+		const store = { 'parts/a.usda': layer('../shared/b.usda'), 'shared/b.usda': layer('../parts/a.usda') }
+		const asked = []
+		const { files } = await gatherUsdCompanions('scene.usda', layer('parts/a.usda'), async (where) => {
+			asked.push(where)
+			return store[where] ? new File([store[where]], where.split('/').pop()) : null
+		})
+
+		expect(asked).toEqual(['parts/a.usda', 'shared/b.usda'])
+		expect(files.map(({ path: where }) => where)).toEqual(['parts/a.usda', 'shared/b.usda'])
+	})
+
+	it('reports a layer that cannot be read missing, and does not pack it', async () => {
+		const root = text(`#usda 1.0
+def Xform "A" (
+    prepend references = [@./parts/broken.usdc@, @./parts/nut.usda@]
+)
+{
+}
+`)
+		const store = {
+			'parts/broken.usdc': new Uint8Array([0x50, 0x58, 0x52, 0x2d, 0x55, 0x53, 0x44, 0x43, 0, 0]),
+			'parts/nut.usda': read('parts/nut.usda'),
+		}
+		const { files, missing } = await gatherUsdCompanions('scene.usda', root, async (where) => (store[where] ? new File([store[where]], where.split('/').pop()) : null))
+
+		expect(files.map(({ path: where }) => where)).toEqual(['parts/nut.usda'])
+		expect(missing).toEqual(['./parts/broken.usdc'])
 	})
 
 	it('ends when layers reference each other', async () => {

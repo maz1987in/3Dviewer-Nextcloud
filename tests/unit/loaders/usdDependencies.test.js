@@ -116,7 +116,7 @@ describe('a loose USD stage, signed in', () => {
 		expect(result.dependencies.map((file) => [file._relativePath, file._usdKeys])).toEqual([
 			['parts/bolt.usdc', ['parts/bolt.usdc']],
 			['parts/nut.usda', ['parts/nut.usda']],
-			['textures/checker.png', ['parts/../textures/checker.png']],
+			['textures/checker.png', ['textures/checker.png']],
 		])
 		expect(result.missingFiles).toEqual([])
 		// Each where the stage says, never a path with `..`, nor the sub-layer three does not read

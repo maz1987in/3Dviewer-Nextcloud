@@ -9,8 +9,10 @@ import { USDCParser } from 'three/examples/jsm/loaders/usd/USDCParser.js'
  * Three names for each file:
  * - the path as the layer writes it (`../textures/checker.png`);
  * - its key in the package, which is what three's composer looks it up by: the path joined
- *   to the folder of the layer that names it, as `LoaderUtils.resolveURL` joins them, `..`
- *   and all (`parts/../textures/checker.png`);
+ *   to the folder of the layer that names it, as `LoaderUtils.resolveURL` joins them, with
+ *   `.` and `..` folded (`textures/checker.png`), as `types/usdz.js` teaches the composer to
+ *   fold them. Unfolded, two layers naming each other through `..` made a longer key on every
+ *   turn, and each spelling of one file was another copy in the package;
  * - where it is in the user's files, from the root model's folder, `.` and `..` folded
  *   (`textures/checker.png`), or none when the path leaves that folder or is absolute.
  */
@@ -25,8 +27,8 @@ export const isUsdStage = (extension) => ['usd', 'usda', 'usdc'].includes(String
 export const MAX_USD_FILES = 256
 
 const LAYER = /\.(?:usd|usda|usdc)$/i
-// What three's package reader keeps of a USDZ's images
-const COMPANION = /\.(?:usd|usda|usdc|png|jpe?g|avif)$/i
+// The images three's package reader keeps, less AVIF, which the server does not serve as a companion
+const COMPANION = /\.(?:usd|usda|usdc|png|jpe?g)$/i
 // Read by three's composer; what they name is never drawn
 const UNREAD_FIELDS = new Set(['subLayers', 'subLayerOffsets'])
 
@@ -77,7 +79,14 @@ function companionPaths(value) {
  * @return {string[]} The paths
  */
 export function usdPathsIn(bytes) {
-	const data = parsed(bytes)
+	return pathsIn(parsed(bytes))
+}
+
+/**
+ * @param {?object} data - A layer as three's parsers read it
+ * @return {string[]} The paths it names, as `usdPathsIn` gives them
+ */
+function pathsIn(data) {
 	const found = new Set()
 	const walk = (value) => {
 		if (typeof value === 'string') {
@@ -121,8 +130,32 @@ export async function bytesOf(blob) {
 const folderOf = (key) => key.slice(0, Math.max(key.lastIndexOf('/'), 0))
 
 /**
+ * @param {string} path - A path in a package
+ * @return {string} It with `.` and `..` folded; a `..` above the top is kept. A URL or an
+ *   absolute path is returned as it is.
+ */
+export function foldPath(path) {
+	if (path.startsWith('/') || /^[a-z][a-z0-9+.-]*:/i.test(path)) {
+		return path
+	}
+	const segments = []
+	for (const segment of path.split('/')) {
+		if (segment === '' || segment === '.') {
+			continue
+		}
+		if (segment === '..' && segments.length > 0 && segments[segments.length - 1] !== '..') {
+			segments.pop()
+		} else {
+			segments.push(segment)
+		}
+	}
+	return segments.join('/')
+}
+
+/**
  * The key three's composer looks a file up by in the package: the path joined to the folder
- * of the layer that names it, as `USDComposer._resolveFilePath` joins them.
+ * of the layer that names it, as `USDComposer._resolveFilePath` joins them, then folded as
+ * `types/usdz.js` has it fold them.
  *
  * @param {string} layerKey - The naming layer's key; the root's is its own name
  * @param {string} ref - The path as the layer writes it
@@ -131,7 +164,7 @@ const folderOf = (key) => key.slice(0, Math.max(key.lastIndexOf('/'), 0))
 export function packageKey(layerKey, ref) {
 	const clean = ref.startsWith('./') ? ref.slice(2) : ref
 	const base = folderOf(layerKey)
-	return base === '' ? clean : LoaderUtils.resolveURL(clean, `${base}/`)
+	return foldPath(base === '' ? clean : LoaderUtils.resolveURL(clean, `${base}/`))
 }
 
 /**
@@ -171,6 +204,8 @@ export function folderPath(layerKey, ref) {
  *
  * A file is fetched where the layer says it is; when that is not found, or the path leaves
  * the model's folder or is absolute, by its name beside the model, as for the other formats.
+ * A layer that cannot be read is not packed, and is reported missing: three would fail to
+ * open the package.
  *
  * @param {string} rootName - The stage's file name, its key in the package
  * @param {Uint8Array} rootBytes - The stage
@@ -183,6 +218,8 @@ export function folderPath(layerKey, ref) {
 export async function gatherUsdCompanions(rootName, rootBytes, fetchFile) {
 	const files = new Map()
 	const attempts = new Map()
+	// Each layer fetched, read once: null when it cannot be
+	const layers = new Map()
 	const missing = new Set()
 	const visited = new Set([rootName])
 	let fetches = 0
@@ -198,10 +235,10 @@ export async function gatherUsdCompanions(rootName, rootBytes, fetchFile) {
 		return attempts.get(where)
 	}
 
-	const queue = [{ key: rootName, bytes: rootBytes }]
+	const queue = [{ key: rootName, data: parsed(rootBytes) }]
 	while (queue.length > 0) {
-		const { key: layerKey, bytes } = queue.shift()
-		for (const ref of usdPathsIn(bytes)) {
+		const { key: layerKey, data } = queue.shift()
+		for (const ref of pathsIn(data)) {
 			const key = packageKey(layerKey, ref)
 			if (visited.has(key)) {
 				continue
@@ -217,15 +254,19 @@ export async function gatherUsdCompanions(rootName, rootBytes, fetchFile) {
 					break
 				}
 			}
-			if (!found) {
+			const isLayer = found && LAYER.test(ref)
+			if (isLayer && !layers.has(found.where)) {
+				layers.set(found.where, parsed(await bytesOf(found.file)))
+			}
+			if (!found || (isLayer && !layers.get(found.where))) {
 				missing.add(ref)
 				continue
 			}
 			const entry = files.get(found.where) ?? { path: found.where, keys: [], file: found.file }
 			entry.keys.push(key)
 			files.set(found.where, entry)
-			if (LAYER.test(ref)) {
-				queue.push({ key, bytes: await bytesOf(found.file) })
+			if (isLayer) {
+				queue.push({ key, data: layers.get(found.where) })
 			}
 		}
 	}

@@ -110,13 +110,13 @@ describe('renderInWorker', () => {
 	})
 
 	it('hands the worker where each companion is, which a copied file does not keep', async () => {
-		const texture = Object.assign(new File(['png'], 'checker.png'), { _relativePath: 'textures/checker.png', _usdKeys: ['parts/../textures/checker.png'] })
+		const texture = Object.assign(new File(['png'], 'checker.png'), { _relativePath: 'textures/checker.png', _usdKeys: ['textures/checker.png'] })
 		const plain = new File(['mtl'], 'box.mtl')
 		const promise = renderInWorker({ ...job(), additionalFiles: [texture, plain] }, { timeoutMs: 30000 })
 
 		const [{ message }] = workers[0].posted
 		expect(message.filePaths).toEqual([
-			{ relativePath: 'textures/checker.png', usdKeys: ['parts/../textures/checker.png'] },
+			{ relativePath: 'textures/checker.png', usdKeys: ['textures/checker.png'] },
 			{ relativePath: null, usdKeys: null },
 		])
 		workers[0].emit({ ok: true, blob: { size: 1 } })
