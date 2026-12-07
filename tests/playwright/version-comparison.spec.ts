@@ -540,8 +540,11 @@ test('a fit saved for a version is laid when the version is compared again, and 
 	await expect(page.getByRole('button', { name: 'Save alignment' })).toBeHidden()
 	expect(store.fits[pair].matrix).toHaveLength(16)
 
-	// The same version compared again in a viewer opened afresh: laid where it was saved
-	await openViewer(page, server.url, { id: 5153, name: 'bracket.stl', body: stlBoxes(BRACKET) })
+	// The same version compared again in a viewer opened afresh: laid where it was saved.
+	// The tools panel opens itself as it was left (localStorage), so it is not toggled,
+	// which would close it
+	await openViewer(page, server.url, { id: 5153, name: 'bracket.stl', body: stlBoxes(BRACKET) }, { user: 'alice', openPanel: false })
+	await expect(page.locator('.slide-out-panel')).toBeVisible()
 	await routeAlignments(page, store)
 	await versionButton(page).click()
 	await page.locator('.version-row').first().click()
