@@ -831,7 +831,7 @@ describe('how an element is classified', () => {
 })
 
 describe('what groups an element is in', () => {
-	const CLASSES = { 101: 'IfcDistributionSystem', 102: 'IfcZone', 103: 'IfcSystem', 104: 'IfcGroup', 105: 'IfcDistributionCircuit', 106: 'IfcBuildingSystem', 107: 'IfcAsset', 108: 'IfcStructuralLoadGroup' }
+	const CLASSES = { 101: 'IfcDistributionSystem', 102: 'IfcZone', 103: 'IfcSystem', 104: 'IfcGroup', 105: 'IfcDistributionCircuit', 106: 'IfcBuildingSystem', 107: 'IfcAsset', 108: 'IfcStructuralLoadGroup', 109: 'IFCBUILTSYSTEM', 110: 'IfcElectricalCircuit' }
 	/**
 	 * A duct in two systems, a circuit and a group (10), a space in a zone and a building
 	 * system (11), a beam of none (12), a column in a group of no name (13), a slab in many (14)
@@ -906,6 +906,50 @@ describe('what groups an element is in', () => {
 		expect(rows(await groups(api, 12))).toEqual(['Asset: Asset 7', 'Group: Load group'])
 	})
 
+	it('names an IFC4X3 built system a system, and an IFC2X3 electrical circuit a circuit', async () => {
+		const api = fakeApi({
+			32: { type: 110, Name: wrap('Circuit 4') },
+			33: { type: 109, Name: wrap('Facade') },
+			210: { RelatingGroup: { value: 32 }, RelatedObjects: [{ value: 12 }] },
+			211: { RelatingGroup: { value: 33 }, RelatedObjects: [{ value: 12 }] },
+		})
+		expect(rows(await groups(api, 12))).toEqual(['System: Facade', 'Circuit: Circuit 4'])
+	})
+
+	it('names a group of a class web-ifc cannot name a group', async () => {
+		const api = fakeApi()
+		api.GetNameFromTypeCode.mockImplementation(() => {
+			throw new Error('unknown type')
+		})
+		expect(rows(await groups(api, 11))).toEqual(['Group: Fire zone A (FZ-A)', 'Group: Envelope'])
+	})
+
+	it('lists a group named by both kinds of relation once, in the same order in the panel and the filter', async () => {
+		// Zeta (40) by a plain relation after Alpha (41) by a factor
+		const api = fakeApi({
+			40: { type: 101, Name: wrap('Zeta') },
+			41: { type: 101, Name: wrap('Alpha') },
+			249: { RelatingGroup: { value: 41 }, RelatedObjects: [{ value: 12 }], Factor: { type: 4, value: 1 } },
+			250: { RelatingGroup: { value: 40 }, RelatedObjects: [{ value: 12 }] },
+			251: { RelatingGroup: { value: 40 }, RelatedObjects: [{ value: 12 }], Factor: { type: 4, value: 1 } },
+		})
+		const panel = rows(await groups(api, 12))
+		expect(panel).toEqual(['System: Zeta', 'System: Alpha'])
+		const reader = await openIfcProperties(file())
+		const index = await reader.index([12])
+		expect(index.get(12).flat().map((p) => `${p.name}: ${p.value}`).filter((row) => row.startsWith('System'))).toEqual(panel)
+	})
+
+	it('gives the filter one list of rows for every element in the same groups', async () => {
+		const api = fakeApi({ 212: { RelatingGroup: { value: 22 }, RelatedObjects: [{ value: 15 }] }, 213: { RelatingGroup: { value: 28 }, RelatedObjects: [{ value: 15 }] }, 15: { Name: wrap('102') } })
+		createIfcApi.mockResolvedValue(api)
+		const reader = await openIfcProperties(file())
+		const index = await reader.index([11, 15])
+		const listOf = (id) => index.get(id).find((entry) => Array.isArray(entry) && entry.some((p) => p.name === 'Zone'))
+		expect(listOf(11)).toBeDefined()
+		expect(listOf(15)).toBe(listOf(11))
+	})
+
 	it('lists nothing for an element in no group, or in one of no name', async () => {
 		expect(await groups(fakeApi(), 12)).toBeUndefined()
 		expect(await groups(fakeApi(), 13)).toBeUndefined()
@@ -917,9 +961,13 @@ describe('what groups an element is in', () => {
 			extra[600 + i] = { type: 104, Name: wrap(`G${i}`) }
 			extra[700 + i] = { RelatingGroup: { value: 600 + i }, RelatedObjects: [{ value: 14 }] }
 		}
+		// A system named after the groups: it is listed, first
+		extra[650] = { type: 101, Name: wrap('Late system') }
+		extra[750] = { RelatingGroup: { value: 650 }, RelatedObjects: [{ value: 14 }] }
 		const set = await groups(fakeApi(extra), 14)
 		expect(set.properties).toHaveLength(20)
-		expect(set.properties[0]).toEqual({ name: 'Group', value: 'G0' })
+		expect(set.properties[0]).toEqual({ name: 'System', value: 'Late system' })
+		expect(set.properties[1]).toEqual({ name: 'Group', value: 'G0' })
 	})
 
 	it('comes after the attributes, before the property sets', async () => {

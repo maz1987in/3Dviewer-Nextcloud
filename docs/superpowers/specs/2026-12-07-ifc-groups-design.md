@@ -27,7 +27,8 @@ attributes, material, classification and property sets, but not the groups it be
   groups the element is assigned to directly.
 - Showing a group's members, or choosing them all at once from a row.
 - A type's groups: groups are of occurrences.
-- A system's predefined type ("VENTILATION") and a factor (`IfcRelAssignsToGroupByFactor`).
+- A system's predefined type ("VENTILATION"), and the factor an `IfcRelAssignsToGroupByFactor`
+  gives: the relation is read, its factor is not shown.
 - Systems assigned to the buildings they serve (`IfcRelServicesBuildings`).
 
 ## Anti-goals
@@ -40,8 +41,9 @@ attributes, material, classification and property sets, but not the groups it be
 - Read only `HasAssignments` relations that name a `RelatingGroup`. Other assignments
   (to a process, a resource, a control, an actor) name none, so they give nothing.
 - The kind comes from the group's class, by web-ifc's name for its type code:
-  - IFCSYSTEM, IFCDISTRIBUTIONSYSTEM and IFCBUILDINGSYSTEM are "System";
-  - IFCDISTRIBUTIONCIRCUIT is "Circuit";
+  - IFCSYSTEM, IFCDISTRIBUTIONSYSTEM, IFCBUILDINGSYSTEM and IFC4X3's IFCBUILTSYSTEM are
+    "System";
+  - IFCDISTRIBUTIONCIRCUIT and IFC2X3's IFCELECTRICALCIRCUIT are "Circuit";
   - IFCZONE is "Zone";
   - IFCASSET is "Asset";
   - any other group is "Group".
@@ -49,11 +51,20 @@ attributes, material, classification and property sets, but not the groups it be
   that differs. A group with no name shows its long name. A group with neither shows
   nothing.
 - **Order and limits:** the rows are sorted by kind (systems, circuits, zones, assets,
-  then groups) and within a kind keep web-ifc's order. A group named twice is listed
+  then groups), and within a kind by the group's place in the file. The panel and the
+  filter then list, and cut, the same rows. A group named twice is listed
   once, and at most 20 rows are listed.
 - **The index:** one pass over IFCRELASSIGNSTOGROUP and IFCRELASSIGNSTOGROUPBYFACTOR, in
   the slices that give the browser a turn, as the association relations are read. It
   keeps each object's groups. In a file with neither, the panel does not ask the element
   for its assignments.
-- Measured with real web-ifc on 50,000 ducts in 50 systems: a click takes about 0.5 ms
-  more, and the filter's first reading about 80 ms more, in its slices.
+- The index gives every element in the same groups one shared list of rows.
+- **Measured with real web-ifc:**
+  - **50,000 ducts in 50 systems:** a click takes about 0.5 ms more, and the filter's
+    first reading about 80 ms more, in its slices.
+  - **One system of 100,000 ducts:**
+    - the first click parses that relation once (about 30 ms), and later clicks take
+      under 1 ms;
+    - the index takes about 30 ms and 9 MB more than without groups.
+  - **A file with many `IfcRelAssignsToProcess` (4D links):** a click takes a few ms
+    more, since web-ifc's `HasAssignments` goes through every kind of assignment.
