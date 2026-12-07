@@ -119,7 +119,9 @@ export function encodeView(view) {
 	if (view.pointSize !== undefined) out.ps = Math.round(view.pointSize / POINT_SIZE.step) * POINT_SIZE.step
 	if (view.colourBy !== undefined) out.cb = view.colourBy
 	if (view.parts) out.p = [view.parts.count, ...view.parts.runs]
-	if (view.chosen) out.s = [view.chosen.count, ...view.chosen.rows.flatMap((runs) => [runs.length, ...runs])]
+	if (view.chosen) {
+		out.s = [view.chosen.count, ...view.chosen.rows.flatMap((runs) => [runs.length, ...runs])]
+	}
 	return `${VIEW_VERSION}.${toBase64Url(JSON.stringify(out))}`
 }
 
@@ -156,22 +158,27 @@ function decodeParts(p) {
 }
 
 /**
- * @param {*} s - the compact rows chosen: the count, then each row's number of runs and runs
+ * @param {unknown} s - the compact rows chosen: the count, then each row's number of runs and runs
  * @return {object|undefined} the rows chosen, or undefined when they don't check out
  */
 function decodeChosen(s) {
-	if (!Array.isArray(s) || s.length < 3 || s.length > MAX_RUNS + 1) return undefined
-	if (!s.every((n) => Number.isSafeInteger(n) && n >= 0)) return undefined
+	if (!Array.isArray(s) || s.length < 3 || s.length > MAX_RUNS + 1 || !s.every((n) => Number.isSafeInteger(n) && n >= 0)) {
+		return undefined
+	}
 	const count = s[0]
-	if (count < 1 || count > MAX_PARTS) return undefined
+	if (count < 1 || count > MAX_PARTS) {
+		return undefined
+	}
 	const rows = []
 	for (let at = 1; at < s.length;) {
 		const length = s[at]
 		const runs = s.slice(at + 1, at + 1 + length)
 		// Each row: its runs all there, within the parts, and at least one part in it
-		if (length < 1 || runs.length !== length || rows.length === MAX_CHOSEN_ROWS) return undefined
-		if (runs.reduce((sum, run) => sum + run, 0) > count) return undefined
-		if (!runs.some((run, i) => i % 2 === 0 && run > 0)) return undefined
+		const fits = length >= 1 && runs.length === length && rows.length < MAX_CHOSEN_ROWS
+			&& runs.reduce((sum, run) => sum + run, 0) <= count && runs.some((run, i) => i % 2 === 0 && run > 0)
+		if (!fits) {
+			return undefined
+		}
 		rows.push(runs)
 		at += 1 + length
 	}
@@ -220,7 +227,9 @@ export function decodeView(raw) {
 	const parts = decodeParts(data.p)
 	if (parts) view.parts = parts
 	const chosen = decodeChosen(data.s)
-	if (chosen) view.chosen = chosen
+	if (chosen) {
+		view.chosen = chosen
+	}
 	return view
 }
 
@@ -388,7 +397,9 @@ export function captureViewState({ camera, controls, model, renderMode, wirefram
 		view.colourBy = pointCloud.colourBy
 	}
 	if (parts) view.parts = parts
-	if (chosen) view.chosen = chosen
+	if (chosen) {
+		view.chosen = chosen
+	}
 	return view
 }
 

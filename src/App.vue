@@ -877,6 +877,10 @@ export default {
 				delete view.parts
 				if (parts) view.parts = parts
 			}
+			// A bookmark keeps no choice: its link shows its view, not what is chosen now
+			if (view) {
+				delete view.chosen
+			}
 			await this.copyLink(view ? viewer.viewLinkFor(view) : null)
 		},
 		/**

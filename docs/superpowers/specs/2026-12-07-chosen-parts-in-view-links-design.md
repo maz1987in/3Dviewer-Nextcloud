@@ -19,8 +19,9 @@ chosen.
   full viewer: tinted, their rows chosen and opened up to in the list, the last one chosen
   showing its properties as a click would. Hidden and isolated parts still travel as before;
   the two go together.
-- **"Copy public link to this view"** carries them too, for someone who opens it in the full
-  viewer.
+- **"Copy public link to this view"** does not carry them: a public link opens in the light
+  viewer, which cannot show a choice, and it already carries only the camera and the parts
+  hidden. A note's link carries them, as Copy link does.
 - **The light viewer** (public pages, Files preview) has no Parts panel and no tint: it
   ignores the parts chosen, and the rest of the view applies.
 - **A file whose parts have changed** since the link was made chooses nothing, as it hides
@@ -52,8 +53,8 @@ chosen.
 
 | Question | Decision |
 |---|---|
-| The link | `s`: `[count, n1, ...runs1, n2, ...runs2, …]`: the model's count of parts, then for each chosen row, in the order chosen, how many runs it has and its runs along the part numbers, starting with parts not in it: `[3, 2]` is parts 3 and 4. `viewLink.js` checks every number is a safe integer, the count is in `(0, MAX_PARTS]`, each row's runs add up to no more than the count and hold at least one part, at most `MAX_RUNS` numbers in all and 1000 rows. A malformed `s` is dropped and the rest of the view kept. |
-| Capture | `partsInView.captureChosen(root, records, renderablesOf)`: each row's renderables' numbers, as runs; null with nothing chosen. `usePartsTree.captureChosen()` gives it the chosen rows. `getViewState` sets `chosen`, and so does App's public-link capture; the bookmark capture does not. |
+| The link | `s`: `[count, n1, ...runs1, n2, ...runs2, …]`: the model's count of parts, then for each chosen row, in the order chosen, how many runs it has and its runs along the part numbers, those in it first, with no run after its last part: `[0, 3, 2]` is parts 3 and 4. `viewLink.js` checks every number is a safe integer, the count is in `(0, MAX_PARTS]`, each row's runs add up to no more than the count and hold at least one part, at most `MAX_RUNS` numbers in all and 1000 rows. A malformed `s` is dropped and the rest of the view kept. |
+| Capture | `partsInView.captureChosen(root, records, renderablesOf)`: each row's renderables' numbers, as runs; null with nothing chosen. `usePartsTree.captureChosen()` gives it the chosen rows. `getViewState` sets `chosen`; a bookmark's link deletes it, and the public view link takes only the camera and the parts hidden. |
 | Apply | `partsInView.rowsChosen(model, chosen)`: null when the count differs; else for each set, the outermost row whose renderables are exactly that set: from the top level down, the row holding every part of the set, then its one child that holds them all, stopping at the first row holding no other part. `usePartsTree.applyChosen(chosen)`: opens the rows above them, chooses them in order (the last one is the one whose properties show), after `applyParts`, so a choice is never covered by a hide. In `applyView` after the parts. |
 
 ## Testing
