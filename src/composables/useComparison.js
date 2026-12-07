@@ -91,6 +91,11 @@ export function useComparison() {
 	const aligned = ref(false)
 	// How close the fit is: the median gap, in millimetres
 	const alignMedianMm = ref(null)
+	// The fit as the worker gave it, from the compared model's millimetres to the open one's,
+	// and its median: what is saved with the model, and laid again by applyAlignment
+	const alignmentFit = ref(null)
+	// The compared file's id, when it is another Nextcloud file: a saved fit names it
+	const comparisonFileId = ref(null)
 
 	// Animation state for comparison model
 	const comparisonMixer = shallowRef(null)
@@ -321,6 +326,7 @@ export function useComparison() {
 			}
 			comparisonSource.value = 'version'
 			comparisonVersion.value = version
+			comparisonFileId.value = null
 			return result
 		} catch (error) {
 			if (controller.signal.aborted) {
@@ -454,6 +460,7 @@ export function useComparison() {
 			}
 			comparisonSource.value = 'file'
 			comparisonVersion.value = null
+			comparisonFileId.value = fileId
 			logger.info('useComparison', 'Comparison model loaded successfully from path')
 			return result
 		} catch (error) {
@@ -1545,6 +1552,7 @@ export function useComparison() {
 		alignedRoot = null
 		aligned.value = false
 		alignMedianMm.value = null
+		alignmentFit.value = null
 	}
 
 	/**
@@ -1679,6 +1687,40 @@ export function useComparison() {
 	}
 
 	/**
+	 * Millimetres in one unit of each root's own space, which holds its file's units.
+	 *
+	 * @param {THREE.Object3D} open - The open model's root
+	 * @param {THREE.Object3D} root - The compared model's root
+	 * @param {number} openMmPerUnit - Millimetres in one scene unit of the open model
+	 * @return {{openScale: number, comparedScale: number}} The two scales
+	 */
+	const scalesOf = (open, root, openMmPerUnit) => ({
+		openScale: (openMmPerUnit || 1) * viewerScale(open),
+		comparedScale: comparisonMillimetresPerUnit * viewerScale(root),
+	})
+
+	/**
+	 * Keep a fit: from the compared root's units to millimetres, the fit, then the open
+	 * root's units.
+	 *
+	 * @param {THREE.Object3D} open - The open model's root
+	 * @param {THREE.Object3D} root - The compared model's root
+	 * @param {number[]} matrix - The fit, column-major, in millimetres
+	 * @param {number} median - Its median gap, in millimetres
+	 * @param {number} openMmPerUnit - Millimetres in one scene unit of the open model
+	 */
+	const layFit = (open, root, matrix, median, openMmPerUnit) => {
+		const { openScale, comparedScale } = scalesOf(open, root, openMmPerUnit)
+		alignment = new THREE.Matrix4().makeScale(1 / openScale, 1 / openScale, 1 / openScale)
+			.multiply(new THREE.Matrix4().fromArray(matrix))
+			.multiply(new THREE.Matrix4().makeScale(comparedScale, comparedScale, comparedScale))
+		alignedRoot = root
+		aligned.value = true
+		alignMedianMm.value = median
+		alignmentFit.value = { matrix: [...matrix], medianMm: median }
+	}
+
+	/**
 	 * Find where the compared model fits the open one, by turning and moving it, and keep it
 	 * for Overlay and Changes. Each is sampled in its root's space and fitted in millimetres
 	 * of its own file's unit, in the print-check worker (compare/align.js).
@@ -1705,8 +1747,7 @@ export function useComparison() {
 			import('../utils/viewerTransforms.js'),
 		])
 		// Millimetres in one unit of each root's own space, which holds its file's units
-		const openScale = (openMmPerUnit || 1) * viewerScale(open)
-		const comparedScale = comparisonMillimetresPerUnit * viewerScale(root)
+		const { openScale, comparedScale } = scalesOf(open, root, openMmPerUnit)
 		const inMillimetres = (points, scale) => {
 			for (let i = 0; i < points.length; i++) {
 				points[i] *= scale
@@ -1723,15 +1764,28 @@ export function useComparison() {
 			throw new DOMException('The compared model was replaced', 'AbortError')
 		}
 		if (!result.refused) {
-			// From the compared root's units to millimetres, the fit, then the open root's units
-			alignment = new THREE.Matrix4().makeScale(1 / openScale, 1 / openScale, 1 / openScale)
-				.multiply(new THREE.Matrix4().fromArray(result.matrix))
-				.multiply(new THREE.Matrix4().makeScale(comparedScale, comparedScale, comparedScale))
-			alignedRoot = root
-			aligned.value = true
-			alignMedianMm.value = result.median
+			layFit(open, root, result.matrix, result.median, openMmPerUnit)
 		}
 		return { median: result.median, inliers: result.inliers, refused: result.refused }
+	}
+
+	/**
+	 * Lay the compared model where a saved fit says, as Align would have; Overlay and
+	 * Changes then use it. Nothing happens with no compared model.
+	 *
+	 * @param {THREE.Object3D} openRoot - The open model
+	 * @param {object} fit - The saved fit
+	 * @param {number[]} fit.matrix - Sixteen numbers, column-major, in millimetres
+	 * @param {number} fit.medianMm - Its median gap, in millimetres
+	 * @param {number} fit.openMmPerUnit - Millimetres in one scene unit of the open model
+	 */
+	const applyAlignment = (openRoot, { matrix, medianMm, openMmPerUnit }) => {
+		const wrapper = comparisonModel.value ? toRaw(comparisonModel.value) : null
+		const open = toRaw(openRoot)
+		if (!wrapper || !open) {
+			return
+		}
+		layFit(open, comparisonModelRoot(wrapper), matrix, medianMm, openMmPerUnit)
 	}
 
 	/**
@@ -1895,6 +1949,7 @@ export function useComparison() {
 		comparisonFilename.value = null
 		comparisonSource.value = null
 		comparisonVersion.value = null
+		comparisonFileId.value = null
 		comparisonMillimetresPerUnit = 1
 		clearAlignment()
 		diffStats.value = null
@@ -1948,6 +2003,8 @@ export function useComparison() {
 		overlayActive: readonly(overlayActive),
 		aligned: readonly(aligned),
 		alignMedianMm: readonly(alignMedianMm),
+		alignmentFit: readonly(alignmentFit),
+		comparisonFileId: readonly(comparisonFileId),
 		loadingComparison: readonly(loadingComparison),
 		comparisonError: readonly(comparisonError),
 		comparisonAnimations: readonly(comparisonAnimations),
@@ -1969,6 +2026,7 @@ export function useComparison() {
 		setOverlay,
 		syncOverlay,
 		align,
+		applyAlignment,
 		clearAlignment,
 		placingOf,
 		turnComparisonScan,

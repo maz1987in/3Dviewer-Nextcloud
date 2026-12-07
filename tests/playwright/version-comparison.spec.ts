@@ -496,6 +496,75 @@ test('Align lays a version that was turned and moved on the model, says how clos
 })
 
 /**
+ * Answer the saved alignments of the open model from `store`, as the server would: a GET
+ * reads the pair's fit, a PUT saves one and a DELETE forgets it. Registered after the viewer
+ * opens, so it is asked before the file settings route.
+ * @param page - the page
+ * @param store - The fits saved, by pair, and every request made
+ */
+async function routeAlignments(page: Page, store: { fits: Record<string, object>, requests: string[] }) {
+	await page.route(/\/api\/file-settings\/5153\/alignments\//, (route) => {
+		const request = route.request()
+		const pair = decodeURIComponent(request.url().split('/alignments/')[1].split('?')[0])
+		store.requests.push(`${request.method()} ${pair}`)
+		if (request.method() === 'PUT') {
+			const { matrix, medianMm } = request.postDataJSON()
+			store.fits[pair] = { matrix, medianMm }
+		} else if (request.method() === 'DELETE') {
+			delete store.fits[pair]
+		}
+		return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ canEdit: true, alignment: store.fits[pair] ?? null }) })
+	})
+}
+
+test('a fit saved for a version is laid when the version is compared again, and can be forgotten', async ({ page }) => {
+	test.setTimeout(90000)
+	const store = { fits: {} as Record<string, any>, requests: [] as string[] }
+	await mockVersions(page, fixture('owner-two-versions.xml'), Buffer.from(stlBoxes(BRACKET, turnedAndMoved)))
+	const { errors } = await openViewer(page, server.url, { id: 5153, name: 'bracket.stl', body: stlBoxes(BRACKET) })
+	await routeAlignments(page, store)
+	await versionButton(page).click()
+	await page.locator('.version-row').first().click()
+	const align = page.getByRole('button', { name: /^Align/ })
+	await expect(align).toBeVisible()
+	// Asked for, and none saved. The compared model is set as it loads and again once wrapped,
+	// and each asks: the first answer is dropped
+	await expect.poll(() => store.requests.length).toBeGreaterThan(0)
+	const pair = store.requests[0].split(' ')[1]
+	expect(pair).toMatch(/^version-\d+$/)
+	expect(store.requests.every((request) => request === `GET ${pair}`)).toBe(true)
+	await expect(page.getByRole('button', { name: 'Save alignment' })).toBeHidden()
+
+	await align.click()
+	await expect(page.locator('.diff-aligned')).toHaveText(/Aligned: half the points within 0\.\d+ mm/, { timeout: 30000 })
+	await page.getByRole('button', { name: 'Save alignment' }).click()
+
+	await expect(page.locator('.diff-aligned')).toContainText(/Aligned as saved: half the points within 0\.\d+ mm/)
+	await expect(page.getByRole('button', { name: 'Save alignment' })).toBeHidden()
+	expect(store.fits[pair].matrix).toHaveLength(16)
+
+	// The same version compared again in a viewer opened afresh: laid where it was saved
+	await openViewer(page, server.url, { id: 5153, name: 'bracket.stl', body: stlBoxes(BRACKET) })
+	await routeAlignments(page, store)
+	await versionButton(page).click()
+	await page.locator('.version-row').first().click()
+
+	await expect(align).toHaveAttribute('aria-pressed', 'true', { timeout: 30000 })
+	await expect(page.locator('.diff-aligned')).toContainText('Aligned as saved: half the points within')
+	await expect(page.getByRole('button', { name: 'Overlay' })).toHaveAttribute('aria-pressed', 'true')
+	const [open, compared] = await worldBoxes(page)
+	compared.forEach((value, i) => expect(Math.abs(value - open[i])).toBeLessThan(0.5))
+
+	await page.getByRole('button', { name: 'Forget' }).click()
+
+	await expect.poll(() => store.fits[pair]).toBeUndefined()
+	// Still aligned, and the fit in view can be saved again
+	await expect(page.locator('.diff-aligned')).toHaveText(/^\s*Aligned: half the points within/)
+	await expect(page.getByRole('button', { name: 'Save alignment' })).toBeVisible()
+	expect(errors).toEqual([])
+})
+
+/**
  * Boxes as an ASCII PLY mesh.
  * @param boxes - [min, max] per box
  */

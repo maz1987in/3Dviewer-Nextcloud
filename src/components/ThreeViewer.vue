@@ -549,7 +549,23 @@
 			</table>
 			<!-- How closely Align fitted the compared model -->
 			<p v-if="aligned && alignMedianMm !== null" class="diff-aligned">
-				{{ t('threedviewer', 'Aligned: half the points within {size}', { size: changeLength(alignMedianMm) }) }}
+				{{ alignmentSaved
+					? t('threedviewer', 'Aligned as saved: half the points within {size}', { size: changeLength(alignMedianMm) })
+					: t('threedviewer', 'Aligned: half the points within {size}', { size: changeLength(alignMedianMm) }) }}
+				<button v-if="alignmentCanSave"
+					type="button"
+					class="diff-aligned-action"
+					:disabled="alignmentBusy"
+					@click="saveAlignmentOfPair">
+					{{ t('threedviewer', 'Save alignment') }}
+				</button>
+				<button v-if="alignmentSaved && alignmentCanEdit"
+					type="button"
+					class="diff-aligned-action"
+					:disabled="alignmentBusy"
+					@click="forgetAlignmentOfPair">
+					{{ t('threedviewer', 'Forget') }}
+				</button>
 			</p>
 			<!-- What Changes found: a key to its colours, and the change under the pointer -->
 			<VersionChangesKey v-if="changesState.state !== 'idle'"
@@ -1139,11 +1155,17 @@ export default {
 		const comparison = useComparison()
 		const measurement = useMeasurement()
 		const annotation = useAnnotation()
+		/**
+		 * Show a toast through the page.
+		 *
+		 * @param {{type: string, message: string, timeout?: number}} toast - What to show
+		 */
+		const notify = (toast) => emit('push-toast', toast)
 		const sharedNotes = useSharedNotes({
 			annotation,
 			measurement,
 			getModelRoot: () => modelRoot.value,
-			notify: (toast) => emit('push-toast', toast),
+			notify,
 			t,
 		})
 		const performance = usePerformance()
@@ -4475,6 +4497,81 @@ export default {
 		})
 
 		/**
+		 * Lay the compared model where it was fitted, by Align or as saved, under Overlay.
+		 *
+		 * @param {THREE.Object3D} root - The open model
+		 */
+		const showAlignment = (root) => {
+			// The colours were measured where the model was before
+			versionChanges.value?.clear()
+			if (comparison.overlayActive.value) {
+				comparison.syncOverlay(root)
+				fitCameraToModels(toRaw(root), toRaw(comparison.comparisonModel.value))
+			} else {
+				comparison.setOverlay(true, root, fitCameraToModels, scene.value)
+			}
+			// The fit is told in the diff panel
+			comparison.showDiffOverlayPanel()
+		}
+
+		// Align's fit saved with the model, for the pair compared: laid when the pair is
+		// compared again, saved or forgotten from the diff panel. Loaded with the first
+		// comparison, as Changes is
+		const savedAlignment = shallowRef(null)
+		let savedAlignmentLoading = null
+		const loadSavedAlignment = () => {
+			savedAlignmentLoading ??= import('../composables/useSavedAlignment.js').then(({ useSavedAlignment }) => {
+				savedAlignment.value = markRaw(useSavedAlignment({
+					comparison,
+					fileId: () => props.fileId,
+					isPublic: () => Boolean(getPublicShareContext()),
+					openRoot: () => modelRoot.value,
+					openMmPerUnit: () => modelMillimetresPerUnit.value,
+					onApplied: () => showAlignment(modelRoot.value),
+				}))
+				return savedAlignment.value
+			}, (error) => {
+				// A failed download is tried again with the next comparison
+				savedAlignmentLoading = null
+				throw error
+			})
+			return savedAlignmentLoading
+		}
+		const alignmentSaved = computed(() => savedAlignment.value?.saved.value ?? false)
+		const alignmentCanSave = computed(() => savedAlignment.value?.canSave.value ?? false)
+		const alignmentCanEdit = computed(() => savedAlignment.value?.canEdit.value ?? false)
+		const alignmentBusy = computed(() => savedAlignment.value?.busy.value ?? false)
+
+		/**
+		 * A saved alignment's save or forget failed: say so.
+		 *
+		 * @param {string} message - What could not be done
+		 * @param {Error} error - Why, for the log
+		 */
+		const alignmentFailed = (message, error) => {
+			logger.warn('ThreeViewer', message, error)
+			notify({ type: 'error', message, timeout: 5000 })
+		}
+
+		/** Save the fit in view for this pair, and say so if it could not be */
+		const saveAlignmentOfPair = async () => {
+			try {
+				await savedAlignment.value?.save()
+			} catch (error) {
+				alignmentFailed(t('threedviewer', 'Couldn\'t save the alignment'), error)
+			}
+		}
+
+		/** Forget the fit saved for this pair, and say so if it could not be */
+		const forgetAlignmentOfPair = async () => {
+			try {
+				await savedAlignment.value?.forget()
+			} catch (error) {
+				alignmentFailed(t('threedviewer', 'Couldn\'t forget the alignment'), error)
+			}
+		}
+
+		/**
 		 * Find where the compared model fits the open one and lay it there; stop while it
 		 * runs, and take the alignment away once there is one.
 		 */
@@ -4513,16 +4610,7 @@ export default {
 					emit('push-toast', { type: 'warning', message: t('threedviewer', 'Couldn\'t find where these models match'), timeout: 5000 })
 					return
 				}
-				// The colours were measured where the model was before
-				versionChanges.value?.clear()
-				if (comparison.overlayActive.value) {
-					comparison.syncOverlay(root)
-					fitCameraToModels(toRaw(root), toRaw(comparison.comparisonModel.value))
-				} else {
-					comparison.setOverlay(true, root, fitCameraToModels, scene.value)
-				}
-				// The fit is told in the diff panel
-				comparison.showDiffOverlayPanel()
+				showAlignment(root)
 			} catch (error) {
 				if (error?.name !== 'AbortError') {
 					logger.warn('ThreeViewer', 'Could not align the compared model', error)
@@ -4538,9 +4626,16 @@ export default {
 
 		// Another model on either side: a fit running for the old ones stops, and one found
 		// for them is forgotten
-		watch(() => [comparison.comparisonModel.value, modelRoot.value], () => {
+		watch(() => [comparison.comparisonModel.value, modelRoot.value], ([compared, root]) => {
 			alignController?.abort()
 			comparison.clearAlignment()
+			// A fit saved for the new pair is laid as Align would lay it
+			savedAlignment.value?.reset()
+			if (compared && root) {
+				loadSavedAlignment()
+					.then((saved) => (toRaw(comparison.comparisonModel.value) === toRaw(compared) ? saved.load() : null))
+					.catch((error) => logger.warn('ThreeViewer', 'Could not read the saved alignment', error))
+			}
 		})
 
 		/**
@@ -5401,6 +5496,12 @@ export default {
 			alignMedianMm: comparison.alignMedianMm,
 			alignProgress,
 			toggleAlign,
+			alignmentSaved,
+			alignmentCanSave,
+			alignmentCanEdit,
+			alignmentBusy,
+			saveAlignmentOfPair,
+			forgetAlignmentOfPair,
 			printCheck,
 			printCheckActive,
 			printCheckState,
@@ -6453,6 +6554,13 @@ export default {
 	margin: 6px 0 0;
 	font-size: 11px;
 	opacity: 0.85;
+}
+
+.comparison-diff-overlay .diff-aligned-action {
+	min-height: 0;
+	margin-inline-start: 6px;
+	padding: 1px 8px;
+	font-size: 11px;
 }
 
 .comparison-diff-overlay .diff-table {
