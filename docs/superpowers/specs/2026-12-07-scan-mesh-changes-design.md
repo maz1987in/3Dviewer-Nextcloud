@@ -103,5 +103,7 @@ by how far it is from the design's surface, on one side or the other.
       the placing, and the mesh in the open root's space;
     - the overlay is drawn and the key's state is in millimetres;
     - a model holding both kinds is not measured.
-- Browser: a scan against a mesh it was sampled from with a bump, aligned, then Changes. The key
-  shows added, the coloured points are in the scene, and pressing again takes them away.
+- Browser: a PLY scan of a bracket's base with a bump and a dent, against an earlier version
+  that is the bracket as a mesh (a version needs no Align, so the colours are exact). The key
+  shows added and removed, the bump's points are coloured +2 mm and the dent's -1 mm, and
+  pressing again takes them away.

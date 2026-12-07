@@ -93,5 +93,5 @@
 - Modify: `CHANGELOG.md` ([Unreleased] → Added), `docs/TECHNICAL.md` (Changes section), `README.md` (Compare bullet)
 - Modify: `docs/superpowers/specs/2026-12-06-scan-changes-design.md` and `2026-12-06-scan-comparison-design.md` (mark the non-goal done)
 
-- [ ] A Playwright test: open a PLY scan sampled from a box with a bump, compare it with the box STL, Align, then Changes. The key says "Added, up to", the overlay is in the scene, and pressing Changes again takes it away.
+- [ ] A Playwright test: open a PLY scan of the bracket's base with a bump and a dent, compare it with an earlier version that is the bracket as a PLY mesh, then Changes. The key says "Added, up to" and "Removed, up to", the coloured points are +2 and -1, and pressing Changes again takes them away.
 - [ ] Run it and the affected comparison specs. Commit.
