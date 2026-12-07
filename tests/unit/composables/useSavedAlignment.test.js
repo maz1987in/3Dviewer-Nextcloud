@@ -158,6 +158,32 @@ test('a failed save or forget changes nothing and rejects, for the viewer to say
 	expect(saved.busy.value).toBe(false)
 })
 
+test('a failed ask still offers to save a fit once Align fits it, and rejects for the viewer to log', async () => {
+	fetchAlignment.mockRejectedValue(new Error('Network Error'))
+	const { saved, comparison } = setup()
+
+	await expect(saved.load()).rejects.toThrow('Network Error')
+	expect(comparison.applyAlignment).not.toHaveBeenCalled()
+
+	comparison.aligned.value = true
+	comparison.alignmentFit.value = { matrix: MATRIX, medianMm: 0.1, openScale: 25.4 }
+	await nextTick()
+	expect(saved.canSave.value).toBe(true)
+})
+
+test('a failed ask for a comparison since replaced offers nothing', async () => {
+	let fail
+	fetchAlignment.mockImplementation(() => new Promise((resolve, reject) => { fail = reject }))
+	const comparison = fakeComparison()
+	const { saved } = setup(comparison)
+
+	const asked = saved.load()
+	comparison.comparisonModel.value = { name: 'another' }
+	fail(new Error('Network Error'))
+	await expect(asked).rejects.toThrow('Network Error')
+	expect(saved.canEdit.value).toBe(false)
+})
+
 test('reset forgets what was asked for the last comparison', async () => {
 	fetchAlignment.mockResolvedValue({ canEdit: true, alignment: { matrix: MATRIX, medianMm: 0.12 } })
 	const { saved } = setup()

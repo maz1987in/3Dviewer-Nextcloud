@@ -986,6 +986,8 @@ import { NcProgressBar, NcButton } from '@nextcloud/vue'
 import { generateUrl, imagePath } from '@nextcloud/router'
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import axios from '@nextcloud/axios'
+// eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
+import { translatePlural as n } from '@nextcloud/l10n'
 import CircularController from './CircularController.vue'
 import { useCamera } from '../composables/useCamera.js'
 import { useModelLoading } from '../composables/useModelLoading.js'
@@ -3228,6 +3230,7 @@ export default {
 				canUndoLay: check.canUndoLay.value,
 				findingBestSide: check.findingBestSide.value,
 				alreadyBest: check.alreadyBest.value,
+				bestSideFailed: check.bestSideFailed.value,
 				hoverMm: printCheckHoverMm.value,
 			}
 		})
@@ -3905,10 +3908,10 @@ export default {
 				title: t('threedviewer', 'Export Successful'),
 				message: save
 					? savedFiles
-						? t('threedviewer', 'Saved {count} files next to the model', { count: savedFiles })
+						? n('threedviewer', 'Saved {count} file next to the model', 'Saved {count} files next to the model', savedFiles, { count: savedFiles })
 						: t('threedviewer', 'Saved {name} next to the model', { name: savedAs ?? name })
 					: count
-						? t('threedviewer', 'Model exported as {name} ({count} files)', { name, count })
+						? n('threedviewer', 'Model exported as {name} ({count} file)', 'Model exported as {name} ({count} files)', count, { name, count })
 						: t('threedviewer', 'Model exported as {name}', { name }),
 				...(save ? { timeout: 5000 } : {}),
 			})
