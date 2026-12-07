@@ -139,7 +139,7 @@ class AlignmentService
 
         return [
             'matrix' => $matrix,
-            'medianMm' => (float) $alignment->getMedianMm(),
+            'medianMm' => $alignment->getMedianMm(),
             'updatedBy' => $alignment->getUpdatedBy(),
             'updatedAt' => $alignment->getUpdatedAt(),
         ];
