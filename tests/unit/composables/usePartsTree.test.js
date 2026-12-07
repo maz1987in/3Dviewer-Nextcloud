@@ -1309,3 +1309,22 @@ describe('the parts chosen, for an export of only them', () => {
 		expect(parts.chosenNodes()[1]).toBe(root.getObjectByProperty('uuid', row('Pin').id))
 	})
 })
+
+describe('the parts chosen, each for a file of its own', () => {
+	it('gives each chosen row\'s outermost node and label, and none inside another chosen row', () => {
+		const { world, root } = scene()
+		const parts = usePartsTree()
+		parts.init(root, world)
+		const id = (label) => parts.rows.find((each) => each.label === label).id
+		expect(parts.chosenParts()).toEqual([])
+
+		parts.toggleExpanded(id('Assembly'), true)
+		parts.select(id('Pin'))
+		parts.select(id('Left'), 'toggle')
+		expect(parts.chosenParts().map(({ node, label }) => [node.name, label])).toEqual([['Pin', 'Pin'], ['Left', 'Left']])
+
+		// Left is inside Assembly: written with it, not on its own
+		parts.select(id('Assembly'), 'toggle')
+		expect(parts.chosenParts().map(({ label }) => label)).toEqual(['Pin', 'Assembly'])
+	})
+})

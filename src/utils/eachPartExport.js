@@ -1,0 +1,81 @@
+/**
+ * SPDX-FileCopyrightText: 2026 Nextcloud contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * Each chosen part written to a file of its own: the files' names, the set, and the set
+ * zipped for one download (a browser stops a page that downloads many files at once).
+ */
+
+// Characters a file name cannot hold on some system, and control characters
+// eslint-disable-next-line no-control-regex
+const FORBIDDEN = /[/\\:*?"<>|\u0000-\u001f\u007f]/g
+const LONGEST_LABEL = 80
+
+/**
+ * The name of each part's file: `<base> - <label>.<ext>`, a label of nothing called by its
+ * place in the set, and a name already given numbered, compared without case.
+ *
+ * @param {string[]} labels - The parts' labels, in order
+ * @param {string} base - The model's name, without its extension
+ * @param {string} ext - The format's extension
+ * @return {string[]} The names, with the extension
+ */
+export function partFileNames(labels, base, ext) {
+	const taken = new Set()
+	return labels.map((label, i) => {
+		const clean = String(label ?? '').replace(FORBIDDEN, '-').trim().slice(0, LONGEST_LABEL).trim()
+		const stem = `${base} - ${clean || `part ${i + 1}`}`
+		let name = stem
+		for (let n = 2; taken.has(`${name}.${ext}`.toLowerCase()); n++) {
+			name = `${stem} (${n})`
+		}
+		taken.add(`${name}.${ext}`.toLowerCase())
+		return `${name}.${ext}`
+	})
+}
+
+/**
+ * Write each part's file, in order. A part the format cannot hold is left out; with none
+ * left, the set fails as one export of them would. Any other failure stops the set.
+ *
+ * @param {Array<{node: object, label: string}>} parts - The parts
+ * @param {{base: string, ext: string}} naming - The model's name and the format's extension
+ * @param {function({node: object, label: string}, string): Promise<{blob: Blob, name: string}>} writeOne -
+ *   Writes one part under a name without extension; throws NothingToExportError when the
+ *   part has nothing the format holds
+ * @return {Promise<Array<{blob: Blob, name: string}>>} The files written
+ */
+export async function exportEach(parts, { base, ext }, writeOne) {
+	const names = partFileNames(parts.map(({ label }) => label), base, ext)
+	const files = []
+	let nothing = null
+	for (let i = 0; i < parts.length; i++) {
+		try {
+			files.push(await writeOne(parts[i], names[i].slice(0, -(ext.length + 1))))
+		} catch (error) {
+			if (error?.name !== 'NothingToExportError') {
+				throw error
+			}
+			nothing = error
+		}
+	}
+	if (files.length === 0 && nothing) {
+		throw nothing
+	}
+	return files
+}
+
+/**
+ * The files in one ZIP.
+ *
+ * @param {Array<{blob: Blob, name: string}>} files - The files
+ * @return {Promise<Blob>} The ZIP
+ */
+export async function zipped(files) {
+	const { zipSync } = await import('three/examples/jsm/libs/fflate.module.js')
+	const entries = {}
+	for (const { blob, name } of files) {
+		entries[name] = new Uint8Array(await blob.arrayBuffer())
+	}
+	return new Blob([zipSync(entries, { level: 6 })], { type: 'application/zip' })
+}

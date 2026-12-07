@@ -362,6 +362,26 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 	 */
 	const chosenNodes = () => (model ? selectedIds.value.map((id) => model.get(id)?.head).filter(Boolean) : [])
 
+	/**
+	 * The parts chosen, each for a file of its own: each row's outermost node and its label,
+	 * in the order chosen, leaving out a row inside another chosen one (written with it).
+	 *
+	 * @return {Array<{node: THREE.Object3D, label: string}>} The parts
+	 */
+	const chosenParts = () => {
+		const records = model ? selectedIds.value.map((id) => model.get(id)).filter((record) => record?.head) : []
+		const heads = new Set(records.map((record) => record.head))
+		const inside = (node) => {
+			for (let above = node.parent; above; above = above.parent) {
+				if (heads.has(above)) {
+					return true
+				}
+			}
+			return false
+		}
+		return records.filter((record) => !inside(record.head)).map((record) => ({ node: record.head, label: record.label ?? '' }))
+	}
+
 	/** Re-tint the chosen part, after it or what covers it has changed. */
 	const refreshHighlight = () => {
 		highlight?.refresh()
@@ -917,6 +937,7 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 		rows,
 		summary,
 		chosenNodes,
+		chosenParts,
 		selection,
 		chosen,
 		filter,
