@@ -14,19 +14,8 @@ import { generateUrl } from '@nextcloud/router'
  */
 const pairUrl = (fileId, withKey) => generateUrl('/apps/threedviewer/api/file-settings/{fileId}/alignments/{withKey}', { fileId, withKey })
 
-/**
- * What a compared model is to the open one, as a saved fit names it.
- *
- * @param {object} compared - The comparison
- * @param {?string} compared.source - Compare's comparisonSource: 'file' or 'version'
- * @param {?(number|string)} [compared.fileId] - The other file's id
- * @param {?string} [compared.versionId] - The version's id, its timestamp in seconds
- * @return {?string} `file-<id>` or `version-<id>`; null for a model with no Nextcloud file
- */
-export function alignmentKey({ source, fileId = null, versionId = null }) {
-	const id = source === 'file' ? fileId : (source === 'version' ? versionId : null)
-	return /^[1-9][0-9]{0,17}$/.test(String(id ?? '')) ? `${source}-${id}` : null
-}
+// Named here as the saved fit's API takes it; the viewer's own chunk names pairs with it too
+export { alignmentKey } from './comparedPair.js'
 
 /**
  * @param {object} data - A response body

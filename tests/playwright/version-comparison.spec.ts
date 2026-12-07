@@ -626,6 +626,41 @@ test('Changes colours a scan where it stands off the mesh compared with it, and 
 	expect(errors).toEqual([])
 })
 
+test('a far size typed for a pair is kept, and used when the viewer compares the pair again', async ({ page }) => {
+	const top: number[][] = []
+	for (let x = 12; x <= 28; x += 2) {
+		for (let y = 1; y <= 9; y += 2) {
+			top.push([x, y, 10])
+		}
+	}
+	const scan = [...top, [20, 5, 12], [21, 5, 12], [5, 5, -20], [15, 5, -20], [25, 5, -20], [35, 5, -20]]
+	await mockVersions(page, fixture('owner-two-versions.xml'), Buffer.from(plyBoxes(BRACKET)))
+	const file = { id: 5155, name: 'bracket.ply', body: plyPoints(scan) }
+	const { errors } = await openViewer(page, server.url, file)
+	const compareChanges = async () => {
+		await versionButton(page).click()
+		await page.locator('.version-row').first().click()
+		await page.getByRole('button', { name: /^Changes/ }).click()
+	}
+	const key = page.locator('.diff-changes')
+	const far = key.getByRole('spinbutton', { name: /^Leave out points further than this, in/ })
+
+	await compareChanges()
+	await expect(key).toContainText('Added, up to 20.6 m', { timeout: 30000 })
+	await far.fill('5')
+	await far.press('Enter')
+	await expect(key).toContainText('4 points further than 5.00 m left out')
+
+	// Opened again, as on another day: the tools panel is open as it was left
+	await openViewer(page, server.url, file, { user: 'alice', openPanel: false })
+	await expect(page.locator('.slide-out-panel')).toBeVisible()
+	await compareChanges()
+
+	await expect(key).toContainText('4 points further than 5.00 m left out', { timeout: 30000 })
+	await expect(far).toHaveValue('5.00')
+	expect(errors).toEqual([])
+})
+
 test('a scan\'s points far from the mesh, the bench it sat on, are left out with a size typed, counted, and drawn grey', async ({ page }) => {
 	// The base's top face with a bump 2 proud of it, and four points of the bench 20 under the base
 	// (a PLY is in metres: the key writes them so)

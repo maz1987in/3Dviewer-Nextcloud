@@ -28,8 +28,6 @@ test('a size set while Changes is shown or measuring measures again with it, and
 	const again = /const measureChangesAgain = \(\) => \{[\s\S]*?\n\t\t\}\n/.exec(SOURCE)?.[0] ?? ''
 	expect(again).toMatch(/if \(!changes \|\| changes\.state\.value\.state === 'idle'\) \{\s*return\s*\}/)
 	expect(again).toMatch(/changes\.clear\(\)\s*changes\.run\(modelRoot\.value, comparison\.comparisonModel\.value, comparison\.placingOf\(modelRoot\.value\), changesSizes\(\)\)/)
-	expect(SOURCE).toMatch(/const setChangesTolerance = \(mm\) => \{\s*changesToleranceMm\.value = mm\s*measureChangesAgain\(\)\s*\}/)
-	expect(SOURCE).toMatch(/const setChangesFar = \(mm\) => \{\s*changesFarMm\.value = mm\s*measureChangesAgain\(\)\s*\}/)
 })
 
 test('the key shows the far size chosen and sets it', () => {
@@ -37,8 +35,24 @@ test('the key shows the far size chosen and sets it', () => {
 	expect(key).toContain('@setFar="setChangesFar"')
 })
 
-test('another comparison or model goes back to the automatic size, and leaves no points out', () => {
-	expect(SOURCE).toMatch(/watch\(\(\) => \[comparison\.comparisonModel\.value, modelRoot\.value\], \(\) => \{\s*versionChanges\.value\?\.clear\(\)\s*changesToleranceMm\.value = null\s*changesFarMm\.value = null\s*\}\)/)
+test('another comparison or model takes the sizes kept for its pair, or none', () => {
+	// The compared file's id is set after its model: the pair's key is watched too
+	expect(SOURCE).toMatch(/watch\(\(\) => \[comparison\.comparisonModel\.value, modelRoot\.value, changesPairKey\.value\], \(\) => \{\s*versionChanges\.value\?\.clear\(\)\s*const kept = readChangesSizes\(changesPairKey\.value\)\s*changesToleranceMm\.value = kept\.toleranceMm\s*changesFarMm\.value = kept\.farMm\s*\}\)/)
+})
+
+test('the pair is the open file and the file or version compared, and none on a public share', () => {
+	const pair = /const changesPairKey = computed\(\(\) => [\s\S]*?\)\)\n/.exec(SOURCE)?.[0] ?? ''
+	expect(pair).toContain('getPublicShareContext()')
+	expect(pair).toContain('changesSizesKey(props.fileId, changesPairName({')
+	expect(pair).toContain('source: comparison.comparisonSource.value')
+	expect(pair).toContain('fileId: comparison.comparisonFileId.value')
+	expect(pair).toContain('versionId: comparison.comparisonVersion.value?.id ?? null')
+})
+
+test('a size typed is kept for the pair', () => {
+	expect(SOURCE).toMatch(/const keepChangesSizes = \(\) => writeChangesSizes\(changesPairKey\.value, changesSizes\(\)\)/)
+	expect(SOURCE).toMatch(/const setChangesTolerance = \(mm\) => \{\s*changesToleranceMm\.value = mm\s*keepChangesSizes\(\)\s*measureChangesAgain\(\)\s*\}/)
+	expect(SOURCE).toMatch(/const setChangesFar = \(mm\) => \{\s*changesFarMm\.value = mm\s*keepChangesSizes\(\)\s*measureChangesAgain\(\)\s*\}/)
 })
 
 test('the key writes a change as its field does, with three figures under one of the unit', () => {
