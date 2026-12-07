@@ -1,0 +1,46 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OCA\ThreeDViewer\Db;
+
+use OCP\AppFramework\Db\Entity;
+
+/**
+ * Align's fit of something compared to a model, saved for everyone who can open both.
+ *
+ * `withKey` is `file-<fileId>` or `version-<versionId>`; `matrix` is sixteen numbers as JSON,
+ * column-major, from the compared model's millimetres to the model's.
+ *
+ * @method int getFileId()
+ * @method void setFileId(int $fileId)
+ * @method string getWithKey()
+ * @method void setWithKey(string $withKey)
+ * @method string getMatrix()
+ * @method void setMatrix(string $matrix)
+ * @method float getMedianMm()
+ * @method void setMedianMm(float $medianMm)
+ * @method string getUpdatedBy()
+ * @method void setUpdatedBy(string $updatedBy)
+ * @method int getUpdatedAt()
+ * @method void setUpdatedAt(int $updatedAt)
+ */
+class Alignment extends Entity
+{
+    protected $fileId;
+    protected $withKey;
+    protected $matrix;
+    protected $medianMm;
+    protected $updatedBy;
+    protected $updatedAt;
+
+    public function __construct()
+    {
+        $this->addType('fileId', 'integer');
+        $this->addType('withKey', 'string');
+        $this->addType('matrix', 'string');
+        $this->addType('medianMm', 'float');
+        $this->addType('updatedBy', 'string');
+        $this->addType('updatedAt', 'integer');
+    }
+}
