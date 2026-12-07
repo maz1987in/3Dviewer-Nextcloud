@@ -1028,6 +1028,7 @@ import { applyCameraState } from '../utils/cameraUrlState.js'
 import { copyText } from '../utils/clipboard.js'
 import { buildViewUrl, captureViewState, cameraToScene, isUsableCamera, takeViewFromUrl } from '../utils/viewLink.js'
 import { linkedComparison, comparedPath, applyLinkedComparison } from '../utils/linkedComparison.js'
+import { firstDrawn } from '../utils/modelScaleUtils.js'
 import { useLightingPresets } from '../composables/useLightingPresets.js'
 import { useBookmarks } from '../composables/useBookmarks.js'
 import { useExplodedView } from '../composables/useExplodedView.js'
@@ -2600,10 +2601,11 @@ export default {
 						targets.push(child)
 					}
 				})
-				const hits = raycaster.intersectObjects(targets, true)
-				if (hits.length > 0 && hits[0].object?.uuid) {
-					modelStatsComposable.selectMesh(hits[0].object.uuid)
-					logger.info('ThreeViewer', 'Mesh picked for stats focus', { uuid: hits[0].object.uuid, name: hits[0].object.name })
+				// The first part drawn: past what the cross-section cuts away
+				const hit = firstDrawn(raycaster.intersectObjects(targets, true))
+				if (hit?.object?.uuid) {
+					modelStatsComposable.selectMesh(hit.object.uuid)
+					logger.info('ThreeViewer', 'Mesh picked for stats focus', { uuid: hit.object.uuid, name: hit.object.name })
 				} else {
 					logger.info('ThreeViewer', 'No mesh hit under pick click')
 				}
@@ -3381,7 +3383,8 @@ export default {
 				const rect = canvas.getBoundingClientRect()
 				hoverPointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1)
 				hoverRaycaster.setFromCamera(hoverPointer, camera.camera.value)
-				const hit = hoverRaycaster.intersectObject(toRaw(root), true).find((candidate) => candidate.object.isMesh)
+				// The wall drawn, past what the cross-section cuts away
+				const hit = firstDrawn(hoverRaycaster.intersectObject(toRaw(root), true), (candidate) => candidate.object.isMesh)
 				printCheckHoverMm.value = hit ? printCheck.value.thicknessAt(hit) : null
 			})
 		}

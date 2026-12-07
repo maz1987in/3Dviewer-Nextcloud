@@ -35,7 +35,7 @@ import { changeTolerance } from '../compare/versionChanges.js'
 import { ADDED_COLOR, REMOVED_COLOR, FAINTEST, STRONGEST } from '../compare/changeColours.js'
 import { createCloudChangesOverlay, disposeCloudChangesOverlay, LEFT_OUT_NAME } from '../compare/cloudChangesOverlay.js'
 import { withPartsTogether } from '../utils/viewerTransforms.js'
-import { isHelperMesh } from '../utils/modelScaleUtils.js'
+import { firstDrawn, isHelperMesh } from '../utils/modelScaleUtils.js'
 import { comparisonModelRoot, originOf } from './useComparison.js'
 import { logger } from '../utils/logger.js'
 
@@ -382,7 +382,8 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 		// In the colours' own units: three.js scales the threshold by the points' own scale only,
 		// not by the open root's (a loader's rescale) above them
 		raycaster.params.Points.threshold = pixelsAt(view, rect.height, sphere.center.applyMatrix4(group.matrixWorld), 6) / (group.matrixWorld.getMaxScaleOnAxis() || 1)
-		const hit = raycaster.intersectObjects(coloured, false)[0]
+		// The point drawn, past what the cross-section cuts away
+		const hit = firstDrawn(raycaster.intersectObjects(coloured, false))
 		const value = hit ? hit.object.geometry.getAttribute('change').getX(hit.index) : NaN
 		return Number.isFinite(value) ? value * mmPerLocal : null
 	}
@@ -630,7 +631,7 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 				{ held: true })
 			colours = set
 			startHover(() => {
-				const hit = raycaster.intersectObject(openRoot, true).find((candidate) => candidate.object.isMesh && !candidate.object.userData?.viewerOverlay)
+				const hit = firstDrawn(raycaster.intersectObject(openRoot, true), (candidate) => candidate.object.isMesh && !candidate.object.userData?.viewerOverlay)
 				return hit ? changeAt(hit) : null
 			})
 			// Shown once its shader is compiled, as Print check's colours are

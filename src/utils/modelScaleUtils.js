@@ -606,15 +606,7 @@ export function raycastHit(event, camera, scene, options = {}) {
 		// Perform raycasting
 		const intersects = raycaster.intersectObjects(intersectableObjects, recursive)
 
-		// The first drawn: what the cross-section cuts away is passed through, and a hit
-		// reached that way says so (`throughCut`), being seen from the inside
-		const planes = cutPlanes()
-		const hit = planes.length ? intersects.find((each) => keptByCut(hitPoint(each), planes)) : intersects[0]
-		if (!hit) {
-			return null
-		}
-		hit.throughCut = hit !== intersects[0]
-		return hit
+		return firstDrawn(intersects)
 
 	} catch (error) {
 		logError('modelScaleUtils', 'Failed to perform raycasting', error)
@@ -633,6 +625,31 @@ function hitPoint(hit) {
 		return new THREE.Vector3().fromBufferAttribute(hit.object.geometry.getAttribute('position'), hit.index).applyMatrix4(hit.object.matrixWorld)
 	}
 	return hit.point.clone()
+}
+
+/**
+ * The first of a raycaster's hits that is drawn: what the cross-section cuts away is passed
+ * through (utils/cutPlanes.js), as the eye does. A hit reached past an accepted one cut away
+ * says so (`throughCut`): it is seen from the inside.
+ *
+ * @param {object[]} intersects - A raycaster's hits, nearest first
+ * @param {function(object): boolean} [accept] - Which hits count at all
+ * @return {?object} The hit, with `throughCut`; null when none is drawn
+ */
+export function firstDrawn(intersects, accept = () => true) {
+	const planes = cutPlanes()
+	let throughCut = false
+	for (const hit of intersects) {
+		if (!accept(hit)) {
+			continue
+		}
+		if (!planes.length || keptByCut(hitPoint(hit), planes)) {
+			hit.throughCut = throughCut
+			return hit
+		}
+		throughCut = true
+	}
+	return null
 }
 
 /**
