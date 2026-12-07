@@ -321,6 +321,21 @@ describe('useExport — blob creation', () => {
  * off for exactly that call and the viewer never shows the model without its shading.
  */
 describe('useExport — handing the file to onFile instead of downloading it', () => {
+	it('unpaced, STL, OBJ and GLB are written without the pauses that let their progress be read', async () => {
+		const exp = useExport()
+		const mesh = fakeMesh({ positions: TRIANGLE })
+		const onFile = jest.fn(async () => {})
+		const started = Date.now()
+
+		await exp.exportAsSTL(mesh, 'part', { onFile, paced: false })
+		await exp.exportAsOBJ(mesh, 'part', { onFile, paced: false })
+		await exp.exportAsGLB(mesh, 'part', { onFile, paced: false })
+
+		expect(onFile).toHaveBeenCalledTimes(3)
+		// Paced, the three pause about 2.7 s between them; a slow runner still writes them in far less
+		expect(Date.now() - started).toBeLessThan(1000)
+	})
+
 	it('gives every format\'s file and name to onFile, and downloads nothing', async () => {
 		const exp = useExport()
 		const mesh = fakeMesh({ positions: TRIANGLE })
