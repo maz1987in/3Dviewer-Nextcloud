@@ -49,7 +49,7 @@
 		</div>
 
 		<!-- Export progress overlay -->
-		<div v-if="isExporting"
+		<div v-if="isExporting || eachPartStep"
 			class="export-progress-overlay"
 			:class="{ 'mobile': isMobile }">
 			<div class="export-progress-content">
@@ -57,13 +57,13 @@
 					<ViewerIcon name="package" :size="32" />
 				</div>
 				<div class="export-stage">
-					{{ exportProgress.stage || t('threedviewer', 'Preparing export...') }}
+					{{ exportProgressShown.stage || t('threedviewer', 'Preparing export...') }}
 				</div>
 				<div class="export-percentage">
-					{{ exportProgress.percentage }}%
+					{{ exportProgressShown.percentage }}%
 				</div>
 				<NcProgressBar
-					:value="exportProgress.percentage"
+					:value="exportProgressShown.percentage"
 					:max="100"
 					size="medium"
 					:aria-label="t('threedviewer','Export progress')" />
@@ -1176,6 +1176,27 @@ export default {
 		})
 		const performance = usePerformance()
 		const exportComposable = useExport()
+		// The step a set of files, one per part, is on, with the set's bar for it; null
+		// outside a set. Each part's export turns its own progress on and off, so the
+		// overlay is kept up by this, and counts the parts.
+		const eachPartStep = ref(null)
+		// What the export overlay shows: a single export's own progress, or the set's step
+		const exportProgressShown = computed(() => {
+			const step = eachPartStep.value
+			const single = exportComposable.exportProgress.value
+			if (!step) {
+				return single
+			}
+			let stage = t('threedviewer', 'Packing the files into a ZIP')
+			if (step.step === 'part') {
+				stage = step.label?.trim()
+					? t('threedviewer', 'Writing part {n} of {total}: {name}', { n: step.index + 1, total: step.total, name: step.label }, undefined, { escape: false, sanitize: false })
+					: t('threedviewer', 'Writing part {n} of {total}', { n: step.index + 1, total: step.total })
+			} else if (step.step === 'save') {
+				stage = t('threedviewer', 'Saving file {n} of {total}', { n: step.index + 1, total: step.total })
+			}
+			return { stage, percentage: step.bar(exportComposable.exporting.value ? single.percentage : 0) }
+		})
 		const modelStatsComposable = useModelStats()
 		const progressiveTexturesComposable = useProgressiveTextures()
 		const themeComposable = useTheme()
@@ -3999,8 +4020,11 @@ export default {
 				// Each part chosen to a file of its own, by the format's own export with only
 				// that part chosen: one ZIP downloaded, or each file saved next to the model
 				if (eachParts) {
-					const { writePartsEach } = await import('../utils/eachPartExport.js')
-					const files = await writePartsEach(exportComposable, modelRoot.value, eachParts, { format, base: baseFilename, millimetresPerUnit: modelMillimetresPerUnit.value, shownOnly: onlyShown, onFile })
+					const { writePartsEach, eachPartPercentage } = await import('../utils/eachPartExport.js')
+					const onProgress = (step) => {
+						eachPartStep.value = { ...step, bar: (inner) => eachPartPercentage(step, inner) }
+					}
+					const files = await writePartsEach(exportComposable, modelRoot.value, eachParts, { format, base: baseFilename, millimetresPerUnit: modelMillimetresPerUnit.value, shownOnly: onlyShown, onFile, onProgress })
 					exported(`${baseFilename}-parts.zip`, files.length, save ? files.length : 0)
 					return
 				}
@@ -4078,6 +4102,7 @@ export default {
 				if (partsToken !== null) {
 					partsApi.value?.resume(partsToken)
 				}
+				eachPartStep.value = null
 			}
 		}
 
@@ -5828,6 +5853,8 @@ export default {
 			// Export state
 			isExporting: exportComposable.exporting,
 			exportProgress: exportComposable.exportProgress,
+			eachPartStep,
+			exportProgressShown,
 
 			// Model stats
 			modelStats: modelStatsComposable.modelStats,
