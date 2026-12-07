@@ -1,0 +1,195 @@
+/**
+ * @jest-environment node
+ *
+ * Each chosen part written to a file of its own: the files' names, the set skipping a part
+ * the format cannot hold, and the set zipped for one download. (The node environment, as
+ * fflate cannot read a jsdom Uint8Array, and a jsdom Blob cannot be read back.)
+ */
+import * as THREE from 'three'
+import { unzipSync, strFromU8 } from 'three/examples/jsm/libs/fflate.module.js'
+import { partFileNames, exportEach, zipped, exportPartsEach, writePartsEach } from '../../src/utils/eachPartExport.js'
+import { ExportSaveError, NothingToExportError } from '../../src/utils/exportErrors.js'
+import { useExport } from '../../src/composables/useExport.js'
+
+jest.mock('../../src/utils/logger.js', () => ({
+	logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() },
+}))
+
+describe('partFileNames', () => {
+	test('names each file after the model and the part', () => {
+		expect(partFileNames(['Bolt', 'Nut'], 'bracket', 'stl')).toEqual(['bracket - Bolt.stl', 'bracket - Nut.stl'])
+	})
+
+	test('a character a file name cannot hold becomes a dash, and spaces around are trimmed', () => {
+		expect(partFileNames(['  a/b\\c:d*e?f"g<h>i|j\u0007k  '], 'm', 'stl')).toEqual(['m - a-b-c-d-e-f-g-h-i-j-k.stl'])
+	})
+
+	test('a part with no name is called by its place in the set', () => {
+		expect(partFileNames(['Bolt', '', '   '], 'm', 'obj')).toEqual(['m - Bolt.obj', 'm - part 2.obj', 'm - part 3.obj'])
+	})
+
+	test('a name already in the set is numbered, whatever its case', () => {
+		expect(partFileNames(['Bolt', 'bolt', 'Bolt', 'Bolt (2)'], 'm', 'stl'))
+			.toEqual(['m - Bolt.stl', 'm - bolt (2).stl', 'm - Bolt (3).stl', 'm - Bolt (2) (2).stl'])
+	})
+
+	test('a part\'s name is cut at 80 characters', () => {
+		const [name] = partFileNames(['x'.repeat(200)], 'm', 'stl')
+		expect(name).toBe(`m - ${'x'.repeat(80)}.stl`)
+	})
+})
+
+describe('exportEach', () => {
+	const parts = [{ node: 'a', label: 'A' }, { node: 'b', label: 'B' }, { node: 'c', label: 'C' }]
+	const file = (name) => ({ blob: new Blob([name]), name })
+
+	test('writes each part under its name, in order', async () => {
+		const writeOne = jest.fn(async (part, filename) => file(`${filename}.stl`))
+
+		const files = await exportEach(parts, { base: 'm', ext: 'stl' }, writeOne)
+
+		expect(writeOne.mock.calls.map(([part, filename]) => [part.node, filename])).toEqual([['a', 'm - A'], ['b', 'm - B'], ['c', 'm - C']])
+		expect(files.map(({ name }) => name)).toEqual(['m - A.stl', 'm - B.stl', 'm - C.stl'])
+	})
+
+	test('leaves out a part the format cannot hold', async () => {
+		const files = await exportEach(parts, { base: 'm', ext: 'stl' }, async (part, filename) => {
+			if (part.node === 'b') {
+				throw new NothingToExportError('STL')
+			}
+			return file(`${filename}.stl`)
+		})
+
+		expect(files.map(({ name }) => name)).toEqual(['m - A.stl', 'm - C.stl'])
+	})
+
+	test('with nothing in any part, says so as one export would', async () => {
+		await expect(exportEach(parts, { base: 'm', ext: 'stl' }, async () => {
+			throw new NothingToExportError('STL')
+		})).rejects.toMatchObject({ name: 'NothingToExportError', format: 'STL' })
+	})
+
+	test('stops at any other failure', async () => {
+		const writeOne = jest.fn(async (part, filename) => {
+			if (part.node === 'b') {
+				throw new Error('out of memory')
+			}
+			return file(`${filename}.stl`)
+		})
+
+		await expect(exportEach(parts, { base: 'm', ext: 'stl' }, writeOne)).rejects.toThrow('out of memory')
+		expect(writeOne).toHaveBeenCalledTimes(2)
+	})
+})
+
+describe('zipped', () => {
+	test('holds every file under its name', async () => {
+		const blob = await zipped([{ blob: new Blob(['one']), name: 'm - A.stl' }, { blob: new Blob(['two']), name: 'm - B.stl' }])
+
+		expect(blob.type).toBe('application/zip')
+		const entries = unzipSync(new Uint8Array(await blob.arrayBuffer()))
+		expect(Object.keys(entries)).toEqual(['m - A.stl', 'm - B.stl'])
+		expect(strFromU8(entries['m - B.stl'])).toBe('two')
+	})
+})
+
+describe('exportPartsEach, with the STL export itself', () => {
+	/** Bolt, and Body with Wheel inside it, and a Wire of lines: all boxes but the wire */
+	function model() {
+		const box = (name) => {
+			const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial())
+			mesh.name = name
+			return mesh
+		}
+		const root = new THREE.Group()
+		const body = box('Body')
+		body.add(box('Wheel'))
+		const wire = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(1, 0, 0)]))
+		wire.name = 'Wire'
+		root.add(box('Bolt'), body, wire)
+		new THREE.Scene().add(root)
+		root.updateMatrixWorld(true)
+		return { root, node: (name) => root.getObjectByName(name) }
+	}
+	const triangles = (bytes) => new DataView(bytes.buffer, bytes.byteOffset).getUint32(80, true)
+	const stl = (root) => (name, options) => useExport().exportAsSTL(root, name, options)
+
+	test('downloads one ZIP of a file per part, each with its part and what is inside it alone', async () => {
+		const { root, node } = model()
+		const download = jest.fn()
+
+		await exportPartsEach([{ node: node('Bolt'), label: 'Bolt' }, { node: node('Body'), label: 'Body' }], { base: 'm', ext: 'stl' }, stl(root), { download })
+
+		expect(download).toHaveBeenCalledTimes(1)
+		const [blob, name] = download.mock.calls[0]
+		expect(name).toBe('m-parts.zip')
+		const entries = unzipSync(new Uint8Array(await blob.arrayBuffer()))
+		expect(Object.keys(entries)).toEqual(['m - Bolt.stl', 'm - Body.stl'])
+		expect(triangles(entries['m - Bolt.stl'])).toBe(12)
+		expect(triangles(entries['m - Body.stl'])).toBe(24)
+	})
+
+	test('saves each file through the save, in order, and leaves out a part STL cannot hold', async () => {
+		const { root, node } = model()
+		const saved = []
+		const onFile = jest.fn(async (blob, name) => saved.push([name, triangles(new Uint8Array(await blob.arrayBuffer()))]))
+		const download = jest.fn()
+
+		const files = await exportPartsEach([{ node: node('Wire'), label: 'Wire' }, { node: node('Wheel'), label: 'Wheel' }, { node: node('Bolt'), label: 'Bolt' }],
+			{ base: 'm', ext: 'stl' }, stl(root), { onFile, download })
+
+		expect(saved).toEqual([['m - Wheel.stl', 12], ['m - Bolt.stl', 12]])
+		expect(files).toHaveLength(2)
+		expect(download).not.toHaveBeenCalled()
+	})
+})
+
+describe('exportPartsEach, when a save fails or there is no part', () => {
+	const write = async (name, { onFile }) => onFile(new Blob([name]), `${name}.stl`)
+	const parts = ['A', 'B', 'C'].map((label) => ({ node: label, label }))
+
+	test('a save failing part-way says how many of the set were saved before it', async () => {
+		const onFile = jest.fn(async (blob, name) => {
+			if (name === 'm - B.stl') {
+				throw new ExportSaveError({ response: { status: 507 } })
+			}
+		})
+
+		await expect(exportPartsEach(parts, { base: 'm', ext: 'stl' }, write, { onFile, download: jest.fn() }))
+			.rejects.toMatchObject({ name: 'ExportSaveError', saved: 1, total: 3 })
+		expect(onFile).toHaveBeenCalledTimes(2)
+	})
+
+	test('with no part at all, nothing is written, and it says so as an export of nothing would', async () => {
+		const download = jest.fn()
+		const onFile = jest.fn()
+
+		await expect(exportPartsEach([], { base: 'm', ext: 'stl' }, write, { download })).rejects.toMatchObject({ name: 'NothingToExportError', format: 'STL' })
+		await expect(exportPartsEach([], { base: 'm', ext: 'stl' }, write, { onFile, download })).rejects.toMatchObject({ name: 'NothingToExportError' })
+		expect(download).not.toHaveBeenCalled()
+		expect(onFile).not.toHaveBeenCalled()
+	})
+})
+
+describe('writePartsEach, the viewer\'s call', () => {
+	test('picks the format\'s export and downloads the set through the export\'s own download', async () => {
+		const root = new THREE.Group()
+		const bolt = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial())
+		bolt.name = 'Bolt'
+		root.add(bolt)
+		new THREE.Scene().add(root)
+		root.updateMatrixWorld(true)
+		const exporter = { ...useExport(), downloadFile: jest.fn() }
+		const exportAsSTL = jest.spyOn(exporter, 'exportAsSTL')
+
+		const files = await writePartsEach(exporter, root, [{ node: bolt, label: 'Bolt' }], { format: 'STL', base: 'm', millimetresPerUnit: 1, shownOnly: true })
+
+		expect(files.map(({ name }) => name)).toEqual(['m - Bolt.stl'])
+		expect(exportAsSTL).toHaveBeenCalledWith(root, 'm - Bolt', expect.objectContaining({ shownOnly: true, millimetresPerUnit: 1, chosen: [bolt] }))
+		expect(exporter.downloadFile).toHaveBeenCalledWith(expect.any(Blob), 'm-parts.zip')
+	})
+
+	test('a format with no export of its own is refused', async () => {
+		await expect(writePartsEach(useExport(), new THREE.Group(), [{ node: null, label: 'A' }], { format: 'zip', base: 'm' })).rejects.toThrow('Unsupported export format: zip')
+	})
+})

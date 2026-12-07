@@ -992,7 +992,7 @@ import { useModelLoading } from '../composables/useModelLoading.js'
 import { useComparison, MULTI_FILE_FORMATS } from '../composables/useComparison.js'
 import { useTurntable } from '../composables/useTurntable.js'
 import { saveFolder } from '../utils/turntable.js'
-import { ExportSaveError, exportSaveFailure } from '../utils/exportErrors.js'
+import { ExportSaveError, exportSaveErrorMessage } from '../utils/exportErrors.js'
 import { listVersions, formatVersionDate } from '../utils/fileVersions.js'
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import { getCurrentUser } from '@nextcloud/auth'
@@ -3831,8 +3831,10 @@ export default {
 		 *   whole model (shownForExport.js); a ZIP is the source files, always all of them
 		 * @param {boolean} [options.chosenOnly] - Write only the parts chosen in Parts, as
 		 *   chosen when the export starts; with shownOnly, those of them showing
+		 * @param {boolean} [options.eachFile] - With chosenOnly, each part chosen to a file of
+		 *   its own: one ZIP downloaded, or each file saved
 		 */
-		const handleExport = async (format, { save = false, shownOnly = false, chosenOnly = false } = {}) => {
+		const handleExport = async (format, { save = false, shownOnly = false, chosenOnly = false, eachFile = false } = {}) => {
 			// Export saves meshes, and a scan is points (pointclouds/unavailable.js)
 			if (pointCloud.value) {
 				return
@@ -3853,12 +3855,15 @@ export default {
 					}
 				}
 				: undefined
-			// What the toast says once the file is out: downloaded, or saved and where
-			const exported = (name, count = 0) => emit('push-toast', {
+			// What the toast says once the file is out: downloaded, or saved and where (or how
+			// many files were saved, for each part to a file of its own)
+			const exported = (name, count = 0, savedFiles = 0) => emit('push-toast', {
 				type: 'success',
 				title: t('threedviewer', 'Export Successful'),
 				message: save
-					? t('threedviewer', 'Saved {name} next to the model', { name: savedAs ?? name })
+					? savedFiles
+						? t('threedviewer', 'Saved {count} files next to the model', { count: savedFiles })
+						: t('threedviewer', 'Saved {name} next to the model', { name: savedAs ?? name })
 					: count
 						? t('threedviewer', 'Model exported as {name} ({count} files)', { name, count })
 						: t('threedviewer', 'Model exported as {name}', { name }),
@@ -3896,6 +3901,8 @@ export default {
 			const onlyShown = shownOnly && format.toLowerCase() !== 'zip'
 			// The parts chosen, read before Parts is set aside, and kept for the whole export
 			const chosen = chosenOnly && format.toLowerCase() !== 'zip' ? (partsApi.value?.chosenNodes() ?? []) : null
+			// Each with its label, for a file of its own
+			const eachParts = eachFile && chosen ? (partsApi.value?.chosenParts() ?? []) : null
 			const partsToken = partsApi.value && !onlyShown ? partsApi.value.suspend() : null
 
 			try {
@@ -3926,6 +3933,15 @@ export default {
 				// The file's own name without its last extension: "bracket.v2.stl" is
 				// "bracket.v2", not "bracket"
 				const baseFilename = turntableModelName.value.replace(/\.[^./]+$/, '') || 'model'
+
+				// Each part chosen to a file of its own, by the format's own export with only
+				// that part chosen: one ZIP downloaded, or each file saved next to the model
+				if (eachParts) {
+					const { writePartsEach } = await import('../utils/eachPartExport.js')
+					const files = await writePartsEach(exportComposable, modelRoot.value, eachParts, { format, base: baseFilename, millimetresPerUnit: modelMillimetresPerUnit.value, shownOnly: onlyShown, onFile })
+					exported(`${baseFilename}-parts.zip`, files.length, save ? files.length : 0)
+					return
+				}
 
 				// Export based on format
 				switch (format.toLowerCase()) {
@@ -3987,7 +4003,7 @@ export default {
 					message: error?.name === 'NothingToExportError'
 						? t('threedviewer', 'This model has no surfaces to save as {format}.', { format: error.format })
 						: error instanceof ExportSaveError
-							? exportSaveFailure(error.cause)
+							? exportSaveErrorMessage(error)
 							: (error.message || t('threedviewer', 'Failed to export model')),
 				})
 			} finally {

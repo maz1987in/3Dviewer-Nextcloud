@@ -16,9 +16,9 @@ const SLICER = read('components/SlicerModal.vue')
 
 describe('App', () => {
 	test('hands Export and Save the ask for the parts chosen', () => {
-		expect(APP).toMatch(/async onExportModel\(format, \{ save = false, shownOnly = false, chosenOnly = false \} = \{\}\)/)
-		expect(APP).toContain('handleExport?.(format, { save, shownOnly, chosenOnly })')
-		expect(APP).toMatch(/onSaveExport\(format, \{ shownOnly = false, chosenOnly = false \} = \{\}\) \{\s*return this\.onExportModel\(format, \{ save: true, shownOnly, chosenOnly \}\)/)
+		expect(APP).toMatch(/async onExportModel\(format, \{ save = false, shownOnly = false, chosenOnly = false, eachFile = false \} = \{\}\)/)
+		expect(APP).toContain('handleExport?.(format, { save, shownOnly, chosenOnly, eachFile })')
+		expect(APP).toMatch(/onSaveExport\(format, \{ shownOnly = false, chosenOnly = false, eachFile = false \} = \{\}\) \{\s*return this\.onExportModel\(format, \{ save: true, shownOnly, chosenOnly, eachFile \}\)/)
 	})
 
 	test('gives the slicer dialog the parts chosen when it opens, and nothing otherwise', () => {
@@ -33,7 +33,7 @@ describe('the viewer\'s export', () => {
 	const handleExport = /const handleExport = async \(format, \{[^}]*\} = \{\}\) => \{[\s\S]*?\n\t\t\}\n/.exec(VIEWER)?.[0] ?? ''
 
 	test('reads the parts chosen when the export starts, before Parts is set aside, never for a ZIP', () => {
-		expect(handleExport).toMatch(/const handleExport = async \(format, \{ save = false, shownOnly = false, chosenOnly = false \} = \{\}\)/)
+		expect(handleExport).toMatch(/const handleExport = async \(format, \{ save = false, shownOnly = false, chosenOnly = false, eachFile = false \} = \{\}\)/)
 		const read = handleExport.indexOf("const chosen = chosenOnly && format.toLowerCase() !== 'zip' ? (partsApi.value?.chosenNodes() ?? []) : null")
 		expect(read).toBeGreaterThan(-1)
 		expect(read).toBeLessThan(handleExport.indexOf('partsApi.value.suspend()'))
@@ -52,4 +52,26 @@ describe('the slicer dialog', () => {
 		expect(SLICER).toContain('chosen: props.chosenParts,')
 		expect(SLICER).toContain("(await import('../utils/shownForExport.js')).exportScope({ shown: props.shownOnly, chosen: props.chosenParts && toRaw(props.chosenParts).map((node) => toRaw(node)) })")
 	})
+})
+
+describe('the viewer\'s export of each part to its own file', () => {
+	const handleExport = /const handleExport = async \(format, \{[^}]*\} = \{\}\) => \{[\s\S]*?\n\t\t\}\n/.exec(VIEWER)?.[0] ?? ''
+
+	test('reads the parts, each with its label, when the export starts, before Parts is set aside', () => {
+		const read = handleExport.indexOf('const eachParts = eachFile && chosen ? (partsApi.value?.chosenParts() ?? []) : null')
+		expect(read).toBeGreaterThan(-1)
+		expect(read).toBeLessThan(handleExport.indexOf('partsApi.value.suspend()'))
+	})
+
+	test('writes them with the format\'s own export, one part chosen at a time, downloaded as one ZIP or each saved', () => {
+		expect(handleExport).toContain("const { writePartsEach } = await import('../utils/eachPartExport.js')")
+		expect(handleExport).toContain('await writePartsEach(exportComposable, modelRoot.value, eachParts, { format, base: baseFilename, millimetresPerUnit: modelMillimetresPerUnit.value, shownOnly: onlyShown, onFile })')
+		expect(handleExport).toContain("t('threedviewer', 'Saved {count} files next to the model', { count: savedFiles })")
+		expect(handleExport).toContain('exported(`${baseFilename}-parts.zip`, files.length, save ? files.length : 0)')
+	})
+})
+
+test('the viewer says how many of a set were saved when a save stops part-way', () => {
+	expect(VIEWER).toContain('? exportSaveErrorMessage(error)')
+	expect(VIEWER).not.toContain('exportSaveFailure(error.cause)')
 })

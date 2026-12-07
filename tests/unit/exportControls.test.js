@@ -127,7 +127,7 @@ describe('the "Only the parts showing" switch', () => {
 	it('asks Export, Save and Send to Slicer for the parts showing only while it is offered and on', () => {
 		expect(script).toMatch(/const shownOnly = \(\) => shownOnlyOffered\.value && exportShownOnly\.value/)
 		expect(template).toContain("emit('send-to-slicer', partsWritten())")
-		expect(script).toMatch(/const partsWritten = \(\) => \(\{ shownOnly: shownOnly\(\), chosenOnly: chosenOnly\(\) \}\)/)
+		expect(script).toMatch(/const partsWritten = \(\) => \(\{ shownOnly: shownOnly\(\), chosenOnly: chosenOnly\(\), eachFile: eachFile\(\) \}\)/)
 	})
 })
 
@@ -149,5 +149,23 @@ describe('the "Only the parts chosen" switch', () => {
 
 	it('asks Export, Save and Send to Slicer for the parts chosen only while it is offered and on', () => {
 		expect(script).toMatch(/const chosenOnly = \(\) => chosenOnlyOffered\.value && exportChosenOnly\.value/)
+	})
+})
+
+describe('the "Each to its own file" switch', () => {
+	const script = PANEL.slice(PANEL.indexOf('<script>'))
+	const row = /<ToggleSwitchRow\b[^>]*'Each to its own file'[^>]*\/>/.exec(template)?.[0] ?? ''
+
+	it('is the panel\'s switch row, under "Only the parts chosen", shown only while it is offered', () => {
+		expect(row).toContain('v-if="eachFileOffered"')
+		expect(row).toContain(':checked="exportEachFile"')
+		expect(row).toContain('@toggle="exportEachFile = !exportEachFile"')
+		expect(template.indexOf(row)).toBeGreaterThan(template.indexOf("'Only the parts chosen'"))
+	})
+
+	it('is offered while only the parts chosen are written, two or more of them, and asked for only while offered and on', () => {
+		expect(script).toMatch(/const eachFileOffered = computed\(\(\) => offersEachFile\(props\.parts\?\.chosen, exportFormat\.value, chosenOnly\(\)\)\)/)
+		expect(script).toMatch(/const exportEachFile = ref\(false\)/)
+		expect(script).toMatch(/const eachFile = \(\) => eachFileOffered\.value && exportEachFile\.value/)
 	})
 })

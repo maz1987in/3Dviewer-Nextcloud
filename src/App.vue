@@ -1070,22 +1070,22 @@ export default {
 			this.$refs.viewer?.toggleModelStats?.()
 		},
 
-		async onExportModel(format, { save = false, shownOnly = false, chosenOnly = false } = {}) {
+		async onExportModel(format, { save = false, shownOnly = false, chosenOnly = false, eachFile = false } = {}) {
 			// Trigger export on the viewer. The format menu is disabled until it is done, so a
 			// second export cannot start under the first. With shownOnly, only the parts
 			// showing are written (the panel asks only while the Parts panel hides some); with
-			// chosenOnly, only the parts chosen in it.
+			// chosenOnly, only the parts chosen in it; with eachFile, each to a file of its own.
 			if (this.exporting) return
 			if (save && !this.canSaveExport) return
 			this.exporting = true
 			try {
-				await this.$refs.viewer?.handleExport?.(format, { save, shownOnly, chosenOnly })
+				await this.$refs.viewer?.handleExport?.(format, { save, shownOnly, chosenOnly, eachFile })
 			} finally {
 				this.exporting = false
 			}
 		},
-		onSaveExport(format, { shownOnly = false, chosenOnly = false } = {}) {
-			return this.onExportModel(format, { save: true, shownOnly, chosenOnly })
+		onSaveExport(format, { shownOnly = false, chosenOnly = false, eachFile = false } = {}) {
+			return this.onExportModel(format, { save: true, shownOnly, chosenOnly, eachFile })
 		},
 
 		onSendToSlicer({ shownOnly = false, chosenOnly = false } = {}) {
