@@ -306,6 +306,12 @@ export function applyPartsShown(model, visibility, shown) {
 }
 
 /**
+ * The most numbers a link's rows chosen take: about 3 KB of a link, well inside the 8 KB a
+ * web server takes in a request's first line, with the camera and the parts hidden beside it.
+ */
+export const MAX_LINKED_CHOSEN = 300
+
+/**
  * The rows chosen in Parts, as a link names them: each by the numbers of its parts, as runs
  * along them with the parts in it first (`[0, 3, 2]` is parts 3 and 4), with no run after
  * the last part in it. A part's meshes sit together in the file, so a row is a few numbers.
@@ -313,7 +319,8 @@ export function applyPartsShown(model, visibility, shown) {
  * @param {THREE.Object3D} root - The model
  * @param {object[]} records - The rows chosen, in the order chosen
  * @param {function(object): THREE.Object3D[]} renderablesOf - A row's parts
- * @return {?{count: number, rows: number[][]}} null with nothing chosen
+ * @return {?{count: number, rows: number[][]}} null with nothing chosen, or more than a
+ *   link can carry (`MAX_LINKED_CHOSEN`): the link then keeps the rest of the view
  */
 export function captureChosen(root, records, renderablesOf) {
 	const parts = partNumbers(root)
@@ -340,7 +347,8 @@ export function captureChosen(root, records, renderablesOf) {
 		}
 		return runs
 	}).filter((runs) => runs.length > 0)
-	return rows.length > 0 ? { count: parts.length, rows } : null
+	const numbers = rows.reduce((sum, runs) => sum + 1 + runs.length, 1)
+	return rows.length > 0 && numbers <= MAX_LINKED_CHOSEN ? { count: parts.length, rows } : null
 }
 
 /**
@@ -376,10 +384,11 @@ export function rowsChosen(model, chosen) {
 		// From the deepest row out: a row holds more parts the further out it is
 		let found = null
 		for (let i = path.length - 1; i >= 0; i--) {
-			const inside = model.renderablesOf(path[i])
-			if (inside.length > set.size) {
+			// Counted with the row: a row around the set is not walked to be turned down
+			if (path[i].parts > set.size) {
 				break
 			}
+			const inside = model.renderablesOf(path[i])
 			if (inside.length === set.size && inside.every((node) => set.has(node))) {
 				found = path[i]
 			}

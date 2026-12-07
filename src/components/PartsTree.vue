@@ -671,7 +671,8 @@ export default {
 		// A tap on the model adds while the list is choosing several
 		watch(choosingSeveral, (on) => props.parts?.setAdding(on))
 
-		// A part chosen in the viewport: the list follows it
+		// A part chosen in the viewport: the list follows it. And one chosen before the list
+		// was shown, by a view link: the list opens on it
 		watch(() => props.parts?.selectedId, async (id) => {
 			if (!id) {
 				return
@@ -679,7 +680,7 @@ export default {
 			activeId.value = id
 			await nextTick()
 			scrollTo(rows.value.findIndex((row) => row.id === id))
-		})
+		}, { immediate: true })
 
 		// The list changed under the keyboard (a row collapsed away, a filter typed): the
 		// active row is the chosen one, or the first

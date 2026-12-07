@@ -1377,3 +1377,21 @@ describe('the parts chosen, in a view link', () => {
 		expect(parts.selectedIds).toEqual([])
 	})
 })
+
+test('a link\'s rows are opened up to from the rows found, without finding them again', async () => {
+	const { world, root } = scene()
+	const sender = usePartsTree()
+	sender.init(root, world)
+	const sentId = (label) => sender.rows.find((each) => each.label === label).id
+	sender.toggleExpanded(sentId('Assembly'), true)
+	sender.select(sentId('Right'))
+	const chosen = sender.captureChosen()
+
+	const other = scene()
+	const parts = usePartsTree()
+	parts.init(other.root, other.world)
+	await expect(parts.applyChosen(chosen)).resolves.toBe(true)
+
+	expect(parts.rows.map((row) => row.label)).toEqual(['Assembly', 'Left', 'Right', 'Pin'])
+	expect(parts.rows.find((row) => row.id === parts.selectedId).label).toBe('Right')
+})

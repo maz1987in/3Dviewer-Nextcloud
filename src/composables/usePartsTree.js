@@ -956,11 +956,13 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 		if (records.length === 0) {
 			return false
 		}
+		// Opened up to through the rows above each, as found
 		records.forEach((record) => {
-			const path = model.pathTo(record.head)
-			if (path) {
-				reveal(path)
+			const path = []
+			for (let row = record; row; row = row.parent) {
+				path.unshift(row)
 			}
+			reveal(path)
 		})
 		const ids = [...new Set(records.map((record) => record.id))]
 		anchorId = ids[ids.length - 1]
