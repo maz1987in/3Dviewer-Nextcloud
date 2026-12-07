@@ -91,8 +91,14 @@ function drawsSomething(root) {
  */
 class UsdzLoader extends BaseLoader {
 
-	constructor() {
-		super('USDLoader', ['usdz'])
+	/**
+	 * @param {string[]} [extensions] - What it opens
+	 * @param {string} [format] - The format's name, for the message of a file with nothing
+	 *   to draw
+	 */
+	constructor(extensions = ['usdz'], format = 'USDZ') {
+		super('USDLoader', extensions)
+		this.format = format
 		installUsdPatches()
 	}
 
@@ -116,7 +122,7 @@ class UsdzLoader extends BaseLoader {
 		await Promise.all(decodes.flat())
 
 		if (!drawsSomething(group)) {
-			throw new Error('No geometry found in the USDZ file')
+			throw new Error(`No geometry found in the ${this.format} file`)
 		}
 		// A stage that says no length, or one that is no length at all, is centimetres
 		const authored = authoredMetersPerUnit.get(group)
@@ -141,4 +147,5 @@ class UsdzLoader extends BaseLoader {
 
 }
 
+export { UsdzLoader }
 export default UsdzLoader

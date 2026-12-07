@@ -1,0 +1,27 @@
+#usda 1.0
+(
+    defaultPrim = "Assembly"
+    metersPerUnit = 0.01
+    subLayers = [
+        @./unused.usda@
+    ]
+    upAxis = "Y"
+)
+
+def Xform "Assembly"
+{
+    def Xform "Bolt" (
+        prepend references = @./parts/bolt.usdc@
+    )
+    {
+    }
+
+    def Xform "Nut" (
+        prepend references = @parts/nut.usda@
+    )
+    {
+        double3 xformOp:translate = (20, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}
+

@@ -1,0 +1,12 @@
+A loose USD scene written by OpenUSD itself (usd-core 0.26.11) with
+scripts/make-usd-fixture.py, as Blender, Houdini or Pixar's samples save one:
+
+  usd-assembly/assembly.usda         root layer, text, centimetres (metersPerUnit 0.01), Y-up
+  usd-assembly/parts/bolt.usdc       binary layer; /Bolt/Shaft, 2 x 10 x 2 cm, textured with
+                                     ../textures/checker.png
+  usd-assembly/parts/nut.usda        text layer; /Nut/Body, 4 x 2 x 4 cm, plain red
+  usd-assembly/textures/checker.png  the checker of tests/fixtures/checker.png
+
+/Assembly/Bolt references @./parts/bolt.usdc@; /Assembly/Nut references @parts/nut.usda@ and
+is moved 20 cm along x. The root names a sub-layer, @./unused.usda@, that is not there:
+three's composer does not read sub-layers, so the viewer must not ask for it.
