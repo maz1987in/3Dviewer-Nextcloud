@@ -41,3 +41,16 @@ test('a scan\'s hit is kept or cut by its point, not by where the ray passed it'
 	const hit = { point: new THREE.Vector3(0, 0, 0.2), object: cloud, index: 0 }
 	expect(firstDrawn([hit])).toBe(hit)
 })
+
+test('a part hidden, or inside a group hidden, is passed through, as it is not drawn', () => {
+	const group = new THREE.Group()
+	const inside = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial())
+	group.add(inside)
+	group.visible = false
+	const hidden = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial())
+	hidden.visible = false
+	const hits = [at(4, inside), at(3, hidden), at(2)]
+	expect(firstDrawn(hits)).toBe(hits[2])
+	expect(firstDrawn(hits).throughCut).toBe(false)
+	expect(firstDrawn([at(4, inside)])).toBeNull()
+})
