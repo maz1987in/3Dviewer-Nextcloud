@@ -271,9 +271,10 @@ export async function loadModelForBackground(fileId, filename, extension, dirPat
 		}
 	} else if (isUsdStage(extension)) {
 		// A stage's layers name files of their own, found once each layer is fetched
+		// One at a time: each companion is checked against what the last one left of the budget
 		const { files, missing } = await gatherUsdCompanions(mainFile.name, new Uint8Array(buffer), (where) => (
 			fetchCompanion(where, 'application/octet-stream')
-		))
+		), { concurrency: 1 })
 		files.forEach(({ path, keys, file }) => Object.assign(file, { _relativePath: path, _usdKeys: keys }))
 		// As the layers write them, each once, not every place one was looked for
 		missingFiles.splice(0, missingFiles.length, ...missing)

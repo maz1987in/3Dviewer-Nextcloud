@@ -9,7 +9,7 @@
 
 import fs from 'fs'
 import path from 'path'
-import { folderPath, gatherUsdCompanions, MAX_USD_FILES, packageKey, usdPathsIn } from '../../../src/loaders/usdCompanions.js'
+import { folderPath, gatherUsdCompanions, MAX_USD_FILES, packageKey, USD_FETCH_CONCURRENCY, usdPathsIn } from '../../../src/loaders/usdCompanions.js'
 
 const ASSEMBLY = path.join(__dirname, '..', '..', 'fixtures', 'usd-assembly')
 
@@ -132,7 +132,7 @@ def Xform "A" (
 		const { files, missing } = await gatherUsdCompanions('scene.usda', root, async (where) => {
 			asked.push(where)
 			return beside[where] ?? null
-		})
+		}, { concurrency: 1 })
 
 		// A path above the folder only by its name; a path in it, then by its name
 		expect(asked).toEqual(['parts/gone.usda', 'gone.usda', 'wood.png', 'elsewhere/checker.png', 'checker.png'])
@@ -256,6 +256,83 @@ def Xform "L" (
 
 		expect(asked).toEqual(['b.usda'])
 		expect(files.map(({ path: where }) => where)).toEqual(['b.usda'])
+	})
+
+	describe('side by side', () => {
+		const many = (count) => text(`#usda 1.0
+def Xform "A" (
+    prepend references = [${Array.from({ length: count }, (_, i) => `@./t${i}.png@`).join(', ')}]
+)
+{
+}
+`)
+		/** A fetch that takes a turn of the timer, counting how many are under way at once */
+		const timed = (present = () => true) => {
+			const state = { now: 0, most: 0, asked: [] }
+			state.fetchFile = async (where) => {
+				state.asked.push(where)
+				state.now++
+				state.most = Math.max(state.most, state.now)
+				await new Promise((resolve) => setTimeout(resolve, 1))
+				state.now--
+				return present(where) ? new File(['png'], where) : null
+			}
+			return state
+		}
+
+		it(`fetches the files a level of layers names ${USD_FETCH_CONCURRENCY} at a time, and keeps them in the order the layers name them`, async () => {
+			const state = timed()
+
+			const { files } = await gatherUsdCompanions('a.usda', many(20), state.fetchFile)
+
+			expect(USD_FETCH_CONCURRENCY).toBeGreaterThan(1)
+			expect(state.most).toBe(USD_FETCH_CONCURRENCY)
+			expect(files.map(({ path: where }) => where)).toEqual(Array.from({ length: 20 }, (_, i) => `t${i}.png`))
+		})
+
+		it('says what is missing in the order the layers name it, however the fetches end', async () => {
+			const state = timed((where) => !['t3.png', 't7.png'].includes(where))
+
+			const { files, missing } = await gatherUsdCompanions('a.usda', many(10), state.fetchFile)
+
+			expect(missing).toEqual(['./t3.png', './t7.png'])
+			expect(files).toHaveLength(8)
+		})
+
+		it('fetches one at a time when asked to, as the thumbnail worker does for its budget', async () => {
+			const state = timed()
+
+			await gatherUsdCompanions('a.usda', many(8), state.fetchFile, { concurrency: 1 })
+
+			expect(state.most).toBe(1)
+			expect(state.asked).toEqual(Array.from({ length: 8 }, (_, i) => `t${i}.png`))
+		})
+	})
+
+	it('ends when a layer names a copy of itself in a folder that is not there, which its name beside the model finds', async () => {
+		const self = text(`#usda 1.0
+def Xform "L" (
+    prepend references = @./sub/a.usda@
+)
+{
+}
+`)
+		const asked = []
+		const { files, missing } = await gatherUsdCompanions('scene.usda', text(`#usda 1.0
+def Xform "A" (
+    prepend references = @./a.usda@
+)
+{
+}
+`), async (where) => {
+			asked.push(where)
+			return where === 'a.usda' ? new File([self], 'a.usda') : null
+		})
+
+		// a.usda is read once; under sub/ it is packed too, as that is where the layer names it
+		expect(files.map(({ path: where, keys }) => [where, keys])).toEqual([['a.usda', ['a.usda', 'sub/a.usda']]])
+		expect(missing).toEqual([])
+		expect(asked).toEqual(['a.usda', 'sub/a.usda'])
 	})
 
 	it(`fetches at most ${MAX_USD_FILES} files`, async () => {

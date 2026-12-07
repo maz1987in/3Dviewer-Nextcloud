@@ -326,6 +326,28 @@ describe('loadModelForBackground', () => {
 			expect(looked).toEqual(['scenes/parts/bolt.usdc', 'scenes/parts/nut.usda', 'scenes/textures/checker.png'])
 		})
 
+		it('fetches one file at a time, so each is checked against what is left of the budget', async () => {
+			serve(SCENE())
+			const answer = global.fetch
+			let now = 0
+			let most = 0
+			global.fetch = jest.fn(async (...args) => {
+				now++
+				most = Math.max(most, now)
+				try {
+					await new Promise((resolve) => setTimeout(resolve, 1))
+					return await answer(...args)
+				} finally {
+					now--
+				}
+			})
+
+			const result = await loadModelForBackground(60, 'assembly.usda', 'usda', '/scenes', { budgetBytes: MB })
+
+			expect(result.dependencies).toHaveLength(3)
+			expect(most).toBe(1)
+		})
+
 		it('reports a texture that is not there missing, so no thumbnail is made without it', async () => {
 			const scene = SCENE()
 			delete scene['scenes/textures/checker.png']
