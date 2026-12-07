@@ -72,6 +72,9 @@ const SUPPORTED_MIMES = [
 	'model/x-gaussian-splat', // .splat — Gaussian splat
 	'model/x-spz', // .spz — compressed Gaussian splat
 	'model/vnd.usdz+zip', // .usdz — Universal Scene Description package
+	'model/x-usd', // .usd — Universal Scene Description, text or binary
+	'model/vnd.usda', // .usda — Universal Scene Description, text
+	'model/x-usdc', // .usdc — Universal Scene Description, binary
 ]
 
 // Mode 1: Register simple viewer handler with Viewer API (modal preview)

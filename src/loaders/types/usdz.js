@@ -2,6 +2,7 @@ import { USDLoader } from 'three/examples/jsm/loaders/USDLoader.js'
 import { USDCParser } from 'three/examples/jsm/loaders/usd/USDCParser.js'
 import { USDComposer } from 'three/examples/jsm/loaders/usd/USDComposer.js'
 import { BaseLoader, companionLoadingManager } from '../BaseLoader.js'
+import { foldPath } from '../usdCompanions.js'
 
 /**
  * How long a stage's unit is when the stage does not say: USD's fallback for
@@ -37,7 +38,8 @@ let textureDecodes = null
 const INLINED_BYTE_VECTORS = new Map([[19, 2], [23, 3], [25, 3], [27, 4], [29, 4]])
 
 /**
- * Teach three's USD reader the two things above, once for the page or worker.
+ * Teach three's USD reader the things above, and to fold `.` and `..` in a package path,
+ * once for the page or worker.
  */
 function installUsdPatches() {
 	if (USDComposer.prototype[INSTALLED]) {
@@ -51,6 +53,13 @@ function installUsdPatches() {
 		authoredMetersPerUnit.set(group, parsedData?.specsByPath?.['/']?.fields?.metersPerUnit)
 		textureDecodes?.push(this.texturePromises)
 		return group
+	}
+
+	// A path with `.` or `..` in it is looked up folded, as the loose-USD loader packs its
+	// companions and as a package's own entries are named
+	const resolveFilePath = USDComposer.prototype._resolveFilePath
+	USDComposer.prototype._resolveFilePath = function(refPath) {
+		return foldPath(resolveFilePath.call(this, refPath))
 	}
 
 	const readInlinedValue = USDCParser.prototype._readInlinedValue
@@ -91,8 +100,14 @@ function drawsSomething(root) {
  */
 class UsdzLoader extends BaseLoader {
 
-	constructor() {
-		super('USDLoader', ['usdz'])
+	/**
+	 * @param {string[]} [extensions] - What it opens
+	 * @param {string} [format] - The format's name, for the message of a file with nothing
+	 *   to draw
+	 */
+	constructor(extensions = ['usdz'], format = 'USDZ') {
+		super('USDLoader', extensions)
+		this.format = format
 		installUsdPatches()
 	}
 
@@ -116,7 +131,7 @@ class UsdzLoader extends BaseLoader {
 		await Promise.all(decodes.flat())
 
 		if (!drawsSomething(group)) {
-			throw new Error('No geometry found in the USDZ file')
+			throw new Error(`No geometry found in the ${this.format} file`)
 		}
 		// A stage that says no length, or one that is no length at all, is centimetres
 		const authored = authoredMetersPerUnit.get(group)
@@ -141,4 +156,5 @@ class UsdzLoader extends BaseLoader {
 
 }
 
+export { UsdzLoader }
 export default UsdzLoader

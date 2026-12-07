@@ -489,6 +489,8 @@ interface Sample {
   extension: string
   /** Model file first, then its companions; paths relative to the project root */
   files: string[]
+  /** For a loose USD stage, the keys each companion goes in its package under, as the viewer sets them */
+  usdKeys?: string[][]
 }
 
 const SAMPLES: Sample[] = [
@@ -536,6 +538,13 @@ const SAMPLES: Sample[] = [
   { name: 'thinned splat', extension: 'splat', files: [`${GENERATED}many.splat`] },
   // A binary USD stage in centimetres, Z-up, with its texture inside the package
   { name: 'usdz', extension: 'usdz', files: [`${FIXTURES}box-cm.usdz`] },
+  // A text stage in centimetres referencing a binary layer, whose texture is named through `..`, and a text one
+  {
+    name: 'usd assembly',
+    extension: 'usda',
+    files: ['assembly.usda', 'parts/bolt.usdc', 'parts/nut.usda', 'textures/checker.png'].map(file => `${FIXTURES}usd-assembly/${file}`),
+    usdKeys: [['parts/bolt.usdc'], ['parts/nut.usda'], ['textures/checker.png']],
+  },
 ]
 
 function startStaticServer(): Promise<{ origin: string, close: () => Promise<void> }> {
@@ -636,7 +645,7 @@ interface RenderOutcome {
  */
 async function renderSample(page, appRoot: string, sample: Sample, timeoutMs = 30000): Promise<RenderOutcome> {
   const urls = sample.files.map(file => appRoot + file.split('/').map(encodeURIComponent).join('/'))
-  return await page.evaluate(async ({ urls, extension, timeoutMs }) => {
+  return await page.evaluate(async ({ urls, extension, timeoutMs, usdKeys }) => {
     // @ts-ignore test hook
     const api = window.__threedviewerThumbnails
     const files = await Promise.all(urls.map(async (url) => {
@@ -647,6 +656,7 @@ async function renderSample(page, appRoot: string, sample: Sample, timeoutMs = 3
       return new File([await response.arrayBuffer()], decodeURIComponent(url.split('/').pop()))
     }))
     const [model, ...additionalFiles] = files
+    additionalFiles.forEach((file, i) => { if (usdKeys[i]) file._usdKeys = usdKeys[i] })
     try {
       const blob = await api.renderInWorker(
         { extension, buffer: await model.arrayBuffer(), additionalFiles },
@@ -679,7 +689,7 @@ async function renderSample(page, appRoot: string, sample: Sample, timeoutMs = 3
     } catch (error) {
       return { ok: false, error: String(error?.message || error), errorName: error?.name }
     }
-  }, { urls, extension: sample.extension, timeoutMs })
+  }, { urls, extension: sample.extension, timeoutMs, usdKeys: sample.usdKeys ?? [] })
 }
 
 /**
@@ -692,7 +702,7 @@ async function renderSample(page, appRoot: string, sample: Sample, timeoutMs = 3
  */
 async function measureSample(page, appRoot: string, sample: Sample, render = false) {
   const urls = sample.files.map(file => appRoot + file.split('/').map(encodeURIComponent).join('/'))
-  return await page.evaluate(async ({ urls, extension, render }) => {
+  return await page.evaluate(async ({ urls, extension, render, usdKeys }) => {
     // @ts-ignore test hook
     const api = window.__threedviewerThumbnails
     const files = await Promise.all(urls.map(async (url) => {
@@ -703,6 +713,7 @@ async function measureSample(page, appRoot: string, sample: Sample, render = fal
       return new File([await response.arrayBuffer()], decodeURIComponent(url.split('/').pop()))
     }))
     const [model, ...additionalFiles] = files
+    additionalFiles.forEach((file, i) => { if (usdKeys[i]) file._usdKeys = usdKeys[i] })
     const name = model.name
     try {
       if (render) {
@@ -718,7 +729,7 @@ async function measureSample(page, appRoot: string, sample: Sample, render = fal
     } catch (error) {
       return { ok: false, error: String(error?.message || error) }
     }
-  }, { urls, extension: sample.extension, render })
+  }, { urls, extension: sample.extension, render, usdKeys: sample.usdKeys ?? [] })
 }
 
 /*
@@ -878,6 +889,17 @@ test.describe('thumbnail worker', () => {
       // 10 × 10 × 5 cm, written in centimetres, Z-up
       expect(stats).toMatchObject({ kind: 'mesh', parts: 2, unit: { mm: 10, changeable: false } })
       expect(stats.size.map((length: number) => Math.round(length * 1000) / 1000)).toEqual([10, 5, 10])
+      expect(stats.textures).toBe(1)
+    })
+
+    test('a loose usd stage is measured with the layers it references, in its unit, with their texture', async ({ page }) => {
+      await openHarness(page, server.origin, appRoot)
+
+      const { stats } = await measureSample(page, appRoot, SAMPLES.find(s => s.name === 'usd assembly'))
+
+      // A 2 × 10 × 2 cm bolt and a 4 × 2 × 4 cm nut 20 cm along x, written in centimetres
+      expect(stats).toMatchObject({ kind: 'mesh', parts: 2, unit: { mm: 10, changeable: false } })
+      expect(stats.size.map((length: number) => Math.round(length * 1000) / 1000)).toEqual([23, 10, 4])
       expect(stats.textures).toBe(1)
     })
 

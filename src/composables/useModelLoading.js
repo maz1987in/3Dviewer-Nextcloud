@@ -12,7 +12,7 @@ import { isScanExtension } from '../pointclouds/scanExtensions.js'
 import { isSplatExtension } from '../splats/splatExtensions.js'
 import { createErrorState } from '../utils/error-handler.js'
 import { logger } from '../utils/logger.js'
-import { VIEWER_CONFIG } from '../config/viewer-config.js'
+import { MULTI_FILE_FORMATS, VIEWER_CONFIG } from '../config/viewer-config.js'
 import { LOADING_STAGES } from '../constants/index.js'
 import { disposeObject } from '../utils/three-utils.js'
 import { disposeSplat } from '../splats/disposeSplat.js'
@@ -164,8 +164,8 @@ export function useModelLoading() {
 				extractedFromFilename: filename.substring(0, filename.lastIndexOf('/')),
 			})
 
-			// Check if this is a multi-file format
-			const isMultiFile = ['obj', 'gltf', 'fbx', '3ds', 'dae'].includes(extension)
+			// A format that names files beside it (viewer-config's multiFile)
+			const isMultiFile = MULTI_FILE_FORMATS.includes(extension)
 
 			if (isMultiFile) {
 				logger.info('useModelLoading', 'Multi-file format detected', { extension, fileId })

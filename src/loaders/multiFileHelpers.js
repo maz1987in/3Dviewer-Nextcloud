@@ -12,6 +12,7 @@ import { parse3dsDependencies, parseFbxTextures } from './binaryModelDependencie
 import { asciiTrim, hasScheme, isFileUrl, fallsBackToName, materialDirectory, nameOnlyRef, normaliseRef, percentDecoded } from './textureReferences.js'
 import { logger } from '../utils/logger.js'
 import { getFulfilledValues, pushAll } from '../utils/arrayHelpers.js'
+import { gatherUsdCompanions, isUsdStage } from './usdCompanions.js'
 import { VIEWER_CONFIG } from '../config/viewer-config.js'
 import {
 	getCached,
@@ -1143,6 +1144,43 @@ async function fetchFbxDependencies(baseFilename, fileId, dirPath) {
  * @param {string} dirPath - Directory path (e.g., "/models")
  * @return {Promise<object>} - Object with { mainFile: File, dependencies: File[] }
  */
+/**
+ * The layers and textures a loose USD stage names, and those its layers name in turn, found
+ * where they say in the user's files (or by name beside the model) and fetched by id. Each
+ * file keeps where it was found (`_relativePath`, for a ZIP export) and the keys the USD
+ * loader packs it under (`_usdKeys`).
+ *
+ * Signed in only: on a public share the server serves no USD companion yet, so nothing is
+ * looked for and the stage opens alone.
+ *
+ * @param {ArrayBuffer} buffer - The stage
+ * @param {string} filename - Its name, a path or not
+ * @param {number} fileId - Its id
+ * @param {string} dirPath - Its folder
+ * @return {Promise<{found: File[], missing: string[]}>} The files, and the paths as the
+ *   layers write them of those not found
+ */
+export async function fetchUsdDependencies(buffer, filename, fileId, dirPath) {
+	if (isPublicShare()) {
+		return { found: [], missing: [] }
+	}
+	const rootName = filename.split('/').pop()
+	const { files, missing } = await gatherUsdCompanions(rootName, new Uint8Array(buffer), async (where) => {
+		const location = await locateDependency(fileId, where, dirPath)
+		if (!location) {
+			return null
+		}
+		return fetchFileFromUrl(location.url, where.split('/').pop(), 'application/octet-stream', { fileId: location.cacheId })
+	})
+	if (missing.length > 0) {
+		logger.warn('MultiFileHelpers', 'USD companions not found', missing)
+	}
+	return {
+		found: files.map(({ path, keys, file }) => Object.assign(file, { _relativePath: path, _usdKeys: keys })),
+		missing,
+	}
+}
+
 export async function loadModelWithDependencies(fileId, filename, extension, dirPath) {
 	logger.info('MultiFileHelpers', ' Loading model with dependencies:', {
 		fileId,
@@ -1251,6 +1289,8 @@ export async function loadModelWithDependencies(fileId, filename, extension, dir
 		if (dependencyResult.found.length === 0 && dependencyResult.embedded.length === 0 && !isPublicShare()) {
 			dependencyResult = await fetchFbxDependencies(filename, fileId, dirPath)
 		}
+	} else if (isUsdStage(extension)) {
+		dependencyResult = await fetchUsdDependencies(arrayBuffer, mainBasename, fileId, dirPath)
 	} else if (extension === 'dae' || extension === 'x3d') {
 		// COLLADA and X3D name their textures, so they resolve by declaration — the
 		// only route open on a public share, where the folder listing needs a session.

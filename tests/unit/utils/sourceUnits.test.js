@@ -219,4 +219,10 @@ describe('USDZ', () => {
 		expect(defaultDisplayUnit('box.usdz', stage(1))).toBe('meters')
 		expect(millimetresPerUnit('box.usdz')).toBe(1000)
 	})
+	it.each(['usd', 'usda', 'usdc'])('a loose .%s stage reads its unit as a USDZ does', (extension) => {
+		expect(millimetresPerFileUnit(`box.${extension}`, stage(0.01))).toBeCloseTo(10, 9)
+		expect(defaultDisplayUnit(`BOX.${extension.toUpperCase()}`, stage(0.01))).toBe('centimeters')
+		expect(isUnitChangeable(`box.${extension}`, stage(0.01))).toBe(false)
+		expect(millimetresPerUnit(`box.${extension}`)).toBe(1000)
+	})
 })

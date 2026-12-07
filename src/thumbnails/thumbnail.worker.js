@@ -6,8 +6,9 @@
  * OffscreenCanvas, off the page's thread. Started per job by workerRenderer.js, which
  * terminates it when the job is over, so nothing here needs to clean up after itself.
  *
- * In:  { extension, buffer, additionalFiles, appWebRoot, name?, measure?, statsOnly? }, with
- *      `buffer` transferred. `measure` also measures the model (stats/extractStats.js) from the
+ * In:  { extension, buffer, additionalFiles, filePaths?, appWebRoot, name?, measure?, statsOnly? },
+ *      with `buffer` transferred; `filePaths` is each companion's `_relativePath` and
+ *      `_usdKeys`, which a file copied into the worker loses. `measure` also measures the model (stats/extractStats.js) from the
  *      file `name`; `statsOnly` measures it and draws nothing, which needs no WebGL
  * Out: { ok: true, blob, stats? } (no blob for `statsOnly`; `stats` is null when the model
  *      could not be measured) or { ok: false, error, stage, empty?, refused?, tooLarge? },
@@ -146,7 +147,16 @@ self.onmessage = async ({ data }) => {
 		answerProbe()
 		return
 	}
-	const { extension, buffer, additionalFiles = [], appWebRoot, name, measure = false, statsOnly = false } = data
+	const { extension, buffer, additionalFiles = [], filePaths = [], appWebRoot, name, measure = false, statsOnly = false } = data
+	additionalFiles.forEach((file, i) => {
+		const { relativePath, usdKeys } = filePaths[i] ?? {}
+		if (relativePath) {
+			file._relativePath = relativePath
+		}
+		if (usdKeys) {
+			file._usdKeys = usdKeys
+		}
+	})
 	let stage = 'load'
 	try {
 		if (appWebRoot) {

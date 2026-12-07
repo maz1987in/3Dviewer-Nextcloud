@@ -33,6 +33,7 @@ import { generateUrl } from '@nextcloud/router'
 import { buildFileUrl } from '../composables/usePublicShare.js'
 import { parse3dsDependencies, parseFbxDependencies } from '../loaders/binaryModelDependencies.js'
 import { parseGltfDependencies, parseMtlTexturePaths, parseObjMaterialFiles, parseXmlModelDependencies } from '../loaders/multiFileHelpers.js'
+import { gatherUsdCompanions, isUsdStage } from '../loaders/usdCompanions.js'
 import { logger } from '../utils/logger.js'
 import { ThumbnailBudgetError, ThumbnailEnvironmentError } from './errors.js'
 
@@ -268,6 +269,14 @@ export async function loadModelForBackground(fileId, filename, extension, dirPat
 				}
 			}
 		}
+	} else if (isUsdStage(extension)) {
+		// A stage's layers name files of their own, found once each layer is fetched
+		const { files, missing } = await gatherUsdCompanions(mainFile.name, new Uint8Array(buffer), (where) => (
+			fetchCompanion(where, 'application/octet-stream')
+		))
+		files.forEach(({ path, keys, file }) => Object.assign(file, { _relativePath: path, _usdKeys: keys }))
+		// As the layers write them, each once, not every place one was looked for
+		missingFiles.splice(0, missingFiles.length, ...missing)
 	} else {
 		for (const ref of await declaredCompanions(extension, mainFile, buffer)) {
 			await fetchCompanion(ref, 'application/octet-stream')

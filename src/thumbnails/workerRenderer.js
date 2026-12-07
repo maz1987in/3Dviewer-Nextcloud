@@ -160,6 +160,11 @@ function runInWorker(job, { timeoutMs, signal } = {}, result) {
 				extension: job.extension,
 				buffer: job.buffer,
 				additionalFiles: job.additionalFiles || [],
+				// A file is copied into the worker without the paths set on it here
+				filePaths: (job.additionalFiles || []).map((file) => ({
+					relativePath: file._relativePath ?? null,
+					usdKeys: file._usdKeys ?? null,
+				})),
 				name: job.name,
 				measure: job.measure === true,
 				statsOnly: job.statsOnly === true,

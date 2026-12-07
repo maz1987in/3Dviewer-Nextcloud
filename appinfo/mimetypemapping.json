@@ -42,6 +42,9 @@
     "splat": "model/x-gaussian-splat",
     "spz": "model/x-spz",
     "usdz": "model/vnd.usdz+zip",
+    "usd": "model/x-usd",
+    "usda": "model/vnd.usda",
+    "usdc": "model/x-usdc",
     "mtl": "text/plain"
   }
 }

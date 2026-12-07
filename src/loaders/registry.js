@@ -46,6 +46,9 @@ const loaders = {
 	splat: () => import('./types/splat.js'),
 	spz: () => import('./types/spz.js'),
 	usdz: () => import('./types/usdz.js'),
+	usd: () => import('./types/usd.js'),
+	usda: () => import('./types/usd.js'),
+	usdc: () => import('./types/usd.js'),
 }
 
 export async function loadModelByExtension(ext, arrayBuffer, context) {

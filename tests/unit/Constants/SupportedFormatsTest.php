@@ -309,6 +309,34 @@ class SupportedFormatsTest extends TestCase
         $this->assertMatchesRegularExpression(SupportedFormats::getPreviewMimeRegex(), 'model/vnd.usdz+zip');
     }
 
+    /**
+     * Loose USD stages (src/loaders/types/usd.js): USDA under IANA's type; USD and USDC have
+     * none, so they take the app's unregistered names, as SPZ does.
+     *
+     * @return array<string, array{0: string, 1: string}>
+     */
+    public static function looseUsdProvider(): array
+    {
+        return [
+            'usd' => ['usd', 'model/x-usd'],
+            'usda' => ['usda', 'model/vnd.usda'],
+            'usdc' => ['usdc', 'model/x-usdc'],
+        ];
+    }
+
+    /**
+     * @dataProvider looseUsdProvider
+     */
+    public function testLooseUsdIsRegistered(string $extension, string $mime): void
+    {
+        $this->assertSame([$mime], SupportedFormats::EXT_MIME_MAP[$extension]);
+        $this->assertSame($mime, SupportedFormats::CONTENT_TYPE_MAP[$extension]);
+        $this->assertTrue(SupportedFormats::isSupported($extension));
+        $this->assertMatchesRegularExpression(SupportedFormats::getPreviewMimeRegex(), $mime);
+        // A layer is a model: never served on a public share by being named
+        $this->assertFalse(SupportedFormats::isDependencyFormat($extension));
+    }
+
     public function testASitesOwnSplatMappingIsLeftAlone(): void
     {
         $mappable = SupportedFormats::mappableExtensions(['splat' => ['application/x-other-splat']]);
