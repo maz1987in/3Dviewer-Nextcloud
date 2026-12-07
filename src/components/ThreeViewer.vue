@@ -3847,7 +3847,7 @@ export default {
 				emit('push-toast', {
 					type: 'error',
 					title: t('threedviewer', 'Clearing the cache failed'),
-					message: error.message || 'Failed to clear cache',
+					message: error.message || t('threedviewer', 'Failed to clear cache'),
 				})
 			}
 		}

@@ -2,6 +2,9 @@
  * Standardized error handling utilities for the 3D viewer
  */
 
+// eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
+import { translate as t } from '@nextcloud/l10n'
+
 /**
  * Error types for consistent error categorization
  */
@@ -136,13 +139,13 @@ export function handleLoaderError(loaderName, error, context = {}) {
  */
 export function createUserFriendlyMessage(error) {
 	const messages = {
-		[ERROR_TYPES.NETWORK]: 'Network connection failed. Please check your internet connection and try again.',
-		[ERROR_TYPES.FORMAT]: 'This file format is not supported. Please try a different file.',
-		[ERROR_TYPES.PARSING]: 'The file could not be parsed. The file may be corrupted or in an unsupported format.',
-		[ERROR_TYPES.MEMORY]: 'Not enough memory to load this file. Please try a smaller file or close other applications.',
-		[ERROR_TYPES.PERMISSION]: 'You do not have permission to access this file.',
-		[ERROR_TYPES.VALIDATION]: 'The file is invalid or corrupted.',
-		[ERROR_TYPES.UNKNOWN]: 'An unexpected error occurred. Please try again.',
+		[ERROR_TYPES.NETWORK]: t('threedviewer', 'Network connection failed. Please check your internet connection and try again.'),
+		[ERROR_TYPES.FORMAT]: t('threedviewer', 'This file format is not supported. Please try a different file.'),
+		[ERROR_TYPES.PARSING]: t('threedviewer', 'The file could not be parsed. The file may be corrupted or in an unsupported format.'),
+		[ERROR_TYPES.MEMORY]: t('threedviewer', 'Not enough memory to load this file. Please try a smaller file or close other applications.'),
+		[ERROR_TYPES.PERMISSION]: t('threedviewer', 'You do not have permission to access this file.'),
+		[ERROR_TYPES.VALIDATION]: t('threedviewer', 'The file is invalid or corrupted.'),
+		[ERROR_TYPES.UNKNOWN]: t('threedviewer', 'An unexpected error occurred. Please try again.'),
 	}
 
 	return messages[error?.type] || messages[ERROR_TYPES.UNKNOWN]
@@ -156,39 +159,39 @@ export function createUserFriendlyMessage(error) {
 export function createErrorSuggestions(error) {
 	const suggestions = {
 		[ERROR_TYPES.NETWORK]: [
-			'Check your internet connection',
-			'Try refreshing the page',
-			'Check if the file server is accessible',
+			t('threedviewer', 'Check your internet connection'),
+			t('threedviewer', 'Try refreshing the page'),
+			t('threedviewer', 'Check if the file server is accessible'),
 		],
 		[ERROR_TYPES.FORMAT]: [
-			'Try converting the file to a supported format',
-			'Check if the file extension is correct',
-			'Verify the file is not corrupted',
+			t('threedviewer', 'Try converting the file to a supported format'),
+			t('threedviewer', 'Check if the file extension is correct'),
+			t('threedviewer', 'Verify the file is not corrupted'),
 		],
 		[ERROR_TYPES.PARSING]: [
-			'Try opening the file in another 3D application',
-			'Check if the file is complete',
-			'Try re-exporting the file from the original application',
+			t('threedviewer', 'Try opening the file in another 3D application'),
+			t('threedviewer', 'Check if the file is complete'),
+			t('threedviewer', 'Try re-exporting the file from the original application'),
 		],
 		[ERROR_TYPES.MEMORY]: [
-			'Close other browser tabs',
-			'Try a smaller file',
-			'Restart your browser',
+			t('threedviewer', 'Close other browser tabs'),
+			t('threedviewer', 'Try a smaller file'),
+			t('threedviewer', 'Restart your browser'),
 		],
 		[ERROR_TYPES.PERMISSION]: [
-			'Check if you have access to the file',
-			'Contact the file owner for permission',
-			'Try logging in again',
+			t('threedviewer', 'Check if you have access to the file'),
+			t('threedviewer', 'Contact the file owner for permission'),
+			t('threedviewer', 'Try logging in again'),
 		],
 		[ERROR_TYPES.VALIDATION]: [
-			'Check if the file is complete',
-			'Verify the file format',
-			'Try re-uploading the file',
+			t('threedviewer', 'Check if the file is complete'),
+			t('threedviewer', 'Verify the file format'),
+			t('threedviewer', 'Try re-uploading the file'),
 		],
 		[ERROR_TYPES.UNKNOWN]: [
-			'Try refreshing the page',
-			'Check the browser console for more details',
-			'Contact support if the problem persists',
+			t('threedviewer', 'Try refreshing the page'),
+			t('threedviewer', 'Check the browser console for more details'),
+			t('threedviewer', 'Contact support if the problem persists'),
 		],
 	}
 
