@@ -52,7 +52,10 @@ class AlignmentHttpTest extends HttpTestCase
         $this->assertNotNull(self::json($this->basic($owner)->get($url))['alignment']);
 
         // Exported again, perhaps with another origin, and uploaded as a client uploads it:
-        // the fit was for the old one
+        // the fit was for the old one. A second later at least, as any real export is: a file
+        // rewritten within the second it was written keeps its ETag (the scanner reuses it
+        // while the stored mtime is unchanged)
+        sleep(1);
         $uploaded = $this->basic($owner)->put('/remote.php/dav/files/' . rawurlencode($owner) . '/part.stl', ['body' => "solid moved\nendsolid moved\n"]);
         $this->assertContains($uploaded->getStatusCode(), [201, 204]);
 
