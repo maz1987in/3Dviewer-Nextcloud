@@ -702,6 +702,14 @@
 									:label="t('threedviewer', 'Only the parts chosen')"
 									@toggle="exportChosenOnly = !exportChosenOnly" />
 								<!--
+									Offered with the switch above on and two or more parts chosen: Export
+									downloads one ZIP of a file per part, Save writes each next to the model.
+								-->
+								<ToggleSwitchRow v-if="eachFileOffered"
+									:checked="exportEachFile"
+									:label="t('threedviewer', 'Each to its own file')"
+									@toggle="exportEachFile = !exportEachFile" />
+								<!--
 									The chosen format, saved into the model's own folder under a name nothing
 									there has, for someone who may add files to it. aria-disabled while an
 									export runs, as Export is, so focus stays.
@@ -841,7 +849,7 @@ import ToggleSwitchRow from './ToggleSwitchRow.vue'
 import { isShortcutBlocked, shortcutFor, shortcutKey, hasOpenModal } from '../utils/toolShortcuts.js'
 import { VIEWER_CONFIG } from '../config/viewer-config.js'
 import { arButtonLabel, isArBusy } from '../utils/viewInAr.js'
-import { offersChosenOnly, offersShownOnly } from '../utils/shownOnlyOffer.js'
+import { offersChosenOnly, offersEachFile, offersShownOnly } from '../utils/shownOnlyOffer.js'
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import { translate as t } from '@nextcloud/l10n'
 
@@ -1176,8 +1184,13 @@ export default {
 		const exportChosenOnly = ref(false)
 		const chosenOnlyOffered = computed(() => offersChosenOnly(props.parts?.chosen, exportFormat.value))
 		const chosenOnly = () => chosenOnlyOffered.value && exportChosenOnly.value
-		// Which parts Export, Save and Send to Slicer write
-		const partsWritten = () => ({ shownOnly: shownOnly(), chosenOnly: chosenOnly() })
+		// Each chosen part to a file of its own: offered while only they are written
+		const exportEachFile = ref(false)
+		const eachFileOffered = computed(() => offersEachFile(props.parts?.chosen, exportFormat.value, chosenOnly()))
+		const eachFile = () => eachFileOffered.value && exportEachFile.value
+		// Which parts Export, Save and Send to Slicer write, and whether each to its own
+		// file (Send to Slicer sends one file, so it does not ask)
+		const partsWritten = () => ({ shownOnly: shownOnly(), chosenOnly: chosenOnly(), eachFile: eachFile() })
 
 		const startExport = () => {
 			// aria-disabled does not stop a click, so an export already running does
@@ -1332,6 +1345,9 @@ export default {
 			shownOnlyOffered,
 			shownOnly,
 			exportChosenOnly,
+			eachFileOffered,
+			exportEachFile,
+			eachFile,
 			chosenOnlyOffered,
 			chosenOnly,
 			partsWritten,

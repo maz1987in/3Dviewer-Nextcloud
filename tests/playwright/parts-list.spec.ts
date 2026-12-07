@@ -767,6 +767,32 @@ test.describe('exporting only the parts showing', () => {
 		expect(errors).toEqual([])
 	})
 
+	test('each to its own file: one ZIP of a file per part chosen, each with its part alone', async ({ page }) => {
+		const { errors } = await openViewer(page, server.url, ASSEMBLY)
+		await openParts(page)
+		await panel(page).locator('.section-header[aria-controls="panel-section-export"]').click()
+		const eachFile = panel(page).getByRole('switch', { name: 'Each to its own file' })
+
+		// One part chosen: nothing to split
+		await row(page, /^Bolt/).click()
+		await onlyChosen(page).click()
+		await expect(eachFile).toHaveCount(0)
+
+		// The bolt, and the housing: its lid and base
+		await row(page, /^Housing/).click({ modifiers: ['ControlOrMeta'] })
+		await expect(eachFile).toHaveAttribute('aria-checked', 'false')
+		await eachFile.click()
+		await panel(page).getByLabel('Export model format').selectOption('stl')
+		const download = page.waitForEvent('download')
+		await panel(page).locator('.export-btn').click()
+		expect((await download).suggestedFilename()).toBe('assembly-parts.zip')
+		const { unzipSync } = await import('three/examples/jsm/libs/fflate.module.js')
+		const entries = unzipSync(fs.readFileSync(await (await download).path()))
+		const triangles = Object.fromEntries(Object.entries(entries).map(([name, bytes]) => [name, Buffer.from(bytes as Uint8Array).readUInt32LE(80)]))
+		expect(triangles).toEqual({ 'assembly - Bolt.stl': 12, 'assembly - Housing.stl': 2 * 12 })
+		expect(errors).toEqual([])
+	})
+
 	test('only the parts chosen: Send to Slicer sends those parts', async ({ page }) => {
 		const uploads: Buffer[] = []
 		await page.route('**/apps/threedviewer/api/slicer/temp*', (route) => {

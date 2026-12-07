@@ -61,7 +61,7 @@ write them all, one file each.
 |---|---|
 | The parts | `usePartsTree.chosenParts()`: the chosen rows as `{ node, label }`, the row's outermost node (`record.head`) and its label, in the order chosen, leaving out a row whose node is inside another chosen row's. |
 | Names | `utils/eachPartExport.js` `partFileNames(labels, base, ext)`: `<base> - <label>.<ext>`; in a label, `/ \ : * ? " < > |` and control characters become `-`, spaces are trimmed, at most 80 characters; an empty label is `part <n>`, n its place in the set from 1; a name already in the set gets ` (2)`, ` (3)`, … before the extension, compared without case. |
-| Writing the set | `eachPartExport.js` `exportEach(parts, writeOne)`: `writeOne(part, filename)` returns the file `{ blob, name }` or null when it has nothing (`NothingToExportError`); other errors stop the set. Returns the files written. |
+| Writing the set | `eachPartExport.js` `exportEach(parts, { base, ext }, writeOne)`: `writeOne(part, filename)` returns the file `{ blob, name }`, or throws `NothingToExportError` for a part with nothing, which is left out; other errors stop the set. Returns the files written. `exportPartsEach(parts, naming, write, { onFile, download })` runs the format's export per part with `chosen: [node]` through its `onFile` hook, then saves each or downloads the ZIP. |
 | Download | The files zipped with fflate (as the ZIP export does), `<base>-parts.zip`. A single file left is still zipped: the name says it is the set. |
 | Save | Each file through the save `onFile` hook, in order; the toast "Saved {count} files next to the model". |
 | Threading | The panel emits `eachFile` with `chosenOnly`; `onExportModel` and `onSaveExport` in App pass it to `handleExport(format, { save, shownOnly, chosenOnly, eachFile })`. Offered by `offersEachFile(chosen, format, chosenOnly)` in `shownOnlyOffer.js`: `chosenOnly` on, `chosen.count >= 2`, not ZIP. |
@@ -74,8 +74,10 @@ write them all, one file each.
 - `usePartsTree.test.js`: `chosenParts()` gives labels and outermost rows only.
 - `exportControls.test.js` (panel): the switch is offered with the chosen switch on and two
   parts chosen, not with one or for ZIP; its value reaches the export and the save.
-- `eachPartExportWiring.test.js` (viewer): with `eachFile`, STL of two chosen parts gives one
-  ZIP holding two files, each with only its part's triangles; a save writes two files; a set
-  with no surface gives the no-surface toast.
+- `eachPartExport.test.js`, with the real STL export: two chosen parts give one ZIP holding
+  two files, each with only its part's triangles; a save writes each file, leaving out a part
+  of lines.
+- `exportChosenWiring.test.js` (App and viewer): `eachFile` reaches `handleExport`, which reads
+  the parts before Parts is set aside and writes them with `exportPartsEach`.
 - Browser (`parts-list.spec.ts`): choose two parts, tick both switches, export STL: the ZIP
   holds two STL files named after the parts, each with its part's triangles.

@@ -5,9 +5,15 @@
  * the format cannot hold, and the set zipped for one download. (The node environment, as
  * fflate cannot read a jsdom Uint8Array, and a jsdom Blob cannot be read back.)
  */
+import * as THREE from 'three'
 import { unzipSync, strFromU8 } from 'three/examples/jsm/libs/fflate.module.js'
-import { partFileNames, exportEach, zipped } from '../../src/utils/eachPartExport.js'
+import { partFileNames, exportEach, zipped, exportPartsEach } from '../../src/utils/eachPartExport.js'
 import { NothingToExportError } from '../../src/utils/exportErrors.js'
+import { useExport } from '../../src/composables/useExport.js'
+
+jest.mock('../../src/utils/logger.js', () => ({
+	logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() },
+}))
 
 describe('partFileNames', () => {
 	test('names each file after the model and the part', () => {
@@ -84,5 +90,56 @@ describe('zipped', () => {
 		const entries = unzipSync(new Uint8Array(await blob.arrayBuffer()))
 		expect(Object.keys(entries)).toEqual(['m - A.stl', 'm - B.stl'])
 		expect(strFromU8(entries['m - B.stl'])).toBe('two')
+	})
+})
+
+describe('exportPartsEach, with the STL export itself', () => {
+	/** Bolt, and Body with Wheel inside it, and a Wire of lines: all boxes but the wire */
+	function model() {
+		const box = (name) => {
+			const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial())
+			mesh.name = name
+			return mesh
+		}
+		const root = new THREE.Group()
+		const body = box('Body')
+		body.add(box('Wheel'))
+		const wire = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(1, 0, 0)]))
+		wire.name = 'Wire'
+		root.add(box('Bolt'), body, wire)
+		new THREE.Scene().add(root)
+		root.updateMatrixWorld(true)
+		return { root, node: (name) => root.getObjectByName(name) }
+	}
+	const triangles = (bytes) => new DataView(bytes.buffer, bytes.byteOffset).getUint32(80, true)
+	const stl = (root) => (name, options) => useExport().exportAsSTL(root, name, options)
+
+	test('downloads one ZIP of a file per part, each with its part and what is inside it alone', async () => {
+		const { root, node } = model()
+		const download = jest.fn()
+
+		await exportPartsEach([{ node: node('Bolt'), label: 'Bolt' }, { node: node('Body'), label: 'Body' }], { base: 'm', ext: 'stl' }, stl(root), { download })
+
+		expect(download).toHaveBeenCalledTimes(1)
+		const [blob, name] = download.mock.calls[0]
+		expect(name).toBe('m-parts.zip')
+		const entries = unzipSync(new Uint8Array(await blob.arrayBuffer()))
+		expect(Object.keys(entries)).toEqual(['m - Bolt.stl', 'm - Body.stl'])
+		expect(triangles(entries['m - Bolt.stl'])).toBe(12)
+		expect(triangles(entries['m - Body.stl'])).toBe(24)
+	})
+
+	test('saves each file through the save, in order, and leaves out a part STL cannot hold', async () => {
+		const { root, node } = model()
+		const saved = []
+		const onFile = jest.fn(async (blob, name) => saved.push([name, triangles(new Uint8Array(await blob.arrayBuffer()))]))
+		const download = jest.fn()
+
+		const files = await exportPartsEach([{ node: node('Wire'), label: 'Wire' }, { node: node('Wheel'), label: 'Wheel' }, { node: node('Bolt'), label: 'Bolt' }],
+			{ base: 'm', ext: 'stl' }, stl(root), { onFile, download })
+
+		expect(saved).toEqual([['m - Wheel.stl', 12], ['m - Bolt.stl', 12]])
+		expect(files).toHaveLength(2)
+		expect(download).not.toHaveBeenCalled()
 	})
 })

@@ -32,3 +32,16 @@ export function offersShownOnly(summary, format) {
 export function offersChosenOnly(chosen, format) {
 	return Boolean(chosen && chosen.count > 0 && format !== 'zip')
 }
+
+/**
+ * Whether Export offers to write each chosen part to a file of its own: while only the
+ * parts chosen are written, two or more of them, for any format but a ZIP.
+ *
+ * @param {?{count: number}} chosen - Parts' choice
+ * @param {string} format - The export format
+ * @param {boolean} chosenOnly - Whether only the parts chosen are written
+ * @return {boolean} Whether to offer it
+ */
+export function offersEachFile(chosen, format, chosenOnly) {
+	return Boolean(chosenOnly && chosen && chosen.count >= 2 && format !== 'zip')
+}

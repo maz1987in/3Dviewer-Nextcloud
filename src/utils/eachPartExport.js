@@ -79,3 +79,37 @@ export async function zipped(files) {
 	}
 	return new Blob([zipSync(entries, { level: 6 })], { type: 'application/zip' })
 }
+
+/**
+ * Each part written by the format's own export with only that part chosen, then each file
+ * handed to `onFile` (a save), or all of them downloaded as one ZIP, `<base>-parts.zip`.
+ *
+ * @param {Array<{node: object, label: string}>} parts - The parts
+ * @param {{base: string, ext: string}} naming - The model's name and the format's extension
+ * @param {function(string, {chosen: object[], onFile: function(Blob, string): Promise<void>}): Promise<void>} write -
+ *   The format's export of the model under a name without extension
+ * @param {object} deliver - Where the files go
+ * @param {function(Blob, string): Promise<void>} [deliver.onFile] - Each file, in order
+ * @param {function(Blob, string): void} deliver.download - The ZIP, without `onFile`
+ * @return {Promise<Array<{blob: Blob, name: string}>>} The files written
+ */
+export async function exportPartsEach(parts, naming, write, { onFile, download }) {
+	const files = await exportEach(parts, naming, async (part, name) => {
+		let file = null
+		await write(name, {
+			chosen: [part.node],
+			onFile: async (blob, filename) => {
+				file = { blob, name: filename }
+			},
+		})
+		return file
+	})
+	if (onFile) {
+		for (const { blob, name } of files) {
+			await onFile(blob, name)
+		}
+	} else {
+		download(await zipped(files), `${naming.base}-parts.zip`)
+	}
+	return files
+}

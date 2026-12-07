@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three'
 import { planShownOnly, withPlan, withShownOnly } from '../../../src/utils/shownForExport.js'
-import { offersChosenOnly, offersShownOnly } from '../../../src/utils/shownOnlyOffer.js'
+import { offersChosenOnly, offersEachFile, offersShownOnly } from '../../../src/utils/shownOnlyOffer.js'
 import { isOwnGeometryOff, setOwnGeometryOff } from '../../../src/utils/viewerHidden.js'
 import { createPartsModel, createPartsVisibility } from '../../../src/utils/partsTree.js'
 
@@ -167,5 +167,16 @@ describe('offersChosenOnly', () => {
 		expect(offersChosenOnly({ count: 0 }, 'stl')).toBe(false)
 		expect(offersChosenOnly({ count: 3 }, 'zip')).toBe(false)
 		expect(offersChosenOnly(undefined, 'stl')).toBe(false)
+	})
+})
+
+describe('offersEachFile', () => {
+	it('offers a file per part while only the parts chosen are written and two or more are chosen, but not as a ZIP', () => {
+		expect(offersEachFile({ count: 2 }, 'stl', true)).toBe(true)
+		expect(offersEachFile({ count: 5 }, 'glb', true)).toBe(true)
+		expect(offersEachFile({ count: 1 }, 'stl', true)).toBe(false)
+		expect(offersEachFile({ count: 2 }, 'stl', false)).toBe(false)
+		expect(offersEachFile({ count: 2 }, 'zip', true)).toBe(false)
+		expect(offersEachFile(undefined, 'stl', true)).toBe(false)
 	})
 })

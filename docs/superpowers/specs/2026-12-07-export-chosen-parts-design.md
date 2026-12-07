@@ -33,7 +33,8 @@ press Ctrl+A, then export them.
 
 - Remembering the switch between models or sessions: panel state, as the other switch.
 - A changed file name for a partial export.
-- Exporting the chosen parts each to a file of its own.
+- Exporting the chosen parts each to a file of its own. Done in
+  `2026-12-07-export-each-part-design.md`.
 
 ## Anti-goals
 
