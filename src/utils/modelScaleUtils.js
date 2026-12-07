@@ -628,9 +628,9 @@ function hitPoint(hit) {
 }
 
 /**
- * The first of a raycaster's hits that is drawn: what the cross-section cuts away is passed
- * through (utils/cutPlanes.js), as the eye does. A hit reached past an accepted one cut away
- * says so (`throughCut`): it is seen from the inside.
+ * The first of a raycaster's hits that is drawn: a part hidden, and what the cross-section
+ * cuts away (utils/cutPlanes.js), are passed through, as the eye does. A hit reached past an
+ * accepted one cut away says so (`throughCut`): it is seen from the inside.
  *
  * @param {object[]} intersects - A raycaster's hits, nearest first
  * @param {function(object): boolean} [accept] - Which hits count at all
@@ -640,7 +640,9 @@ export function firstDrawn(intersects, accept = () => true) {
 	const planes = cutPlanes()
 	let throughCut = false
 	for (const hit of intersects) {
-		if (!accept(hit)) {
+		// A raycaster tests what it is given whether it is drawn: a part hidden in Parts, or
+		// inside a group that is, is passed through as the eye passes it
+		if (!accept(hit) || !isDrawn(hit.object)) {
 			continue
 		}
 		if (!planes.length || keptByCut(hitPoint(hit), planes)) {
