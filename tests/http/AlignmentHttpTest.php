@@ -51,8 +51,10 @@ class AlignmentHttpTest extends HttpTestCase
         $this->basic($owner)->put($url, ['json' => ['matrix' => self::MATRIX, 'medianMm' => 0.12, 'openScale' => 1.0]]);
         $this->assertNotNull(self::json($this->basic($owner)->get($url))['alignment']);
 
-        // Exported again, perhaps with another origin: the fit was for the old one
-        $cad->putContent("solid moved\nendsolid moved\n");
+        // Exported again, perhaps with another origin, and uploaded as a client uploads it:
+        // the fit was for the old one
+        $uploaded = $this->basic($owner)->put('/remote.php/dav/files/' . rawurlencode($owner) . '/part.stl', ['body' => "solid moved\nendsolid moved\n"]);
+        $this->assertContains($uploaded->getStatusCode(), [201, 204]);
 
         $this->assertSame(['canEdit' => true, 'alignment' => null], self::json($this->basic($owner)->get($url)));
     }
