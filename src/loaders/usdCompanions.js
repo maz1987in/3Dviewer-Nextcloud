@@ -221,7 +221,8 @@ export function folderPath(layerKey, ref) {
  * open the package.
  *
  * The files a level of layers names are fetched `concurrency` at a time; the result is the
- * same as one at a time, in the same order. A level is the files the stage names, then the
+ * same as one at a time, in the same order, unless MAX_USD_FILES is reached partway through
+ * a level, when which of that level's files miss out can differ. A level is the files the stage names, then the
  * files those layers name, and so on.
  *
  * @param {string} rootName - The stage's file name, its key in the package
@@ -292,10 +293,16 @@ export async function gatherUsdCompanions(rootName, rootBytes, fetchFile, { conc
 				missing.add(ref)
 				return
 			}
+			const known = files.has(found.where)
 			const entry = files.get(found.where) ?? { path: found.where, keys: [], file: found.file }
 			entry.keys.push(key)
 			files.set(found.where, entry)
-			if (isLayer) {
+			// A layer is read once, under the first key it was found by. Read again under
+			// every key, a layer naming a copy of itself in a folder that is not there
+			// (`sub/a.usda`) was found by its name beside the model at a deeper key on every
+			// turn, without end. Under a later key three still finds it, and its textures by
+			// their names.
+			if (isLayer && !known) {
 				level.push({ key, data: found.data })
 			}
 		})

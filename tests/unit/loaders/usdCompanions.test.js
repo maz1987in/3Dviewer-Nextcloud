@@ -309,6 +309,32 @@ def Xform "A" (
 		})
 	})
 
+	it('ends when a layer names a copy of itself in a folder that is not there, which its name beside the model finds', async () => {
+		const self = text(`#usda 1.0
+def Xform "L" (
+    prepend references = @./sub/a.usda@
+)
+{
+}
+`)
+		const asked = []
+		const { files, missing } = await gatherUsdCompanions('scene.usda', text(`#usda 1.0
+def Xform "A" (
+    prepend references = @./a.usda@
+)
+{
+}
+`), async (where) => {
+			asked.push(where)
+			return where === 'a.usda' ? new File([self], 'a.usda') : null
+		})
+
+		// a.usda is read once; under sub/ it is packed too, as that is where the layer names it
+		expect(files.map(({ path: where, keys }) => [where, keys])).toEqual([['a.usda', ['a.usda', 'sub/a.usda']]])
+		expect(missing).toEqual([])
+		expect(asked).toEqual(['a.usda', 'sub/a.usda'])
+	})
+
 	it(`fetches at most ${MAX_USD_FILES} files`, async () => {
 		const many = Array.from({ length: MAX_USD_FILES + 10 }, (_, i) => `@./t${i}.png@`).join(', ')
 		const root = text(`#usda 1.0
