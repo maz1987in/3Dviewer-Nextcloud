@@ -103,3 +103,17 @@ test('cloudChanges takes the size chosen as its tolerance', () => {
 	expect(result.tolerance).toBe(5)
 	expect(result.added.change).toHaveLength(0)
 })
+
+test('bestSide answers with the side of the session\'s model to lay it on', () => {
+	// A cube lying on a face: already on its best side
+	const cube = openCube()
+	const closedIndex = Uint32Array.from([...cube.index, 4, 5, 6, 4, 6, 7])
+	send({ id: 8, type: 'load', parts: [{ positions: cube.positions, index: closedIndex, surface: true }] })
+	const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+	send({ id: 9, type: 'bestSide', matrices: [identity], axes: { up: [0, 0, 1], width: [1, 0, 0], depth: [0, 1, 0] }, thresholdDeg: 45, bedEpsilon: 0.001 })
+
+	const answer = posted.find(({ message }) => message.id === 9).message
+	expect(answer.type).toBe('result')
+	expect(answer.result).toMatchObject({ better: false, down: [-0, -0, -1] })
+	expect(answer.result.totalArea).toBeCloseTo(6, 9)
+})

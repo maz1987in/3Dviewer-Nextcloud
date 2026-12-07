@@ -7,6 +7,7 @@ import { ref, nextTick } from 'vue'
 import { usePrintCheck } from '../../../src/composables/usePrintCheck.js'
 import { openSurfaceSession, analyzeParts, measureThickness, repairParts } from '../../../src/printCheck/printCheckClient.js'
 import { measureSurface } from '../../../src/printCheck/surfaceMeasures.js'
+import { bestSide } from '../../../src/printCheck/bestSide.js'
 import { loadPrintCheckSettings, savePrintCheckSettings, flushPrintCheckSettings } from '../../../src/printCheck/printCheckSettings.js'
 import { PRINT_CHECK_DEFAULTS } from '../../../src/printCheck/printers.js'
 import { ownTransformOf } from '../../../src/utils/viewerTransforms.js'
@@ -103,6 +104,7 @@ beforeEach(() => {
 			return Promise.resolve(measureSurface(parts, request))
 		},
 		checkClosed: () => checkClosed(parts),
+		bestSide: (request) => Promise.resolve(bestSide(parts, request)),
 		close: closeSession,
 	}))
 	analyzeParts.mockImplementation((parts, { scales }) => analyze(parts, scales))
@@ -1038,6 +1040,92 @@ describe('when the mesh is checked for problems', () => {
 		printCheck.close()
 		printCheck.repairAction('check')
 		expect(printCheck.problems.value.state).toBe('idle')
+	})
+})
+
+describe('laying the model on its best side', () => {
+	/** A 2 × 40 × 40 plate stood on an edge, resting on y = 0 */
+	const standingPlate = (mesh) => {
+		const geometry = new THREE.BoxGeometry(2, 40, 40)
+		geometry.translate(0, 20, 0)
+		mesh.geometry = geometry
+	}
+
+	test('a plate stood on its edge is laid flat, on its floor, with an undo step', async () => {
+		const { root, mesh, printCheck } = setup({ fileId: 950 })
+		standingPlate(mesh)
+		printCheck.open()
+		await flush()
+
+		await printCheck.layBestSide()
+
+		const box = new THREE.Box3().setFromObject(root)
+		expect(box.max.y - box.min.y).toBeCloseTo(2, 6)
+		expect(box.min.y).toBeCloseTo(0, 6)
+		expect(printCheck.canUndoLay.value).toBe(true)
+		expect(printCheck.alreadyBest.value).toBe(false)
+		expect(printCheck.findingBestSide.value).toBe(false)
+		// The gizmo's placing, as a lay on a face records it
+		expect(ownTransformOf(root).quaternion.equals(new THREE.Quaternion())).toBe(true)
+
+		printCheck.undoLay()
+		expect(new THREE.Box3().setFromObject(root).max.y).toBeCloseTo(40, 6)
+	})
+
+	test('a cube on a face is left where it is, and the card is told so until the model moves', async () => {
+		const { root, printCheck } = setup({ fileId: 951 })
+		printCheck.open()
+		await flush()
+
+		await printCheck.layBestSide()
+
+		expect(root.quaternion.equals(new THREE.Quaternion())).toBe(true)
+		expect(printCheck.alreadyBest.value).toBe(true)
+		expect(printCheck.canUndoLay.value).toBe(false)
+
+		root.rotation.x = 0.5
+		root.updateMatrixWorld(true)
+		printCheck.onFrame()
+		expect(printCheck.alreadyBest.value).toBe(false)
+	})
+
+	test('while it works it is not asked again; an answer after closing, or after a move, lays nothing', async () => {
+		const answer = deferred()
+		const asked = jest.fn(() => answer.promise)
+		openSurfaceSession.mockImplementation((parts) => ({
+			measure: (request) => Promise.resolve(measureSurface(parts, request)),
+			checkClosed: () => checkClosed(parts),
+			bestSide: asked,
+			close: closeSession,
+		}))
+		const { root, mesh, printCheck } = setup({ fileId: 952 })
+		standingPlate(mesh)
+		printCheck.open()
+		await flush()
+
+		const working = printCheck.layBestSide()
+		expect(printCheck.findingBestSide.value).toBe(true)
+		printCheck.layBestSide()
+		expect(asked).toHaveBeenCalledTimes(1)
+
+		printCheck.close()
+		answer.resolve({ down: [1, 0, 0], better: true, overhangArea: 0, contactArea: 1600, totalArea: 3520, current: { overhangArea: 0, contactArea: 80 } })
+		await working
+		expect(root.quaternion.equals(new THREE.Quaternion())).toBe(true)
+		expect(printCheck.findingBestSide.value).toBe(false)
+
+		// Moved by the gizmo while the side was found: the side was for where it was
+		const later = deferred()
+		asked.mockImplementation(() => later.promise)
+		printCheck.open()
+		await flush()
+		const again = printCheck.layBestSide()
+		root.position.x += 5
+		root.updateMatrixWorld(true)
+		later.resolve({ down: [1, 0, 0], better: true, overhangArea: 0, contactArea: 1600, totalArea: 3520, current: { overhangArea: 0, contactArea: 80 } })
+		await again
+		expect(root.quaternion.equals(new THREE.Quaternion())).toBe(true)
+		expect(printCheck.canUndoLay.value).toBe(false)
 	})
 })
 

@@ -132,6 +132,12 @@
 								@click="$emit('layFace', !state.laying)">
 								{{ t('threedviewer', 'Lay on a face') }}
 							</button>
+							<button type="button"
+								class="tdv-btn tdv-btn--secondary"
+								:disabled="state.findingBestSide"
+								@click="$emit('layBestSide')">
+								{{ state.findingBestSide ? t('threedviewer', 'Finding the best side…') : t('threedviewer', 'Lay on the best side') }}
+							</button>
 							<button v-if="state.canUndoLay"
 								type="button"
 								class="tdv-btn tdv-btn--secondary"
@@ -142,6 +148,9 @@
 						<div aria-live="polite">
 							<p v-if="state.laying" class="tdv-secondary">
 								{{ t('threedviewer', 'Click a face of the model to lay it on the bed') }}
+							</p>
+							<p v-if="state.alreadyBest" class="tdv-secondary">
+								{{ t('threedviewer', 'This side already has the least overhang') }}
 							</p>
 						</div>
 					</div>
@@ -397,8 +406,9 @@ export default {
 		// One event for the repair's controls: its action ('run', 'cancel', 'undo', 'highlight',
 		// 'save', 'download', 'check') and the value that goes with it, a format or whether to show
 		'repair',
-		// Lay on a face: whether to ask for a face, and putting back the last lay
-		'layFace', 'undoLay'],
+		// Lay on a face: whether to ask for a face, and putting back the last lay; and laying
+		// on the side with the least overhang
+		'layFace', 'undoLay', 'layBestSide'],
 
 	data() {
 		return {

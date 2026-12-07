@@ -488,3 +488,33 @@ test('laying a T on the top of its bar stands it on the bar, overhanging less, a
 	expect(Math.abs(await lowestAlong(page, up) - low)).toBeLessThan(1e-3)
 	expect(errors).toEqual([])
 })
+
+test('Lay on the best side lays a T where it overhangs least, on its floor, and Undo stands it back', async ({ page }) => {
+	const { errors } = await openPrintCheck(page, 'tee')
+	await expect(card(page)).toContainText(/[1-9]\d* % of the surface overhangs/)
+	const before = (await card(page).textContent())?.match(/(\d+) % of the surface overhangs/)?.[1]
+	const up = (await card(page).getByRole('button', { name: 'Z up' }).getAttribute('aria-pressed')) === 'true' ? 'z' : 'y'
+	const low = await lowestAlong(page, up)
+
+	await card(page).getByRole('button', { name: 'Lay on the best side' }).click()
+
+	await expect(card(page).getByRole('button', { name: 'Undo lay' })).toBeVisible()
+	await expect.poll(async () => Number((await card(page).textContent())?.match(/(\d+) % of the surface overhangs/)?.[1]))
+		.toBeLessThan(Number(before) / 2)
+	expect(Math.abs(await lowestAlong(page, up) - low)).toBeLessThan(1e-3)
+
+	await card(page).getByRole('button', { name: 'Undo lay' }).click()
+	await expect(card(page)).toContainText(`${before} % of the surface overhangs`)
+	expect(errors).toEqual([])
+})
+
+test('a cube on a face is already on its best side, and the card says so', async ({ page }) => {
+	const { errors } = await openPrintCheck(page, 'cube')
+	await expect(card(page)).toContainText('0 % of the surface overhangs')
+
+	await card(page).getByRole('button', { name: 'Lay on the best side' }).click()
+
+	await expect(card(page)).toContainText('This side already has the least overhang')
+	await expect(card(page).getByRole('button', { name: 'Undo lay' })).toBeHidden()
+	expect(errors).toEqual([])
+})

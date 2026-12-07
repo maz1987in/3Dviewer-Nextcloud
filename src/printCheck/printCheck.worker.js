@@ -12,6 +12,7 @@
  * In:  { id, type: 'load', parts: [{ positions, index, surface }] }      a session's model
  *      { id, type: 'measure', matrices, axes, thresholdDeg, bedEpsilon } on that model
  *      { id, type: 'closed' }                                            on that model
+ *      { id, type: 'bestSide', matrices, axes, thresholdDeg, bedEpsilon } on that model
  *      { id, type: 'analyze', parts: [{ positions, index }], scales }
  *      { id, type: 'thickness', parts: [{ positions, index, normals }], budget }
  *      { id, type: 'repair', parts: [{ positions, index }], millimetresPerUnit }
@@ -48,6 +49,7 @@ import { analyzeMesh } from './meshAnalysis.js'
 import { repairMesh } from './meshRepair.js'
 import { measurePartThickness } from './thickness.js'
 import { measureSurface } from './surfaceMeasures.js'
+import { bestSide } from './bestSide.js'
 import { measureChanges, measureSurfaceChanges } from '../compare/versionChanges.js'
 import { measureCloudChanges } from '../compare/cloudChanges.js'
 import { alignPoints } from '../compare/align.js'
@@ -86,6 +88,10 @@ self.onmessage = (event) => {
 		}
 		if (type === 'measure') {
 			self.postMessage({ id, type: 'result', result: measureSurface(held, event.data) })
+			return
+		}
+		if (type === 'bestSide') {
+			self.postMessage({ id, type: 'result', result: bestSide(held, event.data) })
 			return
 		}
 		if (type === 'closed') {
