@@ -360,3 +360,48 @@ describe('which parts a view has chosen', () => {
 		expect(captureViewState(base).chosen).toBeUndefined()
 	})
 })
+
+describe('what a view is compared with', () => {
+	const camera = { c: { p: [0, 0, 5], t: [0, 0, 0], z: 1, o: 0 } }
+
+	it('round-trips an earlier version with Overlay and Changes on, and the sizes chosen', () => {
+		const comparison = { source: 'version', id: '1765000000', overlay: true, changes: true, toleranceMm: 0.2, farMm: 20 }
+		expect(decodeView(encodeView({ camera: full.camera, comparison })).comparison).toEqual(comparison)
+	})
+
+	it('round-trips another file, beside the model, with the automatic size and no points left out', () => {
+		const comparison = { source: 'file', id: 4242, overlay: false, changes: false, toleranceMm: null, farMm: null }
+		const encoded = encodeView({ camera: full.camera, comparison })
+		expect(decodeView(encoded).comparison).toEqual(comparison)
+		// Only what is set travels
+		expect(JSON.parse(Buffer.from(encoded.slice(2), 'base64url').toString()).v).toEqual({ s: 'f', i: 4242 })
+	})
+
+	it.each([
+		['not an object', 'bolt'],
+		['a list', ['v', 1]],
+		['another kind', { s: 'x', i: 4 }],
+		['no id', { s: 'f' }],
+		['a file id that is not a positive integer', { s: 'f', i: -3 }],
+		['a file id as text', { s: 'f', i: '42' }],
+		['a version id that is not digits', { s: 'v', i: '17650/../0' }],
+		['a version id as a number', { s: 'v', i: 1765000000 }],
+		['a version id too long', { s: 'v', i: '1'.repeat(21) }],
+	])('drops %s, and keeps the rest of the view', (_, v) => {
+		const view = decodeView(raw({ ...camera, v, r: 'clay' }))
+		expect(view.comparison).toBeUndefined()
+		expect(view.renderMode).toBe('clay')
+	})
+
+	it('drops a size that is not a positive, finite length, and keeps the comparison', () => {
+		const view = decodeView(raw({ ...camera, v: { s: 'f', i: 7, o: 1, x: 1, t: -1, d: 'far' } }))
+		expect(view.comparison).toEqual({ source: 'file', id: 7, overlay: true, changes: true, toleranceMm: null, farMm: null })
+	})
+
+	it('is captured when the viewer says what is compared', () => {
+		const base = { camera: { position: new THREE.Vector3(0, 0, 5), zoom: 1, isOrthographicCamera: false }, controls: { target: new THREE.Vector3() }, renderMode: 'standard', wireframe: false, lightingPreset: 'default' }
+		const comparison = { source: 'file', id: 7, overlay: false, changes: false, toleranceMm: null, farMm: null }
+		expect(captureViewState({ ...base, comparison }).comparison).toEqual(comparison)
+		expect(captureViewState(base).comparison).toBeUndefined()
+	})
+})

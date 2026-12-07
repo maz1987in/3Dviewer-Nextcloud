@@ -4,7 +4,7 @@
 
 **Goal:** A view link copied while comparing opens with the same comparison: version or file, Overlay, Changes and its sizes.
 
-**Architecture:** `viewLink.js` encodes and checks `c`; `utils/linkedComparison.js` captures it from the comparison state and applies it through injected steps (find, load, place, overlay, sizes, Changes, camera), so its order is tested without the viewer; `ThreeViewer` supplies the steps.
+**Architecture:** `viewLink.js` encodes and checks `v`; `utils/linkedComparison.js` captures it from the comparison state and applies it through injected steps (find, load, place, overlay, sizes, Changes, camera), so its order is tested without the viewer; `ThreeViewer` supplies the steps.
 
 **Tech Stack:** Vue 3.5, Three.js, Jest, Playwright.
 
@@ -14,7 +14,7 @@
 
 - Lint warnings must not increase versus main; `npm run lint`, `npm run stylelint`.
 - The bundle budgets hold.
-- A malformed `c` never fails the rest of a view.
+- A malformed `v` never fails the rest of a view.
 
 ## Review Focus
 
@@ -30,7 +30,7 @@
 
 **Files:** `src/utils/viewLink.js`, `tests/unit/utils/viewLink.test.js`.
 
-**Produces:** `view.comparison: { source: 'version'|'file', id: string|number, overlay: boolean, changes: boolean, toleranceMm: ?number, farMm: ?number }`, encoded as `c`.
+**Produces:** `view.comparison: { source: 'version'|'file', id: string|number, overlay: boolean, changes: boolean, toleranceMm: ?number, farMm: ?number }`, encoded as `v`.
 
 - [ ] Round trip and malformed cases, watched failing; implement; commit.
 

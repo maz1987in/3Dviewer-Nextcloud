@@ -72,6 +72,17 @@ const isVector = (v) => Array.isArray(v) && v.length === 3 && v.every((n) => isN
  * @property {{count: number, rows: number[][]}} [chosen] - the rows chosen in Parts: how many
  *   parts the model has, and each row's parts as runs along their numbers, those in it first
  *   (utils/partsInView.js `captureChosen`)
+ * @property {LinkedComparison} [comparison] - what the model is compared with
+ */
+
+/**
+ * @typedef {object} LinkedComparison
+ * @property {'version'|'file'} source - an earlier version of the file, or another file
+ * @property {string|number} id - the version's id (its timestamp, as text) or the file's id
+ * @property {boolean} overlay - whether the compared model is over the open one
+ * @property {boolean} changes - whether Changes is shown
+ * @property {?number} toleranceMm - the smallest change coloured; null for the automatic size
+ * @property {?number} farMm - for a scan against a mesh, points further than this are left out
  */
 
 /**
@@ -122,7 +133,65 @@ export function encodeView(view) {
 	if (view.chosen) {
 		out.s = [view.chosen.count, ...view.chosen.rows.flatMap((runs) => [runs.length, ...runs])]
 	}
+	if (view.comparison) {
+		out.v = encodeComparison(view.comparison)
+	}
 	return `${VIEW_VERSION}.${toBase64Url(JSON.stringify(out))}`
+}
+
+/**
+ * What a view is compared with, as `v` holds it: only what is set travels.
+ *
+ * @param {LinkedComparison} comparison - the comparison
+ * @return {object} `{ s, i }`, with `o`, `x`, `t` and `d` when set
+ */
+function encodeComparison({ source, id, overlay, changes, toleranceMm, farMm }) {
+	const v = { s: source === 'version' ? 'v' : 'f', i: id }
+	if (overlay) {
+		v.o = 1
+	}
+	if (changes) {
+		v.x = 1
+	}
+	if (toleranceMm) {
+		v.t = toleranceMm
+	}
+	if (farMm) {
+		v.d = farMm
+	}
+	return v
+}
+
+/**
+ * @param {unknown} size - a size from a link
+ * @return {?number} it, when a positive, finite length; else null
+ */
+const linkedSize = (size) => (isNumber(size) && size > 0 ? size : null)
+
+/**
+ * What a link says the view is compared with: an earlier version by its id (its timestamp,
+ * digits) or another file by its id.
+ *
+ * @param {unknown} v - the compact comparison
+ * @return {LinkedComparison|undefined} it, or undefined when it doesn't check out
+ */
+function decodeComparison(v) {
+	if (!v || typeof v !== 'object' || Array.isArray(v)) {
+		return undefined
+	}
+	const version = v.s === 'v' && typeof v.i === 'string' && /^[0-9]{1,20}$/.test(v.i)
+	const file = v.s === 'f' && Number.isSafeInteger(v.i) && v.i > 0
+	if (!version && !file) {
+		return undefined
+	}
+	return {
+		source: version ? 'version' : 'file',
+		id: v.i,
+		overlay: v.o === 1,
+		changes: v.x === 1,
+		toleranceMm: linkedSize(v.t),
+		farMm: linkedSize(v.d),
+	}
 }
 
 /**
@@ -229,6 +298,10 @@ export function decodeView(raw) {
 	const chosen = decodeChosen(data.s)
 	if (chosen) {
 		view.chosen = chosen
+	}
+	const comparison = decodeComparison(data.v)
+	if (comparison) {
+		view.comparison = comparison
 	}
 	return view
 }
@@ -375,9 +448,10 @@ export function isUsableCamera(position, target, box) {
  * @param {?{count: number, runs: number[]}} [state.parts] - which parts are drawn, while
  *   some are hidden (utils/partsInView.js)
  * @param {?{count: number, rows: number[][]}} [state.chosen] - the rows chosen in Parts
+ * @param {?LinkedComparison} [state.comparison] - what the model is compared with
  * @return {ViewState|null} null without a camera
  */
-export function captureViewState({ camera, controls, model, renderMode, wireframe, lightingPreset, clipping, exploded, highlightedNoteId, pointCloud = null, parts = null, chosen = null }) {
+export function captureViewState({ camera, controls, model, renderMode, wireframe, lightingPreset, clipping, exploded, highlightedNoteId, pointCloud = null, parts = null, chosen = null, comparison = null }) {
 	if (!camera?.position || !controls?.target) return null
 	const view = {
 		camera: cameraFromScene(camera, controls, model),
@@ -399,6 +473,9 @@ export function captureViewState({ camera, controls, model, renderMode, wirefram
 	if (parts) view.parts = parts
 	if (chosen) {
 		view.chosen = chosen
+	}
+	if (comparison) {
+		view.comparison = comparison
 	}
 	return view
 }

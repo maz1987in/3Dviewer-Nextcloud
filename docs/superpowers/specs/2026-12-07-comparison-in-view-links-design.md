@@ -51,7 +51,7 @@ type the same sizes. A link copied while comparing should open comparing.
 
 | | Approach | Trade-off |
 |---|---|---|
-| **A (chosen)** | `c` in the link: `{ s: 'v' \| 'f', i, o, x, t, d }`. On opening, a version is found in the file's versions (`listVersions`) and a file through the status endpoint the thumbnails use (`fetchStatus`: name and folder, for files the reader can read); then the usual load, the saved fit, Overlay, Changes, and the link's camera last. | Reuses every load path and the saved fit; one round trip to name the file; the camera is set after the fits the loads make. |
+| **A (chosen)** | `v` in the link (`c` is the camera): `{ s: 'v' \| 'f', i, o, x, t, d }`. On opening, a version is found in the file's versions (`listVersions`) and a file through the status endpoint the thumbnails use (`fetchStatus`: name and folder, for files the reader can read); then the usual load, the saved fit, Overlay, Changes, and the link's camera last. | Reuses every load path and the saved fit; one round trip to name the file; the camera is set after the fits the loads make. |
 | B | The compared file by its path. | Paths differ between users (shared folders) and break on a move; an id does not. |
 | C | The fit itself in the link. | 16 numbers in a URL, and a fit the owner did not save would be shown as if it were. |
 
@@ -59,7 +59,7 @@ type the same sizes. A link copied while comparing should open comparing.
 
 | Question | Decision |
 |---|---|
-| The field | `c`: `s` `'v'` (a version) or `'f'` (another file); `i` the version's id (its timestamp, digits) or the file's id (a positive integer); `o` 1 with Overlay on; `x` 1 with Changes on; `t` and `d` the smallest change and the far size in millimetres, when chosen. `viewLink.js` checks each; a malformed `c` is dropped and the rest of the view kept. |
+| The field | `v` (versus; `c` is the camera): `s` `'v'` (a version) or `'f'` (another file); `i` the version's id (its timestamp, digits) or the file's id (a positive integer); `o` 1 with Overlay on; `x` 1 with Changes on; `t` and `d` the smallest change and the far size in millimetres, when chosen. `viewLink.js` checks each; a malformed `v` is dropped and the rest of the view kept. |
 | Capture | `captureViewState({ comparison })` from `ThreeViewer.linkedComparison()`: null unless comparing a version or a Nextcloud file with its model loaded; `x` only while Changes is shown, `t`/`d` from `changesToleranceMm`/`changesFarMm`. A bookmark deletes it, as `chosen`; the public link takes only the camera and parts. |
 | Apply | `applyLinkedComparison(c, view)`, from `applyLinkedView` when the link names one, in the full viewer for a logged-in user with a model loaded that Compare is offered for: enters comparison mode, loads the version or the file as the pickers do, awaits the placing (`addLoadedComparisonModel` now returns a promise settled after its fit) and the saved fit, turns Overlay on, sets the link's sizes after the pair's own are read, runs Changes when offered, and puts the link's camera back last. Any failure: the toast, comparison mode left, the rest as applied. |
 | The file's path | `fetchStatus([id])`: `dir` and `name` (relative to the reader's home); `'/' + name` for a file at the top. A file the reader cannot read is absent from the answer. |
@@ -67,12 +67,12 @@ type the same sizes. A link copied while comparing should open comparing.
 
 ## Testing
 
-- `viewLink.test.js`: `c` round-trips; each malformed field drops `c` and keeps the rest.
+- `viewLink.test.js`: `v` round-trips; each malformed field drops `v` and keeps the rest.
 - Wiring (`comparisonInViewLinkWiring.test.js`): `getViewState` passes the comparison; a bookmark
   drops it; `applyLinkedView` calls `applyLinkedComparison`; the link's camera is applied after.
 - `linkedComparison` helper tests: capture for a version, a file, a local model (none); the path
   from a status; apply's order with fakes (load, placing, overlay, sizes, Changes, camera) and its
   failures (no version, no status, a load that fails).
 - Browser (`view-links.spec.ts`): a link copied while comparing with an earlier version with
-  Overlay on and Changes on carries `c`; opened, it compares the same version with Overlay and
+  Overlay on and Changes on carries `v`; opened, it compares the same version with Overlay and
   Changes on.
