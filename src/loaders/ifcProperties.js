@@ -7,13 +7,13 @@
  * The loader reads geometry and nothing else, so opening a model costs what it always did.
  * This opens the file again, once, when the Parts panel is first shown for it, and reads
  * what the tree needs to name and group the elements (`describe`: name, type and storey),
- * then, only for an element that is chosen, its property sets and quantities (`read`), or,
- * once something is typed in the filter, every element's at once (`index`).
+ * then, only for an element that is chosen, its material, property sets and quantities
+ * (`read`), or, once something is typed in the filter, every element's at once (`index`).
  */
 
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import { translate as t } from '@nextcloud/l10n'
-import { IFCRELCONTAINEDINSPATIALSTRUCTURE, IFCRELDEFINESBYPROPERTIES, IFCRELDEFINESBYTYPE } from 'web-ifc'
+import { IFCPROJECT, IFCRELASSOCIATESMATERIAL, IFCRELCONTAINEDINSPATIALSTRUCTURE, IFCRELDEFINESBYPROPERTIES, IFCRELDEFINESBYTYPE, IFCUNITASSIGNMENT } from 'web-ifc'
 import { createIfcApi, ifcTypeLabel } from './ifcRuntime.js'
 import { searchable } from '../utils/partSearch.js'
 
@@ -29,6 +29,25 @@ const INDEX_SLICE_MS = 12
 
 /** The attributes of an element worth listing beside its property sets. */
 const ATTRIBUTES = ['Description', 'ObjectType', 'Tag', 'PredefinedType']
+
+/** A length unit's symbol, by its SI prefix, or by the name of a unit converted from one. */
+const LENGTH_PREFIXES = { NANO: 'nm', MICRO: 'µm', MILLI: 'mm', CENTI: 'cm', DECI: 'dm', DECA: 'dam', HECTO: 'hm', KILO: 'km' }
+const CONVERTED_LENGTHS = { foot: 'ft', feet: 'ft', inch: 'in', yard: 'yd', mile: 'mi' }
+
+/** How many materials or layers of one element are listed at most. */
+const MAX_MATERIAL_ROWS = 50
+
+/**
+ * The references in a field that holds one or a list, as line IDs.
+ *
+ * @param {object|Array|null} [field] - `{value}` or a list of them
+ * @return {number[]} The IDs
+ */
+function refs(field) {
+	return (Array.isArray(field) ? field : field ? [field] : [])
+		.map((ref) => ref?.value)
+		.filter(Number.isFinite)
+}
 
 /**
  * What web-ifc wraps a value in, as text.
@@ -120,6 +139,217 @@ export async function openIfcProperties(file) {
 		}
 	}
 
+	// What the elements are made of: each line read at most once, materials being shared
+	// by many elements. A reference that is not there is not asked for: web-ifc logs an
+	// error for it.
+	const materialLines = new Map()
+	const materialLine = (id) => {
+		if (!Number.isFinite(id)) {
+			return null
+		}
+		if (!materialLines.has(id)) {
+			let line = null
+			try {
+				line = api.GetLine(modelID, id, false) ?? null
+			} catch { /* a line it cannot read names nothing */ }
+			materialLines.set(id, line)
+		}
+		return materialLines.get(id)
+	}
+	const materialName = (id) => formatValue(materialLine(id)?.Name)
+
+	/**
+	 * The length unit an assignment gives.
+	 *
+	 * @param {number} assignmentID - An IfcUnitAssignment
+	 * @return {?string} Its symbol; '' for one unknown; null when it gives no length unit
+	 */
+	const lengthUnitIn = (assignmentID) => {
+		for (const unitID of refs(api.GetLine(modelID, assignmentID, false)?.Units)) {
+			const unit = api.GetLine(modelID, unitID, false)
+			if (unit?.UnitType?.value !== 'LENGTHUNIT') {
+				continue
+			}
+			const name = String(unit.Name?.value ?? '')
+			if (name === 'METRE') {
+				return unit.Prefix?.value ? (LENGTH_PREFIXES[unit.Prefix.value] ?? '') : 'm'
+			}
+			return CONVERTED_LENGTHS[name.toLowerCase()] ?? ''
+		}
+		return null
+	}
+	// The file's length unit, for a layer's thickness: the project's, or else the first one
+	// the file assigns; '' when it says none or one unknown
+	let lengthSymbol = null
+	const lengthUnit = () => {
+		if (lengthSymbol !== null) {
+			return lengthSymbol
+		}
+		lengthSymbol = ''
+		try {
+			const candidates = []
+			const projects = api.GetLineIDsWithType(modelID, IFCPROJECT)
+			for (let i = 0; i < projects.size(); i++) {
+				candidates.push(api.GetLine(modelID, projects.get(i), false)?.UnitsInContext?.value)
+			}
+			const assignments = api.GetLineIDsWithType(modelID, IFCUNITASSIGNMENT)
+			for (let i = 0; i < assignments.size(); i++) {
+				candidates.push(assignments.get(i))
+			}
+			for (const id of candidates.filter(Number.isFinite)) {
+				const symbol = lengthUnitIn(id)
+				if (symbol !== null) {
+					lengthSymbol = symbol
+					break
+				}
+			}
+		} catch { /* no unit: the thickness as a number */ }
+		return lengthSymbol
+	}
+	const thicknessOf = (layer) => {
+		const value = formatValue(layer?.LayerThickness)
+		return value === '' ? '' : [value, lengthUnit()].filter(Boolean).join(' ')
+	}
+	const joined = (...parts) => parts.filter((part) => part !== '').join(', ')
+
+	// A layer, a profile and a constituent as a row, in a set or given alone
+	const layerRow = (layer, n) => ({
+		name: formatValue(layer?.Name) || t('threedviewer', 'Layer {n}', { n }),
+		value: joined(materialName(layer?.Material?.value), thicknessOf(layer)),
+	})
+	const profileRow = (profile, n) => ({
+		name: formatValue(profile?.Name) || t('threedviewer', 'Profile {n}', { n }),
+		value: joined(materialName(profile?.Material?.value), formatValue(materialLine(profile?.Profile?.value)?.ProfileName)),
+	})
+	const constituentRow = (constituent, n) => ({
+		name: formatValue(constituent?.Name) || formatValue(constituent?.Category) || t('threedviewer', 'Constituent {n}', { n }),
+		value: materialName(constituent?.Material?.value),
+	})
+
+	/**
+	 * What a relation names, as rows, read by its fields rather than its class: the use of a
+	 * set, a set of layers, profiles or constituents, one of those alone, a list, or a
+	 * material. A set that names itself, or past two steps, gives nothing.
+	 *
+	 * @param {number} id - What the relation names
+	 * @param {number} [depth] - How many uses were followed to get here
+	 * @return {{name: string, value: string}[]} The rows
+	 */
+	const materialRowsOf = (id, depth = 0) => {
+		const line = materialLine(id)
+		if (!line || depth > 2) {
+			return []
+		}
+		const listed = (field, row) => refs(field).slice(0, MAX_MATERIAL_ROWS)
+			.map((part, i) => row(materialLine(part), i + 1))
+			.filter(({ value }) => value !== '')
+		if ('ForLayerSet' in line || 'ForProfileSet' in line) {
+			return materialRowsOf((line.ForLayerSet ?? line.ForProfileSet)?.value, depth + 1)
+		}
+		if ('MaterialLayers' in line) {
+			return listed(line.MaterialLayers, layerRow)
+		}
+		if ('MaterialProfiles' in line) {
+			return listed(line.MaterialProfiles, profileRow)
+		}
+		if ('MaterialConstituents' in line) {
+			return listed(line.MaterialConstituents, constituentRow)
+		}
+		const alone = 'LayerThickness' in line ? layerRow : 'Profile' in line ? profileRow : 'Material' in line ? constituentRow : null
+		if (alone) {
+			return [alone(line, 1)].filter(({ value }) => value !== '')
+		}
+		const value = 'Materials' in line
+			? refs(line.Materials).slice(0, MAX_MATERIAL_ROWS).map(materialName).filter(Boolean).join(', ')
+			: formatValue(line.Name)
+		return value === '' ? [] : [{ name: t('threedviewer', 'Material'), value }]
+	}
+	const materialRows = new Map()
+	const rowsOfMaterial = (id) => {
+		if (!Number.isFinite(id)) {
+			return []
+		}
+		if (!materialRows.has(id)) {
+			materialRows.set(id, materialRowsOf(id))
+		}
+		return materialRows.get(id)
+	}
+
+	/**
+	 * What an element is made of: its own material, or, with nothing listed of its own, its
+	 * type's.
+	 *
+	 * @param {?number} ownID - What the element's relation names
+	 * @param {function(): ?number} typeMaterial - What its type's names, asked only when needed
+	 * @return {?{name: string, fromType: boolean, properties: {name: string, value: string}[]}} The set
+	 */
+	const materialSet = (ownID, typeMaterial) => {
+		const own = rowsOfMaterial(ownID)
+		if (own.length > 0) {
+			return { name: t('threedviewer', 'Material'), fromType: false, properties: own }
+		}
+		const typed = rowsOfMaterial(typeMaterial())
+		return typed.length > 0 ? { name: t('threedviewer', 'Material'), fromType: true, properties: typed } : null
+	}
+
+	// One element's own relations, which web-ifc gives as its inverse attributes, so a chosen
+	// element is read without going through the file's relations
+	const inverseOf = (id, key) => {
+		try {
+			return refs(api.GetLine(modelID, id, false, true, key)?.[key])
+		} catch {
+			return []
+		}
+	}
+	const ownMaterialOf = (id) => inverseOf(id, 'HasAssociations')
+		.map((relationID) => materialLine(relationID)?.RelatingMaterial?.value)
+		.find(Number.isFinite) ?? null
+	// IFC4 names an element's type in IsTypedBy, IFC2X3 among IsDefinedBy
+	const typeOfElement = (id) => ['IsTypedBy', 'IsDefinedBy']
+		.flatMap((key) => inverseOf(id, key))
+		.map((relationID) => materialLine(relationID)?.RelatingType?.value)
+		.find(Number.isFinite) ?? null
+
+	/**
+	 * Which material each element and each type is given, from the file's relations, for the
+	 * filter: the first relation naming an object is its own.
+	 *
+	 * @param {function(): Promise<boolean>} turn - Gives the browser a turn when due; false
+	 *   once the model is closed
+	 * @return {Promise<?Map<number, number>>} Each object's material; null once closed
+	 */
+	let links = null
+	const materialLinks = async (turn) => {
+		if (links) {
+			return links
+		}
+		const own = new Map()
+		let relations
+		try {
+			relations = api.GetLineIDsWithType(modelID, IFCRELASSOCIATESMATERIAL)
+		} catch {
+			relations = { size: () => 0 }
+		}
+		for (let i = 0; i < relations.size(); i++) {
+			try {
+				const relation = api.GetLine(modelID, relations.get(i), false)
+				const material = relation?.RelatingMaterial?.value
+				if (Number.isFinite(material)) {
+					for (const object of refs(relation.RelatedObjects)) {
+						if (!own.has(object)) {
+							own.set(object, material)
+						}
+					}
+				}
+			} catch { /* a relation it cannot read gives nothing */ }
+			if (!await turn()) {
+				return null
+			}
+		}
+		links = own
+		return links
+	}
+
 	return {
 		/**
 		 * The name, type and global ID of each element, and which storey, building or space
@@ -191,6 +421,13 @@ export async function openIfcProperties(file) {
 			if (attributes.length > 0) {
 				sets.push({ name: t('threedviewer', 'Attributes'), fromType: false, properties: attributes })
 			}
+			const material = materialSet(ownMaterialOf(expressID), () => {
+				const typeID = typeOfElement(expressID)
+				return typeID === null ? null : ownMaterialOf(typeID)
+			})
+			if (material) {
+				sets.push(material)
+			}
 			for (const [fromType, includeTypes] of [[false, false], [true, true]]) {
 				let found = []
 				try {
@@ -236,7 +473,7 @@ export async function openIfcProperties(file) {
 				if (!wanted.has(expressID)) {
 					return
 				}
-				if (kind !== 'attributes') {
+				if (kind === 'own' || kind === 'type') {
 					if (!counts.has(expressID)) {
 						counts.set(expressID, { own: 0, type: 0 })
 					}
@@ -254,9 +491,6 @@ export async function openIfcProperties(file) {
 				}
 				index.get(expressID).push(list)
 			}
-			const refs = (field) => (Array.isArray(field) ? field : field ? [field] : [])
-				.map((ref) => ref?.value)
-				.filter(Number.isFinite)
 			// Exporters often write a set per element and share the property lines between
 			// them, so both are read once
 			const properties = new Map()
@@ -271,6 +505,8 @@ export async function openIfcProperties(file) {
 				}
 				return properties.get(lineID)
 			}
+			// Each element's type, for the material of an element with none of its own
+			const typeOf = new Map()
 			const sets = new Map()
 			const listOf = (setID) => {
 				if (!sets.has(setID)) {
@@ -317,6 +553,9 @@ export async function openIfcProperties(file) {
 					try {
 						const relation = api.GetLine(modelID, relations.get(i), false)
 						const objects = refs(relation?.RelatedObjects).filter((object) => wanted.has(object))
+						if (kind === 'type' && Number.isFinite(relation?.RelatingType?.value)) {
+							objects.forEach((object) => typeOf.set(object, relation.RelatingType.value))
+						}
 						const lists = objects.length > 0 ? setsOf(relation).map(listOf) : []
 						for (const object of objects) {
 							lists.forEach((list) => add(object, list, kind))
@@ -325,6 +564,20 @@ export async function openIfcProperties(file) {
 					if (due() && !await pause()) {
 						return new Map()
 					}
+				}
+			}
+			// What each is made of, as the panel lists it
+			const own = await materialLinks(async () => !due() || pause())
+			if (!own) {
+				return new Map()
+			}
+			for (const expressID of wanted) {
+				const material = materialSet(own.get(expressID), () => own.get(typeOf.get(expressID)))
+				if (material) {
+					add(expressID, material.properties.map(({ name, value }) => searchable(name, value)), 'material')
+				}
+				if (due() && !await pause()) {
+					return new Map()
 				}
 			}
 			return index
