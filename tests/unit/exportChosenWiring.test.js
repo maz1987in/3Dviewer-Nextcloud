@@ -23,7 +23,7 @@ describe('App', () => {
 
 	test('gives the slicer dialog the parts chosen when it opens, and nothing otherwise', () => {
 		expect(APP).toMatch(/onSendToSlicer\(\{ shownOnly = false, chosenOnly = false \} = \{\}\)/)
-		expect(APP).toContain('this.slicerChosen = chosenOnly ? (this.partsApi?.chosenNodes?.() ?? []) : null')
+		expect(APP).toContain('this.slicerChosen = chosenOnly ? markRaw(this.partsApi?.chosenNodes?.() ?? []) : null')
 		expect(APP).toContain(':chosenParts="slicerChosen"')
 		expect(APP).toMatch(/slicerChosen: null,/)
 	})
@@ -50,6 +50,6 @@ describe('the slicer dialog', () => {
 	test('takes the parts chosen, never sends the file as it is for them, and writes only them', () => {
 		expect(SLICER).toMatch(/chosenParts: \{\s*type: Array,\s*default: null,\s*\}/)
 		expect(SLICER).toContain('chosen: props.chosenParts,')
-		expect(SLICER).toContain("(await import('../utils/shownForExport.js')).exportScope({ shown: props.shownOnly, chosen: props.chosenParts })")
+		expect(SLICER).toContain("(await import('../utils/shownForExport.js')).exportScope({ shown: props.shownOnly, chosen: props.chosenParts && toRaw(props.chosenParts).map((node) => toRaw(node)) })")
 	})
 })

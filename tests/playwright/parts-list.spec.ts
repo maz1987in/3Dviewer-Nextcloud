@@ -766,6 +766,29 @@ test.describe('exporting only the parts showing', () => {
 		expect(await exportStl(page)).toBe(12)
 		expect(errors).toEqual([])
 	})
+
+	test('only the parts chosen: Send to Slicer sends those parts', async ({ page }) => {
+		const uploads: Buffer[] = []
+		await page.route('**/apps/threedviewer/api/slicer/temp*', (route) => {
+			uploads.push(route.request().postDataBuffer() ?? Buffer.alloc(0))
+			return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, downloadUrl: 'http://127.0.0.1:9/model.stl', fileId: 1 }) })
+		})
+		const { errors } = await openViewer(page, server.url, ASSEMBLY)
+		await openParts(page)
+		await panel(page).locator('.section-header[aria-controls="panel-section-export"]').click()
+		await row(page, /^Bolt/).click()
+		await row(page, /^Housing/).click({ modifiers: ['ControlOrMeta'] })
+		await onlyChosen(page).click()
+
+		await panel(page).getByRole('button', { name: /^Send to Slicer/ }).click()
+		await expect(page.locator('.slicer-modal')).toBeVisible()
+		await page.locator('.slicer-modal').getByRole('button', { name: /^Open in / }).first().click()
+
+		await expect.poll(() => uploads.length).toBe(1)
+		// The bolt, and the housing's lid and base: three cubes of six
+		expect(uploads[0].readUInt32LE(80)).toBe(3 * 12)
+		expect(errors).toEqual([])
+	})
 })
 
 test.describe('the Parts tree from the keyboard', () => {

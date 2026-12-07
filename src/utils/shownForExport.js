@@ -15,8 +15,9 @@
  * once parts are together and in their final place, so a stand-in copies final matrices.
  *
  * The same plan writes only the parts chosen in the Parts panel (`planExport` with
- * `chosen`): the chosen nodes with all under them, the nodes above them to place them, and
- * nothing else, with the own geometry of a mesh above a chosen part left out as above.
+ * `chosen`): the chosen nodes with all under them, the nodes above them to place them (and
+ * the bones a chosen skinned mesh is bound to), and nothing else, with the own geometry of a
+ * mesh above a chosen part left out as above.
  *
  * Plain module, no Vue and no DOM.
  */
@@ -55,10 +56,20 @@ export function planExport(root, { shown = true, chosen = null } = {}) {
 	const kept = chosen ? new Set(chosen) : null
 	// The nodes a chosen one is under, which are kept to place it
 	const above = new Set()
-	for (const node of chosen ?? []) {
-		for (let up = node.parent; up && up !== root; up = up.parent) {
+	const keepAbove = (node) => {
+		for (let up = node; up && up !== root && !above.has(up); up = up.parent) {
 			above.add(up)
 		}
+	}
+	for (const node of chosen ?? []) {
+		keepAbove(node.parent)
+		// A skinned mesh chosen is drawn by its bones: they are kept to bind it, as nodes
+		// that place, and what else hangs off them is left out unless chosen
+		node.traverse((inside) => {
+			if (inside.isSkinnedMesh) {
+				inside.skeleton?.bones.forEach((bone) => bone && keepAbove(bone))
+			}
+		})
 	}
 	const walk = (node, inside) => {
 		for (const child of node.children) {

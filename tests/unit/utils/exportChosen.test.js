@@ -121,6 +121,27 @@ describe('only the parts chosen', () => {
 		expect(names(root)).toHaveLength(8)
 	})
 
+	test('a chosen skinned mesh keeps the bones it is bound to, and leaves out what hangs off them unchosen', () => {
+		const hips = new THREE.Bone()
+		hips.name = 'Hips'
+		const spine = new THREE.Bone()
+		spine.name = 'Spine'
+		const hand = new THREE.Bone()
+		hand.name = 'Hand'
+		hips.add(spine)
+		spine.add(hand)
+		hand.add(mesh('Sword'))
+		const body = new THREE.SkinnedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial())
+		body.name = 'Body'
+		const armature = group('Armature', hips, body, mesh('Clothes'))
+		const root = group('Root', armature, mesh('Ground'))
+		root.updateMatrixWorld(true)
+		body.bind(new THREE.Skeleton([hips, spine, hand]))
+
+		expect(exportScope({ shown: false, chosen: [body] }).withShownOnly(root, () => names(root)))
+			.toEqual(['Root', 'Armature', 'Hips', 'Spine', 'Hand', 'Body'])
+	})
+
 	test('no choice is the parts showing, as before', () => {
 		const { root, boltA } = assembly()
 		boltA.visible = false

@@ -159,7 +159,7 @@
 </template>
 
 <script>
-import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick, toRaw } from 'vue'
 import ViewerIcon from './ViewerIcon.vue'
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import { translate as t } from '@nextcloud/l10n'
@@ -337,7 +337,8 @@ export default {
 		 */
 		// What leaves out the parts not showing or not chosen, loaded only when some are to be
 		const loadShown = async () => (props.shownOnly || props.chosenParts
-			? (await import('../utils/shownForExport.js')).exportScope({ shown: props.shownOnly, chosen: props.chosenParts })
+			// The model's own nodes, not proxies of them, which would match none of it
+			? (await import('../utils/shownForExport.js')).exportScope({ shown: props.shownOnly, chosen: props.chosenParts && toRaw(props.chosenParts).map((node) => toRaw(node)) })
 			: null)
 
 		const exportModel = async (format = 'stl') => {

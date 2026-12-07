@@ -277,7 +277,7 @@
 </template>
 
 <script>
-import { defineAsyncComponent } from 'vue'
+import { defineAsyncComponent, markRaw } from 'vue'
 import ToastContainer from './components/ToastContainer.vue'
 import ThreeViewer from './components/ThreeViewer.vue'
 import MinimalTopBar from './components/MinimalTopBar.vue'
@@ -1093,8 +1093,10 @@ export default {
 			// Open the slicer modal, for only the parts showing when the panel asks
 			if (this.modelLoaded) {
 				this.slicerShownOnly = shownOnly
-				// The parts chosen as the dialog opens, which it sends whatever is chosen later
-				this.slicerChosen = chosenOnly ? (this.partsApi?.chosenNodes?.() ?? []) : null
+				// The parts chosen as the dialog opens, which it sends whatever is chosen later.
+				// Kept raw: data is made reactive, and proxies of the nodes would match none of
+				// the model's own when the export walks it
+				this.slicerChosen = chosenOnly ? markRaw(this.partsApi?.chosenNodes?.() ?? []) : null
 				this.showSlicerModal = true
 			} else {
 				this.pushToast({
