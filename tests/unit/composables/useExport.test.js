@@ -332,8 +332,8 @@ describe('useExport — handing the file to onFile instead of downloading it', (
 		await exp.exportAsGLB(mesh, 'part', { onFile, paced: false })
 
 		expect(onFile).toHaveBeenCalledTimes(3)
-		// Paced, the three pause about 2.7 s between them
-		expect(Date.now() - started).toBeLessThan(300)
+		// Paced, the three pause about 2.7 s between them; a slow runner still writes them in far less
+		expect(Date.now() - started).toBeLessThan(1000)
 	})
 
 	it('gives every format\'s file and name to onFile, and downloads nothing', async () => {

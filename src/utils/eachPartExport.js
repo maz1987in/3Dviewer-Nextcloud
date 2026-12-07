@@ -37,8 +37,9 @@ export function partFileNames(labels, base, ext) {
 }
 
 /**
- * Write each part's file, in order. A part the format cannot hold is left out; with none
- * left, the set fails as one export of them would. Any other failure stops the set.
+ * Write each part's file, in order, the browser given a turn before each. A part the format
+ * cannot hold is left out; with none left, the set fails as one export of them would. Any
+ * other failure stops the set.
  *
  * @param {Array<{node: object, label: string}>} parts - The parts
  * @param {{base: string, ext: string}} naming - The model's name and the format's extension
@@ -52,6 +53,10 @@ export async function exportEach(parts, { base, ext }, writeOne) {
 	const files = []
 	let nothing = null
 	for (let i = 0; i < parts.length; i++) {
+		// A turn for the browser before each part: STL and OBJ are written in one call each,
+		// and without it the whole set would run in one task, the page frozen and the
+		// export's progress never drawn
+		await new Promise((resolve) => setTimeout(resolve, 0))
 		try {
 			files.push(await writeOne(parts[i], names[i].slice(0, -(ext.length + 1))))
 		} catch (error) {

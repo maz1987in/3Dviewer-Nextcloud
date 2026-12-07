@@ -171,6 +171,20 @@ describe('exportPartsEach, when a save fails or there is no part', () => {
 	})
 })
 
+describe('the page while each part is written', () => {
+	test('the browser gets a turn before each part, so the export\'s progress is drawn and the page answers', async () => {
+		const events = []
+		const parts = [{ node: {}, label: 'Bolt' }, { node: {}, label: 'Nut' }]
+		const written = exportEach(parts, { base: 'm', ext: 'stl' }, async (part) => {
+			events.push(part.label)
+			return { blob: new Blob(['x']), name: part.label }
+		})
+		setTimeout(() => events.push('a turn'), 0)
+		await written
+		expect(events).toEqual(['Bolt', 'a turn', 'Nut'])
+	})
+})
+
 describe('writePartsEach, the viewer\'s call', () => {
 	test('picks the format\'s export and downloads the set through the export\'s own download', async () => {
 		const root = new THREE.Group()
