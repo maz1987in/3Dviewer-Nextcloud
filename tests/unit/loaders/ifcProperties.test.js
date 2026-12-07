@@ -451,6 +451,16 @@ describe('what an element is made of', () => {
 		expect((await material(fakeApi({ units }), 26)).properties[0].value).toBe(value)
 	})
 
+	it('takes the first of two materials an element is given, in the panel and the filter alike', async () => {
+		const api = fakeApi({ extra: { 206: { RelatingMaterial: { value: 102 }, RelatedObjects: [{ value: 26 }, { value: 28 }] } } })
+		expect((await material(api, 26)).properties[0]).toEqual({ name: 'Layer 1', value: 'Plaster, 12.5 mm' })
+		createIfcApi.mockResolvedValue(api)
+		const reader = await openIfcProperties(file())
+		const index = await reader.index([26, 28])
+		expect(index.get(26).flat().map((p) => p.value)).toContain('Plaster, 12.5 mm')
+		expect(index.get(26).flat().map((p) => p.value)).not.toContain('Concrete C30/37')
+	})
+
 	it('lists nothing for a material it cannot read, and never follows a set into itself', async () => {
 		const api = fakeApi({ extra: {
 			32: { Name: wrap('Beam'), Description: wrap('Spare') },
@@ -576,6 +586,10 @@ describe('how an element is classified', () => {
 			33: { NotationFacets: [{ type: 5, value: 34 }, { type: 5, value: 35 }] },
 			34: { NotationValue: wrap('B20') },
 			35: { NotationValue: wrap('10') },
+			// Another system, which only the type is classified in
+			50: { Source: wrap('CSI'), Edition: wrap('2012'), EditionDate: null, Name: wrap('OmniClass'), Description: null, Location: null, ReferenceTokens: null },
+			51: { Location: null, Identification: wrap('21-02 10 10', 'IFCIDENTIFIER'), Name: wrap('Exterior Walls'), ReferencedSource: { type: 5, value: 50 }, Description: null, Sort: null },
+			230: { RelatingClassification: { value: 51 }, RelatedObjects: [{ value: 60 }] },
 			40: { Location: null, Identification: wrap('X1', 'IFCIDENTIFIER'), Name: wrap('Loop'), ReferencedSource: { type: 5, value: 40 }, Description: null, Sort: null },
 			200: { RelatingClassification: { value: 21 }, RelatedObjects: [{ value: 10 }] },
 			201: { RelatingClassification: { value: 25 }, RelatedObjects: [{ value: 10 }] },
@@ -613,11 +627,12 @@ describe('how an element is classified', () => {
 		}
 	}
 	const file = () => ({ arrayBuffer: async () => new ArrayBuffer(8) })
-	const classification = async (api, expressID) => {
+	const classifications = async (api, expressID) => {
 		createIfcApi.mockResolvedValue(api)
 		const reader = await openIfcProperties(file())
-		return (await reader.read(expressID)).sets.find((set) => set.name === 'Classification')
+		return (await reader.read(expressID)).sets.filter((set) => set.name === 'Classification')
 	}
+	const classification = async (api, expressID) => (await classifications(api, expressID))[0]
 
 	it('lists each reference under its system, as its code and title, once each', async () => {
 		expect(await classification(fakeApi(), 10)).toEqual({
@@ -641,8 +656,36 @@ describe('how an element is classified', () => {
 	})
 
 	it('takes the type\'s for an element with none of its own, and says so', async () => {
-		expect(await classification(fakeApi(), 11)).toEqual({ name: 'Classification', fromType: true, properties: [{ name: 'Uniclass 2015', value: 'EF_25_10 – External walls' }] })
-		expect((await classification(fakeApi(), 10)).fromType).toBe(false)
+		expect(await classifications(fakeApi(), 11)).toEqual([{ name: 'Classification', fromType: true, properties: [{ name: 'Uniclass 2015', value: 'EF_25_10 – External walls' }, { name: 'OmniClass', value: '21-02 10 10 – Exterior Walls' }] }])
+	})
+
+	it('takes the type\'s in the systems the element has none of its own in, and says so', async () => {
+		// The wall's own Uniclass code stands for its type's; its type's OmniClass code is the only one
+		expect((await classifications(fakeApi(), 10)).map(({ fromType, properties }) => [fromType, properties.map((p) => `${p.name}: ${p.value}`)])).toEqual([
+			[false, ['Uniclass 2015: Ss_25_10_30 – Wall systems', 'Classification: 21-02 10 10 – Exterior Walls', 'Uniclass 2015: Ss_25_10 – Framed wall systems']],
+			[true, ['OmniClass: 21-02 10 10 – Exterior Walls']],
+		])
+	})
+
+	it('follows a reference up as many as 8 sources to its system', async () => {
+		const chain = (length, first) => {
+			const lines = { [first]: { Source: wrap('X'), Edition: null, Name: wrap('Deep') } }
+			for (let i = 1; i <= length; i++) {
+				lines[first + i] = { Identification: wrap(`L${i}`, 'IFCIDENTIFIER'), Name: null, ReferencedSource: { type: 5, value: first + i - 1 } }
+			}
+			return lines
+		}
+		const api = fakeApi({
+			...chain(8, 800), 900: { RelatingClassification: { value: 808 }, RelatedObjects: [{ value: 13 }] },
+			...chain(9, 820), 901: { RelatingClassification: { value: 829 }, RelatedObjects: [{ value: 14 }] },
+		})
+		expect((await classification(api, 13)).properties).toEqual([{ name: 'Deep', value: 'L8' }])
+		expect((await classification(api, 14)).properties).toContainEqual({ name: 'Classification', value: 'L9' })
+	})
+
+	it('shows a code its title repeats once', async () => {
+		const api = fakeApi({ 41: { Identification: wrap('Wall', 'IFCIDENTIFIER'), Name: wrap('Wall'), ReferencedSource: { type: 5, value: 20 } }, 902: { RelatingClassification: { value: 41 }, RelatedObjects: [{ value: 13 }] } })
+		expect((await classification(api, 13)).properties).toEqual([{ name: 'Uniclass 2015', value: 'Wall' }])
 	})
 
 	it('names a system an element is classified by as a whole', async () => {
@@ -659,7 +702,8 @@ describe('how an element is classified', () => {
 	})
 
 	it('lists at most 20', async () => {
-		const extra = {}
+		// References that give nothing do not count
+		const extra = { 590: { Identification: null, Name: null, ReferencedSource: null }, 591: { RelatingClassification: { value: 590 }, RelatedObjects: [{ value: 15 }] } }
 		for (let i = 0; i < 25; i++) {
 			extra[600 + i] = { Identification: wrap(`C${i}`, 'IFCIDENTIFIER'), Name: null, ReferencedSource: null }
 			extra[700 + i] = { RelatingClassification: { value: 600 + i }, RelatedObjects: [{ value: 15 }] }
@@ -674,16 +718,38 @@ describe('how an element is classified', () => {
 		api.properties.getPropertySets.mockImplementation(async (model, id, recursive, includeTypes) => (includeTypes ? [] : [{ Name: wrap('Pset_WallCommon'), HasProperties: [{ value: 400 }] }]))
 		createIfcApi.mockResolvedValue(api)
 		const reader = await openIfcProperties(file())
-		expect((await reader.read(10)).sets.map((set) => set.name)).toEqual(['Attributes', 'Material', 'Classification', 'Pset_WallCommon'])
+		expect((await reader.read(10)).sets.map((set) => set.name)).toEqual(['Attributes', 'Material', 'Classification', 'Classification', 'Pset_WallCommon'])
 	})
 
-	it('reads only the chosen element\'s own relations', async () => {
+	it('reads only the chosen element\'s own relations, each once', async () => {
 		const api = fakeApi()
 		createIfcApi.mockResolvedValue(api)
 		const reader = await openIfcProperties(file())
 		await reader.read(10)
-		await reader.read(11)
-		expect(api.GetLineIDsWithType).not.toHaveBeenCalledWith(7, 7)
+		// No other element's relations
+		for (const relation of [204, 205, 206, 208]) {
+			expect(api.GetLine).not.toHaveBeenCalledWith(7, relation, false)
+		}
+		const asked = (id, key) => api.GetLine.mock.calls.filter(([, line, , withInverse, inverseKey]) => line === id && withInverse && inverseKey === key).length
+		expect(asked(10, 'HasAssociations')).toBe(1)
+		expect(asked(60, 'HasAssociations')).toBe(1)
+		expect(asked(10, 'IsTypedBy')).toBe(1)
+		// IFC4 named the type; IFC2X3's place for it is not asked
+		expect(asked(10, 'IsDefinedBy')).toBe(0)
+	})
+
+	it('asks nothing more of an element\'s type in a file of no classifications', async () => {
+		const api = fakeApi()
+		api.GetLineIDsWithType.mockImplementation((model, type) => {
+			const list = { 3: [210], 4: [220] }[type] ?? []
+			return { size: () => list.length, get: (i) => list[i] }
+		})
+		createIfcApi.mockResolvedValue(api)
+		const reader = await openIfcProperties(file())
+		const { sets } = await reader.read(10)
+		expect(sets.map((set) => set.name)).toEqual(['Material'])
+		// Its own material: its type is not needed
+		expect(api.GetLine.mock.calls.filter(([, , , withInverse]) => withInverse).map(([, line, , , key]) => `${line} ${key}`)).toEqual(['10 HasAssociations'])
 	})
 
 	it('lets the filter find elements by them, the type\'s too, reading the relations once', async () => {
@@ -692,8 +758,8 @@ describe('how an element is classified', () => {
 		const reader = await openIfcProperties(file())
 		const index = await reader.index([10, 11, 12, 13])
 		const rows = (id) => (index.get(id) ?? []).flat().map((p) => `${p.name}: ${p.value}`)
-		expect(rows(10)).toEqual(expect.arrayContaining(['Uniclass 2015: Ss_25_10_30 – Wall systems', 'Classification: 21-02 10 10 – Exterior Walls', 'Uniclass 2015: Ss_25_10 – Framed wall systems']))
-		expect(rows(11)).toContain('Uniclass 2015: EF_25_10 – External walls')
+		expect(rows(10).filter((row) => !row.startsWith('Material'))).toEqual(['Uniclass 2015: Ss_25_10_30 – Wall systems', 'Classification: 21-02 10 10 – Exterior Walls', 'Uniclass 2015: Ss_25_10 – Framed wall systems', 'OmniClass: 21-02 10 10 – Exterior Walls'])
+		expect(rows(11)).toEqual(['Uniclass 2015: EF_25_10 – External walls', 'OmniClass: 21-02 10 10 – Exterior Walls'])
 		expect(rows(12)).toContain('Classification: B20 10')
 		expect(rows(13).filter((row) => row.startsWith('Classification') || row.startsWith('Uniclass'))).toEqual([])
 		expect((index.get(10) ?? []).flat().find((p) => p.value === 'Ss_25_10_30 – Wall systems').text).toBe('uniclass 2015: ss_25_10_30 – wall systems')

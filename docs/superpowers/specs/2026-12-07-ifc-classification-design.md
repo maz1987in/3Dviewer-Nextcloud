@@ -17,8 +17,10 @@ classification. So a reader cannot see a wall's code, or find every element unde
   reference:
   - the row is named after the classification system it belongs to ("Uniclass 2015");
   - its value is the code and the title: "Ss_25_10_30 – Wall systems".
-- An element with no classification of its own shows its type's, marked as from the type,
-  as Material does.
+- An element shows its type's references in the systems it has none of its own in, as a
+  second set marked as from the type. A code of the element's own stands for its type's
+  in that system, but systems do not replace each other: a wall with its own Uniclass code
+  still shows its type's OmniClass code.
 - The filter finds elements by them: typing "Ss_25_10" or "wall systems" lists the
   elements under that code.
 
@@ -47,14 +49,21 @@ classification. So a reader cannot see a wall's code, or find every element unde
     (an `IfcClassification`); its `Name` names the row;
   - an IFC2X3 `IfcClassificationNotation` gives one row named "Classification", whose value
     is its facets' `NotationValue`s, joined by spaces.
-- The value is the code and the title joined by " – ". A reference with only one of them
-  shows that one, and a reference with neither shows nothing.
+- The value is the code and the title joined by " – ". A reference with only one of them,
+  or whose title repeats its code, shows that one, and a reference with neither shows
+  nothing.
 - The rows of one element are its relations' references, in the file's order, with
   repeats dropped, at most 20.
-- **Read on click:** `HasAssociations` is already read for the material, and the
-  relations that have `RelatingClassification` give the references. The type's are read
-  only when the element has none.
-- **Index:** one pass over `IFCRELASSOCIATESCLASSIFICATION`, in the slices that give the
+- **Read on click:** each inverse attribute is asked once. Each costs web-ifc a pass over
+  that kind of relation:
+  - the element's `HasAssociations` give both its material and its references;
+  - its type is looked for in `IsDefinedBy` only when `IsTypedBy` names none;
+  - in a file with no `IfcRelAssociatesClassification`, the type is not asked about
+    classifications.
+
+  A click on 50,000 walls stays at about 11 ms.
+- **Index:** materials keep each object's first relation only, as before; one pass over
+  `IFCRELASSOCIATESCLASSIFICATION`, in the slices that give the
   browser a turn, as the material relations are read. It keeps each object's references
   in order.
 - Lines are read once each, as material lines are.
