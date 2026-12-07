@@ -250,7 +250,7 @@ const loaders = {
 
 #### Model Units
 
-A scene unit is not always a millimetre. `src/utils/sourceUnits.js` says what it is for each format: metres for glTF, COLLADA, IFC, X3D, VRML and dotbim, millimetres for STL, OBJ, PLY, OFF, 3DS, AMF, the OCCT CAD formats and G-code, and the file's own unit for Rhino (`modelUnitSystem`), 3MF (the `unit` attribute of `<model>`) FBX (`UnitScaleFactor`, centimetres per unit; centimetres when absent) and USDZ (the stage's `metersPerUnit`; centimetres when absent, as USD has it). Loaders record a file's unit on the model (`userData.threeMFUnit`, `userData.unitScaleFactor`, `userData.usdMetersPerUnit`). Most never rescale the scene for it, so framing and thumbnails are unaffected; ColladaLoader scales the scene into metres itself. Three loaders do rescale a model: the FBX loader shrinks one larger than 50 units to 5 and the OBJ loader one larger than 1000 units to 1000, to fit the viewer, and three's USDLoader scales a USDZ stage by its `metersPerUnit` into metres. Each records its factor as `userData.viewerScale`, which is divided back out; a loader that adds such a rescale must record it the same way.
+A scene unit is not always a millimetre. `src/utils/sourceUnits.js` says what it is for each format: metres for glTF, COLLADA, IFC, X3D, VRML and dotbim, millimetres for STL, OBJ, PLY, OFF, 3DS, AMF, the OCCT CAD formats and G-code, and the file's own unit for Rhino (`modelUnitSystem`), 3MF (the `unit` attribute of `<model>`) FBX (`UnitScaleFactor`, centimetres per unit; centimetres when absent) and USDZ and loose USD (the stage's `metersPerUnit`; centimetres when absent, as USD has it). Loaders record a file's unit on the model (`userData.threeMFUnit`, `userData.unitScaleFactor`, `userData.usdMetersPerUnit`). Most never rescale the scene for it, so framing and thumbnails are unaffected; ColladaLoader scales the scene into metres itself. Three loaders do rescale a model: the FBX loader shrinks one larger than 50 units to 5 and the OBJ loader one larger than 1000 units to 1000, to fit the viewer, and three's USDLoader scales a USDZ stage by its `metersPerUnit` into metres. Each records its factor as `userData.viewerScale`, which is divided back out; a loader that adds such a rescale must record it the same way.
 
 `ThreeViewer` calls `millimetresPerUnit(filename, root)` once per model load and hands the result to `useMeasurement.setModelScale`, `useModelStats.setModelScale` (with `millimetresPerFileUnit` too), the comparison table and the 3MF and USDZ exporters. Lengths scale by the factor, areas by its square and volumes by its cube; angles have no unit. Both unit pickers start in `defaultDisplayUnit(filename, root)`, the model's own unit, until the user picks one (`suggestUnit` versus `setUnit`); the pick lives in the composables, so it lasts as long as the `ThreeViewer` instance. In the 3D Viewer app that is until the page is reloaded: `App.vue` mounts one `ThreeViewer` (`key="three-viewer"`) and changes its `fileId` prop to open another model. It is not saved anywhere. The Files viewer (`ViewerComponent.vue`, via `ViewerWrapper.js`) has no measurement or statistics panels. "Generic Units" (`fileUnits: true` in `VIEWER_CONFIG.measurement.unitScales`) shows the file's own numbers: scene units with any `viewerScale` divided out. Shared notes and the annotations JSON store model-space points only, so they carry no unit and need no conversion.
 
@@ -335,7 +335,19 @@ A USDZ is a ZIP whose first entry is the root layer, text (USDA) or binary (USDC
 - **A stage with no `metersPerUnit` is centimetres**, USD's fallback, rather than the metres three assumes. `USDComposer.compose` is wrapped once to record the root layer's authored value for the group it returns, in a `WeakMap`. The value used is the root's scale, and is recorded as `userData.usdMetersPerUnit` (the file's unit) and `userData.viewerScale` (divided back out), so measurements, the 3D tab and Align read a centimetre stage in centimetres.
 - **Whole-number vectors are read.** OpenUSD packs a vector whose components are whole numbers from -128 to 127 into its value representation, a signed byte each. three r187's `USDCParser` reads that for float and int vectors but not for `double2/3/4` or `half3/4`, so a binary stage with a `translate (0, 0, 4)` failed to open. `_readInlinedValue` is wrapped once for those five types.
 
-The model is handed over once every texture has settled. That includes the textures of layers the stage references, which three composes with composers of their own, while `onLoad` waits only on the root's. A Z-up stage is turned upright by three, on the root, as `dae.js` turns a Collada scene, and the root's animations are handed over as the glTF and DAE loaders hand theirs. Loose `.usd`, `.usda` and `.usdc` layers are not opened: they name files beside them.
+The model is handed over once every texture has settled. That includes the textures of layers the stage references, which three composes with composers of their own, while `onLoad` waits only on the root's. A Z-up stage is turned upright by three, on the root, as `dae.js` turns a Collada scene, and the root's animations are handed over as the glTF and DAE loaders hand theirs. Loose `.usd`, `.usda` and `.usdc` stages open through it too; see below.
+
+#### USD (`.usd`, `.usda`, `.usdc`)
+
+three composes a stage's references and textures only inside a package, so a loose stage is packed into one. `types/usd.js` extends the USDZ loader: it zips the stage, first and under its own name, with each companion the viewer fetched under the key three's composer looks it up by (`fflate`'s `zipSync`, no compression), and opens the result as a USDZ, so the unit, up axis, animation and the guard against outside requests are the USDZ loader's. A stage opened with no companions is packed alone and draws what it holds itself.
+
+`loaders/usdCompanions.js` finds the companions. Each layer is read with three's own `USDAParser` or `USDCParser` (by the crate's `PXR-USDC` magic), and every value in its specs, `subLayers` left out since three does not compose them, is looked through for paths to a layer (`.usd`, `.usda`, `.usdc`) or an image three's package reader keeps (`.png`, `.jpg`, `.jpeg`, `.avif`), from inside `@…@` marks when there are any. Each path has three names:
+
+- as the layer writes it (`../textures/checker.png`), which is what the missing-files notice shows;
+- its package key (`packageKey`): the path joined to the naming layer's folder with `LoaderUtils.resolveURL`, as `USDComposer._resolveFilePath` joins them, `./` dropped and `..` kept (`parts/../textures/checker.png`);
+- where it is in the user's files (`folderPath`), from the stage's folder, `.` and `..` folded; none for a path that climbs above that folder, is absolute, or has a scheme or drive letter.
+
+`gatherUsdCompanions` fetches breadth first, a layer's own companions once the layer has arrived: each at its folder path, then by its name beside the stage, each path once and each key once, at most `MAX_USD_FILES` (256) fetches. A file named by several layers is fetched once and keeps every key; layers that reference each other end. In the viewer the fetch is `locateDependency` and the dependency cache (`fetchUsdDependencies` in `multiFileHelpers.js`); on a public share nothing is looked for, because the server serves only companions it can read from a model's declarations and it cannot read USD's yet. The thumbnail worker gathers them the same way through its own lookup and budget, and reports a missing file as the layer writes it. A file handed to the thumbnail worker loses the properties set on it, so `workerRenderer.js` posts each companion's `_relativePath` and `_usdKeys` beside it as `filePaths`, and the worker sets them again.
 
 #### Memory Management
 
@@ -1170,6 +1182,7 @@ All 3D model format definitions are centralized in `lib/Constants/SupportedForma
 - **Frontend JavaScript**: `src/config/viewer-config.js`
   - `SUPPORTED_FORMATS`: Format metadata with display names, features, icons
   - Derives `MODEL_EXTENSIONS`, `MULTI_FILE_FORMATS`, `FORMATS_DISPLAY_LIST`
+  - `MULTI_FILE_FORMATS` (the formats marked `multiFile`) is the one list the app, the Files viewer and Compare decide companion loading from
 
 - **Nextcloud Registration**: `appinfo/mimetypemapping.json`
   - Maps extensions to MIME types for Nextcloud's file system
@@ -1186,6 +1199,7 @@ All 3D model format definitions are centralized in `lib/Constants/SupportedForma
 - **X3D**: x3d → `types/x3d.js` (model/x3d+xml)
 - **VRML**: vrml, wrl → `types/vrml.js` (model/vrml)
 - **USDZ**: usdz → `types/usdz.js` (model/vnd.usdz+zip)
+- **USD**: usd, usda, usdc → `types/usd.js` (model/x-usd, model/vnd.usda, model/x-usdc)
 
 **Adding a New Format:**
 
