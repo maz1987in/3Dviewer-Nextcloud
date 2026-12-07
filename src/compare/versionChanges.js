@@ -294,7 +294,8 @@ export function measureChanges(current, earlier, { onProgress = null } = {}) {
  *   points, at most every 2% of the work
  * @return {{tolerance: number, range: number, largestAdded: number, largestRemoved: number,
  *   leftOut: number, added: {positions: Float32Array, change: Float32Array},
- *   removed: {positions: Float32Array, change: Float32Array}}} In the positions' units, as
+ *   removed: {positions: Float32Array, change: Float32Array}, far: {positions: Float32Array}}}
+ *   In the positions' units, as
  *   measureCloudChanges gives them; Infinity for every point when the mesh has no triangles
  */
 export function measureSurfaceChanges(points, surfaces, { millimetresPerUnit = 1, toleranceMm = null, farMm = null, sign = 1, onProgress = null } = {}) {
@@ -308,6 +309,8 @@ export function measureSurfaceChanges(points, surfaces, { millimetresPerUnit = 1
 	let added = 0
 	let removed = 0
 	let leftOut = 0
+	// Which points were left out, to be drawn grey
+	const isFar = far === null ? null : new Uint8Array(count)
 	let largestAdded = 0
 	let largestRemoved = 0
 	for (let i = 0; i < count; i++) {
@@ -315,6 +318,7 @@ export function measureSurfaceChanges(points, surfaces, { millimetresPerUnit = 1
 		if (far !== null && Math.abs(change[i]) > far) {
 			// Not coloured, and nothing to the largest changes or the colours' range
 			leftOut++
+			isFar[i] = 1
 			change[i] = 0
 		}
 		// Read back as stored, so a change at the tolerance is sorted here as it is below
@@ -338,10 +342,16 @@ export function measureSurfaceChanges(points, surfaces, { millimetresPerUnit = 1
 		leftOut,
 		added: { positions: new Float32Array(added * 3), change: new Float32Array(added) },
 		removed: { positions: new Float32Array(removed * 3), change: new Float32Array(removed) },
+		far: { positions: new Float32Array(leftOut * 3) },
 	}
 	let a = 0
 	let r = 0
+	let f = 0
 	for (let i = 0; i < count; i++) {
+		if (isFar?.[i]) {
+			result.far.positions.set(points.subarray(i * 3, i * 3 + 3), f++ * 3)
+			continue
+		}
 		const value = change[i]
 		const side = value > tolerance ? result.added : (-value > tolerance ? result.removed : null)
 		if (side) {

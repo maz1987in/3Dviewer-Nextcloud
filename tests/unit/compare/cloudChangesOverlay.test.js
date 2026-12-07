@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three'
 import { colourOf, createCloudChangesOverlay } from '../../../src/compare/cloudChangesOverlay.js'
-import { ADDED_COLOR, REMOVED_COLOR } from '../../../src/compare/changeColours.js'
+import { ADDED_COLOR, REMOVED_COLOR, LEFT_OUT_COLOR, STRONGEST } from '../../../src/compare/changeColours.js'
 
 const rgb = (hex) => new THREE.Color(hex).toArray()
 
@@ -43,6 +43,29 @@ test('the added and removed points are drawn as two clouds, each point its colou
 		expect(points.material).toMatchObject({ size: 3, sizeAttenuation: false, vertexColors: true, transparent: true, depthWrite: false })
 		expect(points.renderOrder).toBeGreaterThan(0)
 	}
+})
+
+test('the points left out are drawn grey at full strength, after the colours, and read as no change', () => {
+	const planes = [new THREE.Plane(new THREE.Vector3(1, 0, 0), 0)]
+	const group = createCloudChangesOverlay({ ...result, far: { positions: new Float32Array([0, 0, -9, 1, 1, -9]) } }, { size: 2, clippingPlanes: planes })
+
+	expect(group.children.map((points) => points.name)).toEqual(['tdv-scan-changes-added', 'tdv-scan-changes-removed', 'tdv-scan-changes-left-out'])
+	const grey = group.children[2]
+	expect(Array.from(grey.geometry.getAttribute('position').array)).toEqual([0, 0, -9, 1, 1, -9])
+	expect(Array.from(grey.geometry.getAttribute('change').array).every(Number.isNaN)).toBe(true)
+	const colour = grey.geometry.getAttribute('color')
+	expect([colour.getX(1), colour.getY(1), colour.getZ(1)].map((v) => v.toFixed(2))).toEqual(rgb(LEFT_OUT_COLOR).map((v) => v.toFixed(2)))
+	expect(colour.getW(0)).toBeCloseTo(STRONGEST, 2)
+	expect(grey.material).toMatchObject({ size: 3, vertexColors: true, transparent: true, depthWrite: false })
+	expect(grey.material.clippingPlanes).toBe(planes)
+	expect(grey.userData.viewerOverlay).toBe(true)
+})
+
+test('with nothing coloured, the points left out are all there is; with none left out, there is no grey', () => {
+	const empty = { positions: new Float32Array(0), change: new Float32Array(0) }
+	const alone = createCloudChangesOverlay({ tolerance: 1, range: 1, added: empty, removed: empty, far: { positions: new Float32Array([0, 0, -9]) } }, { size: 2 })
+	expect(alone.children.map((points) => points.name)).toEqual(['tdv-scan-changes-left-out'])
+	expect(createCloudChangesOverlay({ ...result, far: { positions: new Float32Array(0) } }, { size: 2 }).children).toHaveLength(2)
 })
 
 test('a cut on the scan cuts its colours too, and an empty side draws nothing', () => {

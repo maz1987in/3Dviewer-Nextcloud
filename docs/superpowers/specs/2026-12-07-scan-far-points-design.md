@@ -27,7 +27,8 @@ left this out on purpose; this is it.
 - The size is kept while the same two models are compared, as the smallest change is, and goes for
   another comparison or model.
 - A left-out point of an open scan is drawn plain, as a point under the smallest change is; one of
-  a compared scan is not drawn over the open mesh. Pointing at it reads nothing.
+  a compared scan is not drawn over the open mesh. Pointing at it reads nothing. (Since
+  `2026-12-07-show-left-out-points-design.md`, both are drawn grey.)
 
 ## Non-goals
 
@@ -35,7 +36,7 @@ left this out on purpose; this is it.
   guess hides the part's own changes; a size typed is the user's.
 - The same for two scans or two meshes. Two scans of a part on the same bench both hold the bench,
   and the far points are what was really added. Two meshes have no stray points.
-- Showing the left-out points in another colour.
+- Showing the left-out points in another colour. (Done: `2026-12-07-show-left-out-points-design.md`.)
 
 ## Anti-goals
 

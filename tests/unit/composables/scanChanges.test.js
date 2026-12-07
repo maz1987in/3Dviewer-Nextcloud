@@ -277,7 +277,7 @@ test('a size chosen is given to the measure, and the key is told it is not the a
 
 describe('a scan against a mesh', () => {
 	/** What the worker would answer for a scan against a mesh */
-	function answerSurface({ added = [], removed = [], tolerance = 0.5, range = 2, largestAdded = 0, largestRemoved = 0, leftOut = 0 } = {}) {
+	function answerSurface({ added = [], removed = [], far = [], tolerance = 0.5, range = 2, largestAdded = 0, largestRemoved = 0, leftOut = far.length } = {}) {
 		measureSurfaceChanges.mockImplementation((points, surfaces, { onProgress }) => {
 			onProgress?.(1, 1)
 			return Promise.resolve({
@@ -288,6 +288,7 @@ describe('a scan against a mesh', () => {
 				leftOut,
 				added: { positions: new Float32Array(added.flatMap(([p]) => p)), change: new Float32Array(added.map(([, c]) => c)) },
 				removed: { positions: new Float32Array(removed.flatMap(([p]) => p)), change: new Float32Array(removed.map(([, c]) => c)) },
+				far: { positions: new Float32Array(far.flat()) },
 			})
 		})
 	}
@@ -331,6 +332,30 @@ describe('a scan against a mesh', () => {
 		await running
 		expect(measureSurfaceChanges.mock.calls[1][2].farMm).toBe(20)
 		expect(changes.state.value).toMatchObject({ scanMesh: true, farMm: 20, leftOut: 12 })
+	})
+
+	test('with nothing coloured besides the points left out, they are still drawn grey, and clear takes them', async () => {
+		const openModel = scan([1000, 2000, 30])
+		const { changes, earlier, scene } = await compare(openModel, mesh(), { filename: 'site.ply' })
+		answerSurface({ far: [[0, 0, -40], [5, 0, -40]] })
+
+		await changes.run(openModel, earlier, null, { farMm: 20 })
+
+		expect(changes.state.value).toMatchObject({ unchanged: true, leftOut: 2 })
+		const group = scene.children.find((child) => child.name === 'tdv-scan-changes')
+		expect(group.children.map((points) => [points.name, points.geometry.getAttribute('position').count])).toEqual([['tdv-scan-changes-left-out', 2]])
+		changes.clear()
+		expect(scene.children.find((child) => child.name === 'tdv-scan-changes')).toBeUndefined()
+	})
+
+	test('nothing coloured and none left out draws nothing', async () => {
+		const openModel = scan([1000, 2000, 30])
+		const { changes, earlier, scene } = await compare(openModel, mesh(), { filename: 'site.ply' })
+		answerSurface()
+
+		await changes.run(openModel, earlier, null, { farMm: 20 })
+
+		expect(scene.children.find((child) => child.name === 'tdv-scan-changes')).toBeUndefined()
 	})
 
 	test('an open scan is measured against the mesh compared, in the scan\'s own space, outside the mesh as added', async () => {
@@ -416,6 +441,27 @@ describe('a scan against a mesh', () => {
 		await new Promise((resolve) => setTimeout(resolve, 50))
 
 		expect(changes.hoverMm.value).toBeCloseTo(-2, 4)
+	})
+
+	test('pointing at a point left out reads nothing', async () => {
+		const openModel = mesh()
+		const { scene, earlier } = await compare(openModel, scan([1000, 2000, 30]), { filename: 'part.ply', mmPerUnit: 1 })
+		const canvas = document.createElement('canvas')
+		canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100 })
+		const at = new THREE.Vector3(0, 3, 0).applyMatrix4(openModel.matrixWorld)
+		const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 1000)
+		camera.position.copy(at).add(new THREE.Vector3(0, 0, 40))
+		camera.lookAt(at)
+		camera.updateMatrixWorld(true)
+		const changes = useVersionChanges({ scene: () => scene, camera: () => camera, renderer: () => ({ domElement: canvas }), mmPerUnit: () => 1 })
+		answerSurface({ far: [[0, 3, 0]], removed: [[[0, -30, 0], -2]], tolerance: 0.01, largestRemoved: 2 })
+
+		await changes.run(openModel, earlier, new THREE.Matrix4(), { farMm: 20 })
+		canvas.dispatchEvent(new MouseEvent('pointermove', { clientX: 50, clientY: 50 }))
+		await new Promise((resolve) => setTimeout(resolve, 50))
+
+		expect(scene.children.find((child) => child.name === 'tdv-scan-changes').children.map((points) => points.name)).toContain('tdv-scan-changes-left-out')
+		expect(changes.hoverMm.value).toBeNull()
 	})
 
 	test('pointing beside a colour over an open mesh scaled by its loader still reads it', async () => {

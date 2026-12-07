@@ -405,7 +405,8 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 			farMm: scanMesh ? farMm : null,
 			leftOut: result.leftOut ?? 0,
 		}
-		if (unchanged) {
+		// The points left out are drawn grey even with nothing else coloured
+		if (unchanged && !(result.far?.positions.length > 0)) {
 			return
 		}
 		const group = createCloudChangesOverlay(result, {

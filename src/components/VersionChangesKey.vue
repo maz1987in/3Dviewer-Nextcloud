@@ -40,7 +40,8 @@
 						: t('threedviewer', 'Here: {change}', { change: format(hoverMm, true) }) }}
 				</p>
 			</template>
-			<p v-if="state.state === 'done' && state.leftOut > 0" class="diff-changes-note">
+			<p v-if="state.state === 'done' && state.leftOut > 0" class="diff-changes-note diff-changes-left-out">
+				<span class="diff-swatch diff-swatch-left-out" aria-hidden="true" />
 				{{ n('threedviewer', '{count} point further than {size} left out', '{count} points further than {size} left out', state.leftOut, { count: state.leftOut.toLocaleString(), size: format(state.farMm) }) }}
 			</p>
 		</div>
@@ -230,13 +231,23 @@ export default {
 	border: 1px solid rgb(255 255 255 / 40%);
 }
 
-/* useVersionChanges ADDED_COLOR and REMOVED_COLOR */
+/* changeColours ADDED_COLOR, REMOVED_COLOR and LEFT_OUT_COLOR */
 .diff-swatch-added {
 	background: #e66100;
 }
 
 .diff-swatch-removed {
 	background: #9a6fd8;
+}
+
+.diff-swatch-left-out {
+	background: #77767b;
+}
+
+.diff-changes-left-out {
+	display: flex;
+	align-items: center;
+	gap: 6px;
 }
 
 .diff-changes-size {

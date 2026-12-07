@@ -199,6 +199,13 @@ describe('measureSurfaceChanges: a scan\'s points against a mesh\'s surface', ()
 		expect(listed(turned.removed).map((row) => row[3])).toEqual([expect.closeTo(-1, 5), expect.closeTo(-2, 5)])
 	})
 
+	test('the points left out come back where they are, in order, to be drawn grey; none with no far size', () => {
+		const list = points([6, 0, 0], [0, 0, -45], [0, 0, 7], [20, 20, -45])
+		expect([...measureSurfaceChanges(list, cube(), { millimetresPerUnit: 1, farMm: 3 }).far.positions]).toEqual([0, 0, -45, 20, 20, -45])
+		expect(measureSurfaceChanges(list, cube(), { millimetresPerUnit: 1, farMm: 3, sign: -1 }).far.positions).toHaveLength(6)
+		expect(measureSurfaceChanges(list, cube(), { millimetresPerUnit: 1 }).far.positions).toHaveLength(0)
+	})
+
 	test('points on the surface are not coloured', () => {
 		const result = measureSurfaceChanges(points([5, 0, 0], [0, -5, 1], [2, 3, 5], [-5, -5, -5]), cube())
 		expect(result.added.change).toHaveLength(0)
