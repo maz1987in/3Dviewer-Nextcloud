@@ -8,7 +8,7 @@ import { formatValue, measureUnitType, openIfcProperties, propertyRow, unitSymbo
 import { createIfcApi, ifcTypeLabel } from '../../../src/loaders/ifcRuntime.js'
 
 // The WASM build is not loaded here
-jest.mock('web-ifc', () => ({ IfcAPI: class {}, IFCRELCONTAINEDINSPATIALSTRUCTURE: 1, IFCRELDEFINESBYPROPERTIES: 2, IFCRELDEFINESBYTYPE: 3, IFCRELASSOCIATESMATERIAL: 4, IFCUNITASSIGNMENT: 5, IFCPROJECT: 6, IFCRELASSOCIATESCLASSIFICATION: 7 }))
+jest.mock('web-ifc', () => ({ IfcAPI: class {}, IFCRELCONTAINEDINSPATIALSTRUCTURE: 1, IFCRELDEFINESBYPROPERTIES: 2, IFCRELDEFINESBYTYPE: 3, IFCRELASSOCIATESMATERIAL: 4, IFCUNITASSIGNMENT: 5, IFCPROJECT: 6, IFCRELASSOCIATESCLASSIFICATION: 7, IFCRELASSIGNSTOGROUP: 8, IFCRELASSIGNSTOGROUPBYFACTOR: 9 }))
 jest.mock('../../../src/loaders/ifcRuntime.js', () => ({
 	...jest.requireActual('../../../src/loaders/ifcRuntime.js'),
 	createIfcApi: jest.fn(),
@@ -827,6 +827,128 @@ describe('how an element is classified', () => {
 		expect((index.get(10) ?? []).flat().find((p) => p.value === 'Ss_25_10_30 – Wall systems').text).toBe('uniclass 2015: ss_25_10_30 - wall systems')
 		await reader.index([10])
 		expect(api.GetLineIDsWithType.mock.calls.filter(([, type]) => type === 7)).toHaveLength(1)
+	})
+})
+
+describe('what groups an element is in', () => {
+	const CLASSES = { 101: 'IfcDistributionSystem', 102: 'IfcZone', 103: 'IfcSystem', 104: 'IfcGroup', 105: 'IfcDistributionCircuit', 106: 'IfcBuildingSystem', 107: 'IfcAsset', 108: 'IfcStructuralLoadGroup' }
+	/**
+	 * A duct in two systems, a circuit and a group (10), a space in a zone and a building
+	 * system (11), a beam of none (12), a column in a group of no name (13), a slab in many (14)
+	 */
+	const fakeApi = (extra = {}, { none = false } = {}) => {
+		const lines = {
+			10: { Name: wrap('Duct 1') },
+			11: { Name: wrap('101') },
+			12: { Name: wrap('Beam') },
+			13: { Name: wrap('Column') },
+			14: { Name: wrap('Slab') },
+			20: { type: 101, Name: wrap('Supply Air 1'), LongName: wrap('SA'), PredefinedType: { type: 3, value: 'VENTILATION' } },
+			22: { type: 102, Name: wrap('Fire zone A'), LongName: wrap('FZ-A') },
+			24: { type: 103, Name: wrap('Plain system') },
+			26: { type: 104, Name: wrap('Revit group') },
+			27: { type: 105, Name: null, LongName: wrap('Circuit 3') },
+			28: { type: 106, Name: wrap('Envelope'), LongName: wrap('Envelope') },
+			29: { type: 104, Name: null },
+			30: { type: 107, Name: wrap('Asset 7') },
+			31: { type: 108, Name: wrap('Load group') },
+			200: { RelatingGroup: { value: 20 }, RelatedObjects: [{ value: 10 }] },
+			201: { RelatingGroup: { value: 22 }, RelatedObjects: [{ value: 11 }] },
+			203: { RelatingGroup: { value: 26 }, RelatedObjects: [{ value: 10 }] },
+			204: { RelatingGroup: { value: 27 }, RelatedObjects: [{ value: 10 }] },
+			// The same system again
+			205: { RelatingGroup: { value: 20 }, RelatedObjects: [{ value: 10 }] },
+			206: { RelatingGroup: { value: 28 }, RelatedObjects: [{ value: 11 }] },
+			207: { RelatingGroup: { value: 29 }, RelatedObjects: [{ value: 13 }] },
+			// By a factor
+			202: { RelatingGroup: { value: 24 }, RelatedObjects: [{ value: 10 }], Factor: { type: 4, value: 0.5 } },
+			// An assignment to a process names no group
+			209: { RelatingProcess: { value: 300 }, RelatedObjects: [{ value: 10 }] },
+			...extra,
+		}
+		const byType = (type) => Object.keys(lines).map(Number).filter((id) => lines[id].RelatingGroup && (type === 9) === ('Factor' in lines[id])).sort((a, b) => a - b)
+		const relations = none ? {} : { 8: byType(8), 9: byType(9), 99: [209] }
+		const inverse = {}
+		for (const relation of Object.values(relations).flat().sort((a, b) => a - b)) {
+			for (const { value } of lines[relation].RelatedObjects) {
+				(inverse[value] ??= []).push({ type: 5, value: relation })
+			}
+		}
+		const ids = (list) => ({ size: () => list.length, get: (i) => list[i] })
+		return {
+			OpenModel: jest.fn().mockReturnValue(7),
+			CloseModel: jest.fn(),
+			GetLine: jest.fn((model, id, flatten, withInverse, key) => (withInverse && lines[id] ? { ...lines[id], [key]: key === 'HasAssignments' ? inverse[id] ?? [] : [] } : lines[id])),
+			GetLineIDsWithType: jest.fn((model, type) => ids(relations[type] ?? [])),
+			GetNameFromTypeCode: jest.fn((type) => CLASSES[type]),
+			properties: {
+				getPropertySets: jest.fn(async () => []),
+			},
+		}
+	}
+	const file = () => ({ arrayBuffer: async () => new ArrayBuffer(8) })
+	const groups = async (api, expressID) => {
+		createIfcApi.mockResolvedValue(api)
+		const reader = await openIfcProperties(file())
+		return (await reader.read(expressID)).sets.find((set) => set.name === 'Groups')
+	}
+	const rows = (set) => set.properties.map((p) => `${p.name}: ${p.value}`)
+
+	it('lists each group by its kind, systems first, with its long name where it differs, once each', async () => {
+		const set = await groups(fakeApi(), 10)
+		expect(set.fromType).toBe(false)
+		expect(rows(set)).toEqual(['System: Supply Air 1 (SA)', 'System: Plain system', 'Circuit: Circuit 3', 'Group: Revit group'])
+		expect(rows(await groups(fakeApi(), 11))).toEqual(['System: Envelope', 'Zone: Fire zone A (FZ-A)'])
+	})
+
+	it('names an asset, and any other kind of group a group', async () => {
+		const api = fakeApi({ 210: { RelatingGroup: { value: 30 }, RelatedObjects: [{ value: 12 }] }, 211: { RelatingGroup: { value: 31 }, RelatedObjects: [{ value: 12 }] } })
+		expect(rows(await groups(api, 12))).toEqual(['Asset: Asset 7', 'Group: Load group'])
+	})
+
+	it('lists nothing for an element in no group, or in one of no name', async () => {
+		expect(await groups(fakeApi(), 12)).toBeUndefined()
+		expect(await groups(fakeApi(), 13)).toBeUndefined()
+	})
+
+	it('lists at most 20', async () => {
+		const extra = {}
+		for (let i = 0; i < 25; i++) {
+			extra[600 + i] = { type: 104, Name: wrap(`G${i}`) }
+			extra[700 + i] = { RelatingGroup: { value: 600 + i }, RelatedObjects: [{ value: 14 }] }
+		}
+		const set = await groups(fakeApi(extra), 14)
+		expect(set.properties).toHaveLength(20)
+		expect(set.properties[0]).toEqual({ name: 'Group', value: 'G0' })
+	})
+
+	it('comes after the attributes, before the property sets', async () => {
+		const api = fakeApi({ 10: { Name: wrap('Duct 1'), Description: wrap('Main run') }, 400: { Name: wrap('IsExternal'), NominalValue: { type: 3, value: true } } })
+		api.properties.getPropertySets.mockImplementation(async (model, id, recursive, includeTypes) => (includeTypes ? [] : [{ Name: wrap('Pset_DuctSegmentCommon'), HasProperties: [{ value: 400 }] }]))
+		createIfcApi.mockResolvedValue(api)
+		const reader = await openIfcProperties(file())
+		expect((await reader.read(10)).sets.map((set) => set.name)).toEqual(['Attributes', 'Groups', 'Pset_DuctSegmentCommon'])
+	})
+
+	it('asks an element for its groups only in a file that has any', async () => {
+		const api = fakeApi({}, { none: true })
+		createIfcApi.mockResolvedValue(api)
+		const reader = await openIfcProperties(file())
+		await reader.read(10)
+		expect(api.GetLine.mock.calls.filter(([, , , withInverse, key]) => withInverse && key === 'HasAssignments')).toEqual([])
+	})
+
+	it('lets the filter find elements by them, reading the relations once', async () => {
+		const api = fakeApi()
+		createIfcApi.mockResolvedValue(api)
+		const reader = await openIfcProperties(file())
+		const index = await reader.index([10, 11, 12])
+		const shown = (id) => (index.get(id) ?? []).flat().map((p) => `${p.name}: ${p.value}`).filter((row) => /^(System|Zone|Circuit|Group|Asset):/.test(row))
+		expect(shown(10)).toEqual(['System: Supply Air 1 (SA)', 'System: Plain system', 'Circuit: Circuit 3', 'Group: Revit group'])
+		expect(shown(11)).toEqual(['System: Envelope', 'Zone: Fire zone A (FZ-A)'])
+		expect(shown(12)).toEqual([])
+		await reader.index([10])
+		expect(api.GetLine.mock.calls.filter(([, id, , withInverse]) => id === 200 && !withInverse)).toHaveLength(1)
 	})
 })
 

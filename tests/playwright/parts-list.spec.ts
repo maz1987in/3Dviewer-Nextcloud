@@ -1046,6 +1046,10 @@ test.describe('IFC', () => {
 		const classification = detail.locator('details', { hasText: 'Classification' })
 		await classification.locator('summary').click()
 		await expect(classification).toContainText(/Uniclass 2015\s*Ss_25_10_30 – Wall systems/)
+		// The groups it is in
+		const groups = detail.locator('details', { hasText: 'Groups' })
+		await groups.locator('summary').click()
+		await expect(groups).toContainText(/System\s*Envelope \(Building envelope\)/)
 
 		// The other wall has none
 		await row(page, /^South wall/).click()
@@ -1084,6 +1088,9 @@ test.describe('IFC', () => {
 		// A classification code
 		await filter.fill('Ss_25_10')
 		await expect(row(page, /^North wall/)).toHaveAccessibleName('North wall, Uniclass 2015: Ss_25_10_30 – Wall systems, Level 1')
+		// A system it is in
+		await filter.fill('building envelope')
+		await expect(row(page, /^North wall/)).toHaveAccessibleName('North wall, System: Envelope (Building envelope), Level 1')
 		await expect(row(page, /^South wall/)).toHaveCount(0)
 		expect(errors).toEqual([])
 	})
