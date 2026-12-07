@@ -36,6 +36,22 @@ const bytes = (text) => {
 	return buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength)
 }
 
+/**
+ * Smallest 3DS that names one texture map: main > editor > material > map > name, as text
+ * whose characters are its bytes.
+ *
+ * @param {string} name - The map name
+ * @return {string} The document
+ */
+function threeDs(name) {
+	const chunk = (id, body) => {
+		const length = 6 + body.length
+		const word = (n, size) => String.fromCharCode(...Array.from({ length: size }, (_, i) => (n >> (8 * i)) & 0xff))
+		return word(id, 2) + word(length, 4) + body
+	}
+	return chunk(0x4d4d, chunk(0x3d3d, chunk(0xafff, chunk(0xa200, chunk(0xa300, `${name}\u0000`)))))
+}
+
 /** @type {string[]} */
 let requested
 
@@ -97,6 +113,23 @@ describe('a model that names an image file', () => {
 		expect(namesAnImage(text)).toBe(false)
 		expect(namesAnImage(new Uint8Array(bytes(text)))).toBe(false)
 	})
+
+	// An FBX compresses its vertex arrays, and compressed data is close to random: about
+	// nine times a GiB it holds a dot and an image extension by chance
+	it('is not seen in a chance ".jpg" among binary data, which no name reads as', async () => {
+		const { namesAnImage } = await helpers()
+		expect(namesAnImage(new Uint8Array(bytes('\u008f\u00a4\u0003.JpEG\u00c1')))).toBe(false)
+		expect(namesAnImage(new Uint8Array(bytes('\u0012\u00f0x.png\u0000')))).toBe(false)
+	})
+
+	it('is seen across the boundary of the slices a large file is read in', async () => {
+		const { namesAnImage } = await helpers()
+		for (const at of [(1 << 20) - 6, (1 << 20) - 3, (1 << 20) + 1]) {
+			const data = new Uint8Array(3 << 20)
+			data.set(Buffer.from('wood.png', 'latin1'), at)
+			expect(namesAnImage(data)).toBe(true)
+		}
+	})
 })
 
 describe('the folder fallback, signed in', () => {
@@ -118,6 +151,9 @@ describe('the folder fallback, signed in', () => {
 	it.each([
 		['dae', '<COLLADA><library_images><image id="a"><init_from>holiday.jpg</init_from></image></library_images></COLLADA>'],
 		['fbx', 'Kaydara FBX Binary\u0000\u0000FileName\u0000C:\\old\\machine\\holiday.jpg\u0000'],
+		// The parser reads the map name, which the folder may hold under another case or path
+		// A one-letter name, too short for the scan of a binary's bytes: the parser names it
+		['3ds', threeDs('A.JPG')],
 	])('still lists the folder for a %s model whose named image was not found by name', async (extension, model) => {
 		serve(model)
 		const { loadModelWithDependencies } = await helpers()

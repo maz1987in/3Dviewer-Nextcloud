@@ -258,17 +258,21 @@ export async function getFileIdByPath(filePath) {
 	}
 }
 
+// The image types the folder fallback (fetchFbxDependencies) takes from a model's folder
+const FOLDER_IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'tga', 'tif', 'tiff', 'bmp', 'gif']
+const IMAGE_ENDING = `\\.(?:${FOLDER_IMAGE_EXTENSIONS.join('|')})(?![a-z0-9])`
+// A name ending in one of them, in a document's text
+const NAMES_AN_IMAGE = new RegExp(IMAGE_ENDING, 'i')
+// The same among a binary's bytes, with three name characters before the dot: compressed
+// arrays are close to random and hold a bare ".jpg" about nine times a GiB, this 64 times less
+const NAMES_AN_IMAGE_IN_BYTES = new RegExp(`[A-Za-z0-9_-]{3}${IMAGE_ENDING}`, 'i')
+
 /**
  * Names exporters conventionally use for a texture directory the model does not mention.
  *
  * Both cases are listed because the lookup is by exact path when the listing is
  * unavailable; where a listing exists, matching against it is case-insensitive anyway.
  */
-// The image types the folder fallback (fetchFbxDependencies) takes from a model's folder,
-// and a name ending in one of them
-const FOLDER_IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'tga', 'tif', 'tiff', 'bmp', 'gif']
-const NAMES_AN_IMAGE = new RegExp(`\\.(?:${FOLDER_IMAGE_EXTENSIONS.join('|')})(?![a-z0-9])`, 'i')
-
 const COMMON_TEXTURE_DIRS = [
 	'textures', 'texture', 'Texture', 'TEXTURE', 'TEXTURES',
 	'images', 'image', 'Image', 'IMAGE',
@@ -1211,13 +1215,14 @@ export function namesAnImage(source) {
 	if (typeof source === 'string') {
 		return NAMES_AN_IMAGE.test(source)
 	}
+	// Binary: a hedge for a file the parser could not walk, see loadModelWithDependencies
 	const view = source instanceof Uint8Array ? source : new Uint8Array(source)
 	// Read in slices, as latin1 so each byte is one character; a slice overlaps the next
 	// by a name's ending so one split across the boundary is still seen
 	const SLICE = 1 << 20
 	const decoder = new TextDecoder('latin1')
 	for (let at = 0; at < view.length; at += SLICE) {
-		if (NAMES_AN_IMAGE.test(decoder.decode(view.subarray(at, Math.min(view.length, at + SLICE + 6))))) {
+		if (NAMES_AN_IMAGE_IN_BYTES.test(decoder.decode(view.subarray(at, Math.min(view.length, at + SLICE + 10))))) {
 			return true
 		}
 	}
@@ -1329,8 +1334,11 @@ export async function loadModelWithDependencies(fileId, filename, extension, dir
 		// than before; on a share page there is nothing to fall back to. A model with
 		// embedded textures was understood, so it does not go downloading the folder's
 		// images for textures it already holds.
-		// A model that names no image file has no texture for the folder's images to be.
-		if (dependencyResult.found.length === 0 && dependencyResult.embedded.length === 0 && !isPublicShare() && namesAnImage(arrayBuffer)) {
+		// Only for a model that names an image: one the parser read but the lookup did not
+		// find, or, where the parser read nothing, one the model's bytes name. A model that
+		// names none has no texture for the folder's images to be.
+		const namesOne = dependencyResult.missing.length > 0 || namesAnImage(arrayBuffer)
+		if (dependencyResult.found.length === 0 && dependencyResult.embedded.length === 0 && !isPublicShare() && namesOne) {
 			dependencyResult = await fetchFbxDependencies(filename, fileId, dirPath)
 		}
 	} else if (isUsdStage(extension)) {
@@ -1345,8 +1353,9 @@ export async function loadModelWithDependencies(fileId, filename, extension, dir
 		// find its textures by listing the folder. Keep that as a fallback so this is
 		// not a regression for files the patterns do not cover; on a share page the
 		// listing is unavailable and there is nothing to fall back to.
-		// A document that names no image file has no texture for the folder's images to be.
-		if (dependencyResult.found.length === 0 && !isPublicShare() && namesAnImage(xmlText)) {
+		// Only for a document that names an image file: one that names none has no texture
+		// for the folder's images to be.
+		if (dependencyResult.found.length === 0 && !isPublicShare() && (dependencyResult.missing.length > 0 || namesAnImage(xmlText))) {
 			dependencyResult = await fetchFbxDependencies(filename, fileId, dirPath)
 		}
 	}
