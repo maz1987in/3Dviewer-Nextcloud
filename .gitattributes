@@ -1,0 +1,3 @@
+# Built by npm run i18n:sync; npm run i18n:check compares them byte for byte
+l10n/*.js text eol=lf
+l10n/*.json text eol=lf
