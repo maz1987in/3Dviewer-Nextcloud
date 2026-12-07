@@ -26,6 +26,13 @@ export const isUsdStage = (extension) => ['usd', 'usda', 'usdc'].includes(String
 /** At most this many files are fetched for one stage, its layers' companions included. */
 export const MAX_USD_FILES = 256
 
+/**
+ * How many of a stage's files the viewer fetches at once: what a browser opens to one
+ * server over HTTP/1.1. One at a time, a stage of hundreds of layers took as many round
+ * trips, each of them a lookup and a download.
+ */
+export const USD_FETCH_CONCURRENCY = 6
+
 const LAYER = /\.(?:usd|usda|usdc)$/i
 
 /**
@@ -213,15 +220,21 @@ export function folderPath(layerKey, ref) {
  * A layer that cannot be read is not packed, and is reported missing: three would fail to
  * open the package.
  *
+ * The files a level of layers names are fetched `concurrency` at a time; the result is the
+ * same as one at a time, in the same order. A level is the files the stage names, then the
+ * files those layers name, and so on.
+ *
  * @param {string} rootName - The stage's file name, its key in the package
  * @param {Uint8Array} rootBytes - The stage
  * @param {function(string): Promise<?File>} fetchFile - A file by its path from the model's
  *   folder; null when there is none
+ * @param {object} [options] - Options
+ * @param {number} [options.concurrency] - How many fetches may be under way at once
  * @return {Promise<{files: Array<{path: string, keys: string[], file: File}>, missing: string[]}>}
  *   Each file fetched, by where it was found, with the keys it goes in the package under;
  *   and the paths, as the layers write them, of what was not found
  */
-export async function gatherUsdCompanions(rootName, rootBytes, fetchFile) {
+export async function gatherUsdCompanions(rootName, rootBytes, fetchFile, { concurrency = USD_FETCH_CONCURRENCY } = {}) {
 	const files = new Map()
 	const attempts = new Map()
 	// Each layer fetched, read once: null when it cannot be
@@ -241,40 +254,71 @@ export async function gatherUsdCompanions(rootName, rootBytes, fetchFile) {
 		return attempts.get(where)
 	}
 
-	const queue = [{ key: rootName, data: parsed(rootBytes) }]
-	while (queue.length > 0) {
-		const { key: layerKey, data } = queue.shift()
-		for (const ref of pathsIn(data)) {
-			const key = packageKey(layerKey, ref)
-			if (visited.has(key)) {
-				continue
-			}
-			visited.add(key)
-			const name = ref.replace(/\\/g, '/').split('/').pop()
-			const candidates = [...new Set([folderPath(layerKey, ref), name].filter(Boolean))]
-			let found = null
-			for (const where of candidates) {
-				const file = await fetchOnce(where)
-				if (file) {
-					found = { where, file }
-					break
+	// Where a file a layer names was found, and if it is a layer, what it reads as
+	const look = async ({ ref, candidates }) => {
+		for (const where of candidates) {
+			const file = await fetchOnce(where)
+			if (file) {
+				if (LAYER.test(ref) && !layers.has(where)) {
+					layers.set(where, bytesOf(file).then(parsed))
 				}
+				return { where, file, data: LAYER.test(ref) ? await layers.get(where) : undefined }
 			}
-			const isLayer = found && LAYER.test(ref)
-			if (isLayer && !layers.has(found.where)) {
-				layers.set(found.where, parsed(await bytesOf(found.file)))
+		}
+		return null
+	}
+
+	let level = [{ key: rootName, data: parsed(rootBytes) }]
+	while (level.length > 0) {
+		// What this level names, each key once, in the order the layers name them
+		const named = []
+		for (const { key: layerKey, data } of level) {
+			for (const ref of pathsIn(data)) {
+				const key = packageKey(layerKey, ref)
+				if (visited.has(key)) {
+					continue
+				}
+				visited.add(key)
+				const name = ref.replace(/\\/g, '/').split('/').pop()
+				named.push({ ref, key, candidates: [...new Set([folderPath(layerKey, ref), name].filter(Boolean))] })
 			}
-			if (!found || (isLayer && !layers.get(found.where))) {
+		}
+		const looked = await inTurn(named, concurrency, look)
+		level = []
+		named.forEach(({ ref, key }, i) => {
+			const found = looked[i]
+			const isLayer = LAYER.test(ref)
+			if (!found || (isLayer && !found.data)) {
 				missing.add(ref)
-				continue
+				return
 			}
 			const entry = files.get(found.where) ?? { path: found.where, keys: [], file: found.file }
 			entry.keys.push(key)
 			files.set(found.where, entry)
 			if (isLayer) {
-				queue.push({ key, data: layers.get(found.where) })
+				level.push({ key, data: found.data })
 			}
-		}
+		})
 	}
 	return { files: [...files.values()], missing: [...missing] }
+}
+
+/**
+ * @template T, R
+ * @param {T[]} items - What to work on
+ * @param {number} limit - How many may be under way at once
+ * @param {function(T): Promise<R>} work - The work on one
+ * @return {Promise<R[]>} Each result, in the order of the items
+ */
+async function inTurn(items, limit, work) {
+	const results = new Array(items.length)
+	let next = 0
+	const worker = async () => {
+		while (next < items.length) {
+			const i = next++
+			results[i] = await work(items[i])
+		}
+	}
+	await Promise.all(Array.from({ length: Math.max(1, Math.min(limit, items.length)) }, worker))
+	return results
 }
