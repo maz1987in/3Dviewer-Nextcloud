@@ -7,11 +7,12 @@
  * a row's properties, made searchable once by `searchable`.
  */
 
-import { SEARCH_LIMIT } from './partsTree.js'
+import { SEARCH_LIMIT, matchable } from './partsTree.js'
 
 /**
  * @typedef {{name: string, value: string, text: string}} SearchableProperty
- *   A property as the panel shows it, and "name: value" in lower case to match against
+ *   A property as the panel shows it, and "name: value" in lower case, each dash a hyphen,
+ *   to match against
  */
 
 /**
@@ -20,7 +21,7 @@ import { SEARCH_LIMIT } from './partsTree.js'
  * @return {SearchableProperty} It, ready to be searched
  */
 export function searchable(name, value) {
-	return { name, value, text: `${name}: ${value}`.toLowerCase() }
+	return { name, value, text: matchable(`${name}: ${value}`) }
 }
 
 /**
@@ -60,7 +61,7 @@ function firstMatch(properties, needle, seen) {
  *   `property` is the one that matched, null for a match by name
  */
 export function searchParts(model, query, propertiesOf, limit = SEARCH_LIMIT) {
-	const needle = query.trim().toLowerCase()
+	const needle = matchable(query.trim())
 	if (needle === '') {
 		return { matches: [], truncated: false }
 	}

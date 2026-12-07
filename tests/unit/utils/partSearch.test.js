@@ -87,6 +87,24 @@ describe('searchParts', () => {
 		expect(reads).toBe(2)
 	})
 
+	it('matches a dash with any dash: a hyphen typed finds an en dash shown, and back', () => {
+		const props = byName({
+			Bolt: [searchable('Uniclass 2015', 'Ss_25_10_30 – Wall systems')],
+			Nut: [searchable('Size', '1 – 10 mm')],
+			Washer: [searchable('partNumber', 'W-8')],
+		})
+		const m = model()
+		expect(found(searchParts(m, 'ss_25_10_30 - wall', props))).toEqual([['Bolt', 'Uniclass 2015: Ss_25_10_30 – Wall systems']])
+		expect(found(searchParts(m, '1-10', props))).toEqual([])
+		expect(found(searchParts(m, '1 - 10 mm', props))).toEqual([['Nut', 'Size: 1 – 10 mm']])
+		expect(found(searchParts(m, 'W–8', props))).toEqual([['Washer', 'partNumber: W-8']])
+		expect(found(searchParts(m, 'W—8', props))).toEqual([['Washer', 'partNumber: W-8']])
+		// Each other dash, the minus sign, and the full-width and small hyphen-minus
+		for (const dash of ['\u2010', '\u2011', '\u2012', '\u2015', '\u2212', '\uFE58', '\uFE63', '\uFF0D']) {
+			expect(found(searchParts(m, `W${dash}8`, props))).toEqual([['Washer', 'partNumber: W-8']])
+		}
+	})
+
 	it('counts both kinds of match against the limit', () => {
 		const props = byName({ Bolt: [searchable('Tag', 'fire')], Nut: [searchable('Tag', 'fire')] })
 		const result = searchParts(model(), 'fire', props, 2)
@@ -128,5 +146,9 @@ describe('searchParts', () => {
 describe('searchable', () => {
 	it('keeps the property as it is shown and its text for matching', () => {
 		expect(searchable('FireRating', '2HR')).toEqual({ name: 'FireRating', value: '2HR', text: 'firerating: 2hr' })
+	})
+
+	it('keeps the dash shown, and matches it as a hyphen', () => {
+		expect(searchable('Uniclass 2015', 'Ss_25 – Walls')).toEqual({ name: 'Uniclass 2015', value: 'Ss_25 – Walls', text: 'uniclass 2015: ss_25 - walls' })
 	})
 })

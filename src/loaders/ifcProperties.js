@@ -157,6 +157,9 @@ export function propertyRow(line, unitOf = () => '') {
 		if (value !== '') {
 			if (typeof line[field]?.value === 'number') {
 				value = withUnit(value, unitOf(line[field], line))
+			} else if (Array.isArray(line[field]) && line[field].every((item) => typeof item?.value === 'number' && item.name === line[field][0].name)) {
+				// A list of numbers of one measure: its unit once, after the last
+				value = withUnit(value, unitOf(line[field][0], line))
 			}
 			break
 		}
@@ -258,7 +261,8 @@ export async function openIfcProperties(file) {
 	}
 	// The symbol of a value's unit: the property's or quantity's own, or the file's for its kind
 	const unitOf = (wrapped, line) => {
-		const own = line?.Unit?.value
+		// An enumerated value's unit is its enumeration's
+		const own = (line?.Unit ?? (Number.isFinite(line?.EnumerationReference?.value) ? materialLine(line.EnumerationReference.value)?.Unit : null))?.value
 		if (Number.isFinite(own)) {
 			return unitSymbol(materialLine(own))
 		}
@@ -317,6 +321,19 @@ export async function openIfcProperties(file) {
 		const listed = (field, row) => refs(field).slice(0, MAX_MATERIAL_ROWS)
 			.map((part, i) => row(materialLine(part), i + 1))
 			.filter(({ value }) => value !== '')
+		if ('ForProfileEndSet' in line) {
+			// A tapered member: its profiles at its start, and at its end where they differ
+			const start = materialRowsOf(line.ForProfileSet?.value, depth + 1)
+			const end = line.ForProfileEndSet?.value === line.ForProfileSet?.value ? [] : materialRowsOf(line.ForProfileEndSet?.value, depth + 1)
+			if (end.length === 0 || JSON.stringify(end) === JSON.stringify(start)) {
+				return start
+			}
+			return [
+				// The name as the file gives it: t() would escape it, and Vue escapes what it draws
+				...start.map(({ name, value }) => ({ name: t('threedviewer', '{name} at the start', { name }, undefined, { escape: false, sanitize: false }), value })),
+				...end.map(({ name, value }) => ({ name: t('threedviewer', '{name} at the end', { name }, undefined, { escape: false, sanitize: false }), value })),
+			]
+		}
 		if ('ForLayerSet' in line || 'ForProfileSet' in line) {
 			return materialRowsOf((line.ForLayerSet ?? line.ForProfileSet)?.value, depth + 1)
 		}
@@ -387,6 +404,8 @@ export async function openIfcProperties(file) {
 	}
 	// A row of what a relation classifies an element as: under its system's name, its code
 	// (IFC4's Identification, IFC2X3's ItemReference) and title; an IFC2X3 notation's facets
+	// Rows of a reference that gives only its location: it does not stand for a type's code
+	const locatedOnly = new WeakSet()
 	const classificationRow = (id) => {
 		const line = materialLine(id)
 		const unnamed = t('threedviewer', 'Classification')
@@ -401,8 +420,18 @@ export async function openIfcProperties(file) {
 			const value = formatValue(line.Name)
 			return value === '' ? null : { name: unnamed, value }
 		}
-		const value = [...new Set([formatValue(line.Identification ?? line.ItemReference), formatValue(line.Name)])].filter(Boolean).join(' – ')
-		return value === '' ? null : { name: systemOf(line) || unnamed, value }
+		const coded = [...new Set([formatValue(line.Identification ?? line.ItemReference), formatValue(line.Name)])].filter(Boolean).join(' – ')
+		if (coded !== '') {
+			return { name: systemOf(line) || unnamed, value: coded }
+		}
+		// The location of a reference that gives neither code nor title
+		const location = formatValue(line.Location)
+		if (location === '') {
+			return null
+		}
+		const row = { name: systemOf(line) || unnamed, value: location }
+		locatedOnly.add(row)
+		return row
 	}
 	const classificationRows = (ids) => [...new Set(ids)]
 		.map(classificationRow)
@@ -418,7 +447,7 @@ export async function openIfcProperties(file) {
 	 */
 	const classificationSets = (ownIDs, typeIDs) => {
 		const own = classificationRows(ownIDs)
-		const systems = new Set(own.map((row) => row.name))
+		const systems = new Set(own.filter((row) => !locatedOnly.has(row)).map((row) => row.name))
 		const typed = classificationRows(typeIDs()).filter((row) => !systems.has(row.name))
 		return [[false, own], [true, typed]]
 			.filter(([, properties]) => properties.length > 0)

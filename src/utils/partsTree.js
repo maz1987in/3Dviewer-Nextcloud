@@ -27,6 +27,20 @@ import { setHiddenByViewer, setOwnGeometryOff } from './viewerHidden.js'
 /** How many matches a search lists: more would be a list to scroll, not an answer. */
 export const SEARCH_LIMIT = 300
 
+// Hyphens, dashes, the minus sign, and the small and full-width hyphen-minus, which a reader
+// types as a hyphen whichever is shown
+const DASHES = /[\u2010-\u2015\u2212\uFE58\uFE63\uFF0D]/g
+
+/**
+ * Text as the filter matches it, in a name, a property or a query.
+ *
+ * @param {string} text - Text to match, or to match against
+ * @return {string} It in lower case, each dash a hyphen
+ */
+export function matchable(text) {
+	return text.toLowerCase().replace(DASHES, '-')
+}
+
 /** Names a loader or an exporter gives what had none: they say nothing about the part. */
 // glTF's loader numbers the meshes a file does not name, "mesh_3", and "mesh_3_instance_0" for a node
 const GENERIC_NAME = /^(?:scene|root|rootnode|group|object3d|object|node|mesh|geometry|default|defaultobject|sketchfab_model)[\s._-]*\d*(?:_instance_\d+)?$/i
@@ -281,7 +295,7 @@ export function createPartsModel(root) {
 		 * @return {{matches: PartRecord[], truncated: boolean}}
 		 */
 		search(query, limit = SEARCH_LIMIT) {
-			const needle = query.trim().toLowerCase()
+			const needle = matchable(query.trim())
 			const matches = []
 			if (needle === '') {
 				return { matches, truncated: false }
@@ -289,7 +303,7 @@ export function createPartsModel(root) {
 			const stack = [...this.topLevel()].reverse()
 			while (stack.length > 0) {
 				const record = stack.pop()
-				if (record.label.toLowerCase().includes(needle) || record.secondary.toLowerCase().includes(needle)) {
+				if (matchable(record.label).includes(needle) || matchable(record.secondary).includes(needle)) {
 					if (matches.length === limit) {
 						return { matches, truncated: true }
 					}
