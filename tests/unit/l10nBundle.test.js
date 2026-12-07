@@ -20,9 +20,14 @@ describe('a language\'s plural form', () => {
 		[AR_PLURALS, 6],
 		['nplurals=2; plural=(n != 1);', 2],
 		['nplurals=1; plural=0;', 1],
-		[undefined, 2],
 	])('counts its forms: %s', (form, count) => {
 		expect(pluralCount(form)).toBe(count)
+	})
+
+	// A file Transifex writes may carry no plural form: guessing two would let a two-form
+	// plural through for Russian or Arabic, and the browser throws for n = 5
+	it.each([[undefined], [''], ['plural=(n != 1);']])('counts no forms when the file does not say: %s', (form) => {
+		expect(pluralCount(form)).toBe(0)
 	})
 })
 
@@ -39,6 +44,16 @@ describe('the translations Nextcloud can use', () => {
 
 	it('drop a plural with an empty form', () => {
 		expect(usableTranslations({ [NOTES]: ['', ...forms.slice(1)] }, 6)).toEqual({})
+	})
+
+	it('keep no plural when the language\'s count of forms is unknown', () => {
+		expect(usableTranslations({ [NOTES]: ['%n заметка', '%n заметки'], Open: 'Открыть' }, 0)).toEqual({ Open: 'Открыть' })
+	})
+
+	// Nextcloud's PHP shows "Can not use pipe character in translations" in place of such a text
+	it.each([['Ja | Nein'], [['%n Notiz', '%n Notizen | mehr']]])('drop a translation with a pipe character: %j', (value) => {
+		const key = Array.isArray(value) ? NOTES : 'Yes or no'
+		expect(usableTranslations({ [key]: value }, 2)).toEqual({})
 	})
 
 	it('drop an empty translation and keep the rest', () => {

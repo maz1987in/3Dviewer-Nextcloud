@@ -1761,7 +1761,13 @@ All user-visible strings must be wrapped in `t('threedviewer', '...')`. The tran
 
 `l10n/en.json` is the file Transifex translates from (`.tx/config`), so a string missing from it is never translated. `scripts/check-i18n.mjs` (`npm run i18n:check`) extracts every literal `t()` and `n()` call from `src/` and `lib/` and fails when one is missing from `l10n/en.json`; CI runs it in the eslint workflow, and `tests/unit/l10nSource.test.js` holds the file to it. The extractor is a regular expression, so a string passed in a variable is not seen; write the string where `t()` is called.
 
-The server's PHP reads `l10n/<lang>.json`, but the browser gets only `l10n/<lang>.js`: `OCP\Util::addScript` queues it, and it registers the strings with `OC.L10N.register`. Transifex writes only the `.json`, so after pulling translations run `npm run i18n:sync`, which builds each `.js` with `scripts/l10n-bundle.mjs`. It also removes the entries Nextcloud cannot use from the `.json` and the `.js`. One is a plural with fewer forms than its language has: Arabic has six, a two-form entry leaves n = 3 untranslated in the browser, and PHP picks a wrong form. The other is an empty translation, which makes PHP throw. Such a string shows in English. `npm run i18n:check` fails when a `.js` is missing or out of date with its `.json`, and `tests/unit/l10nBundle.test.js` loads a built bundle into `@nextcloud/l10n` to check that it translates.
+The server's PHP reads `l10n/<lang>.json`, but the browser gets only `l10n/<lang>.js`: `OCP\Util::addScript` queues it, and it registers the strings with `OC.L10N.register`. Transifex writes only the `.json`, so after pulling translations run `npm run i18n:sync`, which builds each `.js` with `scripts/l10n-bundle.mjs`. It also removes the entries Nextcloud cannot use from the `.json` and the `.js`:
+- **A plural without exactly as many forms as its language has.** With too few, the browser throws for most counts, and PHP picks a wrong form or throws.
+- **Every plural of a file that does not state its `pluralForm`.** The number of forms cannot be known.
+- **A translation containing `|`.** PHP shows "Can not use pipe character in translations" in its place.
+- **An empty translation.** It leaves the text blank.
+
+Such a string shows in English. Arabic has six plural forms, so an Arabic plural is kept only once a translator has given all six. `npm run i18n:check` fails when a `.js` is missing or out of date with its `.json`, and `tests/unit/l10nBundle.test.js` loads a built bundle into `@nextcloud/l10n` to check that it translates.
 
 ---
 
