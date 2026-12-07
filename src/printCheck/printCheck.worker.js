@@ -22,7 +22,7 @@
  *                                                                        earlier, each moved by
  *                                                                        its matrix
  *      { id, type: 'surfaceChanges', parts: [{ positions }, { positions, index }, …],
- *        matrix, millimetresPerUnit, sign, toleranceMm }                 a scan's points, moved
+ *        matrix, millimetresPerUnit, sign, toleranceMm, farMm }          a scan's points, moved
  *                                                                        by the matrix, then a
  *                                                                        mesh's parts
  *      { id, type: 'align', parts: [{ positions, normals }, …] }       the model to move, then
@@ -77,7 +77,7 @@ function transformPoints(positions, m) {
 let held = []
 
 self.onmessage = (event) => {
-	const { id, type, parts, budget, scales, millimetresPerUnit, toleranceMm, split, matrices, matrix, sign } = event.data
+	const { id, type, parts, budget, scales, millimetresPerUnit, toleranceMm, farMm, split, matrices, matrix, sign } = event.data
 	try {
 		if (type === 'load') {
 			held = parts
@@ -145,6 +145,7 @@ self.onmessage = (event) => {
 			const result = measureSurfaceChanges(parts[0].positions, parts.slice(1), {
 				millimetresPerUnit,
 				toleranceMm,
+				farMm,
 				sign,
 				onProgress: (done, total) => self.postMessage({ id, type: 'progress', done, total }),
 			})

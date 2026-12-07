@@ -231,10 +231,10 @@ test('a scan against a mesh sends the scan first, as a copy, with its matrix, un
 	const points = new Float32Array([1, 2, 3])
 	const matrix = new Array(16).fill(0)
 
-	await expect(measureSurfaceChanges(points, [PART, PART], { matrix, millimetresPerUnit: 25.4, sign: -1, toleranceMm: 0.2 })).resolves.toBe(result)
+	await expect(measureSurfaceChanges(points, [PART, PART], { matrix, millimetresPerUnit: 25.4, sign: -1, toleranceMm: 0.2, farMm: 20 })).resolves.toBe(result)
 
 	const { message } = worker.posted[0]
-	expect(message).toMatchObject({ type: 'surfaceChanges', matrix, millimetresPerUnit: 25.4, sign: -1, toleranceMm: 0.2 })
+	expect(message).toMatchObject({ type: 'surfaceChanges', matrix, millimetresPerUnit: 25.4, sign: -1, toleranceMm: 0.2, farMm: 20 })
 	expect(message.parts.map((part) => part.positions.length)).toEqual([3, 9, 9])
 	expect(message.parts[0].positions).not.toBe(points)
 	expect(worker.terminated).toBe(true)

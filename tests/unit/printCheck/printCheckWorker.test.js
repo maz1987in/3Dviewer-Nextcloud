@@ -89,6 +89,12 @@ test('surfaceChanges moves the scan by its matrix, measures it against the mesh,
 	const sized = posted.find(({ message: m }) => m.id === 9 && m.type === 'result').message.result
 	expect(sized.tolerance).toBe(2)
 	expect(sized.added.change).toHaveLength(0)
+
+	// A far size given: the point 1 off the face is further than 0.5 mm, so it is left out
+	send({ id: 11, type: 'surfaceChanges', parts: [{ positions: Float32Array.from([1.5, 0.5, 0.5]) }, { positions: part.positions, index: part.index }], matrix, millimetresPerUnit: 1, sign: 1, toleranceMm: 0.1, farMm: 0.5 })
+	const far = posted.find(({ message: m }) => m.id === 11 && m.type === 'result').message.result
+	expect(far.leftOut).toBe(1)
+	expect(far.added.change).toHaveLength(0)
 })
 
 test('cloudChanges takes the size chosen as its tolerance', () => {

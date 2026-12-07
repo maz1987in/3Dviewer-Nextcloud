@@ -193,12 +193,13 @@ export function measureScanChanges(open, earlier, { matrices, millimetresPerUnit
  * @param {number} options.millimetresPerUnit - Millimetres in one unit of that space
  * @param {number} options.sign - 1 when the scan is the open model, -1 when the mesh is
  * @param {?number} [options.toleranceMm] - The smallest change coloured, chosen; none for the mesh's
+ * @param {?number} [options.farMm] - Points further than this, in millimetres, are left out; none leaves none
  * @param {AbortSignal} [options.signal] - Stops it, and ends the worker
  * @param {function(number, number): void} [options.onProgress] - Progress, `(done, total)`
  * @return {Promise<object>} measureSurfaceChanges' result, in that space's units
  */
-export function measureSurfaceChanges(points, surfaces, { matrix, millimetresPerUnit, sign, toleranceMm = null, signal, onProgress } = {}) {
-	return run('surfaceChanges', [{ positions: points }, ...surfaces], { signal, onProgress, extra: { matrix, millimetresPerUnit, sign, toleranceMm } })
+export function measureSurfaceChanges(points, surfaces, { matrix, millimetresPerUnit, sign, toleranceMm = null, farMm = null, signal, onProgress } = {}) {
+	return run('surfaceChanges', [{ positions: points }, ...surfaces], { signal, onProgress, extra: { matrix, millimetresPerUnit, sign, toleranceMm, farMm } })
 }
 
 /**

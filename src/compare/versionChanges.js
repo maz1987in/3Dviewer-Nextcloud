@@ -286,27 +286,37 @@ export function measureChanges(current, earlier, { onProgress = null } = {}) {
  * @param {number} [options.millimetresPerUnit] - Millimetres in one unit of the positions
  * @param {?number} [options.toleranceMm] - The smallest change coloured, chosen, in
  *   millimetres; none for the mesh's
+ * @param {?number} [options.farMm] - Points further than this from the surface, in
+ *   millimetres, are left out and counted; none leaves none out
  * @param {number} [options.sign] - 1 when the scan is the open model, -1 when the mesh is: a
  *   change is positive where the open model has material the compared one does not
  * @param {function(number, number): void} [options.onProgress] - Called as `(done, total)` in
  *   points, at most every 2% of the work
  * @return {{tolerance: number, range: number, largestAdded: number, largestRemoved: number,
- *   added: {positions: Float32Array, change: Float32Array},
+ *   leftOut: number, added: {positions: Float32Array, change: Float32Array},
  *   removed: {positions: Float32Array, change: Float32Array}}} In the positions' units, as
  *   measureCloudChanges gives them; Infinity for every point when the mesh has no triangles
  */
-export function measureSurfaceChanges(points, surfaces, { millimetresPerUnit = 1, toleranceMm = null, sign = 1, onProgress = null } = {}) {
+export function measureSurfaceChanges(points, surfaces, { millimetresPerUnit = 1, toleranceMm = null, farMm = null, sign = 1, onProgress = null } = {}) {
 	const count = Math.floor(points.length / 3)
 	const surface = surfaceOf(surfaces)
 	const tolerance = chosenTolerance(toleranceMm, millimetresPerUnit) ?? changeTolerance(surface?.diagonal ?? 0, millimetresPerUnit)
+	// Points further than this from the surface are left out: the bench, a hand
+	const far = chosenTolerance(farMm, millimetresPerUnit)
 	const change = new Float32Array(count)
 	const step = Math.max(1, Math.floor(count / 50))
 	let added = 0
 	let removed = 0
+	let leftOut = 0
 	let largestAdded = 0
 	let largestRemoved = 0
 	for (let i = 0; i < count; i++) {
 		change[i] = sign * (surface ? surface.signedDistance(points[i * 3], points[i * 3 + 1], points[i * 3 + 2]) : Infinity)
+		if (far !== null && Math.abs(change[i]) > far) {
+			// Not coloured, and nothing to the largest changes or the colours' range
+			leftOut++
+			change[i] = 0
+		}
 		// Read back as stored, so a change at the tolerance is sorted here as it is below
 		const value = change[i]
 		if (value > tolerance) {
@@ -325,6 +335,7 @@ export function measureSurfaceChanges(points, surfaces, { millimetresPerUnit = 1
 		tolerance,
 		largestAdded,
 		largestRemoved,
+		leftOut,
 		added: { positions: new Float32Array(added * 3), change: new Float32Array(added) },
 		removed: { positions: new Float32Array(removed * 3), change: new Float32Array(removed) },
 	}

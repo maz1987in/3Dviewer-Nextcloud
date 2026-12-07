@@ -49,7 +49,7 @@ const FAR = 1e30
 
 const read = (source) => toRaw(isRef(source) ? source.value : (typeof source === 'function' ? source() : source))
 
-const IDLE = Object.freeze({ state: 'idle', progress: 0, tolerance: 0, automatic: true, largestAdded: 0, largestRemoved: 0, unchanged: false })
+const IDLE = Object.freeze({ state: 'idle', progress: 0, tolerance: 0, automatic: true, largestAdded: 0, largestRemoved: 0, unchanged: false, scanMesh: false, farMm: null, leftOut: 0 })
 
 /**
  * A model's meshes, the ones a tool draws over it left out.
@@ -255,6 +255,9 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 	let generation = 0
 	// The smallest change coloured, as chosen for this run, in millimetres; null: automatic
 	let chosenMm = null
+	// For a scan against a mesh, how far a point may be from it before it is left out, in
+	// millimetres; null leaves none out
+	let farMm = null
 
 	const unit = () => read(mmPerUnit) || 1
 
@@ -386,8 +389,9 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 	 * @param {THREE.Points} cloud - The scan the points are from: the colours are a pixel larger
 	 * @param {number} mmPerLocal - Millimetres in one unit of the open root's own space
 	 * @param {?THREE.Plane[]} clippingPlanes - The open model's cut, if any
+	 * @param {boolean} [scanMesh] - A scan against a mesh: the key offers to leave far points out
 	 */
-	const showPointChanges = (result, openRoot, cloud, mmPerLocal, clippingPlanes) => {
+	const showPointChanges = (result, openRoot, cloud, mmPerLocal, clippingPlanes, scanMesh = false) => {
 		const unchanged = result.added.change.length === 0 && result.removed.change.length === 0
 		state.value = {
 			state: 'done',
@@ -397,6 +401,9 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 			largestAdded: result.largestAdded * mmPerLocal,
 			largestRemoved: result.largestRemoved * mmPerLocal,
 			unchanged,
+			scanMesh,
+			farMm: scanMesh ? farMm : null,
+			leftOut: result.leftOut ?? 0,
 		}
 		if (unchanged) {
 			return
@@ -483,6 +490,7 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 			millimetresPerUnit: mmPerLocal,
 			sign: scanIsOpen ? 1 : -1,
 			toleranceMm: chosenMm,
+			farMm,
 			signal: controller.signal,
 			onProgress: (done, total) => {
 				if (started === generation) {
@@ -494,7 +502,7 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 			return
 		}
 		const material = scanIsOpen ? clouds[0].material : (Array.isArray(meshes[0]?.material) ? meshes[0].material[0] : meshes[0]?.material)
-		showPointChanges(result, openRoot, clouds[0], mmPerLocal, material?.clippingPlanes ?? null)
+		showPointChanges(result, openRoot, clouds[0], mmPerLocal, material?.clippingPlanes ?? null, true)
 	}
 
 	/**
@@ -507,9 +515,11 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 	 * @param {object} [options] - Options
 	 * @param {?number} [options.toleranceMm] - The smallest change coloured, in millimetres, as
 	 *   chosen in the key; none, 0 or less for the automatic size
+	 * @param {?number} [options.farMm] - For a scan against a mesh, points further than this
+	 *   from the mesh, in millimetres, are left out; none, 0 or less leaves none out
 	 * @return {Promise<void>} Settled when done, cancelled or failed; never rejects
 	 */
-	const run = async (openRoot, comparisonWrapper, placing = null, { toleranceMm = null } = {}) => {
+	const run = async (openRoot, comparisonWrapper, placing = null, { toleranceMm = null, farMm: far = null } = {}) => {
 		openRoot = toRaw(openRoot)
 		comparisonWrapper = toRaw(comparisonWrapper)
 		if (!openRoot || !comparisonWrapper || state.value.state === 'running') {
@@ -529,9 +539,12 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 		}
 		const started = ++generation
 		chosenMm = Number.isFinite(toleranceMm) && toleranceMm > 0 ? toleranceMm : null
+		farMm = Number.isFinite(far) && far > 0 ? far : null
 		dropColours()
 		controller = new AbortController()
-		state.value = { ...IDLE, state: 'running' }
+		// The key's field for far points is there from the start, so it keeps the keyboard
+		const scanMesh = (openKind === 'scan') !== (earlierKind === 'scan')
+		state.value = { ...IDLE, state: 'running', scanMesh, farMm: scanMesh ? farMm : null }
 
 		if (openKind === 'scan' || earlierKind === 'scan') {
 			try {
@@ -586,6 +599,9 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 				largestAdded: result.largestAdded * unit(),
 				largestRemoved: result.largestRemoved * unit(),
 				unchanged,
+				scanMesh: false,
+				farMm: null,
+				leftOut: 0,
 			}
 			measured = { meshes, distance: result.distance }
 			if (unchanged) {

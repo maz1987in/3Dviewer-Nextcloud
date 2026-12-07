@@ -271,11 +271,13 @@ test('a size chosen is given to the measure, and the key is told it is not the a
 	await changes.run(openModel, earlier, null, { toleranceMm: 50 })
 	expect(measureScanChanges.mock.calls[1][2].toleranceMm).toBe(50)
 	expect(changes.state.value.automatic).toBe(false)
+	// Two scans leave no points out: the key has no field for it
+	expect(changes.state.value).toMatchObject({ scanMesh: false, farMm: null, leftOut: 0 })
 })
 
 describe('a scan against a mesh', () => {
 	/** What the worker would answer for a scan against a mesh */
-	function answerSurface({ added = [], removed = [], tolerance = 0.5, range = 2, largestAdded = 0, largestRemoved = 0 } = {}) {
+	function answerSurface({ added = [], removed = [], tolerance = 0.5, range = 2, largestAdded = 0, largestRemoved = 0, leftOut = 0 } = {}) {
 		measureSurfaceChanges.mockImplementation((points, surfaces, { onProgress }) => {
 			onProgress?.(1, 1)
 			return Promise.resolve({
@@ -283,6 +285,7 @@ describe('a scan against a mesh', () => {
 				range,
 				largestAdded,
 				largestRemoved,
+				leftOut,
 				added: { positions: new Float32Array(added.flatMap(([p]) => p)), change: new Float32Array(added.map(([, c]) => c)) },
 				removed: { positions: new Float32Array(removed.flatMap(([p]) => p)), change: new Float32Array(removed.map(([, c]) => c)) },
 			})
@@ -310,6 +313,24 @@ describe('a scan against a mesh', () => {
 
 		expect(measureSurfaceChanges.mock.calls[0][2].toleranceMm).toBe(2)
 		expect(changes.state.value.automatic).toBe(false)
+	})
+
+	test('a far size chosen is given to the measure, and the key is told it, and how many points it left out', async () => {
+		const openModel = scan([1000, 2000, 30])
+		const { changes, earlier } = await compare(openModel, mesh(), { filename: 'site.ply' })
+		answerSurface({ leftOut: 12, added: [[[0, 0, 0], 0.001]], largestAdded: 0.001, tolerance: 0.0005 })
+
+		await changes.run(openModel, earlier)
+		expect(measureSurfaceChanges.mock.calls[0][2].farMm).toBeNull()
+		expect(changes.state.value).toMatchObject({ scanMesh: true, farMm: null })
+
+		changes.clear()
+		// While it measures, the key already knows it is a scan against a mesh
+		const running = changes.run(openModel, earlier, null, { farMm: 20 })
+		expect(changes.state.value).toMatchObject({ state: 'running', scanMesh: true, farMm: 20 })
+		await running
+		expect(measureSurfaceChanges.mock.calls[1][2].farMm).toBe(20)
+		expect(changes.state.value).toMatchObject({ scanMesh: true, farMm: 20, leftOut: 12 })
 	})
 
 	test('an open scan is measured against the mesh compared, in the scan\'s own space, outside the mesh as added', async () => {

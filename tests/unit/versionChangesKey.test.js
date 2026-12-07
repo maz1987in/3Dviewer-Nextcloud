@@ -6,7 +6,10 @@ const { mountSfc } = require('./helpers/mountSfc.js')
 const { nextTick } = require('vue')
 
 const MODULES = {
-	'@nextcloud/l10n': { translate: (_app, text, vars = {}) => text.replace(/{(\w+)}/g, (_, k) => String(vars[k])) },
+	'@nextcloud/l10n': {
+		translate: (_app, text, vars = {}) => text.replace(/{(\w+)}/g, (_, k) => String(vars[k])),
+		translatePlural: (_app, one, many, count, vars = {}) => (count === 1 ? one : many).replace(/{(\w+)}/g, (_, k) => String(vars[k])),
+	},
 	'../utils/sourceUnits.js': require('../../src/utils/sourceUnits.js'),
 }
 
@@ -14,10 +17,11 @@ const done = (overrides = {}) => ({ state: 'done', progress: 1, tolerance: 0.087
 const format = (mm) => `${mm} mm`
 
 function mount(props) {
-	return mountSfc('VersionChangesKey', { format, hoverMm: null, perMillimetre: 1, unitSuffix: 'mm', chosenMm: null, ...props }, MODULES)
+	return mountSfc('VersionChangesKey', { format, hoverMm: null, perMillimetre: 1, unitSuffix: 'mm', chosenMm: null, farMm: null, ...props }, MODULES)
 }
 
 const field = () => document.querySelector('input.diff-changes-size-input')
+const farField = () => document.querySelector('input.diff-changes-far-input')
 const button = (label) => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === label)
 const change = (value) => {
 	field().value = value
@@ -101,4 +105,52 @@ test('text the browser cannot read as a number asks for nothing, and the size in
 	await nextTick()
 	expect(events).toEqual([])
 	expect(field().value).toBe('0.500')
+})
+
+describe('leaving out points far from the mesh', () => {
+	const scanMesh = (overrides = {}) => done({ scanMesh: true, farMm: null, leftOut: 0, ...overrides })
+
+	test('a scan against a mesh has the field, empty at first; two meshes or two scans do not', async () => {
+		const { props } = mount({ state: done() })
+		expect(farField()).toBeNull()
+		props.state = scanMesh()
+		await nextTick()
+		expect(farField().value).toBe('')
+		expect(farField().getAttribute('aria-label')).toBe('Leave out points further than this, in mm')
+		// While it measures again, the field stays, so the keyboard keeps its place
+		farField().focus()
+		props.state = { ...scanMesh(), state: 'running', progress: 0.1 }
+		await nextTick()
+		expect(document.activeElement).toBe(farField())
+	})
+
+	test('a size typed asks for it in millimetres; empty or 0 leaves none out; unreadable text asks for nothing', () => {
+		const { events } = mount({ state: scanMesh(), perMillimetre: 1 / 25.4, unitSuffix: 'in' })
+		farField().value = '2'
+		farField().dispatchEvent(new Event('change'))
+		farField().value = ''
+		farField().dispatchEvent(new Event('change'))
+		Object.defineProperty(farField(), 'validity', { value: { badInput: true } })
+		farField().dispatchEvent(new Event('change'))
+		expect(events).toEqual([['setFar', [expect.closeTo(50.8, 9)]], ['setFar', [null]]])
+	})
+
+	test('the size in use is shown, and the key says how many points it left out', () => {
+		mount({ state: scanMesh({ farMm: 20, leftOut: 1204 }), farMm: 20 })
+		expect(farField().value).toBe('20.0')
+		expect(document.body.textContent).toContain(`${(1204).toLocaleString()} points further than 20 mm left out`)
+	})
+
+	test('with the points left out all on one side, that side is said to be empty only within the size', () => {
+		mount({ state: scanMesh({ largestAdded: 0, largestRemoved: 0.3, farMm: 10, leftOut: 5000 }), farMm: 10 })
+		expect(document.body.textContent).toContain('Nothing added within 10 mm')
+		expect(document.body.textContent).toContain('Removed, up to 0.3 mm')
+		expect(document.body.textContent).not.toMatch(/Nothing added(?! within)/)
+	})
+
+	test('with nothing coloured besides the points left out, the key says so', () => {
+		mount({ state: scanMesh({ unchanged: true, farMm: 0.1, leftOut: 1 }), farMm: 0.1 })
+		expect(document.body.textContent).toContain('Nothing changed by more than 0.087 mm, besides the points left out')
+		expect(document.body.textContent).toContain('1 point further than 0.1 mm left out')
+	})
 })
