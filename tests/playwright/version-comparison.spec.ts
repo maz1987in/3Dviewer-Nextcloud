@@ -360,6 +360,9 @@ test('pointing at the coloured model reads the change there', async ({ page }) =
 	await compareWithVersion(page)
 	await page.getByRole('button', { name: /^Changes/ }).click()
 	await expect(page.locator('.diff-changes')).toContainText('Removed')
+	// With the tools panel open, the comparison's panel stands beside it, over the cube
+	await page.getByRole('button', { name: 'Close panel' }).click()
+	await expect(page.locator('.comparison-diff-overlay')).not.toHaveClass(/is-offset/)
 
 	// Where the open cube's middle is on screen
 	const target = await page.evaluate(() => {
