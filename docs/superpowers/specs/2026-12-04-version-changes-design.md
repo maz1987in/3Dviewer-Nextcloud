@@ -33,7 +33,8 @@ viewer-tools design left "colouring exactly which surfaces changed" for later; t
   means nothing without aligning them first, which is its own feature. Done:
   `2026-12-06-align-comparison-design.md`.
 - Comparing scans or splats: Compare is off for them already.
-- A setting for the tolerance or the colours.
+- A setting for the tolerance or the colours. The tolerance is done in
+  `2026-12-07-changes-tolerance-design.md`; the colours stay as they are.
 
 ## Decisions (my calls)
 

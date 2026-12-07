@@ -258,6 +258,21 @@ test('given a placing, as after Align, the earlier scan is measured where that p
 	})
 })
 
+test('a size chosen is given to the measure, and the key is told it is not the automatic one', async () => {
+	const openModel = scan([1000, 2000, 30])
+	const { changes, earlier } = await compare(openModel, scan([1000, 2000, 30]))
+	answer()
+
+	await changes.run(openModel, earlier)
+	expect(measureScanChanges.mock.calls[0][2].toleranceMm).toBeNull()
+	expect(changes.state.value.automatic).toBe(true)
+
+	changes.clear()
+	await changes.run(openModel, earlier, null, { toleranceMm: 50 })
+	expect(measureScanChanges.mock.calls[1][2].toleranceMm).toBe(50)
+	expect(changes.state.value.automatic).toBe(false)
+})
+
 describe('a scan against a mesh', () => {
 	/** What the worker would answer for a scan against a mesh */
 	function answerSurface({ added = [], removed = [], tolerance = 0.5, range = 2, largestAdded = 0, largestRemoved = 0 } = {}) {
@@ -285,6 +300,17 @@ describe('a scan against a mesh', () => {
 	}
 	/** xyz triples of a flat array */
 	const triples = (positions) => Array.from({ length: positions.length / 3 }, (_, i) => [positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]])
+
+	test('a size chosen is given to the measure', async () => {
+		const openModel = scan([1000, 2000, 30])
+		const { changes, earlier } = await compare(openModel, mesh(), { filename: 'site.ply' })
+		answerSurface()
+
+		await changes.run(openModel, earlier, null, { toleranceMm: 2 })
+
+		expect(measureSurfaceChanges.mock.calls[0][2].toleranceMm).toBe(2)
+		expect(changes.state.value.automatic).toBe(false)
+	})
 
 	test('an open scan is measured against the mesh compared, in the scan\'s own space, outside the mesh as added', async () => {
 		const openModel = scan([1000, 2000, 30])

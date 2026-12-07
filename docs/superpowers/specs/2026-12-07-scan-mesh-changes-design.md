@@ -44,7 +44,8 @@ by how far it is from the design's surface, on one side or the other.
 
 ## Non-goals
 
-- **A setting for the tolerance or the colours**, as for the other Changes.
+- **A setting for the tolerance or the colours**, as for the other Changes. The tolerance is done
+  in `2026-12-07-changes-tolerance-design.md`; the colours stay as they are.
 - **Colouring the mesh.** A CAD export's flat face is two triangles; colours at their four corners
   would be spread over the whole face. The scan's points carry the measure where it was taken.
 - **Leaving out points far from the mesh** (the bench the part sat on, a hand holding it). They

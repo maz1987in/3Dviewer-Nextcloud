@@ -327,6 +327,36 @@ test('Changes colours what changed, says how much, and takes the colours away ag
 	expect(errors).toEqual([])
 })
 
+test('a smallest change typed in the key measures again with it, and Automatic puts the size back', async ({ page }) => {
+	const { errors } = await compareWithVersion(page)
+	const changes = page.getByRole('button', { name: /^Changes/ })
+	await changes.click()
+	const key = page.locator('.diff-changes')
+	await expect(key).toContainText('Removed, up to 10.0 mm')
+	const size = key.getByRole('spinbutton', { name: /^Smallest change coloured, in/ })
+
+	// Past the largest change: nothing is coloured, and the key says so with the size typed
+	await size.fill('12')
+	await size.press('Enter')
+	await expect(key).toContainText('Nothing changed by more than 12.0 mm')
+	await expect.poll(() => overlayCount(page)).toBe(0)
+	await expect(size).toBeFocused()
+
+	// Off and on: the size is kept
+	await changes.click()
+	await changes.click()
+	await expect(key).toContainText('Nothing changed by more than 12.0 mm')
+
+	// From the keyboard: the tools panel covers the key's far end in this window's size
+	await key.getByRole('button', { name: 'Automatic' }).focus()
+	await page.keyboard.press('Enter')
+	await expect(key).toContainText('Removed, up to 10.0 mm')
+	await expect.poll(() => overlayCount(page)).toBe(1)
+	await expect(key.getByRole('button', { name: 'Automatic' })).toHaveCount(0)
+	await expect(size).toBeFocused()
+	expect(errors).toEqual([])
+})
+
 test('pointing at the coloured model reads the change there', async ({ page }) => {
 	await compareWithVersion(page)
 	await page.getByRole('button', { name: /^Changes/ }).click()
