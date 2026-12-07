@@ -1093,6 +1093,23 @@ describe('laying the model on a face', () => {
 		expect(root.quaternion.equals(new THREE.Quaternion())).toBe(true)
 	})
 
+	test('a drag that turns the view and ends over the model lays nothing, and keeps asking', async () => {
+		const { root, printCheck } = setup({ fileId: 900 })
+		printCheck.open()
+		await flush()
+		printCheck.setLaying(true)
+
+		printCheck.notePointerDown({ clientX: 20, clientY: 50 })
+		expect(printCheck.layAt(clickAt(50, 50), lookingAtFront())).toBe(true)
+		expect(printCheck.laying.value).toBe(true)
+		expect(root.quaternion.equals(new THREE.Quaternion())).toBe(true)
+
+		// A press and release in one place is a click
+		printCheck.notePointerDown({ clientX: 49, clientY: 51 })
+		expect(printCheck.layAt(clickAt(50, 50), lookingAtFront())).toBe(true)
+		expect(printCheck.laying.value).toBe(false)
+	})
+
 	test('not asking, a click is left to the others', async () => {
 		const { root, printCheck } = setup({ fileId: 900 })
 		printCheck.open()

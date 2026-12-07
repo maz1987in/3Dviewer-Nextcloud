@@ -506,3 +506,32 @@ describe('mesh problems and repair', () => {
 		expect(text()).not.toContain('Mesh problems')
 	})
 })
+
+describe('lay on a face', () => {
+	test('a toggle asks for a face, says so while it asks, and passes the choice on', () => {
+		const { events } = mount(meshState({ laying: false, canUndoLay: false }))
+		const lay = button('Lay on a face')
+		expect(lay.getAttribute('aria-pressed')).toBe('false')
+		expect(text()).not.toContain('Click a face of the model to lay it on the bed')
+		expect(button('Undo lay')).toBeUndefined()
+		lay.click()
+		expect(events).toContainEqual(['layFace', [true]])
+
+		document.body.replaceChildren()
+		const asking = mount(meshState({ laying: true, canUndoLay: true }))
+		expect(button('Lay on a face').getAttribute('aria-pressed')).toBe('true')
+		expect(text()).toContain('Click a face of the model to lay it on the bed')
+		button('Lay on a face').click()
+		expect(asking.events).toContainEqual(['layFace', [false]])
+		button('Undo lay').click()
+		expect(asking.events).toContainEqual(['undoLay', []])
+	})
+
+	test('is not offered for a toolpath or a point cloud', () => {
+		mount(meshState({ kind: 'gcode', laying: false, canUndoLay: false }))
+		expect(button('Lay on a face')).toBeUndefined()
+		document.body.replaceChildren()
+		mount(meshState({ kind: 'points', laying: false, canUndoLay: false }))
+		expect(button('Lay on a face')).toBeUndefined()
+	})
+})

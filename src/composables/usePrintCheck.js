@@ -47,6 +47,8 @@ const OVER_COLOUR = 0xe53935
 // The faces a repair added to fill holes
 const REPAIRED_COLOUR = 0x43a047
 const RECOMPUTE_DELAY_MS = 200
+// A press and release further apart than this turned the view: it is not a click on a face
+const CLICK_SLOP_PX = 5
 
 const IDLE_REPAIR = Object.freeze({ state: 'idle', progress: 0, summary: null, after: null, highlight: true, holeLimit: MAX_HOLE_EDGES })
 
@@ -267,6 +269,8 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 	const laying = ref(false)
 	const canUndoLay = ref(false)
 	let layUndo = []
+	// Where the last press on the canvas was, to tell a click from a drag
+	let pressedAt = null
 
 	const fileKey = () => `${read(fileId) ?? ''}:${read(filename) ?? ''}`
 	const volume = () => {
@@ -1092,6 +1096,7 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 
 	/**
 	 * Ask for a face of the model to lay it on, or stop asking. Only for a mesh, while open.
+	 *
 	 * @param {boolean} on - Whether to ask
 	 */
 	const setLaying = (on) => {
@@ -1099,16 +1104,31 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 	}
 
 	/**
+	 * A press on the canvas, so a drag that turns the view is not taken for a click on a face.
+	 *
+	 * @param {PointerEvent} event - The press
+	 */
+	const notePointerDown = (event) => {
+		pressedAt = { x: event.clientX, y: event.clientY }
+	}
+
+	/**
 	 * A click on the canvas while a face is asked for: the model is laid on the face clicked,
 	 * and asking ends. A click on nothing changes nothing, and asking goes on.
+	 *
 	 * @param {MouseEvent} event - The click
 	 * @param {THREE.Camera} view - The camera it was made through
 	 * @return {boolean} Whether Print check took the click, so no other tool gets it
 	 */
 	const layAt = (event, view) => {
 		const root = read(modelRoot)
+		const start = pressedAt
+		pressedAt = null
 		if (!laying.value || !root) {
 			return false
+		}
+		if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > CLICK_SLOP_PX) {
+			return true
 		}
 		const hit = raycastHit(event, view, root, {
 			filterMesh: (mesh) => mesh.isMesh && !mesh.userData?.viewerOverlay && !isHelperMesh(mesh),
@@ -1219,6 +1239,7 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 		canUndoLay,
 		setLaying,
 		layAt,
+		notePointerDown,
 		undoLay,
 		modelMoved: recomputeSoon,
 		unitChanged,
