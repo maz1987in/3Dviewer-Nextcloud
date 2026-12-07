@@ -3,7 +3,7 @@
  * overhang, by the rule the card's share uses, and of equal ones the one resting on most.
  */
 import * as THREE from 'three'
-import { bestSide } from '../../../src/printCheck/bestSide.js'
+import { bestSide, flatSides } from '../../../src/printCheck/bestSide.js'
 import { overhangAreas, measureSurface } from '../../../src/printCheck/surfaceMeasures.js'
 import { bedAxes } from '../../../src/printCheck/buildVolume.js'
 
@@ -191,5 +191,26 @@ describe('what the card shows after the lay', () => {
 		}
 
 		agrees([{ positions: Float32Array.from(positions), index: null, surface: true }], [IDENTITY], { ...REQUEST, bedEpsilon: 0.05 })
+	})
+})
+
+describe('the flat sides tried', () => {
+	const triangles = (rows) => ({
+		normals: new Float32Array(rows.flatMap(([x, y, z]) => [x, y, z])),
+		areas: new Float32Array(rows.map(([, , , area]) => area)),
+		count: rows.length,
+	})
+	const deg = Math.PI / 180
+
+	test('a side facing straight along -x is one side, whichever side of ±180° its triangles round to', () => {
+		const sides = flatSides(triangles([
+			[Math.cos(179.9 * deg), Math.sin(179.9 * deg), 0, 1],
+			[Math.cos(-179.9 * deg), Math.sin(-179.9 * deg), 0, 1],
+			[-1, -0, 0, 1],
+			[0, 1, 0, 2.5],
+		]), 24)
+		expect(sides).toHaveLength(2)
+		// Its three triangles together outweigh the other side's area
+		expect(sides[0][0]).toBeCloseTo(-1, 5)
 	})
 })

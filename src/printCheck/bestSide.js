@@ -145,10 +145,12 @@ function trianglesOf(parts, matrices) {
  * @param {number} sides - How many to give
  * @return {number[][]} Unit directions, the most area first
  */
-function flatSides(triangles, sides) {
+export function flatSides(triangles, sides) {
 	const { normals, areas, count } = triangles
 	const step = BIN_STEP_DEG / DEGREES
 	const poleBin = Math.round(Math.PI / step)
+	// Bins of longitude around: +180° and -180° are the same direction, so one bin
+	const turnBins = Math.round(2 * Math.PI / step)
 	const bins = new Map()
 	for (let t = 0; t < count; t++) {
 		const x = normals[t * 3]
@@ -156,7 +158,7 @@ function flatSides(triangles, sides) {
 		const z = normals[t * 3 + 2]
 		const theta = Math.round(Math.acos(Math.max(-1, Math.min(1, z))) / step)
 		// At the poles every longitude is the same direction
-		const phi = theta === 0 || theta === poleBin ? 0 : Math.round(Math.atan2(y, x) / step)
+		const phi = theta === 0 || theta === poleBin ? 0 : (Math.round(Math.atan2(y, x) / step) + turnBins) % turnBins
 		const key = theta * 1000 + phi
 		const bin = bins.get(key) ?? { area: 0, x: 0, y: 0, z: 0 }
 		const area = areas[t]
