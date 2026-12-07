@@ -1040,8 +1040,8 @@ test.describe('IFC', () => {
 		// Its quantities, each in the file's unit for its kind
 		const quantities = detail.locator('details', { hasText: 'Qto_WallBaseQuantities' })
 		await quantities.locator('summary').click()
-		await expect(quantities).toContainText('0.2 m')
-		await expect(quantities).toContainText('2.4 m³')
+		await expect(quantities).toContainText(/Width\s*0\.2 m(?![m²³])/)
+		await expect(quantities).toContainText(/NetVolume\s*2\.4 m³/)
 
 		// The other wall has none
 		await row(page, /^South wall/).click()

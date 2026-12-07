@@ -101,6 +101,10 @@ export function unitSymbol(unit) {
 	if (unit.ConversionFactor !== undefined) {
 		return CONVERTED_UNITS[name.toLowerCase().replace(/_/g, ' ')] ?? ''
 	}
+	if (!('Prefix' in unit)) {
+		// An IfcContextDependentUnit: its name is the file's own, whatever it says
+		return ''
+	}
 	const base = SI_UNITS[name] ?? ''
 	const prefix = unit.Prefix?.value
 	return prefix ? (base && SI_PREFIXES[prefix] ? SI_PREFIXES[prefix] + base : '') : base
@@ -147,14 +151,24 @@ export function propertyRow(line, unitOf = () => '') {
 	for (const field of VALUE_FIELDS) {
 		value = formatValue(line[field])
 		if (value !== '') {
-			if (!Array.isArray(line[field])) {
+			if (typeof line[field]?.value === 'number') {
 				value = withUnit(value, unitOf(line[field], line))
 			}
 			break
 		}
 	}
 	if (value === '' && (line.LowerBoundValue || line.UpperBoundValue)) {
-		value = withUnit(`${formatValue(line.LowerBoundValue)} – ${formatValue(line.UpperBoundValue)}`, unitOf(line.UpperBoundValue ?? line.LowerBoundValue, line))
+		const lower = formatValue(line.LowerBoundValue)
+		const upper = formatValue(line.UpperBoundValue)
+		const bound = line.UpperBoundValue ?? line.LowerBoundValue
+		const unit = typeof bound?.value === 'number' ? unitOf(bound, line) : ''
+		if (lower !== '' && upper !== '') {
+			value = withUnit(`${lower} – ${upper}`, unit)
+		} else if (lower !== '') {
+			value = `≥ ${withUnit(lower, unit)}`
+		} else if (upper !== '') {
+			value = `≤ ${withUnit(upper, unit)}`
+		}
 	}
 	return value === '' ? null : { name, value }
 }
@@ -204,8 +218,9 @@ export async function openIfcProperties(file) {
 	}
 	const materialName = (id) => formatValue(materialLine(id)?.Name)
 
-	// The file's units, by kind: the project's, then those any other assignment gives (an
-	// IFC4 project library can assign its own, earlier in the file); read once
+	// The file's units, by kind: the project's; the other assignments' only in a file whose
+	// project gives none (an IFC4 project library assigns its own, which are not the
+	// project's); read once
 	let units = null
 	const fileUnits = () => {
 		if (units) {
@@ -213,16 +228,19 @@ export async function openIfcProperties(file) {
 		}
 		units = new Map()
 		try {
-			const candidates = []
+			let candidates = []
 			const projects = api.GetLineIDsWithType(modelID, IFCPROJECT)
 			for (let i = 0; i < projects.size(); i++) {
 				candidates.push(api.GetLine(modelID, projects.get(i), false)?.UnitsInContext?.value)
 			}
-			const assignments = api.GetLineIDsWithType(modelID, IFCUNITASSIGNMENT)
-			for (let i = 0; i < assignments.size(); i++) {
-				candidates.push(assignments.get(i))
+			candidates = candidates.filter(Number.isFinite)
+			if (candidates.length === 0) {
+				const assignments = api.GetLineIDsWithType(modelID, IFCUNITASSIGNMENT)
+				for (let i = 0; i < assignments.size(); i++) {
+					candidates.push(assignments.get(i))
+				}
 			}
-			for (const id of candidates.filter(Number.isFinite)) {
+			for (const id of candidates) {
 				for (const unitID of refs(api.GetLine(modelID, id, false)?.Units)) {
 					const unit = api.GetLine(modelID, unitID, false)
 					const type = unit?.UnitType?.value

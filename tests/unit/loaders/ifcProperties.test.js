@@ -571,6 +571,8 @@ describe('units', () => {
 		[converted('MASSUNIT', 'pound'), 'lb'],
 		[converted('PLANEANGLEUNIT', 'DEGREE'), '°'],
 		[converted('LENGTHUNIT', 'furlong'), ''],
+		// An IfcContextDependentUnit has no prefix and no factor: its name is not an SI unit's
+		[{ UnitType: enumValue('LENGTHUNIT'), Name: wrap('METRE') }, ''],
 		[{ UnitType: enumValue('USERDEFINED'), Elements: [] }, ''],
 		[null, ''],
 	])('the symbol of %j is %j', (unit, symbol) => {
@@ -607,9 +609,23 @@ describe('units', () => {
 		expect(propertyRow({ Name: wrap('Width'), NominalValue: measure(200, 'IFCLENGTHMEASURE') })).toEqual({ name: 'Width', value: '200' })
 	})
 
+	it('gives a range with one bound its unit, as at least or at most that', () => {
+		const unitOf = () => 'mm'
+		expect(propertyRow({ Name: wrap('Min'), LowerBoundValue: measure(1, 'IFCLENGTHMEASURE'), UpperBoundValue: null }, unitOf)).toEqual({ name: 'Min', value: '≥ 1 mm' })
+		expect(propertyRow({ Name: wrap('Max'), LowerBoundValue: null, UpperBoundValue: measure(10, 'IFCLENGTHMEASURE') }, unitOf)).toEqual({ name: 'Max', value: '≤ 10 mm' })
+		expect(propertyRow({ Name: wrap('Max'), UpperBoundValue: measure(10, 'IFCLENGTHMEASURE') })).toEqual({ name: 'Max', value: '≤ 10' })
+	})
+
+	it('gives a unit only to a number: a yes, a no or a label stays as it is', () => {
+		const unitOf = () => 'mm'
+		expect(propertyRow({ Name: wrap('Load bearing'), NominalValue: wrap(true, 'IFCBOOLEAN') }, unitOf)).toEqual({ name: 'Load bearing', value: 'Yes' })
+		expect(propertyRow({ Name: wrap('Mark'), NominalValue: wrap('W1') }, unitOf)).toEqual({ name: 'Mark', value: 'W1' })
+		expect(propertyRow({ Name: wrap('Range'), LowerBoundValue: wrap('A'), UpperBoundValue: wrap('C') }, unitOf)).toEqual({ name: 'Range', value: 'A – C' })
+	})
+
 	describe('in a file', () => {
 		/** A wall with a set of properties and a set of quantities; the file in mm, kg and degrees */
-		const fakeApi = () => {
+		const fakeApi = (change = () => {}) => {
 			const lines = {
 				26: { Name: wrap('North wall') },
 				11: { Name: wrap('Width'), NominalValue: measure(200, 'IFCPOSITIVELENGTHMEASURE'), Unit: null },
@@ -641,6 +657,7 @@ describe('units', () => {
 				120: si('LENGTHUNIT', 'METRE'),
 			}
 			const relations = { 2: [70, 71], 5: [110, 111], 6: [112] }
+			change(lines, relations)
 			const ids = (list) => ({ size: () => list.length, get: (i) => list[i] })
 			return {
 				OpenModel: jest.fn().mockReturnValue(7),
@@ -680,7 +697,30 @@ describe('units', () => {
 			await reader.read(26)
 			await reader.read(26)
 			await reader.index([26])
-			expect(api.GetLineIDsWithType.mock.calls.filter(([, type]) => type === 5)).toHaveLength(1)
+			expect(api.GetLineIDsWithType.mock.calls.filter(([, type]) => type === 6)).toHaveLength(1)
+		})
+
+		it('gives no unit of a library to a kind the project leaves out', async () => {
+			createIfcApi.mockResolvedValue(fakeApi((lines) => {
+				lines[108] = converted('AREAUNIT', 'square foot')
+				lines[110] = { Units: [{ value: 109 }, { value: 108 }] }
+				lines[111] = { Units: [101, 103, 104, 105, 106].map((value) => ({ value })) }
+			}))
+			const reader = await openIfcProperties(file())
+			const { sets } = await reader.read(26)
+			const rows = sets.flatMap((set) => set.properties.map((p) => `${p.name}: ${p.value}`))
+			expect(rows).toContain('NetArea: 12')
+			expect(rows).toContain('Width: 200 mm')
+		})
+
+		it('takes the units a file assigns when it has no project to give them', async () => {
+			createIfcApi.mockResolvedValue(fakeApi((lines, relations) => {
+				relations[5] = [111]
+				relations[6] = []
+			}))
+			const reader = await openIfcProperties(file())
+			const { sets } = await reader.read(26)
+			expect(sets.flatMap((set) => set.properties.map((p) => `${p.name}: ${p.value}`))).toEqual(shown)
 		})
 	})
 })
