@@ -51,10 +51,13 @@ describe('normaliseRef', () => {
 		['folders collapsed and climbed out of', `${'a/../'.repeat(500_000)}../wood.jpg`, 'wood.jpg'],
 		['dots and spaces after a climb', `../${'. ./'.repeat(500_000)}wood.jpg`, null],
 	])('reduces a crafted reference in linear time: %s', (_, ref, expected) => {
+		// A reference of a million characters takes about a tenth of a second here and has
+		// taken 0.7 s on a busy CI runner. Work quadratic in its length would take minutes,
+		// so the limit sits far above the noise and far below that.
 		const started = Date.now()
 
 		expect(normaliseRef(ref)).toBe(expected)
-		expect(Date.now() - started).toBeLessThan(500)
+		expect(Date.now() - started).toBeLessThan(3000)
 	})
 })
 
