@@ -175,6 +175,25 @@ describe('measureSurfaceChanges: a scan\'s points against a mesh\'s surface', ()
 		expect(measureSurfaceChanges(near, cube(), { millimetresPerUnit: 1, toleranceMm: -1 }).tolerance).toBe(changeTolerance(Math.sqrt(300), 1))
 	})
 
+	test('a far size given leaves out the points further than it, on both sides, and counts them', () => {
+		// 1 and 2 off the faces, and the bench 40 under the cube; one inside 4 from the faces
+		const list = points([6, 0, 0], [0, 0, 7], [0, 0, -45], [20, 20, -45], [1, 1, 1])
+		const all = measureSurfaceChanges(list, cube(), { millimetresPerUnit: 1 })
+		expect(all.leftOut).toBe(0)
+		expect(all.largestAdded).toBeCloseTo(Math.sqrt(15 * 15 + 15 * 15 + 40 * 40), 4)
+
+		const near = measureSurfaceChanges(list, cube(), { millimetresPerUnit: 1, farMm: 3 })
+		expect(near.leftOut).toBe(3)
+		expect(listed(near.added).map((row) => row[3])).toEqual([expect.closeTo(1, 5), expect.closeTo(2, 5)])
+		expect(near.removed.change).toHaveLength(0)
+		expect(near.largestAdded).toBeCloseTo(2, 5)
+		expect(near.largestRemoved).toBe(0)
+		// In inches, 50.8 mm is 2 units: the two points 1 and 2 off the faces are within it
+		expect(measureSurfaceChanges(list, cube(), { millimetresPerUnit: 25.4, farMm: 50.8 }).leftOut).toBe(3)
+		// None, 0 or less leaves none out
+		expect(measureSurfaceChanges(list, cube(), { millimetresPerUnit: 1, farMm: 0 }).leftOut).toBe(0)
+	})
+
 	test('points on the surface are not coloured', () => {
 		const result = measureSurfaceChanges(points([5, 0, 0], [0, -5, 1], [2, 3, 5], [-5, -5, -5]), cube())
 		expect(result.added.change).toHaveLength(0)
