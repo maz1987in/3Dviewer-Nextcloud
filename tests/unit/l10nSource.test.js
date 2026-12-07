@@ -23,6 +23,14 @@ describe('the strings Transifex translates from', () => {
 		expect(output).toContain('[i18n] OK: every source string has an en.json entry')
 	})
 
+	// Copying the measurement report once translated these through a local helper the check
+	// cannot read; they are written as t('threedviewer', …) so it finds them.
+	it.each(['No measurements to copy', 'Measurements copied', 'Report placed on clipboard.'])(
+		'hold the measurement report toast "%s"', (text) => {
+			expect(en()[text]).toBe(text)
+		},
+	)
+
 	it.each([
 		// JS: n('threedviewer', singular, plural, count)
 		['%n face turned the wrong way', '%n faces turned the wrong way'],

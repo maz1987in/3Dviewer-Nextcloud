@@ -2665,21 +2665,22 @@ export default {
 		 */
 		const copyMeasurementReport = async () => {
 			const text = modelStatsComposable.buildMeasurementReport()
-			const tr = (s) => (typeof window !== 'undefined' && window.t) ? window.t('threedviewer', s) : s
+			// Written as t('threedviewer', …) so scripts/check-i18n.mjs finds the strings
+			const t = (app, text) => (typeof window !== 'undefined' && window.t) ? window.t(app, text) : text
 			if (!text) {
-				emit('push-toast', { type: 'error', title: tr('No measurements to copy') })
+				emit('push-toast', { type: 'error', title: t('threedviewer', 'No measurements to copy') })
 				return
 			}
 			try {
 				await copyText(text)
 				emit('push-toast', {
 					type: 'success',
-					title: tr('Measurements copied'),
-					message: tr('Report placed on clipboard.'),
+					title: t('threedviewer', 'Measurements copied'),
+					message: t('threedviewer', 'Report placed on clipboard.'),
 				})
 			} catch (err) {
 				logger.error('ThreeViewer', 'Failed to copy measurement report', err)
-				emit('push-toast', { type: 'error', title: tr('Copy failed') })
+				emit('push-toast', { type: 'error', title: t('threedviewer', 'Copy failed') })
 			}
 		}
 
