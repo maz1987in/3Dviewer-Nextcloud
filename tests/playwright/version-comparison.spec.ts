@@ -707,3 +707,75 @@ test('a scan\'s points far from the mesh, the bench it sat on, are left out with
 	await expect(far).toBeFocused()
 	expect(errors).toEqual([])
 })
+
+const viewLink = (view: object) => `1.${Buffer.from(JSON.stringify(view)).toString('base64url')}`
+const readViewLink = (value: string) => JSON.parse(Buffer.from(value.slice(2), 'base64url').toString())
+
+test('a view link names the version compared, Overlay and Changes, and opens them again', async ({ page, context }) => {
+	await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+	const { errors } = await compareWithVersion(page)
+	await page.getByRole('button', { name: 'Overlay' }).click()
+	await page.getByRole('button', { name: /^Changes/ }).click()
+	const key = page.locator('.diff-changes')
+	await expect(key).toContainText('Removed, up to 10.0 mm')
+	const size = key.getByRole('spinbutton', { name: /^Smallest change coloured, in/ })
+	await size.fill('12')
+	await size.press('Enter')
+	await expect(key).toContainText('Nothing changed by more than 12.0 mm')
+
+	await page.locator('.slide-out-panel').getByRole('button', { name: /^Copy link to this view/ }).click()
+	const copied = new URL(await page.evaluate(() => navigator.clipboard.readText()))
+	const compared = readViewLink(copied.searchParams.get('view')!).v
+	expect(compared).toEqual({ s: 'v', i: expect.stringMatching(/^[0-9]+$/), o: 1, x: 1, t: 12 })
+
+	// Opened by someone with none of the sizes kept: the link's size is used
+	await page.evaluate(() => localStorage.removeItem('threedviewer:changes-sizes'))
+	await openViewer(page, server.url, MODEL, { user: 'alice', openPanel: false, query: `view=${copied.searchParams.get('view')}` })
+	await expect(page.locator('.diff-label-comp')).not.toHaveText('', { timeout: 30000 })
+	await expect(page.getByRole('button', { name: 'Overlay' })).toHaveAttribute('aria-pressed', 'true')
+	await expect(page.getByRole('button', { name: /^Changes/ })).toHaveAttribute('aria-pressed', 'true')
+	await expect(key).toContainText('Nothing changed by more than 12.0 mm', { timeout: 30000 })
+	await expect(size).toHaveValue('12.0')
+	expect(errors).toEqual([])
+})
+
+test('a view link to a version no longer kept says so, and opens the model alone', async ({ page }) => {
+	await mockVersions(page, fixture('owner-two-versions.xml'))
+	await openViewer(page, server.url, MODEL, { user: 'alice', query: `view=${viewLink({ c: { p: [30, 40, 50], t: [5, 5, 5], z: 1, o: 0 }, v: { s: 'v', i: '1000000001' } })}` })
+	await expect(page.getByText("Couldn't open the comparison in this link")).toBeVisible({ timeout: 30000 })
+	await expect(page.locator('.diff-label-comp')).toHaveCount(0)
+	await expect(versionButton(page)).toBeVisible()
+})
+
+/** The camera, in the open model's own space, which is what a link holds. */
+const cameraInModel = (page: Page) => page.evaluate(() => {
+	const viewer = (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer
+	const model = viewer.modelRoot
+	model.updateWorldMatrix(true, false)
+	return model.worldToLocal(viewer.camera.camera.value.position.clone()).toArray() as number[]
+})
+
+test('a view link with Overlay and no Changes keeps its sender\'s camera, not the fit Overlay makes', async ({ page }) => {
+	await mockVersions(page, fixture('owner-two-versions.xml'))
+	const view = viewLink({ c: { p: [30, 40, 50], t: [5, 5, 5], z: 1, o: 0 }, v: { s: 'v', i: '1793160498', o: 1 } })
+	const { errors } = await openViewer(page, server.url, MODEL, { user: 'alice', query: `view=${view}` })
+	await expect(page.getByRole('button', { name: 'Overlay' })).toHaveAttribute('aria-pressed', 'true', { timeout: 30000 })
+	await page.waitForTimeout(500)
+	const [x, y, z] = await cameraInModel(page)
+	expect(Math.abs(x - 30) + Math.abs(y - 40) + Math.abs(z - 50)).toBeLessThan(1)
+	expect(errors).toEqual([])
+})
+
+test('a size typed after opening a link is kept, and the link\'s other size is not', async ({ page }) => {
+	await mockVersions(page, fixture('owner-two-versions.xml'))
+	const view = viewLink({ c: { p: [30, 40, 50], t: [5, 5, 5], z: 1, o: 0 }, v: { s: 'v', i: '1793160498', x: 1, t: 12, d: 5000 } })
+	await openViewer(page, server.url, MODEL, { user: 'alice', query: `view=${view}` })
+	const key = page.locator('.diff-changes')
+	await expect(key).toContainText('Nothing changed by more than 12.0 mm', { timeout: 30000 })
+	expect(await page.evaluate(() => localStorage.getItem('threedviewer:changes-sizes'))).toBeNull()
+
+	await key.getByRole('button', { name: 'Automatic' }).click()
+	await expect(key).toContainText('Removed, up to 10.0 mm')
+	// Automatic and no far size typed: nothing is kept for the pair, not the link's 5 m
+	expect(await page.evaluate(() => localStorage.getItem('threedviewer:changes-sizes') ?? '')).not.toContain('5000')
+})

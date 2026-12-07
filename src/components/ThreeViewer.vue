@@ -1027,6 +1027,7 @@ import { useClippingPlane } from '../composables/useClippingPlane.js'
 import { applyCameraState } from '../utils/cameraUrlState.js'
 import { copyText } from '../utils/clipboard.js'
 import { buildViewUrl, captureViewState, cameraToScene, isUsableCamera, takeViewFromUrl } from '../utils/viewLink.js'
+import { linkedComparison, comparedPath, applyLinkedComparison } from '../utils/linkedComparison.js'
 import { useLightingPresets } from '../composables/useLightingPresets.js'
 import { useBookmarks } from '../composables/useBookmarks.js'
 import { useExplodedView } from '../composables/useExplodedView.js'
@@ -2845,6 +2846,9 @@ export default {
 			if (view.chosen) {
 				Promise.resolve(hiding).then(() => applyLinkedChoice(view.chosen))
 			}
+			if (view.comparison) {
+				openLinkedComparison(view)
+			}
 			emit('view-applied', {
 				wireframe: unshaded ? undefined : view.wireframe,
 				projection: camera.camera?.value?.isOrthographicCamera ? 'orthographic' : 'perspective',
@@ -2929,6 +2933,7 @@ export default {
 			pointCloud: pointCloud.value,
 			parts: partsApi.value?.captureParts?.() ?? null,
 			chosen: partsApi.value?.captureChosen?.() ?? null,
+			comparison: linkedComparisonNow(),
 		})
 
 		/**
@@ -3420,7 +3425,14 @@ export default {
 				versionId: comparison.comparisonVersion.value?.id ?? null,
 			}))
 		})
-		const keepChangesSizes = () => writeChangesSizes(changesPairKey.value, changesSizes())
+		// The pair whose sizes a view link set: they are its sender's, so typing one size there
+		// keeps that size and leaves the other as the reader last kept it
+		let linkedSizesKey = null
+		const keepChangesSizes = (typed) => {
+			const key = changesPairKey.value
+			const sizes = key !== null && key === linkedSizesKey ? { ...readChangesSizes(key), [typed]: changesSizes()[typed] } : changesSizes()
+			writeChangesSizes(key, sizes)
+		}
 		const loadVersionChanges = () => {
 			versionChangesLoading ??= import('../composables/useVersionChanges.js').then(({ useVersionChanges }) => {
 				versionChanges.value = markRaw(useVersionChanges({
@@ -3484,7 +3496,7 @@ export default {
 		 */
 		const setChangesTolerance = (mm) => {
 			changesToleranceMm.value = mm
-			keepChangesSizes()
+			keepChangesSizes('toleranceMm')
 			measureChangesAgain()
 		}
 
@@ -3496,7 +3508,7 @@ export default {
 		 */
 		const setChangesFar = (mm) => {
 			changesFarMm.value = mm
-			keepChangesSizes()
+			keepChangesSizes('farMm')
 			measureChangesAgain()
 		}
 
@@ -4187,102 +4199,110 @@ export default {
 		 * and fill the diff table once both have valid matrices.
 		 */
 		const addLoadedComparisonModel = () => {
-			// Pause rendering during comparison model initialization to prevent race conditions
-			renderPaused.value = true
+			// Settled once the models are placed and fitted, for a view link to wait for
+			return new Promise((resolve) => {
+				// Pause rendering during comparison model initialization to prevent race conditions
+				renderPaused.value = true
 
-			// Add the comparison model to the scene
-			if (comparison.comparisonModel.value) {
-				// Ensure comparison model has valid matrices before adding to scene
-				// This prevents render errors with undefined matrices
-				try {
-					const comparisonModel = comparison.comparisonModel.value
-
-					// Ensure matrices exist for the model and all its children recursively
-					// This validates the entire hierarchy before adding to scene
-					// Validates parents before children to prevent multiplyMatrices errors
-					comparison.ensureMatricesValid(comparisonModel, 0)
-
-					// Update matrices before adding to scene
-					comparisonModel.updateMatrix()
-
-					// Add to scene first
-					scene.value.add(comparisonModel)
-
-					// Then update all matrices in the scene hierarchy
-					// This ensures all objects including the new model have valid world matrices
-					// All objects should now have valid matrices due to ensureMatricesValid call above
+				// Add the comparison model to the scene
+				if (!comparison.comparisonModel.value) {
+					resolve()
+					return
+				}
+				if (comparison.comparisonModel.value) {
+					// Ensure comparison model has valid matrices before adding to scene
+					// This prevents render errors with undefined matrices
 					try {
-						scene.value.updateMatrixWorld(true)
-					} catch (updateError) {
-						logger.warn('ThreeViewer', 'Error updating scene matrices after adding comparison model', updateError)
-						// Try to recover by validating again and updating
+						const comparisonModel = comparison.comparisonModel.value
+
+						// Ensure matrices exist for the model and all its children recursively
+						// This validates the entire hierarchy before adding to scene
+						// Validates parents before children to prevent multiplyMatrices errors
 						comparison.ensureMatricesValid(comparisonModel, 0)
-						comparison.ensureMatricesValid(scene.value, 0)
-						scene.value.updateMatrixWorld(true)
+
+						// Update matrices before adding to scene
+						comparisonModel.updateMatrix()
+
+						// Add to scene first
+						scene.value.add(comparisonModel)
+
+						// Then update all matrices in the scene hierarchy
+						// This ensures all objects including the new model have valid world matrices
+						// All objects should now have valid matrices due to ensureMatricesValid call above
+						try {
+							scene.value.updateMatrixWorld(true)
+						} catch (updateError) {
+							logger.warn('ThreeViewer', 'Error updating scene matrices after adding comparison model', updateError)
+							// Try to recover by validating again and updating
+							comparison.ensureMatricesValid(comparisonModel, 0)
+							comparison.ensureMatricesValid(scene.value, 0)
+							scene.value.updateMatrixWorld(true)
+						}
+
+						logger.info('ThreeViewer', 'Comparison model added to scene with validated matrices')
+					} catch (matrixError) {
+						logger.error('ThreeViewer', 'Failed to initialize comparison model matrices', matrixError)
+						// Still try to add to scene but ensure basic validation
+						const comparisonModel = comparison.comparisonModel.value
+						comparison.ensureMatricesValid(comparisonModel, 0)
+						scene.value.add(comparisonModel)
 					}
 
-					logger.info('ThreeViewer', 'Comparison model added to scene with validated matrices')
-				} catch (matrixError) {
-					logger.error('ThreeViewer', 'Failed to initialize comparison model matrices', matrixError)
-					// Still try to add to scene but ensure basic validation
-					const comparisonModel = comparison.comparisonModel.value
-					comparison.ensureMatricesValid(comparisonModel, 0)
-					scene.value.add(comparisonModel)
-				}
-
-				// Use triple requestAnimationFrame to ensure models are fully rendered before fitting
-				requestAnimationFrame(() => {
+					// Use triple requestAnimationFrame to ensure models are fully rendered before fitting
 					requestAnimationFrame(() => {
 						requestAnimationFrame(() => {
-							try {
-								// Ensure all scene matrices are valid before fitting
-								// This prevents render errors during positioning
-								if (scene.value) {
-									scene.value.updateMatrixWorld(true)
-								}
-
-								// Fit both models to view after everything is ready
-								fitBothModelsToView()
-
-								// One more matrix update after positioning to ensure everything is valid
-								if (scene.value) {
-									scene.value.updateMatrixWorld(true)
-								}
-
-								// Compute the side-by-side diff stats now that both models
-								// have valid world matrices and are placed in the scene.
+							requestAnimationFrame(() => {
 								try {
-									comparison.computeDiffStats(modelRoot.value, props.filename || '', modelMillimetresPerUnit.value, diffLabels())
-								} catch (diffError) {
-									logger.warn('ThreeViewer', 'Failed to compute comparison diff stats', diffError)
-								}
-							} catch (fitError) {
-								logger.warn('ThreeViewer', 'Failed to fit models to view', fitError)
-							} finally {
-								// Ensure matrices are valid one final time before resuming rendering
-								try {
-									if (modelRoot.value && comparison.comparisonModel.value) {
-										if (modelRoot.value.updateMatrixWorld) {
-											modelRoot.value.updateMatrixWorld(true)
-										}
-										if (comparison.comparisonModel.value.updateMatrixWorld) {
-											comparison.comparisonModel.value.updateMatrixWorld(true)
-										}
-									}
-									if (scene.value && scene.value.updateMatrixWorld) {
+									// Ensure all scene matrices are valid before fitting
+									// This prevents render errors during positioning
+									if (scene.value) {
 										scene.value.updateMatrixWorld(true)
 									}
-								} catch (finalUpdateError) {
-									logger.warn('ThreeViewer', 'Final matrix update failed', finalUpdateError)
-								}
 
-								// Resume rendering after fitting is complete and matrices are validated
-								renderPaused.value = false
-							}
+									// Fit both models to view after everything is ready
+									fitBothModelsToView()
+
+									// One more matrix update after positioning to ensure everything is valid
+									if (scene.value) {
+										scene.value.updateMatrixWorld(true)
+									}
+
+									// Compute the side-by-side diff stats now that both models
+									// have valid world matrices and are placed in the scene.
+									try {
+										comparison.computeDiffStats(modelRoot.value, props.filename || '', modelMillimetresPerUnit.value, diffLabels())
+									} catch (diffError) {
+										logger.warn('ThreeViewer', 'Failed to compute comparison diff stats', diffError)
+									}
+								} catch (fitError) {
+									logger.warn('ThreeViewer', 'Failed to fit models to view', fitError)
+								} finally {
+									// Ensure matrices are valid one final time before resuming rendering
+									try {
+										if (modelRoot.value && comparison.comparisonModel.value) {
+											if (modelRoot.value.updateMatrixWorld) {
+												modelRoot.value.updateMatrixWorld(true)
+											}
+											if (comparison.comparisonModel.value.updateMatrixWorld) {
+												comparison.comparisonModel.value.updateMatrixWorld(true)
+											}
+										}
+										if (scene.value && scene.value.updateMatrixWorld) {
+											scene.value.updateMatrixWorld(true)
+										}
+									} catch (finalUpdateError) {
+										logger.warn('ThreeViewer', 'Final matrix update failed', finalUpdateError)
+									}
+
+									// Resume rendering after fitting is complete and matrices are validated
+									renderPaused.value = false
+									resolve()
+								}
+							})
 						})
 					})
-				})
-			}
+				}
+			})
 		}
 
 		/**
@@ -4333,11 +4353,12 @@ export default {
 		}
 
 		/**
-		 * Load the version the user picked beside the open model.
+		 * Load an earlier version of the open file beside it, placed and fitted.
+		 *
 		 * @param {import('../utils/fileVersions.js').Version} version - The version
+		 * @return {Promise<void>} Settled once placed; rejected when it could not be loaded
 		 */
-		const onVersionPicked = async (version) => {
-			versionPicker.open = false
+		const loadVersionComparison = async (version) => {
 			const context = {
 				THREE,
 				scene: scene.value,
@@ -4349,9 +4370,18 @@ export default {
 				// A scan is turned the way the open scan is
 				scanUp: modelRoot.value?.userData?.tdvPointCloud?.up ?? null,
 			}
+			await comparison.loadComparisonModelFromVersion(version, { fileId: props.fileId, filename: props.filename || '', dirPath: props.dir }, context)
+			await addLoadedComparisonModel()
+		}
+
+		/**
+		 * Load the version the user picked beside the open model.
+		 * @param {import('../utils/fileVersions.js').Version} version - The version
+		 */
+		const onVersionPicked = async (version) => {
+			versionPicker.open = false
 			try {
-				await comparison.loadComparisonModelFromVersion(version, { fileId: props.fileId, filename: props.filename || '', dirPath: props.dir }, context)
-				addLoadedComparisonModel()
+				await loadVersionComparison(version)
 			} catch (error) {
 				renderPaused.value = false
 				if (error?.name !== 'AbortError') {
@@ -4366,6 +4396,28 @@ export default {
 					comparison.toggleComparisonMode()
 				}
 			}
+		}
+
+		/**
+		 * Load another file, by its path in the user's files, beside the open model, placed
+		 * and fitted, as the file picker does.
+		 *
+		 * @param {string} filePath - The file's path
+		 * @return {Promise<void>} Settled once placed; rejected when it could not be loaded
+		 */
+		const loadFileComparison = async (filePath) => {
+			const context = {
+				THREE,
+				scene: scene.value,
+				abortController: new AbortController(),
+				applyWireframe: props.wireframe,
+				ensurePlaceholderRemoved: () => {},
+				wireframe: props.wireframe,
+				// A scan is turned the way the open scan is
+				scanUp: modelRoot.value?.userData?.tdvPointCloud?.up ?? null,
+			}
+			await comparison.loadComparisonModelFromPath(filePath, context)
+			await addLoadedComparisonModel()
 		}
 
 		/**
@@ -4584,6 +4636,8 @@ export default {
 		// comparison, as Changes is
 		const savedAlignment = shallowRef(null)
 		let savedAlignmentLoading = null
+		// Settled once the saved fit of the pair compared was asked for, for a view link to wait for
+		let savedAlignmentAsked = Promise.resolve()
 		const loadSavedAlignment = () => {
 			savedAlignmentLoading ??= import('../composables/useSavedAlignment.js').then(({ useSavedAlignment }) => {
 				savedAlignment.value = markRaw(useSavedAlignment({
@@ -4699,11 +4753,104 @@ export default {
 			// when Fit Both comes, which then leaves the model as it is
 			savedAlignment.value?.reset()
 			if (compared && root && toRaw(compared).userData?.comparisonWrapper) {
-				loadSavedAlignment()
+				savedAlignmentAsked = loadSavedAlignment()
 					.then((saved) => (toRaw(comparison.comparisonModel.value) === toRaw(compared) ? saved.load() : null))
 					.catch((error) => logger.warn('ThreeViewer', 'Could not read the saved alignment', error))
 			}
 		})
+
+		/**
+		 * What the model is compared with, as a view link names it: an earlier version or
+		 * another Nextcloud file, Overlay, Changes and its sizes. Null otherwise.
+		 *
+		 * @return {?object} utils/viewLink.js LinkedComparison
+		 */
+		function linkedComparisonNow() {
+			return linkedComparison({
+				source: comparison.comparisonSource.value,
+				fileId: comparison.comparisonFileId.value,
+				version: comparison.comparisonVersion.value,
+				hasModel: Boolean(comparison.comparisonModel.value),
+				overlay: comparison.overlayActive.value,
+				changesShown: ['running', 'done'].includes(changesState.value.state),
+				toleranceMm: changesToleranceMm.value,
+				farMm: changesFarMm.value,
+			})
+		}
+
+		/**
+		 * Open the comparison a view link names, once its model is shown: an earlier version
+		 * among the file's, or another file where the reader keeps it, if they can read it
+		 * (the status the thumbnails use names only those). Laid where its saved fit puts it,
+		 * Overlay and Changes as the link says, with the link's sizes for this comparison only,
+		 * and the link's camera last. In the full viewer, for someone signed in.
+		 *
+		 * @param {object} view - A ViewState with `comparison`
+		 * @return {?Promise<boolean>} Whether it was opened; null when it cannot be here
+		 */
+		function openLinkedComparison(view) {
+			const userId = getCurrentUser()?.uid
+			const root = modelRoot.value
+			if (!userId || props.fileId === null || props.fileId === undefined || getPublicShareContext() || splat.value || !root || comparison.isComparisonMode.value) {
+				return null
+			}
+			const stillOpen = () => {
+				if (modelRoot.value !== root) {
+					throw new DOMException('Another model was opened', 'AbortError')
+				}
+			}
+			return applyLinkedComparison(view.comparison, {
+				load: async (linked) => {
+					if (linked.source === 'version') {
+						const versions = await listVersions({ userId, fileId: props.fileId })
+						const version = versions.find((each) => String(each.id) === linked.id)
+						if (!version) {
+							throw new Error('The version is no longer kept')
+						}
+						stillOpen()
+						comparison.toggleComparisonMode()
+						await loadVersionComparison(version)
+					} else {
+						const { fetchStatus } = await import('../thumbnails/thumbnailApi.js')
+						const path = comparedPath((await fetchStatus([linked.id])).get(linked.id))
+						if (!path) {
+							throw new Error('The file cannot be read')
+						}
+						stillOpen()
+						comparison.toggleComparisonMode()
+						await loadFileComparison(path)
+					}
+					stillOpen()
+				},
+				savedFit: async () => {
+					await nextTick()
+					await savedAlignmentAsked
+				},
+				overlay: () => comparison.setOverlay(true, modelRoot.value, fitCameraToModels, scene.value),
+				overlayOffered: () => comparison.comparisonSource.value === 'version' || comparison.aligned.value,
+				setSizes: ({ toleranceMm, farMm }) => {
+					linkedSizesKey = changesPairKey.value
+					changesToleranceMm.value = toleranceMm
+					changesFarMm.value = farMm
+				},
+				changesOffered: () => changesAvailable.value,
+				showChanges: () => toggleChanges(),
+				camera: async () => {
+					// Overlay and a saved fit fit the camera to the models a frame later
+					await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+					applyLinkedCamera(view, new THREE.Box3().setFromObject(modelRoot.value ?? root))
+				},
+				fail: (error) => {
+					logger.warn('ThreeViewer', 'Could not open the comparison in a view link', error)
+					renderPaused.value = false
+					notify({ type: 'error', message: t('threedviewer', 'Couldn\'t open the comparison in this link'), timeout: 5000 })
+					if (comparison.isComparisonMode.value) {
+						comparison.clearComparison()
+						comparison.toggleComparisonMode()
+					}
+				},
+			})
+		}
 
 		/**
 		 * Fit both original and comparison models to camera view

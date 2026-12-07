@@ -126,7 +126,11 @@ const BUDGETS = [
   // them in localStorage (changesSizes.js) and naming the pair (comparedPair.js, split out of
   // alignmentsApi so the fit's API still loads with the first comparison), read when a pair
   // is compared: 420.2 KB → 421.5 KB raw, 119.2 KB → 119.7 KB gzip.
-  { pattern: /^App-.*\.chunk\.mjs$/, name: 'app', maxRaw: 435000, maxGzip: 123000 },
+  // Raw 435 KB → 440 KB, gzip 123 KB → 124.5 KB: a view link names the comparison in view and
+  // opens it again (utils/linkedComparison.js and the viewer's steps, which must be in the
+  // chunk that reads the link), on top of the fixes of #350: 421.5 KB → 424.9 KB raw,
+  // 119.7 KB → 120.8 KB gzip.
+  { pattern: /^App-.*\.chunk\.mjs$/, name: 'app', maxRaw: 440000, maxGzip: 124500 },
   { pattern: /^three-core-.*\.chunk\.mjs$/, name: 'three-core', maxRaw: 800000, maxGzip: 210000 }, // Three.js core
   // Three chunks are named index-<hash>: the main one, a ~280 KB one and a 250-byte one.
   // This used to separate them with /^index-[A-Z][a-z]/, written to exclude one specific
