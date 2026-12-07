@@ -30,9 +30,22 @@ const INDEX_SLICE_MS = 12
 /** The attributes of an element worth listing beside its property sets. */
 const ATTRIBUTES = ['Description', 'ObjectType', 'Tag', 'PredefinedType']
 
-/** A length unit's symbol, by its SI prefix, or by the name of a unit converted from one. */
-const LENGTH_PREFIXES = { NANO: 'nm', MICRO: 'µm', MILLI: 'mm', CENTI: 'cm', DECI: 'dm', DECA: 'dam', HECTO: 'hm', KILO: 'km' }
-const CONVERTED_LENGTHS = { foot: 'ft', feet: 'ft', inch: 'in', yard: 'yd', mile: 'mi' }
+/** The symbols of IFC's SI units and their prefixes. */
+const SI_PREFIXES = { EXA: 'E', PETA: 'P', TERA: 'T', GIGA: 'G', MEGA: 'M', KILO: 'k', HECTO: 'h', DECA: 'da', DECI: 'd', CENTI: 'c', MILLI: 'm', MICRO: 'µ', NANO: 'n', PICO: 'p', FEMTO: 'f', ATTO: 'a' }
+const SI_UNITS = {
+	METRE: 'm', SQUARE_METRE: 'm²', CUBIC_METRE: 'm³', GRAM: 'g', SECOND: 's', AMPERE: 'A', KELVIN: 'K', DEGREE_CELSIUS: '°C', MOLE: 'mol', CANDELA: 'cd',
+	RADIAN: 'rad', STERADIAN: 'sr', HERTZ: 'Hz', NEWTON: 'N', PASCAL: 'Pa', JOULE: 'J', WATT: 'W', COULOMB: 'C', VOLT: 'V', FARAD: 'F', OHM: 'Ω',
+	SIEMENS: 'S', WEBER: 'Wb', TESLA: 'T', HENRY: 'H', LUMEN: 'lm', LUX: 'lx', BECQUEREL: 'Bq', GRAY: 'Gy', SIEVERT: 'Sv',
+}
+/** The symbols of units converted from SI ones, by their name, as exporters write it. */
+const CONVERTED_UNITS = {
+	foot: 'ft', feet: 'ft', inch: 'in', yard: 'yd', mile: 'mi',
+	'square foot': 'ft²', 'square feet': 'ft²', 'square inch': 'in²', 'square yard': 'yd²', 'square mile': 'mi²', acre: 'ac',
+	'cubic foot': 'ft³', 'cubic feet': 'ft³', 'cubic inch': 'in³', 'cubic yard': 'yd³', gallon: 'gal', litre: 'L', liter: 'L',
+	pound: 'lb', ounce: 'oz', degree: '°', 'degree fahrenheit': '°F', fahrenheit: '°F', hour: 'h', day: 'd',
+}
+/** Measures that have no unit. */
+const UNITLESS = new Set(['COUNT', 'RATIO', 'NORMALISEDRATIO', 'PARAMETERVALUE', 'NUMERIC', 'CONTEXTDEPENDENT', 'DESCRIPTIVE', 'COMPLEXNUMBER'])
 
 /** How many materials or layers of one element are listed at most. */
 const MAX_MATERIAL_ROWS = 50
@@ -74,10 +87,58 @@ export function formatValue(wrapped) {
 }
 
 /**
+ * A unit's symbol: an SI unit with its prefix ("mm", "m²", "kg", "kPa"), or a unit converted
+ * from one, by its name ("ft", "lb", "°").
+ *
+ * @param {?object} unit - An IfcSIUnit or IfcConversionBasedUnit, as web-ifc reads it
+ * @return {string} The symbol; '' for a unit without one known here (a derived unit, say)
+ */
+export function unitSymbol(unit) {
+	const name = unit?.Name?.value
+	if (typeof name !== 'string') {
+		return ''
+	}
+	if (unit.ConversionFactor !== undefined) {
+		return CONVERTED_UNITS[name.toLowerCase().replace(/_/g, ' ')] ?? ''
+	}
+	const base = SI_UNITS[name] ?? ''
+	const prefix = unit.Prefix?.value
+	return prefix ? (base && SI_PREFIXES[prefix] ? SI_PREFIXES[prefix] + base : '') : base
+}
+
+/**
+ * The kind of unit a measure is in, from its type: an IfcPositiveLengthMeasure is in the
+ * file's LENGTHUNIT.
+ *
+ * @param {?object} wrapped - A value as web-ifc reads it, with its type's name
+ * @return {?string} The unit's type, such as 'LENGTHUNIT'; null for a value that has none
+ */
+export function measureUnitType(wrapped) {
+	const match = /^IFC(?:POSITIVE|NONNEGATIVE)?([A-Z]+)MEASURE$/.exec(String(wrapped?.name ?? ''))
+	return match && !UNITLESS.has(match[1]) ? `${match[1]}UNIT` : null
+}
+
+/**
+ * A value with its unit: "200 mm", "20 °C", and a degree of angle without a space, "15°".
+ *
+ * @param {string} value - The value in words
+ * @param {string} symbol - Its unit's symbol, or ''
+ * @return {string} Both
+ */
+export function withUnit(value, symbol) {
+	if (value === '' || !symbol) {
+		return value
+	}
+	return symbol === '°' ? `${value}°` : `${value} ${symbol}`
+}
+
+/**
  * @param {object} line - An IfcProperty or an IfcPhysicalQuantity
+ * @param {function(object, object): string} [unitOf] - The symbol of a value's unit, given the
+ *   value and the line it is on; none by default
  * @return {?{name: string, value: string}} It as a row; null for one with no name or value
  */
-export function propertyRow(line) {
+export function propertyRow(line, unitOf = () => '') {
 	const name = formatValue(line?.Name)
 	if (name === '') {
 		return null
@@ -86,11 +147,14 @@ export function propertyRow(line) {
 	for (const field of VALUE_FIELDS) {
 		value = formatValue(line[field])
 		if (value !== '') {
+			if (!Array.isArray(line[field])) {
+				value = withUnit(value, unitOf(line[field], line))
+			}
 			break
 		}
 	}
 	if (value === '' && (line.LowerBoundValue || line.UpperBoundValue)) {
-		value = `${formatValue(line.LowerBoundValue)} – ${formatValue(line.UpperBoundValue)}`
+		value = withUnit(`${formatValue(line.LowerBoundValue)} – ${formatValue(line.UpperBoundValue)}`, unitOf(line.UpperBoundValue ?? line.LowerBoundValue, line))
 	}
 	return value === '' ? null : { name, value }
 }
@@ -108,24 +172,6 @@ export async function openIfcProperties(file) {
 	const api = await createIfcApi()
 	const modelID = api.OpenModel(new Uint8Array(await file.arrayBuffer()))
 	let open = true
-
-	/**
-	 * @param {object} set - An IfcPropertySet or IfcElementQuantity
-	 * @param {boolean} fromType - Whether it belongs to the element's type
-	 * @return {?{name: string, fromType: boolean, properties: {name: string, value: string}[]}}
-	 */
-	const readSet = (set, fromType) => {
-		const members = set.HasProperties ?? set.Quantities ?? []
-		const properties = []
-		for (const member of members.slice(0, MAX_PROPERTIES)) {
-			const row = propertyRow(api.GetLine(modelID, member.value, false))
-			if (row) {
-				properties.push(row)
-			}
-		}
-		const name = formatValue(set.Name) || t('threedviewer', 'Properties')
-		return properties.length > 0 ? { name, fromType, properties } : null
-	}
 
 	/**
 	 * @param {number} expressID - A line of the file
@@ -158,34 +204,14 @@ export async function openIfcProperties(file) {
 	}
 	const materialName = (id) => formatValue(materialLine(id)?.Name)
 
-	/**
-	 * The length unit an assignment gives.
-	 *
-	 * @param {number} assignmentID - An IfcUnitAssignment
-	 * @return {?string} Its symbol; '' for one unknown; null when it gives no length unit
-	 */
-	const lengthUnitIn = (assignmentID) => {
-		for (const unitID of refs(api.GetLine(modelID, assignmentID, false)?.Units)) {
-			const unit = api.GetLine(modelID, unitID, false)
-			if (unit?.UnitType?.value !== 'LENGTHUNIT') {
-				continue
-			}
-			const name = String(unit.Name?.value ?? '')
-			if (name === 'METRE') {
-				return unit.Prefix?.value ? (LENGTH_PREFIXES[unit.Prefix.value] ?? '') : 'm'
-			}
-			return CONVERTED_LENGTHS[name.toLowerCase()] ?? ''
+	// The file's units, by kind: the project's, then those any other assignment gives (an
+	// IFC4 project library can assign its own, earlier in the file); read once
+	let units = null
+	const fileUnits = () => {
+		if (units) {
+			return units
 		}
-		return null
-	}
-	// The file's length unit, for a layer's thickness: the project's, or else the first one
-	// the file assigns; '' when it says none or one unknown
-	let lengthSymbol = null
-	const lengthUnit = () => {
-		if (lengthSymbol !== null) {
-			return lengthSymbol
-		}
-		lengthSymbol = ''
+		units = new Map()
 		try {
 			const candidates = []
 			const projects = api.GetLineIDsWithType(modelID, IFCPROJECT)
@@ -197,19 +223,45 @@ export async function openIfcProperties(file) {
 				candidates.push(assignments.get(i))
 			}
 			for (const id of candidates.filter(Number.isFinite)) {
-				const symbol = lengthUnitIn(id)
-				if (symbol !== null) {
-					lengthSymbol = symbol
-					break
+				for (const unitID of refs(api.GetLine(modelID, id, false)?.Units)) {
+					const unit = api.GetLine(modelID, unitID, false)
+					const type = unit?.UnitType?.value
+					if (typeof type === 'string' && !units.has(type)) {
+						units.set(type, unitSymbol(unit))
+					}
 				}
 			}
-		} catch { /* no unit: the thickness as a number */ }
-		return lengthSymbol
+		} catch { /* no units: values as numbers */ }
+		return units
 	}
-	const thicknessOf = (layer) => {
-		const value = formatValue(layer?.LayerThickness)
-		return value === '' ? '' : [value, lengthUnit()].filter(Boolean).join(' ')
+	// The symbol of a value's unit: the property's or quantity's own, or the file's for its kind
+	const unitOf = (wrapped, line) => {
+		const own = line?.Unit?.value
+		if (Number.isFinite(own)) {
+			return unitSymbol(materialLine(own))
+		}
+		const type = measureUnitType(wrapped)
+		return type ? (fileUnits().get(type) ?? '') : ''
 	}
+	/**
+	 * @param {object} set - An IfcPropertySet or IfcElementQuantity
+	 * @param {boolean} fromType - Whether it belongs to the element's type
+	 * @return {?{name: string, fromType: boolean, properties: {name: string, value: string}[]}}
+	 */
+	const readSet = (set, fromType) => {
+		const members = set.HasProperties ?? set.Quantities ?? []
+		const properties = []
+		for (const member of members.slice(0, MAX_PROPERTIES)) {
+			const row = propertyRow(api.GetLine(modelID, member.value, false), unitOf)
+			if (row) {
+				properties.push(row)
+			}
+		}
+		const name = formatValue(set.Name) || t('threedviewer', 'Properties')
+		return properties.length > 0 ? { name, fromType, properties } : null
+	}
+
+	const thicknessOf = (layer) => withUnit(formatValue(layer?.LayerThickness), fileUnits().get('LENGTHUNIT') ?? '')
 	const joined = (...parts) => parts.filter((part) => part !== '').join(', ')
 
 	// A layer, a profile and a constituent as a row, in a set or given alone
@@ -498,7 +550,7 @@ export async function openIfcProperties(file) {
 				if (!properties.has(lineID)) {
 					let property = null
 					try {
-						const row = propertyRow(api.GetLine(modelID, lineID, false))
+						const row = propertyRow(api.GetLine(modelID, lineID, false), unitOf)
 						property = row ? searchable(row.name, row.value) : null
 					} catch { /* a property it cannot read is not searched */ }
 					properties.set(lineID, property)

@@ -1037,6 +1037,11 @@ test.describe('IFC', () => {
 		await expect(material).toContainText('Plaster, 0.0125 m')
 		await expect(material).toContainText('Core')
 		await expect(material).toContainText('Brick, 0.1875 m')
+		// Its quantities, each in the file's unit for its kind
+		const quantities = detail.locator('details', { hasText: 'Qto_WallBaseQuantities' })
+		await quantities.locator('summary').click()
+		await expect(quantities).toContainText('0.2 m')
+		await expect(quantities).toContainText('2.4 m³')
 
 		// The other wall has none
 		await row(page, /^South wall/).click()
@@ -1069,6 +1074,9 @@ test.describe('IFC', () => {
 		await expect(tree(page).getByRole('treeitem').first()).toHaveAccessibleName(/Upper wall, Material: Concrete C30\/37/)
 		await filter.fill('brick')
 		await expect(row(page, /^North wall/)).toHaveAccessibleName('North wall, Core: Brick, 0.1875 m, Level 1')
+		// A quantity, by its value with its unit
+		await filter.fill('2.4 m³')
+		await expect(row(page, /^North wall/)).toHaveAccessibleName('North wall, NetVolume: 2.4 m³, Level 1')
 		expect(errors).toEqual([])
 	})
 
