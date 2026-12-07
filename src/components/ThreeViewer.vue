@@ -1045,6 +1045,10 @@ import { POINT_SIZE } from '../pointclouds/limits.js'
 import { changesOffered } from '../compare/changesOffered.js'
 import { initCache, clearExpired, clearAll, getCacheStats } from '../utils/dependencyCache.js'
 
+// How long a set of files, each part to its own, shows itself complete before the overlay
+// closes, as a single export does
+const SET_DONE_MS = 500
+
 export default {
 	name: 'ThreeViewer',
 	components: {
@@ -1194,6 +1198,8 @@ export default {
 					: t('threedviewer', 'Writing part {n} of {total}', { n: step.index + 1, total: step.total })
 			} else if (step.step === 'save') {
 				stage = t('threedviewer', 'Saving file {n} of {total}', { n: step.index + 1, total: step.total })
+			} else if (step.step === 'done') {
+				stage = t('threedviewer', 'Export complete')
 			}
 			return { stage, percentage: step.bar(exportComposable.exporting.value ? single.percentage : 0) }
 		})
@@ -4025,6 +4031,8 @@ export default {
 						eachPartStep.value = { ...step, bar: (inner) => eachPartPercentage(step, inner) }
 					}
 					const files = await writePartsEach(exportComposable, modelRoot.value, eachParts, { format, base: baseFilename, millimetresPerUnit: modelMillimetresPerUnit.value, shownOnly: onlyShown, onFile, onProgress })
+					// The bar full, for a moment
+					await new Promise((resolve) => setTimeout(resolve, SET_DONE_MS))
 					exported(`${baseFilename}-parts.zip`, files.length, save ? files.length : 0)
 					return
 				}
