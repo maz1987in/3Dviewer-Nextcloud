@@ -9,14 +9,26 @@ const { join } = require('path')
 
 const viewer = readFileSync(join(__dirname, '..', '..', 'src', 'components', 'ThreeViewer.vue'), 'utf8')
 const toggleVR = viewer.slice(viewer.indexOf('const toggleVR = async'), viewer.indexOf('const holdModelAsExported'))
+const app = readFileSync(join(__dirname, '..', '..', 'src', 'App.vue'), 'utf8')
 
 describe('the viewer and VR', () => {
 	it('gives useWebXR its toasts, so a VR start that fails is told', () => {
 		expect(viewer).toMatch(/useWebXR\(\{ notify \}\)/)
 	})
 
-	it('starts its own loop again from the session\'s end, and not once the viewer is gone', () => {
-		expect(toggleVR).toMatch(/onEnd: \(\) => \{\s*if \(!unmounted\) animate\(\)/)
+	it('starts its own loop again from the session\'s end, one loop only, and not once the viewer is gone', () => {
+		const onEnd = toggleVR.slice(toggleVR.indexOf('onEnd:'))
+		expect(onEnd).toMatch(/^onEnd: \(\) => \{\s*if \(unmounted\) return/)
+		expect(onEnd).toMatch(/cancelAnimationFrame\(animationFrameId\.value\)[\s\S]*animate\(\)/)
+	})
+
+	it('ends a session that started after the viewer was closed', () => {
+		expect(toggleVR).toMatch(/if \(ok && unmounted\) \{[^}]*webxr\.exitVR\(\)/)
+	})
+
+	it('tells the page when a session ends, so the button reads Enter VR after the headset\'s own menu ends it', () => {
+		expect(viewer).toMatch(/watch\(webxr\.isSessionActive, \(active\) => emit\('vrStateChanged', active\)\)/)
+		expect(app).toMatch(/@vrStateChanged="webxrActive = \$event"/)
 	})
 
 	it('does not start a second loop itself when the button ends the session', () => {

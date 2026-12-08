@@ -12,6 +12,11 @@ Two things go wrong for someone with a headset.
 - A failed VR start shows a toast, in the viewer's language, that says what to check.
 - Once a session ends, however it ends, the renderer's loop is cleared and the page's own loop runs once, unless the viewer is gone.
 - A session the browser started but the renderer could not take is ended, not left running in the headset.
+- While in VR only the headset's frames are drawn: the loop is set before the session is taken, and draws only while presenting, so three.js's own `sessionstart` handler stops its page loop.
+- A second click while the headset starts joins that start, with no message.
+- A session that ends while three.js is still taking it leaves the page drawing: three.js sets `isPresenting` after its wait even then, so it is set back.
+- The Enter VR / Exit VR button follows the session however it ends (a `vrStateChanged` event, as View in AR has `ar-state-changed`).
+- A start that completes after the viewer closed is ended.
 
 ## Non-goals
 
@@ -28,8 +33,8 @@ The renderer's `sessionend` event is used, not the `XRSession`'s `end`: three.js
 
 ## Messages
 
-- Refused (`NotAllowedError`, `SecurityError`, `NotSupportedError`): "VR could not start. Check that this site may use the headset, then try again."
-- Anything else: "VR could not start. Check that the headset is connected, then try again."
+- Refused by the browser (`NotAllowedError`, `SecurityError` from `requestSession`): "VR could not start. Check that this site may use the headset, then try again."
+- Anything else, including `NotSupportedError` (no headset to start), a renderer that cannot take the session, and a session that ends while it is being taken: "VR could not start. Check that the headset is connected, then try again."
 - No WebXR in the browser: "This browser can't show VR."
 
 Each is shown as an error toast with the title "Enter VR", the button's own label.

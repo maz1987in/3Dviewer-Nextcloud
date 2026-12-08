@@ -265,6 +265,7 @@
 					@ar-path-changed="arPath = $event"
 					@export-save-changed="canSaveExport = $event"
 					@ar-state-changed="arState = $event"
+					@vrStateChanged="webxrActive = $event"
 					@loading-state-changed="onLoadingStateChanged"
 					@fps-updated="onFpsUpdated"
 					@animations-initialized="onAnimationsInitialized"

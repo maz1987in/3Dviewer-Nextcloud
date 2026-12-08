@@ -1111,7 +1111,7 @@ export default {
 	// Declared and never sent is as misleading as sent and never declared: nine of these
 	// named toolbar actions the viewer stopped emitting long ago, and among them sat the
 	// three mode toggles it did send and nothing received.
-	emits: ['model-loaded', 'error', 'measurement-active', 'annotation-active', 'comparison-active', 'print-check-active', 'cycle-performance-mode', 'push-toast', 'loading-state-changed', 'fps-updated', 'animations-initialized', 'view-applied', 'point-cloud-changed', 'splat-changed', 'parts-ready', 'ar-path-changed', 'ar-state-changed', 'export-save-changed'],
+	emits: ['model-loaded', 'error', 'measurement-active', 'annotation-active', 'comparison-active', 'print-check-active', 'cycle-performance-mode', 'push-toast', 'loading-state-changed', 'fps-updated', 'animations-initialized', 'view-applied', 'point-cloud-changed', 'splat-changed', 'parts-ready', 'ar-path-changed', 'ar-state-changed', 'vrStateChanged', 'export-save-changed'],
 	setup(props, { emit }) {
 		// Refs
 		const container = ref(null)
@@ -1230,6 +1230,8 @@ export default {
 		const viewInAR = useViewInAR()
 		watch(viewInAR.path, (path) => emit('ar-path-changed', path))
 		watch(viewInAR.state, (state) => emit('ar-state-changed', state))
+		// The headset's own menu can end a session too; the button follows it
+		watch(webxr.isSessionActive, (active) => emit('vrStateChanged', active))
 
 		// Computed properties
 		const isMobile = computed(() => camera.isMobile.value)
@@ -3608,9 +3610,19 @@ export default {
 			const ok = await webxr.enterVR(renderer.value, {
 				frame: (time) => animate(time),
 				onEnd: () => {
-					if (!unmounted) animate()
+					if (unmounted) return
+					// One loop: a frame still asked for is not asked for twice
+					if (animationFrameId.value !== null) {
+						cancelAnimationFrame(animationFrameId.value)
+					}
+					animate()
 				},
 			})
+			if (ok && unmounted) {
+				// The viewer closed while the headset was starting
+				webxr.exitVR()
+				return
+			}
 			if (ok && animationFrameId.value !== null) {
 				// The XR runtime drives the frames now
 				cancelAnimationFrame(animationFrameId.value)
