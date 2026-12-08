@@ -376,16 +376,65 @@ def Xform "Copy" (
 		expect(meshCount(object3D)).toBe(2)
 	})
 
-	it('leaves nothing behind: the next stage opens whole', async () => {
-		await expect(load(packageOf({ 'a.usda': layer('A', [['Again', '@./a.usda@']]) }))).resolves.toBeTruthy()
+	it('leaves nothing behind: the same stage opens the same way twice', async () => {
+		const looping = () => packageOf({ 'a.usda': layer('A', [['Again', '@./a.usda@']]) })
 
-		const { object3D } = await load(packageOf({
-			'a.usda': layer('A', [['ToB', '@./b.usda@']]),
-			'b.usda': layer('B', []),
+		expect(meshCount((await load(looping())).object3D)).toBe(1)
+		expect(meshCount((await load(looping())).object3D)).toBe(1)
+	})
+
+	it('warns once for a stage, however many references it leaves out', async () => {
+		logger.warn.mockClear()
+
+		await load(packageOf({
+			'a.usda': layer('A', [['One', '@./a.usda@'], ['Two', '@./a.usda@'], ['Three', '@./a.usda@']]),
 		}))
 
-		expect(meshCount(object3D)).toBe(2)
+		expect(logger.warn.mock.calls.filter(([, message]) => message.includes('left out'))).toHaveLength(1)
 	})
+
+	/*
+	 * three composes a whole layer for a reference to one of its prims, so a layer whose prims
+	 * reference each other through the layer's own path was composed again for every prim
+	 * still unvisited, at every level: a million times over for ten prims.
+	 */
+	it('opens quickly when a layer\'s prims reference one another through its own path', async () => {
+		const prims = Array.from({ length: 12 }, (_, i) => `def Xform "P${i}" (
+    prepend references = @./s.usda@</P${(i + 1) % 12}>
+)
+{
+    def Mesh "T${i}"
+    {
+        point3f[] points = [(0, 0, 0), (1, 0, 0), (0, 1, 0)]
+        int[] faceVertexCounts = [3]
+        int[] faceVertexIndices = [0, 1, 2]
+    }
+}`).join('\n')
+		const started = Date.now()
+
+		const { object3D } = await load(packageOf({ 's.usda': `#usda 1.0\n(\n    metersPerUnit = 1\n)\n${prims}\n` }))
+
+		expect(meshCount(object3D)).toBeGreaterThanOrEqual(12)
+		expect(Date.now() - started).toBeLessThan(3000)
+	})
+
+	/*
+	 * No loop, but each layer references the next twice: 2^16 compositions. Past
+	 * MAX_USD_COMPOSITIONS a stage's further references are left out, and it opens.
+	 */
+	it('stops composing a stage that references its layers too many times over', async () => {
+		const layers = {}
+		for (let i = 0; i < 16; i++) {
+			layers[`l${i}.usda`] = layer(`L${i}`, i === 15 ? [] : [['Left', `@./l${i + 1}.usda@`], ['Right', `@./l${i + 1}.usda@`]])
+		}
+		const started = Date.now()
+
+		const { object3D } = await load(packageOf(layers))
+
+		expect(meshCount(object3D)).toBeGreaterThan(0)
+		expect(Date.now() - started).toBeLessThan(5000)
+		expect(logger.warn).toHaveBeenCalledWith('USDLoader', expect.stringContaining('too many'), expect.any(Object))
+	}, 30000)
 })
 
 it('a package with nothing to draw fails as such', async () => {

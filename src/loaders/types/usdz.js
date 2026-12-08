@@ -49,6 +49,44 @@ const INLINED_BYTE_VECTORS = new Map([[19, 2], [23, 3], [25, 3], [27, 4], [29, 4
 const composing = []
 
 /**
+ * How many layers one parse may compose, references included. A stage with no loop can still
+ * reference a layer that references another twice, and so on, which three composes once per
+ * path: 2^16 compositions for sixteen such layers. Past this its further references are left
+ * out, and it opens with what was composed.
+ */
+const MAX_USD_COMPOSITIONS = 10000
+
+/** What the parse running now has composed, and whether it has said it left something out */
+const parse = { compositions: 0, warned: false }
+
+/**
+ * @param {string} message - Why references are left out
+ * @param {string} reference - The first one left out
+ */
+function leaveOut(message, reference) {
+	if (!parse.warned) {
+		parse.warned = true
+		logger.warn('USDLoader', message, { reference })
+	}
+}
+
+/**
+ * Whether a reference leads back into what is being composed. A layer is composed at most
+ * twice on one chain: whole, and then for one prim it holds, which is how a layer references
+ * a prim of its own by its own path. Anything more is a loop, or the same work again; keying
+ * on the prim alone let a layer whose prims reference one another be composed once for every
+ * order of its prims.
+ *
+ * @param {object} layer - The referenced layer
+ * @param {string} prim - The prim it is referenced for, or ''
+ * @return {boolean} Whether to leave the reference out
+ */
+function loopsBack(layer, prim) {
+	const open = composing.filter((entry) => entry.layer === layer)
+	return open.length > 0 && (prim === '' || open.some((entry) => entry.prim !== ''))
+}
+
+/**
  * Teach three's USD reader the things above, and to fold `.` and `..` in a package path,
  * once for the page or worker.
  */
@@ -64,6 +102,8 @@ function installUsdPatches() {
 		const outermost = composing.length === 0
 		if (outermost) {
 			composing.push({ layer: parsedData, prim: '' })
+			parse.compositions = 0
+			parse.warned = false
 		}
 		try {
 			const group = compose.call(this, parsedData, ...rest)
@@ -84,8 +124,12 @@ function installUsdPatches() {
 		if (!layer?.specsByPath) {
 			return resolveReference.call(this, refValue, ...rest)
 		}
-		if (composing.some((open) => open.layer === layer && open.prim === prim)) {
-			logger.warn('USDLoader', 'A reference leads back to a layer being composed; it is left out', { reference: refValue })
+		if (loopsBack(layer, prim)) {
+			leaveOut('A reference leads back to a layer being composed; it is left out', refValue)
+			return null
+		}
+		if (++parse.compositions > MAX_USD_COMPOSITIONS) {
+			leaveOut(`The stage references its layers too many times over; past ${MAX_USD_COMPOSITIONS} they are left out`, refValue)
 			return null
 		}
 		composing.push({ layer, prim })
