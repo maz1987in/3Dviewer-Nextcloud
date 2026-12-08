@@ -241,6 +241,7 @@ import { useViewInAR } from '../composables/useViewInAR.js'
 import { AR_PATH, arButtonLabel, isArBusy, lightViewerOffersAr } from '../utils/viewInAr.js'
 import { offToolsFor } from '../utils/offTools.js'
 import { skippedFilesToast } from '../utils/skippedFilesToast.js'
+import { missingFilesToast } from '../utils/missingFilesToast.js'
 
 /** How long a View in AR message stays, in ms; an error stays longer, to be read */
 const AR_MESSAGE_MS = { status: 6000, alert: 10000 }
@@ -1255,14 +1256,7 @@ export default {
 							missingFiles: missingList,
 						})
 
-						warnings.push({
-							type: 'warning',
-							title: this.t('threedviewer', 'Model loaded with warnings'),
-							message: totalMissing === 1
-								? this.t('threedviewer', '1 texture could not be loaded')
-								: this.t('threedviewer', '{count} textures could not be loaded', { count: totalMissing }),
-							timeout: 8000,
-						})
+						warnings.push(missingFilesToast(result.missingFiles, context.missingTextures))
 					}
 					// Named, but more than the viewer fetches: not looked for, so not called missing
 					const skipped = skippedFilesToast(result.skippedFiles)
