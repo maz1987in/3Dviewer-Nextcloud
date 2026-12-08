@@ -243,9 +243,9 @@ describe('useWebXR: a VR start that fails', () => {
 		const loop = { frame: jest.fn(), onEnd: jest.fn() }
 
 		const first = xr.enterVR(renderer, loop)
+		// The browser has been asked, and the headset is starting
+		for (let i = 0; i < 50 && !give; i++) await new Promise((resolve) => setTimeout(resolve))
 		const second = xr.enterVR(renderer, loop)
-		// The browser is asked once the session's chunk has loaded
-		while (!give) await new Promise((resolve) => setTimeout(resolve))
 		give(fakeSession())
 
 		await expect(first).resolves.toBe(true)
@@ -254,16 +254,24 @@ describe('useWebXR: a VR start that fails', () => {
 		expect(notify).not.toHaveBeenCalled()
 	})
 
-	it('leaves the page drawing when the session ends while the renderer takes it', async () => {
+	it('leaves the page drawing, from where it was, when the session ends while the renderer takes it', async () => {
 		browserGives(fakeSession())
-		// The headset is taken off while three.js waits for its reference space
-		const renderer = fakeRenderer({ takeSession: async (session) => { await session.end() } })
+		const camera = new THREE.PerspectiveCamera(45, 1.5, 0.1, 10000)
+		camera.position.set(400, 300, 600)
+		// The headset is taken off while three.js waits for its reference space, after a frame
+		const renderer = fakeRenderer({
+			takeSession: async (session) => {
+				camera.position.set(0.1, 1.6, 0.3)
+				await session.end()
+			},
+		})
 		const loop = viewerLoop(renderer)
 		loop.animate()
 		const notify = jest.fn()
 		const xr = useWebXR({ notify })
 
-		await expect(xr.enterVR(renderer, { frame: loop.animate, onEnd: loop.onEnd })).resolves.toBe(false)
+		await expect(xr.enterVR(renderer, { frame: loop.animate, onEnd: loop.onEnd, camera })).resolves.toBe(false)
+		expect(camera.position.toArray()).toEqual([400, 300, 600])
 		for (let i = 0; i < 5; i++) page.tick()
 
 		expect(xr.isSessionActive.value).toBe(false)
@@ -350,6 +358,28 @@ describe('useWebXR: the frames while in VR and after', () => {
 	})
 })
 
+describe('useWebXR: starting VR within the click', () => {
+	it('shows the button only once starting VR has loaded, then asks the browser in the click itself', async () => {
+		const requestSession = jest.fn(() => new Promise(() => {}))
+		const isSessionSupported = jest.fn(async () => true)
+		Object.defineProperty(navigator, 'xr', { value: { requestSession, isSessionSupported }, configurable: true })
+		const xr = useWebXR()
+		const shown = []
+		const checking = xr.checkSupport()
+		await Promise.resolve()
+		shown.push(xr.isSupported.value)
+
+		await expect(checking).resolves.toBe(true)
+		expect(xr.isSupported.value).toBe(true)
+		// Not shown while the chunk was still loading
+		expect(shown).toEqual([false])
+
+		// A click's permission to start VR is not spent waiting on the network or a promise
+		xr.enterVR(fakeRenderer(), { frame: jest.fn(), onEnd: jest.fn() })
+		expect(requestSession).toHaveBeenCalledTimes(1)
+	})
+})
+
 describe('useWebXR: the view after VR', () => {
 	/**
 	 * Move the camera to the headset, as three.js's updateUserCamera does on every frame in
@@ -362,6 +392,10 @@ describe('useWebXR: the view after VR', () => {
 		camera.quaternion.setFromEuler(new THREE.Euler(0, 1.2, 0))
 		camera.scale.set(1, 1, 1)
 		camera.projectionMatrix.makePerspective(-0.1, 0.1, 0.1, -0.1, 0.1, 1000)
+		if (camera.isPerspectiveCamera) {
+			camera.fov = 104
+		}
+		camera.zoom = 1
 		camera.updateMatrixWorld(true)
 	}
 
@@ -377,6 +411,7 @@ describe('useWebXR: the view after VR', () => {
 			// A model in millimetres, seen from 800 mm away
 			camera.position.set(400, 300, 600)
 			camera.lookAt(0, 0, 0)
+			camera.zoom = 2.5
 			camera.updateProjectionMatrix()
 			const position = camera.position.clone()
 			const quaternion = camera.quaternion.clone()

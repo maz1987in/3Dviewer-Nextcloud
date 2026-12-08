@@ -26,6 +26,11 @@ describe('the viewer and VR', () => {
 		expect(toggleVR).toMatch(/webxr\.enterVR\(renderer\.value, \{[^}]*camera: camera\.camera\.value,/)
 	})
 
+	it('fits the canvas to its container again after VR, as View in AR does', () => {
+		const onEnd = toggleVR.slice(toggleVR.indexOf('onEnd:'), toggleVR.indexOf('if (ok && unmounted)'))
+		expect(onEnd).toMatch(/onWindowResize\(\)/)
+	})
+
 	it('ends a session that started after the viewer was closed', () => {
 		expect(toggleVR).toMatch(/if \(ok && unmounted\) \{[^}]*webxr\.exitVR\(\)/)
 	})

@@ -29,6 +29,8 @@ export function useWebXR({ notify = () => {} } = {}) {
 	const isSessionActive = ref(false)
 	const session = ref(null)
 	const error = ref(null)
+	// src/xr/vrSession.js, once loaded
+	let vrSession = null
 
 	// Session-state derived flags exposed to the UI
 	const canEnter = computed(() => isSupported.value && !isSessionActive.value)
@@ -48,12 +50,17 @@ export function useWebXR({ notify = () => {} } = {}) {
 
 		try {
 			const supported = await navigator.xr.isSessionSupported('immersive-vr')
-			isSupported.value = !!supported
 			logger.info('useWebXR', 'WebXR support check complete', { supported })
-			if (isSupported.value) {
-				// Ready before the click: a slow load could outlast the click's permission to start VR
-				loadVrSession().catch(() => {})
+			if (supported) {
+				// Loaded before the button shows, so a click asks the browser at once: a load
+				// after the click could outlast the click's permission to start VR
+				try {
+					vrSession = await loadVrSession()
+				} catch (err) {
+					logger.warn('useWebXR', 'Could not load starting VR; it is tried again on Enter VR', err)
+				}
 			}
+			isSupported.value = !!supported
 			return isSupported.value
 		} catch (err) {
 			isSupported.value = false
@@ -96,15 +103,14 @@ export function useWebXR({ notify = () => {} } = {}) {
 			return true
 		}
 
-		let startVrSession
 		try {
-			({ startVrSession } = await loadVrSession())
+			vrSession ??= await loadVrSession()
 		} catch (err) {
 			logger.error('useWebXR', 'Failed to start VR session', err)
 			fail(t('threedviewer', 'VR could not start. Check that the headset is connected, then try again.'))
 			return false
 		}
-		const started = await startVrSession({
+		const started = await vrSession.startVrSession({
 			renderer,
 			xr: navigator.xr,
 			frame,

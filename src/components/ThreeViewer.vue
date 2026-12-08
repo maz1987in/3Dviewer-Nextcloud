@@ -3616,6 +3616,8 @@ export default {
 					if (animationFrameId.value !== null) {
 						cancelAnimationFrame(animationFrameId.value)
 					}
+					// three.js puts back the canvas size it had when VR started
+					onWindowResize()
 					animate()
 				},
 			})
