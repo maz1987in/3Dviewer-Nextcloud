@@ -14,6 +14,8 @@
  * Props are bridged via a Vue 3 reactive() object that the Vue 3
  * render function tracks. A Vue 2 watcher syncs prop changes into it.
  */
+import { showViewerToast } from '../utils/viewerToasts.js'
+
 export default {
 	// Vue 2 render function — receives h (createElement) from Vue 2 runtime
 	render(h) {
@@ -37,7 +39,7 @@ export default {
 		files: { type: Array, default: () => [] },
 	},
 
-	emits: ['update:loaded', 'error', 'push-toast', 'model-loaded'],
+	emits: ['update:loaded', 'error', 'model-loaded'],
 
 	data() {
 		return {
@@ -107,7 +109,8 @@ export default {
 							files: bridge.files,
 							'onUpdate:loaded': (val) => self.$emit('update:loaded', val),
 							onError: (err) => self.$emit('error', err),
-							'onPush-toast': (msg) => self.$emit('push-toast', msg),
+							// The Viewer listens to none of the viewer's warnings, so they are shown here
+							'onPush-toast': showViewerToast,
 							'onModel-loaded': (meta) => self.$emit('model-loaded', meta),
 						})
 					},

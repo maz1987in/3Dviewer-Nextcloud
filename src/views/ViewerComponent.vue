@@ -143,7 +143,7 @@
 				@click.prevent="copyViewLink">
 				<ViewerIcon :name="linkCopied ? 'check' : 'copyLink'" :size="18" />
 			</button>
-			<!-- No toast reaches a share page, which mounts this viewer on its own -->
+			<!-- Said beside the button that copied it, where the eye already is -->
 			<span role="status" class="viewer-link-status">{{ linkStatus }}</span>
 		</div>
 
@@ -159,8 +159,8 @@
 		</div>
 
 		<!--
-			What View in AR is doing, or why not. No toast reaches a share page, so the viewer
-			says it itself. Both are always there, so a screen reader hears each change.
+			What View in AR is doing, or why not, said beside the button rather than in a toast,
+			which comes and goes. Both are always there, so a screen reader hears each change.
 		-->
 		<div v-if="hasLoaded && showAr" class="viewer-ar-messages">
 			<p role="status" class="viewer-ar-message" :class="{ shown: arMessage.status }">
@@ -827,8 +827,8 @@ export default {
 		},
 
 		/**
-		 * Say what View in AR is doing or why not: on the page, as no toast reaches a share
-		 * page (useViewInAR's `notify`). An error goes in the urgent line.
+		 * Say what View in AR is doing or why not: on the page beside the button, rather than in
+		 * a toast (useViewInAR's `notify`). An error goes in the urgent line.
 		 *
 		 * @param {string} type - 'info', 'warning' or 'error'
 		 * @param {string} message - The words
