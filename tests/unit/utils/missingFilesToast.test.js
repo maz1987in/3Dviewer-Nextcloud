@@ -31,6 +31,14 @@ describe('the notice for files a model names that could not be loaded', () => {
 		expect(missingFilesToast(['scene.bin', 'wood.png'], []).message).toBe('2 files the model uses could not be loaded')
 	})
 
+	it('calls a texture with # or ? in its name a texture', () => {
+		expect(missingFilesToast(['wood#2.png', 'tile?.jpg'], []).message).toBe('2 textures could not be loaded')
+	})
+
+	it('counts a texture once that both its lookup and its loader missed, whatever the case', () => {
+		expect(missingFilesToast(['WOOD.JPG'], ['wood.jpg']).message).toBe('A texture could not be loaded: WOOD.JPG')
+	})
+
 	it('shows a file name as it is, not as HTML', () => {
 		expect(missingFilesToast(['<b>a&b</b>.png'], []).message).toBe('A texture could not be loaded: <b>a&b</b>.png')
 	})

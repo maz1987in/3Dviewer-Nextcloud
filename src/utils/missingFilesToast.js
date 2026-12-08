@@ -17,12 +17,19 @@ const IMAGE = /\.(png|jpe?g|gif|bmp|tga|tiff?|webp|avif|ktx2|dds|exr|hdr|psd)$/i
  *   null when nothing is missing
  */
 export function missingFilesToast(missingFiles, missingTextures) {
-	const missing = [...(missingFiles ?? []), ...(missingTextures ?? [])]
+	// Each once: a 3DS texture its lookup missed, its loader misses too, perhaps in another case
+	const seen = new Set()
+	const missing = [...(missingFiles ?? []), ...(missingTextures ?? [])].filter((name) => {
+		const key = String(name).toLowerCase()
+		return !seen.has(key) && seen.add(key)
+	})
 	if (missing.length === 0) {
 		return null
 	}
-	// The loader's textures are textures, whatever their URL looks like
-	const allTextures = (missingFiles ?? []).every((name) => IMAGE.test(String(name).split(/[?#]/)[0]))
+	// The loader's textures are textures, whatever their URL looks like; a name may hold a
+	// `#` or `?` of its own, or end a URL that has a query
+	const isImage = (name) => IMAGE.test(String(name)) || IMAGE.test(String(name).split(/[?#]/)[0])
+	const allTextures = (missingFiles ?? []).every(isImage)
 	// A file name is shown as written, never read as HTML
 	const plain = [undefined, { escape: false, sanitize: false }]
 	let message

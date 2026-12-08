@@ -28,7 +28,9 @@ export function showViewerToast({ type, title, message } = {}) {
 	return toasts.then((dialogs) => {
 		const shows = { error: dialogs.showError, info: dialogs.showInfo, success: dialogs.showSuccess, warning: dialogs.showWarning }
 		const show = shows[type] ?? shows.info
-		show(text)
+		// The toast reads its text as HTML and shows what that keeps, so a file name with `<` or
+		// `&` in it lost part of itself; escaped, what it keeps is the text as written
+		show(String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'))
 	}).catch((error) => {
 		// Tried again with the next toast
 		toasts = null
