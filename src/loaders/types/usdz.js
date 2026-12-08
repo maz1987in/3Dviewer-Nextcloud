@@ -3,6 +3,7 @@ import { USDCParser } from 'three/examples/jsm/loaders/usd/USDCParser.js'
 import { USDComposer } from 'three/examples/jsm/loaders/usd/USDComposer.js'
 import { BaseLoader, companionLoadingManager } from '../BaseLoader.js'
 import { foldPath } from '../usdCompanions.js'
+import { logger } from '../../utils/logger.js'
 
 /**
  * How long a stage's unit is when the stage does not say: USD's fallback for
@@ -38,6 +39,16 @@ let textureDecodes = null
 const INLINED_BYTE_VECTORS = new Map([[19, 2], [23, 3], [25, 3], [27, 4], [29, 4]])
 
 /**
+ * The layers a parse is composing now, each with the prim it was referenced for ('' for the
+ * whole layer), outermost first. three composes a referenced layer by composing it whole, so
+ * a reference back to one of these would be composed again, and again, until the stack ran
+ * out. OpenUSD drops such a reference and opens the rest; so does the viewer.
+ *
+ * @type {Array<{layer: object, prim: string}>}
+ */
+const composing = []
+
+/**
  * Teach three's USD reader the things above, and to fold `.` and `..` in a package path,
  * once for the page or worker.
  */
@@ -49,10 +60,40 @@ function installUsdPatches() {
 
 	const compose = USDComposer.prototype.compose
 	USDComposer.prototype.compose = function(parsedData, ...rest) {
-		const group = compose.call(this, parsedData, ...rest)
-		authoredMetersPerUnit.set(group, parsedData?.specsByPath?.['/']?.fields?.metersPerUnit)
-		textureDecodes?.push(this.texturePromises)
-		return group
+		// The stage's own layer; a referenced one was put on the list as it was resolved
+		const outermost = composing.length === 0
+		if (outermost) {
+			composing.push({ layer: parsedData, prim: '' })
+		}
+		try {
+			const group = compose.call(this, parsedData, ...rest)
+			authoredMetersPerUnit.set(group, parsedData?.specsByPath?.['/']?.fields?.metersPerUnit)
+			textureDecodes?.push(this.texturePromises)
+			return group
+		} finally {
+			if (outermost) {
+				composing.length = 0
+			}
+		}
+	}
+
+	const resolveReference = USDComposer.prototype._resolveReference
+	USDComposer.prototype._resolveReference = function(refValue, ...rest) {
+		const [, file, prim = ''] = String(refValue ?? '').match(/@([^@]+)@(?:<([^>]+)>)?/) ?? []
+		const layer = file === undefined ? undefined : this.assets?.[this._resolveFilePath(file)]
+		if (!layer?.specsByPath) {
+			return resolveReference.call(this, refValue, ...rest)
+		}
+		if (composing.some((open) => open.layer === layer && open.prim === prim)) {
+			logger.warn('USDLoader', 'A reference leads back to a layer being composed; it is left out', { reference: refValue })
+			return null
+		}
+		composing.push({ layer, prim })
+		try {
+			return resolveReference.call(this, refValue, ...rest)
+		} finally {
+			composing.pop()
+		}
 	}
 
 	// A path with `.` or `..` in it is looked up folded, as the loose-USD loader packs its

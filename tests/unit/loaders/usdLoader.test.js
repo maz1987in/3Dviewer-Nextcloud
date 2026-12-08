@@ -175,3 +175,41 @@ describe('the formats', () => {
 		expect(mesh(object3D, 'Shaft')).toBeTruthy()
 	})
 })
+
+it('opens a loose stage whose layers reference each other, each drawn once', async () => {
+	const layer = (name, other) => `#usda 1.0
+(
+    defaultPrim = "${name}"
+    metersPerUnit = 1
+)
+def Xform "${name}"
+{
+    def Mesh "${name}Triangle"
+    {
+        point3f[] points = [(0, 0, 0), (1, 0, 0), (0, 1, 0)]
+        int[] faceVertexCounts = [3]
+        int[] faceVertexIndices = [0, 1, 2]
+    }
+    def Xform "To${other}" (
+        prepend references = @./${other.toLowerCase()}.usda@
+    )
+    {
+    }
+}
+`
+	const bytes = (text) => new Uint8Array(Buffer.from(text, 'utf8'))
+	const layers = { 'a.usda': bytes(layer('A', 'B')), 'b.usda': bytes(layer('B', 'A')) }
+	const { files } = await gatherUsdCompanions('a.usda', layers['a.usda'], async (where) => (
+		layers[where] ? new File([layers[where]], where) : null
+	))
+	const additionalFiles = files.map(({ path: where, keys, file }) => Object.assign(file, { _relativePath: where, _usdKeys: keys }))
+	const root = layers['a.usda'].slice().buffer
+
+	const { object3D } = await new UsdLoader().loadModel(root, { filename: 'a.usda', fileExtension: 'usda', additionalFiles })
+
+	let meshes = 0
+	object3D.traverse((child) => {
+		meshes += child.isMesh ? 1 : 0
+	})
+	expect(meshes).toBe(2)
+})
