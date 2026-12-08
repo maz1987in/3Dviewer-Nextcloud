@@ -23,7 +23,10 @@ const BUDGETS = [
   // errors, which Rollup now splits out of the viewer's chunks because filesQueue.js
   // shares them. 5800 and 2100 since version comparison: the viewer chunk names one more
   // dependency in its preload list, which this file carries (+13 B raw at the time).
-  { pattern: /^threedviewer-main\.mjs$/, name: 'main', maxRaw: 5800, maxGzip: 2100 },
+  // 5900 raw since the viewer's warnings are shown in Files and on public links (#377): the
+  // share page loads the toasts with the first one, an import this file lists with its
+  // preloads; with the skipped-files notice of #376 it came to 5,803 B, 1.8 KB gzip.
+  { pattern: /^threedviewer-main\.mjs$/, name: 'main', maxRaw: 5900, maxGzip: 2100 },
   // The embed page's entry: the token, one request, then the light viewer the share page
   // mounts. No more than main's, which does the same and more.
   { pattern: /^threedviewer-embed\.mjs$/, name: 'embed', maxRaw: 5800, maxGzip: 2100 },
