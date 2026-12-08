@@ -4,6 +4,7 @@
  */
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import { translate, translatePlural } from '@nextcloud/l10n'
+import { toastShower } from './viewerToasts.js'
 
 /**
  * @param {HTMLElement} container - The element whose content the viewer replaces
@@ -19,7 +20,10 @@ export function mountPublicViewer(container, share) {
 	Promise.all([
 		import('vue'),
 		import('../views/ViewerComponent.vue'),
-	]).then(([{ createApp, h }, { default: ViewerComponent }]) => {
+		import('@nextcloud/dialogs'),
+	]).then(([{ createApp, h }, { default: ViewerComponent }, dialogs]) => {
+		// The page listens to none of the viewer's warnings, so they are shown here
+		const showToast = toastShower(dialogs)
 		const app = createApp({
 			render: () => h(ViewerComponent, {
 				// davPath is only consulted by the multi-file loader, which falls
@@ -30,6 +34,7 @@ export function mountPublicViewer(container, share) {
 				mime: share.mime || '',
 				fileid: share.fileId,
 				active: true,
+				'onPush-toast': showToast,
 			}),
 		})
 		app.config.globalProperties.t = translate

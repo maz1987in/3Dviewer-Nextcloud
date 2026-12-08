@@ -14,6 +14,8 @@
  * Props are bridged via a Vue 3 reactive() object that the Vue 3
  * render function tracks. A Vue 2 watcher syncs prop changes into it.
  */
+import { toastShower } from '../utils/viewerToasts.js'
+
 export default {
 	// Vue 2 render function — receives h (createElement) from Vue 2 runtime
 	render(h) {
@@ -72,10 +74,13 @@ export default {
 	methods: {
 		async mountVue3App() {
 			try {
-				const [{ createApp, reactive, h }, { default: ViewerComponent }] = await Promise.all([
+				const [{ createApp, reactive, h }, { default: ViewerComponent }, dialogs] = await Promise.all([
 					import('vue'),
 					import('./ViewerComponent.vue'),
+					import('@nextcloud/dialogs'),
 				])
+				// The Viewer listens to none of the viewer's warnings, so they are shown here
+				const showToast = toastShower(dialogs)
 
 				// Use global translation functions set by main.js
 				const translate = window.t || ((appId, text) => text)
@@ -107,7 +112,10 @@ export default {
 							files: bridge.files,
 							'onUpdate:loaded': (val) => self.$emit('update:loaded', val),
 							onError: (err) => self.$emit('error', err),
-							'onPush-toast': (msg) => self.$emit('push-toast', msg),
+							'onPush-toast': (msg) => {
+								showToast(msg)
+								self.$emit('push-toast', msg)
+							},
 							'onModel-loaded': (meta) => self.$emit('model-loaded', meta),
 						})
 					},
