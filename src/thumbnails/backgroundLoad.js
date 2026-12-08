@@ -201,6 +201,8 @@ export async function loadModelForBackground(fileId, filename, extension, dirPat
 	const missingFiles = []
 	let budgetReached = false
 	let bytesNeeded = 0
+	// Each companion fetched, by its file id
+	const fetched = new Map()
 
 	/**
 	 * Fetch one declared companion, if it exists and fits. Once one has not been fetched,
@@ -220,6 +222,15 @@ export async function loadModelForBackground(fileId, filename, extension, dirPat
 			// Not there, or of a size nobody can check against the budget
 			missingFiles.push(ref)
 			return null
+		}
+		// Found before under another path: a layer and its stage, or two maps, may name it from
+		// different folders and the lookup find it by its name beside the model. Not fetched
+		// again, nor counted again against the budget; a File of its own for this path.
+		const known = fetched.get(located.id)
+		if (known) {
+			const file = new File([known], ref.split('/').pop(), { type: known.type })
+			dependencies.push(file)
+			return file
 		}
 		const left = budgetBytes - used
 		if (located.size > left) {
@@ -255,6 +266,7 @@ export async function loadModelForBackground(fileId, filename, extension, dirPat
 		const file = new File([body], ref.split('/').pop(), {
 			type: companion.headers?.get?.('content-type') || type,
 		})
+		fetched.set(located.id, file)
 		dependencies.push(file)
 		return file
 	}

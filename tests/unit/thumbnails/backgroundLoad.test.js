@@ -343,6 +343,27 @@ describe('loadModelForBackground', () => {
 			expect(most).toBe(1)
 		})
 
+		it('downloads a file two paths find once, and counts it against the budget once', async () => {
+			const stage = '#usda 1.0\ndef Xform "A" (\n    prepend references = [@./maps/checker.png@, @./textures/checker.png@]\n)\n{\n}\n'
+			const texture = fixture('textures/checker.png')
+			// Neither folder is there: each is found by its name beside the stage
+			const server = serve({
+				'scenes/twice.usda': { id: 65, body: stage },
+				'scenes/checker.png': { id: 66, body: texture },
+			})
+			const budgetBytes = bytes(stage).byteLength + texture.byteLength + 10
+
+			const result = await loadModelForBackground(65, 'twice.usda', 'usda', '/scenes', { budgetBytes })
+
+			expect(server.urls().filter((url) => url.endsWith('/api/file/66'))).toHaveLength(1)
+			expect(result.budgetReached).toBe(false)
+			expect(result.missingFiles).toEqual([])
+			expect(result.dependencies.map((file) => [file.name, file._relativePath, file._usdKeys])).toEqual([
+				['checker.png', 'maps/checker.png', ['maps/checker.png']],
+				['checker.png', 'textures/checker.png', ['textures/checker.png']],
+			])
+		})
+
 		it('reports a texture that is not there missing, so no thumbnail is made without it', async () => {
 			const scene = SCENE()
 			delete scene['scenes/textures/checker.png']

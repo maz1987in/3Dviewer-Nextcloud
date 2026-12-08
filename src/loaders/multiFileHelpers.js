@@ -1224,12 +1224,23 @@ async function fetchFbxDependencies(baseFilename, fileId, dirPath) {
  */
 export async function fetchUsdDependencies(buffer, filename, fileId, dirPath) {
 	const rootName = filename.split('/').pop()
+	// A File of its own for each path, which is marked with where it was found, over the same bytes
+	const ownFile = (file, where) => file && Object.assign(
+		new File([file], where.split('/').pop(), { type: file.type }),
+		file._fromCache ? { _fromCache: true } : {},
+	)
+	// Two paths can find one file: a stage written on Windows may name it in two cases, and
+	// a texture looked for by its name is found from any folder. Each file is downloaded once.
+	const downloads = new Map()
 	const fetchFile = async (where) => {
 		const location = await locateDependency(fileId, where, dirPath)
 		if (!location) {
 			return null
 		}
-		return fetchFileFromUrl(location.url, where.split('/').pop(), 'application/octet-stream', { fileId: location.cacheId })
+		if (!downloads.has(location.url)) {
+			downloads.set(location.url, fetchFileFromUrl(location.url, where.split('/').pop(), 'application/octet-stream', { fileId: location.cacheId }))
+		}
+		return ownFile(await downloads.get(location.url), where)
 	}
 	// A share's route takes a name: where the layer says and beside the model are one request
 	const byName = new Map()
@@ -1238,7 +1249,7 @@ export async function fetchUsdDependencies(buffer, filename, fileId, dirPath) {
 		if (!byName.has(name)) {
 			byName.set(name, fetchFile(where))
 		}
-		return byName.get(name)
+		return byName.get(name).then((file) => ownFile(file, where))
 	}
 	// A layer is never asked for on a share, and is missing however many files the stage names
 	const { files, missing, skipped } = isPublicShare()
