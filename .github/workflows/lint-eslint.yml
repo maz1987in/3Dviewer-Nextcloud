@@ -44,6 +44,7 @@ jobs:
               - 'l10n/**'
               - 'scripts/check-i18n.mjs'
               - 'scripts/l10n-bundle.mjs'
+              - 'scripts/l10n-extract.mjs'
               - 'appinfo/info.xml'
               - 'package.json'
               - 'package-lock.json'
