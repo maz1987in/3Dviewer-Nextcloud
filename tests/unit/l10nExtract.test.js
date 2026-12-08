@@ -41,6 +41,37 @@ describe('a call the check cannot read', () => {
 		expect(unreadCalls(code)).toEqual([2, 3])
 	})
 
+	it('is not read from a quoted word in a comment between its arguments', () => {
+		const code = `t('threedviewer', // was 'Old label'\n\tlabel)\nn('threedviewer', 'One', // see 'x'\n many, c)\n`
+
+		expect(extractJs(code)).toEqual([])
+		expect(unreadCalls(code)).toEqual([1, 3])
+	})
+
+	it('is reported when its string is joined to another', () => {
+		const code = `t('threedviewer', 'Hello ' + name)\nt('threedviewer', 'Hello ' +\n 'world')\nn('threedviewer', 'a', 'b' + c, 1)\n`
+
+		expect(extractJs(code)).toEqual([])
+		expect(unreadCalls(code)).toEqual([1, 2, 4])
+	})
+
+	it('is not one that ends its argument with a comment', () => {
+		const code = `t('threedviewer', 'Open' /* the menu */)\nt(\n\t'threedviewer',\n\t'Close', // the panel\n\t{ a: 1 },\n)\n`
+
+		expect(extractJs(code)).toEqual([['Open', 'Open'], ['Close', 'Close']])
+		expect(unreadCalls(code)).toEqual([])
+	})
+
+	it('is found quickly in a long comment', () => {
+		const code = `// Readers we don't\n${'// - https://example.com/spec  \n'.repeat(40)}x = t\n${'/'.repeat(80)}\nt ${'// '.repeat(30)}\n`
+		const started = Date.now()
+
+		unreadCalls(code)
+		extractJs(code)
+
+		expect(Date.now() - started).toBeLessThan(500)
+	})
+
 	it('is not one written in a comment', () => {
 		expect(unreadCalls(`// call it as t('threedviewer', …) so the check finds it\n * t('threedviewer', …)\n`)).toEqual([])
 	})

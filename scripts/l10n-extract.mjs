@@ -6,20 +6,27 @@
  *   PHP:      $this->l10n->t('String') / $l->t('String'), $l->n('One', 'Many', $count)
  *
  * A plural is keyed `_One_::_Many_` with the value [One, Many], which is how Nextcloud's n()
- * looks it up in a language file. Only literal strings can be read: a template literal or a
- * variable cannot, and `unreadCalls` names every such JS call so the check can refuse it.
+ * looks it up in a language file. Only literal strings can be read: a template literal, a
+ * variable or a string joined with `+` cannot, and `unreadCalls` names such a JS call so the
+ * check can refuse it.
  */
 
-/** What may stand between a call's arguments: white space and comments */
-const GAP = String.raw`(?:\s|//[^\n]*|/\*[\s\S]*?\*/)*`
+/**
+ * What may stand between a call's arguments: white space and comments. A line comment runs to
+ * the end of its line, so a quoted word inside one is never read as the string, and the match
+ * cannot stop part way through one (which made a long comment take minutes to search).
+ */
+const GAP = String.raw`(?:\s|//[^\n]*(?![^\n])|/\*[\s\S]*?\*/)*`
+/** What must follow a call's last string: its next argument or its end, not a `+` */
+const ENDS = String.raw`(?=${GAP}[,)])`
 /** A string in single or double quotes; its quote is group `q`, its text the next group */
 const quoted = (q) => `(['"])((?:\\\\.|(?!\\${q}).)*)\\${q}`
 /** Where a call starts: t( or this.t(, not obj.t( or at( */
 const START = String.raw`(?:^|[^a-zA-Z0-9_$.]|this\.)`
 const APP = String.raw`(['"])threedviewer\1`
 
-const JS_T_RE = new RegExp(String.raw`${START}t${GAP}\(${GAP}${APP}${GAP},${GAP}${quoted(2)}`, 'g')
-const JS_N_RE = new RegExp(String.raw`${START}n${GAP}\(${GAP}${APP}${GAP},${GAP}${quoted(2)}${GAP},${GAP}${quoted(4)}`, 'g')
+const JS_T_RE = new RegExp(String.raw`${START}t${GAP}\(${GAP}${APP}${GAP},${GAP}${quoted(2)}${ENDS}`, 'g')
+const JS_N_RE = new RegExp(String.raw`${START}n${GAP}\(${GAP}${APP}${GAP},${GAP}${quoted(2)}${GAP},${GAP}${quoted(4)}${ENDS}`, 'g')
 const JS_CALL_RE = new RegExp(String.raw`${START}[tn]${GAP}\(${GAP}${APP}`, 'g')
 const PHP_T_RE = /->t\s*\(\s*(['"])((?:\\.|(?!\1).)*)\1/g
 const PHP_N_RE = /->n\s*\(\s*(['"])((?:\\.|(?!\1).)*)\1\s*,\s*(['"])((?:\\.|(?!\3).)*)\3/g
