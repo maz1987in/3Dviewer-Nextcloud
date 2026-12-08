@@ -430,8 +430,9 @@ export function createBackgroundQueue(deps) {
 				// Left the folder while downloading; the file is tried on the next visit
 				return null
 			}
-			// A load that reports no progress is charged what it returned
-			v.budget -= Math.max(received, dependencies.reduce((sum, file) => sum + file.size, mainFile.size))
+			// Charged what it received: a file two paths found is downloaded once but returned
+			// for each. A load that reports no progress is charged what it returned.
+			v.budget -= received > 0 ? received : dependencies.reduce((sum, file) => sum + file.size, mainFile.size)
 
 			// Never render without a declared companion: the thumbnail would be permanent
 			if (budgetReached) {

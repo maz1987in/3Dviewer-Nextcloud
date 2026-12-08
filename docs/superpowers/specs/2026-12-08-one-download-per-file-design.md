@@ -7,12 +7,13 @@ The viewer and the thumbnail loader look a model's companions up by path, and bo
 - `getFileIdByPath` matches names case-insensitively and finds a texture by its name in another folder.
 - The thumbnail loader's `locate` falls back to the name beside the model.
 
-A USD stage written on Windows naming `Checker.PNG` and `checker.png`, or two layers naming one texture from folders that are not there, then downloads that texture twice. In the viewer the two downloads run at the same time (six at once), so the dependency cache does not catch the second. The thumbnail loader runs them one at a time, but counts both against its budget, so a model with room for the texture once is refused a thumbnail.
+In the viewer, a USD stage written on Windows naming `Checker.PNG` and `checker.png`, or naming `checker.png` where the subfolder search finds `textures/checker.png` beside `textures/checker.png` itself, then downloads that texture twice; a bare name reached from two paths was already shared, since `gatherUsdCompanions` asks for each path once. In the thumbnail loader, two layers naming one texture from folders that are not there reach it by its name beside the model, twice. In the viewer the two downloads run at the same time (six at once), so the dependency cache does not catch the second. The thumbnail loader runs them one at a time, but counts both against its budget, so a model with room for the texture once is refused a thumbnail.
 
 ## Goals
 
 - Each file is downloaded once per load, in the viewer's USD gathering and in the thumbnail loader.
-- The thumbnail budget counts it once.
+- The thumbnail budget counts it once: the load's own budget, and the folder's, which the queue charges what the load received rather than the sizes of the files it returned.
+- On a share, where one request by name already serves every path ending in that name, each path gets a `File` of its own as well.
 - Each path still gets a `File` of its own: callers mark a file with where it was found (`_relativePath`, `_usdKeys`), and one shared object would carry only the last path's marks.
 
 ## Non-goals
@@ -29,4 +30,6 @@ A USD stage written on Windows naming `Checker.PNG` and `checker.png`, or two la
 ## Tests
 
 - `tests/unit/loaders/usdDependencies.test.js`: a stage naming one texture in two cases downloads it once, and both entries carry their own name, path and keys over the same bytes.
+- `tests/unit/loaders/usdDependencies.test.js`, on a share: a texture named from two folders is asked for once and packed under each path.
+- `tests/unit/thumbnails/backgroundQueue.test.js`: the folder budget is charged what a load received.
 - `tests/unit/thumbnails/backgroundLoad.test.js`: a stage naming one texture from two folders that are not there downloads it once, and fits a budget with room for it once.

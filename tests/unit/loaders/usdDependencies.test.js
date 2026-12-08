@@ -224,6 +224,28 @@ describe('a loose USD stage on a public share', () => {
 		expect(requested[0]).toContain('/public/file/Ed96SnZ8K4PW4dx/70')
 	})
 
+	it('asks once for a texture named from two folders, and packs it under each path', async () => {
+		serveAssembly()
+		const stage = new TextEncoder().encode('#usda 1.0\ndef Xform "A" (\n    prepend references = [@./textures/checker.png@, @./maps/checker.png@]\n)\n{\n}\n')
+		const served = global.fetch
+		global.fetch = jest.fn(async (url) => {
+			if (url.endsWith(`/public/file/${SHARE.token}/91`)) {
+				requested.push(url)
+				return { ok: true, status: 200, statusText: 'OK', headers: { get: () => 'application/octet-stream' }, arrayBuffer: async () => stage.buffer }
+			}
+			return served(url)
+		})
+		const { loadModelWithDependencies } = await loadHelpers({ ...SHARE, fileId: 91 })
+
+		const result = await loadModelWithDependencies(91, 'twice.usda', 'usda', '')
+
+		expect(deps()).toEqual(['checker.png'])
+		expect(result.dependencies.map((file) => [file._relativePath, file._usdKeys])).toEqual([
+			['textures/checker.png', ['textures/checker.png']],
+			['maps/checker.png', ['maps/checker.png']],
+		])
+	})
+
 	it('asks for a texture that is not there once, and says it is missing', async () => {
 		serveAssembly()
 		const served = publicDeps

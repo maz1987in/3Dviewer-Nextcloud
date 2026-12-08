@@ -736,6 +736,24 @@ describe('createBackgroundQueue', () => {
 			expect(first.signal).not.toBe(second.signal)
 		})
 
+		it('charges what a load received, not each file it returned: one download can serve two paths', async () => {
+			const { queue, deps } = setup({
+				settings: { folderBudgetMB: 50 },
+				statuses: { 1: status(1, { size: MB }), 2: status(2, { size: MB }) },
+			})
+			const texture = fakeFile(10 * MB)
+			deps.load.mockImplementationOnce(async (id, name, extension, dir, { onBytes }) => {
+				onBytes(11 * MB)
+				// A stage naming one texture by two paths: one download, a File for each path
+				return { mainFile: fakeFile(MB), dependencies: [texture, fakeFile(10 * MB)] }
+			})
+
+			queue.setFolder('/models', [1, 2], new Set())
+			await queue.idle()
+
+			expect(deps.load.mock.calls[1][4].budgetBytes).toBe(39 * MB)
+		})
+
 		it('an abort at the deadline mid-download marks the file skipped and counts the bytes received', async () => {
 			const { queue, deps, timers, fireTimers } = setup({
 				settings: { timeoutSeconds: 30, folderBudgetMB: 50 },
