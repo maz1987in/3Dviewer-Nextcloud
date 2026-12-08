@@ -5,6 +5,7 @@
  * replaced by stand-ins that do what three.js 0.187 does: what the person is told when VR
  * does not start, and that the page is left with one drawing loop however a session ends.
  */
+import * as THREE from 'three'
 import { useWebXR } from '../../../src/composables/useWebXR.js'
 
 jest.mock('../../../src/utils/logger.js', () => ({
@@ -243,6 +244,8 @@ describe('useWebXR: a VR start that fails', () => {
 
 		const first = xr.enterVR(renderer, loop)
 		const second = xr.enterVR(renderer, loop)
+		// The browser is asked once the session's chunk has loaded
+		while (!give) await new Promise((resolve) => setTimeout(resolve))
 		give(fakeSession())
 
 		await expect(first).resolves.toBe(true)
@@ -344,5 +347,67 @@ describe('useWebXR: the frames while in VR and after', () => {
 		expect(first.onEnd).toHaveBeenCalledTimes(1)
 		expect(second.onEnd).toHaveBeenCalledTimes(1)
 		expect(loopsRunning()).toBe(1)
+	})
+})
+
+describe('useWebXR: the view after VR', () => {
+	/**
+	 * Move the camera to the headset, as three.js's updateUserCamera does on every frame in
+	 * VR: the headset's pose in metres, and its projection.
+	 *
+	 * @param {THREE.Camera} camera - The viewer's camera
+	 */
+	function headsetMoves(camera) {
+		camera.position.set(0.1, 1.6, 0.3)
+		camera.quaternion.setFromEuler(new THREE.Euler(0, 1.2, 0))
+		camera.scale.set(1, 1, 1)
+		camera.projectionMatrix.makePerspective(-0.1, 0.1, 0.1, -0.1, 0.1, 1000)
+		camera.updateMatrixWorld(true)
+	}
+
+	it.each([
+		['perspective', () => new THREE.PerspectiveCamera(45, 1.5, 0.1, 10000)],
+		['orthographic', () => new THREE.OrthographicCamera(-300, 300, 200, -200, 0.1, 10000)],
+	])('puts the %s camera back where the viewer had it, however the session ends', async (kind, make) => {
+		for (const endBy of ['headset', 'button']) {
+			const session = fakeSession()
+			browserGives(session)
+			const renderer = fakeRenderer()
+			const camera = make()
+			// A model in millimetres, seen from 800 mm away
+			camera.position.set(400, 300, 600)
+			camera.lookAt(0, 0, 0)
+			camera.updateProjectionMatrix()
+			const position = camera.position.clone()
+			const quaternion = camera.quaternion.clone()
+			const projection = camera.projectionMatrix.clone()
+			const xr = useWebXR()
+
+			await xr.enterVR(renderer, { frame: jest.fn(), onEnd: jest.fn(), camera })
+			headsetMoves(camera)
+			if (endBy === 'headset') await session.end()
+			else await xr.exitVR()
+
+			expect(camera.position.distanceTo(position)).toBeLessThan(1e-9)
+			expect(camera.quaternion.angleTo(quaternion)).toBeLessThan(1e-6)
+			expect(camera.scale.toArray()).toEqual([1, 1, 1])
+			expect(camera.projectionMatrix.equals(projection)).toBe(true)
+			expect(camera.matrixWorld.equals(new THREE.Matrix4().compose(position, quaternion, new THREE.Vector3(1, 1, 1)))).toBe(true)
+		}
+	})
+
+	it('has the camera back before the viewer draws its first frame after VR', async () => {
+		const session = fakeSession()
+		browserGives(session)
+		const camera = new THREE.PerspectiveCamera()
+		camera.position.set(400, 300, 600)
+		let seen = null
+		const xr = useWebXR()
+
+		await xr.enterVR(fakeRenderer(), { frame: jest.fn(), onEnd: () => { seen = camera.position.clone() }, camera })
+		headsetMoves(camera)
+		await session.end()
+
+		expect(seen.toArray()).toEqual([400, 300, 600])
 	})
 })

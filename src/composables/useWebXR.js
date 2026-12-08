@@ -16,6 +16,9 @@ import { translate as t } from '@nextcloud/l10n'
 import { ref, computed } from 'vue'
 import { logger } from '../utils/logger.js'
 
+// Starting and leaving a session load as a chunk of their own
+const loadVrSession = () => import('../xr/vrSession.js')
+
 /**
  * @param {object} [options] - Options
  * @param {(toast: {type: string, title: string, message: string}) => void} [options.notify] - Shows a toast
@@ -47,6 +50,10 @@ export function useWebXR({ notify = () => {} } = {}) {
 			const supported = await navigator.xr.isSessionSupported('immersive-vr')
 			isSupported.value = !!supported
 			logger.info('useWebXR', 'WebXR support check complete', { supported })
+			if (isSupported.value) {
+				// Ready before the click: a slow load could outlast the click's permission to start VR
+				loadVrSession().catch(() => {})
+			}
 			return isSupported.value
 		} catch (err) {
 			isSupported.value = false
@@ -75,9 +82,10 @@ export function useWebXR({ notify = () => {} } = {}) {
 	 * @param {object} loop - The frames, as enterVR takes them
 	 * @param {(time: number) => void} loop.frame - Draws one frame
 	 * @param {() => void} loop.onEnd - Called once the session has ended
+	 * @param {THREE.Camera} [loop.camera] - The viewer's camera, put back where it was once the session ends
 	 * @return {Promise<boolean>} True if the session started successfully
 	 */
-	const start = async (renderer, { frame, onEnd }) => {
+	const start = async (renderer, { frame, onEnd, camera = null }) => {
 		if (!renderer || typeof navigator === 'undefined' || !navigator.xr) {
 			fail(t('threedviewer', 'This browser can\'t show VR.'))
 			return false
@@ -88,76 +96,32 @@ export function useWebXR({ notify = () => {} } = {}) {
 			return true
 		}
 
-		const notStarted = t('threedviewer', 'VR could not start. Check that the headset is connected, then try again.')
-
-		let xrSession
+		let startVrSession
 		try {
-			xrSession = await navigator.xr.requestSession('immersive-vr', {
-				optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking'],
-			})
+			({ startVrSession } = await loadVrSession())
 		} catch (err) {
 			logger.error('useWebXR', 'Failed to start VR session', err)
-			// NotSupportedError is no headset to start, not a refusal
-			fail(['NotAllowedError', 'SecurityError'].includes(err?.name)
-				? t('threedviewer', 'VR could not start. Check that this site may use the headset, then try again.')
-				: notStarted)
+			fail(t('threedviewer', 'VR could not start. Check that the headset is connected, then try again.'))
 			return false
 		}
-
-		// The headset can end the session while three.js is still taking it
-		let endedEarly = false
-		const onEarlyEnd = () => {
-			endedEarly = true
-		}
-		xrSession.addEventListener('end', onEarlyEnd)
-
-		// Set before the session, so three.js's own `sessionstart` handler stops the loop it
-		// runs on the page's frames: only the headset's frames are drawn while in VR
-		renderer.setAnimationLoop((time) => {
-			if (renderer.xr.isPresenting) {
-				frame(time)
-			}
+		const started = await startVrSession({
+			renderer,
+			xr: navigator.xr,
+			frame,
+			camera,
+			onEnd: () => {
+				isSessionActive.value = false
+				session.value = null
+				logger.info('useWebXR', 'VR session ended')
+				onEnd()
+			},
 		})
-		// three.js asks for its reference space while taking the session, not after
-		renderer.xr.setReferenceSpaceType('local-floor')
-
-		try {
-			await renderer.xr.setSession(xrSession)
-		} catch (err) {
-			logger.error('useWebXR', 'Failed to start VR session', err)
-			xrSession.removeEventListener('end', onEarlyEnd)
-			// Ended first, so three.js's restarting its page loop on `sessionend` is undone below
-			await xrSession.end().catch(() => {})
-			renderer.setAnimationLoop(null)
-			fail(notStarted)
-			return false
-		}
-		xrSession.removeEventListener('end', onEarlyEnd)
-
-		if (endedEarly) {
-			logger.warn('useWebXR', 'VR session ended')
-			// three.js sets isPresenting after its wait even when the session ended meanwhile;
-			// the page's frames would never be drawn again
-			renderer.xr.isPresenting = false
-			renderer.setAnimationLoop(null)
-			fail(notStarted)
-			onEnd()
+		if (started.failed) {
+			fail(started.failed)
 			return false
 		}
 
-		// three.js sends this once it is no longer presenting, after its own handler has
-		// restarted its loop on the page's frames: clearing the loop here stops that for good
-		const ended = () => {
-			renderer.xr.removeEventListener('sessionend', ended)
-			renderer.setAnimationLoop(null)
-			isSessionActive.value = false
-			session.value = null
-			logger.info('useWebXR', 'VR session ended')
-			onEnd()
-		}
-		renderer.xr.addEventListener('sessionend', ended)
-
-		session.value = xrSession
+		session.value = started.session
 		isSessionActive.value = true
 		error.value = null
 
@@ -175,6 +139,7 @@ export function useWebXR({ notify = () => {} } = {}) {
 	 * @param {object} loop - The frames
 	 * @param {(time: number) => void} loop.frame - Draws one frame; the headset calls it while in VR
 	 * @param {() => void} loop.onEnd - Called once the session has ended, to start the page's own loop again
+	 * @param {THREE.Camera} [loop.camera] - The viewer's camera, put back where it was once the session ends
 	 * @return {Promise<boolean>} True if the session started successfully
 	 */
 	const enterVR = (renderer, loop) => {

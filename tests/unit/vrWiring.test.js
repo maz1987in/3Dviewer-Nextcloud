@@ -22,6 +22,10 @@ describe('the viewer and VR', () => {
 		expect(onEnd).toMatch(/cancelAnimationFrame\(animationFrameId\.value\)[\s\S]*animate\(\)/)
 	})
 
+	it('gives useWebXR the camera it draws with, so the view after VR is the one before it', () => {
+		expect(toggleVR).toMatch(/webxr\.enterVR\(renderer\.value, \{[^}]*camera: camera\.camera\.value,/)
+	})
+
 	it('ends a session that started after the viewer was closed', () => {
 		expect(toggleVR).toMatch(/if \(ok && unmounted\) \{[^}]*webxr\.exitVR\(\)/)
 	})
