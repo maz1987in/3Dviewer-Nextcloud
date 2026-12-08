@@ -6,6 +6,7 @@
 import * as THREE from 'three'
 import { logError } from './error-handler.js'
 import { MARKER_COLORS } from '../config/viewer-config.js'
+import { cutPlanes, keptByCut } from './cutPlanes.js'
 
 /**
  * True if an object is viewer furniture — a gizmo, a picker, a helper, or one of the
@@ -605,12 +606,52 @@ export function raycastHit(event, camera, scene, options = {}) {
 		// Perform raycasting
 		const intersects = raycaster.intersectObjects(intersectableObjects, recursive)
 
-		return intersects.length > 0 ? intersects[0] : null
+		return firstDrawn(intersects)
 
 	} catch (error) {
 		logError('modelScaleUtils', 'Failed to perform raycasting', error)
 		return null
 	}
+}
+
+/**
+ * Where a hit is: on a scan, the point itself rather than where the ray passed it.
+ *
+ * @param {object} hit - A raycaster intersection
+ * @return {THREE.Vector3} The point in world space
+ */
+function hitPoint(hit) {
+	if (hit.object.isPoints && hit.index !== undefined) {
+		return new THREE.Vector3().fromBufferAttribute(hit.object.geometry.getAttribute('position'), hit.index).applyMatrix4(hit.object.matrixWorld)
+	}
+	return hit.point.clone()
+}
+
+/**
+ * The first of a raycaster's hits that is drawn: a part hidden, and what the cross-section
+ * cuts away (utils/cutPlanes.js), are passed through, as the eye does. A hit reached past an
+ * accepted one cut away says so (`throughCut`): it is seen from the inside.
+ *
+ * @param {object[]} intersects - A raycaster's hits, nearest first
+ * @param {function(object): boolean} [accept] - Which hits count at all
+ * @return {?object} The hit, with `throughCut`; null when none is drawn
+ */
+export function firstDrawn(intersects, accept = () => true) {
+	const planes = cutPlanes()
+	let throughCut = false
+	for (const hit of intersects) {
+		// A raycaster tests what it is given whether it is drawn: a part hidden in Parts, or
+		// inside a group that is, is passed through as the eye passes it
+		if (!accept(hit) || !isDrawn(hit.object)) {
+			continue
+		}
+		if (!planes.length || keptByCut(hitPoint(hit), planes)) {
+			hit.throughCut = throughCut
+			return hit
+		}
+		throughCut = true
+	}
+	return null
 }
 
 /**
@@ -627,11 +668,7 @@ export function raycastIntersection(event, camera, scene, options = {}) {
 	if (!hit) {
 		return null
 	}
-	// On a scan, the point itself rather than where the ray passed it
-	if (hit.object.isPoints && hit.index !== undefined) {
-		return new THREE.Vector3().fromBufferAttribute(hit.object.geometry.getAttribute('position'), hit.index).applyMatrix4(hit.object.matrixWorld)
-	}
-	return hit.point.clone()
+	return hitPoint(hit)
 }
 
 /**

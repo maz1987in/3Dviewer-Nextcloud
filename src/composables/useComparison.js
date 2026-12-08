@@ -8,20 +8,65 @@ import * as THREE from 'three'
 import { AnimationMixer, LoopRepeat } from 'three'
 import { generateUrl } from '@nextcloud/router'
 import { loadModelByExtension } from '../loaders/registry.js'
+import { MULTI_FILE_FORMATS } from '../config/viewer-config.js'
 import { logger } from '../utils/logger.js'
 import { disposeObject } from '../utils/three-utils.js'
 import { isHelperMesh } from '../utils/modelScaleUtils.js'
-import { millimetresPerUnit } from '../utils/sourceUnits.js'
+import { millimetresPerUnit, viewerScale } from '../utils/sourceUnits.js'
 import { showStandIn, restoreOwnMaterial } from '../utils/materialStandIns.js'
 import { getFileIdByPath, loadModelWithDependencies } from '../loaders/multiFileHelpers.js'
 import { fetchVersion } from '../utils/fileVersions.js'
+import { isScanExtension } from '../pointclouds/scanExtensions.js'
+import { SCAN_CEILING_BYTES } from '../pointclouds/limits.js'
 
 // The earlier version, drawn over the open model in Overlay: one flat translucent colour
 export const GHOST_COLOR = 0x5b9bd5
 export const GHOST_OPACITY = 0.35
 
-// Formats whose model names other files (buffers, materials, textures) to load beside it
-export const MULTI_FILE_FORMATS = ['obj', 'gltf', 'fbx', '3ds', 'dae']
+// Formats whose model names other files (buffers, materials, layers, textures) to load
+// beside it: viewer-config's multiFile, re-exported for the viewer
+export { MULTI_FILE_FORMATS }
+
+// A scan compared with the open one is read with this share of the device's point budget:
+// the open scan may already hold all of it
+const COMPARISON_BUDGET_SHARE = 1 / 4
+
+/**
+ * @param {string} extension - A file's lower-case extension
+ * @return {boolean} Whether it may be a scan: a scan format, or a PLY, which is one when it
+ *   has no faces
+ */
+const mayBeScan = (extension) => isScanExtension(extension) || extension === 'ply'
+
+/**
+ * Where a model's positions are measured from in its file: a scan's are stored relative to
+ * its origin (pointclouds/pointSink.js), a mesh's are the file's own.
+ *
+ * @param {THREE.Object3D} root - A model as its loader handed it over
+ * @return {THREE.Vector3} Its origin in the file's coordinates
+ */
+export function originOf(root) {
+	const origin = root?.userData?.tdvPointCloud?.origin
+	return Array.isArray(origin) && origin.length === 3 && origin.every(Number.isFinite) ? new THREE.Vector3(...origin) : new THREE.Vector3()
+}
+
+// Points of each model Align fits
+const ALIGN_SAMPLES = 20000
+
+/**
+ * The model inside the comparison model's wrapper: Compare positions it by its wrapper, and
+ * the model is the first child that is not itself a wrapper.
+ *
+ * @param {THREE.Object3D} wrapper - The comparison model as Compare holds it
+ * @return {THREE.Object3D} The model
+ */
+export function comparisonModelRoot(wrapper) {
+	let root = wrapper
+	while (root.userData?.comparisonWrapper && root.children[0]) {
+		root = root.children[0]
+	}
+	return root
+}
 
 export function useComparison() {
 	// Comparison state
@@ -36,10 +81,23 @@ export function useComparison() {
 	const overlayActive = ref(false)
 	// What Overlay moved, and where Compare had put it
 	let overlayPlaced = null
-	let ghostMaterial = null
+	// The ghost's materials: one for meshes, and one for each scan, at its point size
+	let ghostMaterials = []
 	// Millimetres per scene unit of the comparison model, from its own format: it may
 	// not be in the original's unit (a glTF in metres beside an STL in millimetres)
 	let comparisonMillimetresPerUnit = 1
+	// Align: a matrix from the compared root's space into the open root's, and the root it
+	// was found for; Overlay and Changes use it instead of the files' own coordinates
+	let alignment = null
+	let alignedRoot = null
+	const aligned = ref(false)
+	// How close the fit is: the median gap, in millimetres
+	const alignMedianMm = ref(null)
+	// The fit as the worker gave it, from the compared model's millimetres to the open one's,
+	// and its median: what is saved with the model, and laid again by applyAlignment
+	const alignmentFit = ref(null)
+	// The compared file's id, when it is another Nextcloud file: a saved fit names it
+	const comparisonFileId = ref(null)
 
 	// Animation state for comparison model
 	const comparisonMixer = shallowRef(null)
@@ -103,11 +161,17 @@ export function useComparison() {
 				'model/stl',
 				'model/x.fbx',
 				'model/vnd.collada+xml',
-				'model/x-ply',
+				'model/ply',
 				'application/x-3ds',
 				'application/x-3mf',
 				'model/x3d+xml',
 				'model/vrml',
+				// Scans (lib/Constants/SupportedFormats.php)
+				'application/vnd.las',
+				'application/vnd.laszip',
+				'model/e57',
+				'application/x-pcd',
+				'application/x-xyz-pointcloud',
 			]
 
 			logger.info('useComparison', 'Opening native file picker with mime types', { mimeTypes })
@@ -201,6 +265,22 @@ export function useComparison() {
 	}
 
 	/**
+	 * The comparison was stopped while its loader ran: take what the loader made out of the
+	 * scene (it adds the model as it finishes) and dispose it.
+	 *
+	 * @throws {DOMException} Always, an AbortError
+	 */
+	const dropCancelled = () => {
+		const model = comparisonModel.value ? toRaw(comparisonModel.value) : null
+		if (model) {
+			model.parent?.remove(model)
+			disposeObject(model)
+			comparisonModel.value = null
+		}
+		throw new DOMException('Comparison cancelled', 'AbortError')
+	}
+
+	/**
 	 * Load an earlier version of the open file as the comparison model. The model file is
 	 * the version's; the files it names (textures, buffers) are today's, because Nextcloud
 	 * keeps versions per file, not per folder.
@@ -221,9 +301,14 @@ export function useComparison() {
 		loadingComparison.value = true
 		comparisonError.value = null
 		const extension = filename.split('.').pop().toLowerCase()
+		// A scan is read as a Blob, which the browser may keep on disk, a window at a time
+		const scan = mayBeScan(extension)
 
 		try {
-			const arrayBuffer = await fetchVersion(version, { signal: controller.signal })
+			if (scan && version.size > SCAN_CEILING_BYTES) {
+				throw new Error(`The version is ${version.size} bytes, more than a scan may be`)
+			}
+			const arrayBuffer = await fetchVersion(version, scan ? { signal: controller.signal, responseType: 'blob' } : { signal: controller.signal })
 			const withDependencies = controller.signal.aborted ? null : await loadWithDependencies(fileId, filename, extension, dirPath)
 			if (controller.signal.aborted) {
 				throw new DOMException('Comparison cancelled', 'AbortError')
@@ -232,20 +317,18 @@ export function useComparison() {
 			comparisonFilename.value = filename
 			const result = await loadComparisonModelFromArrayBuffer(arrayBuffer, extension, filename, {
 				...context,
+				// Cancelling stops the loader too: a scan's worker is ended
+				abortController: controller,
 				fileId,
 				additionalFiles: withDependencies?.dependencies ?? [],
 				fileExtension: extension,
 			})
 			if (controller.signal.aborted) {
-				// Cancelled while the loader ran: drop what it made
-				if (comparisonModel.value) {
-					disposeObject(comparisonModel.value)
-					comparisonModel.value = null
-				}
-				throw new DOMException('Comparison cancelled', 'AbortError')
+				dropCancelled()
 			}
 			comparisonSource.value = 'version'
 			comparisonVersion.value = version
+			comparisonFileId.value = null
 			return result
 		} catch (error) {
 			if (controller.signal.aborted) {
@@ -280,6 +363,7 @@ export function useComparison() {
 			logger.error('useComparison', 'Loading context is required')
 			throw new Error('Loading context is required')
 		}
+		const controller = new AbortController()
 
 		try {
 			// Clear existing comparison model before loading new one
@@ -288,7 +372,7 @@ export function useComparison() {
 			}
 
 			// Create new abort controller for this load operation
-			abortController.value = new AbortController()
+			abortController.value = controller
 
 			loadingComparison.value = true
 			comparisonError.value = null
@@ -340,18 +424,25 @@ export function useComparison() {
 						'X-Requested-With': 'XMLHttpRequest',
 					},
 					credentials: 'same-origin',
-					signal: abortController.value?.signal,
+					signal: controller.signal,
 				})
 
 				if (!fileResponse.ok) {
 					throw new Error(`Failed to load file: ${fileResponse.status}`)
 				}
 
-				arrayBuffer = await fileResponse.arrayBuffer()
+				if (mayBeScan(extension)) {
+					// As the open scan is: a Blob the browser may keep on disk, within the scan
+					// ceiling, read a window at a time
+					const { readScanBody } = await import('../pointclouds/blobReader.js')
+					arrayBuffer = await readScanBody(fileResponse, { signal: controller.signal })
+				} else {
+					arrayBuffer = await fileResponse.arrayBuffer()
+				}
 				logger.info('useComparison', 'File downloaded', {
 					filename,
 					fileId,
-					size: arrayBuffer.byteLength,
+					size: arrayBuffer.byteLength ?? arrayBuffer.size,
 					contentType: fileResponse.headers.get('content-type'),
 				})
 			}
@@ -359,20 +450,32 @@ export function useComparison() {
 			// Use common loading logic with additional files if available
 			const loadingContext = {
 				...context,
+				// Ending the comparison stops the loader too: a scan's worker is ended
+				abortController: controller,
 				fileId,
 				additionalFiles,
 				fileExtension: extension,
 			}
 			const result = await loadComparisonModelFromArrayBuffer(arrayBuffer, extension, filename, loadingContext)
+			if (controller.signal.aborted) {
+				dropCancelled()
+			}
 			comparisonSource.value = 'file'
 			comparisonVersion.value = null
+			comparisonFileId.value = fileId
 			logger.info('useComparison', 'Comparison model loaded successfully from path')
 			return result
 		} catch (error) {
+			if (controller.signal.aborted) {
+				throw new DOMException('Comparison cancelled', 'AbortError')
+			}
 			comparisonError.value = error
 			logger.error('useComparison', 'Error loading comparison model from path', error)
 			throw error
 		} finally {
+			if (abortController.value === controller) {
+				abortController.value = null
+			}
 			loadingComparison.value = false
 		}
 	}
@@ -518,8 +621,51 @@ export function useComparison() {
 	}
 
 	/**
+	 * @return {Promise<number>} The points a scan compared with the open one is read with
+	 */
+	const comparisonPointBudget = async () => {
+		const { currentBudget } = await import('../pointclouds/budget.js')
+		return Math.floor(currentBudget() * COMPARISON_BUDGET_SHARE)
+	}
+
+	/**
+	 * Turn a scan so `up` points up, and colour its heights for that up. The scan's loader
+	 * brought these modules, so importing them costs nothing more.
+	 *
+	 * @param {THREE.Points} points - The scan
+	 * @param {string} up - One of UPS
+	 */
+	const turnScan = async (points, up) => {
+		const [{ applyUp }, { setColourBy }] = await Promise.all([
+			import('../pointclouds/upAxis.js'),
+			import('../pointclouds/buildPointCloud.js'),
+		])
+		const meta = points.userData.tdvPointCloud
+		applyUp(points, up)
+		if (meta.up !== up) {
+			meta.up = up
+			setColourBy(points, meta.colourBy)
+		}
+	}
+
+	/**
+	 * Turn the scan compared as the open scan was turned. The caller lays the two out again.
+	 *
+	 * @param {string} up - One of UPS
+	 * @return {Promise<boolean>} Whether there was a scan to turn
+	 */
+	const turnComparisonScan = async (up) => {
+		const root = comparisonModel.value ? comparisonModelRoot(toRaw(comparisonModel.value)) : null
+		if (!root?.userData?.tdvPointCloud) {
+			return false
+		}
+		await turnScan(root, up)
+		return true
+	}
+
+	/**
 	 * Common model loading logic to reduce duplication
-	 * @param {ArrayBuffer} arrayBuffer - Model data
+	 * @param {ArrayBuffer|Blob} arrayBuffer - Model data
 	 * @param {string} extension - File extension
 	 * @param {string} filename - File name
 	 * @param {object} context - Loading context
@@ -552,6 +698,7 @@ export function useComparison() {
 
 		const result = await loadModelByExtension(extension, arrayBuffer, {
 			...context,
+			pointBudget: mayBeScan(extension) ? await comparisonPointBudget() : undefined,
 			fileId: context.fileId || 'comparison',
 			filename,
 			THREE: context.THREE,
@@ -566,6 +713,11 @@ export function useComparison() {
 		})
 
 		if (result && result.object3D) {
+			// A scan is turned the way the open scan is (context.scanUp), or else its own way
+			const cloud = result.object3D.userData?.tdvPointCloud
+			if (cloud) {
+				await turnScan(result.object3D, context.scanUp ?? cloud.up)
+			}
 			comparisonModel.value = markRaw(result.object3D)
 			comparisonMillimetresPerUnit = millimetresPerUnit(filename, result.object3D, context.fileUnit ?? null)
 
@@ -871,8 +1023,9 @@ export function useComparison() {
 			if (rawModel2.parent !== model2Wrapper) {
 				rawModel2.parent = model2Wrapper
 			}
-			// Also ensure the proxy's parent is updated if it's different
-			if (model2 !== rawModel2 && model2.parent !== model2Wrapper) {
+			// Also ensure the proxy's parent is updated if it's different. Not when model2 is
+			// the wrapper itself (laid out again), which this would make its own parent
+			if (!existingWrapper && model2 !== rawModel2 && model2.parent !== model2Wrapper) {
 				model2.parent = model2Wrapper
 			}
 
@@ -896,7 +1049,10 @@ export function useComparison() {
 			}
 			enableMatrixAutoUpdate(rawModel2)
 
-			scene.add(model2Wrapper)
+			// scene.add of an object already in the scene would list it a second time
+			if (model2Wrapper.parent !== scene) {
+				scene.add(model2Wrapper)
+			}
 
 			// CRITICAL: Update comparisonModel.value to point to the wrapper so it's properly tracked
 			// This ensures the wrapper is part of the scene hierarchy and gets updated during rendering
@@ -1337,17 +1493,20 @@ export function useComparison() {
 	 * Walk a model tree and collect raw geometry counts + a Box3 for the
 	 * non-helper meshes only.
 	 * @param {THREE.Object3D} root - Model root (or wrapper Group)
-	 * @return {{vertices: number, faces: number, meshes: number, box: THREE.Box3}}
+	 * @return {{vertices: number, faces: number, meshes: number, points: number, box: THREE.Box3}}
+	 *   points: those in a scan's file, not those drawn, since two scans compared are thinned
+	 *   to different budgets
 	 */
 	const collectModelStats = (root) => {
 		let vertices = 0
 		let faces = 0
 		let meshes = 0
+		let points = 0
 		const box = new THREE.Box3()
 		const tmpBox = new THREE.Box3()
 
 		if (!root) {
-			return { vertices, faces, meshes, box }
+			return { vertices, faces, meshes, points, box }
 		}
 
 		// Make sure world matrices are current before reading bounds
@@ -1358,6 +1517,14 @@ export function useComparison() {
 		}
 
 		root.traverse((child) => {
+			if (child?.isPoints && child.geometry) {
+				points += child.userData?.tdvPointCloud?.total ?? child.geometry.attributes?.position?.count ?? 0
+				tmpBox.setFromObject(child)
+				if (!tmpBox.isEmpty()) {
+					box.union(tmpBox)
+				}
+				return
+			}
 			if (!child || !child.isMesh || !child.geometry) return
 			if (isHelperMesh(child)) return
 
@@ -1378,7 +1545,16 @@ export function useComparison() {
 			}
 		})
 
-		return { vertices, faces: Math.floor(faces), meshes, box }
+		return { vertices, faces: Math.floor(faces), meshes, points, box }
+	}
+
+	/** Forget the alignment: the files' own coordinates again. */
+	const clearAlignment = () => {
+		alignment = null
+		alignedRoot = null
+		aligned.value = false
+		alignMedianMm.value = null
+		alignmentFit.value = null
 	}
 
 	/**
@@ -1388,6 +1564,8 @@ export function useComparison() {
 	 * @param {?string} chosenUnit - A key of FILE_UNITS, or null (utils/sourceUnits.js)
 	 */
 	const setFileUnit = (chosenUnit) => {
+		// The alignment carries the ratio of the two units, and its gap the old unit's size
+		clearAlignment()
 		if (comparisonSource.value === 'version' && comparisonModel.value) {
 			comparisonMillimetresPerUnit = millimetresPerUnit(comparisonFilename.value, comparisonModel.value, chosenUnit)
 		}
@@ -1425,6 +1603,7 @@ export function useComparison() {
 				vertices: origRaw.vertices,
 				faces: origRaw.faces,
 				meshes: origRaw.meshes,
+				points: origRaw.points,
 				bbox: { x: origSize.x, y: origSize.y, z: origSize.z },
 				bboxDiagonal: origSize.length(),
 			}
@@ -1432,6 +1611,7 @@ export function useComparison() {
 				vertices: compRaw.vertices,
 				faces: compRaw.faces,
 				meshes: compRaw.meshes,
+				points: compRaw.points,
 				bbox: { x: compSize.x, y: compSize.y, z: compSize.z },
 				bboxDiagonal: compSize.length(),
 			}
@@ -1440,6 +1620,7 @@ export function useComparison() {
 				vertices: compStats.vertices - origStats.vertices,
 				faces: compStats.faces - origStats.faces,
 				meshes: compStats.meshes - origStats.meshes,
+				points: compStats.points - origStats.points,
 				bbox: {
 					x: compStats.bbox.x - origStats.bbox.x,
 					y: compStats.bbox.y - origStats.bbox.y,
@@ -1487,20 +1668,151 @@ export function useComparison() {
 	}
 
 	/**
+	 * Where Overlay puts the compared model: a matrix from its root's space into the open
+	 * root's. Once aligned, the alignment; otherwise the files' own coordinates, moved by the
+	 * difference of their origins (a scan's positions are stored from its own origin, so two
+	 * scans of one site are each stored from a different point). Changes measures with it.
+	 *
+	 * @param {THREE.Object3D} open - The open model
+	 * @return {THREE.Matrix4} The placing; identity with no compared model
+	 */
+	const placingOf = (open) => {
+		const wrapper = comparisonModel.value ? toRaw(comparisonModel.value) : null
+		if (!wrapper) {
+			return new THREE.Matrix4()
+		}
+		const root = comparisonModelRoot(wrapper)
+		if (alignment && alignedRoot === root) {
+			return alignment.clone()
+		}
+		return new THREE.Matrix4().makeTranslation(originOf(root).sub(originOf(toRaw(open))))
+	}
+
+	/**
+	 * Millimetres in one unit of each root's own space, which holds its file's units.
+	 *
+	 * @param {THREE.Object3D} open - The open model's root
+	 * @param {THREE.Object3D} root - The compared model's root
+	 * @param {number} openMmPerUnit - Millimetres in one scene unit of the open model
+	 * @return {{openScale: number, comparedScale: number}} The two scales
+	 */
+	const scalesOf = (open, root, openMmPerUnit) => ({
+		openScale: (openMmPerUnit || 1) * viewerScale(open),
+		comparedScale: comparisonMillimetresPerUnit * viewerScale(root),
+	})
+
+	/**
+	 * Keep a fit: from the compared root's units to millimetres, the fit, then the open
+	 * root's units.
+	 *
+	 * @param {THREE.Object3D} open - The open model's root
+	 * @param {THREE.Object3D} root - The compared model's root
+	 * @param {number[]} matrix - The fit, column-major, in millimetres
+	 * @param {number} median - Its median gap, in millimetres
+	 * @param {number} openMmPerUnit - Millimetres in one scene unit of the open model
+	 */
+	const layFit = (open, root, matrix, median, openMmPerUnit) => {
+		const { openScale, comparedScale } = scalesOf(open, root, openMmPerUnit)
+		alignment = new THREE.Matrix4().makeScale(1 / openScale, 1 / openScale, 1 / openScale)
+			.multiply(new THREE.Matrix4().fromArray(matrix))
+			.multiply(new THREE.Matrix4().makeScale(comparedScale, comparedScale, comparedScale))
+		alignedRoot = root
+		aligned.value = true
+		alignMedianMm.value = median
+		alignmentFit.value = { matrix: [...matrix], medianMm: median, openScale }
+	}
+
+	/**
+	 * Find where the compared model fits the open one, by turning and moving it, and keep it
+	 * for Overlay and Changes. Each is sampled in its root's space and fitted in millimetres
+	 * of its own file's unit, in the print-check worker (compare/align.js).
+	 *
+	 * @param {THREE.Object3D} openRoot - The open model
+	 * @param {object} options - Options
+	 * @param {number} options.openMmPerUnit - Millimetres in one scene unit of the open model
+	 * @param {AbortSignal} [options.signal] - Stops the fit
+	 * @param {function(number, number): void} [options.onProgress] - `(done, total)`
+	 * @return {Promise<{median: number, inliers: number, refused: boolean}>} The fit; a refused
+	 *   one is not kept. Rejects with an AbortError when stopped, or when the compared model
+	 *   was replaced meanwhile
+	 */
+	const align = async (openRoot, { openMmPerUnit, signal, onProgress } = {}) => {
+		const wrapper = comparisonModel.value ? toRaw(comparisonModel.value) : null
+		const open = toRaw(openRoot)
+		if (!wrapper || !open) {
+			throw new Error('Nothing to align')
+		}
+		const root = comparisonModelRoot(wrapper)
+		const [{ samplePointsWithNormals }, { alignModels }, { withPartsTogether }] = await Promise.all([
+			import('../compare/samplePoints.js'),
+			import('../printCheck/printCheckClient.js'),
+			import('../utils/viewerTransforms.js'),
+		])
+		// Millimetres in one unit of each root's own space, which holds its file's units
+		const { openScale, comparedScale } = scalesOf(open, root, openMmPerUnit)
+		const inMillimetres = (points, scale) => {
+			for (let i = 0; i < points.length; i++) {
+				points[i] *= scale
+			}
+			return points
+		}
+		// Each model as it is drawn whole: an exploded view's spread is not its shape
+		const compared = withPartsTogether(root, () => samplePointsWithNormals(root, ALIGN_SAMPLES, 1))
+		const opened = withPartsTogether(open, () => samplePointsWithNormals(open, ALIGN_SAMPLES, 2))
+		const source = inMillimetres(compared.points, comparedScale)
+		const target = inMillimetres(opened.points, openScale)
+		const result = await alignModels(source, target, { sourceNormals: compared.normals, targetNormals: opened.normals, signal, onProgress })
+		if (!comparisonModel.value || comparisonModelRoot(toRaw(comparisonModel.value)) !== root) {
+			throw new DOMException('The compared model was replaced', 'AbortError')
+		}
+		if (!result.refused) {
+			layFit(open, root, result.matrix, result.median, openMmPerUnit)
+		}
+		return { median: result.median, inliers: result.inliers, refused: result.refused }
+	}
+
+	/**
+	 * Lay the compared model where a saved fit says, as Align would have; Overlay and
+	 * Changes then use it. Nothing happens with no compared model.
+	 *
+	 * A version is read in the open file's unit, so a unit chosen for the file since the fit
+	 * was saved changes both models' millimetres alike: the fit is the same in the roots' own
+	 * units, its move and median scaled by the new millimetres per unit over the old. Another
+	 * file has its own unit, and its fit is laid in true millimetres.
+	 *
+	 * @param {THREE.Object3D} openRoot - The open model
+	 * @param {object} fit - The saved fit
+	 * @param {number[]} fit.matrix - Sixteen numbers, column-major, in millimetres
+	 * @param {number} fit.medianMm - Its median gap, in millimetres
+	 * @param {number} fit.openScale - Millimetres in one unit of the open root when saved
+	 * @param {boolean} fit.sameUnit - The compared model is in the open file's unit (a version)
+	 * @param {number} fit.openMmPerUnit - Millimetres in one scene unit of the open model
+	 */
+	const applyAlignment = (openRoot, { matrix, medianMm, openScale, sameUnit, openMmPerUnit }) => {
+		const wrapper = comparisonModel.value ? toRaw(comparisonModel.value) : null
+		const open = toRaw(openRoot)
+		if (!wrapper || !open) {
+			return
+		}
+		const root = comparisonModelRoot(wrapper)
+		const ratio = sameUnit && openScale > 0 ? scalesOf(open, root, openMmPerUnit).openScale / openScale : 1
+		const fit = [...matrix]
+		fit[12] *= ratio
+		fit[13] *= ratio
+		fit[14] *= ratio
+		layFit(open, root, fit, medianMm * ratio, openMmPerUnit)
+	}
+
+	/**
 	 * Move the comparison model's wrapper so the model inside has the open model's world
-	 * matrix.
+	 * matrix times its placing (placingOf).
 	 * @param {THREE.Object3D} wrapper - The comparison model as Compare holds it
 	 * @param {THREE.Object3D} open - The open model
 	 */
 	const placeOver = (wrapper, open) => {
-		// Compare positions the model by its wrapper; the model is the first child that is
-		// not itself a wrapper
-		let root = wrapper
-		while (root.userData?.comparisonWrapper && root.children[0]) {
-			root = root.children[0]
-		}
+		const root = comparisonModelRoot(wrapper)
 		open.updateMatrixWorld(true)
-		const target = open.matrixWorld.clone()
+		const target = open.matrixWorld.clone().multiply(placingOf(open))
 		if (root !== wrapper) {
 			// Everything between the wrapper and the model stays as it is
 			const inner = new THREE.Matrix4()
@@ -1534,7 +1846,8 @@ export function useComparison() {
 	 *
 	 * The two are aligned by the file's own coordinates: the comparison model's root gets
 	 * the open model's world matrix. Both went through the same loader, which only centres
-	 * a model by moving its root, so this puts every shared part in the same place.
+	 * a model by moving its root, so this puts every shared part in the same place. A scan
+	 * is stored from its own origin as well, which placeOver allows for.
 	 * Aligning their bounding boxes instead would shift the whole ghost when one version
 	 * has a part the other lacks.
 	 * @param {boolean} on - Overlay or side by side
@@ -1552,10 +1865,23 @@ export function useComparison() {
 			overlayPlaced = { object: wrapper, position: wrapper.position.clone(), quaternion: wrapper.quaternion.clone(), scale: wrapper.scale.clone() }
 			placeOver(wrapper, toRaw(originalRoot))
 
-			ghostMaterial = new THREE.MeshBasicMaterial({ color: GHOST_COLOR, transparent: true, opacity: GHOST_OPACITY, depthWrite: false })
+			const meshGhost = new THREE.MeshBasicMaterial({ color: GHOST_COLOR, transparent: true, opacity: GHOST_OPACITY, depthWrite: false })
+			ghostMaterials = [meshGhost]
 			wrapper.traverse((child) => {
-				if (child.isMesh && !isHelperMesh(child)) {
-					showStandIn(child, ghostMaterial)
+				if (child.isPoints) {
+					// A scan's ghost: its points in one colour, at its own size
+					const pointsGhost = new THREE.PointsMaterial({
+						color: GHOST_COLOR,
+						size: child.material?.size ?? 2,
+						sizeAttenuation: false,
+						transparent: true,
+						opacity: GHOST_OPACITY,
+						depthWrite: false,
+					})
+					ghostMaterials.push(pointsGhost)
+					showStandIn(child, pointsGhost)
+				} else if (child.isMesh && !isHelperMesh(child)) {
+					showStandIn(child, meshGhost)
 				}
 			})
 			overlayActive.value = true
@@ -1586,13 +1912,13 @@ export function useComparison() {
 	const removeGhost = (model) => {
 		if (model) {
 			model.traverse((child) => {
-				if (child.isMesh) {
+				if (child.isMesh || child.isPoints) {
 					restoreOwnMaterial(child)
 				}
 			})
 		}
-		ghostMaterial?.dispose()
-		ghostMaterial = null
+		ghostMaterials.forEach((material) => material.dispose())
+		ghostMaterials = []
 		overlayActive.value = false
 	}
 
@@ -1638,7 +1964,9 @@ export function useComparison() {
 		comparisonFilename.value = null
 		comparisonSource.value = null
 		comparisonVersion.value = null
+		comparisonFileId.value = null
 		comparisonMillimetresPerUnit = 1
+		clearAlignment()
 		diffStats.value = null
 		showDiffOverlay.value = true
 
@@ -1688,6 +2016,10 @@ export function useComparison() {
 		comparisonSource: readonly(comparisonSource),
 		comparisonVersion: readonly(comparisonVersion),
 		overlayActive: readonly(overlayActive),
+		aligned: readonly(aligned),
+		alignMedianMm: readonly(alignMedianMm),
+		alignmentFit: readonly(alignmentFit),
+		comparisonFileId: readonly(comparisonFileId),
 		loadingComparison: readonly(loadingComparison),
 		comparisonError: readonly(comparisonError),
 		comparisonAnimations: readonly(comparisonAnimations),
@@ -1708,6 +2040,11 @@ export function useComparison() {
 		loadComparisonModelFromVersion,
 		setOverlay,
 		syncOverlay,
+		align,
+		applyAlignment,
+		clearAlignment,
+		placingOf,
+		turnComparisonScan,
 		loadComparisonModelFromNextcloud,
 		loadComparisonModel,
 		addComparisonIndicator,

@@ -12,15 +12,36 @@
  * In:  { id, type: 'load', parts: [{ positions, index, surface }] }      a session's model
  *      { id, type: 'measure', matrices, axes, thresholdDeg, bedEpsilon } on that model
  *      { id, type: 'closed' }                                            on that model
+ *      { id, type: 'bestSide', matrices, axes, thresholdDeg, bedEpsilon } on that model
  *      { id, type: 'analyze', parts: [{ positions, index }], scales }
  *      { id, type: 'thickness', parts: [{ positions, index, normals }], budget }
  *      { id, type: 'repair', parts: [{ positions, index }], millimetresPerUnit }
- * Out: { id, type: 'progress', done, total } while a thickness check or a repair runs, then
+ *      { id, type: 'changes', parts: [{ positions, index }], split }    the open version's
+ *                                                                        parts, then the earlier's
+ *      { id, type: 'cloudChanges', parts: [{ positions }, { positions }], matrices,
+ *        millimetresPerUnit, toleranceMm }                               the open scan, then the
+ *                                                                        earlier, each moved by
+ *                                                                        its matrix
+ *      { id, type: 'surfaceChanges', parts: [{ positions }, { positions, index }, …],
+ *        matrix, millimetresPerUnit, sign, toleranceMm, farMm }          a scan's points, moved
+ *                                                                        by the matrix, then a
+ *                                                                        mesh's parts
+ *      { id, type: 'align', parts: [{ positions, normals }, …] }       the model to move, then
+ *                                                                        the one it fits, in mm,
+ *                                                                        with normals for a mesh
+ * Out: { id, type: 'progress', done, total } while a thickness check, a repair or a
+ *      measurement of changes runs, then
  *      { id, type: 'result', result } or { id, type: 'error', message }
  *
  * The mesh analysis and the repair (meshAnalysis.js, meshRepair.js) are the same plain
  * modules the tests run. Each works on a copy of the model in a worker of its own, which is
  * ended to cancel it.
+ *
+ * Compare's "Changes" (compare/versionChanges.js) runs here too, in a worker of its own: it
+ * needs three-mesh-bvh, which is loaded nowhere else. So does Changes between two scans
+ * (compare/cloudChanges.js), which needs no more than its own k-d tree but shares the
+ * client, the progress and the cancelling. A scan against a mesh is measured point to
+ * surface here too (versionChanges.measureSurfaceChanges).
  */
 
 import { edgeReport } from './closedMesh.js'
@@ -28,12 +49,37 @@ import { analyzeMesh } from './meshAnalysis.js'
 import { repairMesh } from './meshRepair.js'
 import { measurePartThickness } from './thickness.js'
 import { measureSurface } from './surfaceMeasures.js'
+import { bestSide } from './bestSide.js'
+import { measureChanges, measureSurfaceChanges } from '../compare/versionChanges.js'
+import { measureCloudChanges } from '../compare/cloudChanges.js'
+import { alignPoints } from '../compare/align.js'
+
+/**
+ * Move points by a matrix, in place.
+ *
+ * @param {Float32Array} positions - xyz per point
+ * @param {?number[]} m - 16 numbers, column-major as three.js keeps them; none leaves them
+ */
+function transformPoints(positions, m) {
+	if (!m) {
+		return
+	}
+	for (let i = 0; i + 2 < positions.length; i += 3) {
+		const x = positions[i]
+		const y = positions[i + 1]
+		const z = positions[i + 2]
+		const w = m[3] * x + m[7] * y + m[11] * z + m[15] || 1
+		positions[i] = (m[0] * x + m[4] * y + m[8] * z + m[12]) / w
+		positions[i + 1] = (m[1] * x + m[5] * y + m[9] * z + m[13]) / w
+		positions[i + 2] = (m[2] * x + m[6] * y + m[10] * z + m[14]) / w
+	}
+}
 
 // The session's model, from 'load'
 let held = []
 
 self.onmessage = (event) => {
-	const { id, type, parts, budget, scales, millimetresPerUnit } = event.data
+	const { id, type, parts, budget, scales, millimetresPerUnit, toleranceMm, farMm, split, matrices, matrix, sign } = event.data
 	try {
 		if (type === 'load') {
 			held = parts
@@ -42,6 +88,10 @@ self.onmessage = (event) => {
 		}
 		if (type === 'measure') {
 			self.postMessage({ id, type: 'result', result: measureSurface(held, event.data) })
+			return
+		}
+		if (type === 'bestSide') {
+			self.postMessage({ id, type: 'result', result: bestSide(held, event.data) })
 			return
 		}
 		if (type === 'closed') {
@@ -64,6 +114,49 @@ self.onmessage = (event) => {
 				return { ...result, closedReport: edgeReport({ positions: result.positions, index: result.index }) }
 			})
 			self.postMessage({ id, type: 'result', result: repaired }, repaired.flatMap((part) => [part.positions.buffer, part.index.buffer]))
+			return
+		}
+		if (type === 'changes') {
+			const result = measureChanges(parts.slice(0, split), parts.slice(split), {
+				onProgress: (done, total) => self.postMessage({ id, type: 'progress', done, total }),
+			})
+			self.postMessage({ id, type: 'result', result }, result.distance.map((values) => values.buffer))
+			return
+		}
+		if (type === 'align') {
+			// Compare's Align (compare/align.js): beside Changes, with its k-d tree
+			const result = alignPoints(parts[0].positions, parts[1].positions, {
+				sourceNormals: parts[0].normals,
+				targetNormals: parts[1].normals,
+				onProgress: (done, total) => self.postMessage({ id, type: 'progress', done, total }),
+			})
+			self.postMessage({ id, type: 'result', result })
+			return
+		}
+		if (type === 'cloudChanges') {
+			// The arrays are this worker's own copies: moved, then reordered, in place
+			parts.forEach((part, i) => transformPoints(part.positions, matrices?.[i]))
+			const result = measureCloudChanges(parts[0].positions, parts[1].positions, {
+				millimetresPerUnit,
+				toleranceMm,
+				onProgress: (done, total) => self.postMessage({ id, type: 'progress', done, total }),
+			})
+			const buffers = [result.added.positions, result.added.change, result.removed.positions, result.removed.change].map((values) => values.buffer)
+			self.postMessage({ id, type: 'result', result }, buffers)
+			return
+		}
+		if (type === 'surfaceChanges') {
+			// A scan against a mesh: the scan's points, this worker's own copy, moved in place
+			transformPoints(parts[0].positions, matrix)
+			const result = measureSurfaceChanges(parts[0].positions, parts.slice(1), {
+				millimetresPerUnit,
+				toleranceMm,
+				farMm,
+				sign,
+				onProgress: (done, total) => self.postMessage({ id, type: 'progress', done, total }),
+			})
+			const buffers = [result.added.positions, result.added.change, result.removed.positions, result.removed.change, result.far.positions].map((values) => values.buffer)
+			self.postMessage({ id, type: 'result', result }, buffers)
 			return
 		}
 		if (type === 'thickness') {

@@ -93,6 +93,14 @@ export function useExplodedView() {
 			direction.normalize()
 			// Scale explosion distance proportional to model size
 			direction.multiplyScalar(maxDim * 0.8)
+			// The move was found in the world, and a position is in its parent's frame: a
+			// root scaled into another unit (a USDZ stage, an FBX) or turned upright (Z-up)
+			// would otherwise move its parts by its own scale, along its own axes
+			const parent = e.mesh.parent
+			if (parent) {
+				const start = parent.worldToLocal(centroid.clone())
+				direction.copy(parent.worldToLocal(centroid.clone().add(direction)).sub(start))
+			}
 			return {
 				mesh: e.mesh,
 				originalPos: e.originalPos,

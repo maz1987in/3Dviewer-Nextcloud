@@ -8,6 +8,22 @@ import { logger } from '../utils/logger.js'
 
 const STORAGE_KEY = '3dviewer-bookmarks'
 
+/**
+ * What a bookmark says of the parts of the file open now. Bookmarks are kept for every file
+ * together, so only one saved on this file says anything.
+ *
+ * @param {object} bookmark - A saved bookmark
+ * @param {number|string} fileId - The file open now
+ * @return {{count: number, runs: number[]}|null|undefined} The parts it shows
+ *   (utils/partsInView.js); null for every part; undefined when it says nothing of them
+ */
+export function bookmarkParts(bookmark, fileId) {
+	if (!bookmark || bookmark.fileId === undefined || fileId === null || fileId === undefined || String(bookmark.fileId) !== String(fileId)) {
+		return undefined
+	}
+	return bookmark.parts ?? null
+}
+
 export function useBookmarks() {
 	const bookmarks = ref([])
 	const cameraRef = ref(null)
@@ -26,11 +42,15 @@ export function useBookmarks() {
 	}
 
 	/**
-	 * Save current view as a bookmark
-	 * @param {string} name
-	 * @param {object} displayState - { grid, axes, wireframe, backgroundColor }
+	 * Save the current view as a bookmark.
+	 *
+	 * @param {string} name - What to call it
+	 * @param {object} [displayState] - The app's display toggles: grid, axes, wireframe, backgroundColor
+	 * @param {object} [model] - The file open, and which of its parts are drawn
+	 * @param {number|string} [model.fileId] - The file
+	 * @param {?{count: number, runs: number[]}} [model.parts] - null while nothing is hidden
 	 */
-	const addBookmark = (name, displayState = {}) => {
+	const addBookmark = (name, displayState = {}, { fileId = null, parts = null } = {}) => {
 		const cam = cameraRef.value
 		const ctrl = controlsRef.value
 		if (!cam) {
@@ -54,6 +74,10 @@ export function useBookmarks() {
 				: { x: 0, y: 0, z: 0 },
 			display: { ...displayState },
 			createdAt: Date.now(),
+		}
+		if (fileId !== null && fileId !== undefined) {
+			bookmark.fileId = String(fileId)
+			bookmark.parts = parts
 		}
 
 		bookmarks.value.push(bookmark)

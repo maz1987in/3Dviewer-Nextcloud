@@ -110,7 +110,8 @@ test('the scan\'s controls, and the tools that are off and why', async ({ page }
 		await expect(control).toHaveAttribute('aria-describedby', `tdv-unavailable-${key}`)
 	}
 	await describedBy('Print check', 'printCheck')
-	await describedBy('Comparison', 'compare')
+	// A scan can be compared
+	await expect(tool('Comparison')).not.toHaveAttribute('aria-disabled', 'true')
 	await expect(page.locator('#tdv-unavailable-printCheck')).toContainText('nothing to check for printing')
 	for (const mode of ['Clay', 'Normals', 'X-ray']) {
 		await expect(panel(page).getByRole('button', { name: mode, exact: true })).toHaveAttribute('aria-describedby', 'tdv-unavailable-shading')

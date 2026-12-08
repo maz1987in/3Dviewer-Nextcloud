@@ -145,15 +145,74 @@ export function repairParts(parts, { millimetresPerUnit, signal, onProgress }) {
 }
 
 /**
+ * How far each vertex of the open version of a model is from an earlier version's surface
+ * (compare/versionChanges.measureChanges), off the page's thread.
+ *
+ * @param {Array<{positions: Float32Array, index: ?Uint32Array}>} current - The open
+ *   version's parts, in the space both versions share
+ * @param {Array<{positions: Float32Array, index: ?Uint32Array}>} earlier - The earlier
+ *   version's parts, in the same space
+ * @param {object} [options] - `signal`, `onProgress` (in vertices)
+ * @return {Promise<{distance: Float32Array[], largestAdded: number, largestRemoved: number}>}
+ *   A signed distance per vertex of each part of `current`, positive where material was added
+ */
+export function measureChanges(current, earlier, { signal, onProgress } = {}) {
+	return run('changes', [...current, ...earlier], { signal, onProgress, extra: { split: current.length } })
+}
+
+/**
+ * What was added and removed between two scans (compare/cloudChanges.measureCloudChanges),
+ * off the page's thread. Each scan's positions are copied to the worker, moved there by its
+ * matrix into the space they are measured in.
+ *
+ * @param {Float32Array} open - xyz per point of the open scan
+ * @param {Float32Array} earlier - xyz per point of the earlier scan
+ * @param {object} options - Options
+ * @param {Array<?number[]>} options.matrices - For each, 16 numbers (column-major) into the
+ *   space measured in, or null to leave it
+ * @param {number} options.millimetresPerUnit - Millimetres in one unit of that space
+ * @param {?number} [options.toleranceMm] - The smallest change coloured, chosen; none for the automatic one
+ * @param {AbortSignal} [options.signal] - Stops it, and ends the worker
+ * @param {function(number, number): void} [options.onProgress] - Progress, `(done, total)`
+ * @return {Promise<object>} measureCloudChanges' result, in that space's units
+ */
+export function measureScanChanges(open, earlier, { matrices, millimetresPerUnit, toleranceMm = null, signal, onProgress } = {}) {
+	return run('cloudChanges', [{ positions: open }, { positions: earlier }], { signal, onProgress, extra: { matrices, millimetresPerUnit, toleranceMm } })
+}
+
+/**
+ * How far each point of a scan is from a mesh's surface (compare/versionChanges.measureSurfaceChanges),
+ * off the page's thread. The scan's positions are copied to the worker and moved there by
+ * `matrix`; the mesh's parts are given already in the space measured in.
+ *
+ * @param {Float32Array} points - xyz per point of the scan
+ * @param {Array<{positions: Float32Array, index: ?Uint32Array}>} surfaces - The mesh's parts
+ * @param {object} options - Options
+ * @param {?number[]} options.matrix - 16 numbers (column-major) taking the points into the
+ *   space measured in, or null to leave them
+ * @param {number} options.millimetresPerUnit - Millimetres in one unit of that space
+ * @param {number} options.sign - 1 when the scan is the open model, -1 when the mesh is
+ * @param {?number} [options.toleranceMm] - The smallest change coloured, chosen; none for the mesh's
+ * @param {?number} [options.farMm] - Points further than this, in millimetres, are left out; none leaves none
+ * @param {AbortSignal} [options.signal] - Stops it, and ends the worker
+ * @param {function(number, number): void} [options.onProgress] - Progress, `(done, total)`
+ * @return {Promise<object>} measureSurfaceChanges' result, in that space's units
+ */
+export function measureSurfaceChanges(points, surfaces, { matrix, millimetresPerUnit, sign, toleranceMm = null, farMm = null, signal, onProgress } = {}) {
+	return run('surfaceChanges', [{ positions: points }, ...surfaces], { signal, onProgress, extra: { matrix, millimetresPerUnit, sign, toleranceMm, farMm } })
+}
+
+/**
  * A worker that keeps one model for Print check's measurements.
  *
  * @param {Array<object>} parts - The model's parts, in their own space: `positions`
  *   (xyz per vertex), `index` (or null) and `surface` (a mesh, rather than points or
  *   lines). Their arrays are transferred to the worker, so they must be copies the caller
  *   lets go of.
- * @return {{measure: function(object): Promise<object>, checkClosed: function(): Promise<Array>, close: function(): void}}
+ * @return {{measure: function(object): Promise<object>, bestSide: function(object): Promise<object>, checkClosed: function(): Promise<Array>, close: function(): void}}
  *   `measure` takes `{ matrices, axes, thresholdDeg, bedEpsilon }` and resolves with
- *   surfaceMeasures.measureSurface's result; `checkClosed` resolves with an edge report per
+ *   surfaceMeasures.measureSurface's result; `bestSide` takes the same and resolves with
+ *   bestSide.bestSide's; `checkClosed` resolves with an edge report per
  *   surface part (closedMesh.edgeReport); `close` ends the worker, and every request still
  *   waiting rejects as an AbortError. Requests are answered in the order they were made, so
  *   nothing slow is sent here: the mesh analysis runs apart (analyzeParts).
@@ -215,7 +274,25 @@ export function openSurfaceSession(parts) {
 
 	return {
 		measure: ({ matrices, axes, thresholdDeg, bedEpsilon }) => send({ type: 'measure', matrices, axes, thresholdDeg, bedEpsilon }),
+		bestSide: ({ matrices, axes, thresholdDeg, bedEpsilon }) => send({ type: 'bestSide', matrices, axes, thresholdDeg, bedEpsilon }),
 		checkClosed: () => send({ type: 'closed' }),
 		close,
 	}
+}
+
+/**
+ * Where one model fits another best, by turning and moving it (compare/align.alignPoints),
+ * off the page's thread.
+ *
+ * @param {Float32Array} source - xyz per point of the model to move, in millimetres
+ * @param {Float32Array} target - xyz per point of the model it is fitted to, in millimetres
+ * @param {object} [options] - How it runs
+ * @param {?Float32Array} [options.sourceNormals] - A unit normal per source point, for a mesh
+ * @param {?Float32Array} [options.targetNormals] - A unit normal per target point, for a mesh
+ * @param {AbortSignal} [options.signal] - Stops it
+ * @param {function(number, number): void} [options.onProgress] - Rounds done and in all
+ * @return {Promise<{matrix: number[], median: number, inliers: number, refused: boolean}>} The fit
+ */
+export function alignModels(source, target, { sourceNormals = null, targetNormals = null, signal, onProgress } = {}) {
+	return run('align', [{ positions: source, normals: sourceNormals }, { positions: target, normals: targetNormals }], { signal, onProgress })
 }

@@ -3,6 +3,7 @@
  * every control has a name and tells the viewer what changed.
  */
 const { mountSfc } = require('./helpers/mountSfc.js')
+const { nextTick } = require('vue')
 const printers = require('../../src/printCheck/printers.js')
 const formatDuration = require('../../src/printCheck/formatDuration.js')
 const repairText = require('../../src/printCheck/repairText.js')
@@ -188,6 +189,70 @@ test('each control tells the viewer what changed', () => {
 		['run-thickness', []],
 		['close', []],
 	])
+})
+
+describe('a number being typed', () => {
+	const FIELDS = [['#print-check-width', '10', 'set-custom', { width: 10 }], ['#print-check-infill', '35', 'set-infill', 35], ['#print-check-min', '0.4', 'set-min-thickness', 0.4]]
+	const custom = () => meshState({ settings: { ...meshState().settings, printerId: 'custom' }, overhang: null })
+	const type = (selector, value) => {
+		const input = document.querySelector(selector)
+		input.focus()
+		input.value = value
+		input.dispatchEvent(new Event('input'))
+		return input
+	}
+
+	for (const [selector, typed, event, value] of FIELDS) {
+		test(`${selector} keeps what is typed when a result arrives meanwhile, and passes it on`, async () => {
+			const { props, events } = mount(custom())
+			const input = type(selector, typed)
+
+			// The overhangs are measured: the card is drawn again before the field is left
+			props.state = { ...props.state, overhang: { share: 0.2 } }
+			await nextTick()
+			expect(document.body.textContent).toContain('20 % of the surface overhangs')
+			expect(input.value).toBe(typed)
+
+			input.dispatchEvent(new Event('change'))
+			expect(events).toEqual([[event, [value]]])
+		})
+	}
+
+	test('once passed on, the field shows what is kept, even when held to the value it had', async () => {
+		const state = custom()
+		state.settings.custom.width = 10
+		mount(state)
+		// 5 is under the smallest printer side: the viewer keeps 10, which it had already
+		const input = type('#print-check-width', '5')
+		input.dispatchEvent(new Event('change'))
+
+		await nextTick()
+		expect(input.value).toBe('10')
+	})
+
+	test('keeps what is typed when the window loses focus and the field does not', async () => {
+		const { props } = mount(custom())
+		const input = type('#print-check-width', '10')
+		// Switching to another window blurs the field, which stays the page's focused one
+		input.dispatchEvent(new Event('blur'))
+
+		props.state = { ...props.state, overhang: { share: 0.2 } }
+		await nextTick()
+		expect(document.activeElement).toBe(input)
+		expect(input.value).toBe('10')
+	})
+
+	test('a field left without a change shows the setting again when it changes', async () => {
+		const { props } = mount(custom())
+		const input = type('#print-check-infill', '40')
+		input.value = String(props.state.settings.infill)
+		input.dispatchEvent(new Event('input'))
+		input.blur()
+
+		props.state = { ...props.state, settings: { ...props.state.settings, infill: 55 } }
+		await nextTick()
+		expect(input.value).toBe('55')
+	})
 })
 
 test('results are announced; the hover readout, the slider value and the progress bar are not', () => {
@@ -439,5 +504,67 @@ describe('mesh problems and repair', () => {
 		document.body.replaceChildren()
 		mount(meshState({ kind: 'points', overhang: null, closed: null, estimate: null }))
 		expect(text()).not.toContain('Mesh problems')
+	})
+})
+
+describe('lay on the best side', () => {
+	test('a button asks for it, and says so while the side is found', () => {
+		const { events } = mount(meshState({ laying: false, canUndoLay: false, findingBestSide: false, alreadyBest: false }))
+		const best = button('Lay on the best side')
+		expect(best.disabled).toBe(false)
+		best.click()
+		expect(events).toContainEqual(['layBestSide', []])
+
+		document.body.replaceChildren()
+		mount(meshState({ laying: false, canUndoLay: false, findingBestSide: true, alreadyBest: false }))
+		expect(button('Lay on the best side')).toBeUndefined()
+		expect(button('Finding the best side…').disabled).toBe(true)
+	})
+
+	test('a model already on its best side is said to be', () => {
+		mount(meshState({ laying: false, canUndoLay: false, findingBestSide: false, alreadyBest: true }))
+		expect(text()).toContain('This side already has the least overhang')
+	})
+
+	test('a search that failed says so', () => {
+		mount(meshState({ laying: false, canUndoLay: false, findingBestSide: false, alreadyBest: false, bestSideFailed: true }))
+		expect(text()).toContain('Couldn\'t find the best side')
+		document.body.replaceChildren()
+		mount(meshState({ laying: false, canUndoLay: false, findingBestSide: false, alreadyBest: false, bestSideFailed: false }))
+		expect(text()).not.toContain('Couldn\'t find the best side')
+	})
+
+	test('there is none for G-code or points', () => {
+		mount(meshState({ kind: 'gcode', laying: false, canUndoLay: false, findingBestSide: false, alreadyBest: false }))
+		expect(button('Lay on the best side')).toBeUndefined()
+	})
+})
+
+describe('lay on a face', () => {
+	test('a toggle asks for a face, says so while it asks, and passes the choice on', () => {
+		const { events } = mount(meshState({ laying: false, canUndoLay: false }))
+		const lay = button('Lay on a face')
+		expect(lay.getAttribute('aria-pressed')).toBe('false')
+		expect(text()).not.toContain('Click a face of the model to lay it on the bed')
+		expect(button('Undo lay')).toBeUndefined()
+		lay.click()
+		expect(events).toContainEqual(['layFace', [true]])
+
+		document.body.replaceChildren()
+		const asking = mount(meshState({ laying: true, canUndoLay: true }))
+		expect(button('Lay on a face').getAttribute('aria-pressed')).toBe('true')
+		expect(text()).toContain('Click a face of the model to lay it on the bed')
+		button('Lay on a face').click()
+		expect(asking.events).toContainEqual(['layFace', [false]])
+		button('Undo lay').click()
+		expect(asking.events).toContainEqual(['undoLay', []])
+	})
+
+	test('is not offered for a toolpath or a point cloud', () => {
+		mount(meshState({ kind: 'gcode', laying: false, canUndoLay: false }))
+		expect(button('Lay on a face')).toBeUndefined()
+		document.body.replaceChildren()
+		mount(meshState({ kind: 'points', laying: false, canUndoLay: false }))
+		expect(button('Lay on a face')).toBeUndefined()
 	})
 })

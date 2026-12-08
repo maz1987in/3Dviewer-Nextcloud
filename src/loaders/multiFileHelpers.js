@@ -11,7 +11,8 @@ import { buildFileUrl, buildPublicDepUrl, isPublicShare } from '../composables/u
 import { parse3dsDependencies, parseFbxTextures } from './binaryModelDependencies.js'
 import { asciiTrim, hasScheme, isFileUrl, fallsBackToName, materialDirectory, nameOnlyRef, normaliseRef, percentDecoded } from './textureReferences.js'
 import { logger } from '../utils/logger.js'
-import { getFulfilledValues } from '../utils/arrayHelpers.js'
+import { getFulfilledValues, pushAll } from '../utils/arrayHelpers.js'
+import { gatherUsdCompanions, isUsdLayerPath, isUsdStage } from './usdCompanions.js'
 import { VIEWER_CONFIG } from '../config/viewer-config.js'
 import {
 	getCached,
@@ -88,6 +89,97 @@ export async function fetchFileFromUrl(url, name, defaultType = 'application/oct
 }
 
 /**
+ * The folder listings of the model loads running now, each folder's once, shared by every
+ * lookup in them; null when none is. A model's textures are looked for in parallel, each
+ * listing the model's folder and then its subfolders, so without this every texture listed
+ * them all again. Dropped when the last load ends, so the next one sees the files as they are;
+ * and a listing is used for LISTING_LIFETIME_MS at most, so a load that never ends (a download
+ * that stalled) does not keep later ones from seeing files added since. A listing that failed
+ * is not kept: the next lookup lists the folder again, as every lookup did before.
+ *
+ * @type {?Map<string, {listing: Promise<{ok: boolean, files: object[], folders: object[]}>, at: number}>}
+ */
+let listings = null
+let loadsListing = 0
+
+/** How long a folder listing is shared for, in milliseconds */
+const LISTING_LIFETIME_MS = 30000
+
+/**
+ * @param {string} folder - A folder, relative to the user's files; '' for their root
+ * @param {boolean} [retry] - Whether to list it again, once, when another lookup's listing
+ *   of it failed: each lookup listed it itself before, so one failure lost one file only
+ * @return {Promise<{ok: boolean, files: object[], folders: object[]}>} Its files and folders,
+ *   dependencies included; ok false, and both empty, when it could not be listed
+ */
+function listFolder(folder, retry = true) {
+	const key = String(folder ?? '').replace(/^\/+|\/+$/g, '')
+	const shared = listings?.get(key)
+	if (shared && Date.now() - shared.at < LISTING_LIFETIME_MS) {
+		return retry ? shared.listing.then((listing) => (listing.ok ? listing : listFolder(key, false))) : shared.listing
+	}
+	const listing = fetchListing(key)
+	if (listings) {
+		const entry = { listing, at: Date.now() }
+		listings.set(key, entry)
+		listing.then(({ ok }) => {
+			if (!ok && listings?.get(key) === entry) {
+				listings.delete(key)
+			}
+		})
+	}
+	return listing
+}
+
+/**
+ * @param {string} folder - A folder, relative to the user's files; '' for their root
+ * @return {Promise<{ok: boolean, files: object[], folders: object[]}>} See listFolder
+ */
+async function fetchListing(folder) {
+	const params = new URLSearchParams()
+	if (folder) {
+		params.set('folder', folder)
+	}
+	// includeDependencies is what makes a lookup able to find anything: without it the
+	// server filters the listing to 3D models and drops every image
+	params.set('includeDependencies', '1')
+	try {
+		const response = await fetch(generateUrl('/apps/threedviewer/api/files/list') + `?${params.toString()}`)
+		if (!response.ok) {
+			logger.warn('MultiFileHelpers', 'Failed to list a folder', { folder, status: response.status })
+			return { ok: false, files: [], folders: [] }
+		}
+		const data = await response.json()
+		// Backend returns { files: [], folders: [] }; an object of them is taken too
+		const asArray = (value) => (Array.isArray(value) ? value : (value ? Object.values(value) : []))
+		return { ok: true, files: asArray(data?.files), folders: asArray(data?.folders) }
+	} catch (error) {
+		logger.warn('MultiFileHelpers', 'Error listing a folder', { folder, error })
+		return { ok: false, files: [], folders: [] }
+	}
+}
+
+/**
+ * Run a model load with the folder listings shared across its lookups (see `listings`).
+ *
+ * @template T
+ * @param {function(): Promise<T>} load - The load
+ * @return {Promise<T>} What it returns
+ */
+async function withSharedListings(load) {
+	loadsListing++
+	listings ??= new Map()
+	try {
+		return await load()
+	} finally {
+		loadsListing--
+		if (loadsListing === 0) {
+			listings = null
+		}
+	}
+}
+
+/**
  * Gets file ID by path using the file listing API.
  *
  * Returns `{ id, subdir }` where `subdir` is the subdirectory the file was
@@ -154,32 +246,13 @@ export async function getFileIdByPath(filePath) {
 			}
 		}
 
-		// Try to list files in the directory, but don't fail if it doesn't work
-		let files = []
-		let folders = []
-		let listingSucceeded = false
-		try {
-			const params = new URLSearchParams()
-			if (normalizedDirPath) {
-				params.set('folder', normalizedDirPath)
-			}
-			params.set('includeDependencies', '1')
-			const listUrl = generateUrl('/apps/threedviewer/api/files/list') + `?${params.toString()}`
-			const response = await fetch(listUrl)
-
-			if (response.ok) {
-				const data = await response.json()
-				// Backend returns { files: [], folders: [] } structure
-				// Ensure files and folders are arrays
-				files = Array.isArray(data?.files) ? data.files : (data?.files ? Object.values(data.files) : [])
-				folders = Array.isArray(data?.folders) ? data.folders : (data?.folders ? Object.values(data.folders) : [])
-				listingSucceeded = true
-				logger.debug('MultiFileHelpers', 'Listed the model folder', { folder: normalizedDirPath, files: files.map(f => f?.name ?? f) })
-			} else {
-				logger.warn('MultiFileHelpers', 'Failed to list the model folder', { folder: normalizedDirPath, status: response.status })
-			}
-		} catch (listError) {
-			logger.warn('MultiFileHelpers', 'Error listing the model folder, falling back to texture directories', listError)
+		// The model's folder, listed once for every lookup in a load
+		const listing = await listFolder(normalizedDirPath)
+		let files = listing.files
+		const folders = listing.folders
+		const listingSucceeded = listing.ok
+		if (listingSucceeded) {
+			logger.debug('MultiFileHelpers', 'Listed the model folder', { folder: normalizedDirPath, files: files.map(f => f?.name ?? f) })
 		}
 
 		logger.debug('MultiFileHelpers', 'Looking for a dependency', { filename, folder: normalizedDirPath })
@@ -205,19 +278,9 @@ export async function getFileIdByPath(filePath) {
 			for (const subdir of folders) {
 				try {
 					const subdirPath = subdir.path || (normalizedDirPath ? `${normalizedDirPath}/${subdir.name}` : subdir.name)
-					// includeDependencies is what makes this search able to find anything:
-					// without it the server filters the listing to 3D models and drops
-					// every image, so the one pass written to find textures in
-					// subdirectories returned none. Conventionally-named directories still
-					// resolved through the separate hardcoded-names pass, which hid it.
-					const subdirListUrl = generateUrl('/apps/threedviewer/api/files/list')
-						+ `?folder=${encodeURIComponent(subdirPath)}&includeDependencies=1`
-					const subdirResponse = await fetch(subdirListUrl)
-
-					if (subdirResponse.ok) {
-						const subdirData = await subdirResponse.json()
-						const subdirFiles = subdirData?.files || []
-						file = subdirFiles.find(f => f.name.toLowerCase() === filename.toLowerCase())
+					const subdirListing = await listFolder(subdirPath)
+					if (subdirListing.ok) {
+						file = subdirListing.files.find(f => f?.name && f.name.toLowerCase() === filename.toLowerCase())
 
 						if (file) {
 							foundInSubdir = subdir.name
@@ -256,6 +319,15 @@ export async function getFileIdByPath(filePath) {
 		return await findInCommonTextureDirs(filename, normalizedDirPath, null)
 	}
 }
+
+// The image types the folder fallback (fetchFbxDependencies) takes from a model's folder
+const FOLDER_IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'tga', 'tif', 'tiff', 'bmp', 'gif']
+const IMAGE_ENDING = `\\.(?:${FOLDER_IMAGE_EXTENSIONS.join('|')})(?![a-z0-9])`
+// A name ending in one of them, in a document's text
+const NAMES_AN_IMAGE = new RegExp(IMAGE_ENDING, 'i')
+// The same among a binary's bytes, with three name characters before the dot: compressed
+// arrays are close to random and hold a bare ".jpg" about nine times a GiB, this 64 times less
+const NAMES_AN_IMAGE_IN_BYTES = new RegExp(`[A-Za-z0-9_-]{3}${IMAGE_ENDING}`, 'i')
 
 /**
  * Names exporters conventionally use for a texture directory the model does not mention.
@@ -662,7 +734,7 @@ function x3dTextureUrls(content) {
 		// Split and trimmed on the ASCII blanks alone, as the server's preg_split('/\s+/') does
 		const list = asciiTrim(decodeXmlEntities(url))
 		const quoted = [...list.matchAll(/"([^"]*)"/g)].map(match => match[1])
-		values.push(...(quoted.length > 0 || list.includes('"') ? quoted : list.split(/[ \t\n\r\v\f]+/)))
+		pushAll(values, quoted.length > 0 || list.includes('"') ? quoted : list.split(/[ \t\n\r\v\f]+/))
 	}
 	return values
 }
@@ -1004,7 +1076,7 @@ export async function fetchGltfDependencies(gltfContent, baseFilename, fileId, d
 			...deps.buffers.map(uri => fetchDeclared(uri, 'buffer')),
 			...deps.images.map(uri => fetchDeclared(uri, 'image')),
 		])
-		dependencies.push(...getFulfilledValues(results))
+		pushAll(dependencies, getFulfilledValues(results))
 
 	} catch (err) {
 		console.error('[MultiFileHelpers] Error parsing GLTF:', err)
@@ -1026,7 +1098,7 @@ async function fetchFbxDependencies(baseFilename, fileId, dirPath) {
 	const dependencies = []
 	const missingFiles = [] // FBX/3DS speculatively loads all textures, so missing is usually empty
 
-	const textureExtensions = ['png', 'jpg', 'jpeg', 'tga', 'tif', 'tiff', 'bmp', 'gif']
+	const textureExtensions = FOLDER_IMAGE_EXTENSIONS
 	const visited = new Set()
 
 	// Strip leading slash from the model's root directory so we can compute
@@ -1051,23 +1123,11 @@ async function fetchFbxDependencies(baseFilename, fileId, dirPath) {
 			relativeSubdir = normalizedPath
 		}
 
-		const params = new URLSearchParams()
-		if (normalizedPath) {
-			params.set('folder', normalizedPath)
-		}
-		params.set('includeDependencies', '1')
-
-		const listUrl = generateUrl('/apps/threedviewer/api/files/list') + `?${params.toString()}`
-		const response = await fetch(listUrl)
-
-		if (!response.ok) {
-			logger.warn('FBXDependencies', 'Failed to list directory files', { dirPath: normalizedPath, status: response.status })
+		// Listed once in a load: the lookups by name before this listed the same folders
+		const { ok, files, folders } = await listFolder(normalizedPath)
+		if (!ok) {
 			return []
 		}
-
-		const data = await response.json()
-		const files = Array.isArray(data?.files) ? data.files : []
-		const folders = Array.isArray(data?.folders) ? data.folders : []
 
 		const imageFiles = files.filter(file => {
 			const ext = (file.name?.split('.').pop() || '').toLowerCase()
@@ -1111,7 +1171,7 @@ async function fetchFbxDependencies(baseFilename, fileId, dirPath) {
 			const childPath = subfolder.path || (normalizedPath ? `${normalizedPath}/${subfolder.name}` : subfolder.name)
 			if (childPath) {
 				const childTextures = await collectTexturesFromFolder(childPath)
-				foundTextures.push(...childTextures)
+				pushAll(foundTextures, childTextures)
 			}
 		}
 
@@ -1120,7 +1180,7 @@ async function fetchFbxDependencies(baseFilename, fileId, dirPath) {
 
 	try {
 		const initialTextures = await collectTexturesFromFolder(dirPath || '')
-		dependencies.push(...initialTextures)
+		pushAll(dependencies, initialTextures)
 
 		logger.info('FBXDependencies', 'Found textures in directory tree', {
 			count: dependencies.length,
@@ -1143,7 +1203,120 @@ async function fetchFbxDependencies(baseFilename, fileId, dirPath) {
  * @param {string} dirPath - Directory path (e.g., "/models")
  * @return {Promise<object>} - Object with { mainFile: File, dependencies: File[] }
  */
-export async function loadModelWithDependencies(fileId, filename, extension, dirPath) {
+/**
+ * The layers and textures a loose USD stage names, and those its layers name in turn, found
+ * where they say in the user's files (or by name beside the model) and fetched by id. Each
+ * file keeps where it was found (`_relativePath`, for a ZIP export) and the keys the USD
+ * loader packs it under (`_usdKeys`).
+ *
+ * On a public share only the images are asked for, each once by its name, which is how the
+ * server serves a shared model's companions (ModelDependencyResolver::usdDependencies). A layer
+ * is a model, which the server never serves for being named, so it is not asked for and is
+ * reported missing; the stage opens without it.
+ *
+ * @param {ArrayBuffer} buffer - The stage
+ * @param {string} filename - Its name, a path or not
+ * @param {number} fileId - Its id
+ * @param {string} dirPath - Its folder
+ * @return {Promise<{found: File[], missing: string[], skipped: string[]}>} The files; the
+ *   paths, as the layers write them, of those not found; and of those MAX_USD_FILES kept
+ *   from being looked for, which may well be there
+ */
+export async function fetchUsdDependencies(buffer, filename, fileId, dirPath) {
+	const rootName = filename.split('/').pop()
+	// A File of its own for each path, which is marked with where it was found, over the same bytes
+	const ownFile = (file, where) => file && Object.assign(
+		new File([file], where.split('/').pop(), { type: file.type }),
+		file._fromCache ? { _fromCache: true } : {},
+	)
+	// Two paths can find one file: a stage written on Windows may name it in two cases, and
+	// a texture looked for by its name is found from any folder. Each file is downloaded once.
+	const downloads = new Map()
+	const fetchFile = async (where) => {
+		const location = await locateDependency(fileId, where, dirPath)
+		if (!location) {
+			return null
+		}
+		if (!downloads.has(location.url)) {
+			downloads.set(location.url, fetchFileFromUrl(location.url, where.split('/').pop(), 'application/octet-stream', { fileId: location.cacheId }))
+		}
+		return ownFile(await downloads.get(location.url), where)
+	}
+	// A share's route takes a name: where the layer says and beside the model are one request
+	const byName = new Map()
+	const fetchShared = (where) => {
+		const name = where.split('/').pop().toLowerCase()
+		if (!byName.has(name)) {
+			byName.set(name, fetchFile(where))
+		}
+		return byName.get(name).then((file) => ownFile(file, where))
+	}
+	// A layer is never asked for on a share, and is missing however many files the stage names
+	const { files, missing, skipped } = isPublicShare()
+		? await gatherUsdCompanions(rootName, new Uint8Array(buffer), fetchShared, { asks: (where) => !isUsdLayerPath(where) })
+		: await gatherUsdCompanions(rootName, new Uint8Array(buffer), fetchFile)
+	if (missing.length > 0) {
+		logger.warn('MultiFileHelpers', 'USD companions not found', missing)
+	}
+	if (skipped.length > 0) {
+		logger.warn('MultiFileHelpers', 'USD companions not looked for: the stage names more than the viewer fetches', skipped)
+	}
+	return {
+		found: files.map(({ path, keys, file }) => Object.assign(file, { _relativePath: path, _usdKeys: keys })),
+		missing,
+		skipped,
+	}
+}
+
+/**
+ * Whether a model names an image file anywhere in it: a ".png" or ".JPG" ending a name,
+ * in its text or in the strings of its binary structures. The folder fallback downloads
+ * the images a model's folder holds so the loader can match them to the names the model
+ * uses; a model that names none has nothing they could stand in for.
+ *
+ * @param {string|ArrayBuffer|Uint8Array} source - The model's text or bytes
+ * @return {boolean} True when an image file name appears in it
+ */
+export function namesAnImage(source) {
+	if (typeof source === 'string') {
+		return NAMES_AN_IMAGE.test(source)
+	}
+	// Binary: a hedge for a file the parser could not walk, see loadModelWithDependencies
+	const view = source instanceof Uint8Array ? source : new Uint8Array(source)
+	// Read in slices, as latin1 so each byte is one character; a slice overlaps the next
+	// by a name's ending so one split across the boundary is still seen
+	const SLICE = 1 << 20
+	const decoder = new TextDecoder('latin1')
+	for (let at = 0; at < view.length; at += SLICE) {
+		if (NAMES_AN_IMAGE_IN_BYTES.test(decoder.decode(view.subarray(at, Math.min(view.length, at + SLICE + 10))))) {
+			return true
+		}
+	}
+	return false
+}
+
+/**
+ * Fetch a model and the files it names, its folder listings shared by every lookup in it.
+ *
+ * @param {number} fileId - The model's id
+ * @param {string} filename - Its name, a path or not
+ * @param {string} extension - Its extension
+ * @param {string} dirPath - Its folder
+ * @return {Promise<object>} The model and its files, see loadWithDependencies
+ */
+export function loadModelWithDependencies(fileId, filename, extension, dirPath) {
+	return withSharedListings(() => loadWithDependencies(fileId, filename, extension, dirPath))
+}
+
+/**
+ * @param {number} fileId - The model's id
+ * @param {string} filename - Its name, a path or not
+ * @param {string} extension - Its extension
+ * @param {string} dirPath - Its folder
+ * @return {Promise<object>} The model as a File, its dependencies, and what it names that was
+ *   not found
+ */
+async function loadWithDependencies(fileId, filename, extension, dirPath) {
 	logger.info('MultiFileHelpers', ' Loading model with dependencies:', {
 		fileId,
 		filename,
@@ -1248,9 +1421,15 @@ export async function loadModelWithDependencies(fileId, filename, extension, dir
 		// than before; on a share page there is nothing to fall back to. A model with
 		// embedded textures was understood, so it does not go downloading the folder's
 		// images for textures it already holds.
-		if (dependencyResult.found.length === 0 && dependencyResult.embedded.length === 0 && !isPublicShare()) {
+		// Only for a model that names an image: one the parser read but the lookup did not
+		// find, or, where the parser read nothing, one the model's bytes name. A model that
+		// names none has no texture for the folder's images to be.
+		const namesOne = dependencyResult.missing.length > 0 || namesAnImage(arrayBuffer)
+		if (dependencyResult.found.length === 0 && dependencyResult.embedded.length === 0 && !isPublicShare() && namesOne) {
 			dependencyResult = await fetchFbxDependencies(filename, fileId, dirPath)
 		}
+	} else if (isUsdStage(extension)) {
+		dependencyResult = await fetchUsdDependencies(arrayBuffer, mainBasename, fileId, dirPath)
 	} else if (extension === 'dae' || extension === 'x3d') {
 		// COLLADA and X3D name their textures, so they resolve by declaration — the
 		// only route open on a public share, where the folder listing needs a session.
@@ -1261,7 +1440,9 @@ export async function loadModelWithDependencies(fileId, filename, extension, dir
 		// find its textures by listing the folder. Keep that as a fallback so this is
 		// not a regression for files the patterns do not cover; on a share page the
 		// listing is unavailable and there is nothing to fall back to.
-		if (dependencyResult.found.length === 0 && !isPublicShare()) {
+		// Only for a document that names an image file: one that names none has no texture
+		// for the folder's images to be.
+		if (dependencyResult.found.length === 0 && !isPublicShare() && (dependencyResult.missing.length > 0 || namesAnImage(xmlText))) {
 			dependencyResult = await fetchFbxDependencies(filename, fileId, dirPath)
 		}
 	}
@@ -1269,6 +1450,8 @@ export async function loadModelWithDependencies(fileId, filename, extension, dir
 
 	const dependencies = dependencyResult.found || []
 	const missingFiles = dependencyResult.missing || []
+	// Named, but not looked for: the model names more files than the viewer fetches for one
+	const skippedFiles = dependencyResult.skipped || []
 
 	logger.info('MultiFileHelpers', ' Loaded dependencies:', dependencies.length)
 	if (missingFiles.length > 0) {
@@ -1279,6 +1462,7 @@ export async function loadModelWithDependencies(fileId, filename, extension, dir
 		mainFile,
 		dependencies,
 		missingFiles,
+		skippedFiles,
 		allFiles: [mainFile, ...dependencies],
 	}
 

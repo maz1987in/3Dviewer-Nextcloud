@@ -3,7 +3,7 @@
  * passed on, and a cancelled call ends its worker and rejects as an AbortError; one worker
  * per open Print check for everything else, sent the model once.
  */
-import { analyzeParts, measureThickness, openSurfaceSession, repairParts } from '../../../src/printCheck/printCheckClient.js'
+import { analyzeParts, measureChanges, measureScanChanges, measureSurfaceChanges, measureThickness, openSurfaceSession, repairParts } from '../../../src/printCheck/printCheckClient.js'
 import { createPrintCheckWorker } from '../../../src/printCheck/createPrintCheckWorker.js'
 
 jest.mock('../../../src/printCheck/createPrintCheckWorker.js', () => ({ createPrintCheckWorker: jest.fn() }))
@@ -134,9 +134,11 @@ describe('a surface session', () => {
 		await expect(session.measure(request)).resolves.toEqual(MEASURED)
 		await expect(session.measure({ ...request, thresholdDeg: 60 })).resolves.toEqual(MEASURED)
 		await expect(session.checkClosed()).resolves.toEqual([{ closed: true, boundaryEdges: 0, nonManifoldEdges: 0 }])
+		await session.bestSide(request)
 
 		expect(createPrintCheckWorker).toHaveBeenCalledTimes(1)
-		expect(worker.posted.map(({ message }) => message.type)).toEqual(['load', 'measure', 'measure', 'closed'])
+		expect(worker.posted.map(({ message }) => message.type)).toEqual(['load', 'measure', 'measure', 'closed', 'bestSide'])
+		expect(worker.posted[4].message).toMatchObject({ matrices: request.matrices, axes: request.axes, thresholdDeg: 45, bedEpsilon: 0.05 })
 		expect(worker.posted[0].message.parts[0]).toBe(part)
 		expect(worker.posted[0].transfer).toEqual([part.positions.buffer, part.index.buffer])
 		expect(worker.posted[2].message.thresholdDeg).toBe(60)
@@ -194,4 +196,59 @@ test('cancelling the mesh analysis ends its worker', async () => {
 	controller.abort()
 	await expect(running).rejects.toMatchObject({ name: 'AbortError' })
 	expect(worker.terminated).toBe(true)
+})
+
+test('a change measurement sends both versions as copies, the open one first, and says where they split', async () => {
+	const result = { distance: [new Float32Array(3)], largestAdded: 0, largestRemoved: 0 }
+	const worker = fakeWorker(() => [{ type: 'progress', done: 3, total: 3 }, { type: 'result', result }])
+	createPrintCheckWorker.mockReturnValue(worker)
+	const current = { positions: new Float32Array([1, 2, 3, 4, 5, 6, 7, 8, 9]), index: null }
+	const earlier = [{ positions: new Float32Array(9), index: null }, { positions: new Float32Array(18), index: null }]
+	const progress = []
+
+	await expect(measureChanges([current], earlier, { onProgress: (done, total) => progress.push([done, total]) })).resolves.toBe(result)
+
+	const { message } = worker.posted[0]
+	expect(message).toMatchObject({ type: 'changes', split: 1 })
+	expect(message.parts.map((part) => part.positions.length)).toEqual([9, 9, 18])
+	expect(message.parts[0].positions).not.toBe(current.positions)
+	expect(progress).toEqual([[3, 3]])
+	expect(worker.terminated).toBe(true)
+})
+
+test('a cancelled change measurement ends its worker', async () => {
+	const worker = fakeWorker(() => [])
+	createPrintCheckWorker.mockReturnValue(worker)
+	const controller = new AbortController()
+	const running = measureChanges([PART], [PART], { signal: controller.signal })
+	controller.abort()
+	await expect(running).rejects.toMatchObject({ name: 'AbortError' })
+	expect(worker.terminated).toBe(true)
+})
+
+test('a scan against a mesh sends the scan first, as a copy, with its matrix, unit and sign', async () => {
+	const result = { tolerance: 0.1, range: 1, largestAdded: 0, largestRemoved: 0 }
+	const worker = fakeWorker(() => [{ type: 'result', result }])
+	createPrintCheckWorker.mockReturnValue(worker)
+	const points = new Float32Array([1, 2, 3])
+	const matrix = new Array(16).fill(0)
+
+	await expect(measureSurfaceChanges(points, [PART, PART], { matrix, millimetresPerUnit: 25.4, sign: -1, toleranceMm: 0.2, farMm: 20 })).resolves.toBe(result)
+
+	const { message } = worker.posted[0]
+	expect(message).toMatchObject({ type: 'surfaceChanges', matrix, millimetresPerUnit: 25.4, sign: -1, toleranceMm: 0.2, farMm: 20 })
+	expect(message.parts.map((part) => part.positions.length)).toEqual([3, 9, 9])
+	expect(message.parts[0].positions).not.toBe(points)
+	expect(worker.terminated).toBe(true)
+})
+
+test('two scans are sent with their matrices, unit and the size chosen', async () => {
+	const result = { tolerance: 0.1, range: 1, largestAdded: 0, largestRemoved: 0 }
+	const worker = fakeWorker(() => [{ type: 'result', result }])
+	createPrintCheckWorker.mockReturnValue(worker)
+	const matrices = [null, new Array(16).fill(0)]
+
+	await expect(measureScanChanges(new Float32Array([1, 2, 3]), new Float32Array([4, 5, 6]), { matrices, millimetresPerUnit: 1000, toleranceMm: 5 })).resolves.toBe(result)
+
+	expect(worker.posted[0].message).toMatchObject({ type: 'cloudChanges', matrices, millimetresPerUnit: 1000, toleranceMm: 5 })
 })

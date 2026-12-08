@@ -4,8 +4,11 @@
  *
  * Walks all .vue / .js / .ts files under src/ plus .php files under lib/ and
  * extracts every translation call:
- *   JS / Vue: t('threedviewer', 'String', ...)
- *   PHP:      $this->l10n->t('String') / $l->t('String')
+ *   JS / Vue: t('threedviewer', 'String', ...), n('threedviewer', 'One', 'Many', count, ...)
+ *   PHP:      $this->l10n->t('String') / $l->t('String'), $l->n('One', 'Many', $count)
+ *
+ * A plural is keyed `_One_::_Many_` with the value [One, Many], which is how Nextcloud's
+ * n() looks it up in a language file.
  *
  * Compares the extracted string set against l10n/en.json and each other locale
  * file. Reports:
@@ -18,13 +21,19 @@
  *   node scripts/check-i18n.mjs --strict  # non-zero exit on WARN as well
  *   node scripts/check-i18n.mjs --sync-en # add missing keys to en.json (value = key)
  *   node scripts/check-i18n.mjs --prune   # also remove orphan keys from en.json
+ *   node scripts/check-i18n.mjs --bundles # write l10n/<lang>.js from each <lang>.json
  *
- * Limitations: regex-based extractor. Dynamic strings (`t('app', someVar)`)
- * are silently ignored — refactor to literal arguments for coverage.
+ * The browser loads translations only from l10n/<lang>.js (scripts/l10n-bundle.mjs builds
+ * it); a language whose bundle is missing or out of date with its .json is an ERROR.
+ *
+ * The strings are read by scripts/l10n-extract.mjs. A JS call it cannot read, such as one given
+ * a variable or a template literal, is an ERROR: its string would never reach en.json.
  */
-import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { resolve, dirname, relative, extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { pluralCount, renderBundle, usableTranslations } from './l10n-bundle.mjs'
+import { extractJs, extractPhp, unreadCalls } from './l10n-extract.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const ROOT = resolve(__dirname, '..')
@@ -34,6 +43,7 @@ const L10N_DIR = join(ROOT, 'l10n')
 const STRICT = process.argv.includes('--strict')
 const SYNC_EN = process.argv.includes('--sync-en')
 const PRUNE = process.argv.includes('--prune')
+const BUNDLES = process.argv.includes('--bundles')
 
 let errors = 0
 let warnings = 0
@@ -50,52 +60,41 @@ function walk(dir, exts) {
 	return out
 }
 
-// String literal inside a t() call. We accept single or double quotes as the
-// string delimiter. Backticks (template literals) are not supported — those
-// often contain ${…} interpolation that we can't flatten anyway. Two JS
-// forms: the standalone `t(...)` and the Options-API `this.t(...)` that Vue
-// components use (it's registered as a global property by main.js).
-const JS_T_RE = /(?:^|[^a-zA-Z0-9_$.]|this\.)t\s*\(\s*(['"])threedviewer\1\s*,\s*(['"])((?:\\.|(?!\2).)*)\2/g
-const PHP_T_RE = /->t\s*\(\s*(['"])((?:\\.|(?!\1).)*)\1/g
+/** @return {Array<[string, string|string[]]>} Each string's key in en.json and its English value */
+const extractJsStrings = (filePath) => extractJs(readFileSync(filePath, 'utf-8'))
 
-function unescape(s) {
-	return s.replace(/\\(['"\\nt])/g, (_, ch) => {
-		switch (ch) {
-		case 'n': return '\n'
-		case 't': return '\t'
-		default: return ch
-		}
-	})
-}
-
-function extractJsStrings(filePath) {
-	const src = readFileSync(filePath, 'utf-8')
-	const matches = [...src.matchAll(JS_T_RE)]
-	return matches.map(m => unescape(m[3]))
-}
-
-function extractPhpStrings(filePath) {
-	const src = readFileSync(filePath, 'utf-8')
-	const matches = [...src.matchAll(PHP_T_RE)]
-	return matches.map(m => unescape(m[2]))
-}
+/** @return {Array<[string, string|string[]]>} Each string's key in en.json and its English value */
+const extractPhpStrings = (filePath) => extractPhp(readFileSync(filePath, 'utf-8'))
 
 // 1. Collect all translation strings from source.
 const sourceStrings = new Set()
+// The English value of each, the key itself or a plural's two forms
+const sourceValues = new Map()
 const perFileCounts = new Map()
 
 for (const root of SRC_ROOTS) {
 	for (const f of walk(join(ROOT, root), ['.vue', '.js', '.ts', '.mjs'])) {
+		// A call whose string cannot be read never reaches en.json, so no one translates it
+		for (const line of unreadCalls(readFileSync(f, 'utf-8'))) {
+			console.error(`[i18n] ERROR ${relative(ROOT, f)}:${line}: a t() or n() call this check cannot read; give it literal strings, without a template literal`)
+			errors++
+		}
 		const strings = extractJsStrings(f)
 		if (strings.length > 0) perFileCounts.set(relative(ROOT, f), strings.length)
-		for (const s of strings) sourceStrings.add(s)
+		for (const [key, value] of strings) {
+			sourceStrings.add(key)
+			sourceValues.set(key, value)
+		}
 	}
 }
 for (const root of PHP_ROOTS) {
 	for (const f of walk(join(ROOT, root), ['.php'])) {
 		const strings = extractPhpStrings(f)
 		if (strings.length > 0) perFileCounts.set(relative(ROOT, f), strings.length)
-		for (const s of strings) sourceStrings.add(s)
+		for (const [key, value] of strings) {
+			sourceStrings.add(key)
+			sourceValues.set(key, value)
+		}
 	}
 }
 
@@ -131,9 +130,9 @@ if (SYNC_EN || PRUNE) {
 	let added = 0
 	let removed = 0
 	if (SYNC_EN) {
-		// Add missing keys with value = key. Sorted for a stable diff.
+		// Add missing keys with their English value: the key, or a plural's two forms. Sorted for a stable diff.
 		for (const s of [...missingInEn].sort()) {
-			nextTranslations[s] = s
+			nextTranslations[s] = sourceValues.get(s)
 			added++
 		}
 	}
@@ -175,6 +174,34 @@ for (const { code, path } of locales) {
 		: Math.round(100 * (enKeys.size - missing.length - untranslated.length) / enKeys.size)
 
 	console.log(`[i18n] ${code}: ${coverage}% translated  (missing ${missing.length}, passthrough ${untranslated.length}, orphan ${orphan.length} / ${enKeys.size} keys)`)
+}
+
+// 3a. Browser bundles: l10n/<lang>.js built from <lang>.json, both holding only usable entries.
+const staleBundles = []
+for (const { code, path } of locales) {
+	const loc = JSON.parse(readFileSync(path, 'utf-8'))
+	const usable = usableTranslations(loc.translations, pluralCount(loc.pluralForm))
+	const dropped = Object.keys(loc.translations || {}).length - Object.keys(usable).length
+	const bundlePath = join(L10N_DIR, `${code}.js`)
+	const bundle = renderBundle('threedviewer', usable, loc.pluralForm)
+	if (BUNDLES) {
+		if (dropped > 0) {
+			writeFileSync(path, JSON.stringify({ ...loc, translations: usable }, null, 2) + '\n', 'utf-8')
+			console.log(`[i18n] l10n/${code}.json: dropped ${dropped} entries Nextcloud cannot use (an empty translation, or a plural missing forms)`)
+		}
+		if (!existsSync(bundlePath) || readFileSync(bundlePath, 'utf-8') !== bundle) {
+			writeFileSync(bundlePath, bundle, 'utf-8')
+			console.log(`[i18n] l10n/${code}.js written`)
+		}
+	} else if (dropped > 0 || !existsSync(bundlePath) || readFileSync(bundlePath, 'utf-8') !== bundle) {
+		staleBundles.push(code)
+	}
+}
+if (staleBundles.length > 0) {
+	errors++
+	console.error(`\n[i18n] ERROR: the browser bundle of ${staleBundles.join(', ')} is missing or out of date with its .json, or the .json holds entries Nextcloud cannot use. Run npm run i18n:sync.`)
+} else {
+	console.log('[i18n] OK: every language has a browser bundle built from its .json')
 }
 
 // 4. Exit code.

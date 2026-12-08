@@ -31,7 +31,7 @@
     "pr:ready": "node scripts/check-pr-ready.mjs",
     "format:check": "node scripts/check-format-parity.mjs",
     "i18n:check": "node scripts/check-i18n.mjs",
-    "i18n:sync": "node scripts/check-i18n.mjs --sync-en --prune",
+    "i18n:sync": "node scripts/check-i18n.mjs --sync-en --prune --bundles",
     "test:match": "node scripts/test-match-helpers.mjs",
     "validate": "npm run lint && npm run stylelint && npm run format:check && npm run i18n:check && npm run test:match && npm run test",
     "ci": "npm run lint && npm run stylelint && npm run build && npm run test:smoke",

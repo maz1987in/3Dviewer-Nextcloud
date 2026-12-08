@@ -152,6 +152,18 @@ describe('createBackgroundQueue', () => {
 		expect(loadedIds(deps.load)).toEqual([2, 4, 1, 3])
 	})
 
+	it('takes a folder of more files than a call can take', async () => {
+		const { queue, deps } = setup()
+		const ids = Array.from({ length: 200000 }, (_, i) => i + 1)
+
+		queue.setFolder('/archive', ids, new Set([7]))
+		await queue.idle()
+
+		const asked = deps.api.fetchStatus.mock.calls.flatMap(([batch]) => batch)
+		expect(asked).toHaveLength(200000)
+		expect(asked[0]).toBe(7)
+	})
+
 	it('only one job runs at a time', async () => {
 		const { queue, deps } = setup({ statuses: { 1: status(1), 2: status(2) } })
 		const renders = []
@@ -722,6 +734,24 @@ describe('createBackgroundQueue', () => {
 			// The first file's 10 MB are spent
 			expect(second.budgetBytes).toBe(40 * MB)
 			expect(first.signal).not.toBe(second.signal)
+		})
+
+		it('charges what a load received, not each file it returned: one download can serve two paths', async () => {
+			const { queue, deps } = setup({
+				settings: { folderBudgetMB: 50 },
+				statuses: { 1: status(1, { size: MB }), 2: status(2, { size: MB }) },
+			})
+			const texture = fakeFile(10 * MB)
+			deps.load.mockImplementationOnce(async (id, name, extension, dir, { onBytes }) => {
+				onBytes(11 * MB)
+				// A stage naming one texture by two paths: one download, a File for each path
+				return { mainFile: fakeFile(MB), dependencies: [texture, fakeFile(10 * MB)] }
+			})
+
+			queue.setFolder('/models', [1, 2], new Set())
+			await queue.idle()
+
+			expect(deps.load.mock.calls[1][4].budgetBytes).toBe(39 * MB)
 		})
 
 		it('an abort at the deadline mid-download marks the file skipped and counts the bytes received', async () => {

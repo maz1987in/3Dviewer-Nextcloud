@@ -40,6 +40,11 @@ jobs:
             src:
               - '.github/workflows/**'
               - 'src/**'
+              - 'lib/**'
+              - 'l10n/**'
+              - 'scripts/check-i18n.mjs'
+              - 'scripts/l10n-bundle.mjs'
+              - 'scripts/l10n-extract.mjs'
               - 'appinfo/info.xml'
               - 'package.json'
               - 'package-lock.json'
@@ -86,6 +91,10 @@ jobs:
 
       - name: Lint
         run: npm run lint
+
+      # l10n/en.json is what Transifex translates from: a string missing from it is never translated
+      - name: Translatable strings
+        run: npm run i18n:check
 
   summary:
     permissions:

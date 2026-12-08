@@ -137,24 +137,33 @@ test('cancelling a running check stops it', async ({ page }) => {
 	// Loads the 240,000-triangle sphere, which takes most of the default 30 s on a CI runner's
 	// software renderer (see the test below that opens print check on it)
 	test.slow()
-	// A check runs in a worker of its own. Hold the second worker's script back (the first
-	// is the closed-model check), so the thickness check is still running when Cancel is
-	// pressed: on a fast machine even a large model finishes before a click lands.
+	// A check runs in a worker of its own. Hold every worker's script after the first (the
+	// session's, which measures) until Cancel has been pressed, so the thickness check is
+	// still running when the click lands: on a fast machine even a large model finishes
+	// before a click does, and on a slow one the button can take seconds to hold still
+	// while the model is drawn, so a hold of fixed length can run out first.
 	let workers = 0
+	let release = () => {}
+	const held = new Promise<void>((resolve) => { release = resolve })
 	await page.route('**/js/print-check-worker-*.mjs', async (route) => {
 		workers++
 		if (workers >= 2) {
-			await new Promise((resolve) => setTimeout(resolve, 4000))
+			await held
 		}
 		await route.continue().catch(() => {})
 	})
-	await openPrintCheck(page, 'big')
-	await expect(card(page)).toContainText('of filament (estimate)', { timeout: 10000 })
-	await card(page).getByRole('button', { name: 'Check wall thickness' }).click()
-	const cancel = card(page).getByRole('button', { name: 'Cancel' })
-	await expect(cancel).toBeVisible()
-	await cancel.click()
-	await expect(card(page).getByRole('button', { name: 'Check wall thickness' })).toBeVisible()
+	try {
+		await openPrintCheck(page, 'big')
+		await expect(card(page)).toContainText('of filament (estimate)', { timeout: 10000 })
+		await card(page).getByRole('button', { name: 'Check wall thickness' }).click()
+		const cancel = card(page).getByRole('button', { name: 'Cancel' })
+		await expect(cancel).toBeVisible()
+		await cancel.click()
+		await expect(card(page).getByRole('button', { name: 'Check wall thickness' })).toBeVisible()
+	} finally {
+		release()
+	}
+	// The cancelled check's worker is gone: nothing it would have found comes in later
 	await page.waitForTimeout(4500)
 	await expect(card(page)).not.toContainText('of the surface is thinner')
 })
@@ -394,4 +403,127 @@ test('two quick clicks while print check first loads leave nothing behind once i
 		return count
 	})
 	expect(overlays).toBe(0)
+})
+
+/**
+ * Look down at the model from above its bed, and say where on the page the middle of its top
+ * face is drawn, and how low it stands, along the bed's up
+ */
+const lookDownOnTop = (page: Page, up: 'y' | 'z') => page.evaluate((upAxis) => {
+	const viewer = (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer
+	const root = viewer.modelRoot
+	const Vector3 = root.position.constructor
+	const upward = upAxis === 'z' ? new Vector3(0, 0, 1) : new Vector3(0, 1, 0)
+	const aside = upAxis === 'z' ? new Vector3(0, 1, 0) : new Vector3(0, 0, 1)
+	root.updateWorldMatrix(true, true)
+	let low = Infinity
+	let high = -Infinity
+	const middle = new Vector3()
+	let count = 0
+	const point = new Vector3()
+	root.traverse((child: any) => {
+		const position = child.isMesh && child.geometry?.attributes?.position
+		if (!position) return
+		for (let i = 0; i < position.count; i++) {
+			point.fromBufferAttribute(position, i).applyMatrix4(child.matrixWorld)
+			const along = point.dot(upward)
+			low = Math.min(low, along)
+			high = Math.max(high, along)
+			middle.add(point)
+			count++
+		}
+	})
+	middle.divideScalar(count)
+	const top = middle.clone().addScaledVector(upward, high - middle.dot(upward))
+	const camera = viewer.camera.camera.value
+	const controls = viewer.camera.controls.value
+	camera.position.copy(top).addScaledVector(upward, 60).addScaledVector(aside, 6)
+	controls.target.copy(top)
+	controls.update()
+	camera.updateMatrixWorld(true)
+	const onScreen = top.clone().project(camera)
+	const rect = viewer.renderer.domElement.getBoundingClientRect()
+	return {
+		x: rect.left + ((onScreen.x + 1) / 2) * rect.width,
+		y: rect.top + ((1 - onScreen.y) / 2) * rect.height,
+		low,
+	}
+}, up)
+
+const lowestAlong = (page: Page, up: 'y' | 'z') => page.evaluate((upAxis) => {
+	const viewer = (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer
+	const root = viewer.modelRoot
+	const Vector3 = root.position.constructor
+	const upward = upAxis === 'z' ? new Vector3(0, 0, 1) : new Vector3(0, 1, 0)
+	root.updateWorldMatrix(true, true)
+	let low = Infinity
+	const point = new Vector3()
+	root.traverse((child: any) => {
+		const position = child.isMesh && child.geometry?.attributes?.position
+		if (!position) return
+		for (let i = 0; i < position.count; i++) {
+			low = Math.min(low, point.fromBufferAttribute(position, i).applyMatrix4(child.matrixWorld).dot(upward))
+		}
+	})
+	return low
+}, up)
+
+test('laying a T on the top of its bar stands it on the bar, overhanging less, and Undo stands it back', async ({ page }) => {
+	const { errors } = await openPrintCheck(page, 'tee')
+	await expect(card(page)).toContainText(/[1-9]\d* % of the surface overhangs/)
+	const before = (await card(page).textContent())?.match(/(\d+) % of the surface overhangs/)?.[1]
+	const up = (await card(page).getByRole('button', { name: 'Z up' }).getAttribute('aria-pressed')) === 'true' ? 'z' : 'y'
+
+	const lay = card(page).getByRole('button', { name: 'Lay on a face' })
+	await lay.click()
+	await expect(lay).toHaveAttribute('aria-pressed', 'true')
+	await expect(card(page)).toContainText('Click a face of the model to lay it on the bed')
+
+	const { x, y, low } = await lookDownOnTop(page, up)
+	await page.mouse.click(x, y)
+
+	await expect(lay).toHaveAttribute('aria-pressed', 'false')
+	// Its bar's underside lies on the bed. What overhangs still is the stem's old top, inside
+	// the bar: the file is two boxes that overlap, and that face now points down above the bed
+	await expect(card(page).getByRole('button', { name: 'Undo lay' })).toBeVisible()
+	await expect.poll(async () => Number((await card(page).textContent())?.match(/(\d+) % of the surface overhangs/)?.[1]))
+		.toBeLessThan(Number(before) / 2)
+	expect(Math.abs(await lowestAlong(page, up) - low)).toBeLessThan(1e-3)
+	await expect(card(page)).toContainText('Fits the build volume')
+
+	await card(page).getByRole('button', { name: 'Undo lay' }).click()
+	await expect(card(page)).toContainText(`${before} % of the surface overhangs`)
+	await expect(card(page).getByRole('button', { name: 'Undo lay' })).toBeHidden()
+	expect(Math.abs(await lowestAlong(page, up) - low)).toBeLessThan(1e-3)
+	expect(errors).toEqual([])
+})
+
+test('Lay on the best side lays a T where it overhangs least, on its floor, and Undo stands it back', async ({ page }) => {
+	const { errors } = await openPrintCheck(page, 'tee')
+	await expect(card(page)).toContainText(/[1-9]\d* % of the surface overhangs/)
+	const before = (await card(page).textContent())?.match(/(\d+) % of the surface overhangs/)?.[1]
+	const up = (await card(page).getByRole('button', { name: 'Z up' }).getAttribute('aria-pressed')) === 'true' ? 'z' : 'y'
+	const low = await lowestAlong(page, up)
+
+	await card(page).getByRole('button', { name: 'Lay on the best side' }).click()
+
+	await expect(card(page).getByRole('button', { name: 'Undo lay' })).toBeVisible()
+	await expect.poll(async () => Number((await card(page).textContent())?.match(/(\d+) % of the surface overhangs/)?.[1]))
+		.toBeLessThan(Number(before) / 2)
+	expect(Math.abs(await lowestAlong(page, up) - low)).toBeLessThan(1e-3)
+
+	await card(page).getByRole('button', { name: 'Undo lay' }).click()
+	await expect(card(page)).toContainText(`${before} % of the surface overhangs`)
+	expect(errors).toEqual([])
+})
+
+test('a cube on a face is already on its best side, and the card says so', async ({ page }) => {
+	const { errors } = await openPrintCheck(page, 'cube')
+	await expect(card(page)).toContainText('0 % of the surface overhangs')
+
+	await card(page).getByRole('button', { name: 'Lay on the best side' }).click()
+
+	await expect(card(page)).toContainText('This side already has the least overhang')
+	await expect(card(page).getByRole('button', { name: 'Undo lay' })).toBeHidden()
+	expect(errors).toEqual([])
 })

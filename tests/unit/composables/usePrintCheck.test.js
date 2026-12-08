@@ -2,13 +2,16 @@
  * Print check's state: what it draws (always in the scene, never in the model), what it
  * measures, and that it lets go of everything when it closes or the model changes.
  */
+import { setCutPlanes } from '../../../src/utils/cutPlanes.js'
 import * as THREE from 'three'
 import { ref, nextTick } from 'vue'
 import { usePrintCheck } from '../../../src/composables/usePrintCheck.js'
 import { openSurfaceSession, analyzeParts, measureThickness, repairParts } from '../../../src/printCheck/printCheckClient.js'
 import { measureSurface } from '../../../src/printCheck/surfaceMeasures.js'
+import { bestSide } from '../../../src/printCheck/bestSide.js'
 import { loadPrintCheckSettings, savePrintCheckSettings, flushPrintCheckSettings } from '../../../src/printCheck/printCheckSettings.js'
 import { PRINT_CHECK_DEFAULTS } from '../../../src/printCheck/printers.js'
+import { ownTransformOf } from '../../../src/utils/viewerTransforms.js'
 
 jest.mock('../../../src/printCheck/printCheckClient.js', () => ({ openSurfaceSession: jest.fn(), analyzeParts: jest.fn(), measureThickness: jest.fn(), repairParts: jest.fn() }))
 
@@ -102,6 +105,7 @@ beforeEach(() => {
 			return Promise.resolve(measureSurface(parts, request))
 		},
 		checkClosed: () => checkClosed(parts),
+		bestSide: (request) => Promise.resolve(bestSide(parts, request)),
 		close: closeSession,
 	}))
 	analyzeParts.mockImplementation((parts, { scales }) => analyze(parts, scales))
@@ -1037,5 +1041,397 @@ describe('when the mesh is checked for problems', () => {
 		printCheck.close()
 		printCheck.repairAction('check')
 		expect(printCheck.problems.value.state).toBe('idle')
+	})
+})
+
+describe('laying the model on its best side', () => {
+	/** A 2 × 40 × 40 plate stood on an edge, resting on y = 0 */
+	const standingPlate = (mesh) => {
+		const geometry = new THREE.BoxGeometry(2, 40, 40)
+		geometry.translate(0, 20, 0)
+		mesh.geometry = geometry
+	}
+
+	test('a plate stood on its edge is laid flat, on its floor, with an undo step', async () => {
+		const { root, mesh, printCheck } = setup({ fileId: 950 })
+		standingPlate(mesh)
+		printCheck.open()
+		await flush()
+
+		await printCheck.layBestSide()
+
+		const box = new THREE.Box3().setFromObject(root)
+		expect(box.max.y - box.min.y).toBeCloseTo(2, 6)
+		expect(box.min.y).toBeCloseTo(0, 6)
+		expect(printCheck.canUndoLay.value).toBe(true)
+		expect(printCheck.alreadyBest.value).toBe(false)
+		expect(printCheck.findingBestSide.value).toBe(false)
+		// The gizmo's placing, as a lay on a face records it
+		expect(ownTransformOf(root).quaternion.equals(new THREE.Quaternion())).toBe(true)
+
+		printCheck.undoLay()
+		expect(new THREE.Box3().setFromObject(root).max.y).toBeCloseTo(40, 6)
+	})
+
+	test('a cube on a face is left where it is, and the card is told so until the model moves', async () => {
+		const { root, printCheck } = setup({ fileId: 951 })
+		printCheck.open()
+		await flush()
+
+		await printCheck.layBestSide()
+
+		expect(root.quaternion.equals(new THREE.Quaternion())).toBe(true)
+		expect(printCheck.alreadyBest.value).toBe(true)
+		expect(printCheck.canUndoLay.value).toBe(false)
+
+		root.rotation.x = 0.5
+		root.updateMatrixWorld(true)
+		printCheck.onFrame()
+		expect(printCheck.alreadyBest.value).toBe(false)
+	})
+
+	test('while it works it is not asked again; an answer after closing, or after a move, lays nothing', async () => {
+		const answer = deferred()
+		const asked = jest.fn(() => answer.promise)
+		openSurfaceSession.mockImplementation((parts) => ({
+			measure: (request) => Promise.resolve(measureSurface(parts, request)),
+			checkClosed: () => checkClosed(parts),
+			bestSide: asked,
+			close: closeSession,
+		}))
+		const { root, mesh, printCheck } = setup({ fileId: 952 })
+		standingPlate(mesh)
+		printCheck.open()
+		await flush()
+
+		const working = printCheck.layBestSide()
+		expect(printCheck.findingBestSide.value).toBe(true)
+		printCheck.layBestSide()
+		expect(asked).toHaveBeenCalledTimes(1)
+
+		printCheck.close()
+		answer.resolve({ down: [1, 0, 0], better: true, overhangArea: 0, contactArea: 1600, totalArea: 3520, current: { overhangArea: 0, contactArea: 80 } })
+		await working
+		expect(root.quaternion.equals(new THREE.Quaternion())).toBe(true)
+		expect(printCheck.findingBestSide.value).toBe(false)
+
+		// Moved by the gizmo while the side was found: the side was for where it was
+		const later = deferred()
+		asked.mockImplementation(() => later.promise)
+		printCheck.open()
+		await flush()
+		const again = printCheck.layBestSide()
+		root.position.x += 5
+		root.updateMatrixWorld(true)
+		later.resolve({ down: [1, 0, 0], better: true, overhangArea: 0, contactArea: 1600, totalArea: 3520, current: { overhangArea: 0, contactArea: 80 } })
+		await again
+		expect(root.quaternion.equals(new THREE.Quaternion())).toBe(true)
+		expect(printCheck.canUndoLay.value).toBe(false)
+	})
+})
+
+describe('laying the model on its best side, when things change or fail', () => {
+	const plate = (mesh) => {
+		const geometry = new THREE.BoxGeometry(2, 40, 40)
+		geometry.translate(0, 20, 0)
+		mesh.geometry = geometry
+	}
+	const answer = { down: [1, 0, 0], better: true, overhangArea: 0, contactArea: 1600, totalArea: 3520, current: { overhangArea: 0, contactArea: 80 } }
+	const withSearch = (bestSide) => openSurfaceSession.mockImplementation((parts) => ({
+		measure: (request) => Promise.resolve(measureSurface(parts, request)),
+		checkClosed: () => checkClosed(parts),
+		bestSide,
+		close: closeSession,
+	}))
+
+	test('an answer that comes after the way up changed lays nothing: it was best for the other way', async () => {
+		const later = deferred()
+		withSearch(() => later.promise)
+		const { root, mesh, printCheck } = setup({ fileId: 960 })
+		plate(mesh)
+		printCheck.open()
+		await flush()
+
+		const working = printCheck.layBestSide()
+		printCheck.setUp('z')
+		later.resolve(answer)
+		await working
+
+		expect(root.quaternion.equals(new THREE.Quaternion())).toBe(true)
+		expect(printCheck.canUndoLay.value).toBe(false)
+		expect(printCheck.findingBestSide.value).toBe(false)
+	})
+
+	test('an answer that comes after the overhang angle changed lays nothing', async () => {
+		const later = deferred()
+		withSearch(() => later.promise)
+		const { root, mesh, printCheck } = setup({ fileId: 961 })
+		plate(mesh)
+		printCheck.open()
+		await flush()
+
+		const working = printCheck.layBestSide()
+		printCheck.setOverhangAngle(60)
+		later.resolve(answer)
+		await working
+
+		expect(root.quaternion.equals(new THREE.Quaternion())).toBe(true)
+		expect(printCheck.canUndoLay.value).toBe(false)
+	})
+
+	test('an answer that comes after the unit changed lays nothing', async () => {
+		const later = deferred()
+		withSearch(() => later.promise)
+		let unit = 1
+		const { root, mesh, printCheck } = setup({ fileId: 962, mmPerUnit: () => unit })
+		plate(mesh)
+		printCheck.open()
+		await flush()
+
+		const working = printCheck.layBestSide()
+		unit = 25.4
+		printCheck.unitChanged()
+		later.resolve(answer)
+		await working
+
+		expect(root.quaternion.equals(new THREE.Quaternion())).toBe(true)
+	})
+
+	test('a search that fails says so, until the next press', async () => {
+		const search = jest.fn(() => Promise.reject(new Error('out of memory')))
+		withSearch(search)
+		const { mesh, printCheck } = setup({ fileId: 963 })
+		plate(mesh)
+		printCheck.open()
+		await flush()
+
+		await printCheck.layBestSide()
+		expect(printCheck.bestSideFailed.value).toBe(true)
+		expect(printCheck.findingBestSide.value).toBe(false)
+
+		search.mockImplementation(() => Promise.resolve(answer))
+		const again = printCheck.layBestSide()
+		expect(printCheck.bestSideFailed.value).toBe(false)
+		await again
+	})
+
+	test('the failure is no longer said once the way up changes: it was for the other way', async () => {
+		withSearch(() => Promise.reject(new Error('out of memory')))
+		const { mesh, printCheck } = setup({ fileId: 965 })
+		plate(mesh)
+		printCheck.open()
+		await flush()
+
+		await printCheck.layBestSide()
+		expect(printCheck.bestSideFailed.value).toBe(true)
+		printCheck.setUp('z')
+		expect(printCheck.bestSideFailed.value).toBe(false)
+	})
+
+	test('a search stopped by closing is not a failure', async () => {
+		const later = deferred()
+		withSearch(() => later.promise)
+		const { mesh, printCheck } = setup({ fileId: 964 })
+		plate(mesh)
+		printCheck.open()
+		await flush()
+
+		const working = printCheck.layBestSide()
+		printCheck.close()
+		later.reject(new Error('worker ended'))
+		await working
+		expect(printCheck.bestSideFailed.value).toBe(false)
+	})
+})
+
+describe('laying the model on a face', () => {
+	// Each test opens a file of its own id: Print check remembers the up chosen for each file
+	// Looking at the cube's +z face from in front of it
+	const lookingAtFront = () => {
+		const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 1000)
+		camera.position.set(0, 5, 40)
+		camera.lookAt(0, 5, 0)
+		camera.updateMatrixWorld(true)
+		return camera
+	}
+	const clickAt = (x, y) => ({
+		target: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }) },
+		clientX: x,
+		clientY: y,
+	})
+	const facing = (mesh, local) => {
+		mesh.updateWorldMatrix(true, false)
+		return local.clone().applyMatrix3(new THREE.Matrix3().getNormalMatrix(mesh.matrixWorld)).normalize()
+	}
+
+	test('asking for a face, a click on one lays the model on it and stops asking', async () => {
+		const { root, mesh, printCheck } = setup({ fileId: 900 })
+		printCheck.open()
+		await flush()
+
+		printCheck.setLaying(true)
+		expect(printCheck.laying.value).toBe(true)
+		expect(printCheck.layAt(clickAt(50, 50), lookingAtFront())).toBe(true)
+
+		const front = facing(mesh, new THREE.Vector3(0, 0, 1))
+		expect(front.y).toBeCloseTo(-1, 6)
+		// Still standing on the floor it stood on
+		const box = new THREE.Box3().setFromObject(root)
+		expect(box.min.y).toBeCloseTo(0, 6)
+		expect(printCheck.laying.value).toBe(false)
+		expect(printCheck.canUndoLay.value).toBe(true)
+		// Recorded as the gizmo's placing, so Reset and thumbnails know the model's own
+		expect(ownTransformOf(root).quaternion.equals(new THREE.Quaternion())).toBe(true)
+	})
+
+	test('a click on nothing keeps asking, and is taken so nothing else gets it', async () => {
+		const { root, printCheck } = setup({ fileId: 900 })
+		printCheck.open()
+		await flush()
+		printCheck.setLaying(true)
+
+		expect(printCheck.layAt(clickAt(1, 1), lookingAtFront())).toBe(true)
+
+		expect(printCheck.laying.value).toBe(true)
+		expect(root.quaternion.equals(new THREE.Quaternion())).toBe(true)
+	})
+
+	test('a drag that turns the view and ends over the model lays nothing, and keeps asking', async () => {
+		const { root, printCheck } = setup({ fileId: 900 })
+		printCheck.open()
+		await flush()
+		printCheck.setLaying(true)
+
+		printCheck.notePointerDown({ clientX: 20, clientY: 50 })
+		expect(printCheck.layAt(clickAt(50, 50), lookingAtFront())).toBe(true)
+		expect(printCheck.laying.value).toBe(true)
+		expect(root.quaternion.equals(new THREE.Quaternion())).toBe(true)
+
+		// A press and release in one place is a click
+		printCheck.notePointerDown({ clientX: 49, clientY: 51 })
+		expect(printCheck.layAt(clickAt(50, 50), lookingAtFront())).toBe(true)
+		expect(printCheck.laying.value).toBe(false)
+	})
+
+	test('not asking, a click is left to the others', async () => {
+		const { root, printCheck } = setup({ fileId: 900 })
+		printCheck.open()
+		await flush()
+
+		expect(printCheck.layAt(clickAt(50, 50), lookingAtFront())).toBe(false)
+		expect(root.quaternion.equals(new THREE.Quaternion())).toBe(true)
+	})
+
+	test('Undo puts the model back, one lay at a time', async () => {
+		const { root, printCheck } = setup({ fileId: 900 })
+		printCheck.open()
+		await flush()
+		const start = root.matrix.clone()
+		printCheck.setLaying(true)
+		printCheck.layAt(clickAt(50, 50), lookingAtFront())
+		const first = root.matrix.clone()
+		printCheck.setLaying(true)
+		printCheck.layAt(clickAt(50, 50), lookingAtFront())
+
+		printCheck.undoLay()
+		root.matrix.elements.forEach((value, i) => expect(value).toBeCloseTo(first.elements[i], 9))
+		expect(printCheck.canUndoLay.value).toBe(true)
+		printCheck.undoLay()
+		root.matrix.elements.forEach((value, i) => expect(value).toBeCloseTo(start.elements[i], 9))
+		expect(printCheck.canUndoLay.value).toBe(false)
+	})
+
+	test('a move after a lay, with the gizmo or its Reset, forgets the undo steps rather than undoing the move', async () => {
+		const { root, printCheck } = setup({ fileId: 900 })
+		printCheck.open()
+		await flush()
+		printCheck.setLaying(true)
+		printCheck.layAt(clickAt(50, 50), lookingAtFront())
+		// The lay itself is no move of anyone else's
+		printCheck.onFrame()
+		expect(printCheck.canUndoLay.value).toBe(true)
+
+		root.position.x += 50
+		root.updateMatrixWorld(true)
+		printCheck.onFrame()
+		expect(printCheck.canUndoLay.value).toBe(false)
+		const moved = root.matrix.clone()
+		printCheck.undoLay()
+		expect(root.matrix.equals(moved)).toBe(true)
+	})
+
+	test('a face drawn wound the wrong way is laid by the side that was clicked, not the one behind it', async () => {
+		const { mesh, printCheck } = setup({ fileId: 900 })
+		const index = mesh.geometry.index
+		for (let i = 0; i < index.count; i += 3) {
+			const b = index.getX(i + 1)
+			index.setX(i + 1, index.getX(i + 2))
+			index.setX(i + 2, b)
+		}
+		mesh.material.side = THREE.DoubleSide
+		printCheck.open()
+		await flush()
+		printCheck.setLaying(true)
+
+		printCheck.layAt(clickAt(50, 50), lookingAtFront())
+
+		expect(facing(mesh, new THREE.Vector3(0, 0, 1)).y).toBeCloseTo(-1, 6)
+	})
+
+	test('with the cut open, the inside of a far wall clicked through it is the face laid, not the near one cut away', async () => {
+		const { mesh, printCheck } = setup({ fileId: 900 })
+		// The cross-section draws both sides, and keeps what is behind the cube's middle
+		mesh.material.side = THREE.DoubleSide
+		mesh.updateWorldMatrix(true, false)
+		const middle = new THREE.Box3().setFromObject(mesh).getCenter(new THREE.Vector3())
+		setCutPlanes(() => [new THREE.Plane(new THREE.Vector3(0, 0, -1), middle.z)])
+		printCheck.open()
+		await flush()
+		printCheck.setLaying(true)
+
+		printCheck.layAt(clickAt(50, 50), lookingAtFront())
+
+		expect(facing(mesh, new THREE.Vector3(0, 0, -1)).y).toBeCloseTo(-1, 6)
+		setCutPlanes(null)
+	})
+
+	test('closing stops asking and forgets the undo steps; the model stays as it was laid', async () => {
+		const { root, printCheck } = setup({ fileId: 900 })
+		printCheck.open()
+		await flush()
+		printCheck.setLaying(true)
+		printCheck.layAt(clickAt(50, 50), lookingAtFront())
+		printCheck.setLaying(true)
+		const laid = root.quaternion.clone()
+
+		printCheck.close()
+
+		expect(printCheck.laying.value).toBe(false)
+		expect(printCheck.canUndoLay.value).toBe(false)
+		expect(root.quaternion.equals(laid)).toBe(true)
+	})
+
+	test('another model stops asking and forgets the undo steps', async () => {
+		const { root, modelRoot, printCheck } = setup({ fileId: 900 })
+		printCheck.open()
+		await flush()
+		printCheck.setLaying(true)
+		printCheck.layAt(clickAt(50, 50), lookingAtFront())
+		printCheck.setLaying(true)
+
+		modelRoot.value = root.clone()
+		await nextTick()
+
+		expect(printCheck.laying.value).toBe(false)
+		expect(printCheck.canUndoLay.value).toBe(false)
+	})
+
+	test('a G-code toolpath is never laid on a face', () => {
+		const { printCheck } = setup({ filename: 'part.gcode' })
+		printCheck.open()
+
+		printCheck.setLaying(true)
+
+		expect(printCheck.laying.value).toBe(false)
 	})
 })

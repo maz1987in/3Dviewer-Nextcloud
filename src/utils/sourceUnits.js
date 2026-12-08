@@ -12,8 +12,6 @@
  *
  * metres
  *   gltf, glb, vrm   glTF is metres by specification; GLTFLoader keeps it.
- *   usd, usda, usdc, usdz
- *                    USD as written by every tool this app meets (metersPerUnit = 1).
  *   dae              ColladaLoader scales the scene by the file's <unit meter=…>, so the
  *                    scene is in metres whatever the file was written in.
  *   ifc              web-ifc applies the file's IfcUnitAssignment and returns metres: a
@@ -50,6 +48,11 @@
  *                    shrinks a model larger than 50 units to 5, for lighting, and records
  *                    that factor in userData.viewerScale, which is divided back out; see
  *                    `fbxUnit` and `viewerScale`.
+ *   usdz, usd, usda, usdc
+ *                    the stage's metersPerUnit, in metres per unit; centimetres when absent,
+ *                    as USD has it. three's USDLoader scales the root by it and the app's
+ *                    loader records it as userData.usdMetersPerUnit, and the scale as
+ *                    userData.viewerScale, which is divided back out; see `usdzUnit`.
  *   3mf              the `unit` attribute of the file's <model> (micron, millimeter,
  *                    centimeter, inch, foot or meter; millimeter when absent). three's
  *                    ThreeMFLoader reads it but never applies it, so the scene keeps the
@@ -227,8 +230,23 @@ export function fbxUnit(root) {
 }
 
 /**
+ * The unit a USDZ stage is written in, from its metersPerUnit (centimetres when the stage
+ * has none), which the app's USDZ loader records as the root's `userData.usdMetersPerUnit`.
+ * The loader also scales the stage by it into metres, and records that as viewerScale.
+ *
+ * @param {?THREE.Object3D} root - The loaded model
+ * @return {?number} Millimetres per file unit, or null when not recorded or not a length
+ */
+export function usdzUnit(root) {
+	const metres = Number(recorded(root, (data) => data.usdMetersPerUnit))
+	const millimetres = metres * METRE
+	return isLength(metres) && isLength(millimetres) ? millimetres : null
+}
+
+/**
  * The uniform scale the viewer's loader applied to a model to fit it to its lighting (the
- * FBX loader does, to a model larger than 50 units): `userData.viewerScale`. A scene unit
+ * FBX loader does, to a model larger than 50 units), or to bring its unit to the scene's
+ * (the USDZ loader, by the stage's metersPerUnit): `userData.viewerScale`. A scene unit
  * is then 1/viewerScale of a file unit.
  *
  * @param {?THREE.Object3D} root - The loaded model
@@ -376,6 +394,9 @@ export function millimetresPerFileUnit(filename, root = null, chosenUnit = null)
 	if (extension === 'fbx') {
 		return fbxUnit(root) ?? CENTIMETRE
 	}
+	if (['usdz', 'usd', 'usda', 'usdc'].includes(extension)) {
+		return usdzUnit(root) ?? METRE
+	}
 	return SOURCE_UNITS[extension] ?? MILLIMETRE
 }
 
@@ -459,4 +480,16 @@ export function formatLength(value, minDecimals = 3) {
 	const decimals = Math.max(minDecimals, 2 - Math.floor(Math.log10(Math.abs(value))))
 	// Smaller than a billionth of the unit: a long row of zeros says less than an exponent
 	return decimals > 9 ? value.toExponential(2) : value.toFixed(decimals)
+}
+
+/**
+ * A change's size as the key writes it: as many decimals as the stats give a length of
+ * that size, and three significant figures under one of the unit
+ *
+ * @param {number} size - In the panel's unit
+ * @return {string} For example "12.3", "0.500" or "0.00343"
+ */
+export function changeDigits(size) {
+	const magnitude = Math.abs(size)
+	return formatLength(size, magnitude >= 10 ? 1 : (magnitude >= 1 ? 2 : 3))
 }

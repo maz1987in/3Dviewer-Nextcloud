@@ -7,7 +7,7 @@
 	<description><![CDATA[A comprehensive 3D model viewer that allows you to view, interact with, and analyze 3D models directly within Nextcloud. Supports 25+ formats across mesh, CAD, BIM, point cloud and Gaussian splat families with full material and texture support.
 
 **📦 Format Support:**
-- 🎨 Mesh formats: GLB, GLTF, OBJ+MTL, STL, PLY, FBX, 3MF, 3DS, DAE, X3D, VRML, OFF, AMF
+- 🎨 Mesh formats: GLB, GLTF, OBJ+MTL, STL, PLY, FBX, 3MF, 3DS, DAE, X3D, VRML, OFF, AMF, USDZ
 - 🏗️ CAD formats: STEP (.step/.stp), IGES (.iges/.igs), BREP (.brep/.brp), FCSTD (FreeCAD) — powered by a shared OpenCascade (OCCT) runtime
 - 🏛️ BIM formats: IFC (via web-ifc WASM), BIM (dotbim JSON), 3DM (Rhinoceros via rhino3dm WASM)
 - 🛰️ Point clouds: LAS, LAZ, E57, PCD, XYZ and PLY scans, coloured by their colours, height, intensity or classification, and thinned to what the device can draw
@@ -25,7 +25,7 @@
 **🎮 Interactive Features:**
 - 🎯 3D Camera Controller: Enhanced intuitive circular controller for precise camera navigation with improved controls
 - 🔄 Model comparison: Side-by-side viewing with synchronized controls, against another file or an earlier version of the same file
-- 🕘 Compare with an earlier version: Pick one of the versions Nextcloud kept and see what changed, side by side or as a see-through ghost over the current model
+- 🕘 Compare with an earlier version: Pick one of the versions Nextcloud kept and see what changed, side by side or as a see-through ghost over the current model, with the model coloured where material was added or taken away
 - 🧩 Parts: A tree of the model's parts: hide a part, show only one, zoom to it, or find it by name, and click a part in the model to find it in the list. IFC elements are listed by storey, with their type and property sets
 - 📝 Shared notes: Annotations and measurements are saved with the model and shown to everyone who can open it
 - 🔔 Note notifications: When someone adds a note, the model's owner and earlier note authors are notified, and changes show in the Activity stream under a "3D Viewer" filter
@@ -114,6 +114,8 @@ Built with Three.js for high-performance WebGL rendering. ✨]]></description>
 		<post-migration>
 			<!-- Retire the per-user thumbnail store; thumbnails now live under thumbnails-v2 -->
 			<step>OCA\ThreeDViewer\Repair\RemoveLegacyThumbnails</step>
+			<!-- Map the formats a new version adds; a type the site maps on its own is kept -->
+			<step>OCA\ThreeDViewer\Repair\RegisterThreeDMimeTypes</step>
 		</post-migration>
 		<install>
 			<!-- Register 3D model MIME types in database and create config files -->

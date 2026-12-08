@@ -159,7 +159,7 @@
 </template>
 
 <script>
-import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick, toRaw } from 'vue'
 import ViewerIcon from './ViewerIcon.vue'
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import { translate as t } from '@nextcloud/l10n'
@@ -219,6 +219,19 @@ export default {
 			type: Boolean,
 			default: false,
 		},
+		// Send only the parts showing (the tools panel's "Only the parts showing"): a copy
+		// is always written, as the file holds every part
+		shownOnly: {
+			type: Boolean,
+			default: false,
+		},
+
+		// Send only these parts (the tools panel's "Only the parts chosen"), as chosen when
+		// the dialog opened; null for every part. A copy is always written, as for shownOnly
+		chosenParts: {
+			type: Array,
+			default: null,
+		},
 	},
 
 	emits: ['close', 'success', 'error'],
@@ -269,6 +282,8 @@ export default {
 			fileId: props.fileId,
 			unitChosen: props.unitChosen,
 			millimetresPerUnit: props.millimetresPerUnit,
+			shownOnly: props.shownOnly,
+			chosen: props.chosenParts,
 		}))
 
 		/**
@@ -320,6 +335,12 @@ export default {
 		 * @param {string} format - Export format ('stl', 'obj', 'ply' or '3mf')
 		 * @return {Promise<Blob>} Exported blob
 		 */
+		// What leaves out the parts not showing or not chosen, loaded only when some are to be
+		const loadShown = async () => (props.shownOnly || props.chosenParts
+			// The model's own nodes, not proxies of them, which would match none of it
+			? (await import('../utils/shownForExport.js')).exportScope({ shown: props.shownOnly, chosen: props.chosenParts && toRaw(props.chosenParts).map((node) => toRaw(node)) })
+			: null)
+
 		const exportModel = async (format = 'stl') => {
 			if (!props.modelObject) {
 				throw new Error('No model object provided')
@@ -332,13 +353,14 @@ export default {
 
 			try {
 				let exportedBlob
+				const shown = await loadShown()
 
 				if (format === 'stl') {
 					const { STLExporter } = await import('three/examples/jsm/exporters/STLExporter.js')
 					const exporter = new STLExporter()
 					exportMessage.value = t('threedviewer', 'Converting to STL format...')
 					await new Promise(resolve => setTimeout(resolve, 100))
-					const result = parseInMillimetres(props.modelObject, props.millimetresPerUnit, () => exporter.parse(props.modelObject, { binary: true }))
+					const result = parseInMillimetres(props.modelObject, props.millimetresPerUnit, () => exporter.parse(props.modelObject, { binary: true }), { shown })
 					exportMessage.value = t('threedviewer', 'Creating file...')
 					await new Promise(resolve => setTimeout(resolve, 100))
 					// Match useExport.js: STL is a first-class format with a registered MIME.
@@ -348,7 +370,7 @@ export default {
 					const exporter = new OBJExporter()
 					exportMessage.value = t('threedviewer', 'Converting to OBJ format...')
 					await new Promise(resolve => setTimeout(resolve, 100))
-					const result = parseInMillimetres(props.modelObject, props.millimetresPerUnit, () => exporter.parse(props.modelObject))
+					const result = parseInMillimetres(props.modelObject, props.millimetresPerUnit, () => exporter.parse(props.modelObject), { shown })
 					exportMessage.value = t('threedviewer', 'Creating file...')
 					await new Promise(resolve => setTimeout(resolve, 100))
 					exportedBlob = new Blob([result], { type: 'model/obj' })
@@ -358,7 +380,7 @@ export default {
 					exportMessage.value = t('threedviewer', 'Converting to PLY format...')
 					await new Promise(resolve => setTimeout(resolve, 100))
 					// parse(object, onDone, options): passed second, the options were ignored
-					const result = parseInMillimetres(props.modelObject, props.millimetresPerUnit, () => exporter.parse(props.modelObject, null, { binary: true, littleEndian: true }))
+					const result = parseInMillimetres(props.modelObject, props.millimetresPerUnit, () => exporter.parse(props.modelObject, null, { binary: true, littleEndian: true }), { shown })
 					exportMessage.value = t('threedviewer', 'Creating file...')
 					await new Promise(resolve => setTimeout(resolve, 100))
 					exportedBlob = new Blob([result], { type: 'application/octet-stream' })
@@ -366,7 +388,8 @@ export default {
 					exportMessage.value = t('threedviewer', 'Converting to 3MF format…')
 					const { build3MF } = await import('../utils/threeMFWriter.js')
 					// Written in millimetres, as the other formats; null when there is no mesh to write
-					const result = await build3MF(props.modelObject, { millimetresPerUnit: props.millimetresPerUnit })
+					const scope = shown ? (fn) => shown.withShownOnly(props.modelObject, fn) : undefined
+					const result = await build3MF(props.modelObject, { millimetresPerUnit: props.millimetresPerUnit, scope })
 					if (!result) {
 						throw new Error(t('threedviewer', 'This model has no surface to write to a 3MF file'))
 					}
@@ -477,7 +500,8 @@ export default {
 					filename = sentName(props.filename || filename)
 				} else {
 					// G-code is lines, and a point cloud has no faces: either would be an empty file
-					if (!hasSurface(props.modelObject)) {
+					const shown = await loadShown()
+					if (!hasSurface(props.modelObject, { shown })) {
 						throw new Error(isPassthrough.value
 							? t('threedviewer', '{name} cannot open a {format} file from a link, and this model has no surface to convert', { name: slicer.name, format: sourceExtension.value.toUpperCase() })
 							: t('threedviewer', 'This model has no surface to write to a {format} file', { format: fmt.toUpperCase() }))

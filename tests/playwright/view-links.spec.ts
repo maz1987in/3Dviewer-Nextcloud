@@ -432,3 +432,115 @@ test('the share list belongs to its button and closes on Escape', async ({ page 
 	// And the panel itself stays open
 	await expect(panel).toBeVisible()
 })
+
+/** Which of the two boxes each viewer draws, by name. */
+const drawnBoxes = (page: Page, lite = false) => page.evaluate((isLite) => {
+	const viewer = isLite
+		? (document.querySelector('#threedviewer-public') as any)._vnode.component.subTree.component.proxy
+		: (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer
+	const model = isLite ? viewer.linkModel : viewer.modelRoot
+	const names: string[] = []
+	model.traverseVisible((node: any) => { if (node.isMesh && node.layers.isEnabled(0)) names.push(node.name) })
+	return names.sort()
+}, lite)
+
+const tools = (page: Page) => page.locator('.slide-out-panel')
+const partRow = (page: Page, name: RegExp) => tools(page).getByRole('tree', { name: 'Parts' }).getByRole('treeitem', { name })
+const partAction = (page: Page, name: string) => tools(page).getByRole('group', { name: 'Selected part' }).getByRole('button', { name, exact: true })
+
+/** Open Parts and isolate one of the boxes. */
+async function isolate(page: Page, name: RegExp) {
+	await tools(page).getByRole('button', { name: 'Parts', exact: true }).click()
+	await partRow(page, name).click()
+	await partAction(page, 'Isolate').click()
+	await expect(partAction(page, 'Isolate')).toHaveAttribute('aria-pressed', 'true')
+}
+
+test('a link copied with a part isolated opens with the same part isolated', async ({ page, context, browser }) => {
+	await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+	await open(page)
+	await isolate(page, /^left/)
+	await tools(page).getByRole('button', { name: /^Copy link to this view/ }).click()
+	const view = new URL(await page.evaluate(() => navigator.clipboard.readText())).searchParams.get('view')!
+	// Two parts: the first drawn, the second hidden
+	expect(decode(view).p).toEqual([2, 1, 1])
+
+	const colleague = await browser.newPage()
+	const { errors } = await open(colleague, `view=${view}`)
+	await expect(colleague.locator('.toast', { hasText: 'Some parts are hidden in this view' })).toBeVisible()
+	await expect.poll(() => drawnBoxes(colleague)).toEqual(['left'])
+	// The Parts panel says so, and brings the other part back
+	await tools(colleague).getByRole('button', { name: 'Parts', exact: true }).click()
+	await expect(partRow(colleague, /^left/)).toHaveAccessibleName(/isolated/)
+	await tools(colleague).getByRole('button', { name: 'Show all', exact: true }).click()
+	await expect.poll(() => drawnBoxes(colleague)).toEqual(['left', 'right'])
+	expect(errors).toEqual([])
+	await colleague.close()
+})
+
+test('a link copied with a part chosen opens with the same part chosen, beside a part hidden', async ({ page, context, browser }) => {
+	await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+	await open(page)
+	await tools(page).getByRole('button', { name: 'Parts', exact: true }).click()
+	await partRow(page, /^left/).click()
+	await partAction(page, 'Hide').click()
+	await partRow(page, /^right/).click()
+	await tools(page).getByRole('button', { name: /^Copy link to this view/ }).click()
+	const view = new URL(await page.evaluate(() => navigator.clipboard.readText())).searchParams.get('view')!
+	// Two parts: the second chosen, the first hidden
+	expect(decode(view).s).toEqual([2, 3, 0, 1, 1])
+	expect(decode(view).p).toEqual([2, 0, 1, 1])
+
+	const colleague = await browser.newPage()
+	const { errors } = await open(colleague, `view=${view}`)
+	await expect.poll(() => drawnBoxes(colleague)).toEqual(['right'])
+	await tools(colleague).getByRole('button', { name: 'Parts', exact: true }).click()
+	await expect(partRow(colleague, /^right/)).toHaveAttribute('aria-selected', 'true')
+	await expect(partRow(colleague, /^left/)).toHaveAttribute('aria-selected', 'false')
+	expect(errors).toEqual([])
+	await colleague.close()
+})
+
+test('a bookmark keeps the parts hidden when it was saved', async ({ page }) => {
+	await open(page)
+	await isolate(page, /^right/)
+	await tools(page).getByRole('button', { name: 'Save View' }).click()
+	await tools(page).getByRole('button', { name: 'Show all', exact: true }).click()
+	await expect.poll(() => drawnBoxes(page)).toEqual(['left', 'right'])
+
+	await tools(page).getByRole('button', { name: 'View 1', exact: true }).click()
+	await expect.poll(() => drawnBoxes(page)).toEqual(['right'])
+})
+
+test('the light viewer hides what a link hides, says so, and shows it all again', async ({ page, context }) => {
+	await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+	const { errors } = await open(page, `view=${link({ c: camera, p: [2, 1, 1] })}`, VISITOR)
+	const note = page.locator('.viewer-parts-note')
+	await expect(note).toContainText('Some parts are hidden in this view')
+	await expect.poll(() => drawnBoxes(page, true)).toEqual(['left'])
+
+	// A visitor's own link keeps them hidden
+	await page.getByRole('button', { name: 'Copy link to this view' }).click()
+	const copied = new URL(await page.evaluate(() => navigator.clipboard.readText()))
+	expect(decode(copied.searchParams.get('view')!).p).toEqual([2, 1, 1])
+
+	await note.getByRole('button', { name: 'Show all' }).click()
+	await expect(note).toHaveCount(0)
+	await expect.poll(() => drawnBoxes(page, true)).toEqual(['left', 'right'])
+	expect(errors).toEqual([])
+})
+
+test('a link made for a file with other parts hides nothing', async ({ page, browser }) => {
+	const stale = link({ c: camera, p: [3, 1, 2] })
+	await open(page, `view=${stale}`, VISITOR)
+	await expect.poll(() => drawnBoxes(page, true)).toEqual(['left', 'right'])
+	await expect(page.locator('.viewer-parts-note')).toHaveCount(0)
+
+	const colleague = await browser.newPage()
+	await open(colleague, `view=${stale}`)
+	// The link's camera still applies
+	near((await shown(colleague)).inModel.position, [30, 40, 50])
+	expect(await drawnBoxes(colleague)).toEqual(['left', 'right'])
+	await expect(colleague.locator('.toast', { hasText: 'Some parts are hidden' })).toHaveCount(0)
+	await colleague.close()
+})

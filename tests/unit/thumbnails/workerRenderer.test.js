@@ -109,6 +109,20 @@ describe('renderInWorker', () => {
 		expect(worker.terminated).toBe(1)
 	})
 
+	it('hands the worker where each companion is, which a copied file does not keep', async () => {
+		const texture = Object.assign(new File(['png'], 'checker.png'), { _relativePath: 'textures/checker.png', _usdKeys: ['textures/checker.png'] })
+		const plain = new File(['mtl'], 'box.mtl')
+		const promise = renderInWorker({ ...job(), additionalFiles: [texture, plain] }, { timeoutMs: 30000 })
+
+		const [{ message }] = workers[0].posted
+		expect(message.filePaths).toEqual([
+			{ relativePath: 'textures/checker.png', usdKeys: ['textures/checker.png'] },
+			{ relativePath: null, usdKeys: null },
+		])
+		workers[0].emit({ ok: true, blob: { size: 1 } })
+		await promise
+	})
+
 	it('hands the worker the app web root it cannot read itself', async () => {
 		window._oc_appswebroots = { threedviewer: '/cloud/custom_apps/threedviewer' }
 		try {

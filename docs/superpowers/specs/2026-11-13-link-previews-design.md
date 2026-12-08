@@ -16,7 +16,7 @@ A link to a model pasted into Talk, Text, Collectives, Deck or Mail shows as a b
 
 ## Non-goals
 
-- Cards on public pages (a public Text or Collectives share). See "Follow-ups".
+- Cards on public pages (a public Text or Collectives share). See "Follow-ups": share links get them since `2026-12-06-share-link-cards-design.md`.
 - A 3D view inside the card. The card is a picture and a button; the viewer opens in its own tab.
 
 ## Decisions
@@ -41,6 +41,6 @@ A link to a model pasted into Talk, Text, Collectives, Deck or Mail shows as a b
 
 ## Follow-ups
 
-- **Public share links (`/s/{token}`).** Not done. `IPublicReferenceProvider` resolves on public pages with the page's share token, and the safe version must check the token's password session and that the linked file is inside that share. That is a second access model to get right, with its own tests, for a smaller audience (readers of a public Text or Collectives page).
+- **Public share links (`/s/{token}`).** Done in `2026-12-06-share-link-cards-design.md`: a share link to a model gets the card on signed-in and public pages, by the link's own share rather than the page's; a password share only for a signed-in reader whose files hold the model.
 - A card for Files links to models with a "3D" button, if core ever lets a provider decline a match.
 - A Text/Talk end-to-end test. The real-server suite has neither app installed; it checks the resolve endpoint and the built card on the Files page instead.

@@ -65,6 +65,18 @@ class ModelDependencyResolver
      */
     private const BLANKS = " \t\n\r\v\f";
 
+    /**
+     * How many `@` marks a text layer's scan looks at. A stage names a few asset paths, a
+     * large one some thousands; 16 MiB of `@` alone would be eight million turns of the scan.
+     */
+    private const USD_MAX_MARKS = 100000;
+
+    /** Longer than any path a file system takes; a longer `@…@` span is not an asset path. */
+    private const USD_MAX_PATH_LENGTH = 4096;
+
+    /** The images a USD stage may name that are served; mirrors COMPANION in src/loaders/usdCompanions.js. */
+    private const USD_IMAGE = '/\.(?:png|jpe?g)$/i';
+
     /** @psalm-suppress PossiblyUnusedMethod Constructed via DI container */
     public function __construct(
         private readonly PathLocator $pathLocator,
@@ -132,6 +144,7 @@ class ModelDependencyResolver
             'gltf' => $this->gltfDependencies($model),
             'dae', 'x3d' => $this->xmlDependencies($model),
             'fbx', '3ds' => $this->binaryDependencies($model),
+            'usd', 'usda', 'usdc' => $this->usdDependencies($model),
             // STL, PLY, GLB and the rest carry their data inline, so they declare nothing
             // and nothing beside them is reachable through this route.
             default => [],
@@ -432,6 +445,92 @@ class ModelDependencyResolver
         }
 
         return $map;
+    }
+
+    /**
+     * The images a loose USD stage names: between `@` marks in a text layer, from the
+     * token table of a binary one (see BinaryModelScanner::usdTexturePaths). A `.usd` is
+     * either, told apart by the crate's magic. The layers it references are not taken:
+     * they are models, which hasDependencyExtension() would refuse anyway, and a layer's
+     * own textures are not the shared stage's declarations. Mirrors fetchUsdDependencies()
+     * in src/loaders/multiFileHelpers.js, which asks a public share only for the images.
+     *
+     * @return array<string, string>
+     */
+    private function usdDependencies(File $model): array
+    {
+        $paths = [];
+        if ($this->head($model, 8) === 'PXR-USDC') {
+            try {
+                $handle = $model->fopen('r');
+            } catch (\Throwable) {
+                return [];
+            }
+            if (!is_resource($handle)) {
+                return [];
+            }
+
+            try {
+                $paths = BinaryModelScanner::usdTexturePaths($handle);
+            } finally {
+                fclose($handle);
+            }
+        } else {
+            $paths = self::usdImagePaths($this->head($model, self::DEPENDENCY_SCAN_BYTES));
+        }
+
+        /** @var array<string, string> $map */
+        $map = [];
+        foreach ($paths as $path) {
+            // The file served is what the path names once normalised: a `file:` URL loses
+            // its query and fragment, so `file:///x/a.mtl?.png` is a.mtl, not an image
+            $normalised = $this->normalise($path);
+            if ($normalised !== null && preg_match(self::USD_IMAGE, basename($normalised)) === 1) {
+                $this->register($map, $path);
+            }
+        }
+
+        return $map;
+    }
+
+    /**
+     * The image paths between `@` marks in a text USD layer, up to MAX_TEXTURES.
+     *
+     * A forward scan rather than preg_match_all(): a crafted layer of millions of `@a.png@`
+     * would have every match built into an array before any was looked at. A value that
+     * runs over a line end is no asset path, and its closing `@` is tried as an opening
+     * one, as the pattern `@([^@\r\n]*)@` would; one longer than any path is skipped whole.
+     *
+     * @return list<string>
+     */
+    private static function usdImagePaths(string $document): array
+    {
+        $paths = [];
+        $at = 0;
+        $marks = 0;
+        while (count($paths) < BinaryModelScanner::MAX_TEXTURES && ++$marks <= self::USD_MAX_MARKS
+            && ($open = strpos($document, '@', $at)) !== false) {
+            $close = strpos($document, '@', $open + 1);
+            if ($close === false) {
+                break;
+            }
+            $length = $close - $open - 1;
+            if ($length > self::USD_MAX_PATH_LENGTH) {
+                $at = $close;
+                continue;
+            }
+            $value = substr($document, $open + 1, $length);
+            if (strpbrk($value, "\r\n") !== false) {
+                $at = $close;
+                continue;
+            }
+            if (preg_match(self::USD_IMAGE, trim($value, self::BLANKS)) === 1) {
+                $paths[] = $value;
+            }
+            $at = $close + 1;
+        }
+
+        return $paths;
     }
 
     /** @return array<string, string> */

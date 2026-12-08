@@ -13,6 +13,8 @@ import { loadModelWithDependencies } from '../../../src/loaders/multiFileHelpers
 import * as THREE from 'three'
 import X3dLoader from '../../../src/loaders/types/x3d.js'
 import DaeLoader from '../../../src/loaders/types/dae.js'
+import fs from 'fs'
+import path from 'path'
 
 jest.mock('@nextcloud/router', () => ({
 	generateUrl: (p) => `/index.php${p}`,
@@ -64,6 +66,9 @@ const MB = 1048576
 function bytes(content) {
 	if (typeof content === 'number') {
 		return new ArrayBuffer(content)
+	}
+	if (content instanceof Uint8Array) {
+		return content.buffer.slice(content.byteOffset, content.byteOffset + content.byteLength)
 	}
 	const buffer = Buffer.from(content, 'utf8')
 	return buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength)
@@ -164,17 +169,12 @@ describe('loadModelForBackground', () => {
 		expect(result.dependencies).toEqual([])
 	})
 
-	it('(the viewer\'s loader, for contrast, lists the tree and downloads every image)', async () => {
+	it('(the viewer\'s loader, which can list the tree, does not for an FBX that names no image)', async () => {
 		const server = serve(PHOTO_FOLDER)
 
 		await loadModelWithDependencies(10, 'robot.fbx', 'fbx', 'Projects')
 
-		expect(server.urls().filter((url) => url.includes('/api/files/list')).length).toBeGreaterThan(0)
-		expect(server.urls()).toEqual(expect.arrayContaining([
-			'/index.php/apps/threedviewer/api/file/11',
-			'/index.php/apps/threedviewer/api/file/12',
-			'/index.php/apps/threedviewer/api/file/14',
-		]))
+		expect(server.urls()).toEqual(['/index.php/apps/threedviewer/api/file/10'])
 	})
 
 	it('a .gltf whose .bin is over the remaining budget stops before fetching it', async () => {
@@ -293,6 +293,97 @@ describe('loadModelForBackground', () => {
 		expect(fromX3d.dependencies.map((file) => file.name)).toEqual(['stone.png'])
 		expect(fromX3d.missingFiles).toEqual([])
 		expect(server.urls().filter((url) => new URL(url, 'http://localhost').hostname === 'example.com')).toEqual([])
+	})
+
+	describe('a loose USD stage', () => {
+		// tests/fixtures/usd-assembly (scripts/make-usd-fixture.py), in /scenes
+		const fixture = (name) => fs.readFileSync(path.join(__dirname, '..', '..', 'fixtures', 'usd-assembly', name))
+		const SCENE = () => ({
+			'scenes/assembly.usda': { id: 60, body: fixture('assembly.usda') },
+			'scenes/parts/bolt.usdc': { id: 61, body: fixture('parts/bolt.usdc') },
+			'scenes/parts/nut.usda': { id: 62, body: fixture('parts/nut.usda') },
+			'scenes/textures/checker.png': { id: 63, body: fixture('textures/checker.png') },
+		})
+
+		it('fetches the layers it references and the textures they name, each with the keys the loader packs it under', async () => {
+			const server = serve(SCENE())
+
+			const result = await loadModelForBackground(60, 'assembly.usda', 'usda', '/scenes', { budgetBytes: MB })
+
+			expect(result.dependencies.map((file) => [file.name, file._usdKeys])).toEqual([
+				['bolt.usdc', ['parts/bolt.usdc']],
+				['nut.usda', ['parts/nut.usda']],
+				['checker.png', ['textures/checker.png']],
+			])
+			expect(result.missingFiles).toEqual([])
+			// Where each is, never through `..`, and not the sub-layer three does not read
+			const looked = server.urls().filter((url) => url.includes('/api/files/find')).map((url) => new URL(url, 'http://localhost').searchParams.get('path'))
+			expect(looked).toEqual(['scenes/parts/bolt.usdc', 'scenes/parts/nut.usda', 'scenes/textures/checker.png'])
+		})
+
+		it('fetches one file at a time, so each is checked against what is left of the budget', async () => {
+			serve(SCENE())
+			const answer = global.fetch
+			let now = 0
+			let most = 0
+			global.fetch = jest.fn(async (...args) => {
+				now++
+				most = Math.max(most, now)
+				try {
+					await new Promise((resolve) => setTimeout(resolve, 1))
+					return await answer(...args)
+				} finally {
+					now--
+				}
+			})
+
+			const result = await loadModelForBackground(60, 'assembly.usda', 'usda', '/scenes', { budgetBytes: MB })
+
+			expect(result.dependencies).toHaveLength(3)
+			expect(most).toBe(1)
+		})
+
+		it('downloads a file two paths find once, and counts it against the budget once', async () => {
+			const stage = '#usda 1.0\ndef Xform "A" (\n    prepend references = [@./maps/checker.png@, @./textures/checker.png@]\n)\n{\n}\n'
+			const texture = fixture('textures/checker.png')
+			// Neither folder is there: each is found by its name beside the stage
+			const server = serve({
+				'scenes/twice.usda': { id: 65, body: stage },
+				'scenes/checker.png': { id: 66, body: texture },
+			})
+			const budgetBytes = bytes(stage).byteLength + texture.byteLength + 10
+
+			const result = await loadModelForBackground(65, 'twice.usda', 'usda', '/scenes', { budgetBytes })
+
+			expect(server.urls().filter((url) => url.endsWith('/api/file/66'))).toHaveLength(1)
+			expect(result.budgetReached).toBe(false)
+			expect(result.missingFiles).toEqual([])
+			expect(result.dependencies.map((file) => [file.name, file._relativePath, file._usdKeys])).toEqual([
+				['checker.png', 'maps/checker.png', ['maps/checker.png']],
+				['checker.png', 'textures/checker.png', ['textures/checker.png']],
+			])
+		})
+
+		it('reports a texture that is not there missing, so no thumbnail is made without it', async () => {
+			const scene = SCENE()
+			delete scene['scenes/textures/checker.png']
+			serve(scene)
+
+			const result = await loadModelForBackground(60, 'assembly.usda', 'usda', '/scenes', { budgetBytes: MB })
+
+			expect(result.missingFiles).toEqual(['../textures/checker.png'])
+			expect(result.dependencies.map((file) => file.name)).toEqual(['bolt.usdc', 'nut.usda'])
+		})
+
+		it('counts a file the cap kept it from looking for as not fetched, so no thumbnail is made without it', async () => {
+			const many = Array.from({ length: 300 }, (_, i) => `@./t${i}.png@`).join(', ')
+			serve({ 'scenes/many.usda': { id: 64, body: `#usda 1.0\ndef Xform "A" (\n    prepend references = [${many}]\n)\n{\n}\n` } })
+
+			const result = await loadModelForBackground(64, 'many.usda', 'usda', '/scenes', { budgetBytes: MB })
+
+			expect(result.missingFiles).toHaveLength(300)
+			expect(result.missingFiles).toContain('./t299.png')
+		})
 	})
 
 	it('a COLLADA image that is not beside the model is reported missing', async () => {

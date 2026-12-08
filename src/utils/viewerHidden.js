@@ -55,3 +55,30 @@ export function withViewerHiddenShown(root, fn) {
 		}
 	}
 }
+
+// Meshes a viewer tool draws without their own geometry, their children still drawn: the
+// Parts panel's isolate does this to a mesh above the isolated part
+const ownGeometryOff = new WeakSet()
+
+/**
+ * Record that a viewer tool draws a mesh without its own geometry, or draws it again.
+ * Only records: the tool itself changes what is drawn.
+ *
+ * @param {THREE.Object3D} node - The mesh
+ * @param {boolean} off - True while its own geometry is not drawn
+ */
+export function setOwnGeometryOff(node, off) {
+	if (off) {
+		ownGeometryOff.add(node)
+	} else {
+		ownGeometryOff.delete(node)
+	}
+}
+
+/**
+ * @param {THREE.Object3D} node - A node of the model
+ * @return {boolean} Whether a viewer tool draws it without its own geometry
+ */
+export function isOwnGeometryOff(node) {
+	return ownGeometryOff.has(node)
+}

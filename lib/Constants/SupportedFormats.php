@@ -67,6 +67,10 @@ class SupportedFormats
         'e57' => ['model/e57'], // ASTM E57 laser scan
         'splat' => ['model/x-gaussian-splat'], // Gaussian splat, antimatter15's layout
         'spz' => ['model/x-spz'], // Gaussian splat, Niantic's compressed SPZ
+        'usdz' => ['model/vnd.usdz+zip'], // Universal Scene Description package (ZIP of USDA/USDC and textures)
+        'usd' => ['model/x-usd'], // Universal Scene Description, text or binary; no registered type
+        'usda' => ['model/vnd.usda'], // Universal Scene Description, text (IANA)
+        'usdc' => ['model/x-usdc'], // Universal Scene Description, binary; no registered type
 
         // Material/texture files
         'mtl' => ['text/plain'],
@@ -120,6 +124,10 @@ class SupportedFormats
         'e57' => 'model/e57',
         'splat' => 'model/x-gaussian-splat',
         'spz' => 'model/x-spz',
+        'usdz' => 'model/vnd.usdz+zip',
+        'usd' => 'model/x-usd',
+        'usda' => 'model/vnd.usda',
+        'usdc' => 'model/x-usdc',
 
         // Material file
         'mtl' => 'text/plain',

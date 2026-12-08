@@ -54,7 +54,7 @@ describe('the Export button', () => {
 
 	it('exports in the chosen format', () => {
 		expect(button).toContain('@click="startExport"')
-		expect(PANEL).toMatch(/emit\('export-model', exportFormat\.value\)/)
+		expect(PANEL).toMatch(/emit\('export-model', exportFormat\.value, partsWritten\(\)\)/)
 	})
 
 	it('is off without a model and while an export runs, without dropping focus', () => {
@@ -103,7 +103,69 @@ describe('the Save next to the model button', () => {
 	it('asks for the chosen format, and nothing while an export runs, without a model, for a scan or without leave', () => {
 		const handler = /const saveExport = \(\) => \{[\s\S]*?\n\t\t\}/.exec(script)[0]
 		expect(handler).toContain("if (props.exporting || !props.modelLoaded || off('export') || !props.canSaveExport) return")
-		expect(handler).toContain("emit('save-export', exportFormat.value)")
+		expect(handler).toContain("emit('save-export', exportFormat.value, partsWritten())")
 		expect(script).toMatch(/'save-export',/)
+	})
+})
+
+describe('the "Only the parts showing" switch', () => {
+	const script = PANEL.slice(PANEL.indexOf('<script>'))
+	const row = /<ToggleSwitchRow\b[^>]*'Only the parts showing'[^>]*\/>/.exec(template)?.[0] ?? ''
+
+	it('is the panel\'s switch row, under the export row, shown only while it is offered', () => {
+		expect(row).toContain('v-if="shownOnlyOffered"')
+		expect(row).toContain(':checked="exportShownOnly"')
+		expect(row).toContain('@toggle="exportShownOnly = !exportShownOnly"')
+		expect(template.indexOf(row)).toBeGreaterThan(template.indexOf('class="export-btn"'))
+	})
+
+	it('is offered while the Parts panel hides or isolates something, and not for a ZIP', () => {
+		expect(script).toMatch(/const shownOnlyOffered = computed\(\(\) => offersShownOnly\(props\.parts\?\.summary, exportFormat\.value\)\)/)
+		expect(script).toMatch(/const exportShownOnly = ref\(false\)/)
+	})
+
+	it('asks Export, Save and Send to Slicer for the parts showing only while it is offered and on', () => {
+		expect(script).toMatch(/const shownOnly = \(\) => shownOnlyOffered\.value && exportShownOnly\.value/)
+		expect(template).toContain("emit('send-to-slicer', partsWritten())")
+		expect(script).toMatch(/const partsWritten = \(\) => \(\{ shownOnly: shownOnly\(\), chosenOnly: chosenOnly\(\), eachFile: eachFile\(\) \}\)/)
+	})
+})
+
+describe('the "Only the parts chosen" switch', () => {
+	const script = PANEL.slice(PANEL.indexOf('<script>'))
+	const row = /<ToggleSwitchRow\b[^>]*'Only the parts chosen'[^>]*\/>/.exec(template)?.[0] ?? ''
+
+	it('is the panel\'s switch row, under "Only the parts showing", shown only while it is offered', () => {
+		expect(row).toContain('v-if="chosenOnlyOffered"')
+		expect(row).toContain(':checked="exportChosenOnly"')
+		expect(row).toContain('@toggle="exportChosenOnly = !exportChosenOnly"')
+		expect(template.indexOf(row)).toBeGreaterThan(template.indexOf("'Only the parts showing'"))
+	})
+
+	it('is offered while Parts has parts chosen, and not for a ZIP', () => {
+		expect(script).toMatch(/const chosenOnlyOffered = computed\(\(\) => offersChosenOnly\(props\.parts\?\.chosen, exportFormat\.value\)\)/)
+		expect(script).toMatch(/const exportChosenOnly = ref\(false\)/)
+	})
+
+	it('asks Export, Save and Send to Slicer for the parts chosen only while it is offered and on', () => {
+		expect(script).toMatch(/const chosenOnly = \(\) => chosenOnlyOffered\.value && exportChosenOnly\.value/)
+	})
+})
+
+describe('the "Each to its own file" switch', () => {
+	const script = PANEL.slice(PANEL.indexOf('<script>'))
+	const row = /<ToggleSwitchRow\b[^>]*'Each to its own file'[^>]*\/>/.exec(template)?.[0] ?? ''
+
+	it('is the panel\'s switch row, under "Only the parts chosen", shown only while it is offered', () => {
+		expect(row).toContain('v-if="eachFileOffered"')
+		expect(row).toContain(':checked="exportEachFile"')
+		expect(row).toContain('@toggle="exportEachFile = !exportEachFile"')
+		expect(template.indexOf(row)).toBeGreaterThan(template.indexOf("'Only the parts chosen'"))
+	})
+
+	it('is offered while only the parts chosen are written, two or more of them, and asked for only while offered and on', () => {
+		expect(script).toMatch(/const eachFileOffered = computed\(\(\) => offersEachFile\(props\.parts\?\.chosen, exportFormat\.value, chosenOnly\(\)\)\)/)
+		expect(script).toMatch(/const exportEachFile = ref\(false\)/)
+		expect(script).toMatch(/const eachFile = \(\) => eachFileOffered\.value && exportEachFile\.value/)
 	})
 })

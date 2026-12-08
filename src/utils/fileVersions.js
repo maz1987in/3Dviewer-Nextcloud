@@ -132,10 +132,12 @@ export async function listVersions({ userId, fileId, currentMtime = null, signal
  * @param {Version} version - The version
  * @param {object} [options] - Options
  * @param {AbortSignal} [options.signal] - Cancels the download
- * @return {Promise<ArrayBuffer>} Its content
+ * @param {string} [options.responseType] - 'blob' for a scan, which the browser may keep on
+ *   disk and the scan reader takes a window at a time
+ * @return {Promise<ArrayBuffer|Blob>} Its content
  */
-export async function fetchVersion(version, { signal } = {}) {
-	const response = await axios.get(version.url, { responseType: 'arraybuffer', signal })
+export async function fetchVersion(version, { signal, responseType = 'arraybuffer' } = {}) {
+	const response = await axios.get(version.url, { responseType, signal })
 	return response.data
 }
 

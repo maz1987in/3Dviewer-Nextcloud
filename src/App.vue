@@ -64,6 +64,8 @@
 					:export-format="slicerExportFormat"
 					:millimetres-per-unit="getModelMillimetresPerUnit()"
 					:unit-chosen="getModelUnitChosen()"
+					:shown-only="slicerShownOnly"
+					:chosenParts="slicerChosen"
 					@close="showSlicerModal = false"
 					@success="onSlicerSuccess"
 					@error="onSlicerError" />
@@ -275,7 +277,7 @@
 </template>
 
 <script>
-import { defineAsyncComponent } from 'vue'
+import { defineAsyncComponent, markRaw } from 'vue'
 import ToastContainer from './components/ToastContainer.vue'
 import ThreeViewer from './components/ThreeViewer.vue'
 import MinimalTopBar from './components/MinimalTopBar.vue'
@@ -295,6 +297,7 @@ import { isPublicShare } from './composables/usePublicShare.js'
 import { canRecordVideo } from './utils/turntable.js'
 import { copyText } from './utils/clipboard.js'
 import { buildViewUrl } from './utils/viewLink.js'
+import { bookmarkParts } from './composables/useBookmarks.js'
 import { offToolsFor } from './utils/offTools.js'
 import { listLinkShares, modelPath, pickableShares } from './utils/linkShares.js'
 import { readInitialState } from './utils/initialState.js'
@@ -454,6 +457,10 @@ export default {
 			animationActiveClipIndex: 0,
 			// The Parts panel's state (usePartsTree's API), once the viewer has loaded it
 			partsApi: null,
+			// Whether Send to Slicer was asked for only the parts showing
+			slicerShownOnly: false,
+			// The parts chosen in Parts that Send to Slicer sends, or null for every part
+			slicerChosen: null,
 			// Exploded view
 			explodedViewActive: false,
 			explodedViewAvailable: false,
@@ -850,8 +857,8 @@ export default {
 			await this.copyLink(this.$refs.viewer?.getShareableViewLink?.())
 		},
 		/**
-		 * Copy a link to this file showing a bookmark's camera, with everything else as it
-		 * is shown now.
+		 * Copy a link to this file showing a bookmark's camera and the parts it was saved
+		 * with, with everything else as it is shown now.
 		 *
 		 * @param {number} index - the bookmark's position in the list
 		 */
@@ -864,19 +871,34 @@ export default {
 				position: [bookmark.camera.x, bookmark.camera.y, bookmark.camera.z],
 				target: [bookmark.target.x, bookmark.target.y, bookmark.target.z],
 			})
+			// And its parts, when it was saved on this file
+			const parts = bookmark && bookmarkParts(bookmark, this.currentFileId)
+			if (view && parts !== undefined) {
+				delete view.parts
+				if (parts) view.parts = parts
+			}
+			// A bookmark keeps no choice and no comparison: its link shows its view, not what is chosen or compared now
+			if (view) {
+				delete view.chosen
+				delete view.comparison
+			}
 			await this.copyLink(view ? viewer.viewLinkFor(view) : null)
 		},
 		/**
-		 * Copy a public link of this model that opens it from the current angle. A public
-		 * page shows the camera and nothing else of a view, so the link carries only that.
+		 * Copy a public link of this model that opens it from the current angle, with the
+		 * parts hidden now hidden. A public page shows the camera and the parts and nothing
+		 * else of a view, so the link carries only those.
 		 *
 		 * @param {string} shareId - one of publicShares
 		 */
 		async onCopyPublicViewLink(shareId) {
 			const share = this.publicShares.find((s) => s.id === shareId)
 			const view = this.$refs.viewer?.getViewState?.()
-			await this.copyLink(share && view ? buildViewUrl(share.url, { camera: view.camera }) : null,
-				this.t('threedviewer', 'Anyone with the public link will see the model from this angle.'))
+			const publicView = view && { camera: view.camera, ...(view.parts ? { parts: view.parts } : {}) }
+			await this.copyLink(share && view ? buildViewUrl(share.url, publicView) : null,
+				view?.parts
+					? this.t('threedviewer', 'Anyone with the public link will see the model from this angle, with the same parts hidden.')
+					: this.t('threedviewer', 'Anyone with the public link will see the model from this angle.'))
 		},
 		/**
 		 * Read the model's link shares the first time the tools panel opens for it. Public
@@ -967,7 +989,7 @@ export default {
 		},
 
 		onToggleComparison() {
-			// Comparing scans and splats isn't available yet
+			// Comparing splats isn't available: their points are packed on the GPU
 			if (this.isOff('compare')) return
 			this.transformGizmoActive = false
 			this.$refs.viewer?.toggleComparisonMode?.()
@@ -1053,30 +1075,37 @@ export default {
 			this.$refs.viewer?.toggleModelStats?.()
 		},
 
-		async onExportModel(format, { save = false } = {}) {
+		async onExportModel(format, { save = false, shownOnly = false, chosenOnly = false, eachFile = false } = {}) {
 			// Trigger export on the viewer. The format menu is disabled until it is done, so a
-			// second export cannot start under the first.
+			// second export cannot start under the first. With shownOnly, only the parts
+			// showing are written (the panel asks only while the Parts panel hides some); with
+			// chosenOnly, only the parts chosen in it; with eachFile, each to a file of its own.
 			if (this.exporting) return
 			if (save && !this.canSaveExport) return
 			this.exporting = true
 			try {
-				await this.$refs.viewer?.handleExport?.(format, { save })
+				await this.$refs.viewer?.handleExport?.(format, { save, shownOnly, chosenOnly, eachFile })
 			} finally {
 				this.exporting = false
 			}
 		},
-		onSaveExport(format) {
-			return this.onExportModel(format, { save: true })
+		onSaveExport(format, { shownOnly = false, chosenOnly = false, eachFile = false } = {}) {
+			return this.onExportModel(format, { save: true, shownOnly, chosenOnly, eachFile })
 		},
 
-		onSendToSlicer() {
+		onSendToSlicer({ shownOnly = false, chosenOnly = false } = {}) {
 			if (this.isOff('export')) return
-			// Open the slicer modal
+			// Open the slicer modal, for only the parts showing when the panel asks
 			if (this.modelLoaded) {
+				this.slicerShownOnly = shownOnly
+				// The parts chosen as the dialog opens, which it sends whatever is chosen later.
+				// Kept raw: data is made reactive, and proxies of the nodes would match none of
+				// the model's own when the export walks it
+				this.slicerChosen = chosenOnly ? markRaw(this.partsApi?.chosenNodes?.() ?? []) : null
 				this.showSlicerModal = true
 			} else {
 				this.pushToast({
-					message: 'No model loaded',
+					message: this.t('threedviewer', 'No model loaded'),
 					type: 'error',
 					duration: 3000,
 				})
@@ -1124,7 +1153,7 @@ export default {
 		onSlicerError(error) {
 			// Show error toast
 			this.pushToast({
-				message: `Failed to send to slicer: ${error.message}`,
+				message: this.t('threedviewer', 'Failed to send to slicer: {error}', { error: error.message }, undefined, { escape: false, sanitize: false }),
 				type: 'error',
 				duration: 5000,
 			})
@@ -1763,6 +1792,9 @@ export default {
 					axes: this.axes,
 					wireframe: this.wireframe,
 					backgroundColor: this.background,
+				}, {
+					fileId: this.currentFileId,
+					parts: this.partsApi?.captureParts?.() ?? null,
 				})
 				const bm = this.$refs.viewer.bookmarksComposable.bookmarks
 				this.bookmarksList = [...(bm?.value ?? bm ?? [])]
@@ -1770,6 +1802,13 @@ export default {
 		},
 		onLoadBookmark(index) {
 			if (this.$refs.viewer?.bookmarksComposable) {
+				// The parts it was saved with, on the file it was saved on
+				const parts = bookmarkParts(this.bookmarksList[index], this.currentFileId)
+				if (parts) {
+					this.$refs.viewer.applyLinkedParts?.(parts)
+				} else if (parts === null) {
+					this.partsApi?.showAll()
+				}
 				const display = this.$refs.viewer.bookmarksComposable.loadBookmark(index)
 				if (display) {
 					if (display.grid !== undefined) this.grid = display.grid

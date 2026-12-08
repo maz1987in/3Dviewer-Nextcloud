@@ -277,3 +277,131 @@ describe('reading the view once per page', () => {
 		expect(takeViewFromUrl(search)).toBeNull()
 	})
 })
+
+describe('which parts a view shows', () => {
+	const camera = { c: { p: [0, 0, 5], t: [0, 0, 0], z: 1, o: 0 } }
+
+	it('round-trips the parts drawn', () => {
+		const parts = { count: 1200, runs: [40, 3, 1157] }
+		expect(decodeView(encodeView({ camera: full.camera, parts })).parts).toEqual(parts)
+	})
+
+	it('stays short for one part isolated in a large model', () => {
+		const view = { ...full, parts: { count: 250000, runs: [0, 181234, 412, 68354] } }
+		expect(encodeView(view).length).toBeLessThan(450)
+	})
+
+	it.each([
+		['not a list', 'all'],
+		['a count alone', [12]],
+		['runs that do not add up', [10, 4, 4]],
+		['a negative run', [3, 4, -1]],
+		['a fraction', [3, 1.5, 1.5]],
+		['nothing hidden', [5, 5]],
+		['no parts', [0, 0]],
+		['too many parts', [20000001, 1, 20000000]],
+	])('drops %s, and keeps the rest of the view', (_, p) => {
+		const view = decodeView(raw({ ...camera, p, r: 'clay' }))
+		expect(view.parts).toBeUndefined()
+		expect(view.renderMode).toBe('clay')
+	})
+
+	it('drops a list of runs too long to be a link anyone sent', () => {
+		const runs = new Array(100002).fill(1)
+		expect(decodeView(raw({ ...camera, p: [runs.length, ...runs] })).parts).toBeUndefined()
+	})
+
+	it('is captured when the viewer says what is hidden', () => {
+		const base = { camera: { position: new THREE.Vector3(0, 0, 5), zoom: 1, isOrthographicCamera: false }, controls: { target: new THREE.Vector3() }, renderMode: 'standard', wireframe: false, lightingPreset: 'default' }
+		expect(captureViewState({ ...base, parts: { count: 3, runs: [1, 2] } }).parts).toEqual({ count: 3, runs: [1, 2] })
+		expect(captureViewState(base).parts).toBeUndefined()
+	})
+})
+
+describe('which parts a view has chosen', () => {
+	const camera = { c: { p: [0, 0, 5], t: [0, 0, 0], z: 1, o: 0 } }
+
+	it('round-trips the rows chosen, in order, beside the parts drawn', () => {
+		const chosen = { count: 1200, rows: [[40, 3], [0, 2, 10, 1]] }
+		const parts = { count: 1200, runs: [40, 3, 1157] }
+		const view = decodeView(encodeView({ camera: full.camera, parts, chosen }))
+		expect(view.chosen).toEqual(chosen)
+		expect(view.parts).toEqual(parts)
+	})
+
+	it.each([
+		['not a list', 'bolt'],
+		['a count alone', [12]],
+		['no parts', [0, 1, 0]],
+		['a row with no runs', [10, 0]],
+		['a row whose runs go past the count', [10, 2, 8, 4]],
+		['a row that holds no part', [10, 2, 0, 4]],
+		['a row with fewer runs than it says', [10, 3, 1, 1]],
+		['a fraction', [10, 2, 1.5, 1]],
+		['a negative run', [10, 2, -1, 3]],
+		['too many parts', [20000001, 2, 0, 1]],
+	])('drops %s, and keeps the rest of the view', (_, s) => {
+		const view = decodeView(raw({ ...camera, s, p: [10, 4, 6], r: 'clay' }))
+		expect(view.chosen).toBeUndefined()
+		expect(view.parts).toEqual({ count: 10, runs: [4, 6] })
+		expect(view.renderMode).toBe('clay')
+	})
+
+	it('drops more rows, or more numbers, than a link anyone sent', () => {
+		const rows = new Array(1001).fill([1, 0, 1]).flat()
+		expect(decodeView(raw({ ...camera, s: [5, ...rows] })).chosen).toBeUndefined()
+		const runs = new Array(100002).fill(1)
+		expect(decodeView(raw({ ...camera, s: [200000, runs.length, ...runs] })).chosen).toBeUndefined()
+	})
+
+	it('is captured when the viewer says what is chosen', () => {
+		const base = { camera: { position: new THREE.Vector3(0, 0, 5), zoom: 1, isOrthographicCamera: false }, controls: { target: new THREE.Vector3() }, renderMode: 'standard', wireframe: false, lightingPreset: 'default' }
+		expect(captureViewState({ ...base, chosen: { count: 3, rows: [[1, 2]] } }).chosen).toEqual({ count: 3, rows: [[1, 2]] })
+		expect(captureViewState(base).chosen).toBeUndefined()
+	})
+})
+
+describe('what a view is compared with', () => {
+	const camera = { c: { p: [0, 0, 5], t: [0, 0, 0], z: 1, o: 0 } }
+
+	it('round-trips an earlier version with Overlay and Changes on, and the sizes chosen', () => {
+		const comparison = { source: 'version', id: '1765000000', overlay: true, changes: true, toleranceMm: 0.2, farMm: 20 }
+		expect(decodeView(encodeView({ camera: full.camera, comparison })).comparison).toEqual(comparison)
+	})
+
+	it('round-trips another file, beside the model, with the automatic size and no points left out', () => {
+		const comparison = { source: 'file', id: 4242, overlay: false, changes: false, toleranceMm: null, farMm: null }
+		const encoded = encodeView({ camera: full.camera, comparison })
+		expect(decodeView(encoded).comparison).toEqual(comparison)
+		// Only what is set travels
+		expect(JSON.parse(Buffer.from(encoded.slice(2), 'base64url').toString()).v).toEqual({ s: 'f', i: 4242 })
+	})
+
+	it.each([
+		['not an object', 'bolt'],
+		['a list', ['v', 1]],
+		['another kind', { s: 'x', i: 4 }],
+		['no id', { s: 'f' }],
+		['a file id that is not a positive integer', { s: 'f', i: -3 }],
+		['a file id as text', { s: 'f', i: '42' }],
+		['a version id that is not digits', { s: 'v', i: '17650/../0' }],
+		['a version id as a number', { s: 'v', i: 1765000000 }],
+		['a version id too long', { s: 'v', i: '1'.repeat(21) }],
+	])('drops %s, and keeps the rest of the view', (_, v) => {
+		const view = decodeView(raw({ ...camera, v, r: 'clay' }))
+		expect(view.comparison).toBeUndefined()
+		expect(view.renderMode).toBe('clay')
+	})
+
+	it('drops a size that is not a positive, finite length, and keeps the comparison', () => {
+		const view = decodeView(raw({ ...camera, v: { s: 'f', i: 7, o: 1, x: 1, t: -1, d: 'far' } }))
+		expect(view.comparison).toEqual({ source: 'file', id: 7, overlay: true, changes: true, toleranceMm: null, farMm: null })
+	})
+
+	it('is captured when the viewer says what is compared', () => {
+		const base = { camera: { position: new THREE.Vector3(0, 0, 5), zoom: 1, isOrthographicCamera: false }, controls: { target: new THREE.Vector3() }, renderMode: 'standard', wireframe: false, lightingPreset: 'default' }
+		const comparison = { source: 'file', id: 7, overlay: false, changes: false, toleranceMm: null, farMm: null }
+		expect(captureViewState({ ...base, comparison }).comparison).toEqual(comparison)
+		expect(captureViewState(base).comparison).toBeUndefined()
+	})
+})

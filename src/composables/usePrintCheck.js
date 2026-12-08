@@ -37,7 +37,9 @@ import { openSurfaceSession, analyzeParts, measureThickness, repairParts } from 
 import { measuredObjects, surfacePart } from '../printCheck/surfaceMeasures.js'
 import { loadPrintCheckSettings, savePrintCheckSettings, flushPrintCheckSettings, sanitizePrintCheckSettings } from '../printCheck/printCheckSettings.js'
 import { PRINTERS, MATERIALS, NEAR_THIN_FACTOR, BED_EPSILON_MM } from '../printCheck/printers.js'
-import { withPartsTogether } from '../utils/viewerTransforms.js'
+import { MOVED_BY, rememberOwnTransform, withPartsTogether } from '../utils/viewerTransforms.js'
+import { isHelperMesh, raycastHit } from '../utils/modelScaleUtils.js'
+import { layOnFace } from '../printCheck/layOnFace.js'
 import { logger } from '../utils/logger.js'
 
 const FIT_COLOUR = 0x9e9e9e
@@ -45,6 +47,8 @@ const OVER_COLOUR = 0xe53935
 // The faces a repair added to fill holes
 const REPAIRED_COLOUR = 0x43a047
 const RECOMPUTE_DELAY_MS = 200
+// A press and release further apart than this turned the view: it is not a click on a face
+const CLICK_SLOP_PX = 5
 
 const IDLE_REPAIR = Object.freeze({ state: 'idle', progress: 0, summary: null, after: null, highlight: true, holeLimit: MAX_HOLE_EDGES })
 
@@ -260,6 +264,22 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 	let generation = 0
 	// The model's world matrix when the fit was last measured
 	const lastPlacement = new THREE.Matrix4()
+	// Lay on a face: whether a click on the model is asked for, and the transforms the lays
+	// replaced, the last one last
+	const laying = ref(false)
+	const canUndoLay = ref(false)
+	let layUndo = []
+	// Where the last lay or undo left the model: moved from there by anything else, the undo
+	// steps would throw that move away, so they are forgotten
+	const layPlacement = new THREE.Matrix4()
+	// Lay on the best side: whether the worker is finding it, and whether it found the model
+	// already on it, which the card says until the model moves or a setting changes
+	const findingBestSide = ref(false)
+	const alreadyBest = ref(false)
+	// The last search failed: said until the next press, a lay, or the model moving
+	const bestSideFailed = ref(false)
+	// Where the last press on the canvas was, to tell a click from a drag
+	let pressedAt = null
 
 	const fileKey = () => `${read(fileId) ?? ''}:${read(filename) ?? ''}`
 	const volume = () => {
@@ -439,6 +459,8 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 			return sessionObjects.map((object) => Float64Array.from(object.matrixWorld.elements))
 		})
 		lastPlacement.copy(root.matrixWorld)
+		alreadyBest.value = false
+		bestSideFailed.value = false
 		const request = { up: up.value, bedEpsilon: BED_EPSILON_MM / unit }
 		const asked = ++measureRequest
 		const opened = generation
@@ -523,6 +545,12 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 
 	const teardown = () => {
 		followCamera()
+		laying.value = false
+		layUndo = []
+		canUndoLay.value = false
+		findingBestSide.value = false
+		alreadyBest.value = false
+		bestSideFailed.value = false
 		generation++
 		thicknessController?.abort()
 		thicknessController = null
@@ -1081,6 +1109,153 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 	}
 
 	/**
+	 * Ask for a face of the model to lay it on, or stop asking. Only for a mesh, while open.
+	 *
+	 * @param {boolean} on - Whether to ask
+	 */
+	const setLaying = (on) => {
+		laying.value = Boolean(on) && active.value && kind.value === 'mesh'
+	}
+
+	/**
+	 * A press on the canvas, so a drag that turns the view is not taken for a click on a face.
+	 *
+	 * @param {PointerEvent} event - The press
+	 */
+	const notePointerDown = (event) => {
+		pressedAt = { x: event.clientX, y: event.clientY }
+	}
+
+	/**
+	 * Turn the model so `down` points at the bed, as a step Undo lay puts back.
+	 *
+	 * @param {THREE.Object3D} root - The model
+	 * @param {THREE.Vector3} down - A world direction
+	 */
+	const layDown = (root, down) => {
+		// The gizmo's placing: Reset turns it back, a thumbnail draws the model as loaded
+		rememberOwnTransform(root, MOVED_BY.gizmo)
+		layUndo.push(layOnFace(root, down, bedAxes(up.value)))
+		layPlacement.copy(root.matrixWorld)
+		canUndoLay.value = true
+		alreadyBest.value = false
+		bestSideFailed.value = false
+	}
+
+	/**
+	 * A click on the canvas while a face is asked for: the model is laid on the face clicked,
+	 * and asking ends. A click on nothing changes nothing, and asking goes on.
+	 *
+	 * @param {MouseEvent} event - The click
+	 * @param {THREE.Camera} view - The camera it was made through
+	 * @return {boolean} Whether Print check took the click, so no other tool gets it
+	 */
+	const layAt = (event, view) => {
+		const root = read(modelRoot)
+		const start = pressedAt
+		pressedAt = null
+		if (!laying.value || !root) {
+			return false
+		}
+		if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > CLICK_SLOP_PX) {
+			return true
+		}
+		const hit = raycastHit(event, view, root, {
+			filterMesh: (mesh) => mesh.isMesh && !mesh.userData?.viewerOverlay && !isHelperMesh(mesh),
+			useCache: false,
+			maxDistance: Infinity,
+		})
+		if (!hit?.face) {
+			return true
+		}
+		// The face's direction as it is drawn: a scaled or exploded part's own
+		const normal = hit.face.normal.clone().applyMatrix3(new THREE.Matrix3().getNormalMatrix(hit.object.matrixWorld)).normalize()
+		// Toward the side that was clicked: a face wound the wrong way, drawn from both sides,
+		// has its normal on the side behind it. Not a face seen through an open cut: that is the
+		// inside of a wall, whose own normal points the way the wall would be laid
+		const looking = view.isOrthographicCamera
+			? view.getWorldDirection(new THREE.Vector3())
+			: hit.point.clone().sub(view.getWorldPosition(new THREE.Vector3()))
+		if (!hit.throughCut && normal.dot(looking) > 0) {
+			normal.negate()
+		}
+		layDown(root, normal)
+		laying.value = false
+		return true
+	}
+
+	/**
+	 * Lay the model on the flat side with the least overhang (printCheck/bestSide.js), found
+	 * in the session's worker. A model already on it is left, and `alreadyBest` says so. An
+	 * answer for a Print check since closed, another model, a model moved meanwhile, or
+	 * another way up, overhang angle or unit is dropped: the side was for what was asked. A
+	 * search that fails sets `bestSideFailed`.
+	 *
+	 * @return {Promise<void>} Settled once laid, or left
+	 */
+	const layBestSide = async () => {
+		const root = read(modelRoot)
+		if (!active.value || !root || !session || kind.value !== 'mesh' || findingBestSide.value) {
+			return
+		}
+		const axes = bedAxes(up.value)
+		const unit = read(mmPerUnit) || 1
+		const matrices = withPartsTogether(root, () => {
+			root.updateMatrixWorld(true)
+			return sessionObjects.map((object) => Float64Array.from(object.matrixWorld.elements))
+		})
+		const placement = root.matrixWorld.clone()
+		const opened = generation
+		const asked = { up: up.value, angle: settings.value.overhangAngle, unit }
+		const askedFor = () => asked.up === up.value && asked.angle === settings.value.overhangAngle && asked.unit === (read(mmPerUnit) || 1)
+		laying.value = false
+		alreadyBest.value = false
+		bestSideFailed.value = false
+		findingBestSide.value = true
+		try {
+			const result = await session.bestSide({
+				matrices,
+				axes: { up: axes.up.toArray(), width: axes.width.toArray(), depth: axes.depth.toArray() },
+				thresholdDeg: settings.value.overhangAngle,
+				bedEpsilon: BED_EPSILON_MM / unit,
+			})
+			if (opened !== generation || read(modelRoot) !== root || !root.matrixWorld.equals(placement) || !askedFor()) {
+				return
+			}
+			if (result.better) {
+				layDown(root, new THREE.Vector3().fromArray(result.down))
+			} else {
+				alreadyBest.value = true
+			}
+		} catch (error) {
+			if (opened === generation && error?.name !== 'AbortError') {
+				logger.warn('usePrintCheck', 'Could not find the best side', error)
+				bestSideFailed.value = true
+			}
+		} finally {
+			if (opened === generation) {
+				findingBestSide.value = false
+			}
+		}
+	}
+
+	/** Put the model back as it was before the last lay. */
+	const undoLay = () => {
+		const root = read(modelRoot)
+		const was = layUndo.pop()
+		canUndoLay.value = layUndo.length > 0
+		if (!root || !was) {
+			return
+		}
+		alreadyBest.value = false
+		root.position.copy(was.position)
+		root.quaternion.copy(was.quaternion)
+		root.scale.copy(was.scale)
+		root.updateMatrixWorld(true)
+		layPlacement.copy(root.matrixWorld)
+	}
+
+	/**
 	 * Called every frame: overlays follow their parts, and a model that moved (the
 	 * transform gizmo, or anything else) is measured again once it settles.
 	 */
@@ -1094,6 +1269,13 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 		const root = read(modelRoot)
 		if (root && !root.matrixWorld.equals(lastPlacement)) {
 			lastPlacement.copy(root.matrixWorld)
+			// "Already on its best side" was said of where it was
+			alreadyBest.value = false
+			bestSideFailed.value = false
+			if (layUndo.length > 0 && !root.matrixWorld.equals(layPlacement)) {
+				layUndo = []
+				canUndoLay.value = false
+			}
 			recomputeSoon()
 			// The repaired meshes are where the model was, and the model has moved
 			if (repairState.value.state === 'done') {
@@ -1153,6 +1335,16 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 		buildRepairedFile,
 		repairAction,
 		thicknessAt,
+		laying,
+		canUndoLay,
+		findingBestSide,
+		alreadyBest,
+		bestSideFailed,
+		layBestSide,
+		setLaying,
+		layAt,
+		notePointerDown,
+		undoLay,
 		modelMoved: recomputeSoon,
 		unitChanged,
 		onFrame,

@@ -49,7 +49,7 @@
 		</div>
 
 		<!-- Export progress overlay -->
-		<div v-if="isExporting"
+		<div v-if="isExporting || eachPartStep"
 			class="export-progress-overlay"
 			:class="{ 'mobile': isMobile }">
 			<div class="export-progress-content">
@@ -57,13 +57,13 @@
 					<ViewerIcon name="package" :size="32" />
 				</div>
 				<div class="export-stage">
-					{{ exportProgress.stage || t('threedviewer', 'Preparing export...') }}
+					{{ exportProgressShown.stage || t('threedviewer', 'Preparing export...') }}
 				</div>
 				<div class="export-percentage">
-					{{ exportProgress.percentage }}%
+					{{ exportProgressShown.percentage }}%
 				</div>
 				<NcProgressBar
-					:value="exportProgress.percentage"
+					:value="exportProgressShown.percentage"
 					:max="100"
 					size="medium"
 					:aria-label="t('threedviewer','Export progress')" />
@@ -323,16 +323,41 @@
 					<ViewerIcon class="btn-icon" name="visibility" :size="18" />
 					<span class="btn-text">{{ t('threedviewer', 'Comparison') }}</span>
 				</button>
-				<!-- Only once Compare has laid the two out: diffStats is filled in after that -->
-				<button v-if="comparisonSource === 'version' && diffStats"
+				<!-- Only once Compare has laid the two out: diffStats is filled in after that. Align
+					finds where the compared model fits this one, by turning and moving it -->
+				<button v-if="diffStats"
+					type="button"
+					class="comparison-btn"
+					:class="{ active: aligned }"
+					:aria-pressed="aligned ? 'true' : 'false'"
+					:title="alignProgress !== null ? t('threedviewer', 'Stop aligning') : (aligned ? t('threedviewer', 'Take the alignment away') : t('threedviewer', 'Find where the compared model fits this one'))"
+					@click="toggleAlign">
+					<ViewerIcon class="btn-icon" name="transform" :size="18" />
+					<span class="btn-text">{{ alignProgress !== null ? t('threedviewer', 'Align {percent}%', { percent: Math.round(alignProgress * 100) }) : t('threedviewer', 'Align') }}</span>
+				</button>
+				<!-- An earlier version shares the open file's coordinates; another file is laid on
+					it once aligned -->
+				<button v-if="(comparisonSource === 'version' || aligned) && diffStats"
 					type="button"
 					class="comparison-btn"
 					:class="{ 'active': overlayActive }"
 					:aria-pressed="overlayActive ? 'true' : 'false'"
-					:title="t('threedviewer', 'Show the earlier version on top of this one')"
+					:title="comparisonSource === 'version' ? t('threedviewer', 'Show the earlier version on top of this one') : t('threedviewer', 'Show the compared model on top of this one')"
 					@click="toggleOverlay">
 					<ViewerIcon class="btn-icon" name="comparison" :size="18" />
 					<span class="btn-text">{{ t('threedviewer', 'Overlay') }}</span>
+				</button>
+				<!-- Colours where the two differ: two meshes, two scans, or a scan against a mesh
+					(compare/changesOffered.js) -->
+				<button v-if="changesAvailable"
+					type="button"
+					class="comparison-btn"
+					:class="{ 'active': changesState.state === 'done' }"
+					:aria-pressed="changesState.state === 'done' ? 'true' : 'false'"
+					:title="changesState.state === 'running' ? t('threedviewer', 'Stop measuring what changed') : (comparisonSource === 'version' ? t('threedviewer', 'Colour what changed since the earlier version') : t('threedviewer', 'Colour where this model differs from the compared one'))"
+					@click="toggleChanges">
+					<ViewerIcon class="btn-icon" name="palette" :size="18" />
+					<span class="btn-text">{{ changesState.state === 'running' ? t('threedviewer', 'Changes {percent}%', { percent: Math.round(changesState.progress * 100) }) : t('threedviewer', 'Changes') }}</span>
 				</button>
 				<button class="comparison-btn" :title="t('threedviewer', 'Fit both models to view')" @click="fitBothModelsToView">
 					<ViewerIcon class="btn-icon" name="measurement" :size="18" />
@@ -364,7 +389,10 @@
 			@set-min-thickness="printCheck.setMinThickness"
 			@run-thickness="printCheck.runThickness"
 			@cancel-thickness="printCheck.cancelThickness"
-			@repair="printCheck.repairAction" />
+			@repair="printCheck.repairAction"
+			@layFace="printCheck.setLaying"
+			@undoLay="printCheck.undoLay()"
+			@layBestSide="printCheck.layBestSide()" />
 
 		<VersionPickerDialog v-if="versionPicker.open"
 			:versions="versionPicker.versions"
@@ -388,7 +416,7 @@
 		<div
 			v-if="isComparisonMode && hasComparisonModel && diffStats && showDiffOverlay"
 			class="comparison-diff-overlay"
-			:class="{ 'mobile': isMobile }">
+			:class="{ 'mobile': isMobile, 'is-offset': toolsPanelOpen && !isMobile }">
 			<div class="diff-header">
 				<span class="diff-title">{{ t('threedviewer', 'Scene Diff') }}</span>
 				<button
@@ -419,42 +447,57 @@
 					</tr>
 				</thead>
 				<tbody>
-					<tr>
-						<td>{{ t('threedviewer', 'Vertices') }}</td>
+					<!-- A scan is counted by the points in its file; a mesh by its vertices, faces and meshes -->
+					<tr v-if="diffStats.original.points || diffStats.comparison.points">
+						<td>{{ t('threedviewer', 'Points') }}</td>
 						<td class="diff-col-orig">
-							{{ diffStats.original.vertices.toLocaleString() }}
+							{{ diffStats.original.points.toLocaleString() }}
 						</td>
 						<td class="diff-col-comp">
-							{{ diffStats.comparison.vertices.toLocaleString() }}
+							{{ diffStats.comparison.points.toLocaleString() }}
 						</td>
-						<td class="diff-col-delta" :class="diffDeltaClass(diffStats.delta.vertices)">
-							{{ formatDeltaInt(diffStats.delta.vertices) }}
-						</td>
-					</tr>
-					<tr>
-						<td>{{ t('threedviewer', 'Faces') }}</td>
-						<td class="diff-col-orig">
-							{{ diffStats.original.faces.toLocaleString() }}
-						</td>
-						<td class="diff-col-comp">
-							{{ diffStats.comparison.faces.toLocaleString() }}
-						</td>
-						<td class="diff-col-delta" :class="diffDeltaClass(diffStats.delta.faces)">
-							{{ formatDeltaInt(diffStats.delta.faces) }}
+						<td class="diff-col-delta" :class="diffDeltaClass(diffStats.delta.points)">
+							{{ formatDeltaInt(diffStats.delta.points) }}
 						</td>
 					</tr>
-					<tr>
-						<td>{{ t('threedviewer', 'Meshes') }}</td>
-						<td class="diff-col-orig">
-							{{ diffStats.original.meshes }}
-						</td>
-						<td class="diff-col-comp">
-							{{ diffStats.comparison.meshes }}
-						</td>
-						<td class="diff-col-delta" :class="diffDeltaClass(diffStats.delta.meshes)">
-							{{ formatDeltaInt(diffStats.delta.meshes) }}
-						</td>
-					</tr>
+					<template v-if="diffStats.original.meshes || diffStats.comparison.meshes">
+						<tr>
+							<td>{{ t('threedviewer', 'Vertices') }}</td>
+							<td class="diff-col-orig">
+								{{ diffStats.original.vertices.toLocaleString() }}
+							</td>
+							<td class="diff-col-comp">
+								{{ diffStats.comparison.vertices.toLocaleString() }}
+							</td>
+							<td class="diff-col-delta" :class="diffDeltaClass(diffStats.delta.vertices)">
+								{{ formatDeltaInt(diffStats.delta.vertices) }}
+							</td>
+						</tr>
+						<tr>
+							<td>{{ t('threedviewer', 'Faces') }}</td>
+							<td class="diff-col-orig">
+								{{ diffStats.original.faces.toLocaleString() }}
+							</td>
+							<td class="diff-col-comp">
+								{{ diffStats.comparison.faces.toLocaleString() }}
+							</td>
+							<td class="diff-col-delta" :class="diffDeltaClass(diffStats.delta.faces)">
+								{{ formatDeltaInt(diffStats.delta.faces) }}
+							</td>
+						</tr>
+						<tr>
+							<td>{{ t('threedviewer', 'Meshes') }}</td>
+							<td class="diff-col-orig">
+								{{ diffStats.original.meshes }}
+							</td>
+							<td class="diff-col-comp">
+								{{ diffStats.comparison.meshes }}
+							</td>
+							<td class="diff-col-delta" :class="diffDeltaClass(diffStats.delta.meshes)">
+								{{ formatDeltaInt(diffStats.delta.meshes) }}
+							</td>
+						</tr>
+					</template>
 					<tr>
 						<td>{{ t('threedviewer', 'BBox X') }}</td>
 						<td class="diff-col-orig">
@@ -505,6 +548,37 @@
 					</tr>
 				</tbody>
 			</table>
+			<!-- How closely Align fitted the compared model -->
+			<p v-if="aligned && alignMedianMm !== null" class="diff-aligned">
+				{{ alignmentSaved
+					? t('threedviewer', 'Aligned as saved: half the points within {size}', { size: changeLength(alignMedianMm) })
+					: t('threedviewer', 'Aligned: half the points within {size}', { size: changeLength(alignMedianMm) }) }}
+				<button v-if="alignmentCanSave"
+					type="button"
+					class="diff-aligned-action"
+					:disabled="alignmentBusy"
+					@click="saveAlignmentOfPair">
+					{{ t('threedviewer', 'Save alignment') }}
+				</button>
+				<button v-if="alignmentSaved && alignmentCanEdit"
+					type="button"
+					class="diff-aligned-action"
+					:disabled="alignmentBusy"
+					@click="forgetAlignmentOfPair">
+					{{ t('threedviewer', 'Forget') }}
+				</button>
+			</p>
+			<!-- What Changes found: a key to its colours, and the change under the pointer -->
+			<VersionChangesKey v-if="changesState.state !== 'idle'"
+				:state="changesState"
+				:hover-mm="changesHoverMm"
+				:format="changeLength"
+				:chosenMm="changesToleranceMm"
+				:perMillimetre="changesPerMillimetre"
+				:unitSuffix="changesUnitSuffix"
+				:farMm="changesFarMm"
+				@setTolerance="setChangesTolerance"
+				@setFar="setChangesFar" />
 		</div>
 
 		<!-- Texture Loading Indicator (Bottom-Right) -->
@@ -912,13 +986,17 @@ import { NcProgressBar, NcButton } from '@nextcloud/vue'
 import { generateUrl, imagePath } from '@nextcloud/router'
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import axios from '@nextcloud/axios'
+// eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
+import { translatePlural as n } from '@nextcloud/l10n'
+import { skippedFilesToast } from '../utils/skippedFilesToast.js'
+import { missingFilesToast } from '../utils/missingFilesToast.js'
 import CircularController from './CircularController.vue'
 import { useCamera } from '../composables/useCamera.js'
 import { useModelLoading } from '../composables/useModelLoading.js'
 import { useComparison, MULTI_FILE_FORMATS } from '../composables/useComparison.js'
 import { useTurntable } from '../composables/useTurntable.js'
 import { saveFolder } from '../utils/turntable.js'
-import { ExportSaveError, exportSaveFailure } from '../utils/exportErrors.js'
+import { ExportSaveError, exportSaveErrorMessage } from '../utils/exportErrors.js'
 import { listVersions, formatVersionDate } from '../utils/fileVersions.js'
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import { getCurrentUser } from '@nextcloud/auth'
@@ -934,9 +1012,10 @@ import { applyUp } from '../pointclouds/upAxis.js'
 import { UPS } from '../pointclouds/upValues.js'
 import FileUnitControl from './FileUnitControl.vue'
 import { getPublicShareContext } from '../composables/usePublicShare.js'
+import { changesPairName, changesSizesKey, readChangesSizes, writeChangesSizes } from '../utils/changesSizes.js'
 import { awaitStatusBeforeDownload, scheduleCapture } from '../thumbnails/captureFromViewer.js'
 import { measurementsFromJson, measurementsToJson } from '../utils/measurementJson.js'
-import { millimetresPerUnit, millimetresPerFileUnit, defaultDisplayUnit, formatLength } from '../utils/sourceUnits.js'
+import { millimetresPerUnit, millimetresPerFileUnit, defaultDisplayUnit, formatLength, changeDigits } from '../utils/sourceUnits.js'
 import { usePerformance } from '../composables/usePerformance.js'
 import { useExport, getGeometryStats } from '../composables/useExport.js'
 import { useModelStats } from '../composables/useModelStats.js'
@@ -950,6 +1029,8 @@ import { useClippingPlane } from '../composables/useClippingPlane.js'
 import { applyCameraState } from '../utils/cameraUrlState.js'
 import { copyText } from '../utils/clipboard.js'
 import { buildViewUrl, captureViewState, cameraToScene, isUsableCamera, takeViewFromUrl } from '../utils/viewLink.js'
+import { linkedComparison, comparedPath, applyLinkedComparison } from '../utils/linkedComparison.js'
+import { firstDrawn } from '../utils/modelScaleUtils.js'
 import { useLightingPresets } from '../composables/useLightingPresets.js'
 import { useBookmarks } from '../composables/useBookmarks.js'
 import { useExplodedView } from '../composables/useExplodedView.js'
@@ -963,7 +1044,12 @@ import { setViewerWireframe } from '../utils/viewerMaterialProps.js'
 import { applyGcodeColorScheme } from '../utils/gcodeColorScheme.js'
 import { VIEWER_CONFIG } from '../config/viewer-config.js'
 import { POINT_SIZE } from '../pointclouds/limits.js'
+import { changesOffered } from '../compare/changesOffered.js'
 import { initCache, clearExpired, clearAll, getCacheStats } from '../utils/dependencyCache.js'
+
+// How long a set of files, each part to its own, shows itself complete before the overlay
+// closes, as a single export does
+const SET_DONE_MS = 500
 
 export default {
 	name: 'ThreeViewer',
@@ -975,6 +1061,7 @@ export default {
 		CircularController,
 		// Loaded the first time someone compares with an earlier version
 		VersionPickerDialog: defineAsyncComponent(() => import('./VersionPickerDialog.vue')),
+		VersionChangesKey: defineAsyncComponent(() => import('./VersionChangesKey.vue')),
 		// Loaded the first time someone opens Print check
 		PrintCheckCard: defineAsyncComponent(() => import('./PrintCheckCard.vue')),
 		// A scan's geometry rows, only when one opens
@@ -1080,15 +1167,44 @@ export default {
 		const comparison = useComparison()
 		const measurement = useMeasurement()
 		const annotation = useAnnotation()
+		/**
+		 * Show a toast through the page.
+		 *
+		 * @param {{type: string, message: string, timeout?: number}} toast - What to show
+		 */
+		const notify = (toast) => emit('push-toast', toast)
 		const sharedNotes = useSharedNotes({
 			annotation,
 			measurement,
 			getModelRoot: () => modelRoot.value,
-			notify: (toast) => emit('push-toast', toast),
+			notify,
 			t,
 		})
 		const performance = usePerformance()
 		const exportComposable = useExport()
+		// The step a set of files, one per part, is on, with the set's bar for it; null
+		// outside a set. Each part's export turns its own progress on and off, so the
+		// overlay is kept up by this, and counts the parts.
+		const eachPartStep = ref(null)
+		// What the export overlay shows: a single export's own progress, or the set's step
+		const exportProgressShown = computed(() => {
+			const step = eachPartStep.value
+			const single = exportComposable.exportProgress.value
+			if (!step) {
+				return single
+			}
+			let stage = t('threedviewer', 'Packing the files into a ZIP')
+			if (step.step === 'part') {
+				stage = step.label?.trim()
+					? t('threedviewer', 'Writing part {n} of {total}: {name}', { n: step.index + 1, total: step.total, name: step.label }, undefined, { escape: false, sanitize: false })
+					: t('threedviewer', 'Writing part {n} of {total}', { n: step.index + 1, total: step.total })
+			} else if (step.step === 'save') {
+				stage = t('threedviewer', 'Saving file {n} of {total}', { n: step.index + 1, total: step.total })
+			} else if (step.step === 'done') {
+				stage = t('threedviewer', 'Export complete')
+			}
+			return { stage, percentage: step.bar(exportComposable.exporting.value ? single.percentage : 0) }
+		})
 		const modelStatsComposable = useModelStats()
 		const progressiveTexturesComposable = useProgressiveTextures()
 		const themeComposable = useTheme()
@@ -1105,6 +1221,9 @@ export default {
 		// The Parts panel's state (composables/usePartsTree.js), loaded as its own chunk
 		// the first time its section is opened on a model with parts
 		const partsApi = shallowRef(null)
+		// Print check: fit, overhangs, filament and wall thickness for the open model. Loaded
+		// the first time someone opens it, so viewing a model downloads none of it.
+		const printCheck = shallowRef(null)
 		const transformGizmo = useTransformGizmo()
 		const webxr = useWebXR()
 		// View in AR on a phone (Quick Look on iOS, a WebXR session on Android)
@@ -1119,7 +1238,7 @@ export default {
 		const canRetry = computed(() => modelLoading.canRetry.value)
 		const progress = computed(() => {
 			if (initializing.value && !modelLoading.isLoading.value) {
-				return { loaded: 0, total: 0, message: 'Initializing viewer...' }
+				return { loaded: 0, total: 0, message: t('threedviewer', 'Initializing viewer…') }
 			}
 			return modelLoading.progress.value
 		})
@@ -1914,6 +2033,7 @@ export default {
 					const missingFiles = loadedModel.missingFiles || []
 					const missingTextures = loadedModel.missingTextures || []
 					const totalMissing = missingFiles.length + missingTextures.length
+					const warnings = []
 
 					if (totalMissing > 0) {
 						const missingList = [...missingFiles, ...missingTextures]
@@ -1923,15 +2043,15 @@ export default {
 							missingFiles: missingList,
 						})
 
-						// Emit warning toast
-						emit('push-toast', {
-							type: 'warning',
-							title: 'Model loaded with warnings',
-							message: totalMissing === 1
-								? `1 texture could not be loaded: ${missingList[0]}`
-								: `${totalMissing} textures could not be loaded`,
-							timeout: 8000,
-						})
+						warnings.push(missingFilesToast(missingFiles, missingTextures))
+					}
+					// Named, but more than the viewer fetches: not looked for, so not called missing
+					const skipped = skippedFilesToast(loadedModel.skippedFiles)
+					if (skipped) {
+						warnings.push(skipped)
+					}
+					for (const warning of warnings) {
+						emit('push-toast', warning)
 					}
 
 					emit('model-loaded', {
@@ -2353,6 +2473,8 @@ export default {
 			comparison.syncOverlay(modelRoot.value)
 			// Print check's overlays follow their parts, and a moved model is measured again
 			printCheck.value?.onFrame()
+			// Compare's change colours are shown only while their part is
+			versionChanges.value?.sync()
 
 			// Update animation mixer if animations are active
 			if (animation.mixer.value && animation.isPlaying.value) {
@@ -2446,6 +2568,11 @@ export default {
 		}
 
 		const onCanvasClick = (event) => {
+			// While Print check asks for a face to lay the model on, the click is for it alone
+			if (printCheck.value?.layAt(event, camera.camera.value)) {
+				return
+			}
+
 			// Handle stats mesh-pick mode (one-shot)
 			if (isPickingMesh.value) {
 				handleMeshPickClick(event)
@@ -2473,6 +2600,7 @@ export default {
 
 		const onCanvasPointerDown = (event) => {
 			partsApi.value?.notePointerDown(event)
+			printCheck.value?.notePointerDown(event)
 		}
 
 		/**
@@ -2503,10 +2631,11 @@ export default {
 						targets.push(child)
 					}
 				})
-				const hits = raycaster.intersectObjects(targets, true)
-				if (hits.length > 0 && hits[0].object?.uuid) {
-					modelStatsComposable.selectMesh(hits[0].object.uuid)
-					logger.info('ThreeViewer', 'Mesh picked for stats focus', { uuid: hits[0].object.uuid, name: hits[0].object.name })
+				// The first part drawn: past what the cross-section cuts away
+				const hit = firstDrawn(raycaster.intersectObjects(targets, true))
+				if (hit?.object?.uuid) {
+					modelStatsComposable.selectMesh(hit.object.uuid)
+					logger.info('ThreeViewer', 'Mesh picked for stats focus', { uuid: hit.object.uuid, name: hit.object.name })
 				} else {
 					logger.info('ThreeViewer', 'No mesh hit under pick click')
 				}
@@ -2539,21 +2668,22 @@ export default {
 		 */
 		const copyMeasurementReport = async () => {
 			const text = modelStatsComposable.buildMeasurementReport()
-			const tr = (s) => (typeof window !== 'undefined' && window.t) ? window.t('threedviewer', s) : s
+			// Written as t('threedviewer', …) so scripts/check-i18n.mjs finds the strings
+			const t = (app, text) => (typeof window !== 'undefined' && window.t) ? window.t(app, text) : text
 			if (!text) {
-				emit('push-toast', { type: 'error', title: tr('No measurements to copy') })
+				emit('push-toast', { type: 'error', title: t('threedviewer', 'No measurements to copy') })
 				return
 			}
 			try {
 				await copyText(text)
 				emit('push-toast', {
 					type: 'success',
-					title: tr('Measurements copied'),
-					message: tr('Report placed on clipboard.'),
+					title: t('threedviewer', 'Measurements copied'),
+					message: t('threedviewer', 'Report placed on clipboard.'),
 				})
 			} catch (err) {
 				logger.error('ThreeViewer', 'Failed to copy measurement report', err)
-				emit('push-toast', { type: 'error', title: tr('Copy failed') })
+				emit('push-toast', { type: 'error', title: t('threedviewer', 'Copy failed') })
 			}
 		}
 
@@ -2619,7 +2749,6 @@ export default {
 
 		// The model the Parts panel's tree was made for
 		let partsRoot = null
-		let partsLoading = false
 
 		/**
 		 * Give the Parts panel the model now open, once. A scan or a splat has no parts, and
@@ -2635,11 +2764,18 @@ export default {
 			api.init(root, scene.value)
 		}
 
-		const loadParts = async () => {
-			if (partsApi.value || partsLoading) {
+		// The panel's chunk on its way, for a view link waiting on it
+		let partsLoaded = null
+		const loadParts = () => {
+			if (!partsLoaded) {
+				partsLoaded = importParts().finally(() => { partsLoaded = null })
+			}
+			return partsLoaded
+		}
+		const importParts = async () => {
+			if (partsApi.value) {
 				return
 			}
-			partsLoading = true
 			try {
 				const { usePartsTree } = await import('../composables/usePartsTree.js')
 				if (unmounted) {
@@ -2659,8 +2795,6 @@ export default {
 				syncParts()
 			} catch (error) {
 				logger.warn('ThreeViewer', 'Could not load the parts panel', error)
-			} finally {
-				partsLoading = false
 			}
 		}
 
@@ -2740,10 +2874,68 @@ export default {
 			}
 			if (view.colourBy && pointCloud.value) setColourBy(view.colourBy)
 			if (view.pointSize !== undefined && pointCloud.value) setPointSize(view.pointSize)
+			// The parts chosen once the hidden ones are, so no hide covers a choice
+			const hiding = view.parts ? applyLinkedParts(view.parts, { announce: true }) : null
+			if (view.chosen) {
+				Promise.resolve(hiding).then(() => applyLinkedChoice(view.chosen))
+					.catch((error) => logger.warn('ThreeViewer', 'Could not choose the parts in a view link', error))
+			}
+			if (view.comparison) {
+				openLinkedComparison(view)?.catch((error) => logger.warn('ThreeViewer', 'Could not open the comparison in a view link', error))
+			}
 			emit('view-applied', {
 				wireframe: unshaded ? undefined : view.wireframe,
 				projection: camera.camera?.value?.isOrthographicCamera ? 'orthographic' : 'perspective',
 			})
+		}
+
+		/**
+		 * Hide what a view link or a bookmark hides, through the Parts panel, which is
+		 * loaded for it: its rows then say what is hidden, and Show all brings it back. A
+		 * scan, a splat and a toolpath have no parts.
+		 *
+		 * @param {{count: number, runs: number[]}} shown - Which parts are drawn (utils/partsInView.js)
+		 * @param {object} [options] - How
+		 * @param {boolean} [options.announce] - Say so in a toast, for someone who opened a link
+		 * @return {Promise<?boolean>} Whether anything was hidden; null when nothing could be
+		 */
+		const applyLinkedParts = async (shown, { announce = false } = {}) => {
+			const root = modelRoot.value
+			if (!root || pointCloud.value || splat.value || root.name === 'GCodeToolpath') return null
+			await loadParts()
+			if (modelRoot.value !== root || !partsApi.value) return null
+			const changed = await partsApi.value.applyParts(shown)
+			if (changed === null) {
+				logger.info('ThreeViewer', 'A view\'s hidden parts were not applied: the model has other parts than it was made for')
+			}
+			if (changed && announce) {
+				emit('push-toast', {
+					type: 'info',
+					title: t('threedviewer', 'Some parts are hidden in this view'),
+					message: t('threedviewer', 'Parts, in the tools panel, lists them and can show them all again.'),
+					timeout: 7000,
+				})
+			}
+			return changed
+		}
+
+		/**
+		 * Choose the parts a view link chose, through the Parts panel, which is loaded for it:
+		 * their rows chosen and opened up to, and the parts tinted.
+		 *
+		 * @param {{count: number, rows: number[][]}} chosen - The rows chosen (utils/partsInView.js)
+		 * @return {Promise<?boolean>} Whether anything was chosen; null when nothing could be
+		 */
+		const applyLinkedChoice = async (chosen) => {
+			const root = modelRoot.value
+			if (!root || pointCloud.value || splat.value || root.name === 'GCodeToolpath') {
+				return null
+			}
+			await loadParts()
+			if (modelRoot.value !== root || !partsApi.value) {
+				return null
+			}
+			return partsApi.value.applyChosen(chosen)
 		}
 
 		/**
@@ -2773,6 +2965,9 @@ export default {
 			exploded: { isActive: explodedView.isActive.value, factor: explodedView.factor.value },
 			highlightedNoteId: highlightedNoteId.value,
 			pointCloud: pointCloud.value,
+			parts: partsApi.value?.captureParts?.() ?? null,
+			chosen: partsApi.value?.captureChosen?.() ?? null,
+			comparison: linkedComparisonNow(),
 		})
 
 		/**
@@ -2853,6 +3048,7 @@ export default {
 				recolour(root, 'height')
 			}
 			modelStatsComposable.analyzeModel(root, statsFile.filename, statsFile.size)
+			await turnComparedScan(up)
 		}
 
 		/**
@@ -3049,9 +3245,6 @@ export default {
 		})
 		watch(() => comparison.comparisonMode.value, (active) => emit('comparison-active', active))
 
-		// Print check: fit, overhangs, filament and wall thickness for the open model. Loaded
-		// the first time someone opens it, so viewing a model downloads none of it.
-		const printCheck = shallowRef(null)
 		const printCheckActive = computed(() => printCheck.value?.active.value ?? false)
 		// The wall thickness under the pointer, in mm, once a check has run
 		const printCheckHoverMm = ref(null)
@@ -3072,6 +3265,11 @@ export default {
 				thickness: check.thickness.value,
 				problems: check.problems.value,
 				repair: check.repair.value,
+				laying: check.laying.value,
+				canUndoLay: check.canUndoLay.value,
+				findingBestSide: check.findingBestSide.value,
+				alreadyBest: check.alreadyBest.value,
+				bestSideFailed: check.bestSideFailed.value,
 				hoverMm: printCheckHoverMm.value,
 			}
 		})
@@ -3080,6 +3278,13 @@ export default {
 		watch(() => comparison.comparisonMode.value, (comparing) => {
 			if (comparing) {
 				printCheck.value?.close()
+			}
+		})
+		// Turning on a tool that takes clicks stops asking for a face to lay the model on, so a
+		// click meant for the tool does not turn the model
+		watch(() => measurement.isActive.value || annotation.isActive.value || transformGizmo.isActive.value || isPickingMesh.value, (taken) => {
+			if (taken) {
+				printCheck.value?.setLaying(false)
 			}
 		})
 
@@ -3209,7 +3414,8 @@ export default {
 				const rect = canvas.getBoundingClientRect()
 				hoverPointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1)
 				hoverRaycaster.setFromCamera(hoverPointer, camera.camera.value)
-				const hit = hoverRaycaster.intersectObject(toRaw(root), true).find((candidate) => candidate.object.isMesh)
+				// The wall drawn, past what the cross-section cuts away
+				const hit = firstDrawn(hoverRaycaster.intersectObject(toRaw(root), true), (candidate) => candidate.object.isMesh)
 				printCheckHoverMm.value = hit ? printCheck.value.thicknessAt(hit) : null
 			})
 		}
@@ -3226,11 +3432,140 @@ export default {
 			}
 		})
 
+		// Compare's "Changes": the open model coloured where it differs from the earlier
+		// version. Loaded on first use, like Print check; its measuring runs in a worker
+		const CHANGES_IDLE = Object.freeze({ state: 'idle', progress: 0, tolerance: 0, largestAdded: 0, largestRemoved: 0, unchanged: false })
+		const versionChanges = shallowRef(null)
+		let versionChangesLoading = null
+		const changesState = computed(() => versionChanges.value?.state.value ?? CHANGES_IDLE)
+		const changesAvailable = computed(() => changesOffered(comparison.diffStats.value, { source: comparison.comparisonSource.value, aligned: comparison.aligned.value }))
+		const changesHoverMm = computed(() => versionChanges.value?.hoverMm.value ?? null)
+		// The smallest change Changes colours, as chosen in its key, in millimetres; null:
+		// the automatic size. Kept for the pair compared, in this browser
+		const changesToleranceMm = ref(null)
+		// For a scan against a mesh, how far a point may be from the mesh before it is left
+		// out, in millimetres; null leaves none out. Kept as the size above is
+		const changesFarMm = ref(null)
+		const changesSizes = () => ({ toleranceMm: changesToleranceMm.value, farMm: changesFarMm.value })
+		// The pair the sizes are kept for: the open file and the file compared, or the open
+		// file and any of its versions; none on a public share or for a model not saved in
+		// Nextcloud
+		const changesPairKey = computed(() => {
+			if (getPublicShareContext()) {
+				return null
+			}
+			return changesSizesKey(props.fileId, changesPairName({
+				source: comparison.comparisonSource.value,
+				fileId: comparison.comparisonFileId.value,
+				versionId: comparison.comparisonVersion.value?.id ?? null,
+			}))
+		})
+		// The pair whose sizes a view link set: they are its sender's, so typing one size there
+		// keeps that size and leaves the other as the reader last kept it
+		let linkedSizesKey = null
+		const keepChangesSizes = (typed) => {
+			const key = changesPairKey.value
+			const sizes = key !== null && key === linkedSizesKey ? { ...readChangesSizes(key), [typed]: changesSizes()[typed] } : changesSizes()
+			writeChangesSizes(key, sizes)
+		}
+		const loadVersionChanges = () => {
+			versionChangesLoading ??= import('../composables/useVersionChanges.js').then(({ useVersionChanges }) => {
+				versionChanges.value = markRaw(useVersionChanges({
+					scene,
+					camera: () => camera.camera.value,
+					renderer: () => renderer.value,
+					mmPerUnit: modelMillimetresPerUnit,
+				}))
+				return versionChanges.value
+			}, (error) => {
+				// A failed download is tried again on the next click
+				versionChangesLoading = null
+				throw error
+			})
+			return versionChangesLoading
+		}
+
+		/**
+		 * Colour what changed since the earlier version; stop measuring while it runs, and
+		 * take the colours away once they are shown.
+		 */
+		const toggleChanges = async () => {
+			let changes = versionChanges.value
+			if (!changes) {
+				try {
+					changes = await loadVersionChanges()
+				} catch (error) {
+					logger.warn('ThreeViewer', 'Could not load Changes', error)
+					emit('push-toast', { type: 'error', message: t('threedviewer', 'Couldn\'t measure what changed'), timeout: 5000 })
+					return
+				}
+			}
+			const current = changes.state.value.state
+			if (current === 'running') {
+				changes.cancel()
+			} else if (current === 'done') {
+				changes.clear()
+			} else if (comparison.comparisonModel.value && modelRoot.value) {
+				// The key to the colours is in the diff panel
+				comparison.showDiffOverlayPanel()
+				// Where Align fitted the compared model, or the files' own coordinates
+				await changes.run(modelRoot.value, comparison.comparisonModel.value, comparison.placingOf(modelRoot.value), changesSizes())
+			}
+		}
+
+		/** Shown or measuring, Changes is measured again with the sizes chosen; off, nothing */
+		const measureChangesAgain = () => {
+			const changes = versionChanges.value
+			if (!changes || changes.state.value.state === 'idle') {
+				return
+			}
+			changes.clear()
+			changes.run(modelRoot.value, comparison.comparisonModel.value, comparison.placingOf(modelRoot.value), changesSizes())
+		}
+
+		/**
+		 * A smallest change chosen in the key (null: automatic). Shown or measuring, Changes
+		 * is measured again with it; off, it is used the next time Changes is pressed.
+		 *
+		 * @param {?number} mm - The size, in millimetres
+		 */
+		const setChangesTolerance = (mm) => {
+			changesToleranceMm.value = mm
+			keepChangesSizes('toleranceMm')
+			measureChangesAgain()
+		}
+
+		/**
+		 * For a scan against a mesh, how far a point may be from the mesh before it is left
+		 * out (null: none left out), chosen in the key; measured again as the size above is.
+		 *
+		 * @param {?number} mm - The size, in millimetres
+		 */
+		const setChangesFar = (mm) => {
+			changesFarMm.value = mm
+			keepChangesSizes('farMm')
+			measureChangesAgain()
+		}
+
+		// Another version, another file, or no comparison at all: the colours no longer apply,
+		// and the sizes are the new pair's, as last typed for it, or none. The compared file's
+		// id is set after its model, so the pair's key is watched too
+		watch(() => [comparison.comparisonModel.value, modelRoot.value, changesPairKey.value], () => {
+			versionChanges.value?.clear()
+			const kept = readChangesSizes(changesPairKey.value)
+			changesToleranceMm.value = kept.toleranceMm
+			changesFarMm.value = kept.farMm
+		})
+
 		const toggleTransformGizmo = () => {
 			// Turn off measurement/annotation when enabling gizmo
 			if (!transformGizmo.isActive.value) {
-				if (measurement.isActive.value) measurement.toggleMeasurement()
-				if (annotation.isActive.value) annotation.toggleAnnotation()
+				if (measurement.isActive.value) {
+					measurement.toggleMeasurement()
+				}
+				if (annotation.isActive.value) {
+					annotation.toggleAnnotation()
+				}
 			}
 			transformGizmo.toggle(toRaw(modelRoot.value))
 		}
@@ -3390,6 +3725,27 @@ export default {
 		}
 
 		/**
+		 * A change's size in the stats panel's unit.
+		 *
+		 * @param {number} millimetres - The change, in millimetres
+		 * @param {boolean} [signed] - With + for added and − for removed
+		 * @return {string} For example "0.42 mm" or "+0.042 in"
+		 */
+		const changeLength = (millimetres, signed = false) => {
+			if (!Number.isFinite(millimetres)) {
+				return '—'
+			}
+			const value = diffLength(millimetres)
+			const size = Math.abs(value)
+			const sign = signed && size > 0 ? (value > 0 ? '+' : '−') : ''
+			return `${sign}${changeDigits(size)} ${modelStatsComposable.unitConfig.value.suffix}`
+		}
+
+		// The key's size field reads and writes the panel's unit
+		const changesPerMillimetre = computed(() => diffLength(1))
+		const changesUnitSuffix = computed(() => modelStatsComposable.unitConfig.value.suffix)
+
+		/**
 		 * Pick a CSS class for the diff column based on delta sign.
 		 * @param {number} value - Signed delta
 		 * @return {string} CSS class name
@@ -3486,15 +3842,15 @@ export default {
 
 				emit('push-toast', {
 					type: 'success',
-					title: 'Cache Cleared',
-					message: 'Dependency cache has been cleared successfully',
+					title: t('threedviewer', 'Cache cleared'),
+					message: t('threedviewer', 'The dependency cache has been cleared'),
 				})
 			} catch (error) {
 				logger.error('ThreeViewer', 'Failed to clear cache', error)
 				emit('push-toast', {
 					type: 'error',
-					title: 'Clear Cache Failed',
-					message: error.message || 'Failed to clear cache',
+					title: t('threedviewer', 'Clearing the cache failed'),
+					message: error.message || t('threedviewer', 'Failed to clear cache'),
 				})
 			}
 		}
@@ -3508,8 +3864,8 @@ export default {
 				logger.warn('ThreeViewer', 'No renderer available for screenshot')
 				emit('push-toast', {
 					type: 'error',
-					title: 'Screenshot Failed',
-					message: 'Renderer not initialized',
+					title: t('threedviewer', 'Screenshot failed'),
+					message: t('threedviewer', 'The viewer is not ready yet'),
 				})
 				return
 			}
@@ -3544,23 +3900,19 @@ export default {
 
 				emit('push-toast', {
 					type: 'success',
-					title: 'Screenshot Captured',
-					message: `Screenshot saved as ${screenshotOptions.filename}`,
+					title: t('threedviewer', 'Screenshot captured'),
+					message: t('threedviewer', 'Screenshot saved as {file}', { file: screenshotOptions.filename }, undefined, { escape: false, sanitize: false }),
 				})
 			} catch (error) {
 				logger.error('ThreeViewer', 'Failed to capture screenshot', error)
 				emit('push-toast', {
 					type: 'error',
-					title: 'Screenshot Failed',
-					message: error.message || 'Failed to capture screenshot',
+					title: t('threedviewer', 'Screenshot failed'),
+					message: error.message || t('threedviewer', 'Failed to capture screenshot'),
 				})
 			}
 		}
 
-		/**
-		 * Handle model export
-		 * @param {string} format - Export format (glb, stl, obj, ply, 3mf, usdz, zip)
-		 */
 		/**
 		 * Export the model in a format, as a download, or with `save` into the model's
 		 * own folder under a name nothing there has (davFiles.saveNewFile).
@@ -3568,8 +3920,14 @@ export default {
 		 * @param {string} format - glb, stl, obj, ply, 3mf, usdz or zip
 		 * @param {object} [options] - Options
 		 * @param {boolean} [options.save] - Save it next to the model instead
+		 * @param {boolean} [options.shownOnly] - Write only the parts showing, not the
+		 *   whole model (shownForExport.js); a ZIP is the source files, always all of them
+		 * @param {boolean} [options.chosenOnly] - Write only the parts chosen in Parts, as
+		 *   chosen when the export starts; with shownOnly, those of them showing
+		 * @param {boolean} [options.eachFile] - With chosenOnly, each part chosen to a file of
+		 *   its own: one ZIP downloaded, or each file saved
 		 */
-		const handleExport = async (format, { save = false } = {}) => {
+		const handleExport = async (format, { save = false, shownOnly = false, chosenOnly = false, eachFile = false } = {}) => {
 			// Export saves meshes, and a scan is points (pointclouds/unavailable.js)
 			if (pointCloud.value) {
 				return
@@ -3590,14 +3948,17 @@ export default {
 					}
 				}
 				: undefined
-			// What the toast says once the file is out: downloaded, or saved and where
-			const exported = (name, count = 0) => emit('push-toast', {
+			// What the toast says once the file is out: downloaded, or saved and where (or how
+			// many files were saved, for each part to a file of its own)
+			const exported = (name, count = 0, savedFiles = 0) => emit('push-toast', {
 				type: 'success',
 				title: t('threedviewer', 'Export Successful'),
 				message: save
-					? t('threedviewer', 'Saved {name} next to the model', { name: savedAs ?? name })
+					? savedFiles
+						? n('threedviewer', 'Saved {count} file next to the model', 'Saved {count} files next to the model', savedFiles, { count: savedFiles })
+						: t('threedviewer', 'Saved {name} next to the model', { name: savedAs ?? name })
 					: count
-						? t('threedviewer', 'Model exported as {name} ({count} files)', { name, count })
+						? n('threedviewer', 'Model exported as {name} ({count} file)', 'Model exported as {name} ({count} files)', count, { name, count })
 						: t('threedviewer', 'Model exported as {name}', { name }),
 				...(save ? { timeout: 5000 } : {}),
 			})
@@ -3628,14 +3989,24 @@ export default {
 				? clippingPlane.aroundMaterialSwap(() => renderMode.suspend())
 				: null
 			const explosionToken = setsExplosionAside ? explodedView.suspend() : null
-			// Every part is exported, whatever the Parts panel has hidden
-			const partsToken = partsApi.value ? partsApi.value.suspend() : null
+			// Every part is exported, whatever the Parts panel has hidden, unless only the
+			// parts showing are asked for
+			const onlyShown = shownOnly && format.toLowerCase() !== 'zip'
+			// The parts chosen, read before Parts is set aside, and kept for the whole export
+			const chosen = chosenOnly && format.toLowerCase() !== 'zip' ? (partsApi.value?.chosenNodes() ?? []) : null
+			// Each with its label, for a file of its own
+			const eachParts = eachFile && chosen ? (partsApi.value?.chosenParts() ?? []) : null
+			const partsToken = partsApi.value && !onlyShown ? partsApi.value.suspend() : null
 
 			try {
 				logger.info('ThreeViewer', 'Starting export', { format })
 
 				// Pre-export geometry check
-				const stats = getGeometryStats(modelRoot.value)
+				// Of what will be written: only the parts showing or chosen, when asked for
+				const shown = onlyShown || chosen ? (await import('../utils/shownForExport.js')).exportScope({ shown: onlyShown, chosen }) : null
+				const stats = shown
+					? shown.withShownOnly(modelRoot.value, () => getGeometryStats(modelRoot.value))
+					: getGeometryStats(modelRoot.value)
 				logger.info('ThreeViewer', 'Export geometry stats', stats)
 
 				if (stats.triangles > 2_000_000) {
@@ -3656,18 +4027,32 @@ export default {
 				// "bracket.v2", not "bracket"
 				const baseFilename = turntableModelName.value.replace(/\.[^./]+$/, '') || 'model'
 
+				// Each part chosen to a file of its own, by the format's own export with only
+				// that part chosen: one ZIP downloaded, or each file saved next to the model
+				if (eachParts) {
+					const { writePartsEach, eachPartPercentage } = await import('../utils/eachPartExport.js')
+					const onProgress = (step) => {
+						eachPartStep.value = { ...step, bar: (inner) => eachPartPercentage(step, inner) }
+					}
+					const files = await writePartsEach(exportComposable, modelRoot.value, eachParts, { format, base: baseFilename, millimetresPerUnit: modelMillimetresPerUnit.value, shownOnly: onlyShown, onFile, onProgress })
+					// The bar full, for a moment
+					await new Promise((resolve) => setTimeout(resolve, SET_DONE_MS))
+					exported(`${baseFilename}-parts.zip`, files.length, save ? files.length : 0)
+					return
+				}
+
 				// Export based on format
 				switch (format.toLowerCase()) {
 				case 'glb':
-					await exportComposable.exportAsGLB(modelRoot.value, baseFilename, { onFile })
+					await exportComposable.exportAsGLB(modelRoot.value, baseFilename, { onFile, shownOnly: onlyShown, chosen })
 					exported(`${baseFilename}.glb`)
 					break
 				case 'stl':
-					await exportComposable.exportAsSTL(modelRoot.value, baseFilename, { onFile })
+					await exportComposable.exportAsSTL(modelRoot.value, baseFilename, { onFile, shownOnly: onlyShown, chosen })
 					exported(`${baseFilename}.stl`)
 					break
 				case 'obj':
-					await exportComposable.exportAsOBJ(modelRoot.value, baseFilename, { onFile })
+					await exportComposable.exportAsOBJ(modelRoot.value, baseFilename, { onFile, shownOnly: onlyShown, chosen })
 					exported(`${baseFilename}.obj`)
 					break
 				case 'ply':
@@ -3683,6 +4068,8 @@ export default {
 					await exporters[ext](modelRoot.value, baseFilename, {
 						millimetresPerUnit: modelMillimetresPerUnit.value,
 						onFile,
+						shownOnly: onlyShown,
+						chosen,
 					})
 					exported(`${baseFilename}.${ext}`)
 					break
@@ -3714,7 +4101,7 @@ export default {
 					message: error?.name === 'NothingToExportError'
 						? t('threedviewer', 'This model has no surfaces to save as {format}.', { format: error.format })
 						: error instanceof ExportSaveError
-							? exportSaveFailure(error.cause)
+							? exportSaveErrorMessage(error)
 							: (error.message || t('threedviewer', 'Failed to export model')),
 				})
 			} finally {
@@ -3727,6 +4114,7 @@ export default {
 				if (partsToken !== null) {
 					partsApi.value?.resume(partsToken)
 				}
+				eachPartStep.value = null
 			}
 		}
 
@@ -3852,102 +4240,110 @@ export default {
 		 * and fill the diff table once both have valid matrices.
 		 */
 		const addLoadedComparisonModel = () => {
-			// Pause rendering during comparison model initialization to prevent race conditions
-			renderPaused.value = true
+			// Settled once the models are placed and fitted, for a view link to wait for
+			return new Promise((resolve) => {
+				// Pause rendering during comparison model initialization to prevent race conditions
+				renderPaused.value = true
 
-			// Add the comparison model to the scene
-			if (comparison.comparisonModel.value) {
-				// Ensure comparison model has valid matrices before adding to scene
-				// This prevents render errors with undefined matrices
-				try {
-					const comparisonModel = comparison.comparisonModel.value
-
-					// Ensure matrices exist for the model and all its children recursively
-					// This validates the entire hierarchy before adding to scene
-					// Validates parents before children to prevent multiplyMatrices errors
-					comparison.ensureMatricesValid(comparisonModel, 0)
-
-					// Update matrices before adding to scene
-					comparisonModel.updateMatrix()
-
-					// Add to scene first
-					scene.value.add(comparisonModel)
-
-					// Then update all matrices in the scene hierarchy
-					// This ensures all objects including the new model have valid world matrices
-					// All objects should now have valid matrices due to ensureMatricesValid call above
+				// Add the comparison model to the scene
+				if (!comparison.comparisonModel.value) {
+					resolve()
+					return
+				}
+				if (comparison.comparisonModel.value) {
+					// Ensure comparison model has valid matrices before adding to scene
+					// This prevents render errors with undefined matrices
 					try {
-						scene.value.updateMatrixWorld(true)
-					} catch (updateError) {
-						logger.warn('ThreeViewer', 'Error updating scene matrices after adding comparison model', updateError)
-						// Try to recover by validating again and updating
+						const comparisonModel = comparison.comparisonModel.value
+
+						// Ensure matrices exist for the model and all its children recursively
+						// This validates the entire hierarchy before adding to scene
+						// Validates parents before children to prevent multiplyMatrices errors
 						comparison.ensureMatricesValid(comparisonModel, 0)
-						comparison.ensureMatricesValid(scene.value, 0)
-						scene.value.updateMatrixWorld(true)
+
+						// Update matrices before adding to scene
+						comparisonModel.updateMatrix()
+
+						// Add to scene first
+						scene.value.add(comparisonModel)
+
+						// Then update all matrices in the scene hierarchy
+						// This ensures all objects including the new model have valid world matrices
+						// All objects should now have valid matrices due to ensureMatricesValid call above
+						try {
+							scene.value.updateMatrixWorld(true)
+						} catch (updateError) {
+							logger.warn('ThreeViewer', 'Error updating scene matrices after adding comparison model', updateError)
+							// Try to recover by validating again and updating
+							comparison.ensureMatricesValid(comparisonModel, 0)
+							comparison.ensureMatricesValid(scene.value, 0)
+							scene.value.updateMatrixWorld(true)
+						}
+
+						logger.info('ThreeViewer', 'Comparison model added to scene with validated matrices')
+					} catch (matrixError) {
+						logger.error('ThreeViewer', 'Failed to initialize comparison model matrices', matrixError)
+						// Still try to add to scene but ensure basic validation
+						const comparisonModel = comparison.comparisonModel.value
+						comparison.ensureMatricesValid(comparisonModel, 0)
+						scene.value.add(comparisonModel)
 					}
 
-					logger.info('ThreeViewer', 'Comparison model added to scene with validated matrices')
-				} catch (matrixError) {
-					logger.error('ThreeViewer', 'Failed to initialize comparison model matrices', matrixError)
-					// Still try to add to scene but ensure basic validation
-					const comparisonModel = comparison.comparisonModel.value
-					comparison.ensureMatricesValid(comparisonModel, 0)
-					scene.value.add(comparisonModel)
-				}
-
-				// Use triple requestAnimationFrame to ensure models are fully rendered before fitting
-				requestAnimationFrame(() => {
+					// Use triple requestAnimationFrame to ensure models are fully rendered before fitting
 					requestAnimationFrame(() => {
 						requestAnimationFrame(() => {
-							try {
-								// Ensure all scene matrices are valid before fitting
-								// This prevents render errors during positioning
-								if (scene.value) {
-									scene.value.updateMatrixWorld(true)
-								}
-
-								// Fit both models to view after everything is ready
-								fitBothModelsToView()
-
-								// One more matrix update after positioning to ensure everything is valid
-								if (scene.value) {
-									scene.value.updateMatrixWorld(true)
-								}
-
-								// Compute the side-by-side diff stats now that both models
-								// have valid world matrices and are placed in the scene.
+							requestAnimationFrame(() => {
 								try {
-									comparison.computeDiffStats(modelRoot.value, props.filename || '', modelMillimetresPerUnit.value, diffLabels())
-								} catch (diffError) {
-									logger.warn('ThreeViewer', 'Failed to compute comparison diff stats', diffError)
-								}
-							} catch (fitError) {
-								logger.warn('ThreeViewer', 'Failed to fit models to view', fitError)
-							} finally {
-								// Ensure matrices are valid one final time before resuming rendering
-								try {
-									if (modelRoot.value && comparison.comparisonModel.value) {
-										if (modelRoot.value.updateMatrixWorld) {
-											modelRoot.value.updateMatrixWorld(true)
-										}
-										if (comparison.comparisonModel.value.updateMatrixWorld) {
-											comparison.comparisonModel.value.updateMatrixWorld(true)
-										}
-									}
-									if (scene.value && scene.value.updateMatrixWorld) {
+									// Ensure all scene matrices are valid before fitting
+									// This prevents render errors during positioning
+									if (scene.value) {
 										scene.value.updateMatrixWorld(true)
 									}
-								} catch (finalUpdateError) {
-									logger.warn('ThreeViewer', 'Final matrix update failed', finalUpdateError)
-								}
 
-								// Resume rendering after fitting is complete and matrices are validated
-								renderPaused.value = false
-							}
+									// Fit both models to view after everything is ready
+									fitBothModelsToView()
+
+									// One more matrix update after positioning to ensure everything is valid
+									if (scene.value) {
+										scene.value.updateMatrixWorld(true)
+									}
+
+									// Compute the side-by-side diff stats now that both models
+									// have valid world matrices and are placed in the scene.
+									try {
+										comparison.computeDiffStats(modelRoot.value, props.filename || '', modelMillimetresPerUnit.value, diffLabels())
+									} catch (diffError) {
+										logger.warn('ThreeViewer', 'Failed to compute comparison diff stats', diffError)
+									}
+								} catch (fitError) {
+									logger.warn('ThreeViewer', 'Failed to fit models to view', fitError)
+								} finally {
+									// Ensure matrices are valid one final time before resuming rendering
+									try {
+										if (modelRoot.value && comparison.comparisonModel.value) {
+											if (modelRoot.value.updateMatrixWorld) {
+												modelRoot.value.updateMatrixWorld(true)
+											}
+											if (comparison.comparisonModel.value.updateMatrixWorld) {
+												comparison.comparisonModel.value.updateMatrixWorld(true)
+											}
+										}
+										if (scene.value && scene.value.updateMatrixWorld) {
+											scene.value.updateMatrixWorld(true)
+										}
+									} catch (finalUpdateError) {
+										logger.warn('ThreeViewer', 'Final matrix update failed', finalUpdateError)
+									}
+
+									// Resume rendering after fitting is complete and matrices are validated
+									renderPaused.value = false
+									resolve()
+								}
+							})
 						})
 					})
-				})
-			}
+				}
+			})
 		}
 
 		/**
@@ -3998,11 +4394,12 @@ export default {
 		}
 
 		/**
-		 * Load the version the user picked beside the open model.
+		 * Load an earlier version of the open file beside it, placed and fitted.
+		 *
 		 * @param {import('../utils/fileVersions.js').Version} version - The version
+		 * @return {Promise<void>} Settled once placed; rejected when it could not be loaded
 		 */
-		const onVersionPicked = async (version) => {
-			versionPicker.open = false
+		const loadVersionComparison = async (version) => {
 			const context = {
 				THREE,
 				scene: scene.value,
@@ -4011,10 +4408,21 @@ export default {
 				wireframe: props.wireframe,
 				// An earlier version of the same file is in the unit chosen for it
 				fileUnit: fileUnit.chosen.value,
+				// A scan is turned the way the open scan is
+				scanUp: modelRoot.value?.userData?.tdvPointCloud?.up ?? null,
 			}
+			await comparison.loadComparisonModelFromVersion(version, { fileId: props.fileId, filename: props.filename || '', dirPath: props.dir }, context)
+			await addLoadedComparisonModel()
+		}
+
+		/**
+		 * Load the version the user picked beside the open model.
+		 * @param {import('../utils/fileVersions.js').Version} version - The version
+		 */
+		const onVersionPicked = async (version) => {
+			versionPicker.open = false
 			try {
-				await comparison.loadComparisonModelFromVersion(version, { fileId: props.fileId, filename: props.filename || '', dirPath: props.dir }, context)
-				addLoadedComparisonModel()
+				await loadVersionComparison(version)
 			} catch (error) {
 				renderPaused.value = false
 				if (error?.name !== 'AbortError') {
@@ -4029,6 +4437,28 @@ export default {
 					comparison.toggleComparisonMode()
 				}
 			}
+		}
+
+		/**
+		 * Load another file, by its path in the user's files, beside the open model, placed
+		 * and fitted, as the file picker does.
+		 *
+		 * @param {string} filePath - The file's path
+		 * @return {Promise<void>} Settled once placed; rejected when it could not be loaded
+		 */
+		const loadFileComparison = async (filePath) => {
+			const context = {
+				THREE,
+				scene: scene.value,
+				abortController: new AbortController(),
+				applyWireframe: props.wireframe,
+				ensurePlaceholderRemoved: () => {},
+				wireframe: props.wireframe,
+				// A scan is turned the way the open scan is
+				scanUp: modelRoot.value?.userData?.tdvPointCloud?.up ?? null,
+			}
+			await comparison.loadComparisonModelFromPath(filePath, context)
+			await addLoadedComparisonModel()
 		}
 
 		/**
@@ -4075,18 +4505,23 @@ export default {
 							applyWireframe: props.wireframe,
 							ensurePlaceholderRemoved: () => {},
 							wireframe: props.wireframe,
+							// A scan is turned the way the open scan is
+							scanUp: modelRoot.value?.userData?.tdvPointCloud?.up ?? null,
 						}
 
 						await comparison.loadComparisonModelFromPath(filePath, context)
 
 						addLoadedComparisonModel()
 					} catch (error) {
-						// Error occurred during loading
-						logger.error('ThreeViewer', 'Failed to load comparison model', error)
 						// Ensure rendering is resumed on error
 						renderPaused.value = false
-						// Exit comparison mode if picker was cancelled
-						comparison.toggleComparisonMode()
+						// Stopped by leaving comparison while it loaded: it is left already
+						if (error?.name !== 'AbortError') {
+							logger.error('ThreeViewer', 'Failed to load comparison model', error)
+						}
+						if (comparison.isComparisonMode.value) {
+							comparison.toggleComparisonMode()
+						}
 					}
 				} else {
 					// Exiting comparison mode - clear comparison
@@ -4198,6 +4633,286 @@ export default {
 			})
 		}
 
+		// Compare's Align: where the compared model fits the open one. Its progress while it
+		// runs, from 0 to 1, and null when it does not
+		const alignProgress = ref(null)
+		let alignController = null
+
+		// The alignment taken away, by Align, a new unit or another model: a version back in its
+		// file's coordinates, another file back beside the open model, where Overlay is not
+		// offered for it; the colours were measured where the model was aligned
+		watch(() => comparison.aligned.value, (now) => {
+			if (now) {
+				return
+			}
+			const root = modelRoot.value
+			versionChanges.value?.clear()
+			if (comparison.comparisonSource.value === 'version') {
+				comparison.syncOverlay(root)
+			} else {
+				comparison.setOverlay(false, root, fitCameraToModels, scene.value)
+			}
+		})
+
+		/**
+		 * Lay the compared model where it was fitted, by Align or as saved, under Overlay.
+		 *
+		 * @param {THREE.Object3D} root - The open model
+		 */
+		const showAlignment = (root) => {
+			// The colours were measured where the model was before
+			versionChanges.value?.clear()
+			if (comparison.overlayActive.value) {
+				comparison.syncOverlay(root)
+				fitCameraToModels(toRaw(root), toRaw(comparison.comparisonModel.value))
+			} else {
+				comparison.setOverlay(true, root, fitCameraToModels, scene.value)
+			}
+			// The fit is told in the diff panel
+			comparison.showDiffOverlayPanel()
+		}
+
+		// Align's fit saved with the model, for the pair compared: laid when the pair is
+		// compared again, saved or forgotten from the diff panel. Loaded with the first
+		// comparison, as Changes is
+		const savedAlignment = shallowRef(null)
+		let savedAlignmentLoading = null
+		// Settled once the saved fit of the pair compared was asked for, for a view link to wait for
+		let savedAlignmentAsked = Promise.resolve()
+		const loadSavedAlignment = () => {
+			savedAlignmentLoading ??= import('../composables/useSavedAlignment.js').then(({ useSavedAlignment }) => {
+				savedAlignment.value = markRaw(useSavedAlignment({
+					comparison,
+					fileId: () => props.fileId,
+					isPublic: () => Boolean(getPublicShareContext()),
+					openRoot: () => modelRoot.value,
+					openMmPerUnit: () => modelMillimetresPerUnit.value,
+					onApplied: () => showAlignment(modelRoot.value),
+				}))
+				return savedAlignment.value
+			}, (error) => {
+				// A failed download is tried again with the next comparison
+				savedAlignmentLoading = null
+				throw error
+			})
+			return savedAlignmentLoading
+		}
+		const alignmentSaved = computed(() => savedAlignment.value?.saved.value ?? false)
+		const alignmentCanSave = computed(() => savedAlignment.value?.canSave.value ?? false)
+		const alignmentCanEdit = computed(() => savedAlignment.value?.canEdit.value ?? false)
+		const alignmentBusy = computed(() => savedAlignment.value?.busy.value ?? false)
+
+		/**
+		 * A saved alignment's save or forget failed: say so.
+		 *
+		 * @param {string} message - What could not be done
+		 * @param {Error} error - Why, for the log
+		 */
+		const alignmentFailed = (message, error) => {
+			logger.warn('ThreeViewer', message, error)
+			notify({ type: 'error', message, timeout: 5000 })
+		}
+
+		/** Save the fit in view for this pair, and say so if it could not be */
+		const saveAlignmentOfPair = async () => {
+			try {
+				await savedAlignment.value?.save()
+			} catch (error) {
+				alignmentFailed(t('threedviewer', 'Couldn\'t save the alignment'), error)
+			}
+		}
+
+		/** Forget the fit saved for this pair, and say so if it could not be */
+		const forgetAlignmentOfPair = async () => {
+			try {
+				await savedAlignment.value?.forget()
+			} catch (error) {
+				alignmentFailed(t('threedviewer', 'Couldn\'t forget the alignment'), error)
+			}
+		}
+
+		/**
+		 * Find where the compared model fits the open one and lay it there; stop while it
+		 * runs, and take the alignment away once there is one.
+		 */
+		const toggleAlign = async () => {
+			if (alignController) {
+				alignController.abort()
+				return
+			}
+			const root = modelRoot.value
+			if (!root || !comparison.comparisonModel.value) {
+				return
+			}
+			if (comparison.aligned.value) {
+				comparison.clearAlignment()
+				return
+			}
+			const controller = new AbortController()
+			alignController = controller
+			alignProgress.value = 0
+			try {
+				const result = await comparison.align(root, {
+					openMmPerUnit: modelMillimetresPerUnit.value,
+					signal: controller.signal,
+					onProgress: (done, total) => {
+						if (alignController === controller) {
+							alignProgress.value = total > 0 ? done / total : 0
+						}
+					},
+				})
+				if (toRaw(modelRoot.value) !== toRaw(root)) {
+					// Fitted to a model since replaced
+					comparison.clearAlignment()
+					return
+				}
+				if (result.refused) {
+					emit('push-toast', { type: 'warning', message: t('threedviewer', 'Couldn\'t find where these models match'), timeout: 5000 })
+					return
+				}
+				showAlignment(root)
+			} catch (error) {
+				if (error?.name !== 'AbortError') {
+					logger.warn('ThreeViewer', 'Could not align the compared model', error)
+					emit('push-toast', { type: 'error', message: t('threedviewer', 'Couldn\'t align these models'), timeout: 5000 })
+				}
+			} finally {
+				if (alignController === controller) {
+					alignController = null
+					alignProgress.value = null
+				}
+			}
+		}
+
+		// Another model on either side: a fit running for the old ones stops, and one found
+		// for them is forgotten
+		watch(() => [comparison.comparisonModel.value, modelRoot.value], ([compared, root]) => {
+			alignController?.abort()
+			comparison.clearAlignment()
+			// A fit saved for the new pair is laid as Align would lay it, once the compared model
+			// is laid out beside the open one (wrapped): laid before, it would be under Overlay
+			// when Fit Both comes, which then leaves the model as it is
+			savedAlignment.value?.reset()
+			if (compared && root && toRaw(compared).userData?.comparisonWrapper) {
+				savedAlignmentAsked = loadSavedAlignment()
+					.then((saved) => (toRaw(comparison.comparisonModel.value) === toRaw(compared) ? saved.load() : null))
+					.catch((error) => logger.warn('ThreeViewer', 'Could not read the saved alignment', error))
+			}
+		})
+
+		/**
+		 * What the model is compared with, as a view link names it: an earlier version or
+		 * another Nextcloud file, Overlay, Changes and its sizes. Null otherwise.
+		 *
+		 * @return {?object} utils/viewLink.js LinkedComparison
+		 */
+		function linkedComparisonNow() {
+			return linkedComparison({
+				source: comparison.comparisonSource.value,
+				fileId: comparison.comparisonFileId.value,
+				version: comparison.comparisonVersion.value,
+				hasModel: Boolean(comparison.comparisonModel.value),
+				overlay: comparison.overlayActive.value,
+				changesShown: ['running', 'done'].includes(changesState.value.state),
+				toleranceMm: changesToleranceMm.value,
+				farMm: changesFarMm.value,
+			})
+		}
+
+		/**
+		 * Open the comparison a view link names, once its model is shown: an earlier version
+		 * among the file's, or another file where the reader keeps it, if they can read it
+		 * (the status the thumbnails use names only those). Laid where its saved fit puts it,
+		 * Overlay and Changes as the link says, with the link's sizes for this comparison only,
+		 * and the link's camera last. In the full viewer, for someone signed in.
+		 *
+		 * @param {object} view - A ViewState with `comparison`
+		 * @return {?Promise<boolean>} Whether it was opened; null when it cannot be here
+		 */
+		function openLinkedComparison(view) {
+			const userId = getCurrentUser()?.uid
+			const root = modelRoot.value
+			if (!userId || props.fileId === null || props.fileId === undefined || getPublicShareContext() || splat.value || !root || comparison.isComparisonMode.value) {
+				return null
+			}
+			// Whether the link entered comparison mode, which only it then leaves
+			let entered = false
+			const stillOpen = () => {
+				if (modelRoot.value !== root) {
+					throw new DOMException('Another model was opened', 'AbortError')
+				}
+			}
+			// Someone who starts Compare while the link looks for its file keeps their own
+			const notComparing = () => {
+				stillOpen()
+				if (comparison.isComparisonMode.value) {
+					throw new DOMException('Compare was started meanwhile', 'AbortError')
+				}
+			}
+			return applyLinkedComparison(view.comparison, {
+				load: async (linked) => {
+					try {
+						if (linked.source === 'version') {
+							const versions = await listVersions({ userId, fileId: props.fileId })
+							const version = versions.find((each) => String(each.id) === linked.id)
+							if (!version) {
+								throw new Error('The version is no longer kept')
+							}
+							notComparing()
+							comparison.toggleComparisonMode()
+							entered = true
+							await loadVersionComparison(version)
+						} else {
+							const { fetchStatus } = await import('../thumbnails/thumbnailApi.js')
+							const path = comparedPath((await fetchStatus([linked.id])).get(linked.id))
+							if (!path) {
+								throw new Error('The file cannot be read')
+							}
+							notComparing()
+							comparison.toggleComparisonMode()
+							entered = true
+							await loadFileComparison(path)
+						}
+						stillOpen()
+					} catch (error) {
+						// The reader comparing meanwhile, or another model: theirs is left as it is
+						if (!entered) {
+							notComparing()
+						}
+						stillOpen()
+						throw error
+					}
+				},
+				savedFit: async () => {
+					await nextTick()
+					await savedAlignmentAsked
+				},
+				overlay: () => comparison.setOverlay(true, modelRoot.value, fitCameraToModels, scene.value),
+				overlayOffered: () => comparison.comparisonSource.value === 'version' || comparison.aligned.value,
+				setSizes: ({ toleranceMm, farMm }) => {
+					linkedSizesKey = changesPairKey.value
+					changesToleranceMm.value = toleranceMm
+					changesFarMm.value = farMm
+				},
+				changesOffered: () => changesAvailable.value,
+				showChanges: () => toggleChanges(),
+				camera: async () => {
+					// Overlay and a saved fit fit the camera to the models a frame later
+					await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+					applyLinkedCamera(view, new THREE.Box3().setFromObject(modelRoot.value ?? root))
+				},
+				fail: (error) => {
+					logger.warn('ThreeViewer', 'Could not open the comparison in a view link', error)
+					renderPaused.value = false
+					notify({ type: 'error', message: t('threedviewer', 'Couldn\'t open the comparison in this link'), timeout: 5000 })
+					if (entered && comparison.isComparisonMode.value) {
+						comparison.clearComparison()
+						comparison.toggleComparisonMode()
+					}
+				},
+			})
+		}
+
 		/**
 		 * Fit both original and comparison models to camera view
 		 * Positions models side by side and adjusts camera to show both
@@ -4223,6 +4938,33 @@ export default {
 				if (camera.isPositioningCamera !== undefined) {
 					camera.isPositioningCamera.value = false
 				}
+			}
+		}
+
+		/**
+		 * The open scan was turned, and back on the grid, while something is compared with it:
+		 * turn a scan compared the same way, and lay the two out and measure them again.
+		 * Overlay is taken off and put back, so the place it returns the model to beside the
+		 * open one is laid out afresh.
+		 *
+		 * @param {string} up - One of UPS
+		 */
+		async function turnComparedScan(up) {
+			const root = modelRoot.value
+			if (!comparison.hasComparisonModel.value || !root) {
+				return
+			}
+			// An alignment holds through a turn: it is from one root's own space to the other's,
+			// and a turn only turns the roots
+			const overlay = comparison.overlayActive.value
+			if (overlay) {
+				comparison.setOverlay(false, root, fitCameraToModels, scene.value)
+			}
+			await comparison.turnComparisonScan(up)
+			fitBothModelsToView()
+			comparison.computeDiffStats(root, props.filename || '', modelMillimetresPerUnit.value, diffLabels())
+			if (overlay) {
+				comparison.setOverlay(true, root, fitCameraToModels, scene.value)
 			}
 		}
 
@@ -4899,6 +5641,8 @@ export default {
 			turntable.dispose()
 			versionListing?.abort()
 			renderer.value?.domElement?.removeEventListener('pointermove', onPrintCheckHover)
+			// Ends a running measurement of changes and takes its colours out of the scene
+			versionChanges.value?.clear()
 
 			// Send any note edits still waiting on their debounce before the viewer goes.
 			// Not awaited: the requests carry on after the component is gone.
@@ -5023,6 +5767,16 @@ export default {
 			comparisonFilenameRef: comparison.comparisonFilename,
 			diffStats: comparison.diffStats,
 			comparisonSource: comparison.comparisonSource,
+			aligned: comparison.aligned,
+			alignMedianMm: comparison.alignMedianMm,
+			alignProgress,
+			toggleAlign,
+			alignmentSaved,
+			alignmentCanSave,
+			alignmentCanEdit,
+			alignmentBusy,
+			saveAlignmentOfPair,
+			forgetAlignmentOfPair,
 			printCheck,
 			printCheckActive,
 			printCheckState,
@@ -5047,6 +5801,17 @@ export default {
 			onVersionPicked,
 			onVersionPickerCancel,
 			toggleOverlay,
+			toggleChanges,
+			changesAvailable,
+			changesState,
+			changesHoverMm,
+			changesToleranceMm,
+			changesPerMillimetre,
+			changesUnitSuffix,
+			setChangesTolerance,
+			changesFarMm,
+			setChangesFar,
+			changeLength,
 			showDiffOverlay: comparison.showDiffOverlay,
 			dismissDiffOverlay: comparison.dismissDiffOverlay,
 			showDiffOverlayPanel: comparison.showDiffOverlayPanel,
@@ -5100,6 +5865,8 @@ export default {
 			// Export state
 			isExporting: exportComposable.exporting,
 			exportProgress: exportComposable.exportProgress,
+			eachPartStep,
+			exportProgressShown,
 
 			// Model stats
 			modelStats: modelStatsComposable.modelStats,
@@ -5145,6 +5912,7 @@ export default {
 			fitToView,
 			getShareableViewLink,
 			getViewState,
+			applyLinkedParts,
 			viewLinkFor,
 			highlightedNoteId,
 			notePlacementHeld,
@@ -5350,6 +6118,9 @@ export default {
 	font-weight: 500;
 	margin-bottom: 12px;
 	color: #fff;
+
+	/* A part's name in "Writing part 2 of 5: …" may be one long word */
+	overflow-wrap: anywhere;
 }
 
 .export-percentage {
@@ -5993,6 +6764,12 @@ export default {
 	font-size: 11px;
 }
 
+/* Beside the tools panel while it is open, as the measurement panel is: under it, the
+   Changes key's size field and Automatic could not be reached */
+.comparison-diff-overlay.is-offset {
+	inset-inline-end: 352px;
+}
+
 .comparison-diff-overlay .diff-header {
 	display: flex;
 	align-items: center;
@@ -6051,6 +6828,19 @@ export default {
 .comparison-diff-overlay .diff-label-vs {
 	flex: 0 0 auto;
 	opacity: 0.6;
+}
+
+.comparison-diff-overlay .diff-aligned {
+	margin: 6px 0 0;
+	font-size: 11px;
+	opacity: 0.85;
+}
+
+.comparison-diff-overlay .diff-aligned-action {
+	min-height: 0;
+	margin-inline-start: 6px;
+	padding: 1px 8px;
+	font-size: 11px;
 }
 
 .comparison-diff-overlay .diff-table {

@@ -88,7 +88,7 @@
 										class="tool-btn"
 										:aria-expanded="publicShares.length > 1 ? String(showShareChoices) : undefined"
 										:aria-controls="publicShares.length > 1 ? 'public-link-choices' : undefined"
-										:title="t('threedviewer', 'Copy the public link, opening the model from this angle')"
+										:title="t('threedviewer', 'Copy the public link, opening the model from this angle with the same parts hidden')"
 										@click="onCopyPublicLink">
 										<ViewerIcon class="tool-icon" name="copyLink" :size="17" />
 										<span class="tool-label">{{ t('threedviewer', 'Copy public link to this view') }}</span>
@@ -683,6 +683,33 @@
 									</button>
 								</div>
 								<!--
+									Offered while the Parts panel hides or isolates something: Export, Save
+									and Send to Slicer then write what is on screen, not the whole model.
+									Off unless turned on, so a hidden part does not go missing from a file
+									by accident.
+								-->
+								<ToggleSwitchRow v-if="shownOnlyOffered"
+									:checked="exportShownOnly"
+									:label="t('threedviewer', 'Only the parts showing')"
+									@toggle="exportShownOnly = !exportShownOnly" />
+								<!--
+									Offered while Parts has parts chosen: Export, Save and Send to Slicer
+									then write those, with all inside them. With the switch above on too,
+									those of them that are showing.
+								-->
+								<ToggleSwitchRow v-if="chosenOnlyOffered"
+									:checked="exportChosenOnly"
+									:label="t('threedviewer', 'Only the parts chosen')"
+									@toggle="exportChosenOnly = !exportChosenOnly" />
+								<!--
+									Offered with the switch above on and two or more parts chosen: Export
+									downloads one ZIP of a file per part, Save writes each next to the model.
+								-->
+								<ToggleSwitchRow v-if="eachFileOffered"
+									:checked="exportEachFile"
+									:label="t('threedviewer', 'Each to its own file')"
+									@toggle="exportEachFile = !exportEachFile" />
+								<!--
 									The chosen format, saved into the model's own folder under a name nothing
 									there has, for someone who may add files to it. aria-disabled while an
 									export runs, as Export is, so focus stays.
@@ -701,7 +728,7 @@
 								<button class="tool-btn"
 									:disabled="!modelLoaded"
 									v-bind="unavailable('export')"
-									@click="off('export') || emit('send-to-slicer')">
+									@click="off('export') || emit('send-to-slicer', partsWritten())">
 									<ViewerIcon class="tool-icon" name="sendToSlicer" :size="17" />
 									<span class="tool-label">{{ t('threedviewer', 'Send to Slicer') }}</span>
 								</button>
@@ -822,6 +849,7 @@ import ToggleSwitchRow from './ToggleSwitchRow.vue'
 import { isShortcutBlocked, shortcutFor, shortcutKey, hasOpenModal } from '../utils/toolShortcuts.js'
 import { VIEWER_CONFIG } from '../config/viewer-config.js'
 import { arButtonLabel, isArBusy } from '../utils/viewInAr.js'
+import { offersChosenOnly, offersEachFile, offersShownOnly } from '../utils/shownOnlyOffer.js'
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import { translate as t } from '@nextcloud/l10n'
 
@@ -1147,17 +1175,34 @@ export default {
 			emit('view-in-ar')
 		}
 
+		// Export only the parts showing: offered while the Parts panel hides or isolates
+		// something, and asked for only while offered and on
+		const exportShownOnly = ref(false)
+		const shownOnlyOffered = computed(() => offersShownOnly(props.parts?.summary, exportFormat.value))
+		const shownOnly = () => shownOnlyOffered.value && exportShownOnly.value
+		// Export only the parts chosen: offered while Parts has some chosen
+		const exportChosenOnly = ref(false)
+		const chosenOnlyOffered = computed(() => offersChosenOnly(props.parts?.chosen, exportFormat.value))
+		const chosenOnly = () => chosenOnlyOffered.value && exportChosenOnly.value
+		// Each chosen part to a file of its own: offered while only they are written
+		const exportEachFile = ref(false)
+		const eachFileOffered = computed(() => offersEachFile(props.parts?.chosen, exportFormat.value, chosenOnly()))
+		const eachFile = () => eachFileOffered.value && exportEachFile.value
+		// Which parts Export, Save and Send to Slicer write, and whether each to its own
+		// file (Send to Slicer sends one file, so it does not ask)
+		const partsWritten = () => ({ shownOnly: shownOnly(), chosenOnly: chosenOnly(), eachFile: eachFile() })
+
 		const startExport = () => {
 			// aria-disabled does not stop a click, so an export already running does
 			// A scan or splat has nothing to export (utils/offTools.js)
 			if (props.exporting || !props.modelLoaded || off('export')) return
-			emit('export-model', exportFormat.value)
+			emit('export-model', exportFormat.value, partsWritten())
 		}
 
 		// The same export, written into the model's folder instead of downloaded
 		const saveExport = () => {
 			if (props.exporting || !props.modelLoaded || off('export') || !props.canSaveExport) return
-			emit('save-export', exportFormat.value)
+			emit('save-export', exportFormat.value, partsWritten())
 		}
 
 		// The ZIP entry is there only while the model has more than one source file
@@ -1296,6 +1341,16 @@ export default {
 			toggleSection,
 			startExport,
 			saveExport,
+			exportShownOnly,
+			shownOnlyOffered,
+			shownOnly,
+			exportChosenOnly,
+			eachFileOffered,
+			exportEachFile,
+			eachFile,
+			chosenOnlyOffered,
+			chosenOnly,
+			partsWritten,
 			arAttributes,
 			arLabel,
 			startViewInAr,

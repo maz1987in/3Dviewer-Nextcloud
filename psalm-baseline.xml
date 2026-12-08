@@ -595,6 +595,31 @@
       <code><![CDATA[getYears]]></code>
     </PossiblyUnusedMethod>
   </file>
+  <file src="lib/Db/Alignment.php">
+    <MissingPropertyType>
+      <code><![CDATA[$contentTag]]></code>
+      <code><![CDATA[$fileId]]></code>
+      <code><![CDATA[$matrix]]></code>
+      <code><![CDATA[$medianMm]]></code>
+      <code><![CDATA[$openScale]]></code>
+      <code><![CDATA[$updatedAt]]></code>
+      <code><![CDATA[$updatedBy]]></code>
+      <code><![CDATA[$withKey]]></code>
+    </MissingPropertyType>
+    <PossiblyUnusedProperty>
+      <code><![CDATA[$contentTag]]></code>
+      <code><![CDATA[$fileId]]></code>
+      <code><![CDATA[$matrix]]></code>
+      <code><![CDATA[$medianMm]]></code>
+      <code><![CDATA[$openScale]]></code>
+      <code><![CDATA[$updatedAt]]></code>
+      <code><![CDATA[$updatedBy]]></code>
+      <code><![CDATA[$withKey]]></code>
+    </PossiblyUnusedProperty>
+    <PropertyNotSetInConstructor>
+      <code><![CDATA[Alignment]]></code>
+    </PropertyNotSetInConstructor>
+  </file>
   <file src="lib/Db/FileSetting.php">
     <MissingPropertyType>
       <code><![CDATA[$fileId]]></code>
@@ -828,6 +853,21 @@
       <code><![CDATA[$table]]></code>
     </UndefinedDocblockClass>
   </file>
+  <file src="lib/Migration/Version031600Date20261207000000.php">
+    <UndefinedDocblockClass>
+      <code><![CDATA[$table]]></code>
+      <code><![CDATA[$table]]></code>
+      <code><![CDATA[$table]]></code>
+      <code><![CDATA[$table]]></code>
+      <code><![CDATA[$table]]></code>
+      <code><![CDATA[$table]]></code>
+      <code><![CDATA[$table]]></code>
+      <code><![CDATA[$table]]></code>
+      <code><![CDATA[$table]]></code>
+      <code><![CDATA[$table]]></code>
+      <code><![CDATA[$table]]></code>
+    </UndefinedDocblockClass>
+  </file>
   <file src="lib/Preview/ModelPreviewProvider.php">
     <MissingDependency>
       <code><![CDATA[\OCP\Image]]></code>
@@ -1009,6 +1049,14 @@
       <code><![CDATA[Admin]]></code>
     </UnusedClass>
   </file>
+  <file src="tests/http/AlignmentHttpTest.php">
+    <MissingDependency>
+      <code><![CDATA[HttpTestCase]]></code>
+    </MissingDependency>
+    <UnusedClass>
+      <code><![CDATA[AlignmentHttpTest]]></code>
+    </UnusedClass>
+  </file>
   <file src="tests/http/EmbedAdminHttpTest.php">
     <MissingDependency>
       <code><![CDATA[HttpTestCase]]></code>
@@ -1109,6 +1157,14 @@
     </MissingDependency>
     <UnusedClass>
       <code><![CDATA[WriteRoutesCsrfHttpTest]]></code>
+    </UnusedClass>
+  </file>
+  <file src="tests/integration/AlignmentMapperTest.php">
+    <UndefinedClass>
+      <code><![CDATA[TestCase]]></code>
+    </UndefinedClass>
+    <UnusedClass>
+      <code><![CDATA[AlignmentMapperTest]]></code>
     </UnusedClass>
   </file>
   <file src="tests/integration/FileControllerLookupTest.php">
@@ -1223,6 +1279,14 @@
     </UndefinedClass>
     <UnusedClass>
       <code><![CDATA[SupportedFormatsTest]]></code>
+    </UnusedClass>
+  </file>
+  <file src="tests/unit/Controller/AlignmentControllerTest.php">
+    <UndefinedClass>
+      <code><![CDATA[TestCase]]></code>
+    </UndefinedClass>
+    <UnusedClass>
+      <code><![CDATA[AlignmentControllerTest]]></code>
     </UnusedClass>
   </file>
   <file src="tests/unit/Controller/ApiTest.php">
@@ -1513,6 +1577,14 @@
       <code><![CDATA[Version031400Date20261125000001Test]]></code>
     </UnusedClass>
   </file>
+  <file src="tests/unit/Migration/Version031600Date20261207000000Test.php">
+    <UndefinedClass>
+      <code><![CDATA[TestCase]]></code>
+    </UndefinedClass>
+    <UnusedClass>
+      <code><![CDATA[Version031600Date20261207000000Test]]></code>
+    </UnusedClass>
+  </file>
   <file src="tests/unit/NoPrivateServerApiTest.php">
     <UndefinedClass>
       <code><![CDATA[TestCase]]></code>
@@ -1562,12 +1634,28 @@
       <code><![CDATA[RemoveLegacyThumbnailsTest]]></code>
     </UnusedClass>
   </file>
+  <file src="tests/unit/Repair/RepairStepsTest.php">
+    <UndefinedClass>
+      <code><![CDATA[TestCase]]></code>
+    </UndefinedClass>
+    <UnusedClass>
+      <code><![CDATA[RepairStepsTest]]></code>
+    </UnusedClass>
+  </file>
   <file src="tests/unit/Search/ModelSearchProviderTest.php">
     <UndefinedClass>
       <code><![CDATA[TestCase]]></code>
     </UndefinedClass>
     <UnusedClass>
       <code><![CDATA[ModelSearchProviderTest]]></code>
+    </UnusedClass>
+  </file>
+  <file src="tests/unit/Service/AlignmentServiceTest.php">
+    <UndefinedClass>
+      <code><![CDATA[TestCase]]></code>
+    </UndefinedClass>
+    <UnusedClass>
+      <code><![CDATA[AlignmentServiceTest]]></code>
     </UnusedClass>
   </file>
   <file src="tests/unit/Service/EmbedOriginsTest.php">

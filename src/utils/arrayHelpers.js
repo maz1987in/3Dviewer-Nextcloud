@@ -252,3 +252,20 @@ export function sample(array, count = 1) {
 
 	return sampled
 }
+
+/**
+ * Add a list of any length to another. `target.push(...items)` passes each item as an
+ * argument, and past about 120,000 arguments V8 throws "Maximum call stack size exceeded":
+ * a folder of that many files, or a model with that many parts, is enough.
+ *
+ * @template T
+ * @param {T[]} target - The list to add to
+ * @param {Iterable<T>} items - What to add, in order
+ * @return {T[]} The target
+ */
+export function pushAll(target, items) {
+	for (const item of items) {
+		target.push(item)
+	}
+	return target
+}

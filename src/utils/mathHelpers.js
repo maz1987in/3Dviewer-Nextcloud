@@ -126,11 +126,12 @@ export function min(array, property = null) {
 		return Infinity
 	}
 
-	if (property !== null) {
-		return Math.min(...array.map(item => item[property] || Infinity))
-	} else {
-		return Math.min(...array)
+	// A loop, not Math.min(...array): past about 120,000 arguments V8 throws
+	let least = Infinity
+	for (const item of array) {
+		least = Math.min(least, property !== null ? item?.[property] || Infinity : item)
 	}
+	return least
 }
 
 /**
@@ -144,11 +145,12 @@ export function max(array, property = null) {
 		return -Infinity
 	}
 
-	if (property !== null) {
-		return Math.max(...array.map(item => item[property] || -Infinity))
-	} else {
-		return Math.max(...array)
+	// A loop, not Math.max(...array): past about 120,000 arguments V8 throws
+	let greatest = -Infinity
+	for (const item of array) {
+		greatest = Math.max(greatest, property !== null ? item?.[property] || -Infinity : item)
 	}
+	return greatest
 }
 
 /**

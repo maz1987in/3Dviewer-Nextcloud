@@ -773,6 +773,42 @@ export const SUPPORTED_FORMATS = {
 		displayOrder: 40,
 		icon: imagePath('threedviewer', 'filetypes/spz.svg'),
 	},
+	usdz: {
+		name: 'USDZ',
+		description: 'Universal Scene Description package',
+		mimeType: 'model/vnd.usdz+zip',
+		features: ['materials', 'textures', 'animations'],
+		multiFile: false,
+		displayOrder: 41,
+		icon: imagePath('threedviewer', 'filetypes/usdz.svg'),
+	},
+	usd: {
+		name: 'USD',
+		description: 'Universal Scene Description, text or binary, with the layers and textures it names',
+		mimeType: 'model/x-usd',
+		features: ['materials', 'textures', 'animations'],
+		multiFile: true,
+		displayOrder: 42,
+		icon: imagePath('threedviewer', 'filetypes/usd.svg'),
+	},
+	usda: {
+		name: 'USDA',
+		description: 'Universal Scene Description, text, with the layers and textures it names',
+		mimeType: 'model/vnd.usda',
+		features: ['materials', 'textures', 'animations'],
+		multiFile: true,
+		displayOrder: 43,
+		icon: imagePath('threedviewer', 'filetypes/usda.svg'),
+	},
+	usdc: {
+		name: 'USDC',
+		description: 'Universal Scene Description, binary, with the layers and textures it names',
+		mimeType: 'model/x-usdc',
+		features: ['materials', 'textures', 'animations'],
+		multiFile: true,
+		displayOrder: 44,
+		icon: imagePath('threedviewer', 'filetypes/usdc.svg'),
+	},
 }
 
 /**

@@ -442,6 +442,7 @@ import CalendarIcon from 'vue-material-design-icons/Calendar.vue'
 import FolderHierarchy from './FileBrowser/FolderHierarchy.vue'
 import axios from '@nextcloud/axios'
 import { generateUrl } from '@nextcloud/router'
+import { pushAll } from '../utils/arrayHelpers.js'
 
 export default {
 	name: 'FileBrowser',
@@ -1066,16 +1067,16 @@ export default {
 			// Add direct files - handle both array and object formats
 			if (folder.files) {
 				if (Array.isArray(folder.files)) {
-					files.push(...folder.files)
+					pushAll(files, folder.files)
 				} else if (typeof folder.files === 'object') {
 					// Convert object to array
-					files.push(...Object.values(folder.files))
+					pushAll(files, Object.values(folder.files))
 				}
 			}
 			// Recursively get files from children
 			if (folder.children && Array.isArray(folder.children)) {
 				folder.children.forEach(child => {
-					files.push(...this.getAllFilesFromFolder(child))
+					pushAll(files, this.getAllFilesFromFolder(child))
 				})
 			}
 			return files

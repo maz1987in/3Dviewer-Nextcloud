@@ -3,7 +3,7 @@
  * (millimetres) and USDZ (metres) export need to write a model at its real size.
  */
 import * as THREE from 'three'
-import { millimetresPerUnit, millimetresPerFileUnit, defaultDisplayUnit, isUnitChangeable, fileUnitKey, unitSuffix, rhinoUnit, threeMFUnit, SOURCE_UNITS } from '../../../src/utils/sourceUnits.js'
+import { millimetresPerUnit, millimetresPerFileUnit, defaultDisplayUnit, isUnitChangeable, fileUnitKey, unitSuffix, rhinoUnit, threeMFUnit, SOURCE_UNITS, changeDigits } from '../../../src/utils/sourceUnits.js'
 import { MODEL_EXTENSIONS } from '../../../src/config/viewer-config.js'
 
 describe('millimetresPerUnit', () => {
@@ -14,6 +14,7 @@ describe('millimetresPerUnit', () => {
 		['building.ifc', 1000],
 		['part.dae', 1000],
 		['world.wrl', 1000],
+		['capture.usdz', 1000],
 		['part.stl', 1],
 		['part.3mf', 1],
 		['bracket.step', 1],
@@ -183,5 +184,45 @@ describe('splats', () => {
 			expect(isUnitChangeable(name, root)).toBe(true)
 			expect(millimetresPerFileUnit(name, root, 'cm')).toBe(10)
 		}
+	})
+})
+
+describe('changeDigits', () => {
+	test('as many decimals as the stats give a length, and three significant figures under one', () => {
+		expect(changeDigits(12.345)).toBe('12.3')
+		expect(changeDigits(2)).toBe('2.00')
+		expect(changeDigits(0.5)).toBe('0.500')
+		expect(changeDigits(0.087 / 25.4)).toBe('0.00343')
+		expect(changeDigits(0.00015)).toBe('0.000150')
+	})
+})
+
+describe('USDZ', () => {
+	/** A stage as the USDZ loader hands it over: scaled by its metersPerUnit into metres, which it records */
+	const stage = (metersPerUnit) => {
+		const root = new THREE.Group()
+		root.scale.setScalar(metersPerUnit)
+		root.userData.usdMetersPerUnit = metersPerUnit
+		root.userData.viewerScale = metersPerUnit
+		return root
+	}
+
+	it('a stage in centimetres is a file in centimetres, whose scene is still in metres', () => {
+		expect(millimetresPerFileUnit('box.usdz', stage(0.01))).toBeCloseTo(10, 9)
+		expect(millimetresPerUnit('box.usdz', stage(0.01))).toBeCloseTo(1000, 9)
+		expect(defaultDisplayUnit('box.usdz', stage(0.01))).toBe('centimeters')
+		expect(isUnitChangeable('box.usdz', stage(0.01))).toBe(false)
+	})
+
+	it('a stage in metres is metres, as is a USDZ before it is loaded', () => {
+		expect(millimetresPerFileUnit('box.usdz', stage(1))).toBe(1000)
+		expect(defaultDisplayUnit('box.usdz', stage(1))).toBe('meters')
+		expect(millimetresPerUnit('box.usdz')).toBe(1000)
+	})
+	it.each(['usd', 'usda', 'usdc'])('a loose .%s stage reads its unit as a USDZ does', (extension) => {
+		expect(millimetresPerFileUnit(`box.${extension}`, stage(0.01))).toBeCloseTo(10, 9)
+		expect(defaultDisplayUnit(`BOX.${extension.toUpperCase()}`, stage(0.01))).toBe('centimeters')
+		expect(isUnitChangeable(`box.${extension}`, stage(0.01))).toBe(false)
+		expect(millimetresPerUnit(`box.${extension}`)).toBe(1000)
 	})
 })

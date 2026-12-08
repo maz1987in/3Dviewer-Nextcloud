@@ -25,6 +25,43 @@ function parts(count) {
 const xs = (root) => root.children.map((child) => child.position.x)
 
 describe('useExplodedView', () => {
+	/*
+	 * A USDZ stage in centimetres and Z-up, as its loader hands it over: the root scaled by
+	 * 0.01 and turned upright, the parts in the stage's own numbers. Exploded view moved each
+	 * part by a direction found in the world but added to its position in the stage's frame,
+	 * so the parts moved a hundredth as far, and along the wrong axis. An FBX or Collada
+	 * root, scaled or turned, did the same.
+	 */
+	it('moves the parts of a scaled, turned model away from its middle, as far as any other model\'s', () => {
+		const root = new THREE.Group()
+		root.scale.setScalar(0.01)
+		root.rotation.x = -Math.PI / 2
+		// One part on top of the other along the stage's z, which is up once turned
+		for (const z of [0, 20]) {
+			const mesh = new THREE.Mesh(new THREE.BoxGeometry(10, 10, 10), new THREE.MeshBasicMaterial())
+			mesh.position.z = z
+			root.add(mesh)
+		}
+		root.updateMatrixWorld(true)
+		const centre = (mesh) => new THREE.Box3().setFromObject(mesh).getCenter(new THREE.Vector3())
+		const [lower, upper] = root.children
+		const before = [centre(lower), centre(upper)]
+
+		const exploded = useExplodedView()
+		exploded.init(root)
+		exploded.toggle()
+		exploded.setFactor(1)
+		root.updateMatrixWorld(true)
+
+		// The model is 0.3 m tall, so each part moves 0.8 × 0.3 m, straight down or up
+		const lowerMove = centre(lower).sub(before[0])
+		const upperMove = centre(upper).sub(before[1])
+		expect(lowerMove.y).toBeCloseTo(-0.24, 6)
+		expect(upperMove.y).toBeCloseTo(0.24, 6)
+		expect(Math.hypot(lowerMove.x, lowerMove.z)).toBeCloseTo(0, 6)
+		expect(Math.hypot(upperMove.x, upperMove.z)).toBeCloseTo(0, 6)
+	})
+
 	it('explodes the next model by the amount the view was left at', () => {
 		const exploded = useExplodedView()
 		exploded.init(parts(3))

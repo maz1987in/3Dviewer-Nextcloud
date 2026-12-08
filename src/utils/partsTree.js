@@ -22,10 +22,24 @@
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import { translate as t } from '@nextcloud/l10n'
 import { ownMaterialOf } from './materialStandIns.js'
-import { setHiddenByViewer } from './viewerHidden.js'
+import { setHiddenByViewer, setOwnGeometryOff } from './viewerHidden.js'
 
 /** How many matches a search lists: more would be a list to scroll, not an answer. */
 export const SEARCH_LIMIT = 300
+
+// Hyphens, dashes, the minus sign, and the small and full-width hyphen-minus, which a reader
+// types as a hyphen whichever is shown
+const DASHES = /[\u2010-\u2015\u2212\uFE58\uFE63\uFF0D]/g
+
+/**
+ * Text as the filter matches it, in a name, a property or a query.
+ *
+ * @param {string} text - Text to match, or to match against
+ * @return {string} It in lower case, each dash a hyphen
+ */
+export function matchable(text) {
+	return text.toLowerCase().replace(DASHES, '-')
+}
 
 /** Names a loader or an exporter gives what had none: they say nothing about the part. */
 // glTF's loader numbers the meshes a file does not name, "mesh_3", and "mesh_3_instance_0" for a node
@@ -281,7 +295,7 @@ export function createPartsModel(root) {
 		 * @return {{matches: PartRecord[], truncated: boolean}}
 		 */
 		search(query, limit = SEARCH_LIMIT) {
-			const needle = query.trim().toLowerCase()
+			const needle = matchable(query.trim())
 			const matches = []
 			if (needle === '') {
 				return { matches, truncated: false }
@@ -289,13 +303,17 @@ export function createPartsModel(root) {
 			const stack = [...this.topLevel()].reverse()
 			while (stack.length > 0) {
 				const record = stack.pop()
-				if (record.label.toLowerCase().includes(needle) || record.secondary.toLowerCase().includes(needle)) {
+				if (matchable(record.label).includes(needle) || matchable(record.secondary).includes(needle)) {
 					if (matches.length === limit) {
 						return { matches, truncated: true }
 					}
 					matches.push(record)
 				}
-				stack.push(...[...this.childrenOf(record)].reverse())
+				// One at a time: a row can have more children than a call takes arguments
+				const children = [...this.childrenOf(record)]
+				for (let i = children.length - 1; i >= 0; i--) {
+					stack.push(children[i])
+				}
 			}
 			return { matches, truncated: false }
 		},
@@ -334,6 +352,111 @@ export function ifcElementOf(record) {
 	return null
 }
 
+/**
+ * The objects of a Rhino model, by layer: what Parts' "Layers" lists. Rhino3dmLoader puts
+ * the file's layer table on the node it marks `objectType: 'File3dm'`, and each object's
+ * layer in `userData.attributes.layerIndex`. An object is the outermost node under it
+ * with one: a mesh of the object's own under it is part of it, and a block instance,
+ * which carries none, holds objects that carry their own.
+ *
+ * A layer lists the objects on every layer beneath it too, as Rhino hides them with it,
+ * and a parent with none of its own is listed for theirs. Its parents come from its full
+ * path ("Furniture::Chairs").
+ *
+ * @param {THREE.Object3D} root - The model
+ * @return {{label: string, nodes: THREE.Object3D[]}[]} Each layer that has objects, on it
+ *   or beneath it, by its full path ("Furniture › Chairs"), sorted with each layer right
+ *   above those beneath it; empty for a model that is not a Rhino one
+ */
+export function rhinoLayersOf(root) {
+	let file = null
+	root.traverse((node) => {
+		if (!file && node.userData?.objectType === 'File3dm') {
+			file = node
+		}
+	})
+	const table = file?.userData.layers
+	if (!Array.isArray(table)) {
+		return []
+	}
+	const byLayer = new Map()
+	const stack = [...file.children]
+	while (stack.length > 0) {
+		const node = stack.pop()
+		const index = node.userData?.attributes?.layerIndex
+		if (!Number.isInteger(index)) {
+			// One at a time: a block can hold more objects than a call takes arguments
+			for (const child of node.children) {
+				stack.push(child)
+			}
+			continue
+		}
+		const layer = table[index]
+		const path = typeof layer?.fullPath === 'string' && layer.fullPath !== '' ? layer.fullPath : layer?.name
+		if (typeof path !== 'string' || path === '') {
+			continue
+		}
+		// The layer and each one above it
+		const parts = path.split('::')
+		for (let depth = 1; depth <= parts.length; depth++) {
+			const label = parts.slice(0, depth).join(' › ')
+			if (!byLayer.has(label)) {
+				byLayer.set(label, { parts: parts.slice(0, depth), nodes: [] })
+			}
+			byLayer.get(label).nodes.push(node)
+		}
+	}
+	// In the file's order: the stack took them last first. Sorted a layer of the path at a
+	// time, so a sibling whose whole label sorts between ("Furniture - old") cannot come
+	// between a layer and those beneath it
+	return [...byLayer]
+		.map(([label, { parts, nodes }]) => ({ label, parts, nodes: nodes.reverse() }))
+		.sort((a, b) => comparePaths(a.parts, b.parts))
+		.map(({ label, nodes }) => ({ label, nodes }))
+}
+
+/**
+ * @param {string[]} a - A layer's path, its outermost layer first
+ * @param {string[]} b - Another
+ * @return {number} Their order: layer by layer, a layer before those beneath it
+ */
+function comparePaths(a, b) {
+	for (let i = 0; i < Math.min(a.length, b.length); i++) {
+		const order = a[i].localeCompare(b[i])
+		if (order !== 0) {
+			return order
+		}
+	}
+	return a.length - b.length
+}
+
+/**
+ * The elements of an IFC model, by type: what Parts' "IFC types" lists. An element is a
+ * node whose `userData.ifc` has a `globalId`, which the properties reader gives every
+ * element it names and no storey, building or space it groups them under
+ * (loaders/ifcStructure.js); an element drawn as several meshes is their group, once.
+ *
+ * @param {THREE.Object3D} root - The model
+ * @return {{label: string, nodes: THREE.Object3D[]}[]} Each type with its elements,
+ *   alphabetical; empty for a model that is not an IFC, or one not named from its file
+ */
+export function ifcTypesOf(root) {
+	const byType = new Map()
+	root.traverse((node) => {
+		const ifc = node.userData?.ifc
+		if (!ifc || !('globalId' in ifc) || typeof ifc.typeLabel !== 'string' || ifc.typeLabel === '') {
+			return
+		}
+		if (!byType.has(ifc.typeLabel)) {
+			byType.set(ifc.typeLabel, [])
+		}
+		byType.get(ifc.typeLabel).push(node)
+	})
+	return [...byType]
+		.map(([label, nodes]) => ({ label, nodes }))
+		.sort((a, b) => a.label.localeCompare(b.label))
+}
+
 /** A layer no camera of the viewer's draws: what isolating moves a holding mesh to. */
 export const NOT_DRAWN_LAYER = 31
 
@@ -359,10 +482,14 @@ export function createPartsVisibility(model) {
 		if (!ownGeometryOff.has(node)) {
 			ownGeometryOff.set(node, node.layers.mask)
 			node.layers.set(NOT_DRAWN_LAYER)
+			setOwnGeometryOff(node, true)
 		}
 	}
 	const restoreOwnGeometry = () => {
-		ownGeometryOff.forEach((mask, node) => { node.layers.mask = mask })
+		ownGeometryOff.forEach((mask, node) => {
+			node.layers.mask = mask
+			setOwnGeometryOff(node, false)
+		})
 		ownGeometryOff.clear()
 	}
 	let isolated = null
@@ -388,6 +515,32 @@ export function createPartsVisibility(model) {
 		return false
 	}
 
+	/**
+	 * The rest of an isolation, for one of its rows: what is above it is drawn without
+	 * its own geometry, and what the user hid inside it comes back.
+	 *
+	 * @param {PartRecord} record - A row isolated
+	 * @param {(node: THREE.Object3D, visible: boolean) => void} touch - Shows or hides a
+	 *   node, to be put back when the isolation ends
+	 */
+	const drawInside = (record, touch) => {
+		// A mesh above it, a row or the model's own root, is drawn without its geometry
+		for (let node = record.head.parent; node; node = node.parent) {
+			if (isRenderable(node)) {
+				offOwnGeometry(node)
+			}
+			if (node === model.root) {
+				break
+			}
+		}
+		// Whatever the user hid inside it comes back
+		record.head.traverse((node) => {
+			if (own.has(node) && !node.visible && own.get(node)) {
+				touch(node, true)
+			}
+		})
+	}
+
 	const restoreOwn = (node) => {
 		const was = own.get(node)
 		setHiddenByViewer(node, false)
@@ -403,9 +556,22 @@ export function createPartsVisibility(model) {
 		 */
 		isCoveredByAncestor,
 
-		/** @return {?string} The row that is isolated */
+		/** @return {?string} The row that is isolated, or the first of the rows that are */
 		get isolatedId() {
-			return isolated ? isolated.id : null
+			return isolated ? isolated.ids[0] : null
+		},
+
+		/** @return {string[]} The rows that are isolated, in the order they were given */
+		get isolatedIds() {
+			return isolated ? [...isolated.ids] : []
+		},
+
+		/**
+		 * @param {PartRecord} record - A row
+		 * @return {boolean} Whether it is one of the rows isolated
+		 */
+		isIsolated(record) {
+			return isolated !== null && isolated.idSet.has(record.id)
 		},
 
 		/** @return {number} How many nodes the user has hidden */
@@ -440,52 +606,102 @@ export function createPartsVisibility(model) {
 		},
 
 		/**
-		 * Show only a row: everything beside it, and beside the rows it is inside, is
-		 * hidden. Isolating another row first puts back what was showing before.
+		 * Hide or show nodes together, such as the elements of one IFC type, as Hide
+		 * does a row. A node under a hidden row is shown but stays covered by it.
+		 * During an isolation, what it hid beside the isolated row stays hidden until it
+		 * ends, and then comes back as this asked, not as it was before the isolation.
 		 *
-		 * @param {PartRecord} record - The row to isolate
+		 * @param {THREE.Object3D[]} nodes - The nodes
+		 * @param {boolean} hidden - The state to put them in
+		 * @return {boolean} Whether anything changed
 		 */
-		isolate(record) {
+		setNodesHidden(nodes, hidden) {
+			let changed = false
+			for (const node of nodes) {
+				if (isolated?.undo.has(node) && isolated.undo.get(node) === hidden) {
+					isolated.undo.set(node, !hidden)
+					changed = true
+				}
+				if (isolated?.hid.has(node)) {
+					continue
+				}
+				if (node.visible === hidden) {
+					setVisible(node, !hidden)
+					changed = true
+				}
+			}
+			return changed
+		},
+
+		/**
+		 * Show only some rows: everything beside them, and beside the rows they are
+		 * inside, is hidden. A row inside another one given is part of it. Isolating
+		 * again first puts back what was showing before.
+		 *
+		 * @param {PartRecord|PartRecord[]} given - The row or rows to isolate
+		 */
+		isolate(given) {
 			if (isolated) {
 				this.unisolate()
 			}
+			const all = Array.isArray(given) ? given : [given]
+			const givenIds = new Set(all.map((record) => record.id))
+			const isInsideGiven = (record) => {
+				for (let row = record.parent; row; row = row.parent) {
+					if (givenIds.has(row.id)) {
+						return true
+					}
+				}
+				return false
+			}
+			const seen = new Set()
+			const records = all.filter((record) => {
+				if (isInsideGiven(record) || seen.has(record.id)) {
+					return false
+				}
+				seen.add(record.id)
+				return true
+			})
+			// The rows drawn: those given and every row they are inside
+			const kept = new Set()
+			records.forEach((record) => {
+				for (let row = record; row; row = row.parent) {
+					kept.add(row.id)
+				}
+			})
 			const undo = new Map()
+			// What the isolation hid, beside the isolated row
+			const hid = new Set()
 			const touch = (node, visible) => {
 				if (!undo.has(node)) {
 					undo.set(node, node.visible)
 				}
 				setVisible(node, visible)
+				if (visible) {
+					hid.delete(node)
+				} else {
+					hid.add(node)
+				}
 			}
-			isolated = { id: record.id, undo }
+			isolated = { ids: records.map((record) => record.id), idSet: seen, undo, hid }
 
-			for (let row = record; ; row = row.parent) {
-				const siblings = row.parent ? model.childrenOf(row.parent) : model.topLevel()
-				siblings.forEach((sibling) => {
-					if (sibling !== row) {
-						touch(sibling.head, false)
-					}
-				})
-				if (!row.parent) {
-					break
-				}
-				row.parent.chain.forEach((node) => touch(node, true))
-			}
-			record.chain.forEach((node) => touch(node, true))
-			// A mesh above it, a row or the model's own root, is drawn without its geometry
-			for (let node = record.head.parent; node; node = node.parent) {
-				if (isRenderable(node)) {
-					offOwnGeometry(node)
-				}
-				if (node === model.root) {
-					break
-				}
-			}
-			// Whatever the user hid inside it comes back
-			record.head.traverse((node) => {
-				if (own.has(node) && !node.visible && own.get(node)) {
-					touch(node, true)
+			// Beside each row kept, what is not kept is hidden, and the rows kept are shown
+			const done = new Set()
+			kept.forEach((id) => {
+				const row = model.get(id)
+				const key = row.parent ? row.parent.id : ''
+				if (!done.has(key)) {
+					done.add(key)
+					const siblings = row.parent ? model.childrenOf(row.parent) : model.topLevel()
+					siblings.forEach((sibling) => {
+						if (!kept.has(sibling.id)) {
+							touch(sibling.head, false)
+						}
+					})
 				}
 			})
+			kept.forEach((id) => model.get(id).chain.forEach((node) => touch(node, true)))
+			records.forEach((record) => drawInside(record, touch))
 		},
 
 		/** Put back what was showing before the last `isolate`. */
@@ -523,7 +739,10 @@ export function createPartsVisibility(model) {
 						node.visible = true
 					}
 				})
-				ownGeometryOff.forEach((mask, node) => { node.layers.mask = mask })
+				ownGeometryOff.forEach((mask, node) => {
+					node.layers.mask = mask
+					setOwnGeometryOff(node, false)
+				})
 			}
 			return generation
 		},
@@ -542,7 +761,10 @@ export function createPartsVisibility(model) {
 					node.visible = false
 				})
 				hiddenByExport = []
-				ownGeometryOff.forEach((mask, node) => node.layers.set(NOT_DRAWN_LAYER))
+				ownGeometryOff.forEach((mask, node) => {
+					node.layers.set(NOT_DRAWN_LAYER)
+					setOwnGeometryOff(node, true)
+				})
 			}
 		},
 

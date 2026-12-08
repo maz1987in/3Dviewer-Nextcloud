@@ -33,6 +33,7 @@ import { generateUrl } from '@nextcloud/router'
 import { buildFileUrl } from '../composables/usePublicShare.js'
 import { parse3dsDependencies, parseFbxDependencies } from '../loaders/binaryModelDependencies.js'
 import { parseGltfDependencies, parseMtlTexturePaths, parseObjMaterialFiles, parseXmlModelDependencies } from '../loaders/multiFileHelpers.js'
+import { gatherUsdCompanions, isUsdStage } from '../loaders/usdCompanions.js'
 import { logger } from '../utils/logger.js'
 import { ThumbnailBudgetError, ThumbnailEnvironmentError } from './errors.js'
 
@@ -200,6 +201,8 @@ export async function loadModelForBackground(fileId, filename, extension, dirPat
 	const missingFiles = []
 	let budgetReached = false
 	let bytesNeeded = 0
+	// Each companion fetched, by its file id
+	const fetched = new Map()
 
 	/**
 	 * Fetch one declared companion, if it exists and fits. Once one has not been fetched,
@@ -219,6 +222,15 @@ export async function loadModelForBackground(fileId, filename, extension, dirPat
 			// Not there, or of a size nobody can check against the budget
 			missingFiles.push(ref)
 			return null
+		}
+		// Found before under another path: a layer and its stage, or two maps, may name it from
+		// different folders and the lookup find it by its name beside the model. Not fetched
+		// again, nor counted again against the budget; a File of its own for this path.
+		const known = fetched.get(located.id)
+		if (known) {
+			const file = new File([known], ref.split('/').pop(), { type: known.type })
+			dependencies.push(file)
+			return file
 		}
 		const left = budgetBytes - used
 		if (located.size > left) {
@@ -254,6 +266,7 @@ export async function loadModelForBackground(fileId, filename, extension, dirPat
 		const file = new File([body], ref.split('/').pop(), {
 			type: companion.headers?.get?.('content-type') || type,
 		})
+		fetched.set(located.id, file)
 		dependencies.push(file)
 		return file
 	}
@@ -268,6 +281,16 @@ export async function loadModelForBackground(fileId, filename, extension, dirPat
 				}
 			}
 		}
+	} else if (isUsdStage(extension)) {
+		// A stage's layers name files of their own, found once each layer is fetched
+		// One at a time: each companion is checked against what the last one left of the budget
+		const { files, missing, skipped } = await gatherUsdCompanions(mainFile.name, new Uint8Array(buffer), (where) => (
+			fetchCompanion(where, 'application/octet-stream')
+		), { concurrency: 1 })
+		files.forEach(({ path, keys, file }) => Object.assign(file, { _relativePath: path, _usdKeys: keys }))
+		// As the layers write them, each once, not every place one was looked for; a file
+		// the cap kept from being looked for was not fetched either
+		missingFiles.splice(0, missingFiles.length, ...missing, ...skipped)
 	} else {
 		for (const ref of await declaredCompanions(extension, mainFile, buffer)) {
 			await fetchCompanion(ref, 'application/octet-stream')

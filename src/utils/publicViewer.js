@@ -30,6 +30,11 @@ export function mountPublicViewer(container, share) {
 				mime: share.mime || '',
 				fileid: share.fileId,
 				active: true,
+				// The page listens to none of the viewer's warnings, so they are shown here. Loaded
+				// with the first: this file is in the Files app's entry, on every page
+				'onPush-toast': (toast) => import('./viewerToasts.js')
+					.then(({ showViewerToast }) => showViewerToast(toast))
+					.catch(() => {}),
 			}),
 		})
 		app.config.globalProperties.t = translate
