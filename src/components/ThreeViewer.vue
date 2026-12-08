@@ -1225,7 +1225,7 @@ export default {
 		// the first time someone opens it, so viewing a model downloads none of it.
 		const printCheck = shallowRef(null)
 		const transformGizmo = useTransformGizmo()
-		const webxr = useWebXR()
+		const webxr = useWebXR({ notify })
 		// View in AR on a phone (Quick Look on iOS, a WebXR session on Android)
 		const viewInAR = useViewInAR()
 		watch(viewInAR.path, (path) => emit('ar-path-changed', path))
@@ -3592,28 +3592,29 @@ export default {
 		}
 
 		/**
-		 * Enter or exit immersive VR. When entering, the renderer takes over the
-		 * animation loop via setAnimationLoop; when exiting, control returns to
-		 * the rAF-driven loop.
+		 * Enter or exit immersive VR. While in VR the headset drives the frames; once the
+		 * session ends, from here or from the headset's own menu, the page's rAF loop
+		 * starts again, once. A VR start that fails is told in a toast.
 		 */
 		const toggleVR = async () => {
 			if (!renderer.value) return
 
 			if (webxr.isSessionActive.value) {
+				// The session's end starts the rAF loop again (onEnd below)
 				await webxr.exitVR()
-				// Resume the rAF loop now that the headset isn't driving frames
-				animate()
 				return
 			}
 
-			const ok = await webxr.enterVR(renderer.value)
-			if (ok) {
-				// Cancel the rAF loop and let the XR runtime drive frames
-				if (animationFrameId.value !== null) {
-					cancelAnimationFrame(animationFrameId.value)
-					animationFrameId.value = null
-				}
-				renderer.value.setAnimationLoop((time) => animate(time))
+			const ok = await webxr.enterVR(renderer.value, {
+				frame: (time) => animate(time),
+				onEnd: () => {
+					if (!unmounted) animate()
+				},
+			})
+			if (ok && animationFrameId.value !== null) {
+				// The XR runtime drives the frames now
+				cancelAnimationFrame(animationFrameId.value)
+				animationFrameId.value = null
 			}
 		}
 

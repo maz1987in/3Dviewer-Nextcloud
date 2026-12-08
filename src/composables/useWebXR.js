@@ -16,7 +16,12 @@ import { translate as t } from '@nextcloud/l10n'
 import { ref, computed } from 'vue'
 import { logger } from '../utils/logger.js'
 
-export function useWebXR() {
+/**
+ * @param {object} [options] - Options
+ * @param {(toast: {type: string, title: string, message: string}) => void} [options.notify] - Shows a toast
+ * @return {object} The VR state and its methods
+ */
+export function useWebXR({ notify = () => {} } = {}) {
 	const isSupported = ref(false)
 	const isSessionActive = ref(false)
 	const session = ref(null)
@@ -51,13 +56,30 @@ export function useWebXR() {
 	}
 
 	/**
-	 * Request an immersive VR session and bind it to the provided renderer.
+	 * Tell the person VR did not start, in words, and keep the words in `error`.
+	 *
+	 * @param {string} message - What to check
+	 */
+	const fail = (message) => {
+		error.value = message
+		notify({ type: 'error', title: t('threedviewer', 'Enter VR'), message })
+	}
+
+	/**
+	 * Request an immersive VR session and give it the renderer's frames. Once the session
+	 * ends, from the button or from the headset's own menu, the renderer's loop is cleared
+	 * (three.js would otherwise go on calling `frame` on the page's frames) and `onEnd` is
+	 * called, once.
+	 *
 	 * @param {THREE.WebGLRenderer} renderer - Three.js renderer with xr enabled
+	 * @param {object} loop - The frames
+	 * @param {(time: number) => void} loop.frame - Draws one frame; the headset calls it while in VR
+	 * @param {() => void} loop.onEnd - Called once the session has ended, to start the page's own loop again
 	 * @return {Promise<boolean>} True if the session started successfully
 	 */
-	const enterVR = async (renderer) => {
-		if (!renderer || !navigator.xr) {
-			error.value = t('threedviewer', 'WebXR not available')
+	const enterVR = async (renderer, { frame, onEnd }) => {
+		if (!renderer || typeof navigator === 'undefined' || !navigator.xr) {
+			fail(t('threedviewer', 'This browser can\'t show VR.'))
 			return false
 		}
 
@@ -66,33 +88,45 @@ export function useWebXR() {
 			return true
 		}
 
+		let xrSession = null
 		try {
-			const xrSession = await navigator.xr.requestSession('immersive-vr', {
+			xrSession = await navigator.xr.requestSession('immersive-vr', {
 				optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking'],
-			})
-
-			// Wire session lifecycle events
-			xrSession.addEventListener('end', () => {
-				isSessionActive.value = false
-				session.value = null
-				logger.info('useWebXR', 'VR session ended')
 			})
 
 			// Three.js handles the rendering target swap and reference space
 			await renderer.xr.setSession(xrSession)
 			renderer.xr.setReferenceSpaceType('local-floor')
-
-			session.value = xrSession
-			isSessionActive.value = true
-			error.value = null
-
-			logger.info('useWebXR', 'VR session started')
-			return true
 		} catch (err) {
-			error.value = err.message || 'Failed to start VR session'
 			logger.error('useWebXR', 'Failed to start VR session', err)
+			// The browser started it but the renderer could not take it: do not leave it in the headset
+			xrSession?.end().catch(() => {})
+			const refused = ['NotAllowedError', 'SecurityError', 'NotSupportedError'].includes(err?.name)
+			fail(refused
+				? t('threedviewer', 'VR could not start. Check that this site may use the headset, then try again.')
+				: t('threedviewer', 'VR could not start. Check that the headset is connected, then try again.'))
 			return false
 		}
+
+		// three.js sends this once it is no longer presenting, after its own handler has
+		// restarted its loop on the page's frames: clearing the loop here stops that for good
+		const ended = () => {
+			renderer.xr.removeEventListener('sessionend', ended)
+			renderer.setAnimationLoop(null)
+			isSessionActive.value = false
+			session.value = null
+			logger.info('useWebXR', 'VR session ended')
+			onEnd()
+		}
+		renderer.xr.addEventListener('sessionend', ended)
+		renderer.setAnimationLoop(frame)
+
+		session.value = xrSession
+		isSessionActive.value = true
+		error.value = null
+
+		logger.info('useWebXR', 'VR session started')
+		return true
 	}
 
 	/**
