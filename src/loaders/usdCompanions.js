@@ -26,6 +26,9 @@ export const isUsdStage = (extension) => ['usd', 'usda', 'usdc'].includes(String
 /** At most this many files are fetched for one stage, its layers' companions included. */
 export const MAX_USD_FILES = 256
 
+/** What a lookup the cap kept from being made comes back as: neither found nor not found. */
+const CAPPED = Symbol('capped')
+
 /**
  * How many of a stage's files the viewer fetches at once: what a browser opens to one
  * server over HTTP/1.1. One at a time, a stage of hundreds of layers took as many round
@@ -223,7 +226,8 @@ export function folderPath(layerKey, ref) {
  * The files a level of layers names are fetched `concurrency` at a time; the result is the
  * same as one at a time, in the same order, unless MAX_USD_FILES is reached partway through
  * a level, when which of that level's files miss out can differ. A level is the files the stage names, then the
- * files those layers name, and so on.
+ * files those layers name, and so on. A file the cap kept from being looked for at every place
+ * it could be is reported skipped, not missing: it may well be there.
  *
  * @param {string} rootName - The stage's file name, its key in the package
  * @param {Uint8Array} rootBytes - The stage
@@ -231,23 +235,31 @@ export function folderPath(layerKey, ref) {
  *   folder; null when there is none
  * @param {object} [options] - Options
  * @param {number} [options.concurrency] - How many fetches may be under way at once
- * @return {Promise<{files: Array<{path: string, keys: string[], file: File}>, missing: string[]}>}
+ * @param {function(string): boolean} [options.asks] - Whether a path is ever asked for; one
+ *   that is not is not found, at no cost against the cap
+ * @return {Promise<{files: Array<{path: string, keys: string[], file: File}>, missing: string[], skipped: string[]}>}
  *   Each file fetched, by where it was found, with the keys it goes in the package under;
- *   and the paths, as the layers write them, of what was not found
+ *   the paths, as the layers write them, of what was not found; and of what the cap kept
+ *   from being looked for
  */
-export async function gatherUsdCompanions(rootName, rootBytes, fetchFile, { concurrency = USD_FETCH_CONCURRENCY } = {}) {
+export async function gatherUsdCompanions(rootName, rootBytes, fetchFile, { concurrency = USD_FETCH_CONCURRENCY, asks = () => true } = {}) {
 	const files = new Map()
 	const attempts = new Map()
 	// Each layer fetched, read once: null when it cannot be
 	const layers = new Map()
 	const missing = new Set()
+	const skipped = new Set()
 	const visited = new Set([rootName])
 	let fetches = 0
 
+	// A file, null when there is none, or CAPPED when the cap kept it from being asked for
 	const fetchOnce = async (where) => {
+		if (!asks(where)) {
+			return null
+		}
 		if (!attempts.has(where)) {
 			if (fetches >= MAX_USD_FILES) {
-				return null
+				return CAPPED
 			}
 			fetches++
 			attempts.set(where, Promise.resolve(fetchFile(where)).catch(() => null))
@@ -257,16 +269,19 @@ export async function gatherUsdCompanions(rootName, rootBytes, fetchFile, { conc
 
 	// Where a file a layer names was found, and if it is a layer, what it reads as
 	const look = async ({ ref, candidates }) => {
+		let capped = false
 		for (const where of candidates) {
 			const file = await fetchOnce(where)
-			if (file) {
+			if (file === CAPPED) {
+				capped = true
+			} else if (file) {
 				if (LAYER.test(ref) && !layers.has(where)) {
 					layers.set(where, bytesOf(file).then(parsed))
 				}
 				return { where, file, data: LAYER.test(ref) ? await layers.get(where) : undefined }
 			}
 		}
-		return null
+		return capped ? CAPPED : null
 	}
 
 	let level = [{ key: rootName, data: parsed(rootBytes) }]
@@ -289,6 +304,10 @@ export async function gatherUsdCompanions(rootName, rootBytes, fetchFile, { conc
 		named.forEach(({ ref, key }, i) => {
 			const found = looked[i]
 			const isLayer = LAYER.test(ref)
+			if (found === CAPPED) {
+				skipped.add(ref)
+				return
+			}
 			if (!found || (isLayer && !found.data)) {
 				missing.add(ref)
 				return
@@ -307,7 +326,7 @@ export async function gatherUsdCompanions(rootName, rootBytes, fetchFile, { conc
 			}
 		})
 	}
-	return { files: [...files.values()], missing: [...missing] }
+	return { files: [...files.values()], missing: [...missing], skipped: [...skipped] }
 }
 
 /**

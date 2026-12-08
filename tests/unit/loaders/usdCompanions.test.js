@@ -351,4 +351,74 @@ def Xform "A" (
 		expect(fetchFile).toHaveBeenCalledTimes(MAX_USD_FILES)
 		expect(files).toHaveLength(MAX_USD_FILES)
 	})
+
+	/*
+	 * A file the cap kept the viewer from asking for may well be there; reported missing, it
+	 * sent the user looking for files that were in the folder all along.
+	 */
+	it('reports what the cap kept it from asking for as skipped, not missing', async () => {
+		const many = Array.from({ length: MAX_USD_FILES + 10 }, (_, i) => `@./t${i}.png@`).join(', ')
+		const root = text(`#usda 1.0
+def Xform "A" (
+    prepend references = [${many}]
+)
+{
+}
+`)
+
+		const { missing, skipped } = await gatherUsdCompanions('a.usda', root, async (where) => new File(['png'], where))
+
+		expect(missing).toEqual([])
+		expect(skipped).toEqual(Array.from({ length: 10 }, (_, i) => `./t${MAX_USD_FILES + i}.png`))
+	})
+
+	it('still reports as missing what it asked for everywhere and did not find, once the cap is reached', async () => {
+		// Each absent file is asked for in its folder and by its name: two fetches each
+		const absent = Array.from({ length: MAX_USD_FILES / 2 }, (_, i) => `@./sub/gone${i}.png@`)
+		const root = text(`#usda 1.0
+def Xform "A" (
+    prepend references = [${[...absent, '@./sub/there.png@'].join(', ')}]
+)
+{
+}
+`)
+
+		// One at a time: fetching six at once, a file near the cap can be asked for in its
+		// folder and capped before its name, and is then skipped
+		const { files, missing, skipped } = await gatherUsdCompanions('a.usda', root, async () => null, { concurrency: 1 })
+
+		expect(files).toEqual([])
+		expect(missing).toHaveLength(MAX_USD_FILES / 2)
+		expect(skipped).toEqual(['./sub/there.png'])
+	})
+
+	/*
+	 * On a public share a layer is never asked for: the server does not serve one. It is
+	 * missing, whatever the cap, and costs nothing against it, so the images the share does
+	 * serve are still asked for.
+	 */
+	it('neither counts nor skips what it is told never to ask for', async () => {
+		const layers = Array.from({ length: MAX_USD_FILES + 4 }, (_, i) => `@./parts/p${i}.usda@`)
+		const root = text(`#usda 1.0
+def Xform "A" (
+    prepend references = [${[...layers, '@./textures/wood.png@'].join(', ')}]
+)
+{
+}
+`)
+		const fetchFile = jest.fn(async (where) => (where.endsWith('.png') ? new File(['png'], where) : null))
+
+		const { files, missing, skipped } = await gatherUsdCompanions('a.usda', root, fetchFile, { asks: (where) => !where.endsWith('.usda') })
+
+		expect(fetchFile.mock.calls.map(([where]) => where)).toEqual(['textures/wood.png'])
+		expect(files.map(({ path: where }) => where)).toEqual(['textures/wood.png'])
+		expect(missing).toHaveLength(MAX_USD_FILES + 4)
+		expect(skipped).toEqual([])
+	})
+
+	it('skips nothing when the cap is not reached', async () => {
+		const { skipped } = await gatherUsdCompanions('a.usda', text('#usda 1.0\ndef Xform "A" (\n    prepend references = @./b.png@\n)\n{\n}\n'), async () => null)
+
+		expect(skipped).toEqual([])
+	})
 })

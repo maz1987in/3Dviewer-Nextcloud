@@ -1168,8 +1168,9 @@ async function fetchFbxDependencies(baseFilename, fileId, dirPath) {
  * @param {string} filename - Its name, a path or not
  * @param {number} fileId - Its id
  * @param {string} dirPath - Its folder
- * @return {Promise<{found: File[], missing: string[]}>} The files, and the paths as the
- *   layers write them of those not found
+ * @return {Promise<{found: File[], missing: string[], skipped: string[]}>} The files; the
+ *   paths, as the layers write them, of those not found; and of those MAX_USD_FILES kept
+ *   from being looked for, which may well be there
  */
 export async function fetchUsdDependencies(buffer, filename, fileId, dirPath) {
 	const rootName = filename.split('/').pop()
@@ -1183,22 +1184,26 @@ export async function fetchUsdDependencies(buffer, filename, fileId, dirPath) {
 	// A share's route takes a name: where the layer says and beside the model are one request
 	const byName = new Map()
 	const fetchShared = (where) => {
-		if (isUsdLayerPath(where)) {
-			return null
-		}
 		const name = where.split('/').pop().toLowerCase()
 		if (!byName.has(name)) {
 			byName.set(name, fetchFile(where))
 		}
 		return byName.get(name)
 	}
-	const { files, missing } = await gatherUsdCompanions(rootName, new Uint8Array(buffer), isPublicShare() ? fetchShared : fetchFile)
+	// A layer is never asked for on a share, and is missing however many files the stage names
+	const { files, missing, skipped } = isPublicShare()
+		? await gatherUsdCompanions(rootName, new Uint8Array(buffer), fetchShared, { asks: (where) => !isUsdLayerPath(where) })
+		: await gatherUsdCompanions(rootName, new Uint8Array(buffer), fetchFile)
 	if (missing.length > 0) {
 		logger.warn('MultiFileHelpers', 'USD companions not found', missing)
+	}
+	if (skipped.length > 0) {
+		logger.warn('MultiFileHelpers', 'USD companions not looked for: the stage names more than the viewer fetches', skipped)
 	}
 	return {
 		found: files.map(({ path, keys, file }) => Object.assign(file, { _relativePath: path, _usdKeys: keys })),
 		missing,
+		skipped,
 	}
 }
 
@@ -1363,6 +1368,8 @@ export async function loadModelWithDependencies(fileId, filename, extension, dir
 
 	const dependencies = dependencyResult.found || []
 	const missingFiles = dependencyResult.missing || []
+	// Named, but not looked for: the model names more files than the viewer fetches for one
+	const skippedFiles = dependencyResult.skipped || []
 
 	logger.info('MultiFileHelpers', ' Loaded dependencies:', dependencies.length)
 	if (missingFiles.length > 0) {
@@ -1373,6 +1380,7 @@ export async function loadModelWithDependencies(fileId, filename, extension, dir
 		mainFile,
 		dependencies,
 		missingFiles,
+		skippedFiles,
 		allFiles: [mainFile, ...dependencies],
 	}
 

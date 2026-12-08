@@ -130,7 +130,11 @@ const BUDGETS = [
   // opens it again (utils/linkedComparison.js and the viewer's steps, which must be in the
   // chunk that reads the link), on top of the fixes of #350: 421.5 KB → 424.9 KB raw,
   // 119.7 KB → 120.8 KB gzip.
-  { pattern: /^App-.*\.chunk\.mjs$/, name: 'app', maxRaw: 440000, maxGzip: 124500 },
+  // Gzip 124.5 KB → 125 KB: a loose USD stage that names more files than the viewer fetches
+  // says the rest were not loaded, apart from the files it could not find (skippedFiles and
+  // utils/skippedFilesToast.js), on top of the reference-loop guard of #375:
+  // 427.8 KB raw, 121.6 KB gzip, 0.1 KB over the old limit.
+  { pattern: /^App-.*\.chunk\.mjs$/, name: 'app', maxRaw: 440000, maxGzip: 125000 },
   { pattern: /^three-core-.*\.chunk\.mjs$/, name: 'three-core', maxRaw: 800000, maxGzip: 210000 }, // Three.js core
   // Three chunks are named index-<hash>: the main one, a ~280 KB one and a 250-byte one.
   // This used to separate them with /^index-[A-Z][a-z]/, written to exclude one specific
