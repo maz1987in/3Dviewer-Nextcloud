@@ -163,7 +163,11 @@ give (`normaliseRef()` in `src/loaders/textureReferences.js`; a table both test 
   and nowhere else, and the folders it names are never followed. (The signed-in viewer
   resolves every bare name it is given through `getFileIdByPath()`, which also searches
   the model's subfolders and conventional texture folders such as `textures` and `maps`;
-  that is the viewer's search, not the path's folders.) A path counts as climbing if `..` goes above the model's folder at any
+  that is the viewer's search, not the path's folders. While `loadModelWithDependencies()`
+  runs, each folder it lists, for that search and for the folder fallback, is listed once
+  and shared by every lookup in the load (`listFolder()`); the listings are dropped when the
+  last load running ends, so the next sees files added since. A lookup made outside a load
+  lists afresh.) A path counts as climbing if `..` goes above the model's folder at any
   point, even if it comes back down (`../textures/wood.jpg` is `wood.jpg`, not
   `textures/wood.jpg`). A path that stays inside is unchanged (`textures/../wood.jpg` is
   `wood.jpg`, `maps/wood.jpg` is `maps/wood.jpg`). The name is rejected as an absolute
