@@ -89,6 +89,97 @@ export async function fetchFileFromUrl(url, name, defaultType = 'application/oct
 }
 
 /**
+ * The folder listings of the model loads running now, each folder's once, shared by every
+ * lookup in them; null when none is. A model's textures are looked for in parallel, each
+ * listing the model's folder and then its subfolders, so without this every texture listed
+ * them all again. Dropped when the last load ends, so the next one sees the files as they are;
+ * and a listing is used for LISTING_LIFETIME_MS at most, so a load that never ends (a download
+ * that stalled) does not keep later ones from seeing files added since. A listing that failed
+ * is not kept: the next lookup lists the folder again, as every lookup did before.
+ *
+ * @type {?Map<string, {listing: Promise<{ok: boolean, files: object[], folders: object[]}>, at: number}>}
+ */
+let listings = null
+let loadsListing = 0
+
+/** How long a folder listing is shared for, in milliseconds */
+const LISTING_LIFETIME_MS = 30000
+
+/**
+ * @param {string} folder - A folder, relative to the user's files; '' for their root
+ * @param {boolean} [retry] - Whether to list it again, once, when another lookup's listing
+ *   of it failed: each lookup listed it itself before, so one failure lost one file only
+ * @return {Promise<{ok: boolean, files: object[], folders: object[]}>} Its files and folders,
+ *   dependencies included; ok false, and both empty, when it could not be listed
+ */
+function listFolder(folder, retry = true) {
+	const key = String(folder ?? '').replace(/^\/+|\/+$/g, '')
+	const shared = listings?.get(key)
+	if (shared && Date.now() - shared.at < LISTING_LIFETIME_MS) {
+		return retry ? shared.listing.then((listing) => (listing.ok ? listing : listFolder(key, false))) : shared.listing
+	}
+	const listing = fetchListing(key)
+	if (listings) {
+		const entry = { listing, at: Date.now() }
+		listings.set(key, entry)
+		listing.then(({ ok }) => {
+			if (!ok && listings?.get(key) === entry) {
+				listings.delete(key)
+			}
+		})
+	}
+	return listing
+}
+
+/**
+ * @param {string} folder - A folder, relative to the user's files; '' for their root
+ * @return {Promise<{ok: boolean, files: object[], folders: object[]}>} See listFolder
+ */
+async function fetchListing(folder) {
+	const params = new URLSearchParams()
+	if (folder) {
+		params.set('folder', folder)
+	}
+	// includeDependencies is what makes a lookup able to find anything: without it the
+	// server filters the listing to 3D models and drops every image
+	params.set('includeDependencies', '1')
+	try {
+		const response = await fetch(generateUrl('/apps/threedviewer/api/files/list') + `?${params.toString()}`)
+		if (!response.ok) {
+			logger.warn('MultiFileHelpers', 'Failed to list a folder', { folder, status: response.status })
+			return { ok: false, files: [], folders: [] }
+		}
+		const data = await response.json()
+		// Backend returns { files: [], folders: [] }; an object of them is taken too
+		const asArray = (value) => (Array.isArray(value) ? value : (value ? Object.values(value) : []))
+		return { ok: true, files: asArray(data?.files), folders: asArray(data?.folders) }
+	} catch (error) {
+		logger.warn('MultiFileHelpers', 'Error listing a folder', { folder, error })
+		return { ok: false, files: [], folders: [] }
+	}
+}
+
+/**
+ * Run a model load with the folder listings shared across its lookups (see `listings`).
+ *
+ * @template T
+ * @param {function(): Promise<T>} load - The load
+ * @return {Promise<T>} What it returns
+ */
+async function withSharedListings(load) {
+	loadsListing++
+	listings ??= new Map()
+	try {
+		return await load()
+	} finally {
+		loadsListing--
+		if (loadsListing === 0) {
+			listings = null
+		}
+	}
+}
+
+/**
  * Gets file ID by path using the file listing API.
  *
  * Returns `{ id, subdir }` where `subdir` is the subdirectory the file was
@@ -155,32 +246,13 @@ export async function getFileIdByPath(filePath) {
 			}
 		}
 
-		// Try to list files in the directory, but don't fail if it doesn't work
-		let files = []
-		let folders = []
-		let listingSucceeded = false
-		try {
-			const params = new URLSearchParams()
-			if (normalizedDirPath) {
-				params.set('folder', normalizedDirPath)
-			}
-			params.set('includeDependencies', '1')
-			const listUrl = generateUrl('/apps/threedviewer/api/files/list') + `?${params.toString()}`
-			const response = await fetch(listUrl)
-
-			if (response.ok) {
-				const data = await response.json()
-				// Backend returns { files: [], folders: [] } structure
-				// Ensure files and folders are arrays
-				files = Array.isArray(data?.files) ? data.files : (data?.files ? Object.values(data.files) : [])
-				folders = Array.isArray(data?.folders) ? data.folders : (data?.folders ? Object.values(data.folders) : [])
-				listingSucceeded = true
-				logger.debug('MultiFileHelpers', 'Listed the model folder', { folder: normalizedDirPath, files: files.map(f => f?.name ?? f) })
-			} else {
-				logger.warn('MultiFileHelpers', 'Failed to list the model folder', { folder: normalizedDirPath, status: response.status })
-			}
-		} catch (listError) {
-			logger.warn('MultiFileHelpers', 'Error listing the model folder, falling back to texture directories', listError)
+		// The model's folder, listed once for every lookup in a load
+		const listing = await listFolder(normalizedDirPath)
+		let files = listing.files
+		const folders = listing.folders
+		const listingSucceeded = listing.ok
+		if (listingSucceeded) {
+			logger.debug('MultiFileHelpers', 'Listed the model folder', { folder: normalizedDirPath, files: files.map(f => f?.name ?? f) })
 		}
 
 		logger.debug('MultiFileHelpers', 'Looking for a dependency', { filename, folder: normalizedDirPath })
@@ -206,19 +278,9 @@ export async function getFileIdByPath(filePath) {
 			for (const subdir of folders) {
 				try {
 					const subdirPath = subdir.path || (normalizedDirPath ? `${normalizedDirPath}/${subdir.name}` : subdir.name)
-					// includeDependencies is what makes this search able to find anything:
-					// without it the server filters the listing to 3D models and drops
-					// every image, so the one pass written to find textures in
-					// subdirectories returned none. Conventionally-named directories still
-					// resolved through the separate hardcoded-names pass, which hid it.
-					const subdirListUrl = generateUrl('/apps/threedviewer/api/files/list')
-						+ `?folder=${encodeURIComponent(subdirPath)}&includeDependencies=1`
-					const subdirResponse = await fetch(subdirListUrl)
-
-					if (subdirResponse.ok) {
-						const subdirData = await subdirResponse.json()
-						const subdirFiles = subdirData?.files || []
-						file = subdirFiles.find(f => f.name.toLowerCase() === filename.toLowerCase())
+					const subdirListing = await listFolder(subdirPath)
+					if (subdirListing.ok) {
+						file = subdirListing.files.find(f => f?.name && f.name.toLowerCase() === filename.toLowerCase())
 
 						if (file) {
 							foundInSubdir = subdir.name
@@ -1061,23 +1123,11 @@ async function fetchFbxDependencies(baseFilename, fileId, dirPath) {
 			relativeSubdir = normalizedPath
 		}
 
-		const params = new URLSearchParams()
-		if (normalizedPath) {
-			params.set('folder', normalizedPath)
-		}
-		params.set('includeDependencies', '1')
-
-		const listUrl = generateUrl('/apps/threedviewer/api/files/list') + `?${params.toString()}`
-		const response = await fetch(listUrl)
-
-		if (!response.ok) {
-			logger.warn('FBXDependencies', 'Failed to list directory files', { dirPath: normalizedPath, status: response.status })
+		// Listed once in a load: the lookups by name before this listed the same folders
+		const { ok, files, folders } = await listFolder(normalizedPath)
+		if (!ok) {
 			return []
 		}
-
-		const data = await response.json()
-		const files = Array.isArray(data?.files) ? data.files : []
-		const folders = Array.isArray(data?.folders) ? data.folders : []
 
 		const imageFiles = files.filter(file => {
 			const ext = (file.name?.split('.').pop() || '').toLowerCase()
@@ -1234,7 +1284,28 @@ export function namesAnImage(source) {
 	return false
 }
 
-export async function loadModelWithDependencies(fileId, filename, extension, dirPath) {
+/**
+ * Fetch a model and the files it names, its folder listings shared by every lookup in it.
+ *
+ * @param {number} fileId - The model's id
+ * @param {string} filename - Its name, a path or not
+ * @param {string} extension - Its extension
+ * @param {string} dirPath - Its folder
+ * @return {Promise<object>} The model and its files, see loadWithDependencies
+ */
+export function loadModelWithDependencies(fileId, filename, extension, dirPath) {
+	return withSharedListings(() => loadWithDependencies(fileId, filename, extension, dirPath))
+}
+
+/**
+ * @param {number} fileId - The model's id
+ * @param {string} filename - Its name, a path or not
+ * @param {string} extension - Its extension
+ * @param {string} dirPath - Its folder
+ * @return {Promise<object>} The model as a File, its dependencies, and what it names that was
+ *   not found
+ */
+async function loadWithDependencies(fileId, filename, extension, dirPath) {
 	logger.info('MultiFileHelpers', ' Loading model with dependencies:', {
 		fileId,
 		filename,

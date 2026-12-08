@@ -161,5 +161,7 @@ describe('the folder fallback, signed in', () => {
 		await loadModelWithDependencies(42, `textured.${extension}`, extension, '/Photos')
 
 		expect(listed()).toBe(true)
+		// Once, though the lookup by name listed it before the fallback did
+		expect(requested.filter((url) => url.includes('/api/files/list'))).toHaveLength(1)
 	})
 })
