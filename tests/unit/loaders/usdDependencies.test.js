@@ -132,9 +132,27 @@ describe('a loose USD stage, signed in', () => {
 			['textures/checker.png', ['textures/checker.png']],
 		])
 		expect(result.missingFiles).toEqual([])
+		expect(result.skippedFiles).toEqual([])
 		// Each where the stage says, never a path with `..`, nor the sub-layer three does not read
 		expect(finds()).toEqual(['scenes/parts/bolt.usdc', 'scenes/parts/nut.usda'])
 		expect(listings()).toEqual(['scenes/textures'])
+	})
+
+	it('says which files the cap kept it from looking for, apart from those it could not find', async () => {
+		serveAssembly()
+		const { MAX_USD_FILES } = await import('../../../src/loaders/usdCompanions.js')
+		const many = Array.from({ length: MAX_USD_FILES + 3 }, (_, i) => `@./t${i}.png@`).join(', ')
+		const stage = new TextEncoder().encode(`#usda 1.0\ndef Xform "A" (\n    prepend references = [${many}]\n)\n{\n}\n`)
+		const served = global.fetch
+		global.fetch = jest.fn(async (url) => (url.endsWith('/api/file/90')
+			? { ok: true, status: 200, statusText: 'OK', headers: { get: () => 'application/octet-stream' }, arrayBuffer: async () => stage.buffer }
+			: served(url)))
+		const { loadModelWithDependencies } = await loadHelpers(null)
+
+		const result = await loadModelWithDependencies(90, 'scenes/many.usda', 'usda', 'scenes')
+
+		expect(result.missingFiles).toHaveLength(MAX_USD_FILES)
+		expect(result.skippedFiles).toEqual([0, 1, 2].map((i) => `./t${MAX_USD_FILES + i}.png`))
 	})
 
 	it('says which files it could not find', async () => {

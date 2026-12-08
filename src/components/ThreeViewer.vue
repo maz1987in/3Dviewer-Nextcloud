@@ -988,6 +988,7 @@ import { generateUrl, imagePath } from '@nextcloud/router'
 import axios from '@nextcloud/axios'
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import { translatePlural as n } from '@nextcloud/l10n'
+import { skippedFilesToast } from '../utils/skippedFilesToast.js'
 import CircularController from './CircularController.vue'
 import { useCamera } from '../composables/useCamera.js'
 import { useModelLoading } from '../composables/useModelLoading.js'
@@ -2031,6 +2032,7 @@ export default {
 					const missingFiles = loadedModel.missingFiles || []
 					const missingTextures = loadedModel.missingTextures || []
 					const totalMissing = missingFiles.length + missingTextures.length
+					const warnings = []
 
 					if (totalMissing > 0) {
 						const missingList = [...missingFiles, ...missingTextures]
@@ -2040,8 +2042,7 @@ export default {
 							missingFiles: missingList,
 						})
 
-						// Emit warning toast
-						emit('push-toast', {
+						warnings.push({
 							type: 'warning',
 							title: t('threedviewer', 'Model loaded with warnings'),
 							message: totalMissing === 1
@@ -2049,6 +2050,14 @@ export default {
 								: n('threedviewer', '%n texture could not be loaded', '%n textures could not be loaded', totalMissing),
 							timeout: 8000,
 						})
+					}
+					// Named, but more than the viewer fetches: not looked for, so not called missing
+					const skipped = skippedFilesToast(loadedModel.skippedFiles)
+					if (skipped) {
+						warnings.push(skipped)
+					}
+					for (const warning of warnings) {
+						emit('push-toast', warning)
 					}
 
 					emit('model-loaded', {

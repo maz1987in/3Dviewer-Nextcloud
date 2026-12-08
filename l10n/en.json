@@ -1140,6 +1140,10 @@
       "Separated {count} edge where two parts touched",
       "Separated {count} edges where two parts touched"
     ],
+    "_The model names more files than the viewer loads; %n file was left out_::_The model names more files than the viewer loads; %n files were left out_": [
+      "The model names more files than the viewer loads; %n file was left out",
+      "The model names more files than the viewer loads; %n files were left out"
+    ],
     "_Turned {count} face the right way_::_Turned {count} faces the right way_": [
       "Turned {count} face the right way",
       "Turned {count} faces the right way"

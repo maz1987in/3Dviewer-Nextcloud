@@ -353,6 +353,16 @@ describe('loadModelForBackground', () => {
 			expect(result.missingFiles).toEqual(['../textures/checker.png'])
 			expect(result.dependencies.map((file) => file.name)).toEqual(['bolt.usdc', 'nut.usda'])
 		})
+
+		it('counts a file the cap kept it from looking for as not fetched, so no thumbnail is made without it', async () => {
+			const many = Array.from({ length: 300 }, (_, i) => `@./t${i}.png@`).join(', ')
+			serve({ 'scenes/many.usda': { id: 64, body: `#usda 1.0\ndef Xform "A" (\n    prepend references = [${many}]\n)\n{\n}\n` } })
+
+			const result = await loadModelForBackground(64, 'many.usda', 'usda', '/scenes', { budgetBytes: MB })
+
+			expect(result.missingFiles).toHaveLength(300)
+			expect(result.missingFiles).toContain('./t299.png')
+		})
 	})
 
 	it('a COLLADA image that is not beside the model is reported missing', async () => {

@@ -226,6 +226,7 @@ export function useModelLoading() {
 						modelResult.sourceFiles = result.allFiles || [result.mainFile, ...result.dependencies]
 						// Add missing files info to result for error reporting
 						modelResult.missingFiles = result.missingFiles || []
+						modelResult.skippedFiles = result.skippedFiles || []
 						modelResult.missingTextures = loadingContext.missingTextures || []
 
 						return modelResult
