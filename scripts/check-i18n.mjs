@@ -26,13 +26,14 @@
  * The browser loads translations only from l10n/<lang>.js (scripts/l10n-bundle.mjs builds
  * it); a language whose bundle is missing or out of date with its .json is an ERROR.
  *
- * Limitations: regex-based extractor. Dynamic strings (`t('app', someVar)`)
- * are silently ignored — refactor to literal arguments for coverage.
+ * The strings are read by scripts/l10n-extract.mjs. A JS call it cannot read, such as one given
+ * a variable or a template literal, is an ERROR: its string would never reach en.json.
  */
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { resolve, dirname, relative, extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { pluralCount, renderBundle, usableTranslations } from './l10n-bundle.mjs'
+import { extractJs, extractPhp, unreadCalls } from './l10n-extract.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const ROOT = resolve(__dirname, '..')
@@ -59,50 +60,11 @@ function walk(dir, exts) {
 	return out
 }
 
-// String literal inside a t() call. We accept single or double quotes as the
-// string delimiter. Backticks (template literals) are not supported — those
-// often contain ${…} interpolation that we can't flatten anyway. Two JS
-// forms: the standalone `t(...)` and the Options-API `this.t(...)` that Vue
-// components use (it's registered as a global property by main.js).
-const JS_T_RE = /(?:^|[^a-zA-Z0-9_$.]|this\.)t\s*\(\s*(['"])threedviewer\1\s*,\s*(['"])((?:\\.|(?!\2).)*)\2/g
-const PHP_T_RE = /->t\s*\(\s*(['"])((?:\\.|(?!\1).)*)\1/g
-const JS_N_RE = /(?:^|[^a-zA-Z0-9_$.]|this\.)n\s*\(\s*(['"])threedviewer\1\s*,\s*(['"])((?:\\.|(?!\2).)*)\2\s*,\s*(['"])((?:\\.|(?!\4).)*)\4/g
-const PHP_N_RE = /->n\s*\(\s*(['"])((?:\\.|(?!\1).)*)\1\s*,\s*(['"])((?:\\.|(?!\3).)*)\3/g
-
-/**
- * @param {string} one - The singular
- * @param {string} many - The plural
- * @return {[string, string[]]} Its key in a language file, and its English value
- */
-const plural = (one, many) => [`_${one}_::_${many}_`, [one, many]]
-
-function unescape(s) {
-	return s.replace(/\\(['"\\nt])/g, (_, ch) => {
-		switch (ch) {
-		case 'n': return '\n'
-		case 't': return '\t'
-		default: return ch
-		}
-	})
-}
+/** @return {Array<[string, string|string[]]>} Each string's key in en.json and its English value */
+const extractJsStrings = (filePath) => extractJs(readFileSync(filePath, 'utf-8'))
 
 /** @return {Array<[string, string|string[]]>} Each string's key in en.json and its English value */
-function extractJsStrings(filePath) {
-	const src = readFileSync(filePath, 'utf-8')
-	return [
-		...[...src.matchAll(JS_T_RE)].map(m => [unescape(m[3]), unescape(m[3])]),
-		...[...src.matchAll(JS_N_RE)].map(m => plural(unescape(m[3]), unescape(m[5]))),
-	]
-}
-
-/** @return {Array<[string, string|string[]]>} Each string's key in en.json and its English value */
-function extractPhpStrings(filePath) {
-	const src = readFileSync(filePath, 'utf-8')
-	return [
-		...[...src.matchAll(PHP_T_RE)].map(m => [unescape(m[2]), unescape(m[2])]),
-		...[...src.matchAll(PHP_N_RE)].map(m => plural(unescape(m[2]), unescape(m[4]))),
-	]
-}
+const extractPhpStrings = (filePath) => extractPhp(readFileSync(filePath, 'utf-8'))
 
 // 1. Collect all translation strings from source.
 const sourceStrings = new Set()
@@ -112,6 +74,11 @@ const perFileCounts = new Map()
 
 for (const root of SRC_ROOTS) {
 	for (const f of walk(join(ROOT, root), ['.vue', '.js', '.ts', '.mjs'])) {
+		// A call whose string cannot be read never reaches en.json, so no one translates it
+		for (const line of unreadCalls(readFileSync(f, 'utf-8'))) {
+			console.error(`[i18n] ERROR ${relative(ROOT, f)}:${line}: a t() or n() call this check cannot read; give it literal strings, without a template literal`)
+			errors++
+		}
 		const strings = extractJsStrings(f)
 		if (strings.length > 0) perFileCounts.set(relative(ROOT, f), strings.length)
 		for (const [key, value] of strings) {
