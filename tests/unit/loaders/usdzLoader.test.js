@@ -17,6 +17,7 @@ import { USDCParser } from 'three/examples/jsm/loaders/usd/USDCParser.js'
 import UsdzLoader from '../../../src/loaders/types/usdz.js'
 import { isSupportedExtension, loadModelByExtension } from '../../../src/loaders/registry.js'
 import { MODEL_EXTENSIONS, SUPPORTED_FORMATS } from '../../../src/config/viewer-config.js'
+import { logger } from '../../../src/utils/logger.js'
 
 jest.mock('../../../src/utils/logger.js', () => ({
 	logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() },
@@ -257,6 +258,183 @@ describe('a texture the package does not hold', () => {
 		expect(global.fetch).not.toHaveBeenCalled()
 		expect(mesh(object3D, 'Triangle')).toBeTruthy()
 	})
+})
+
+/**
+ * A layer of one Xform with a triangle in it, and prims that reference other layers.
+ *
+ * @param {string} name - The Xform's name, and the layer's default prim
+ * @param {Array<[string, string]>} refs - Each referencing prim's name and the reference
+ * @return {string} The layer
+ */
+const layer = (name, refs) => `#usda 1.0
+(
+    defaultPrim = "${name}"
+    metersPerUnit = 1
+)
+def Xform "${name}"
+{
+    def Mesh "${name}Triangle"
+    {
+        point3f[] points = [(0, 0, 0), (1, 0, 0), (0, 1, 0)]
+        int[] faceVertexCounts = [3]
+        int[] faceVertexIndices = [0, 1, 2]
+    }
+${refs.map(([prim, ref]) => `    def Xform "${prim}" (
+        prepend references = ${ref}
+    )
+    {
+    }`).join('\n')}
+}
+`
+
+/**
+ * @param {Object<string, string>} layers - Each layer by its name in the package, the root first
+ * @return {ArrayBuffer} The package
+ */
+const packageOf = (layers) => own(zipSync(Object.fromEntries(
+	Object.entries(layers).map(([name, text]) => [name, new Uint8Array(Buffer.from(text, 'utf8'))]),
+)))
+
+/**
+ * @param {THREE.Object3D} object - A loaded model
+ * @return {number} How many meshes it draws
+ */
+function meshCount(object) {
+	let count = 0
+	object.traverse((child) => {
+		count += child.isMesh ? 1 : 0
+	})
+	return count
+}
+
+/*
+ * OpenUSD drops a reference that leads back to a layer it is already composing, and opens
+ * the rest. three composed it again, and again, until the stack ran out, and the file failed
+ * to open with "Maximum call stack size exceeded".
+ */
+describe('a stage whose references loop', () => {
+	it('opens when two layers reference each other, each drawn once', async () => {
+		const { object3D } = await load(packageOf({
+			'a.usda': layer('A', [['ToB', '@./b.usda@']]),
+			'b.usda': layer('B', [['BackToA', '@./a.usda@']]),
+		}))
+
+		expect(meshCount(object3D)).toBe(2)
+		expect(logger.warn).toHaveBeenCalledWith('USDLoader', expect.stringContaining('left out'), { reference: '@./a.usda@' })
+	})
+
+	it('opens when a layer references itself', async () => {
+		const { object3D } = await load(packageOf({
+			'a.usda': layer('A', [['Again', '@./a.usda@']]),
+		}))
+
+		expect(meshCount(object3D)).toBe(1)
+	})
+
+	it('opens when the loop runs through three layers', async () => {
+		const { object3D } = await load(packageOf({
+			'a.usda': layer('A', [['ToB', '@./b.usda@']]),
+			'b.usda': layer('B', [['ToC', '@parts/../c.usda@']]),
+			'c.usda': layer('C', [['BackToA', '@a.usda@']]),
+		}))
+
+		expect(meshCount(object3D)).toBe(3)
+	})
+
+	it('still draws a layer referenced twice side by side, which is no loop', async () => {
+		const { object3D } = await load(packageOf({
+			'a.usda': layer('A', [['Left', '@./b.usda@'], ['Right', '@./b.usda@']]),
+			'b.usda': layer('B', []),
+		}))
+
+		expect(meshCount(object3D)).toBe(3)
+	})
+
+	it('still draws a prim of the layer itself, referenced by its path', async () => {
+		const root = `#usda 1.0
+(
+    metersPerUnit = 1
+)
+def Xform "Proto"
+{
+    def Mesh "Triangle"
+    {
+        point3f[] points = [(0, 0, 0), (1, 0, 0), (0, 1, 0)]
+        int[] faceVertexCounts = [3]
+        int[] faceVertexIndices = [0, 1, 2]
+    }
+}
+def Xform "Copy" (
+    prepend references = @./a.usda@</Proto>
+)
+{
+}
+`
+		const { object3D } = await load(packageOf({ 'a.usda': root }))
+
+		expect(meshCount(object3D)).toBe(2)
+	})
+
+	it('leaves nothing behind: the same stage opens the same way twice', async () => {
+		const looping = () => packageOf({ 'a.usda': layer('A', [['Again', '@./a.usda@']]) })
+
+		expect(meshCount((await load(looping())).object3D)).toBe(1)
+		expect(meshCount((await load(looping())).object3D)).toBe(1)
+	})
+
+	it('warns once for a stage, however many references it leaves out', async () => {
+		logger.warn.mockClear()
+
+		await load(packageOf({
+			'a.usda': layer('A', [['One', '@./a.usda@'], ['Two', '@./a.usda@'], ['Three', '@./a.usda@']]),
+		}))
+
+		expect(logger.warn.mock.calls.filter(([, message]) => message.includes('left out'))).toHaveLength(1)
+	})
+
+	/*
+	 * three composes a whole layer for a reference to one of its prims, so a layer whose prims
+	 * reference each other through the layer's own path was composed again for every prim
+	 * still unvisited, at every level: a million times over for ten prims.
+	 */
+	it('opens quickly when a layer\'s prims reference one another through its own path', async () => {
+		const prims = Array.from({ length: 12 }, (_, i) => `def Xform "P${i}" (
+    prepend references = @./s.usda@</P${(i + 1) % 12}>
+)
+{
+    def Mesh "T${i}"
+    {
+        point3f[] points = [(0, 0, 0), (1, 0, 0), (0, 1, 0)]
+        int[] faceVertexCounts = [3]
+        int[] faceVertexIndices = [0, 1, 2]
+    }
+}`).join('\n')
+		const started = Date.now()
+
+		const { object3D } = await load(packageOf({ 's.usda': `#usda 1.0\n(\n    metersPerUnit = 1\n)\n${prims}\n` }))
+
+		expect(meshCount(object3D)).toBeGreaterThanOrEqual(12)
+		expect(Date.now() - started).toBeLessThan(3000)
+	})
+
+	/*
+	 * No loop, but each layer references the next twice: 2^16 compositions. Past
+	 * MAX_USD_COMPOSITIONS a stage's further references are left out, and it opens.
+	 */
+	it('stops composing a stage that references its layers too many times over', async () => {
+		const layers = {}
+		for (let i = 0; i < 16; i++) {
+			layers[`l${i}.usda`] = layer(`L${i}`, i === 15 ? [] : [['Left', `@./l${i + 1}.usda@`], ['Right', `@./l${i + 1}.usda@`]])
+		}
+		const started = Date.now()
+
+		const { object3D } = await load(packageOf(layers))
+
+		expect(meshCount(object3D)).toBeGreaterThan(0)
+		expect(Date.now() - started).toBeLessThan(5000)
+		expect(logger.warn).toHaveBeenCalledWith('USDLoader', expect.stringContaining('too many'), expect.any(Object))
+	}, 30000)
 })
 
 it('a package with nothing to draw fails as such', async () => {
