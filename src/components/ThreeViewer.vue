@@ -1111,7 +1111,7 @@ export default {
 	// Declared and never sent is as misleading as sent and never declared: nine of these
 	// named toolbar actions the viewer stopped emitting long ago, and among them sat the
 	// three mode toggles it did send and nothing received.
-	emits: ['model-loaded', 'error', 'measurement-active', 'annotation-active', 'comparison-active', 'print-check-active', 'cycle-performance-mode', 'push-toast', 'loading-state-changed', 'fps-updated', 'animations-initialized', 'view-applied', 'point-cloud-changed', 'splat-changed', 'parts-ready', 'ar-path-changed', 'ar-state-changed', 'vrStateChanged', 'export-save-changed'],
+	emits: ['model-loaded', 'error', 'measurement-active', 'annotation-active', 'comparison-active', 'print-check-active', 'cycle-performance-mode', 'push-toast', 'loading-state-changed', 'fps-updated', 'animations-initialized', 'view-applied', 'point-cloud-changed', 'splat-changed', 'parts-ready', 'ar-path-changed', 'ar-state-changed', 'vrStateChanged', 'vrSupportChanged', 'export-save-changed'],
 	setup(props, { emit }) {
 		// Refs
 		const container = ref(null)
@@ -1232,6 +1232,8 @@ export default {
 		watch(viewInAR.state, (state) => emit('ar-state-changed', state))
 		// The headset's own menu can end a session too; the button follows it
 		watch(webxr.isSessionActive, (active) => emit('vrStateChanged', active))
+		// Known only once starting VR has loaded, which can be after the page last read it
+		watch(webxr.isSupported, (supported) => emit('vrSupportChanged', supported))
 
 		// Computed properties
 		const isMobile = computed(() => camera.isMobile.value)

@@ -266,6 +266,7 @@
 					@export-save-changed="canSaveExport = $event"
 					@ar-state-changed="arState = $event"
 					@vrStateChanged="webxrActive = $event"
+					@vrSupportChanged="webxrSupported = $event"
 					@loading-state-changed="onLoadingStateChanged"
 					@fps-updated="onFpsUpdated"
 					@animations-initialized="onAnimationsInitialized"

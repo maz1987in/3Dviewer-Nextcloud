@@ -31,6 +31,12 @@ describe('the viewer and VR', () => {
 		expect(onEnd).toMatch(/onWindowResize\(\)/)
 	})
 
+	it('tells the page when VR turns out to be supported, however late, so the button shows', () => {
+		// The check ends only once starting VR has loaded, after the page last read the flag
+		expect(viewer).toMatch(/watch\(webxr\.isSupported, \(supported\) => emit\('vrSupportChanged', supported\)\)/)
+		expect(app).toMatch(/@vrSupportChanged="webxrSupported = \$event"/)
+	})
+
 	it('ends a session that started after the viewer was closed', () => {
 		expect(toggleVR).toMatch(/if \(ok && unmounted\) \{[^}]*webxr\.exitVR\(\)/)
 	})
