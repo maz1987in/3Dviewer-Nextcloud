@@ -1184,16 +1184,16 @@ export async function fetchUsdDependencies(buffer, filename, fileId, dirPath) {
 	// A share's route takes a name: where the layer says and beside the model are one request
 	const byName = new Map()
 	const fetchShared = (where) => {
-		if (isUsdLayerPath(where)) {
-			return null
-		}
 		const name = where.split('/').pop().toLowerCase()
 		if (!byName.has(name)) {
 			byName.set(name, fetchFile(where))
 		}
 		return byName.get(name)
 	}
-	const { files, missing, skipped } = await gatherUsdCompanions(rootName, new Uint8Array(buffer), isPublicShare() ? fetchShared : fetchFile)
+	// A layer is never asked for on a share, and is missing however many files the stage names
+	const { files, missing, skipped } = isPublicShare()
+		? await gatherUsdCompanions(rootName, new Uint8Array(buffer), fetchShared, { asks: (where) => !isUsdLayerPath(where) })
+		: await gatherUsdCompanions(rootName, new Uint8Array(buffer), fetchFile)
 	if (missing.length > 0) {
 		logger.warn('MultiFileHelpers', 'USD companions not found', missing)
 	}

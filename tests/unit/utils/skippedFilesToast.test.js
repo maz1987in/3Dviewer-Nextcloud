@@ -16,13 +16,13 @@ describe('the notice for files the viewer did not look for', () => {
 		expect(skippedFilesToast(['./t256.png'])).toEqual({
 			type: 'warning',
 			title: 'Model loaded with warnings',
-			message: 'The model names more files than the viewer loads; 1 file was left out',
+			message: 'The model uses more files than the viewer opens for one model; at least 1 was not loaded',
 			timeout: 8000,
 		})
 	})
 
 	it('counts several', () => {
 		expect(skippedFilesToast(['a.png', 'b.png', 'c.png']).message)
-			.toBe('The model names more files than the viewer loads; 3 files were left out')
+			.toBe('The model uses more files than the viewer opens for one model; at least 3 were not loaded')
 	})
 })

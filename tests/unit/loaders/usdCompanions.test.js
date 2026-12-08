@@ -392,6 +392,30 @@ def Xform "A" (
 		expect(skipped).toEqual(['./sub/there.png'])
 	})
 
+	/*
+	 * On a public share a layer is never asked for: the server does not serve one. It is
+	 * missing, whatever the cap, and costs nothing against it, so the images the share does
+	 * serve are still asked for.
+	 */
+	it('neither counts nor skips what it is told never to ask for', async () => {
+		const layers = Array.from({ length: MAX_USD_FILES + 4 }, (_, i) => `@./parts/p${i}.usda@`)
+		const root = text(`#usda 1.0
+def Xform "A" (
+    prepend references = [${[...layers, '@./textures/wood.png@'].join(', ')}]
+)
+{
+}
+`)
+		const fetchFile = jest.fn(async (where) => (where.endsWith('.png') ? new File(['png'], where) : null))
+
+		const { files, missing, skipped } = await gatherUsdCompanions('a.usda', root, fetchFile, { asks: (where) => !where.endsWith('.usda') })
+
+		expect(fetchFile.mock.calls.map(([where]) => where)).toEqual(['textures/wood.png'])
+		expect(files.map(({ path: where }) => where)).toEqual(['textures/wood.png'])
+		expect(missing).toHaveLength(MAX_USD_FILES + 4)
+		expect(skipped).toEqual([])
+	})
+
 	it('skips nothing when the cap is not reached', async () => {
 		const { skipped } = await gatherUsdCompanions('a.usda', text('#usda 1.0\ndef Xform "A" (\n    prepend references = @./b.png@\n)\n{\n}\n'), async () => null)
 

@@ -19,10 +19,11 @@ export function skippedFilesToast(skippedFiles) {
 	return {
 		type: 'warning',
 		title: t('threedviewer', 'Model loaded with warnings'),
+		// At least: what a layer that was not fetched names in turn is not known
 		message: n(
 			'threedviewer',
-			'The model names more files than the viewer loads; %n file was left out',
-			'The model names more files than the viewer loads; %n files were left out',
+			'The model uses more files than the viewer opens for one model; at least %n was not loaded',
+			'The model uses more files than the viewer opens for one model; at least %n were not loaded',
 			count,
 		),
 		timeout: 8000,
