@@ -166,8 +166,10 @@ give (`normaliseRef()` in `src/loaders/textureReferences.js`; a table both test 
   that is the viewer's search, not the path's folders. While `loadModelWithDependencies()`
   runs, each folder it lists, for that search and for the folder fallback, is listed once
   and shared by every lookup in the load (`listFolder()`); the listings are dropped when the
-  last load running ends, so the next sees files added since. A lookup made outside a load
-  lists afresh.) A path counts as climbing if `..` goes above the model's folder at any
+  last load running ends, so the next sees files added since. Loads that overlap share them,
+  but a listing is used for 30 seconds at most, so a load whose download stalled does not
+  keep later ones on old listings, and a listing that failed is not kept, so the next lookup
+  lists the folder again. A lookup made outside a load lists afresh.) A path counts as climbing if `..` goes above the model's folder at any
   point, even if it comes back down (`../textures/wood.jpg` is `wood.jpg`, not
   `textures/wood.jpg`). A path that stays inside is unchanged (`textures/../wood.jpg` is
   `wood.jpg`, `maps/wood.jpg` is `maps/wood.jpg`). The name is rejected as an absolute

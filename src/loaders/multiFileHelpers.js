@@ -92,22 +92,42 @@ export async function fetchFileFromUrl(url, name, defaultType = 'application/oct
  * The folder listings of the model loads running now, each folder's once, shared by every
  * lookup in them; null when none is. A model's textures are looked for in parallel, each
  * listing the model's folder and then its subfolders, so without this every texture listed
- * them all again. Dropped when the last load ends, so the next one sees the files as they are.
+ * them all again. Dropped when the last load ends, so the next one sees the files as they are;
+ * and a listing is used for LISTING_LIFETIME_MS at most, so a load that never ends (a download
+ * that stalled) does not keep later ones from seeing files added since. A listing that failed
+ * is not kept: the next lookup lists the folder again, as every lookup did before.
  *
- * @type {?Map<string, Promise<{ok: boolean, files: object[], folders: object[]}>>}
+ * @type {?Map<string, {listing: Promise<{ok: boolean, files: object[], folders: object[]}>, at: number}>}
  */
 let listings = null
 let loadsListing = 0
 
+/** How long a folder listing is shared for, in milliseconds */
+const LISTING_LIFETIME_MS = 30000
+
 /**
  * @param {string} folder - A folder, relative to the user's files; '' for their root
+ * @param {boolean} [retry] - Whether to list it again, once, when another lookup's listing
+ *   of it failed: each lookup listed it itself before, so one failure lost one file only
  * @return {Promise<{ok: boolean, files: object[], folders: object[]}>} Its files and folders,
  *   dependencies included; ok false, and both empty, when it could not be listed
  */
-function listFolder(folder) {
+function listFolder(folder, retry = true) {
 	const key = String(folder ?? '').replace(/^\/+|\/+$/g, '')
-	const listing = listings?.get(key) ?? fetchListing(key)
-	listings?.set(key, listing)
+	const shared = listings?.get(key)
+	if (shared && Date.now() - shared.at < LISTING_LIFETIME_MS) {
+		return retry ? shared.listing.then((listing) => (listing.ok ? listing : listFolder(key, false))) : shared.listing
+	}
+	const listing = fetchListing(key)
+	if (listings) {
+		const entry = { listing, at: Date.now() }
+		listings.set(key, entry)
+		listing.then(({ ok }) => {
+			if (!ok && listings?.get(key) === entry) {
+				listings.delete(key)
+			}
+		})
+	}
 	return listing
 }
 

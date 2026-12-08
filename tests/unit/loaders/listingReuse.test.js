@@ -106,3 +106,75 @@ it('lists again outside a load, as a lookup on its own always has', async () => 
 
 	expect(listings().filter((folder) => folder === 'models')).toHaveLength(2)
 })
+
+it('lists a folder again when listing it failed, rather than losing every texture in it', async () => {
+	serve()
+	const answer = global.fetch
+	let failed = false
+	global.fetch = jest.fn(async (url) => {
+		if (!failed && url.includes('/api/files/list') && url.includes('folder=models&')) {
+			failed = true
+			requested.push(url)
+			return { ok: false, status: 503, statusText: 'Service Unavailable' }
+		}
+		return answer(url)
+	})
+	const { loadModelWithDependencies } = await import('../../../src/loaders/multiFileHelpers.js')
+
+	const result = await loadModelWithDependencies(10, 'models/chair.obj', 'obj', 'models')
+
+	// The lookup that met the failure misses its texture; the others list again and find theirs
+	expect(result.missingFiles.length).toBeLessThanOrEqual(1)
+	expect(result.dependencies.length).toBeGreaterThanOrEqual(TEXTURES.length)
+})
+
+it('lists a folder again once its listing is half a minute old, though a load is still running', async () => {
+	serve()
+	const { getFileIdByPath, loadModelWithDependencies } = await import('../../../src/loaders/multiFileHelpers.js')
+	const now = jest.spyOn(Date, 'now')
+	now.mockReturnValue(1_000_000)
+	// A load that never ends, as one whose download stalled
+	const answer = global.fetch
+	global.fetch = jest.fn((url) => (url.endsWith('/api/file/99') ? new Promise(() => {}) : answer(url)))
+	loadModelWithDependencies(99, 'models/stalled.obj', 'obj', 'models')
+	await loadModelWithDependencies(10, 'models/chair.obj', 'obj', 'models')
+	const before = listings().filter((folder) => folder === 'models').length
+
+	now.mockReturnValue(1_000_000 + 31_000)
+	await loadModelWithDependencies(10, 'models/chair.obj', 'obj', 'models')
+
+	expect(listings().filter((folder) => folder === 'models').length).toBe(before + 1)
+	expect(getFileIdByPath).toBeDefined()
+	now.mockRestore()
+})
+
+it('ends sharing when a load fails', async () => {
+	serve()
+	const answer = global.fetch
+	global.fetch = jest.fn(async (url) => (url.endsWith('/api/file/98') ? { ok: false, status: 500, statusText: 'Error', json: async () => ({}) } : answer(url)))
+	const { getFileIdByPath, loadModelWithDependencies } = await import('../../../src/loaders/multiFileHelpers.js')
+
+	await expect(loadModelWithDependencies(98, 'models/broken.obj', 'obj', 'models')).rejects.toThrow()
+	await getFileIdByPath('models/wood.png')
+	await getFileIdByPath('models/metal.png')
+
+	expect(listings().filter((folder) => folder === 'models')).toHaveLength(2)
+})
+
+it('lists a folder that keeps failing no more often than every lookup did before', async () => {
+	serve()
+	const answer = global.fetch
+	global.fetch = jest.fn(async (url) => {
+		if (url.includes('/api/files/list')) {
+			requested.push(url)
+			return { ok: false, status: 503, statusText: 'Service Unavailable' }
+		}
+		return answer(url)
+	})
+	const { loadModelWithDependencies } = await import('../../../src/loaders/multiFileHelpers.js')
+
+	const result = await loadModelWithDependencies(10, 'models/chair.obj', 'obj', 'models')
+
+	expect(result.missingFiles.length).toBeGreaterThan(0)
+	expect(listings().filter((folder) => folder === 'models').length).toBeLessThanOrEqual(TEXTURES.length)
+})
