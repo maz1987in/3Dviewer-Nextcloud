@@ -3,7 +3,6 @@
     "+ {count} more": "+ {count} more",
     "+Y up": "+Y up",
     "+Z up": "+Z up",
-    "1 texture could not be loaded": "1 texture could not be loaded",
     "1–10 MB": "1–10 MB",
     "3D": "3D",
     "3D Controller": "3D Controller",
@@ -22,6 +21,7 @@
     "< 1 MB": "< 1 MB",
     "> 10 MB": "> 10 MB",
     "A file that records no unit (STL, OBJ, PLY, OFF, 3DS) can be marked as millimetres, centimetres, metres, inches or feet in Model Statistics or Print check. It is saved for everyone who can open the file.": "A file that records no unit (STL, OBJ, PLY, OFF, 3DS) can be marked as millimetres, centimetres, metres, inches or feet in Model Statistics or Print check. It is saved for everyone who can open the file.",
+    "A file the model uses could not be loaded: {file}": "A file the model uses could not be loaded: {file}",
     "A link to a model in Talk, Text, Collectives or Deck shows as a card with its thumbnail, for people who can open the file. In the Smart Picker, choose 3D models to insert one.": "A link to a model in Talk, Text, Collectives or Deck shows as a card with its thumbnail, for people who can open the file. In the Smart Picker, choose 3D models to insert one.",
     "A note on {file} got a reply": "A note on {file} got a reply",
     "A note on {file} was reopened": "A note on {file} was reopened",
@@ -1072,6 +1072,10 @@
       "%n face with no area",
       "%n faces with no area"
     ],
+    "_%n file the model uses could not be loaded_::_%n files the model uses could not be loaded_": [
+      "%n file the model uses could not be loaded",
+      "%n files the model uses could not be loaded"
+    ],
     "_%n hole, open edges: {edges}_::_%n holes, open edges: {edges}_": [
       "%n hole, open edges: {edges}",
       "%n holes, open edges: {edges}"
@@ -1264,7 +1268,6 @@
     "{axis} min face offset": "{axis} min face offset",
     "{count} files, {size} MB": "{count} files, {size} MB",
     "{count} note(s) saved to JSON": "{count} note(s) saved to JSON",
-    "{count} textures could not be loaded": "{count} textures could not be loaded",
     "{count} triangles is too many to show in AR on a phone (the limit is {limit}). Try a lighter version of the model.": "{count} triangles is too many to show in AR on a phone (the limit is {limit}). Try a lighter version of the model.",
     "{count}K triangles": "{count}K triangles",
     "{count}K triangles: this may take a while, or run slowly on a phone": "{count}K triangles: this may take a while, or run slowly on a phone",

@@ -72,6 +72,16 @@ it('no longer passes the warning up, where a Viewer that showed it would show it
 	expect(ViewerWrapper.emits).not.toContain('push-toast')
 })
 
+it('shows a file name with < or & in it as written, which the toast would read as HTML', async () => {
+	await mounted()
+
+	raise({ type: 'warning', message: 'A texture could not be loaded: x<y & a&amp;b.png' })
+	await settled()
+
+	// The toast reads the text as HTML and keeps what it shows: escaped, that is the text itself
+	expect(showWarning).toHaveBeenCalledWith('A texture could not be loaded: x&lt;y &amp; a&amp;amp;b.png')
+})
+
 it('shows nothing for a toast with no text', async () => {
 	await mounted()
 

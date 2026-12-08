@@ -989,6 +989,7 @@ import axios from '@nextcloud/axios'
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import { translatePlural as n } from '@nextcloud/l10n'
 import { skippedFilesToast } from '../utils/skippedFilesToast.js'
+import { missingFilesToast } from '../utils/missingFilesToast.js'
 import CircularController from './CircularController.vue'
 import { useCamera } from '../composables/useCamera.js'
 import { useModelLoading } from '../composables/useModelLoading.js'
@@ -2042,14 +2043,7 @@ export default {
 							missingFiles: missingList,
 						})
 
-						warnings.push({
-							type: 'warning',
-							title: t('threedviewer', 'Model loaded with warnings'),
-							message: totalMissing === 1
-								? t('threedviewer', 'A texture could not be loaded: {file}', { file: missingList[0] }, undefined, { escape: false, sanitize: false })
-								: n('threedviewer', '%n texture could not be loaded', '%n textures could not be loaded', totalMissing),
-							timeout: 8000,
-						})
+						warnings.push(missingFilesToast(missingFiles, missingTextures))
 					}
 					// Named, but more than the viewer fetches: not looked for, so not called missing
 					const skipped = skippedFilesToast(loadedModel.skippedFiles)
