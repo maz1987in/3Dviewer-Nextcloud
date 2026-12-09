@@ -1029,8 +1029,8 @@ export default {
 		 * Sets up Three.js scene, camera, controls, and loads the model
 		 */
 		async initViewer() {
-			// Only the latest load says whether the model opened: one started again, as when
-			// the Viewer makes this file active once more, replaces an earlier failure
+			// Only the latest load says whether the model opened: a load for a file that has
+			// since changed is dropped when it finishes
 			const load = ++this.loadSerial
 			this.loadFailure = null
 			try {
