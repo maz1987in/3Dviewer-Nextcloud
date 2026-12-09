@@ -136,6 +136,52 @@ export function setViewerWireframe(root, on) {
 }
 
 /**
+ * @param {THREE.Object3D} root - The model
+ * @return {boolean} Whether a material under `root` shows a value the viewer set
+ */
+export function showsViewerValues(root) {
+	let found = false
+	root.traverse((child) => {
+		found ||= listOf(child.material).some((material) => ownValues.get(material)?.size > 0)
+	})
+	return found
+}
+
+/**
+ * Give every object under `root`, a copy of the model that an export writes, a copy of
+ * each material showing a value the viewer set, with the material's own values. The
+ * model's materials keep what the viewer shows. A material shared by several objects
+ * gets one copy, still shared.
+ *
+ * For GLB and USDZ, which are written asynchronously: `withOwnMaterialProps` could only
+ * hold the own values for a synchronous write.
+ *
+ * @param {THREE.Object3D} root - A copy of the model, sharing its materials
+ */
+export function giveOwnMaterialCopies(root) {
+	const copies = new Map()
+	const copyOf = (material) => {
+		const own = material && ownValues.get(material)
+		if (!own || own.size === 0) {
+			return material
+		}
+		if (!copies.has(material)) {
+			const copy = material.clone()
+			for (const [property, value] of own) {
+				assign(copy, property, snapshot(value))
+			}
+			copies.set(material, copy)
+		}
+		return copies.get(material)
+	}
+	root.traverse((child) => {
+		if (child.material) {
+			child.material = Array.isArray(child.material) ? child.material.map(copyOf) : copyOf(child.material)
+		}
+	})
+}
+
+/**
  * Run `fn` with every material under `root` showing its own property values, then put
  * back what the viewer showed. A material shared by several objects is changed once.
  * Synchronous, so nothing else can draw the model in between.

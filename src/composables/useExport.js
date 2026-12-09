@@ -9,6 +9,7 @@ import { translate as t } from '@nextcloud/l10n'
 import { NothingToExportError } from '../utils/exportErrors.js'
 import { buildUsdz, hasSurfaces } from '../utils/usdz.js'
 import { withExportState } from '../utils/ownDisplayState.js'
+import { showsViewerValues, giveOwnMaterialCopies } from '../utils/viewerMaterialProps.js'
 import { logger } from '../utils/logger.js'
 
 /**
@@ -50,9 +51,11 @@ async function loadShown(shownOnly, chosen) {
 }
 
 /**
- * The model a GLB or USDZ is written from: the model itself, or a copy of the parts
- * showing. Those two exporters read the model across `await`s, so the parts left out
- * cannot be taken out of the model for them (shownForExport.js).
+ * The model a GLB or USDZ is written from: the model itself, or a copy. Those two
+ * exporters read the model across `await`s, so neither the parts left out
+ * (shownForExport.js) nor the viewer's material values (viewerMaterialProps.js) can be
+ * set aside in the model for them. A copy holds only the parts showing, and copies of
+ * the materials the viewer changed, with their own values.
  *
  * @param {THREE.Object3D} object - The model, in the state the export writes
  * @param {?object} shown - shownForExport.js, for only the parts showing
@@ -61,14 +64,17 @@ async function loadShown(shownOnly, chosen) {
  * @throws {NothingToExportError} When no surface is showing
  */
 async function exportInput(object, shown, format) {
-	if (!shown) {
+	if (!shown && !showsViewerValues(object)) {
 		return object
 	}
 	const { clone } = await import('three/examples/jsm/utils/SkeletonUtils.js')
-	const copy = shown.copyShown(object, clone)
-	if (!hasSurfaces(copy)) {
+	const copy = shown ? shown.copyShown(object, clone) : clone(object)
+	if (shown && !hasSurfaces(copy)) {
 		throw new NothingToExportError(format)
 	}
+	// Wireframe, a cross-section's two sides and G-code's single colour are how the
+	// viewer shows the model, not the model
+	giveOwnMaterialCopies(copy)
 	return copy
 }
 
