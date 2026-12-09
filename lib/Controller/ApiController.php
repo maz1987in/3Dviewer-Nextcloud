@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\ThreeDViewer\Controller;
 
+use OCA\ThreeDViewer\Constants\SupportedFormats;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -74,8 +75,8 @@ class ApiController extends OCSController
 
         $userFolder = $this->rootFolder->getUserFolder($user->getUID());
 
-        // Supported 3D file extensions
-        $supportedExtensions = ['glb', 'gltf', 'obj', 'stl', 'ply', 'fbx', '3mf', '3ds', 'dae', 'x3d', 'vrml', 'wrl'];
+        // Every model the viewer opens; not the files a model names, such as an OBJ's MTL
+        $supportedExtensions = SupportedFormats::getModelExtensions();
 
         $files = [];
         $this->scanFor3DFiles($userFolder, $supportedExtensions, $files);
@@ -93,7 +94,7 @@ class ApiController extends OCSController
         foreach ($nodes as $node) {
             if ($node->getType() === \OCP\Files\FileInfo::TYPE_FILE) {
                 $extension = strtolower(pathinfo($node->getName(), PATHINFO_EXTENSION));
-                if (in_array($extension, $extensions)) {
+                if (in_array($extension, $extensions, true)) {
                     $files[] = [
                         'id' => $node->getId(),
                         'name' => $node->getName(),
