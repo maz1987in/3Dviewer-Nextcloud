@@ -3923,8 +3923,10 @@ export default {
 
 				// Generate filename if not provided
 				if (!screenshotOptions.filename) {
+					// The model's own name: the app's file browser hands over its path, and a
+					// "/" in a download's name becomes "_"
 					const baseFilename = props.filename
-						? props.filename.replace(/\.[^/.]+$/, '')
+						? turntableModelName.value.replace(/\.[^/.]+$/, '')
 						: '3dviewer'
 					const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, -5)
 					const extension = screenshotOptions.format === 'png' ? 'png' : 'jpg'
