@@ -52,6 +52,17 @@ export function modelError(type, message, cause) {
 }
 
 /**
+ * @param {unknown} error - What was thrown
+ * @return {boolean} Whether it is one of the errors above, already worded for the person
+ */
+export function isModelError(error) {
+	return Object.values(ERROR_TYPES).includes(error?.type)
+}
+
+// Kinds that the same file meets again however often it is tried
+const NO_RETRY = new Set([ERROR_TYPES.EMPTY, ERROR_TYPES.NOT_FOUND, ERROR_TYPES.FORMAT, ERROR_TYPES.PARSING, ERROR_TYPES.PERMISSION])
+
+/**
  * The file holds nothing to draw.
  *
  * @param {string} format - The format's name, as people know it: STL, OFF, G-code
@@ -70,7 +81,7 @@ export function noGeometry(format, cause) {
  * @return {Error}
  */
 export function unreadable(format, cause) {
-	return modelError(ERROR_TYPES.PARSING, t('threedviewer', 'This {format} file could not be read. It may be damaged or incomplete.', { format }), cause)
+	return modelError(ERROR_TYPES.PARSING, t('threedviewer', 'This {format} file couldn\'t be read. It may be damaged or incomplete.', { format }), cause)
 }
 
 /**
@@ -261,7 +272,7 @@ export function createErrorSuggestions(error) {
 			t('threedviewer', 'Try opening the file in another 3D application'),
 		],
 		[ERROR_TYPES.NOT_FOUND]: [
-			t('threedviewer', 'Reload the folder: the file may have been moved or deleted'),
+			t('threedviewer', 'Reload the page: the file may have been moved or deleted'),
 			t('threedviewer', 'Ask its owner whether it is still shared with you'),
 		],
 		[ERROR_TYPES.UNKNOWN]: [
@@ -320,7 +331,7 @@ export function createErrorState(error, context = {}) {
 		details: details === message ? null : details,
 		suggestions: createErrorSuggestions(error),
 		severity: error?.severity || ERROR_SEVERITY.MEDIUM,
-		canRetry: error?.type !== ERROR_TYPES.PERMISSION,
+		canRetry: !NO_RETRY.has(error?.type),
 		timestamp: error?.timestamp || new Date().toISOString(),
 		context,
 	}

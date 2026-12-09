@@ -1,6 +1,6 @@
 import { ThreeMFLoader } from 'three/examples/jsm/loaders/3MFLoader.js'
 import { BaseLoader } from '../BaseLoader.js'
-import { noGeometry, unreadable } from '../../utils/error-handler.js'
+import { isModelError, noGeometry, unreadable } from '../../utils/error-handler.js'
 import { unzip, unzipSync, Unzip, UnzipInflate, DecodeUTF8, strFromU8 } from 'three/examples/jsm/libs/fflate.module.js'
 
 // A top-level model part: three's loader takes the last of these as the root model when
@@ -306,7 +306,7 @@ class ThreeMfLoader extends BaseLoader {
 			return this.processModel(object, { fileId, filename })
 		} catch (error) {
 			// Already says why, in the viewer's language
-			if (error.type) {
+			if (isModelError(error)) {
 				throw error
 			}
 			// If standard parsing fails, inspect ZIP structure for better diagnostics

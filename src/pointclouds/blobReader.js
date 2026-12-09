@@ -27,6 +27,9 @@ export class ScanTooLargeError extends Error {
 	constructor(size) {
 		super(t('threedviewer', 'This scan is {size}. The viewer opens scans up to 2 GB.', { size: formatBytes(size) }))
 		this.name = 'ScanTooLargeError'
+		// ERROR_TYPES.MEMORY, for the error box: utils/error-handler.js is not imported into
+		// the scan reader, which the worker shares, for one string
+		this.type = 'memory'
 	}
 }
 

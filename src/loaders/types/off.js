@@ -2,7 +2,7 @@ import * as THREE from 'three'
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import { translate as t } from '@nextcloud/l10n'
 import { BaseLoader } from '../BaseLoader.js'
-import { ERROR_TYPES, modelError, noGeometry, unreadable } from '../../utils/error-handler.js'
+import { ERROR_TYPES, isModelError, modelError, noGeometry, unreadable } from '../../utils/error-handler.js'
 
 /**
  * Geomview OFF (Object File Format) loader.
@@ -42,7 +42,7 @@ class OffLoader extends BaseLoader {
 			parsed = this.parse(text)
 		} catch (error) {
 			// parse() says what broke in English; the person is told the file could not be read
-			throw error.type ? error : unreadable('OFF', error)
+			throw isModelError(error) ? error : unreadable('OFF', error)
 		}
 		const { geometry, hasColors } = parsed
 

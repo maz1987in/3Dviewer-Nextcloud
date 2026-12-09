@@ -6,10 +6,14 @@
  * loader's original English text as its cause, for the console.
  */
 import * as THREE from 'three'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { downloadError, ERROR_TYPES, modelError, noGeometry, unreadable } from '../../../src/utils/error-handler.js'
 import { buildGroupFromOccResult } from '../../../src/loaders/occt-runtime.js'
 import AmfLoader from '../../../src/loaders/types/amf.js'
+import DaeLoader from '../../../src/loaders/types/dae.js'
 import DotbimLoader from '../../../src/loaders/types/dotbim.js'
+import FbxLoader from '../../../src/loaders/types/fbx.js'
+import { GltfLoader } from '../../../src/loaders/types/gltf.js'
 import GCodeLoader from '../../../src/loaders/types/gcode.js'
 import ObjLoader from '../../../src/loaders/types/obj.js'
 import OffLoader from '../../../src/loaders/types/off.js'
@@ -24,7 +28,7 @@ jest.mock('../../../src/utils/logger.js', () => ({
 }))
 
 const EMPTY = (format) => `No geometry was found in this ${format} file.`
-const UNREADABLE = (format) => `This ${format} file could not be read. It may be damaged or incomplete.`
+const UNREADABLE = (format) => `This ${format} file couldn't be read. It may be damaged or incomplete.`
 
 /**
  * What loading these bytes with this loader throws.
@@ -104,6 +108,9 @@ describe('a file with no geometry', () => {
 		['G-code', GCodeLoader, ''],
 		['G-code', GCodeLoader, '; a comment, and no moves\nM104 S200\n'],
 		['AMF', AmfLoader, '<?xml version="1.0"?><amf unit="millimeter"></amf>'],
+		['3MF', ThreeMFLoader, new Uint8Array(0)],
+		['DAE', DaeLoader, '<?xml version="1.0"?><COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1"><asset><up_axis>Y_UP</up_axis></asset>'
+			+ '<library_visual_scenes><visual_scene id="s"/></library_visual_scenes><scene><instance_visual_scene url="#s"/></scene></COLLADA>'],
 	])('%s: says no geometry was found', async (format, Loader, content) => {
 		const error = await thrownBy(Loader, content)
 
@@ -132,6 +139,12 @@ describe('a file that cannot be read', () => {
 		['X3D', X3dLoader, '<X3D><Scene>'],
 		['3MF', ThreeMFLoader, 'not a zip archive'],
 		['VRML', VrmlLoader, 'not a VRML file'],
+		// Names VRML, and is not
+		['VRML', VrmlLoader, '#VRML V2.0 utf8\nShape { geometry IndexedFaceSet { coord Coordinate { point [ 0 0 0, 1 0'],
+		['DAE', DaeLoader, 'not an XML file'],
+		['DAE', DaeLoader, '<?xml version="1.0"?><notcollada/>'],
+		['AMF', AmfLoader, 'not an AMF file'],
+		['FBX', FbxLoader, 'not an FBX file'],
 	])('%s: says it could not be read', async (format, Loader, content) => {
 		const error = await thrownBy(Loader, content)
 
@@ -145,6 +158,101 @@ describe('a file that cannot be read', () => {
 			type: ERROR_TYPES.PARSING,
 			message: UNREADABLE(format),
 		}))
+	})
+})
+
+describe('glTF', () => {
+	/**
+	 * What parsing these contents rejects with.
+	 *
+	 * @param {string|ArrayBuffer} content - The file
+	 * @param {string} extension - gltf or glb
+	 * @param {object} [parser] - Stands in for three's GLTFLoader
+	 * @return {Promise<Error>}
+	 */
+	async function rejectedBy(content, extension, parser) {
+		const loader = new GltfLoader()
+		loader.loader = parser ?? new GLTFLoader()
+		return loader.parseModel(content, extension).then(() => { throw new Error('it parsed') }, (error) => error)
+	}
+
+	it('a damaged .gltf: says it could not be read', async () => {
+		const error = await rejectedBy('{"asset": {"version": "2.0"', 'gltf')
+
+		expect(error.type).toBe(ERROR_TYPES.PARSING)
+		expect(error.message).toBe(UNREADABLE('glTF'))
+		expect(error.cause).toBeDefined()
+	})
+
+	it('a damaged .glb: says it could not be read', async () => {
+		const error = await rejectedBy(new TextEncoder().encode('glTF but not really').buffer, 'glb')
+
+		expect(error.type).toBe(ERROR_TYPES.PARSING)
+		expect(error.message).toBe(UNREADABLE('GLB'))
+	})
+
+	it('a damaged .glb, made over into a .gltf for the viewer in Files: says it could not be read', () => {
+		// The header names 64 bytes, and the JSON chunk is not JSON
+		const bytes = new Uint8Array(64)
+		const view = new DataView(bytes.buffer)
+		view.setUint32(0, 0x46546C67, true)
+		view.setUint32(4, 2, true)
+		view.setUint32(8, 64, true)
+		view.setUint32(12, 8, true)
+		view.setUint32(16, 0x4E4F534A, true)
+		bytes.set(new TextEncoder().encode('{nope :('), 20)
+
+		expect(() => new GltfLoader().convertGlbToDataUriGltf(bytes.buffer)).toThrow(expect.objectContaining({
+			type: ERROR_TYPES.PARSING,
+			message: UNREADABLE('GLB'),
+		}))
+	})
+
+	it('a .gltf with no asset version: says it could not be read, not that it is glTF 1.0', async () => {
+		const error = await rejectedBy('{"scenes": []}', 'gltf')
+
+		expect(error.type).toBe(ERROR_TYPES.PARSING)
+	})
+
+	it('glTF 1.0: says to save it as glTF 2.0', async () => {
+		const error = await rejectedBy('{"asset": {"version": "1.0"}}', 'gltf')
+
+		expect(error.type).toBe(ERROR_TYPES.FORMAT)
+		expect(error.message).toBe('glTF 1.0 files can\'t be opened here. Save the model as glTF 2.0 from Blender or another 3D tool.')
+	})
+
+	it('a file it names that could not be fetched: keeps three\'s words, as it is not the model that is damaged', async () => {
+		const missing = new Error('THREE.GLTFLoader: Failed to load buffer "model.bin".')
+		const error = await rejectedBy('{}', 'gltf', { parse: (content, path, onLoad, onError) => onError(missing) })
+
+		expect(error).toBe(missing)
+	})
+})
+
+describe('FBX', () => {
+	const VERSION = 'This FBX file is in a version the viewer can\'t open. Save the model as FBX 7.0 or later, or as glTF, from Blender or another 3D tool.'
+
+	it('an FBX older than the viewer reads: says to save it as FBX 7.0 or glTF', async () => {
+		const error = await thrownBy(FbxLoader, '; FBX 6.0.0 project file\nFBXHeaderExtension:  {\n\tFBXVersion: 6000\n}\n')
+
+		expect(error.type).toBe(ERROR_TYPES.FORMAT)
+		expect(error.message).toBe(VERSION)
+	})
+
+	it('FBX 6.1 that still does not parse: says to save it as FBX 7.0 or glTF', async () => {
+		const loader = new FbxLoader()
+		loader.loadFbxStandard = jest.fn().mockRejectedValue(new TypeError('Cannot read properties of undefined (reading \'name\')'))
+
+		await expect(loader.loadFbx61(new TextEncoder().encode('FBXVersion: 6100').buffer, {}, false))
+			.rejects.toMatchObject({ type: ERROR_TYPES.FORMAT, message: VERSION })
+	})
+
+	it('FBX 6.1 with no geometry: says so, rather than that the version is not read', async () => {
+		const loader = new FbxLoader()
+		loader.loadFbxStandard = jest.fn().mockRejectedValue(noGeometry('FBX'))
+
+		await expect(loader.loadFbx61(new TextEncoder().encode('FBXVersion: 6100').buffer, {}, false))
+			.rejects.toMatchObject({ type: ERROR_TYPES.EMPTY, message: EMPTY('FBX') })
 	})
 })
 

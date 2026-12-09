@@ -3,7 +3,7 @@
  * from the error's type, and the details from its message unless they only repeat the
  * headline.
  */
-import { ERROR_TYPES, createErrorState, toastMessage } from '../../../src/utils/error-handler.js'
+import { ERROR_TYPES, createErrorState, downloadError, toastMessage } from '../../../src/utils/error-handler.js'
 
 /**
  * An error as the loaders throw one.
@@ -35,7 +35,7 @@ describe('createErrorState', () => {
 
 		expect(state.message).toBe('This file could not be found.')
 		expect(state.suggestions).toEqual([
-			'Reload the folder: the file may have been moved or deleted',
+			'Reload the page: the file may have been moved or deleted',
 			'Ask its owner whether it is still shared with you',
 		])
 	})
@@ -44,6 +44,20 @@ describe('createErrorState', () => {
 		const state = createErrorState(typed(ERROR_TYPES.NOT_FOUND, 'This file could not be found.'))
 
 		expect(state.details).toBe(null)
+	})
+
+	it.each([
+		[ERROR_TYPES.EMPTY], [ERROR_TYPES.NOT_FOUND], [ERROR_TYPES.FORMAT], [ERROR_TYPES.PARSING], [ERROR_TYPES.PERMISSION],
+	])('offers no retry for %s: the same file would fail the same way', (type) => {
+		expect(createErrorState(typed(type, 'x')).canRetry).toBe(false)
+	})
+
+	it.each([[ERROR_TYPES.NETWORK], [ERROR_TYPES.MEMORY], [ERROR_TYPES.UNKNOWN]])('offers a retry for %s', (type) => {
+		expect(createErrorState(typed(type, 'x')).canRetry).toBe(true)
+	})
+
+	it('offers a retry for an untyped error', () => {
+		expect(createErrorState(new Error('x')).canRetry).toBe(true)
 	})
 
 	it('still shows an untyped error\'s own message under the general headline', () => {
@@ -59,6 +73,11 @@ describe('toastMessage', () => {
 		// "found" and "format" would have been matched as English keywords
 		expect(toastMessage(typed(ERROR_TYPES.EMPTY, 'No geometry was found in this STL file.'))).toBe('No geometry was found in this STL file.')
 		expect(toastMessage(typed(ERROR_TYPES.FORMAT, 'Binary OFF files can\'t be opened here. Save the model as a text OFF file.'))).toBe('Binary OFF files can\'t be opened here. Save the model as a text OFF file.')
+	})
+
+	it('shows a refused download\'s own words, not the keyword mapping\'s', () => {
+		// "permission" would have been matched as an English keyword
+		expect(toastMessage(downloadError(403, 'Failed to fetch model: 403 Forbidden'))).toBe('You do not have permission to access this file.')
 	})
 
 	it('still words an untyped error from its English keywords', () => {

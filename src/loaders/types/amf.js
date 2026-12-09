@@ -1,6 +1,6 @@
 import { AMFLoader } from 'three/examples/jsm/loaders/AMFLoader.js'
 import { BaseLoader } from '../BaseLoader.js'
-import { noGeometry } from '../../utils/error-handler.js'
+import { noGeometry, unreadable } from '../../utils/error-handler.js'
 
 /**
  * AMF (Additive Manufacturing Format) loader.
@@ -24,7 +24,12 @@ class AmfLoader extends BaseLoader {
 
 	async loadModel(arrayBuffer, context) {
 		this.loader = new AMFLoader()
-		const group = this.loader.parse(arrayBuffer)
+		let group
+		try {
+			group = this.loader.parse(arrayBuffer)
+		} catch (error) {
+			throw unreadable('AMF', error)
+		}
 
 		if (!group || group.children.length === 0) {
 			throw noGeometry('AMF', 'No valid geometry found in AMF file')

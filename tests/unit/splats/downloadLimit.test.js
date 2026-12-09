@@ -21,6 +21,8 @@ test('a splat\'s download is held to this device\'s ceiling, with a splat\'s ref
 
 	expect(ceiling).toBe(512 * 1024 ** 2)
 	expect(tooLarge(600 * 1024 ** 2)).toBeInstanceOf(SplatTooLargeError)
+	// The error box's kind for a file too big to open here
+	expect(tooLarge(600 * 1024 ** 2).type).toBe('memory')
 	expect(tooLarge(600 * 1024 ** 2).message).toBe('This splat is 600 MB. The viewer opens splats up to 512 MB on this device.')
 })
 

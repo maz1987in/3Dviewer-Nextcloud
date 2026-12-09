@@ -1301,6 +1301,16 @@ export async function loadModelByExtension(ext, arrayBuffer, context) {
 - Lazy loading on first use of each format
 - Extensible (easy to add new formats)
 
+### When a Model Does Not Open
+
+The full viewer's error box takes its headline and suggestions from the error's `type` (`ERROR_TYPES` in `utils/error-handler.js`) and shows the error's message as details, unless it only repeats the headline. App's toast shows the same message (`toastMessage`). A loader says why a file did not open with helpers in the same file, a chunk the loaders already share:
+- `noGeometry(format, cause)` makes an `EMPTY` error: "No geometry was found in this {format} file."
+- `unreadable(format, cause)` makes a `PARSING` error: "This {format} file couldn't be read. It may be damaged or incomplete."
+- `modelError(type, message, cause)` takes any other type, with a message translated where it is thrown, such as binary OFF or G-code, an FBX in a version FBXLoader does not read, or glTF 1.0.
+- `downloadError(status, serverMessage)` covers the model's own download. A 404 is `NOT_FOUND`, and a 403 or 401 is `PERMISSION`. Any other status keeps the server's words.
+
+The loader's own English text is kept as the error's `cause`, for the console. An error without a `type`, such as one raised inside three.js, gets the general headline, and the toast words it from English keywords as before. Format names are not translated. The error box offers Retry only where trying again could help: not for `EMPTY`, `NOT_FOUND`, `FORMAT`, `PARSING` or `PERMISSION`. A file over the size the viewer opens (a PLY mesh over 500 MB, a scan over 2 GB, a splat over the device's ceiling) is `MEMORY`.
+
 ## Dependency Caching System
 
 ### Overview
@@ -1777,14 +1787,6 @@ The server's PHP reads `l10n/<lang>.json`, but the browser gets only `l10n/<lang
 Such a string shows in English. Arabic has six plural forms, so an Arabic plural is kept only once a translator has given all six. `npm run i18n:check` fails when a `.js` is missing or out of date with its `.json`, and `tests/unit/l10nBundle.test.js` loads a built bundle into `@nextcloud/l10n` to check that it translates.
 
 ---
-
-**A model that does not open.** The full viewer's error box takes its headline and suggestions from the error's `type` (`ERROR_TYPES` in `utils/error-handler.js`) and shows the error's message as details, unless it only repeats the headline. App's toast shows the same message (`toastMessage`). A loader says why a file did not open with helpers in the same file, a chunk the loaders already share:
-- `noGeometry(format, cause)` makes an `EMPTY` error: "No geometry was found in this {format} file."
-- `unreadable(format, cause)` makes a `PARSING` error: "This {format} file could not be read. It may be damaged or incomplete."
-- `modelError(type, message, cause)` takes any other type, with a message translated where it is thrown, such as binary OFF or G-code, or an FBX older than 7.0.
-- `downloadError(status, serverMessage)` covers the model's own download. A 404 is `NOT_FOUND`, and a 403 or 401 is `PERMISSION`. Any other status keeps the server's words.
-
-The loader's own English text is kept as the error's `cause`, for the console. An error without a `type`, such as one raised inside three.js, gets the general headline, and the toast words it from English keywords as before. Format names are not translated.
 
 ## Viewer Integration and Decoders
 

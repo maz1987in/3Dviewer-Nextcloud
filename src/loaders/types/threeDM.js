@@ -33,8 +33,10 @@ const PARSE_TIMEOUT_MS = 120000
  * @return {Error}
  */
 function toError(reason) {
+	// An Error is the decoder's own download failing, not the file: kept as it is, so the
+	// thumbnailer still knows a network failure by its words
 	if (reason instanceof Error) {
-		return unreadable('3DM', reason)
+		return reason
 	}
 	const message = reason?.error?.message || reason?.message
 	return unreadable('3DM', message ? `3DM decoding failed: ${message}` : String(reason))
