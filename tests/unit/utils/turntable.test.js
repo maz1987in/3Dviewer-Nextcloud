@@ -56,7 +56,11 @@ describe('saveFolder', () => {
 
 	test('a filename that is a path names its folder', () => {
 		expect(saveFolder(null, '/models/parts/cube.stl')).toBe('/models/parts')
-		expect(saveFolder(null, '%2Fmodels%2Fcube.stl')).toBe('/models')
+	})
+
+	test('a % in a name is part of the name, as Files gives it', () => {
+		expect(saveFolder(null, '/100% scale/cube.stl')).toBe('/100% scale')
+		expect(saveFolder(null, '/a%2Fb/cube.stl')).toBe('/a%2Fb')
 	})
 
 	test('no folder when the file itself is unknown', () => {

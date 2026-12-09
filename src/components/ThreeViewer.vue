@@ -1691,7 +1691,9 @@ export default {
 
 				// Get the filename from props
 				// If filename is not provided, fetch file info from backend
-				let fullPath = props.filename ? decodeURIComponent(props.filename) : null
+				// As Files gives it: the page, the file list and a link's query all hand over the
+				// name itself, so a % in it is part of the name
+				let fullPath = props.filename || null
 				let dirPath = props.dir || null
 
 				// If filename not provided, fetch file info from backend
@@ -3356,7 +3358,7 @@ export default {
 		const turntablePublicShare = computed(() => !!getPublicShareContext())
 		const turntableFolder = computed(() => saveFolder(props.dir, props.filename))
 		// The file's name without the folder it came with
-		const turntableModelName = computed(() => decodeURIComponent(String(props.filename || 'model')).split('/').pop())
+		const turntableModelName = computed(() => String(props.filename || 'model').split('/').pop())
 		const openTurntable = () => {
 			if (modelRoot.value && turntable.isSupported.value) {
 				turntableOpen.value = true

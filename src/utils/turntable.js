@@ -73,13 +73,8 @@ export function saveFolder(dir, filename) {
 	if (!filename) {
 		return null
 	}
-	let path = String(filename)
-	try {
-		path = decodeURIComponent(path)
-	} catch (error) {
-		// A literal % in the name: it is the name as it is
-	}
-	const parts = path.split('/').filter(Boolean)
+	// As Files gives it, so a % in it is part of the name
+	const parts = String(filename).split('/').filter(Boolean)
 	parts.pop()
 	return `/${parts.join('/')}`
 }
