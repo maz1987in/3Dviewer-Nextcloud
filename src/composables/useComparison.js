@@ -481,91 +481,6 @@ export function useComparison() {
 	}
 
 	/**
-	 * Load comparison model from Nextcloud (legacy method for backward compatibility)
-	 * @param {object} file - File object
-	 * @param {object} context - Loading context
-	 * @return {Promise<object>} Load result
-	 */
-	const loadComparisonModelFromNextcloud = async (file, context) => {
-		try {
-			// Clear existing comparison model before loading new one
-			if (comparisonModel.value && context && context.scene) {
-				clearComparison(context.scene)
-			}
-
-			// Create new abort controller for this load operation
-			abortController.value = new AbortController()
-
-			loadingComparison.value = true
-			comparisonError.value = null
-
-			logger.info('useComparison', 'Loading comparison model from Nextcloud', file, 'info')
-
-			// Skip dummy files
-			if (String(file.id).startsWith('dummy')) {
-				throw new Error('Dummy file selected - no actual file to load')
-			}
-
-			// Try multiple API endpoints
-			const apiEndpoints = [
-				generateUrl(`/apps/threedviewer/api/file/${file.id}`),
-				generateUrl(`/ocs/v2.php/apps/threedviewer/api/file/${file.id}`),
-				generateUrl(`/index.php/apps/files/ajax/download.php?dir=${encodeURIComponent(file.path.split('/').slice(0, -1).join('/'))}&files=${encodeURIComponent(file.name)}`),
-				generateUrl(`/remote.php/dav/files/admin${file.path}`),
-			]
-
-			let response = null
-			let usedEndpoint = ''
-
-			for (const endpoint of apiEndpoints) {
-				try {
-					const headers = {
-						Accept: 'application/octet-stream',
-						'X-Requested-With': 'XMLHttpRequest',
-					}
-
-					if (endpoint.includes('/ocs/')) {
-						headers['OCS-APIRequest'] = 'true'
-					}
-
-					response = await fetch(endpoint, {
-						headers,
-						credentials: 'same-origin',
-						signal: abortController.value?.signal,
-					})
-
-					if (response.ok) {
-						usedEndpoint = endpoint
-						break
-					}
-				} catch (e) {
-					logger.info('useComparison', `API endpoint failed: ${endpoint}`, e)
-				}
-			}
-
-			if (!response || !response.ok) {
-				throw new Error(`Failed to load file from all endpoints. Last status: ${response?.status}`)
-			}
-
-			const arrayBuffer = await response.arrayBuffer()
-			const extension = file.name.split('.').pop().toLowerCase()
-
-			logger.info('useComparison', 'Successfully loaded file from', usedEndpoint, 'info')
-			logger.info('useComparison', 'Detected file extension', extension, 'info')
-
-			// Use common loading logic
-			const loadingContext = { ...context, fileId: file.id }
-			return await loadComparisonModelFromArrayBuffer(arrayBuffer, extension, file.name, loadingContext)
-		} catch (error) {
-			comparisonError.value = error
-			logger.error('useComparison', 'Error loading comparison model from Nextcloud', error)
-			throw error
-		} finally {
-			loadingComparison.value = false
-		}
-	}
-
-	/**
 	 * Load comparison model from file
 	 * @param {File} file - File object
 	 * @param {object} context - Loading context
@@ -2045,7 +1960,6 @@ export function useComparison() {
 		clearAlignment,
 		placingOf,
 		turnComparisonScan,
-		loadComparisonModelFromNextcloud,
 		loadComparisonModel,
 		addComparisonIndicator,
 		ensureMatricesValid,
