@@ -218,7 +218,6 @@ reference or a single forward scan, so each is linear in the reference.
 **Core Components:**
 - **`ThreeViewer.vue`**: Main 3D rendering component. Handles scene setup, model loading, and interaction.
   - **`CircularController.vue`**: 3D camera navigation widget.
-  - **`ViewerToolbar.vue`**: Main toolbar containing all viewer controls.
   - **`ViewCube.vue`**: Interactive 3D orientation cube.
   - **`SlicerModal.vue`**: Interface for sending models to 3D slicing software.
   - **`HelpPanel.vue`**: In-app documentation and keyboard shortcuts.
@@ -230,7 +229,6 @@ reference or a single forward scan, so each is linear in the reference.
 - **`FileBrowser.vue`**: Integrated file browser for navigating 3D models.
   - **`FileBrowser/FolderHierarchy.vue`**: Recursive folder structure component.
 - **`FileNavigation.vue`**: Navigation component for file lists.
-- **`ViewerModal.vue`**: Modal wrapper for displaying the viewer in overlay mode.
 
 #### State and Composables
 

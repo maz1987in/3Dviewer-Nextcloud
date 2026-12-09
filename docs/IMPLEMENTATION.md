@@ -683,9 +683,7 @@ All checked bundles within budget ✅
 - App.vue parsing both data attributes and query params
 - Complete component ecosystem:
   - ThreeViewer.vue (main 3D renderer)
-  - ViewerToolbar.vue (all controls)
   - ToastContainer.vue (notifications)
-  - ViewerModal.vue (modal wrapper)
 
 #### Loader System ✅
 - BaseLoader.js (base class)
@@ -748,7 +746,6 @@ All checked bundles within budget ✅
 #### Component Mounting
 - [ ] Verify App.vue mounts (check `#threedviewer` in DOM)
 - [ ] Verify ThreeViewer.vue rendered
-- [ ] Verify ViewerToolbar.vue rendered
 - [ ] Verify no console errors
 
 #### Dual-Mode Verification

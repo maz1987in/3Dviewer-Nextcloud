@@ -50,7 +50,7 @@ const darkRules = sourcesUnder(SRC).flatMap((full) => {
 
 describe('dark theme surfaces', () => {
 	it('finds the dark rules, so this guard cannot pass vacuously', () => {
-		expect(darkRules.length).toBeGreaterThan(10)
+		expect(darkRules.length).toBeGreaterThan(5)
 	})
 
 	it.each(darkRules.map(([name]) => name))('%s sets its own surface colours', (name) => {

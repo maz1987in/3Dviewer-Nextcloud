@@ -140,7 +140,6 @@ class GltfLoader extends BaseLoader {
 			hasWrapper: !!document.querySelector('.threedviewer-wrapper'),
 			hasAppRoot: !!document.getElementById('threedviewer'),
 			appRootHasFileId: !!(document.getElementById('threedviewer')?.dataset?.fileId),
-			hasViewerModal: !!document.querySelector('.viewer-modal'),
 			locationHref: window.location.href,
 		})
 
@@ -155,18 +154,12 @@ class GltfLoader extends BaseLoader {
 		// Standalone App.vue creates #threedviewer with data-fileId
 		const hasWrapper = document.querySelector('.threedviewer-wrapper')
 		const appRoot = document.getElementById('threedviewer')
-		const hasViewerModal = document.querySelector('.viewer-modal')
 
 		// Also check if we're in Nextcloud's viewer (URL contains /apps/files/files/)
 		const isNextcloudViewer = window.location.href.includes('/apps/files/files/')
 
 		if (hasWrapper && (!appRoot || !appRoot.dataset?.fileId)) {
 			this.logInfo('GLTFLoader', 'Modal context detected: ViewerComponent present without standalone app root')
-			return true
-		}
-
-		if (hasViewerModal) {
-			this.logInfo('GLTFLoader', 'Modal context detected: viewer-modal element found')
 			return true
 		}
 
