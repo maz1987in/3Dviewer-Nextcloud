@@ -276,7 +276,7 @@
 		</div>
 
 		<!-- Error display -->
-		<div v-if="hasError && errorState" class="error-display" :class="{ 'mobile': isMobile }">
+		<div v-if="hasError && errorState" class="error-display" :class="{ 'mobile': isMobile, 'is-offset': toolsPanelOpen && !isMobile }">
 			<div class="error-content">
 				<div class="error-icon">
 					<ViewerIcon name="alert" :size="32" />
@@ -6600,6 +6600,11 @@ export default {
 	padding: 20px;
 	border-radius: 8px;
 	z-index: 1001;
+}
+
+/* Clear of the open tool panel, which stacks above the viewer's content */
+.error-display.is-offset {
+	inset-inline-end: 352px;
 }
 
 /* Texture Progress Indicator */
