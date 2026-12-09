@@ -884,6 +884,8 @@ test.describe('exporting only the parts showing', () => {
 	})
 
 	test('Send to Slicer writes a 3MF of every part, together, whatever Exploded view and Parts show', async ({ page }) => {
+		// Three sends, each building a 3MF and waiting on the dialog
+		test.slow()
 		const uploads: Buffer[] = []
 		await page.route('**/apps/threedviewer/api/slicer/temp*', (route) => {
 			uploads.push(route.request().postDataBuffer() ?? Buffer.alloc(0))
