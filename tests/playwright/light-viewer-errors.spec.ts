@@ -84,3 +84,22 @@ test('a file that did not open, made active again, keeps its message and starts 
 	await expect(page.locator('.threedviewer-progress')).toHaveCount(0)
 	expect(downloads).toBe(0)
 })
+
+/** A browser with WebGL turned off: a canvas gives no WebGL context */
+const withoutWebGL = (page) => page.addInitScript(() => {
+	const getContext = HTMLCanvasElement.prototype.getContext
+	HTMLCanvasElement.prototype.getContext = function(type, ...rest) {
+		return /webgl/i.test(String(type)) ? null : getContext.call(this, type, ...rest)
+	}
+})
+
+test('a browser that cannot start 3D graphics says so, not an empty page', async ({ page }) => {
+	await withoutWebGL(page)
+	await openViewer(page, server.url, { id: 7956, name: 'cube.stl', body: stlCube(10) }, visitor('tok7956'))
+
+	const alert = page.locator('.threedviewer-error[role="alert"]')
+	await expect(alert).toBeVisible({ timeout: 20000 })
+	await expect(alert).toContainText('This browser could not start 3D graphics.')
+	await expect(alert).toContainText('Turn on hardware acceleration in the browser\'s settings')
+	await expect(page.locator('.viewer-bottom-actions')).toHaveCount(0)
+})

@@ -52,7 +52,8 @@ export function useModelLoading() {
 	// Computed properties
 	const isLoading = computed(() => loading.value)
 	const hasError = computed(() => error.value !== null)
-	const canRetry = computed(() => retryCount.value < maxRetries.value && hasError.value)
+	// Not for a failure that loading the same file again meets again, such as one with no geometry
+	const canRetry = computed(() => retryCount.value < maxRetries.value && hasError.value && errorState.value?.canRetry !== false)
 	const progressPercentage = computed(() => {
 		if (progress.value.total === 0) return 0
 		return Math.round((progress.value.loaded / progress.value.total) * 100)

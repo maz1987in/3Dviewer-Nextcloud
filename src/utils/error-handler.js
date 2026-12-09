@@ -19,6 +19,8 @@ export const ERROR_TYPES = {
 	EMPTY: 'empty',
 	// The file is not there (a 404 for the model itself)
 	NOT_FOUND: 'not-found',
+	// The browser can't start 3D graphics (WebGL), whatever the file
+	GRAPHICS: 'graphics',
 	UNKNOWN: 'unknown',
 }
 
@@ -59,8 +61,9 @@ export function isModelError(error) {
 	return Object.values(ERROR_TYPES).includes(error?.type)
 }
 
-// Kinds that the same file meets again however often it is tried
-const NO_RETRY = new Set([ERROR_TYPES.EMPTY, ERROR_TYPES.NOT_FOUND, ERROR_TYPES.FORMAT, ERROR_TYPES.PARSING, ERROR_TYPES.PERMISSION])
+// Kinds that the same file meets again however often it is tried, and a browser that can't
+// draw at all, which loading the model again does not change
+const NO_RETRY = new Set([ERROR_TYPES.EMPTY, ERROR_TYPES.NOT_FOUND, ERROR_TYPES.FORMAT, ERROR_TYPES.PARSING, ERROR_TYPES.PERMISSION, ERROR_TYPES.GRAPHICS])
 
 /**
  * The file holds nothing to draw.
@@ -82,6 +85,16 @@ export function noGeometry(format, cause) {
  */
 export function unreadable(format, cause) {
 	return modelError(ERROR_TYPES.PARSING, t('threedviewer', 'This {format} file couldn\'t be read. It may be damaged or incomplete.', { format }), cause)
+}
+
+/**
+ * The browser could not start 3D graphics: creating the WebGL renderer failed.
+ *
+ * @param {Error} cause - What three.js threw
+ * @return {Error}
+ */
+export function graphicsError(cause) {
+	return modelError(ERROR_TYPES.GRAPHICS, t('threedviewer', '3D graphics (WebGL) are turned off or not available in this browser.'), cause)
 }
 
 /**
@@ -223,6 +236,7 @@ export function createUserFriendlyMessage(error) {
 		[ERROR_TYPES.VALIDATION]: t('threedviewer', 'The file is invalid or corrupted.'),
 		[ERROR_TYPES.EMPTY]: t('threedviewer', 'This file has no model to show.'),
 		[ERROR_TYPES.NOT_FOUND]: t('threedviewer', 'This file could not be found.'),
+		[ERROR_TYPES.GRAPHICS]: t('threedviewer', 'This browser could not start 3D graphics.'),
 		[ERROR_TYPES.UNKNOWN]: t('threedviewer', 'An unexpected error occurred. Please try again.'),
 	}
 
@@ -274,6 +288,11 @@ export function createErrorSuggestions(error) {
 		[ERROR_TYPES.NOT_FOUND]: [
 			t('threedviewer', 'Reload the page: the file may have been moved or deleted'),
 			t('threedviewer', 'Ask its owner whether it is still shared with you'),
+		],
+		[ERROR_TYPES.GRAPHICS]: [
+			t('threedviewer', 'Turn on hardware acceleration in the browser\'s settings'),
+			t('threedviewer', 'Try another browser'),
+			t('threedviewer', 'Restart the browser'),
 		],
 		[ERROR_TYPES.UNKNOWN]: [
 			t('threedviewer', 'Try refreshing the page'),
