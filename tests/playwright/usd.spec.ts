@@ -143,7 +143,7 @@ test.describe('on a public link', () => {
 		await openViewer(page, server.url, { ...STAGE, id: 9210 }, { user: null, publicToken: TOKEN, openPanel: false, loads: false })
 
 		// All the assembly draws is in its layers
-		await expect(page.getByText(/No geometry found in the USD file/).first()).toBeVisible({ timeout: 30000 })
+		await expect(page.getByText(/No geometry was found in this USD file/).first()).toBeVisible({ timeout: 30000 })
 		expect(requested).toEqual([])
 	})
 })

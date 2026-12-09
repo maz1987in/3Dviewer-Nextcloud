@@ -116,6 +116,11 @@ export class ThumbnailBudgetError extends Error {
  * @return {string} Its message
  */
 export function describeError(error) {
+	// A loader's error worded for the person (utils/error-handler.js modelError) keeps the
+	// words it was raised with, which say what broke, as its cause
+	if (error instanceof Error && typeof error.type === 'string' && error.message !== '' && error.cause !== undefined) {
+		return `${error.message} (${describeError(error.cause)})`
+	}
 	if (typeof error?.message === 'string' && error.message !== '') {
 		return error.message
 	}

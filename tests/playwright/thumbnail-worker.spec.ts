@@ -967,7 +967,8 @@ test.describe('thumbnail worker', () => {
     expect(served).toContain(`${appRoot}draco/draco_decoder.wasm`)
     // Its payload is four zero bytes, so the decoder itself rejects it, which shows the
     // decoder ran: no loader makes a model of it, on the page or in a worker
-    expect(outcome).toMatchObject({ ok: false, error: 'THREE.DRACOLoader: Unexpected geometry type.' })
+    expect(outcome.ok).toBe(false)
+    expect(outcome.error).toMatch(/\(THREE\.DRACOLoader: Unexpected geometry type\.\)$/)
   })
 
   test('a model naming files it was not handed makes no request for them, and fails to load', async ({ page }) => {
