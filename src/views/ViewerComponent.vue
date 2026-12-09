@@ -15,6 +15,22 @@
 			</p>
 		</div>
 
+		<!-- Why the model did not open: Nextcloud's Viewer would only say "Error loading" -->
+		<div v-if="loadFailure" role="alert" class="threedviewer-error">
+			<ViewerIcon name="alert" :size="32" />
+			<h2 class="threedviewer-error-message">
+				{{ loadFailure.message }}
+			</h2>
+			<p v-if="loadFailure.details" class="threedviewer-error-details">
+				{{ loadFailure.details }}
+			</p>
+			<ul v-if="loadFailure.suggestions.length > 0" class="threedviewer-error-suggestions">
+				<li v-for="suggestion in loadFailure.suggestions" :key="suggestion">
+					{{ suggestion }}
+				</li>
+			</ul>
+		</div>
+
 		<!-- CSP Texture Warning Banner -->
 		<div v-if="hasLoaded && showTextureWarning" role="alert" class="texture-warning-banner">
 			<div class="texture-warning-content">
@@ -228,6 +244,7 @@ import { useAnimation } from '../composables/useAnimation.js'
 import { awaitStatusBeforeDownload, scheduleCapture } from '../thumbnails/captureFromViewer.js'
 import { useScreenshot } from '../composables/useScreenshot.js'
 import { logger } from '../utils/logger.js'
+import { createErrorState, downloadError, isModelError } from '../utils/error-handler.js'
 import { computeCameraFit } from '../thumbnails/cameraFit.js'
 import { buildViewUrl, cameraFromScene, cameraToScene, isUsableCamera, takeViewFromUrl, viewerLinkBase } from '../utils/viewLink.js'
 import { copyText } from '../utils/clipboard.js'
@@ -340,6 +357,10 @@ export default {
 			},
 			isActive: false, // Track if this instance is the active one
 			hasLoaded: false, // Track if model has been loaded
+			// The error box's state for a model that did not open (createErrorState)
+			loadFailure: null,
+			// Counts initViewer runs: a load that is no longer the latest reports nothing
+			loadSerial: 0,
 			loadingCancelled: false, // Flag to cancel ongoing loads
 			animationFrameId: null, // Track animation frame for cleanup
 			cleanupTimeoutId: null, // Track cleanup timeout for proper disposal
@@ -369,6 +390,10 @@ export default {
 	},
 
 	computed: {
+		/** The model opened, or is known not to: making the file active again starts nothing */
+		settled() {
+			return this.hasLoaded || this.loadFailure !== null
+		},
 		/**
 		 * The model's size, in its file's unit: the one chosen for the file, or the one the
 		 * format records or assumes (utils/sourceUnits.js). Read-only here; it is chosen in
@@ -476,15 +501,16 @@ export default {
 		active(newActive, oldActive) {
 			logger.info('ViewerComponent', 'Active prop changed', { newActive, oldActive, filename: this.filename })
 
-			if (newActive && !oldActive && !this.hasLoaded) {
+			if (newActive && !oldActive && !this.settled) {
 				// Component became active - start loading
 				logger.info('ViewerComponent', 'Instance activated via prop, starting load', { filename: this.filename })
 				this.isActive = true
 				this.loadingCancelled = false
 				this.$emit('update:loaded', false)
 				this.initViewer()
-			} else if (newActive && !oldActive && this.hasLoaded) {
-				// Component became active but already loaded - ensure progress is hidden
+			} else if (newActive && !oldActive && this.settled) {
+				// Component became active but already loaded, or known not to open (its message
+				// stays: the viewer is not started twice on one canvas) - ensure progress is hidden
 				logger.info('ViewerComponent', 'Instance activated, already loaded', { filename: this.filename })
 				this.isActive = true
 				this.updateProgress(false)
@@ -501,6 +527,7 @@ export default {
 			if (newId && newId !== oldId) {
 				logger.info('ViewerComponent', 'File changed, reloading viewer', { newId, oldId })
 				this.hasLoaded = false
+				this.loadFailure = null
 				this.loadingCancelled = false
 				this.initViewer()
 			}
@@ -671,7 +698,7 @@ export default {
 		 * This is when we should actually load the model
 		 */
 		update() {
-			if (!this.isActive && !this.hasLoaded) {
+			if (!this.isActive && !this.settled) {
 				logger.info('ViewerComponent', 'Instance activated, starting load', { filename: this.filename })
 				this.isActive = true
 				this.loadingCancelled = false
@@ -681,8 +708,8 @@ export default {
 
 				// Start loading this file
 				this.initViewer()
-			} else if (!this.isActive && this.hasLoaded) {
-				// Already loaded, just mark as active and hide any lingering progress
+			} else if (!this.isActive && this.settled) {
+				// Already loaded, or known not to open, just mark as active and hide any lingering progress
 				logger.info('ViewerComponent', 'Instance activated, already loaded', { filename: this.filename })
 				this.isActive = true
 				this.updateProgress(false)
@@ -1002,6 +1029,10 @@ export default {
 		 * Sets up Three.js scene, camera, controls, and loads the model
 		 */
 		async initViewer() {
+			// Only the latest load says whether the model opened: a load for a file that has
+			// since changed is dropped when it finishes
+			const load = ++this.loadSerial
+			this.loadFailure = null
 			try {
 				// Check if loading was cancelled before starting
 				if (this.loadingCancelled) {
@@ -1130,12 +1161,24 @@ export default {
 					return
 				}
 
-				await this.loadModel(THREE)
+				const failure = await this.loadModel(THREE)
+				if (load !== this.loadSerial) {
+					return
+				}
 
 				// Check cancellation after model load
 				if (this.loadingCancelled) {
 					logger.info('ViewerComponent', 'Loading cancelled after model load')
 					this.updateProgress(false)
+					return
+				}
+
+				// The model did not open, and the light viewer says why: Nextcloud's Viewer
+				// is told it is done, so it keeps the light viewer rather than its own
+				// "Error loading"
+				if (failure) {
+					this.loadFailure = failure
+					this.$emit('update:loaded', true)
 					return
 				}
 
@@ -1284,8 +1327,9 @@ export default {
 				}
 
 			} catch (error) {
+				// Said by loadModel, which this is part of: an `error` would have Nextcloud's
+				// Viewer put "Error loading" in the light viewer's place
 				logger.error('ViewerComponent', 'Error loading model with files', error)
-				this.$emit('error', error)
 				throw error
 			}
 		},
@@ -1293,6 +1337,8 @@ export default {
 		/**
 		 * Load a 3D model from file ID
 		 * @param {object} THREE - Three.js module
+		 * @return {Promise<?object>} Why it did not open (createErrorState), or nothing when it
+		 *   opened or the load was cancelled
 		 */
 		async loadModel(THREE) {
 			try {
@@ -1354,6 +1400,11 @@ export default {
 						return
 
 					} catch (error) {
+						// The model's own download, or the model itself, says why: loaded on
+						// its own, it would fail the same way
+						if (isModelError(error)) {
+							throw error
+						}
 						logger.warn('ViewerComponent', 'Multi-file loading failed, falling back to single-file', error)
 						// Continue to single-file loading below
 					}
@@ -1370,7 +1421,7 @@ export default {
 				const response = await fetch(buildFileUrl(fileId), { signal })
 
 				if (!response.ok) {
-					throw new Error(`Failed to fetch model: ${response.status} ${response.statusText}`)
+					throw downloadError(response.status, `Failed to fetch model: ${response.status} ${response.statusText}`)
 				}
 
 				// Get array buffer with progress tracking
@@ -1529,11 +1580,14 @@ export default {
 				}
 
 			} catch (err) {
-				logger.error('ViewerComponent', 'Error loading model', err)
 				this.updateProgress(false)
-				this.$emit('error', err)
-
-				// Don't re-throw - we've handled it by showing the error
+				if (err?.name === 'AbortError' || this.loadingCancelled) {
+					return null
+				}
+				logger.error('ViewerComponent', 'Error loading model', err)
+				// Shown by initViewer, with what to try. Emitting `error` would have
+				// Nextcloud's Viewer put "Error loading" in its place
+				return createErrorState(err)
 
 			}
 		},
@@ -2206,6 +2260,39 @@ export default {
 
 .texture-warning-button:hover {
 	opacity: 0.85;
+}
+
+/* Why the model did not open, over the empty canvas */
+.threedviewer-error {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	padding: 24px;
+	overflow-y: auto;
+	color: var(--tdv-color-text);
+	background: var(--tdv-color-surface);
+	text-align: center;
+}
+
+.threedviewer-error-message {
+	margin: 0;
+	font-size: 20px;
+}
+
+.threedviewer-error-details {
+	margin: 0;
+	color: var(--tdv-color-text-secondary);
+}
+
+.threedviewer-error-suggestions {
+	margin: 8px 0 0;
+	padding-inline-start: 20px;
+	text-align: start;
+	list-style: disc;
 }
 
 /* Bottom-right action buttons — raised above NC footer bar */

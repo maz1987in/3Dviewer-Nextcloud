@@ -46,6 +46,8 @@ export type Viewer = {
 	embed?: { shareUrl: string, downloadUrl: string | null } | 'gone' | number,
 	embedEnabled?: boolean,
 	fileGate?: Promise<void>, loads?: boolean,
+	// The status the model's own download answers with, asked again on each request
+	fileStatus?: () => number,
 }
 
 const EMBED_PATH = '/index.php/apps/threedviewer/embed/'
@@ -144,7 +146,10 @@ export async function openViewer(page: Page, url: string, model: ViewerModel, vi
 		: `**/apps/threedviewer/api/file/${model.id}*`
 	await page.route(fileRoute, async (route) => {
 		await viewer.fileGate
-		await route.fulfill({ status: 200, contentType: 'application/octet-stream', body: model.body })
+		const status = viewer.fileStatus?.() ?? 200
+		await route.fulfill(status === 200
+			? { status, contentType: 'application/octet-stream', body: model.body }
+			: { status, contentType: 'application/json', body: '{"error":"Not here"}' })
 	})
 	// Unanswered, the viewer would report its shared notes as not loaded
 	await page.route(/\/(api|public)\/notes\//, (route) => route.fulfill({
