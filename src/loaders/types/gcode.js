@@ -1,6 +1,17 @@
 import * as THREE from 'three'
 import { parseSlicerSummary } from '../../printCheck/slicerSummary.js'
 import { BaseLoader } from '../BaseLoader.js'
+// eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
+import { translate as t } from '@nextcloud/l10n'
+import { ERROR_TYPES, modelError, noGeometry } from '../../utils/error-handler.js'
+
+/**
+ * Binary G-code (bgcode), which the viewer reads only when its text is not compressed.
+ *
+ * @param {string} cause - What went wrong, in the loader's words
+ * @return {Error}
+ */
+const binaryGcode = (cause) => modelError(ERROR_TYPES.FORMAT, t('threedviewer', 'Binary G-code can\'t be opened here. Export plain .gcode from your slicer.'), cause)
 
 /**
  * G-code loader class for CNC/3D printing toolpath visualization
@@ -27,7 +38,7 @@ class GCodeLoader extends BaseLoader {
 			// Try to extract text from binary format
 			text = this.extractTextFromBinary(arrayBuffer)
 			if (!text) {
-				throw new Error('Binary G-code format not supported. Please export as plain .gcode format from your slicer.')
+				throw binaryGcode('Binary G-code format not supported')
 			}
 		} else {
 			// Decode as plain text G-code
@@ -35,7 +46,7 @@ class GCodeLoader extends BaseLoader {
 		}
 
 		if (!text || text.trim().length === 0) {
-			throw new Error('Empty G-code file')
+			throw noGeometry('G-code', 'Empty G-code file')
 		}
 
 		// Parse the G-code and generate geometry
@@ -43,9 +54,9 @@ class GCodeLoader extends BaseLoader {
 
 		if (geometries.length === 0) {
 			if (isBinary) {
-				throw new Error('Could not extract G-code commands from binary format. Please export as plain .gcode format.')
+				throw binaryGcode('Could not extract G-code commands from binary format')
 			}
-			throw new Error('No valid G-code movement commands found. File may be empty or use unsupported G-code dialect.')
+			throw noGeometry('G-code', 'No valid G-code movement commands found')
 		}
 
 		// Create a group to hold all line segments

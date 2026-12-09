@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { BaseLoader } from '../BaseLoader.js'
+import { noGeometry } from '../../utils/error-handler.js'
 import { createIfcApi } from '../ifcRuntime.js'
 
 /**
@@ -43,7 +44,7 @@ class IfcLoader extends BaseLoader {
 			const group = this.buildGroup(modelID)
 
 			if (group.children.length === 0) {
-				throw new Error('IFC file contained no tessellatable geometry')
+				throw noGeometry('IFC', 'IFC file contained no tessellatable geometry')
 			}
 
 			this.logInfo('IFC model loaded successfully', {

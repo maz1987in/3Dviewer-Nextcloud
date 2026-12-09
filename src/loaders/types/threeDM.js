@@ -1,6 +1,7 @@
 import { Rhino3dmLoader } from 'three/examples/jsm/loaders/3DMLoader.js'
 import { appAssetPath } from '../appAssetPath.js'
 import { BaseLoader } from '../BaseLoader.js'
+import { noGeometry, unreadable } from '../../utils/error-handler.js'
 import { keepInstanceAttributes } from '../rhinoBlocks.js'
 
 /**
@@ -33,10 +34,10 @@ const PARSE_TIMEOUT_MS = 120000
  */
 function toError(reason) {
 	if (reason instanceof Error) {
-		return reason
+		return unreadable('3DM', reason)
 	}
 	const message = reason?.error?.message || reason?.message
-	return new Error(message ? `3DM decoding failed: ${message}` : String(reason))
+	return unreadable('3DM', message ? `3DM decoding failed: ${message}` : String(reason))
 }
 
 /**
@@ -102,7 +103,7 @@ class ThreeDMLoader extends BaseLoader {
 		}
 
 		if (!object3D || object3D.children.length === 0) {
-			throw new Error('No valid geometry found in 3DM file')
+			throw noGeometry('3DM', 'No valid geometry found in 3DM file')
 		}
 
 		this.logInfo('3DM model loaded successfully', {

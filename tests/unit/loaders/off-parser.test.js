@@ -110,7 +110,7 @@ describe('OFF parser', () => {
 
 	test('rejects zero-geometry header', () => {
 		expect(() => makeLoader().parse('OFF\n0 0 0\n'))
-			.toThrow(/empty geometry/)
+			.toThrow(expect.objectContaining({ type: 'empty', cause: expect.objectContaining({ message: expect.stringMatching(/empty geometry/) }) }))
 	})
 
 	test('rejects degenerate (<3-vertex) faces', () => {

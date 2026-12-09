@@ -1778,6 +1778,14 @@ Such a string shows in English. Arabic has six plural forms, so an Arabic plural
 
 ---
 
+**A model that does not open.** The full viewer's error box takes its headline and suggestions from the error's `type` (`ERROR_TYPES` in `utils/error-handler.js`) and shows the error's message as details, unless it only repeats the headline. App's toast shows the same message (`toastMessage`). A loader says why a file did not open with helpers in the same file, a chunk the loaders already share:
+- `noGeometry(format, cause)` makes an `EMPTY` error: "No geometry was found in this {format} file."
+- `unreadable(format, cause)` makes a `PARSING` error: "This {format} file could not be read. It may be damaged or incomplete."
+- `modelError(type, message, cause)` takes any other type, with a message translated where it is thrown, such as binary OFF or G-code, or an FBX older than 7.0.
+- `downloadError(status, serverMessage)` covers the model's own download. A 404 is `NOT_FOUND`, and a 403 or 401 is `PERMISSION`. Any other status keeps the server's words.
+
+The loader's own English text is kept as the error's `cause`, for the console. An error without a `type`, such as one raised inside three.js, gets the general headline, and the toast words it from English keywords as before. Format names are not translated.
+
 ## Viewer Integration and Decoders
 
 ### Viewer Integration (Three.js)

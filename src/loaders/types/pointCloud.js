@@ -11,6 +11,7 @@ import { POINT_BUDGET } from '../../pointclouds/limits.js'
 import { parsePointCloud } from '../../pointclouds/parsePointCloud.js'
 import { NotAScanError, ScanError } from '../../pointclouds/scanFormats.js'
 import { translateReason } from '../../pointclouds/scanReasons.js'
+import { ERROR_TYPES, modelError } from '../../utils/error-handler.js'
 import { defaultUp } from '../../pointclouds/upAxis.js'
 
 /**
@@ -33,10 +34,10 @@ export async function loadPointCloud(loader, input, context) {
 		})
 	} catch (error) {
 		if (error instanceof NotAScanError) {
-			throw new Error(t('threedviewer', 'This .xyz file lists atoms, not a scan, so it can\'t be shown here.'), { cause: error })
+			throw modelError(ERROR_TYPES.FORMAT, t('threedviewer', 'This .xyz file lists atoms, not a scan, so it can\'t be shown here.'), error)
 		}
 		if (error instanceof ScanError) {
-			throw new Error(t('threedviewer', 'This scan couldn\'t be read: {reason}', { reason: translateReason(error.reason ?? error.message, error.vars) }), { cause: error })
+			throw modelError(ERROR_TYPES.PARSING, t('threedviewer', 'This scan couldn\'t be read: {reason}', { reason: translateReason(error.reason ?? error.message, error.vars) }), error)
 		}
 		throw error
 	}

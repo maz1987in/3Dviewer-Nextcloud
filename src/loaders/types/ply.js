@@ -2,6 +2,7 @@ import { PLYLoader } from 'three/examples/jsm/loaders/PLYLoader.js'
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import { translate as t } from '@nextcloud/l10n'
 import { BaseLoader } from '../BaseLoader.js'
+import { noGeometry } from '../../utils/error-handler.js'
 import { loadPointCloud } from './pointCloud.js'
 import { loadSplatModel } from './splatModel.js'
 import { isSplatPly } from '../../splats/splatPly.js'
@@ -66,7 +67,7 @@ class PlyLoader extends BaseLoader {
 		const geometry = this.loader.parse(arrayBuffer)
 
 		if (!geometry || geometry.attributes.position.count === 0) {
-			throw new Error('No valid geometry found in PLY file')
+			throw noGeometry('PLY', 'No valid geometry found in PLY file')
 		}
 
 		// Only compute normals if the PLY doesn't already have them

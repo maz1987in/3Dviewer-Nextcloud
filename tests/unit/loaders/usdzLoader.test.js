@@ -440,7 +440,7 @@ def Xform "Copy" (
 it('a package with nothing to draw fails as such', async () => {
 	const empty = '#usda 1.0\n(\n    metersPerUnit = 1\n)\ndef Xform "Nothing"\n{\n}\n'
 
-	await expect(load(usdz(empty))).rejects.toThrow('No geometry found in the USDZ file')
+	await expect(load(usdz(empty))).rejects.toMatchObject({ type: 'empty', message: 'No geometry was found in this USDZ file.' })
 })
 
 it('is a format the viewer opens, under IANA\'s type', async () => {

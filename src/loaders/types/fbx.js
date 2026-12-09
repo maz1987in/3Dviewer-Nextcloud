@@ -1,5 +1,8 @@
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js'
 import { BaseLoader, requestedFileNames } from '../BaseLoader.js'
+// eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
+import { translate as t } from '@nextcloud/l10n'
+import { ERROR_TYPES, modelError, noGeometry } from '../../utils/error-handler.js'
 import { logger } from '../../utils/logger.js'
 
 /**
@@ -164,7 +167,7 @@ class FbxLoader extends BaseLoader {
 				+ 'Alternatively, use an alternative format like glTF, OBJ, or DAE. '
 				+ `Original error: ${error.message}`
 
-			throw new Error(errorMessage)
+			throw modelError(ERROR_TYPES.FORMAT, t('threedviewer', 'FBX files older than version 7.0 can\'t be opened here. Save the model as FBX 7.0 or later, or as glTF, from Blender or another 3D tool.'), new Error(errorMessage, { cause: error }))
 		}
 	}
 
@@ -480,7 +483,7 @@ class FbxLoader extends BaseLoader {
 		}
 
 		if (!object3D || object3D.children.length === 0) {
-			throw new Error('No valid geometry found in FBX file')
+			throw noGeometry('FBX', 'No valid geometry found in FBX file')
 		}
 
 		// After all textures load, fix colorSpace, colors, and detect mis-assigned textures

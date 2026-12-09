@@ -1,5 +1,6 @@
 import { ThreeMFLoader } from 'three/examples/jsm/loaders/3MFLoader.js'
 import { BaseLoader } from '../BaseLoader.js'
+import { noGeometry, unreadable } from '../../utils/error-handler.js'
 import { unzip, unzipSync, Unzip, UnzipInflate, DecodeUTF8, strFromU8 } from 'three/examples/jsm/libs/fflate.module.js'
 
 // A top-level model part: three's loader takes the last of these as the root model when
@@ -265,7 +266,7 @@ class ThreeMfLoader extends BaseLoader {
 		try {
 			// Validate that we have data
 			if (!arrayBuffer || arrayBuffer.byteLength === 0) {
-				throw new Error('3MF file is empty or invalid')
+				throw noGeometry('3MF', '3MF file is empty')
 			}
 
 			// Check if it's a valid ZIP file (3MF files are ZIP archives)
@@ -274,7 +275,7 @@ class ThreeMfLoader extends BaseLoader {
 
 			if (!isZip) {
 				this.logWarn('File does not appear to be a valid 3MF/ZIP archive', { filename })
-				throw new Error('Invalid 3MF file format - not a ZIP archive')
+				throw unreadable('3MF', 'Invalid 3MF file format - not a ZIP archive')
 			}
 
 			// Parse the 3MF file
@@ -282,7 +283,7 @@ class ThreeMfLoader extends BaseLoader {
 
 			// Validate the parsed result
 			if (!object || !object.children || object.children.length === 0) {
-				throw new Error('3MF file contains no valid 3D models')
+				throw noGeometry('3MF', '3MF file contains no valid 3D models')
 			}
 
 			// 3MF format uses Z-up coordinate system (3D printing standard)
@@ -304,6 +305,10 @@ class ThreeMfLoader extends BaseLoader {
 
 			return this.processModel(object, { fileId, filename })
 		} catch (error) {
+			// Already says why, in the viewer's language
+			if (error.type) {
+				throw error
+			}
 			// If standard parsing fails, inspect ZIP structure for better diagnostics
 			try {
 				this.logWarn('Standard 3MF parsing failed, inspecting ZIP structure', {
@@ -371,7 +376,7 @@ class ThreeMfLoader extends BaseLoader {
 				})
 
 				// Create detailed error for user
-				const detailedError = new Error(errorMessage)
+				const detailedError = unreadable('3MF', new Error(errorMessage, { cause: error }))
 				detailedError.suggestions = suggestions
 				detailedError.zipStructure = structure.allPaths
 				throw detailedError
@@ -397,7 +402,7 @@ class ThreeMfLoader extends BaseLoader {
 					inspectionFailed: true,
 				})
 
-				throw new Error(errorMessage)
+				throw unreadable('3MF', new Error(errorMessage, { cause: error }))
 			}
 		}
 	}

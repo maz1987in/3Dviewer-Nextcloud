@@ -10,6 +10,7 @@ import { SPLAT_BUDGET } from '../../splats/limits.js'
 import { loadSplat } from '../../splats/loadSplat.js'
 import { splatBudget, splatCeiling } from '../../splats/splatBudget.js'
 import { EmptySplatError, SplatError, SplatTooLargeError } from '../../splats/splatErrors.js'
+import { ERROR_TYPES, modelError } from '../../utils/error-handler.js'
 
 /**
  * @param {import('../BaseLoader.js').BaseLoader} loader - The format's loader, for processModel
@@ -32,10 +33,10 @@ export async function loadSplatModel(loader, input, context) {
 		})
 	} catch (error) {
 		if (error instanceof EmptySplatError) {
-			throw new Error(t('threedviewer', 'This file holds no splats.'), { cause: error })
+			throw modelError(ERROR_TYPES.EMPTY, t('threedviewer', 'This file holds no splats.'), error)
 		}
 		if (error instanceof SplatError) {
-			throw new Error(t('threedviewer', 'This splat couldn\'t be read.'), { cause: error })
+			throw modelError(ERROR_TYPES.PARSING, t('threedviewer', 'This splat couldn\'t be read.'), error)
 		}
 		throw error
 	}

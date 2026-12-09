@@ -1,6 +1,7 @@
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js'
 import { MTLLoader } from 'three/examples/jsm/loaders/MTLLoader.js'
 import { BaseLoader, companionLoadingManager, requestedFileNames } from '../BaseLoader.js'
+import { noGeometry } from '../../utils/error-handler.js'
 import { logger } from '../../utils/logger.js'
 import { decodeTextFromBuffer } from '../../utils/fileHelpers.js'
 import { getBoundingInfo } from '../../utils/three-utils.js'
@@ -48,7 +49,7 @@ class ObjLoader extends BaseLoader {
 		const object3D = this.objLoader.parse(objText)
 
 		if (!object3D || object3D.children.length === 0) {
-			throw new Error('No valid geometry found in OBJ file')
+			throw noGeometry('OBJ', 'No valid geometry found in OBJ file')
 		}
 
 		// Safety net: Assign default materials to any meshes that somehow ended up with null materials
@@ -114,7 +115,7 @@ class ObjLoader extends BaseLoader {
 		const text = textDecoder.decode(arrayBuffer)
 
 		if (!text || text.trim().length === 0) {
-			throw new Error('Empty or invalid OBJ file content')
+			throw noGeometry('OBJ', 'Empty OBJ file content')
 		}
 
 		return text

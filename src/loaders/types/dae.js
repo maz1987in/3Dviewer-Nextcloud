@@ -1,5 +1,6 @@
 import { ColladaLoader } from 'three/examples/jsm/loaders/ColladaLoader.js'
 import { BaseLoader, companionLoadingManager, requestedFileNames } from '../BaseLoader.js'
+import { noGeometry } from '../../utils/error-handler.js'
 import { decodeTextFromBuffer } from '../../utils/fileHelpers.js'
 
 /**
@@ -70,7 +71,7 @@ class DaeLoader extends BaseLoader {
 		const daeScene = collada.scene
 
 		if (!daeScene) {
-			throw new Error('No scene found in DAE file')
+			throw noGeometry('DAE', 'No scene found in DAE file')
 		}
 
 		// DAE (Collada) uses Z-up coordinate system by specification

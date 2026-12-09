@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { unzip } from 'three/examples/jsm/libs/fflate.module.js'
 import { BaseLoader } from '../BaseLoader.js'
+import { noGeometry } from '../../utils/error-handler.js'
 import { getOcct, buildGroupFromOccResult } from '../occt-runtime.js'
 import { setFileProperties } from '../../utils/fileProperties.js'
 import { pushAll } from '../../utils/arrayHelpers.js'
@@ -470,7 +471,7 @@ class FcstdLoader extends BaseLoader {
 		const brepNames = Object.keys(entries).filter(name => BREP_ENTRY.test(name))
 
 		if (brepNames.length === 0) {
-			throw new Error('FCSTD archive contains no .brep or .brp geometry entries')
+			throw noGeometry('FCStd', 'FCSTD archive contains no .brep or .brp geometry entries')
 		}
 
 		const doc = parseXml(entries['Document.xml'])
@@ -509,7 +510,7 @@ class FcstdLoader extends BaseLoader {
 		}
 
 		if (root.children.length === 0) {
-			throw new Error('FCSTD: no bodies could be tessellated')
+			throw noGeometry('FCStd', 'FCSTD: no bodies could be tessellated')
 		}
 
 		this.logInfo('FCSTD model loaded successfully', {
@@ -540,7 +541,7 @@ class FcstdLoader extends BaseLoader {
 				this.logWarning('FCSTD: skipped body with no tessellation', { name })
 				return 0
 			}
-			const group = buildGroupFromOccResult(result, this.loaderName)
+			const group = buildGroupFromOccResult(result, this.loaderName, 'FCStd')
 			group.name = about?.label || name.replace(BREP_ENTRY, '')
 			if (about) {
 				setFileProperties(group, about.data)

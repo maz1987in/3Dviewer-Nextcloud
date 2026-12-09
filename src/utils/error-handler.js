@@ -15,6 +15,10 @@ export const ERROR_TYPES = {
 	MEMORY: 'memory',
 	PERMISSION: 'permission',
 	VALIDATION: 'validation',
+	// The file holds nothing to draw
+	EMPTY: 'empty',
+	// The file is not there (a 404 for the model itself)
+	NOT_FOUND: 'not-found',
 	UNKNOWN: 'unknown',
 }
 
@@ -26,6 +30,67 @@ export const ERROR_SEVERITY = {
 	MEDIUM: 'medium',
 	HIGH: 'high',
 	CRITICAL: 'critical',
+}
+
+// Why a model did not open, as the loaders say it. Each error carries the type that picks the
+// error box's headline and suggestions, a message in the viewer's language, and the loader's
+// own English text as its cause, which the console and logs keep. They live here, in a chunk
+// the loaders already share, rather than in one of their own.
+
+/**
+ * @param {string} type - One of ERROR_TYPES
+ * @param {string} message - What to tell the person, already translated
+ * @param {Error|string} [cause] - What went wrong, in the loader's words
+ * @return {Error}
+ */
+export function modelError(type, message, cause) {
+	const error = cause === undefined
+		? new Error(message)
+		: new Error(message, { cause: typeof cause === 'string' ? new Error(cause) : cause })
+	error.type = type
+	return error
+}
+
+/**
+ * The file holds nothing to draw.
+ *
+ * @param {string} format - The format's name, as people know it: STL, OFF, G-code
+ * @param {Error|string} [cause] - What went wrong, in the loader's words
+ * @return {Error}
+ */
+export function noGeometry(format, cause) {
+	return modelError(ERROR_TYPES.EMPTY, t('threedviewer', 'No geometry was found in this {format} file.', { format }), cause)
+}
+
+/**
+ * The file is not what its name says, or breaks part-way.
+ *
+ * @param {string} format - The format's name, as people know it
+ * @param {Error|string} [cause] - What went wrong, in the loader's words
+ * @return {Error}
+ */
+export function unreadable(format, cause) {
+	return modelError(ERROR_TYPES.PARSING, t('threedviewer', 'This {format} file could not be read. It may be damaged or incomplete.', { format }), cause)
+}
+
+/**
+ * The model's own download did not succeed.
+ *
+ * @param {number} status - The HTTP status
+ * @param {string} serverMessage - What the server said, or the status in words
+ * @return {Error} A typed error for a status a person can act on; otherwise the server's words
+ */
+export function downloadError(status, serverMessage) {
+	switch (status) {
+	case 404:
+		return modelError(ERROR_TYPES.NOT_FOUND, t('threedviewer', 'This file could not be found.'), serverMessage)
+	case 403:
+		return modelError(ERROR_TYPES.PERMISSION, t('threedviewer', 'You do not have permission to access this file.'), serverMessage)
+	case 401:
+		return modelError(ERROR_TYPES.PERMISSION, t('threedviewer', 'Authentication required. Please log in again.'), serverMessage)
+	default:
+		return new Error(serverMessage)
+	}
 }
 
 /**
@@ -145,6 +210,8 @@ export function createUserFriendlyMessage(error) {
 		[ERROR_TYPES.MEMORY]: t('threedviewer', 'Not enough memory to load this file. Please try a smaller file or close other applications.'),
 		[ERROR_TYPES.PERMISSION]: t('threedviewer', 'You do not have permission to access this file.'),
 		[ERROR_TYPES.VALIDATION]: t('threedviewer', 'The file is invalid or corrupted.'),
+		[ERROR_TYPES.EMPTY]: t('threedviewer', 'This file has no model to show.'),
+		[ERROR_TYPES.NOT_FOUND]: t('threedviewer', 'This file could not be found.'),
 		[ERROR_TYPES.UNKNOWN]: t('threedviewer', 'An unexpected error occurred. Please try again.'),
 	}
 
@@ -188,6 +255,15 @@ export function createErrorSuggestions(error) {
 			t('threedviewer', 'Verify the file format'),
 			t('threedviewer', 'Try re-uploading the file'),
 		],
+		[ERROR_TYPES.EMPTY]: [
+			t('threedviewer', 'Check that the model was saved with its geometry'),
+			t('threedviewer', 'Try re-exporting the file from the original application'),
+			t('threedviewer', 'Try opening the file in another 3D application'),
+		],
+		[ERROR_TYPES.NOT_FOUND]: [
+			t('threedviewer', 'Reload the folder: the file may have been moved or deleted'),
+			t('threedviewer', 'Ask its owner whether it is still shared with you'),
+		],
 		[ERROR_TYPES.UNKNOWN]: [
 			t('threedviewer', 'Try refreshing the page'),
 			t('threedviewer', 'Check the browser console for more details'),
@@ -199,16 +275,49 @@ export function createErrorSuggestions(error) {
 }
 
 /**
+ * What the toast says for a model that did not open. A typed error already says it in the
+ * viewer's language; anything else is worded from the English words in its message.
+ *
+ * @param {Error|string|null} error - What failed
+ * @return {string} The toast's message
+ */
+export function toastMessage(error) {
+	const message = error?.message || error || 'Unknown error occurred'
+	if (error?.type || typeof message !== 'string') {
+		return message
+	}
+	if (message.includes('404') || message.includes('not found') || message.includes('File not found')) {
+		return t('threedviewer', 'File not found. The file may have been deleted, moved, or you may not have access to it.')
+	}
+	if (message.includes('403') || message.includes('Access denied') || message.includes('permission')) {
+		return t('threedviewer', 'Access denied. You may not have permission to access this file.')
+	}
+	if (message.includes('401') || message.includes('authentication') || message.includes('not authenticated')) {
+		return t('threedviewer', 'Authentication required. Please log in again.')
+	}
+	if (message.includes('Failed to fetch') || message.includes('network') || message.includes('NetworkError')) {
+		return t('threedviewer', 'Network error. Please check your connection and try again.')
+	}
+	if (message.includes('Unsupported') || message.includes('unsupported file')) {
+		return t('threedviewer', 'Unsupported file format. Please try a different file.')
+	}
+	return message
+}
+
+/**
  * Create comprehensive error state for UI display
  * @param {Error} error - Error object
  * @param {object} context - Additional context
  * @return {object} Error state object
  */
 export function createErrorState(error, context = {}) {
+	const message = createUserFriendlyMessage(error)
+	const details = error?.message || 'Unknown error'
 	return {
 		type: error?.type || ERROR_TYPES.UNKNOWN,
-		message: createUserFriendlyMessage(error),
-		details: error?.message || 'Unknown error',
+		message,
+		// Details that only repeat the headline say nothing more
+		details: details === message ? null : details,
 		suggestions: createErrorSuggestions(error),
 		severity: error?.severity || ERROR_SEVERITY.MEDIUM,
 		canRetry: error?.type !== ERROR_TYPES.PERMISSION,

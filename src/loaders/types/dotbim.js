@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { BaseLoader } from '../BaseLoader.js'
+import { noGeometry, unreadable } from '../../utils/error-handler.js'
 
 /**
  * dotbim (.bim) loader.
@@ -39,17 +40,17 @@ class DotBimLoader extends BaseLoader {
 		try {
 			doc = JSON.parse(text)
 		} catch (e) {
-			throw new Error(`Not a valid dotbim (.bim) file — JSON parse failed: ${e.message}`)
+			throw unreadable('dotbim', new Error(`Not a valid dotbim (.bim) file — JSON parse failed: ${e.message}`, { cause: e }))
 		}
 
 		if (!doc || !Array.isArray(doc.meshes) || !Array.isArray(doc.elements)) {
-			throw new Error('dotbim file missing required `meshes` or `elements` arrays')
+			throw unreadable('dotbim', 'dotbim file missing required `meshes` or `elements` arrays')
 		}
 
 		const { group, meshCount, elementCount } = this.build(doc)
 
 		if (elementCount === 0) {
-			throw new Error('dotbim file contains no renderable elements')
+			throw noGeometry('dotbim', 'dotbim file contains no renderable elements')
 		}
 
 		this.logInfo('dotbim model loaded successfully', {
