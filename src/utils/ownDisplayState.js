@@ -47,7 +47,8 @@ export function withOwnDisplayState(root, fn) {
  * animation is in. STL, OBJ and PLY, and Send to Slicer's copies of them, are written
  * inside this; GLB, USDZ and 3MF are written asynchronously, so the viewer sets the
  * render mode and the explosion aside for them instead (`useRenderMode` and
- * `useExplodedView`'s `suspend`), which comes to the same.
+ * `useExplodedView`'s `suspend`), and GLB and USDZ write a copy with the materials' own
+ * values (`exportInput` in useExport.js), which comes to the same.
  *
  * @param {THREE.Object3D} root - The model
  * @param {Function} fn - A single synchronous exporter `parse()`
