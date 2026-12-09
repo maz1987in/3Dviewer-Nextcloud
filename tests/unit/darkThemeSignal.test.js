@@ -1,8 +1,7 @@
 /**
  * The app has one name for "dark", and it is the one it actually sets.
  *
- * `useTheme` puts `theme--dark` on the body, and `ViewerModal` and `HelpPanel` style
- * against it. Four other components style against `dark-theme` instead — a name only
+ * `useTheme` puts `theme--dark` on the body, and `HelpPanel` styles against it. Four other components style against `dark-theme` instead — a name only
  * ever applied to the slicer dialog's own root element, which the toolbar, the viewer
  * and the toasts are not inside. Ten rules written for the dark theme therefore match
  * nothing at all, and always have.

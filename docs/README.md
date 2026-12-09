@@ -428,8 +428,7 @@ lib/
 ```
 src/
 ├── components/
-│   ├── ThreeViewer.vue            # Main viewer (measurement, annotation, comparison)
-│   └── ViewerToolbar.vue
+│   └── ThreeViewer.vue            # Main viewer (measurement, annotation, comparison)
 ├── composables/                   # useScene, useCamera, useModelLoading, useMobile
 ├── loaders/
 │   ├── registry.js                # Extension -> loader module mapping

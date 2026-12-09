@@ -43,12 +43,8 @@ const PAINTS = /^\s*(?:color|background|background-color)\s*:/
 
 /**
  * The files that draw canvas chrome, told by the tokens only canvas chrome uses.
- *
- * `ViewerModal` is excluded because nothing renders it — it is not reachable from `App.vue`,
- * and holding dead markup to a live rule teaches people to edit files that do nothing.
  */
 const chromeFiles = sourcesUnder(SRC)
-	.filter((file) => !/ViewerModal\.vue$/.test(file))
 	.map((file) => [relative(SRC, file), readFileSync(file, 'utf8')])
 	.filter(([, text]) => /--tdv-canvas-dark|--tdv-hud-bg/.test(text))
 
