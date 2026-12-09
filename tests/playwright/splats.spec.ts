@@ -353,9 +353,11 @@ test('a picked file that fails says so once', async ({ page }) => {
 
 	await pick(page, { id: 7758, name: 'broken.spz', body: noise })
 
-	await expect(page.locator('.toast.error')).toHaveCount(1, { timeout: 20000 })
+	// The error box says it, with what to try; a toast would only repeat its message
+	await expect(page.locator('.error-display')).toHaveCount(1, { timeout: 20000 })
 	await page.waitForTimeout(1000)
-	await expect(page.locator('.toast.error')).toHaveCount(1)
+	await expect(page.locator('.error-display')).toHaveCount(1)
+	await expect(page.locator('.toast.error')).toHaveCount(0)
 })
 
 test('a Cancel pressed with nothing loading doesn\'t stop the next file', async ({ page }) => {

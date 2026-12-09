@@ -2122,7 +2122,9 @@ export default {
 				// Don't log error if it was a user-initiated cancellation
 				if (error.name !== 'AbortError') {
 					logger.error('ThreeViewer', 'Failed to load model', error)
-					emit('error', error)
+					// The error box shows a failure the loading composable caught, so App need not
+					// repeat it in a toast
+					emit('error', error, { shown: modelLoading.hasError.value })
 					// Test harness hook — capture the error message for Playwright assertions
 					if (typeof window !== 'undefined') {
 						window.__LOAD_ERROR = error?.message || String(error)

@@ -1330,7 +1330,12 @@ export default {
 				timeout: toastData.timeout,
 			})
 		},
-		onError(error) {
+		/**
+		 * @param {Error|string} error - What failed
+		 * @param {object} [options] - What ThreeViewer already did with it
+		 * @param {boolean} [options.shown] - Its error box shows this failure, with what to try
+		 */
+		onError(error, { shown = false } = {}) {
 			// A typed error says why in the viewer's language; anything else is worded from its English
 			const message = toastMessage(error)
 			this.lastError = error?.message || error || 'Unknown error occurred'
@@ -1338,13 +1343,15 @@ export default {
 			// Log error for debugging
 			console.error('App: Model loading error:', error)
 
-			// Show error in toast with longer timeout for reading
-			this.pushToast({
-				type: 'error',
-				title: this.tErrorTitle(),
-				message,
-				timeout: 10000, // 10 seconds for error messages
-			})
+			// Show error in toast with longer timeout for reading, unless the error box says it
+			if (!shown) {
+				this.pushToast({
+					type: 'error',
+					title: this.tErrorTitle(),
+					message,
+					timeout: 10000, // 10 seconds for error messages
+				})
+			}
 
 			// Reset loading state
 			this.isLoading = false
