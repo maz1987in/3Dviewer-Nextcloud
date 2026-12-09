@@ -1303,7 +1303,7 @@ export async function loadModelByExtension(ext, arrayBuffer, context) {
 
 ### When a Model Does Not Open
 
-The full viewer's error box takes its headline and suggestions from the error's `type` (`ERROR_TYPES` in `utils/error-handler.js`) and shows the error's message as details, unless it only repeats the headline. App's toast shows the same message (`toastMessage`). A loader says why a file did not open with helpers in the same file, a chunk the loaders already share:
+The full viewer's error box takes its headline and suggestions from the error's `type` (`ERROR_TYPES` in `utils/error-handler.js`) and shows the error's message as details, unless it only repeats the headline. ThreeViewer emits `error` with `{ shown }`, true when the error box shows the failure, and App toasts only what the box does not show, such as a failure to start the viewer (`toastMessage` words it). A loader says why a file did not open with helpers in the same file, a chunk the loaders already share:
 - `noGeometry(format, cause)` makes an `EMPTY` error: "No geometry was found in this {format} file."
 - `unreadable(format, cause)` makes a `PARSING` error: "This {format} file couldn't be read. It may be damaged or incomplete."
 - `modelError(type, message, cause)` takes any other type, with a message translated where it is thrown, such as binary OFF or G-code, an FBX in a version FBXLoader does not read, or glTF 1.0.

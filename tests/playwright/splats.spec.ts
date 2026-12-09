@@ -353,9 +353,29 @@ test('a picked file that fails says so once', async ({ page }) => {
 
 	await pick(page, { id: 7758, name: 'broken.spz', body: noise })
 
-	await expect(page.locator('.toast.error')).toHaveCount(1, { timeout: 20000 })
+	// The error box says it, with what to try; a toast would only repeat its message
+	await expect(page.locator('.error-display')).toHaveCount(1, { timeout: 20000 })
 	await page.waitForTimeout(1000)
-	await expect(page.locator('.toast.error')).toHaveCount(1)
+	await expect(page.locator('.error-display')).toHaveCount(1)
+	await expect(page.locator('.toast.error')).toHaveCount(0)
+})
+
+test('the error box is not under the tool panel', async ({ page }) => {
+	await openViewer(page, server.url, cube(7760), { user: 'alice' })
+	const noise = Buffer.from(Array.from({ length: 64 }, (_, i) => (i * 97 + 13) & 0xff))
+	const panel = page.locator('.slide-out-panel')
+	// Slid all the way in
+	await expect.poll(async () => { const at = await panel.boundingBox(); return at ? at.x + at.width : Infinity }).toBeLessThanOrEqual(1280)
+
+	await pick(page, { id: 7761, name: 'broken.spz', body: noise })
+
+	const box = page.locator('.error-display')
+	await expect(box).toBeVisible({ timeout: 20000 })
+	const { x, y, width, height } = (await box.boundingBox())!
+	// Its bottom end would run under the panel
+	for (const at of [x + 8, x + width - 8]) {
+		expect(await page.evaluate(([px, py]) => Boolean(document.elementFromPoint(px, py)?.closest('.error-display')), [at, y + height - 8])).toBe(true)
+	}
 })
 
 test('a Cancel pressed with nothing loading doesn\'t stop the next file', async ({ page }) => {

@@ -276,7 +276,7 @@
 		</div>
 
 		<!-- Error display -->
-		<div v-if="hasError && errorState" class="error-display" :class="{ 'mobile': isMobile }">
+		<div v-if="hasError && errorState" class="error-display" :class="{ 'mobile': isMobile, 'is-offset': toolsPanelOpen && !isMobile }">
 			<div class="error-content">
 				<div class="error-icon">
 					<ViewerIcon name="alert" :size="32" />
@@ -2122,7 +2122,9 @@ export default {
 				// Don't log error if it was a user-initiated cancellation
 				if (error.name !== 'AbortError') {
 					logger.error('ThreeViewer', 'Failed to load model', error)
-					emit('error', error)
+					// The error box shows a failure the loading composable caught, so App need not
+					// repeat it in a toast
+					emit('error', error, { shown: modelLoading.showsError(error) })
 					// Test harness hook — capture the error message for Playwright assertions
 					if (typeof window !== 'undefined') {
 						window.__LOAD_ERROR = error?.message || String(error)
@@ -6598,6 +6600,11 @@ export default {
 	padding: 20px;
 	border-radius: 8px;
 	z-index: 1001;
+}
+
+/* Clear of the open tool panel, which stacks above the viewer's content */
+.error-display.is-offset {
+	inset-inline-end: 352px;
 }
 
 /* Texture Progress Indicator */

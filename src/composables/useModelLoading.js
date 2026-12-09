@@ -5,7 +5,7 @@
 
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import { translate as t } from '@nextcloud/l10n'
-import { ref, shallowRef, computed, markRaw } from 'vue'
+import { ref, shallowRef, computed, markRaw, toRaw } from 'vue'
 import * as THREE from 'three'
 import { loadModelByExtension, isSupportedExtension } from '../loaders/registry.js'
 import { createErrorState, downloadError } from '../utils/error-handler.js'
@@ -609,13 +609,16 @@ export function useModelLoading() {
 			maxRetries: maxRetries.value,
 		})
 
-		try {
-			return await loadFunction()
-		} catch (error) {
-			handleLoadError(error, 'retry')
-			throw error
-		}
+		// A failure the loading catches is already in the error box; one after it returned
+		// is the caller's to report, as on a first load
+		return loadFunction()
 	}
+
+	/**
+	 * @param {unknown} failure - What a load threw
+	 * @return {boolean} Whether the error box shows this failure, rather than an older one
+	 */
+	const showsError = (failure) => failure != null && toRaw(error.value) === failure
 
 	/**
 	 * Cancel ongoing load
@@ -821,6 +824,7 @@ export function useModelLoading() {
 		updateProgress,
 		handleLoadError,
 		retryLoad,
+		showsError,
 		cancelLoad,
 		clearError,
 		clearModel,
