@@ -14,9 +14,12 @@ test('a screenshot of a model opened from a folder is named after the model', as
 	await openViewer(page, server.url, { id: 7970, name: 'cube.stl', body: stlCube(10) }, { user: 'alice', openPanel: false })
 
 	// As the app's own file browser opens one: by its path below the user's folder
+	const modelId = () => page.evaluate(() => (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer?.modelRoot?.uuid ?? null)
+	const first = await modelId()
 	await page.route('**/apps/threedviewer/api/file/7971*', (route) => route.fulfill({ status: 200, contentType: 'application/octet-stream', body: stlCube(20) }))
 	await page.evaluate(() => (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.onSelectFile({ id: 7971, name: 'bracket.stl', path: 'Models/Sub/bracket.stl' }))
-	await expect.poll(() => page.evaluate(() => Boolean((window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer?.modelRoot)), { timeout: 20000 }).toBe(true)
+	// The bracket in place of the cube
+	await expect.poll(async () => { const id = await modelId(); return id !== null && id !== first }, { timeout: 20000 }).toBe(true)
 
 	const download = page.waitForEvent('download')
 	await page.getByRole('button', { name: 'Take screenshot' }).first().click()
