@@ -39,7 +39,9 @@ export type ViewerModel = { id: number, name: string, body: string | Buffer }
  * without waiting for a model, for a load that is cancelled or fails.
  */
 export type Viewer = {
-	user?: string | null, publicToken?: string | null, dir?: string, query?: string, notes?: object[], openPanel?: boolean, lite?: boolean,
+	user?: string | null, publicToken?: string | null, dir?: string, query?: string,
+	// The name only in the link's `?filename=`, as the Files app's "open in full viewer" link gives it
+	nameInQuery?: boolean, notes?: object[], openPanel?: boolean, lite?: boolean,
 	unit?: string | null, unitCanEdit?: boolean, unitSaveStatus?: number, unitGate?: Promise<void>, up?: string | null,
 	embed?: { shareUrl: string, downloadUrl: string | null } | 'gone' | number,
 	embedEnabled?: boolean,
@@ -74,7 +76,7 @@ function html({ model, viewer }: { model: ViewerModel, viewer: Viewer }) {
 	${embedState}
 	${viewer.lite || viewer.embed
 		? '<div id="content" style="height: 100vh"></div>'
-		: `<div id="threedviewer" data-file-id="${model.id}" data-filename="${model.name}" data-dir="${viewer.dir ?? '/models'}"></div>`}
+		: `<div id="threedviewer" data-file-id="${model.id}" data-filename="${viewer.nameInQuery ? '' : model.name}" data-dir="${viewer.dir ?? '/models'}"></div>`}
 	<script>
 		window.t = function (_app, s, vars) { if (vars) { for (const k in vars) s = s.replace('{' + k + '}', vars[k]) } return s }
 		window.n = function (_app, s, p, n) { return (n === 1 ? s : p).replace('%n', n) }
