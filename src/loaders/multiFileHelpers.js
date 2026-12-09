@@ -9,6 +9,7 @@
 import { generateUrl } from '@nextcloud/router'
 import { buildFileUrl, buildPublicDepUrl, isPublicShare } from '../composables/usePublicShare.js'
 import { parse3dsDependencies, parseFbxTextures } from './binaryModelDependencies.js'
+import { downloadError } from '../utils/error-handler.js'
 import { asciiTrim, hasScheme, isFileUrl, fallsBackToName, materialDirectory, nameOnlyRef, normaliseRef, percentDecoded } from './textureReferences.js'
 import { logger } from '../utils/logger.js'
 import { getFulfilledValues, pushAll } from '../utils/arrayHelpers.js'
@@ -1348,20 +1349,8 @@ async function loadWithDependencies(fileId, filename, extension, dirPath) {
 			errorMessage,
 		})
 
-		// Provide more helpful error messages based on status code
-		if (response.status === 404) {
-			throw new Error(
-				`File not found (ID: ${fileId}, name: ${filename}). `
-				+ 'The file may have been deleted, moved, or you may not have access to it.',
-			)
-		} else if (response.status === 403) {
-			throw new Error(
-				`Access denied to file (ID: ${fileId}, name: ${filename}). `
-				+ 'You may not have permission to access this file.',
-			)
-		} else {
-			throw new Error(errorMessage)
-		}
+		// A 404, 403 or 401 says what it means in the viewer's language
+		throw downloadError(response.status, errorMessage)
 	}
 
 	const arrayBuffer = await response.arrayBuffer()

@@ -48,7 +48,10 @@ test('a mesh PLY over 500 MB is refused before it is read', async () => {
 	const big = new Blob([bytes('triangle.ply')])
 	Object.defineProperty(big, 'size', { value: 600 * 1024 ** 2 })
 
-	await expect(loadModelByExtension('ply', big, context())).rejects.toThrow('This model is 600 MB. The viewer opens models up to 500 MB.')
+	await expect(loadModelByExtension('ply', big, context())).rejects.toMatchObject({
+		type: 'memory',
+		message: 'This model is 600 MB. The viewer opens models up to 500 MB.',
+	})
 })
 
 test('a splat PLY is left to the mesh path', async () => {

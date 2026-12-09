@@ -61,6 +61,8 @@ test('a scan over the ceiling is refused before its body is read', async () => {
 	const response = new Response(new Blob([bytes(10)]), { headers: { 'content-length': String(3 * 1024 ** 3) } })
 
 	await expect(readScanBody(response)).rejects.toBeInstanceOf(ScanTooLargeError)
+	// The error box's kind for a file too big to open here
+	expect(new ScanTooLargeError(3 * 1024 ** 3).type).toBe('memory')
 	await expect(readScanBody(new Response('x', { headers: { 'content-length': String(3 * 1024 ** 3) } }))).rejects.toThrow('This scan is 3 GB. The viewer opens scans up to 2 GB.')
 	expect(response.bodyUsed).toBe(false)
 })

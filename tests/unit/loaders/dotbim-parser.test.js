@@ -135,11 +135,11 @@ describe('dotbim parser', () => {
 
 	test('loadModel rejects non-JSON input', async () => {
 		await expect(makeLoader().loadModel(bufOf('not json at all'), { THREE: null }))
-			.rejects.toThrow(/JSON parse failed/)
+			.rejects.toMatchObject({ type: 'parsing', cause: expect.objectContaining({ message: expect.stringMatching(/JSON parse failed/) }) })
 	})
 
 	test('loadModel rejects JSON missing meshes/elements', async () => {
 		await expect(makeLoader().loadModel(bufOf('{"schema_version":"1.0.0"}'), { THREE: null }))
-			.rejects.toThrow(/missing required/)
+			.rejects.toMatchObject({ type: 'parsing', cause: expect.objectContaining({ message: expect.stringMatching(/missing required/) }) })
 	})
 })

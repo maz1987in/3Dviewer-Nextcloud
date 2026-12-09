@@ -2,6 +2,7 @@ import { USDLoader } from 'three/examples/jsm/loaders/USDLoader.js'
 import { USDCParser } from 'three/examples/jsm/loaders/usd/USDCParser.js'
 import { USDComposer } from 'three/examples/jsm/loaders/usd/USDComposer.js'
 import { BaseLoader, companionLoadingManager } from '../BaseLoader.js'
+import { noGeometry } from '../../utils/error-handler.js'
 import { foldPath } from '../usdCompanions.js'
 import { logger } from '../../utils/logger.js'
 
@@ -216,7 +217,7 @@ class UsdzLoader extends BaseLoader {
 		await Promise.all(decodes.flat())
 
 		if (!drawsSomething(group)) {
-			throw new Error(`No geometry found in the ${this.format} file`)
+			throw noGeometry(this.format, `No geometry found in the ${this.format} file`)
 		}
 		// A stage that says no length, or one that is no length at all, is centimetres
 		const authored = authoredMetersPerUnit.get(group)

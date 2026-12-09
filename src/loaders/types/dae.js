@@ -1,5 +1,6 @@
 import { ColladaLoader } from 'three/examples/jsm/loaders/ColladaLoader.js'
 import { BaseLoader, companionLoadingManager, requestedFileNames } from '../BaseLoader.js'
+import { noGeometry, unreadable } from '../../utils/error-handler.js'
 import { decodeTextFromBuffer } from '../../utils/fileHelpers.js'
 
 /**
@@ -64,13 +65,23 @@ class DaeLoader extends BaseLoader {
 		this.loader = new ColladaLoader(loadingManager)
 
 		// Parse the DAE content
-		const collada = this.loader.parse(text)
+		// ColladaLoader returns null for XML that does not parse, and throws on XML that is
+		// not COLLADA
+		let collada
+		try {
+			collada = this.loader.parse(text)
+		} catch (error) {
+			throw unreadable('DAE', error)
+		}
+		if (!collada) {
+			throw unreadable('DAE', 'The XML in this DAE file does not parse')
+		}
 
 		// Get the scene from the parsed DAE
 		const daeScene = collada.scene
 
-		if (!daeScene) {
-			throw new Error('No scene found in DAE file')
+		if (!daeScene || daeScene.children.length === 0) {
+			throw noGeometry('DAE', 'No scene found in DAE file')
 		}
 
 		// DAE (Collada) uses Z-up coordinate system by specification

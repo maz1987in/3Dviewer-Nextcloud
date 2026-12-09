@@ -1,4 +1,5 @@
 import { BaseLoader, requestedFileNames } from '../BaseLoader.js'
+import { noGeometry, unreadable } from '../../utils/error-handler.js'
 import { decodeTextFromBuffer } from '../../utils/fileHelpers.js'
 import { logger } from '../../utils/logger.js'
 
@@ -26,12 +27,12 @@ class X3dLoader extends BaseLoader {
 
 		const parseError = doc.querySelector('parsererror')
 		if (parseError) {
-			throw new Error('Invalid X3D file: XML parsing failed')
+			throw unreadable('X3D', 'Invalid X3D file: XML parsing failed')
 		}
 
 		const sceneEl = doc.querySelector('Scene')
 		if (!sceneEl) {
-			throw new Error('No Scene element found in X3D file')
+			throw noGeometry('X3D', 'No Scene element found in X3D file')
 		}
 
 		// Pre-convert texture files to data URIs (CSP-safe)
@@ -60,7 +61,7 @@ class X3dLoader extends BaseLoader {
 		this.parseChildren(sceneEl, rootGroup, THREE, dataUriMap, defRegistry)
 
 		if (rootGroup.children.length === 0) {
-			throw new Error('No geometry found in X3D file')
+			throw noGeometry('X3D', 'No geometry found in X3D file')
 		}
 
 		// X3D uses Y-up by default (same as Three.js), no rotation needed

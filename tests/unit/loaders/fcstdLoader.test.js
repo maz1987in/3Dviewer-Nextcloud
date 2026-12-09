@@ -90,7 +90,7 @@ test('still reads .brep bodies, and both kinds side by side', async () => {
 test('an archive with no B-Rep body at all is still an error', async () => {
 	const archive = fcstd({ 'Document.xml': '<Document/>', 'GuiDocument.xml': '<GuiDocument/>' })
 
-	await expect(new FcstdLoader().loadModel(archive, {})).rejects.toThrow(/no \.brep or \.brp geometry/)
+	await expect(new FcstdLoader().loadModel(archive, {})).rejects.toMatchObject({ type: 'empty', cause: expect.objectContaining({ message: expect.stringMatching(/no \.brep or \.brp geometry/) }) })
 	expect(mockReadBrepFile).not.toHaveBeenCalled()
 })
 

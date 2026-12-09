@@ -19,7 +19,7 @@ class StepLoader extends BaseLoader {
 	async loadModel(arrayBuffer, context) {
 		const occt = await getOcct()
 		const result = occt.ReadStepFile(new Uint8Array(arrayBuffer), null)
-		const group = buildGroupFromOccResult(result, this.loaderName)
+		const group = buildGroupFromOccResult(result, this.loaderName, 'STEP')
 		// A thumbnail shows no part's data: its file is not read again for it
 		if (!context?.thumbnail) {
 			try {

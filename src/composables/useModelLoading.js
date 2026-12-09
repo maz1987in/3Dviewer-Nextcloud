@@ -8,11 +8,11 @@ import { translate as t } from '@nextcloud/l10n'
 import { ref, shallowRef, computed, markRaw } from 'vue'
 import * as THREE from 'three'
 import { loadModelByExtension, isSupportedExtension } from '../loaders/registry.js'
+import { createErrorState, downloadError } from '../utils/error-handler.js'
 import { loadModelWithDependencies } from '../loaders/multiFileHelpers.js'
 import { buildFileUrl } from './usePublicShare.js'
 import { isScanExtension } from '../pointclouds/scanExtensions.js'
 import { isSplatExtension } from '../splats/splatExtensions.js'
-import { createErrorState } from '../utils/error-handler.js'
 import { logger } from '../utils/logger.js'
 import { MULTI_FILE_FORMATS, VIEWER_CONFIG } from '../config/viewer-config.js'
 import { LOADING_STAGES } from '../constants/index.js'
@@ -273,23 +273,8 @@ export function useModelLoading() {
 					errorMessage,
 				})
 
-				// Provide more helpful error messages based on status code
-				if (response.status === 404) {
-					throw new Error(
-						`File not found (ID: ${fileId}). The file may have been deleted, moved, or you may not have access to it. `
-						+ 'Please try refreshing the file list or contact your administrator if the problem persists.',
-					)
-				} else if (response.status === 403) {
-					throw new Error(
-						`Access denied to file (ID: ${fileId}). You may not have permission to access this file.`,
-					)
-				} else if (response.status === 401) {
-					throw new Error(
-						'Authentication required. Please log in again.',
-					)
-				} else {
-					throw new Error(errorMessage)
-				}
+				// A 404, 403 or 401 says what it means in the viewer's language
+				throw downloadError(response.status, errorMessage)
 			}
 
 			// Get content length for progress tracking
@@ -493,7 +478,7 @@ export function useModelLoading() {
 			})
 
 			if (!response.ok) {
-				throw new Error(`Failed to fetch file: ${response.status} ${response.statusText}`)
+				throw downloadError(response.status, `Failed to fetch file: ${response.status} ${response.statusText}`)
 			}
 
 			const arrayBuffer = await response.arrayBuffer()

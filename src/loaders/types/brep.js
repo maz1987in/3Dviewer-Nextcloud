@@ -16,7 +16,7 @@ class BrepLoader extends BaseLoader {
 	async loadModel(arrayBuffer, context) {
 		const occt = await getOcct()
 		const result = occt.ReadBrepFile(new Uint8Array(arrayBuffer), null)
-		const group = buildGroupFromOccResult(result, this.loaderName)
+		const group = buildGroupFromOccResult(result, this.loaderName, 'BREP')
 
 		this.logInfo('BREP model loaded successfully', {
 			meshes: result.meshes.length,

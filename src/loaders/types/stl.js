@@ -1,5 +1,6 @@
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js'
 import { BaseLoader } from '../BaseLoader.js'
+import { noGeometry, unreadable } from '../../utils/error-handler.js'
 
 /**
  * STL loader class
@@ -23,11 +24,17 @@ class StlLoader extends BaseLoader {
 		// Create STL loader
 		this.loader = new STLLoader()
 
-		// Parse the STL geometry
-		const geometry = this.loader.parse(arrayBuffer)
+		// Parse the STL geometry; three.js's own error, such as a binary STL cut short, says
+		// what broke in English
+		let geometry
+		try {
+			geometry = this.loader.parse(arrayBuffer)
+		} catch (error) {
+			throw unreadable('STL', error)
+		}
 
 		if (!geometry || geometry.attributes.position.count === 0) {
-			throw new Error('No valid geometry found in STL file')
+			throw noGeometry('STL', 'No valid geometry found in STL file')
 		}
 
 		// Create material with STL-specific defaults

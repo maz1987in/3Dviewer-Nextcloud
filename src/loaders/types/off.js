@@ -1,5 +1,8 @@
 import * as THREE from 'three'
+// eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
+import { translate as t } from '@nextcloud/l10n'
 import { BaseLoader } from '../BaseLoader.js'
+import { ERROR_TYPES, isModelError, modelError, noGeometry, unreadable } from '../../utils/error-handler.js'
 
 /**
  * Geomview OFF (Object File Format) loader.
@@ -34,10 +37,17 @@ class OffLoader extends BaseLoader {
 
 	async loadModel(arrayBuffer, context) {
 		const text = new TextDecoder('utf-8', { fatal: false }).decode(arrayBuffer)
-		const { geometry, hasColors } = this.parse(text)
+		let parsed
+		try {
+			parsed = this.parse(text)
+		} catch (error) {
+			// parse() says what broke in English; the person is told the file could not be read
+			throw isModelError(error) ? error : unreadable('OFF', error)
+		}
+		const { geometry, hasColors } = parsed
 
 		if (!geometry.attributes.position || geometry.attributes.position.count === 0) {
-			throw new Error('No valid geometry found in OFF file')
+			throw noGeometry('OFF', 'No valid geometry found in OFF file')
 		}
 
 		geometry.computeVertexNormals()
@@ -79,7 +89,7 @@ class OffLoader extends BaseLoader {
 		cursor++
 		// Optional BINARY keyword follows the header keyword per Geomview spec.
 		if (tokens[cursor] && /^BINARY$/i.test(tokens[cursor])) {
-			throw new Error('Binary OFF files are not supported')
+			throw modelError(ERROR_TYPES.FORMAT, t('threedviewer', 'Binary OFF files can\'t be opened here. Save the model as a text OFF file.'), 'Binary OFF files are not supported')
 		}
 
 		const perVertexColor = /^C/i.test(header)
@@ -89,7 +99,7 @@ class OffLoader extends BaseLoader {
 		this.readInt(tokens, cursor++)
 
 		if (numVerts <= 0 || numFaces <= 0) {
-			throw new Error(`OFF declared empty geometry (${numVerts} verts, ${numFaces} faces)`)
+			throw noGeometry('OFF', `OFF declared empty geometry (${numVerts} verts, ${numFaces} faces)`)
 		}
 
 		// Read vertices. For COFF we also read 3 or 4 trailing color values —

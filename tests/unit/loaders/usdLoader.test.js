@@ -138,7 +138,7 @@ describe('a stage without the files it names', () => {
 
 	it('fails as having nothing to draw when all it draws is in the layers it names', async () => {
 		await expect(new UsdLoader().loadModel(read('assembly.usda'), { fileExtension: 'usda', filename: 'assembly.usda' }))
-			.rejects.toThrow('No geometry found in the USD file')
+			.rejects.toMatchObject({ type: 'empty', message: 'No geometry was found in this USD file.' })
 	})
 
 	it.each([

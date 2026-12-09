@@ -1,8 +1,47 @@
+// eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
+import { translate as t } from '@nextcloud/l10n'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { appAssetPath } from '../appAssetPath.js'
 import { BaseLoader, requestedFileNames, unmatchedResourceUrl } from '../BaseLoader.js'
 import { recordGltfExtras } from '../gltfExtras.js'
+import { ERROR_TYPES, modelError, unreadable } from '../../utils/error-handler.js'
+
+/**
+ * The asset version a .gltf's JSON declares. GLTFLoader says "Unsupported asset" for a 1.0
+ * file and for one with no asset at all.
+ *
+ * @param {string|ArrayBuffer} content - What was parsed
+ * @return {string} The version, or '' where there is none to read
+ */
+function declaredVersion(content) {
+	try {
+		const text = typeof content === 'string' ? content : new TextDecoder().decode(content)
+		return String(JSON.parse(text)?.asset?.version ?? '')
+	} catch {
+		return ''
+	}
+}
+
+/**
+ * What a GLTFLoader failure tells the person.
+ *
+ * @param {Error} error - What GLTFLoader rejected with
+ * @param {string} format - glTF or GLB
+ * @param {string|ArrayBuffer} content - What was parsed
+ * @return {Error} The error to show
+ */
+function parseError(error, format, content) {
+	// A file the model names that could not be fetched: the model itself is not damaged
+	if (/failed to load|fetch/i.test(error?.message)) {
+		return error
+	}
+	// glTF 1.0: a binary one is "legacy"; a JSON one declares it
+	if (/legacy binary/i.test(error?.message) || (/unsupported asset/i.test(error?.message) && declaredVersion(content).startsWith('1'))) {
+		return modelError(ERROR_TYPES.FORMAT, t('threedviewer', 'glTF 1.0 files can\'t be opened here. Save the model as glTF 2.0 from Blender or another 3D tool.'), error)
+	}
+	return unreadable(format, error)
+}
 
 /**
  * GLTF/GLB loader class
@@ -874,6 +913,7 @@ class GltfLoader extends BaseLoader {
 	 */
 	async parseModel(content, extension = null) {
 		return new Promise((resolve, reject) => {
+			const failed = (error) => reject(parseError(error, String(extension).toLowerCase() === 'glb' ? 'GLB' : 'glTF', content))
 			try {
 				const isGLB = (content instanceof ArrayBuffer) && this.isGLBFormat(content, extension)
 
@@ -893,16 +933,30 @@ class GltfLoader extends BaseLoader {
 					resolve(gltf)
 				}, (error) => {
 					this.logError('Failed to parse GLTF model', error)
-					reject(error)
+					failed(error)
 				})
 			} catch (error) {
 				this.logError('Error in parseModel', error)
-				reject(error)
+				failed(error)
 			}
 		})
 	}
 
+	/**
+	 * A GLB as a .gltf whose buffers and images are data: URIs, for where blob: URLs are refused.
+	 *
+	 * @param {ArrayBuffer} arrayBuffer - The GLB
+	 * @return {{json: object, stats: object}}
+	 */
 	convertGlbToDataUriGltf(arrayBuffer) {
+		try {
+			return this.glbToDataUriGltf(arrayBuffer)
+		} catch (error) {
+			throw unreadable('GLB', error)
+		}
+	}
+
+	glbToDataUriGltf(arrayBuffer) {
 		const view = new DataView(arrayBuffer)
 		const totalLength = view.getUint32(8, true)
 		let offset = 12

@@ -40,6 +40,9 @@ export class SplatTooLargeError extends Error {
 	constructor(size, ceiling) {
 		super(t('threedviewer', 'This splat is {size}. The viewer opens splats up to {limit} on this device.', { size: formatBytes(size), limit: formatBytes(ceiling) }))
 		this.name = 'SplatTooLargeError'
+		// ERROR_TYPES.MEMORY, for the error box: utils/error-handler.js is not imported into
+		// the splat chunk for one string
+		this.type = 'memory'
 	}
 
 }

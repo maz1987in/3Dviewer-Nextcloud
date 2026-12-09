@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import occtimportjs from 'occt-import-js'
 import { appAssetPath } from './appAssetPath.js'
+import { noGeometry, unreadable } from '../utils/error-handler.js'
 import { logger } from '../utils/logger.js'
 
 /**
@@ -57,14 +58,15 @@ export function getOcct() {
  *
  * @param {object} result - The OCCT result JSON
  * @param {string} loaderName - For log scoping
+ * @param {string} format - The format's name, for what the person is told: STEP, IGES, BREP
  * @return {THREE.Group} root group
  */
-export function buildGroupFromOccResult(result, loaderName) {
+export function buildGroupFromOccResult(result, loaderName, format) {
 	if (!result || !result.success) {
-		throw new Error('OCCT reported import failure')
+		throw unreadable(format, 'OCCT reported import failure')
 	}
 	if (!Array.isArray(result.meshes) || result.meshes.length === 0) {
-		throw new Error('OCCT returned no tessellated meshes')
+		throw noGeometry(format, 'OCCT returned no tessellated meshes')
 	}
 
 	const meshes = result.meshes.map((m, i) => buildMesh(m, i, loaderName))

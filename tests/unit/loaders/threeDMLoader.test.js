@@ -51,8 +51,15 @@ test('a worker error is reported by its message, not as [object Object]', async 
 	})
 
 	await expect(new ThreeDMLoader().loadModel(new ArrayBuffer(8), {}))
-		.rejects.toThrow('3DM decoding failed: Invalid 3DM archive')
+		.rejects.toMatchObject({ type: 'parsing', cause: expect.objectContaining({ message: '3DM decoding failed: Invalid 3DM archive' }) })
 	expect(mockDispose).toHaveBeenCalledTimes(1)
+})
+
+test('a decoder that could not be fetched is reported as it was, not as a damaged file', async () => {
+	const offline = new TypeError('Failed to fetch')
+	mockParse.mockImplementation((buffer, onLoad, onError) => onError(offline))
+
+	await expect(new ThreeDMLoader().loadModel(new ArrayBuffer(8), {})).rejects.toBe(offline)
 })
 
 test('a successful decode also terminates its worker', async () => {
@@ -60,6 +67,6 @@ test('a successful decode also terminates its worker', async () => {
 
 	// An empty object is still rejected, but only after parse() has settled.
 	await expect(new ThreeDMLoader().loadModel(new ArrayBuffer(8), {}))
-		.rejects.toThrow('No valid geometry found in 3DM file')
+		.rejects.toMatchObject({ type: 'empty', message: 'No geometry was found in this 3DM file.' })
 	expect(mockDispose).toHaveBeenCalledTimes(1)
 })

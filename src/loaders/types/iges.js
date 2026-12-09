@@ -16,7 +16,7 @@ class IgesLoader extends BaseLoader {
 	async loadModel(arrayBuffer, context) {
 		const occt = await getOcct()
 		const result = occt.ReadIgesFile(new Uint8Array(arrayBuffer), null)
-		const group = buildGroupFromOccResult(result, this.loaderName)
+		const group = buildGroupFromOccResult(result, this.loaderName, 'IGES')
 
 		this.logInfo('IGES model loaded successfully', {
 			meshes: result.meshes.length,

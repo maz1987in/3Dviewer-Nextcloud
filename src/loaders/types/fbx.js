@@ -1,5 +1,8 @@
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js'
 import { BaseLoader, requestedFileNames } from '../BaseLoader.js'
+// eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
+import { translate as t } from '@nextcloud/l10n'
+import { ERROR_TYPES, isModelError, modelError, noGeometry, unreadable } from '../../utils/error-handler.js'
 import { logger } from '../../utils/logger.js'
 
 /**
@@ -23,6 +26,13 @@ function convertArrayBufferToString(buffer) {
  */
 function isFbxFormatASCII(text) {
 	return text.indexOf('FBX') !== -1 && text.indexOf('FBXVersion') !== -1
+}
+
+/**
+ * @return {string} What to tell a person whose FBX is in a version FBXLoader does not read
+ */
+function versionNotRead() {
+	return t('threedviewer', 'This FBX file is in a version the viewer can\'t open. Save the model as FBX 7.0 or later, or as glTF, from Blender or another 3D tool.')
 }
 
 /**
@@ -140,6 +150,10 @@ class FbxLoader extends BaseLoader {
 		try {
 			return await this.loadFbxStandard(patchedBuffer, context)
 		} catch (error) {
+			// Already says why, in the viewer's language
+			if (isModelError(error)) {
+				throw error
+			}
 			// If parsing fails, it's likely due to format incompatibility, not just version
 			logger.error('FBXLoader', 'FBX 6.1 file failed to parse after version patch', {
 				error: error.message,
@@ -164,7 +178,7 @@ class FbxLoader extends BaseLoader {
 				+ 'Alternatively, use an alternative format like glTF, OBJ, or DAE. '
 				+ `Original error: ${error.message}`
 
-			throw new Error(errorMessage)
+			throw modelError(ERROR_TYPES.FORMAT, versionNotRead(), new Error(errorMessage, { cause: error }))
 		}
 	}
 
@@ -476,11 +490,15 @@ class FbxLoader extends BaseLoader {
 				error: parseError.message,
 				stack: parseError.stack,
 			})
-			throw parseError
+			// FBXLoader reads ASCII from 7.0 and binary from 6.4
+			if (/version not supported/i.test(parseError?.message)) {
+				throw modelError(ERROR_TYPES.FORMAT, versionNotRead(), parseError)
+			}
+			throw unreadable('FBX', parseError)
 		}
 
 		if (!object3D || object3D.children.length === 0) {
-			throw new Error('No valid geometry found in FBX file')
+			throw noGeometry('FBX', 'No valid geometry found in FBX file')
 		}
 
 		// After all textures load, fix colorSpace, colors, and detect mis-assigned textures

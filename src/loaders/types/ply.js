@@ -2,6 +2,7 @@ import { PLYLoader } from 'three/examples/jsm/loaders/PLYLoader.js'
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import { translate as t } from '@nextcloud/l10n'
 import { BaseLoader } from '../BaseLoader.js'
+import { ERROR_TYPES, modelError, noGeometry } from '../../utils/error-handler.js'
 import { loadPointCloud } from './pointCloud.js'
 import { loadSplatModel } from './splatModel.js'
 import { isSplatPly } from '../../splats/splatPly.js'
@@ -46,7 +47,7 @@ class PlyLoader extends BaseLoader {
 		}
 		// A mesh is loaded whole, so it keeps the ordinary limit
 		if (blob.size > PLY_MESH_CEILING_BYTES) {
-			throw new Error(t('threedviewer', 'This model is {size}. The viewer opens models up to 500 MB.', { size: formatBytes(blob.size) }))
+			throw modelError(ERROR_TYPES.MEMORY, t('threedviewer', 'This model is {size}. The viewer opens models up to 500 MB.', { size: formatBytes(blob.size) }))
 		}
 		return this.loadMesh(input instanceof Blob ? await input.arrayBuffer() : input, context)
 	}
@@ -66,7 +67,7 @@ class PlyLoader extends BaseLoader {
 		const geometry = this.loader.parse(arrayBuffer)
 
 		if (!geometry || geometry.attributes.position.count === 0) {
-			throw new Error('No valid geometry found in PLY file')
+			throw noGeometry('PLY', 'No valid geometry found in PLY file')
 		}
 
 		// Only compute normals if the PLY doesn't already have them

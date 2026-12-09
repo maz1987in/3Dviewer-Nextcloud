@@ -303,6 +303,7 @@ import { bookmarkParts } from './composables/useBookmarks.js'
 import { offToolsFor } from './utils/offTools.js'
 import { listLinkShares, modelPath, pickableShares } from './utils/linkShares.js'
 import { readInitialState } from './utils/initialState.js'
+import { toastMessage } from './utils/error-handler.js'
 
 export default {
 	name: 'App',
@@ -1330,29 +1331,9 @@ export default {
 			})
 		},
 		onError(error) {
-			// Extract message from error object or use as string
-			let message = error?.message || error || 'Unknown error occurred'
-			this.lastError = message
-
-			// Provide user-friendly error messages for common error types
-			if (typeof message === 'string') {
-				// Handle 404 errors
-				if (message.includes('404') || message.includes('not found') || message.includes('File not found')) {
-					message = this.t('threedviewer', 'File not found. The file may have been deleted, moved, or you may not have access to it.')
-				} else if (message.includes('403') || message.includes('Access denied') || message.includes('permission')) {
-					// Handle 403 errors
-					message = this.t('threedviewer', 'Access denied. You may not have permission to access this file.')
-				} else if (message.includes('401') || message.includes('authentication') || message.includes('not authenticated')) {
-					// Handle 401 errors
-					message = this.t('threedviewer', 'Authentication required. Please log in again.')
-				} else if (message.includes('Failed to fetch') || message.includes('network') || message.includes('NetworkError')) {
-					// Handle network errors
-					message = this.t('threedviewer', 'Network error. Please check your connection and try again.')
-				} else if (message.includes('Unsupported') || message.includes('unsupported file')) {
-					// Handle unsupported format errors
-					message = this.t('threedviewer', 'Unsupported file format. Please try a different file.')
-				}
-			}
+			// A typed error says why in the viewer's language; anything else is worded from its English
+			const message = toastMessage(error)
+			this.lastError = error?.message || error || 'Unknown error occurred'
 
 			// Log error for debugging
 			console.error('App: Model loading error:', error)

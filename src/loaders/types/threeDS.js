@@ -1,5 +1,6 @@
 import { TDSLoader } from 'three/examples/jsm/loaders/TDSLoader.js'
 import { BaseLoader, companionLoadingManager, requestedFileNames } from '../BaseLoader.js'
+import { noGeometry } from '../../utils/error-handler.js'
 
 /**
  * 3DS loader class
@@ -74,7 +75,7 @@ class ThreeDSLoader extends BaseLoader {
 		const object3D = this.loader.parse(arrayBuffer)
 
 		if (!object3D || object3D.children.length === 0) {
-			throw new Error('No valid geometry found in 3DS file')
+			throw noGeometry('3DS', 'No valid geometry found in 3DS file')
 		}
 
 		// 3DS format has no reliable up-axis metadata. Tools export either

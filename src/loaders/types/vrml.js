@@ -1,4 +1,5 @@
 import { BaseLoader, companionLoadingManager } from '../BaseLoader.js'
+import { unreadable } from '../../utils/error-handler.js'
 import { decodeTextFromBuffer } from '../../utils/fileHelpers.js'
 
 /**
@@ -23,7 +24,7 @@ class VrmlLoader extends BaseLoader {
 
 		// Check if it looks like a VRML file
 		if (!text.toLowerCase().includes('vrml') && !text.toLowerCase().includes('#vrml')) {
-			throw new Error('File does not appear to be a valid VRML file')
+			throw unreadable('VRML', 'File does not appear to be a valid VRML file')
 		}
 
 		// Load VRML loader dynamically
@@ -34,7 +35,12 @@ class VrmlLoader extends BaseLoader {
 
 		// Try parsing first without preprocessing
 		// Only apply preprocessing if initial parse fails
-		return this.tryParseVrml(text, context)
+		try {
+			return await this.tryParseVrml(text, context)
+		} catch (error) {
+			// The English reason stays as the cause, for the console
+			throw unreadable('VRML', error)
+		}
 	}
 
 	/**
