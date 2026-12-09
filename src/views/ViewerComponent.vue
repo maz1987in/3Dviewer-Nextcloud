@@ -1205,10 +1205,11 @@ export default {
 				}
 
 				logger.error('ViewerComponent', 'Error initializing viewer', err)
-				this.updateProgress(false)
+				// A newer load owns the progress and the message
 				if (load !== this.loadSerial) {
 					return
 				}
+				this.updateProgress(false)
 				// Said here, as a model that did not open is: in Files, an error emitted would
 				// become Nextcloud's "Error loading", and a public page hears none
 				this.loadFailure = createErrorState(err)

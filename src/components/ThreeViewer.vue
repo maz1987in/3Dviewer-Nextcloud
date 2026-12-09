@@ -1121,6 +1121,8 @@ export default {
 		// Loads by number, for Cancel loading (cancelLoad): the latest, the one in progress,
 		// and the one a cancel was pressed for
 		let loadSerial = 0
+		// Why the viewer could not start, such as a browser that can't draw: every model meets it
+		let startFailure = null
 		let activeLoad = null
 		let cancelledLoad = null
 		// A splat's state for the panel ({ upState }), or null; and Spark's renderer for it
@@ -1440,6 +1442,7 @@ export default {
 				logger.error('ThreeViewer', 'Initialization failed', error)
 				// One the error box can word, such as a browser that can't draw, goes there
 				if (isModelError(error)) {
+					startFailure = error
 					modelLoading.handleLoadError(error, props.filename)
 				}
 				emit('error', error, { shown: modelLoading.showsError(error) })
@@ -1689,6 +1692,12 @@ export default {
 		 * @param {string|number} fileId - Nextcloud file ID
 		 */
 		const loadModel = async (fileId) => {
+			// A viewer that did not start draws nothing: it says why again, rather than fetch
+			// a model it can't show
+			if (startFailure) {
+				modelLoading.handleLoadError(startFailure, props.filename)
+				return
+			}
 			const serial = ++loadSerial
 			activeLoad = serial
 			try {
