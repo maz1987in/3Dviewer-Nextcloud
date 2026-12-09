@@ -2124,7 +2124,7 @@ export default {
 					logger.error('ThreeViewer', 'Failed to load model', error)
 					// The error box shows a failure the loading composable caught, so App need not
 					// repeat it in a toast
-					emit('error', error, { shown: modelLoading.hasError.value })
+					emit('error', error, { shown: modelLoading.showsError(error) })
 					// Test harness hook — capture the error message for Playwright assertions
 					if (typeof window !== 'undefined') {
 						window.__LOAD_ERROR = error?.message || String(error)
