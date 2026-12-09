@@ -232,6 +232,12 @@ export default {
 			type: Array,
 			default: null,
 		},
+		// Sets Exploded view and the Parts panel aside for a write that spans `await`s
+		// (the viewer's holdModelForSlicer); returns what puts them back
+		holdModel: {
+			type: Function,
+			default: () => () => {},
+		},
 	},
 
 	emits: ['close', 'success', 'error'],
@@ -389,7 +395,15 @@ export default {
 					const { build3MF } = await import('../utils/threeMFWriter.js')
 					// Written in millimetres, as the other formats; null when there is no mesh to write
 					const scope = shown ? (fn) => shown.withShownOnly(props.modelObject, fn) : undefined
-					const result = await build3MF(props.modelObject, { millimetresPerUnit: props.millimetresPerUnit, scope })
+					// Its parts together and every part in it, as the other formats are written
+					// (withExportState): the 3MF is written across `await`s
+					const release = props.holdModel({ shownOnly: props.shownOnly })
+					let result
+					try {
+						result = await build3MF(props.modelObject, { millimetresPerUnit: props.millimetresPerUnit, scope })
+					} finally {
+						release()
+					}
 					if (!result) {
 						throw new Error(t('threedviewer', 'This model has no surface to write to a 3MF file'))
 					}

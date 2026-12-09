@@ -3672,6 +3672,30 @@ export default {
 		}
 
 		/**
+		 * Set Exploded view aside, and the Parts panel unless only the parts showing are
+		 * written, as Export does for a 3MF: Send to Slicer writes its 3MF across `await`s,
+		 * so `withExportState` cannot hold them for it.
+		 * @param {object} [options] - Options
+		 * @param {boolean} [options.shownOnly] - Only the parts showing are written
+		 * @return {Function} Puts them back; safe to call once
+		 */
+		const holdModelForSlicer = ({ shownOnly = false } = {}) => {
+			const explosionToken = explodedView.suspend()
+			const partsToken = partsApi.value && !shownOnly ? partsApi.value.suspend() : null
+			let held = true
+			return () => {
+				if (!held) {
+					return
+				}
+				held = false
+				explodedView.resume(explosionToken)
+				if (partsToken !== null) {
+					partsApi.value?.resume(partsToken)
+				}
+			}
+		}
+
+		/**
 		 * View in AR: put the open model in the room at real size (useViewInAR). On an
 		 * iPhone or iPad this opens AR Quick Look with a USDZ file made here; on Android
 		 * Chrome it starts a WebXR session over the camera.
@@ -6007,6 +6031,7 @@ export default {
 			webxrActive: webxr.isSessionActive,
 			handleExport,
 			getModelObject,
+			holdModelForSlicer,
 			// Expose G-code recolor method to parent
 			setGcodeColorScheme,
 			handleClearCache,

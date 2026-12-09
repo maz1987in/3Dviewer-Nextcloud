@@ -11,6 +11,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { startServer, openViewer } from './helpers/viewerServer'
+import { unzipSync, strFromU8 } from 'three/examples/jsm/libs/fflate.module.js'
 
 const FIXTURES = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../fixtures')
 
@@ -879,6 +880,43 @@ test.describe('exporting only the parts showing', () => {
 		await expect.poll(() => uploads.length).toBe(1)
 		// The bolt, and the housing's lid and base: three cubes of six
 		expect(uploads[0].readUInt32LE(80)).toBe(3 * 12)
+		expect(errors).toEqual([])
+	})
+
+	test('Send to Slicer writes a 3MF of every part, together, whatever Exploded view and Parts show', async ({ page }) => {
+		const uploads: Buffer[] = []
+		await page.route('**/apps/threedviewer/api/slicer/temp*', (route) => {
+			uploads.push(route.request().postDataBuffer() ?? Buffer.alloc(0))
+			return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, downloadUrl: 'http://127.0.0.1:9/model.3mf', fileId: 1 }) })
+		})
+		const { errors } = await openViewer(page, server.url, ASSEMBLY)
+		await openParts(page)
+		await panel(page).locator('.section-header[aria-controls="panel-section-export"]').click()
+		// BambuStudio opens only a 3MF from a link
+		const send = async () => {
+			const before = uploads.length
+			await panel(page).getByRole('button', { name: /^Send to Slicer/ }).click()
+			await page.locator('.slicer-modal').getByRole('button', { name: 'Open in BambuStudio' }).click()
+			await expect.poll(() => uploads.length).toBe(before + 1)
+			await page.locator('.slicer-modal').getByRole('button', { name: 'Close' }).first().click()
+			await expect(page.locator('.slicer-modal')).toHaveCount(0)
+			// What the 3MF says: its objects and where they are
+			const body = uploads[uploads.length - 1]
+			const zip = body.subarray(body.indexOf('PK'))
+			return strFromU8(unzipSync(new Uint8Array(zip))['3D/3dmodel.model'])
+		}
+		const whole = await send()
+		expect(whole.match(/<object /g)).toHaveLength(6)
+
+		// A part hidden in Parts, without "Only the parts showing": still sent
+		await row(page, /^Bolt/).click()
+		await action(page, 'Hide').click()
+		expect(await send()).toBe(whole)
+		await action(page, 'Show').click()
+
+		// Exploded view pulls the parts apart on screen, not in the file
+		await page.evaluate(() => (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.onToggleExplodedView())
+		expect(await send()).toBe(whole)
 		expect(errors).toEqual([])
 	})
 })
