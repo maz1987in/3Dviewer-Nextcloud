@@ -3,7 +3,7 @@
  * from the error's type, and the details from its message unless they only repeat the
  * headline.
  */
-import { ERROR_TYPES, createErrorState, downloadError, toastMessage } from '../../../src/utils/error-handler.js'
+import { ERROR_TYPES, createErrorState, downloadError, graphicsError, toastMessage } from '../../../src/utils/error-handler.js'
 
 /**
  * An error as the loaders throw one.
@@ -48,6 +48,7 @@ describe('createErrorState', () => {
 
 	it.each([
 		[ERROR_TYPES.EMPTY], [ERROR_TYPES.NOT_FOUND], [ERROR_TYPES.FORMAT], [ERROR_TYPES.PARSING], [ERROR_TYPES.PERMISSION],
+		[ERROR_TYPES.GRAPHICS],
 	])('offers no retry for %s: the same file would fail the same way', (type) => {
 		expect(createErrorState(typed(type, 'x')).canRetry).toBe(false)
 	})
@@ -86,5 +87,27 @@ describe('toastMessage', () => {
 		expect(toastMessage(new Error('Something else'))).toBe('Something else')
 		expect(toastMessage('a string')).toBe('a string')
 		expect(toastMessage(null)).toBe('Unknown error occurred')
+	})
+})
+
+describe('graphicsError', () => {
+	it('says the browser could not start 3D graphics, and what to turn on, keeping three.js\'s words as its cause', () => {
+		const cause = new Error('THREE.WebGLRenderer: Error creating WebGL context.')
+		const error = graphicsError(cause)
+		const state = createErrorState(error)
+
+		expect(error.type).toBe(ERROR_TYPES.GRAPHICS)
+		expect(error.cause).toBe(cause)
+		expect(state.message).toBe('This browser could not start 3D graphics.')
+		expect(state.details).toBe('3D graphics (WebGL) are turned off or not available in this browser.')
+		expect(state.suggestions).toEqual([
+			'Turn on hardware acceleration in the browser\'s settings',
+			'Try another browser',
+			'Restart the browser',
+		])
+	})
+
+	it('words its toast so it stands on its own', () => {
+		expect(toastMessage(graphicsError(new Error('x')))).toBe('3D graphics (WebGL) are turned off or not available in this browser.')
 	})
 })

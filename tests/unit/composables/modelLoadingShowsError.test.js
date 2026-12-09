@@ -51,3 +51,13 @@ test('a retry that fails after the loading returned leaves the box to what the l
 	// App toasts it; the box would only repeat it
 	expect(loading.hasError.value).toBe(false)
 })
+
+test('the box offers Retry only where loading again could help', async () => {
+	const loading = useModelLoading()
+
+	loading.handleLoadError(Object.assign(new Error('No geometry was found in this STL file.'), { type: 'empty' }), 'cube.stl')
+	expect(loading.canRetry.value).toBe(false)
+
+	loading.handleLoadError(Object.assign(new Error('Network down'), { type: 'network' }), 'cube.stl')
+	expect(loading.canRetry.value).toBe(true)
+})

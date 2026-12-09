@@ -993,6 +993,7 @@ import { missingFilesToast } from '../utils/missingFilesToast.js'
 import CircularController from './CircularController.vue'
 import { useCamera } from '../composables/useCamera.js'
 import { useModelLoading } from '../composables/useModelLoading.js'
+import { graphicsError, isModelError } from '../utils/error-handler.js'
 import { useComparison, MULTI_FILE_FORMATS } from '../composables/useComparison.js'
 import { useTurntable } from '../composables/useTurntable.js'
 import { saveFolder } from '../utils/turntable.js'
@@ -1437,7 +1438,11 @@ export default {
 			} catch (error) {
 				initializing.value = false // Hide loading on error too
 				logger.error('ThreeViewer', 'Initialization failed', error)
-				emit('error', error)
+				// One the error box can word, such as a browser that can't draw, goes there
+				if (isModelError(error)) {
+					modelLoading.handleLoadError(error, props.filename)
+				}
+				emit('error', error, { shown: modelLoading.showsError(error) })
 			}
 		}
 
@@ -1479,14 +1484,18 @@ export default {
 				const containerHeight = container.value.clientHeight || container.value.offsetHeight || 600
 
 				// Create renderer
-				renderer.value = markRaw(new THREE.WebGLRenderer({
-					// Only settable when the context is created, so this follows the
-					// setting at mount; changing it takes effect on the next load.
-					antialias: props.enableAntialiasing,
-					alpha: true,
-					powerPreference: 'high-performance',
-					preserveDrawingBuffer: true, // Required for screenshots
-				}))
+				try {
+					renderer.value = markRaw(new THREE.WebGLRenderer({
+						// Only settable when the context is created, so this follows the
+						// setting at mount; changing it takes effect on the next load.
+						antialias: props.enableAntialiasing,
+						alpha: true,
+						powerPreference: 'high-performance',
+						preserveDrawingBuffer: true, // Required for screenshots
+					}))
+				} catch (error) {
+					throw graphicsError(error)
+				}
 
 				// Set initial size - this will set pixel ratio to window.devicePixelRatio by default
 				// but initPerformance() will immediately override it with the detected optimal ratio

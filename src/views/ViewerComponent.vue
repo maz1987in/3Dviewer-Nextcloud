@@ -244,7 +244,7 @@ import { useAnimation } from '../composables/useAnimation.js'
 import { awaitStatusBeforeDownload, scheduleCapture } from '../thumbnails/captureFromViewer.js'
 import { useScreenshot } from '../composables/useScreenshot.js'
 import { logger } from '../utils/logger.js'
-import { createErrorState, downloadError, isModelError } from '../utils/error-handler.js'
+import { createErrorState, downloadError, graphicsError, isModelError } from '../utils/error-handler.js'
 import { computeCameraFit } from '../thumbnails/cameraFit.js'
 import { buildViewUrl, cameraFromScene, cameraToScene, isUsableCamera, takeViewFromUrl, viewerLinkBase } from '../utils/viewLink.js'
 import { copyText } from '../utils/clipboard.js'
@@ -1045,9 +1045,7 @@ export default {
 					logger.warn('ViewerComponent', 'Canvas ref not available, waiting for next tick')
 					await this.$nextTick()
 					if (!this.$refs.canvas) {
-						logger.error('ViewerComponent', 'Canvas ref still not available after nextTick')
-						this.$emit('error', new Error('Canvas element not available'))
-						return
+						throw new Error('Canvas element not available')
 					}
 				}
 
@@ -1093,16 +1091,20 @@ export default {
 				this.sceneComposable.scene.value = this.scene
 
 				// Create renderer
-				this.renderer = new THREE.WebGLRenderer({
-					canvas: this.$refs.canvas,
-					antialias: true,
-					alpha: false,
-					premultipliedAlpha: false,
-					preserveDrawingBuffer: true, // Required for screenshots
-					powerPreference: 'high-performance',
-					failIfMajorPerformanceCaveat: false,
-					desynchronized: true,
-				})
+				try {
+					this.renderer = new THREE.WebGLRenderer({
+						canvas: this.$refs.canvas,
+						antialias: true,
+						alpha: false,
+						premultipliedAlpha: false,
+						preserveDrawingBuffer: true, // Required for screenshots
+						powerPreference: 'high-performance',
+						failIfMajorPerformanceCaveat: false,
+						desynchronized: true,
+					})
+				} catch (error) {
+					throw graphicsError(error)
+				}
 				this.renderer.setSize(this.$refs.canvas.clientWidth, this.$refs.canvas.clientHeight)
 				this.renderer.setPixelRatio(window.devicePixelRatio)
 				this.renderer.shadowMap.enabled = false
@@ -1204,7 +1206,13 @@ export default {
 
 				logger.error('ViewerComponent', 'Error initializing viewer', err)
 				this.updateProgress(false)
-				this.$emit('error', err)
+				if (load !== this.loadSerial) {
+					return
+				}
+				// Said here, as a model that did not open is: in Files, an error emitted would
+				// become Nextcloud's "Error loading", and a public page hears none
+				this.loadFailure = createErrorState(err)
+				this.$emit('update:loaded', true)
 			}
 		},
 
