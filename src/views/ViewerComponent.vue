@@ -15,6 +15,22 @@
 			</p>
 		</div>
 
+		<!-- Why the model did not open: Nextcloud's Viewer would only say "Error loading" -->
+		<div v-if="loadFailure" role="alert" class="threedviewer-error">
+			<ViewerIcon name="alert" :size="32" />
+			<h2 class="threedviewer-error-message">
+				{{ loadFailure.message }}
+			</h2>
+			<p v-if="loadFailure.details" class="threedviewer-error-details">
+				{{ loadFailure.details }}
+			</p>
+			<ul v-if="loadFailure.suggestions.length > 0" class="threedviewer-error-suggestions">
+				<li v-for="suggestion in loadFailure.suggestions" :key="suggestion">
+					{{ suggestion }}
+				</li>
+			</ul>
+		</div>
+
 		<!-- CSP Texture Warning Banner -->
 		<div v-if="hasLoaded && showTextureWarning" role="alert" class="texture-warning-banner">
 			<div class="texture-warning-content">
@@ -228,6 +244,7 @@ import { useAnimation } from '../composables/useAnimation.js'
 import { awaitStatusBeforeDownload, scheduleCapture } from '../thumbnails/captureFromViewer.js'
 import { useScreenshot } from '../composables/useScreenshot.js'
 import { logger } from '../utils/logger.js'
+import { createErrorState } from '../utils/error-handler.js'
 import { computeCameraFit } from '../thumbnails/cameraFit.js'
 import { buildViewUrl, cameraFromScene, cameraToScene, isUsableCamera, takeViewFromUrl, viewerLinkBase } from '../utils/viewLink.js'
 import { copyText } from '../utils/clipboard.js'
@@ -340,6 +357,8 @@ export default {
 			},
 			isActive: false, // Track if this instance is the active one
 			hasLoaded: false, // Track if model has been loaded
+			// The error box's state for a model that did not open (createErrorState)
+			loadFailure: null,
 			loadingCancelled: false, // Flag to cancel ongoing loads
 			animationFrameId: null, // Track animation frame for cleanup
 			cleanupTimeoutId: null, // Track cleanup timeout for proper disposal
@@ -501,6 +520,7 @@ export default {
 			if (newId && newId !== oldId) {
 				logger.info('ViewerComponent', 'File changed, reloading viewer', { newId, oldId })
 				this.hasLoaded = false
+				this.loadFailure = null
 				this.loadingCancelled = false
 				this.initViewer()
 			}
@@ -1139,6 +1159,14 @@ export default {
 					return
 				}
 
+				// The model did not open, and the light viewer says why: Nextcloud's Viewer
+				// is told it is done, so it keeps the light viewer rather than its own
+				// "Error loading"
+				if (this.loadFailure) {
+					this.$emit('update:loaded', true)
+					return
+				}
+
 				// Start animation loop
 				this.updateProgress(true, 95, this.t('threedviewer', 'Finalizing...'), '', false)
 				this.animate()
@@ -1529,11 +1557,14 @@ export default {
 				}
 
 			} catch (err) {
-				logger.error('ViewerComponent', 'Error loading model', err)
 				this.updateProgress(false)
-				this.$emit('error', err)
-
-				// Don't re-throw - we've handled it by showing the error
+				if (err?.name === 'AbortError' || this.loadingCancelled) {
+					return
+				}
+				logger.error('ViewerComponent', 'Error loading model', err)
+				// Shown here, with what to try. Emitting `error` would have Nextcloud's
+				// Viewer put "Error loading" in its place
+				this.loadFailure = createErrorState(err)
 
 			}
 		},
@@ -2206,6 +2237,39 @@ export default {
 
 .texture-warning-button:hover {
 	opacity: 0.85;
+}
+
+/* Why the model did not open, over the empty canvas */
+.threedviewer-error {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	padding: 24px;
+	overflow-y: auto;
+	color: var(--tdv-color-text);
+	background: var(--tdv-color-surface);
+	text-align: center;
+}
+
+.threedviewer-error-message {
+	margin: 0;
+	font-size: 20px;
+}
+
+.threedviewer-error-details {
+	margin: 0;
+	color: var(--tdv-color-text-secondary);
+}
+
+.threedviewer-error-suggestions {
+	margin: 8px 0 0;
+	padding-inline-start: 20px;
+	text-align: start;
+	list-style: disc;
 }
 
 /* Bottom-right action buttons — raised above NC footer bar */
