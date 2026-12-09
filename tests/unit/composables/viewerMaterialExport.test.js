@@ -1,15 +1,15 @@
 /**
  * @jest-environment node
  *
- * A GLB or USDZ is the model, not the way the viewer is showing it. Wireframe, a cross-
+ * A GLB is the model, not the way the viewer is showing it. Wireframe, a cross-
  * section's double-sided faces and G-code's single colour are set on the model's own
  * materials while they show (viewerMaterialProps.js). STL, OBJ and PLY are written inside
- * `withExportState`, which puts the own values back; GLB and USDZ are written
- * asynchronously, so they used to carry the viewer's values: a GLB of lines with
+ * `withExportState`, which puts the own values back; a GLB is written asynchronously,
+ * so it used to carry the viewer's values: a GLB of lines with
  * Wireframe on. (The node environment, because fflate cannot read a jsdom Uint8Array.)
  */
 import * as THREE from 'three'
-import { strFromU8, unzipSync } from 'three/examples/jsm/libs/fflate.module.js'
+import { strFromU8 } from 'three/examples/jsm/libs/fflate.module.js'
 import { useExport } from '../../../src/composables/useExport.js'
 import { setForViewer, setViewerWireframe } from '../../../src/utils/viewerMaterialProps.js'
 
@@ -85,15 +85,23 @@ describe('a GLB', () => {
 	})
 })
 
-describe('a USDZ', () => {
-	it('keeps the model\'s own colour while the viewer shows another', async () => {
-		const { root, material } = model()
+describe('a GLB of G-code', () => {
+	it('keeps the toolpath\'s own colours while the viewer shows it in a single colour', async () => {
+		const material = new THREE.LineBasicMaterial({ vertexColors: true })
+		const geometry = new THREE.BufferGeometry()
+		geometry.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0], 3))
+		geometry.setAttribute('color', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1], 3))
+		const root = new THREE.Group()
+		root.add(new THREE.LineSegments(geometry, material))
+		new THREE.Scene().add(root)
+		// As gcodeColorScheme.js shows a single colour
 		setForViewer(material, 'color', new THREE.Color(0xff0000))
+		setForViewer(material, 'vertexColors', false)
 
-		const files = unzipSync(await write('exportAsUSDZ', root))
-		const usda = strFromU8(files['model.usda'])
+		const json = glbJson(await write('exportAsGLB', root))
 
-		expect(usda).toMatch(/diffuseColor = \(0, 0, 1\)/)
+		expect(json.materials[0].pbrMetallicRoughness?.baseColorFactor ?? [1, 1, 1, 1]).toEqual([1, 1, 1, 1])
+		expect(json.meshes[0].primitives[0].attributes.COLOR_0).toBeDefined()
 		expect(material.color.getHex()).toBe(0xff0000)
 	})
 })

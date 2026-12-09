@@ -1,4 +1,4 @@
-# A GLB or USDZ Is the Model, Not the View
+# A GLB Is the Model, Not the View
 
 ## Why
 
@@ -14,7 +14,9 @@ STL, OBJ and PLY are written inside `withExportState`, which puts the own values
 
 - With Wireframe on, a GLB held only lines, and Blender showed a tangle of edges.
 - With a cross-section open, every GLB material was `doubleSided`.
-- With G-code's single colour on, a USDZ or GLB carried that colour instead of the model's.
+- With G-code's single colour on, a GLB of the toolpath carried that colour instead of its own colours.
+
+A USDZ is written the same way, but three's USDZExporter writes neither `wireframe` nor a material's sides (it warns on `DoubleSide`), and a toolpath has no surfaces for it to write. So in practice only a GLB was wrong; the fix covers both, since they share their input.
 
 Wireframe is a saved preference, so it can be on without the person having touched it this visit.
 
