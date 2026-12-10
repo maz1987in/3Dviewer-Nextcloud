@@ -973,3 +973,52 @@ describe('placeOnModel', () => {
 		expect(notes.placeOnModel({ id: 'x', point: new THREE.Vector3() })).toBeNull()
 	})
 })
+
+/*
+ * leave(): another file is being opened. The notes go at once, and nothing that answers
+ * for the file being left afterwards draws, counts or speaks for the next one.
+ */
+describe('leave', () => {
+	test('clears the notes silently, and a list still on its way draws nothing', async () => {
+		const { annotation, notes } = setup()
+		let answer
+		const api = fakeApi({ list: jest.fn().mockImplementation(() => new Promise((resolve) => { answer = resolve })) })
+		const loading = notes.load(api)
+
+		notes.leave()
+		answer({ canEdit: true, private: [], notes: [{ id: 5, type: 'annotation', author: null, payload: { space: 'model', point: { x: 0, y: 0, z: 0 }, text: 'Late' } }] })
+		await loading
+
+		expect(annotation.items).toHaveLength(0)
+		expect(notes.canEdit.value).toBe(false)
+		expect(api.remove).not.toHaveBeenCalled()
+	})
+
+	test('sends a text edit still waiting to the file it was typed on, and says nothing if it fails', async () => {
+		const { annotation, notes, notify } = setup()
+		const api = fakeApi({ update: jest.fn().mockRejectedValue(new Error('offline')) })
+		await notes.load(api)
+		const item = annotation.userAdd({ point: new THREE.Vector3(11, 0, 0), text: 'A' })
+		await flushPromises()
+		annotation.userEditText(item, 'Ab')
+
+		notes.leave()
+		await flushPromises()
+
+		expect(api.update).toHaveBeenCalledWith(100, { space: 'model', point: { x: 1, y: 0, z: 0 }, text: 'Ab' })
+		expect(annotation.items).toHaveLength(0)
+		expect(notify).not.toHaveBeenCalled()
+	})
+
+	test('stops adding notes until the next file\'s list says who may', async () => {
+		const { annotation, notes } = setup()
+		await notes.load(fakeApi())
+		expect(annotation.canAdd).toBe(true)
+
+		notes.leave()
+
+		expect(annotation.canAdd).toBe(false)
+		// The next file may not open: nothing to say until its notes are asked for
+		expect(notes.status.value).toBe('idle')
+	})
+})

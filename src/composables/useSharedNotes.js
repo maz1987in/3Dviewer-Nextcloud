@@ -357,18 +357,31 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 	 *
 	 * @param {object} notesApi - from createNotesApi()
 	 */
-	const load = async (notesApi) => {
+	/**
+	 * Another file is being opened: its notes go now, not when the next file's have loaded.
+	 * A text edit still waiting is sent to the file it was typed on; what answers for the
+	 * file being left from now on (a list still on its way, a save that fails) neither
+	 * draws on the next one nor speaks for it.
+	 *
+	 * @return {number} the generation the next notes belong to
+	 */
+	const leave = () => {
 		const gen = ++generation
-
 		// Save pending edits against the model being left, then stop tracking them locally.
 		flushPendingBeforeSwitch()
 		// Silent: these belong to the previous model and must not be deleted on the server.
 		annotation.clearAllAnnotations({ silent: true })
 		measurement.clearAllMeasurements({ silent: true })
-
-		api = notesApi
 		canEdit.value = false
 		annotation.setCanAdd(false)
+		// Nothing to say until the next file's notes are asked for: that file may not open
+		status.value = 'idle'
+		return gen
+	}
+
+	const load = async (notesApi) => {
+		const gen = leave()
+		api = notesApi
 		status.value = 'loading'
 
 		let data
@@ -514,5 +527,6 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 		discard,
 		flush,
 		placeOnModel,
+		leave,
 	}
 }
