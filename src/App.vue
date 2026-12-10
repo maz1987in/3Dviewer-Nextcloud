@@ -66,6 +66,7 @@
 					:unit-chosen="getModelUnitChosen()"
 					:shown-only="slicerShownOnly"
 					:chosenParts="slicerChosen"
+					:hold-model="holdModelForSlicer"
 					@close="showSlicerModal = false"
 					@success="onSlicerSuccess"
 					@error="onSlicerError" />
@@ -1118,6 +1119,14 @@ export default {
 		getModelObject() {
 			// Get the model object from the viewer
 			return this.$refs.viewer?.getModelObject?.() || null
+		},
+
+		/**
+		 * @param {object} [options] - For the viewer's holdModelForSlicer
+		 * @return {Function} Puts what the viewer set aside back
+		 */
+		holdModelForSlicer(options) {
+			return this.$refs.viewer?.holdModelForSlicer?.(options) ?? (() => {})
 		},
 
 		getModelMillimetresPerUnit() {
