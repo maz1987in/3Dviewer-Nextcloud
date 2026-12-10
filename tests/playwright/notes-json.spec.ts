@@ -53,6 +53,10 @@ test('a note written on the model is imported where it is on the model, and expo
 		expect(got.z).toBeCloseTo(want[2], 6)
 	}
 
+	// Moved again: the markers stay where they were drawn, the notes stay where they are on
+	// the model, and the file says where they are on the model
+	await page.evaluate(`(() => { const root = ${viewer}.modelRoot; root.position.z += 30; root.updateMatrixWorld(true) })()`)
+
 	// Exported: on the model, and saying so
 	const download = page.waitForEvent('download')
 	await page.evaluate(`${viewer}.exportAnnotationsJSON()`)

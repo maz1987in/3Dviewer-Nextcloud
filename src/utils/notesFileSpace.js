@@ -24,16 +24,24 @@ const POINT_KEYS = {
 /**
  * @param {object} doc - the file
  * @param {Function} convert - (point) => point
+ * @param {object} [known] - per list, per entry, a place already known on the model
+ *   (`{ point }` or `{ points }`), written as it is instead of converting the entry
  * @return {object} a copy with every well-formed point converted; anything else as it was,
  *   for the importer to skip
  */
-function mapPoints(doc, convert) {
+function mapPoints(doc, convert, known = {}) {
 	const out = { ...doc }
 	for (const [list, keys] of Object.entries(POINT_KEYS)) {
 		if (!Array.isArray(doc[list])) continue
-		out[list] = doc[list].map((entry) => {
+		out[list] = doc[list].map((entry, i) => {
 			if (entry === null || typeof entry !== 'object') return entry
 			const copy = { ...entry }
+			const place = known[list]?.[i]
+			const knownPoints = place ? (place.points ?? [place.point]) : null
+			if (knownPoints?.length === keys.length && knownPoints.every(isPoint)) {
+				keys.forEach((key, k) => { copy[key] = toPlain(knownPoints[k]) })
+				return copy
+			}
 			for (const key of keys) {
 				if (isPoint(entry[key])) copy[key] = convert(entry[key])
 			}
@@ -49,11 +57,14 @@ function mapPoints(doc, convert) {
  * @param {object} doc - the file, with the points where the viewer draws them
  * @param {?THREE.Object3D} modelRoot - the open model's root; with none, the file is left
  *   in scene space, unmarked
+ * @param {object} [known] - `{ annotations, measurements, angles }`, each entry's place on
+ *   the model where it is known (shared notes keep it: the model may have moved since the
+ *   marker was drawn, and the marker with it not), else null
  * @return {object} the file to write
  */
-export function notesFileInModelSpace(doc, modelRoot) {
+export function notesFileInModelSpace(doc, modelRoot, known = {}) {
 	if (!modelRoot) return doc
-	return { ...mapPoints(doc, (p) => sceneToModel(p, modelRoot)), space: 'model' }
+	return { ...mapPoints(doc, (p) => sceneToModel(p, modelRoot), known), space: 'model' }
 }
 
 /**

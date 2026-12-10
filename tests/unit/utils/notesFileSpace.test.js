@@ -72,3 +72,20 @@ describe('notesFileInSceneSpace', () => {
 		expect(read.measurements[0].point2).toEqual({ x: 1, y: 0, z: 0 })
 	})
 })
+
+describe('notesFileInModelSpace, with places already known', () => {
+	it('writes a note\'s known place on the model rather than converting where it was drawn', () => {
+		const known = {
+			annotations: [{ space: 'model', point: { x: 7, y: 7, z: 7 } }],
+			measurements: [null],
+			angles: [{ space: 'model', points: [{ x: 1, y: 1, z: 1 }, { x: 2, y: 2, z: 2 }, { x: 3, y: 3, z: 3 }] }],
+		}
+
+		const doc = notesFileInModelSpace(sceneDoc(), rootAt(10, 0, 0), known)
+
+		expect(doc.annotations[0].point).toEqual({ x: 7, y: 7, z: 7 })
+		// None known: converted through the model as it is
+		expect(doc.measurements[0]).toEqual({ point1: { x: 0, y: 0, z: 0 }, point2: { x: 0, y: 5, z: 0 } })
+		expect(doc.angles[0]).toEqual({ point1: { x: 1, y: 1, z: 1 }, vertex: { x: 2, y: 2, z: 2 }, point2: { x: 3, y: 3, z: 3 } })
+	})
+})

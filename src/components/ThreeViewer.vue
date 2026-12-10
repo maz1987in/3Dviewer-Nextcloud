@@ -4226,13 +4226,20 @@ export default {
 
 		const exportAnnotationsJSON = () => {
 			try {
-				// Each point on the model, not where this opening drew it (notesFileSpace.js)
+				// Each point on the model, not where this opening drew it (notesFileSpace.js):
+				// where shared notes know it, as the model may have moved since; else through
+				// the model as it is. In the order exportAsJSON and measurementsToJson write.
+				const listed = measurement.measurements.value
 				const doc = notesFileInModelSpace({
 					...annotation.exportAsJSON(props.filename || ''),
 					version: 3,
 					// Distances under `measurements`, angles under `angles` (see measurementJson.js)
-					...measurementsToJson(measurement.measurements.value),
-				}, toRaw(modelRoot.value))
+					...measurementsToJson(listed),
+				}, toRaw(modelRoot.value), {
+					annotations: annotation.annotations.value.map(sharedNotes.placeOnModel),
+					measurements: listed.filter(m => m.type !== 'angle').map(sharedNotes.placeOnModel),
+					angles: listed.filter(m => m.type === 'angle').map(sharedNotes.placeOnModel),
+				})
 				const blob = new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' })
 				const url = URL.createObjectURL(blob)
 				const link = document.createElement('a')

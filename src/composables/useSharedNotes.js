@@ -488,6 +488,15 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 		annotation.refreshAnnotationLabel?.(entry.id)
 	}
 
+	/**
+	 * Where a note is on its model, as it was taken or stored: the model can have moved
+	 * since, and its marker with it not. Null for an entry shared notes do not know.
+	 *
+	 * @param {object} view - a list entry, or the panel's read-only view of one
+	 * @return {?object} `{ space: 'model', point }` or `{ space: 'model', points }`
+	 */
+	const placeOnModel = (view) => itemApi.get(live(view))?.where ?? null
+
 	return {
 		status: readonly(status),
 		canEdit: readonly(canEdit),
@@ -504,5 +513,6 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 		retry,
 		discard,
 		flush,
+		placeOnModel,
 	}
 }

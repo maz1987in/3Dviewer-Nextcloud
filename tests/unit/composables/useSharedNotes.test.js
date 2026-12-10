@@ -954,3 +954,22 @@ test('an annotation imported while the notes load is saved once the list says th
 	expect(api.create).toHaveBeenCalledWith('annotation', { space: 'model', point: { x: 1, y: 0, z: 0 }, text: 'Imported' })
 	expect(item.meta.saveState).toBe('saved')
 })
+
+describe('placeOnModel', () => {
+	test('is where a note was taken on the model, after the model moved', async () => {
+		const { annotation, notes, root } = setup()
+		await notes.load(fakeApi())
+		const item = annotation.userAdd({ point: new THREE.Vector3(11, 0, 0), text: 'A' })
+		await flushPromises()
+
+		root.position.set(50, 0, 0)
+		root.updateMatrixWorld(true)
+
+		expect(notes.placeOnModel(item)).toEqual({ space: 'model', point: { x: 1, y: 0, z: 0 } })
+	})
+
+	test('is nothing for an entry shared notes do not know', () => {
+		const { notes } = setup()
+		expect(notes.placeOnModel({ id: 'x', point: new THREE.Vector3() })).toBeNull()
+	})
+})

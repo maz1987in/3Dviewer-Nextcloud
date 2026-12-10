@@ -27,6 +27,10 @@ saved there for everyone. Shared notes themselves have been stored in model spac
 
 ## Decisions
 
+- Export writes a note's place on the model as shared notes keep it (`placeOnModel`), taken
+  when it was made or loaded: markers do not follow the model when it moves, so converting a
+  marker's scene point after a move would write the wrong place. Only an entry shared notes
+  do not know is converted through the model as it is.
 - A file without `space` is read in scene space, whatever its version.
 - With no model root (nothing open), the file is written and read in scene space,
   unmarked.
