@@ -7,7 +7,7 @@ import { ref, readonly } from 'vue'
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import { translate as t } from '@nextcloud/l10n'
 import { NothingToExportError } from '../utils/exportErrors.js'
-import { buildUsdz, hasSurfaces } from '../utils/usdz.js'
+import { buildUsdz, hasSurfaces, inMetres } from '../utils/usdz.js'
 import { withExportState } from '../utils/ownDisplayState.js'
 import { showsViewerValues, giveOwnMaterialCopies } from '../utils/viewerMaterialProps.js'
 import { logger } from '../utils/logger.js'
@@ -173,9 +173,12 @@ export function useExport() {
 	 * @param {?THREE.Object3D[]} [options.chosen] - Write only these parts, with all under them
 	 * @param {boolean} [options.paced] - Pause so the progress can be read (each part to its
 	 *   own file does not)
+	 * @param {number} [options.millimetresPerUnit] - Millimetres per scene unit, from the
+	 *   format the model was loaded from (utils/sourceUnits.js). glTF is in metres, so an
+	 *   STL's millimetres are written as thousandths.
 	 * @return {Promise<void>}
 	 */
-	const exportAsGLB = async (object, filename = 'model', { onFile, shownOnly = false, chosen = null, paced = true } = {}) => {
+	const exportAsGLB = async (object, filename = 'model', { onFile, shownOnly = false, chosen = null, paced = true, millimetresPerUnit = 1 } = {}) => {
 		if (!object) {
 			throw new Error('No object provided for export')
 		}
@@ -192,7 +195,7 @@ export function useExport() {
 
 			const { GLTFExporter } = await import('three/examples/jsm/exporters/GLTFExporter.js')
 			const exporter = new GLTFExporter()
-			const input = await exportInput(object, await loadShown(shownOnly, chosen), 'GLB')
+			const input = inMetres(await exportInput(object, await loadShown(shownOnly, chosen), 'GLB'), millimetresPerUnit)
 
 			return new Promise((resolve, reject) => {
 				exportProgress.value = { stage: t('threedviewer', 'Exporting to GLB…'), percentage: 30 }
