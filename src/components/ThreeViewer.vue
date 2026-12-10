@@ -5532,6 +5532,14 @@ export default {
 				partsApi.value?.clear()
 				partsRoot = null
 
+				// The last file's notes go with it, now: left until the next file's notes load,
+				// they read in the wrong unit meanwhile, and stay if it cannot be opened. A text
+				// edit still waiting is saved to that file first; silent, so nothing is deleted
+				// on the server.
+				sharedNotes.flush()
+				annotation.clearAllAnnotations({ silent: true })
+				measurement.clearAllMeasurements({ silent: true })
+
 				// Clear model stats
 				modelStatsComposable.clearStats()
 				fileUnit.reset()
