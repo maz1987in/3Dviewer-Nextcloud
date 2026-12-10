@@ -1022,3 +1022,48 @@ describe('leave', () => {
 		expect(notes.status.value).toBe('idle')
 	})
 })
+
+/*
+ * A scan's saved "up" turns it after it opens. Its notes are placed through the model as it
+ * is when they are drawn, so they wait for the turn; the previous model's notes and edit
+ * rights are gone at once, so nothing made meanwhile goes to the previous model.
+ */
+describe('notes that wait for the model to be ready', () => {
+	test('are drawn through the model as it is once ready, with the list asked for at once', async () => {
+		const { annotation, notes, root } = setup()
+		let ready
+		const api = fakeApi({ list: jest.fn().mockResolvedValue({ canEdit: true, private: [], notes: [{ id: 3, type: 'annotation', author: null, payload: { space: 'model', point: { x: 1, y: 0, z: 0 }, text: 'A' } }] }) })
+		const loading = notes.load(api, { ready: new Promise((resolve) => { ready = resolve }) })
+		expect(api.list).toHaveBeenCalled()
+		await flushPromises()
+		expect(annotation.items).toHaveLength(0)
+
+		root.position.set(0, 20, 0)
+		root.updateMatrixWorld(true)
+		ready()
+		await loading
+
+		expect(annotation.items[0].point).toMatchObject({ x: 1, y: 20, z: 0 })
+	})
+
+	test('save a measurement taken meanwhile to the file just opened, where it was taken on it', async () => {
+		const { measurement, notes, root } = setup()
+		const apiA = fakeApi()
+		await notes.load(apiA)
+		const apiB = fakeApi()
+		let ready
+		const loading = notes.load(apiB, { ready: new Promise((resolve) => { ready = resolve }) })
+
+		expect(notes.canEdit.value).toBe(false)
+		measurement.userAdd({ point1: new THREE.Vector3(10, 0, 0), point2: new THREE.Vector3(10, 1, 0) })
+		// The scan's saved up turns it before its notes are drawn
+		root.rotation.set(Math.PI / 2, 0, 0)
+		root.updateMatrixWorld(true)
+		ready()
+		await loading
+		await flushPromises()
+
+		expect(apiA.create).not.toHaveBeenCalled()
+		expect(apiB.create).toHaveBeenCalledWith('measurement', { space: 'model', points: [{ x: 0, y: 0, z: 0 }, { x: 0, y: 1, z: 0 }] })
+	})
+})

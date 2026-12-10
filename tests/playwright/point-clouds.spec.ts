@@ -213,6 +213,29 @@ test('the up saved for a scan turns it when it opens', async ({ page }) => {
 	await expect(page.locator('#tdv-up')).toHaveValue('-y')
 })
 
+test('the notes on a scan are drawn where they are on it, however late its saved up arrives', async ({ page }) => {
+	let release: () => void = () => {}
+	const unitGate = new Promise<void>((resolve) => { release = resolve })
+	const point = { x: 0.5, y: 0.5, z: 0.25 }
+	const notes = [{ id: 31, type: 'annotation', author: null, payload: { space: 'model', point, text: 'Crack' } }]
+	await openViewer(page, server.url, CUBE_RGB, { user: 'alice', up: '-y', unitGate, notes })
+	// The notes have answered; the saved up has not come yet
+	await page.waitForTimeout(500)
+	release()
+	await expect.poll(() => rotationX(page)).toBeCloseTo(Math.PI)
+
+	// The note's marker is at its point on the turned scan
+	await expect.poll(() => page.evaluate((p) => {
+		const viewer = (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer
+		const drawn = viewer.annotations.find((a: any) => a.text === 'Crack')
+		if (!drawn) return null
+		const root = viewer.modelRoot
+		root.updateMatrixWorld(true)
+		const at = root.localToWorld(drawn.point.clone().set(p.x, p.y, p.z))
+		return at.distanceTo(drawn.point)
+	}, point)).toBeLessThan(1e-6)
+})
+
 test('a view-only colleague sees which way is up, and can\'t change it', async ({ page }) => {
 	await openViewer(page, server.url, CUBE_RGB, { user: 'bob', up: '+z', unitCanEdit: false })
 
