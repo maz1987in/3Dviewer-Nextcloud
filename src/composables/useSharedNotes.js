@@ -118,6 +118,34 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 		return { space: 'model', points: [toModel(item.point1), toModel(item.point2)] }
 	}
 
+	/**
+	 * Where an item is on its model, without its text: the payload's points, in model space.
+	 * Taken once, when the item is first saved or drawn from a stored note, and sent with
+	 * every later save. The model root can move after that (the transform gizmo, Reset,
+	 * Print check's "Lay on a face", a scan's "Which way is up") while the drawn item stays
+	 * where it was in the scene, so converting it again would move the note on the model.
+	 *
+	 * @param {'annotation'|'measurement'} kind - the note kind
+	 * @param {object} item - the reactive list entry
+	 * @param {?THREE.Object3D} root - the model root the item was drawn on
+	 * @return {object} `{ space: 'model', point }` or `{ space: 'model', points }`
+	 */
+	const placeOf = (kind, item, root) => {
+		const where = payloadFor(kind, item, root)
+		delete where.text
+		return where
+	}
+
+	/**
+	 * The payload for a save of an item: where it was taken or stored, with its text now.
+	 *
+	 * @param {'annotation'|'measurement'} kind - the note kind
+	 * @param {object} item - the reactive list entry
+	 * @param {object} where - from placeOf, or the stored note's own points
+	 * @return {object} the payload to send to the notes API
+	 */
+	const payloadAt = (kind, item, where) => (kind === 'annotation' ? { ...where, text: item.text } : { ...where })
+
 	const setStatusAfterSave = (gen) => {
 		if (isCurrent(gen)) status.value = 'saved'
 	}
@@ -153,10 +181,10 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 		if (item.meta.deleted || item.meta.noteId === null) {
 			return
 		}
-		const { api: opApi, gen, root } = itemApi.get(item) ?? { api, gen: generation, root: undefined }
+		const { api: opApi, gen, root, where } = itemApi.get(item) ?? { api, gen: generation, root: undefined }
 		if (isCurrent(gen)) status.value = 'saving'
 		try {
-			const saved = await opApi.update(item.meta.noteId, payloadFor('annotation', item, root))
+			const saved = await opApi.update(item.meta.noteId, where ? payloadAt('annotation', item, where) : payloadFor('annotation', item, root))
 			item.meta.saveState = 'saved'
 			// The names of whoever the text now mentions, for the label in the scene
 			if (isNames(saved?.mentions) && Object.keys(saved.mentions).length > 0) {
@@ -195,14 +223,17 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 		const opApi = existing ? existing.api : api
 		const gen = existing ? existing.gen : generation
 		const root = existing ? existing.root : getModelRoot()
-		if (!existing) {
-			itemApi.set(item, { api: opApi, gen, root })
+		// Where it was taken, on the model as it was then: a retry after the model moved
+		// sends the same place
+		const where = existing?.where ?? placeOf(kind, item, root)
+		if (!existing?.where) {
+			itemApi.set(item, { api: opApi, gen, root, where })
 		}
 		item.meta.saveState = 'saving'
 		if (isCurrent(gen)) status.value = 'saving'
 		const sent = kind === 'annotation' ? item.text : null
 		try {
-			const note = await opApi.create(noteType(kind, item), payloadFor(kind, item, root))
+			const note = await opApi.create(noteType(kind, item), payloadAt(kind, item, where))
 			item.meta.noteId = note.id
 			item.meta.author = note.author ?? null
 			applyReview(item, note)
@@ -270,15 +301,20 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 			mentions: isNames(note.mentions) ? note.mentions : {},
 		}
 		const { payload } = note
+		// A stored note in model space is where it says; a pre-3.6 one in scene space is
+		// converted through the model it is drawn on, now
+		const storedAt = (kind, item) => (payload.space === 'model'
+			? (kind === 'annotation' ? { space: 'model', point: toPlain(payload.point) } : { space: 'model', points: payload.points.map(toPlain) })
+			: placeOf(kind, item, root))
 		if (note.type === 'annotation') {
 			const item = track(annotation.addAnnotationFromNote(pointToScene(payload.point, payload.space, root), payload.text, meta))
-			itemApi.set(item, { api: notesApi, gen, root })
+			itemApi.set(item, { api: notesApi, gen, root, where: storedAt('annotation', item) })
 			applyLook('annotation', item)
 			if (payload.space === 'scene' && saveState === 'saved' && root) {
 				// A migrated pre-3.6 annotation: save it back in model space, once. Uses the
 				// api and root this load started with, not whatever load() may have moved on
 				// to since.
-				notesApi.update(meta.noteId, payloadFor('annotation', item, root)).catch((error) => {
+				notesApi.update(meta.noteId, payloadAt('annotation', item, itemApi.get(item).where)).catch((error) => {
 					logger.warn('useSharedNotes', 'Legacy note conversion failed; retried on next open', { error: error?.message })
 				})
 			}
@@ -288,7 +324,7 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 				pointToScene(payload.points[1], payload.space, root),
 				meta,
 			))
-			itemApi.set(item, { api: notesApi, gen, root })
+			itemApi.set(item, { api: notesApi, gen, root, where: storedAt('measurement', item) })
 			applyLook('measurement', item)
 		} else if (note.type === 'angle') {
 			const item = track(measurement.addAngleFromNote(
@@ -297,7 +333,7 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 				pointToScene(payload.points[2], payload.space, root),
 				meta,
 			))
-			itemApi.set(item, { api: notesApi, gen, root })
+			itemApi.set(item, { api: notesApi, gen, root, where: storedAt('measurement', item) })
 			applyLook('measurement', item)
 		}
 	}
@@ -358,7 +394,8 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 		}
 		if (item.meta.noteId === null) {
 			await create(kind, item)
-		} else {
+		} else if (kind === 'annotation') {
+			// Its text again; a saved measurement has nothing more to send
 			await saveText(item)
 		}
 	}
