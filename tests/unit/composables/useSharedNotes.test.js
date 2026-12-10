@@ -1046,6 +1046,30 @@ describe('notes that wait for the model to be ready', () => {
 		expect(annotation.items[0].point).toMatchObject({ x: 1, y: 20, z: 0 })
 	})
 
+	test('are drawn when the model could not be readied, as it is then', async () => {
+		const { annotation, notes } = setup()
+		const api = fakeApi({ list: jest.fn().mockResolvedValue({ canEdit: true, private: [], notes: [{ id: 3, type: 'annotation', author: null, payload: { space: 'model', point: { x: 1, y: 0, z: 0 }, text: 'A' } }] }) })
+
+		await notes.load(api, { ready: Promise.reject(new Error('turn failed')) })
+
+		expect(annotation.items).toHaveLength(1)
+		expect(notes.status.value).toBe('saved')
+	})
+
+	test('of a file left while they waited are not drawn on the next one', async () => {
+		const { annotation, notes } = setup()
+		const note = (id, text) => ({ canEdit: true, private: [], notes: [{ id, type: 'annotation', author: null, payload: { space: 'model', point: { x: 1, y: 0, z: 0 }, text } }] })
+		const apiA = fakeApi({ list: jest.fn().mockResolvedValue(note(3, 'Scan')) })
+		let ready
+		const first = notes.load(apiA, { ready: new Promise((resolve) => { ready = resolve }) })
+
+		await notes.load(fakeApi({ list: jest.fn().mockResolvedValue(note(4, 'Next')) }))
+		ready()
+		await first
+
+		expect(annotation.items.map(item => item.text)).toEqual(['Next'])
+	})
+
 	test('save a measurement taken meanwhile to the file just opened, where it was taken on it', async () => {
 		const { measurement, notes, root } = setup()
 		const apiA = fakeApi()
