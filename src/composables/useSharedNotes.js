@@ -353,11 +353,6 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 	}
 
 	/**
-	 * Replace whatever is drawn with the notes of the model now loaded.
-	 *
-	 * @param {object} notesApi - from createNotesApi()
-	 */
-	/**
 	 * Another file is being opened: its notes go now, not when the next file's have loaded.
 	 * A text edit still waiting is sent to the file it was typed on; what answers for the
 	 * file being left from now on (a list still on its way, a save that fails) neither
@@ -379,14 +374,24 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 		return gen
 	}
 
-	const load = async (notesApi) => {
+	/**
+	 * Show the notes of the model just opened, after leave(): the list is asked for at once.
+	 *
+	 * @param {object} notesApi - the notes API of the model just opened
+	 * @param {object} [options] - options
+	 * @param {Promise<void>} [options.ready] - settles once the model is where it will stay
+	 *   (a scan turned by its saved up): notes are drawn through it as it is then, and do not
+	 *   follow it afterwards
+	 * @return {Promise<void>}
+	 */
+	const load = async (notesApi, { ready = null } = {}) => {
 		const gen = leave()
 		api = notesApi
 		status.value = 'loading'
 
 		let data
 		try {
-			data = await notesApi.list()
+			[data] = await Promise.all([notesApi.list(), ready ? Promise.resolve(ready).catch(() => {}) : null])
 		} catch (error) {
 			logger.warn('useSharedNotes', 'Loading notes failed', { error: error?.message })
 			if (!isCurrent(gen)) return
