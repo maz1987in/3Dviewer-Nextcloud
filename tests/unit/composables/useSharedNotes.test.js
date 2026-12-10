@@ -761,7 +761,6 @@ describe('a note after the model is moved', () => {
 		root.position.set(50, 0, 0)
 		root.updateMatrixWorld(true)
 		annotation.userEditText(item, 'Ab')
-		await notes.flushPendingSaves?.()
 		await new Promise(resolve => setTimeout(resolve, TEXT_SAVE_DEBOUNCE_MS + 20))
 		await flushPromises()
 
@@ -781,6 +780,37 @@ describe('a note after the model is moved', () => {
 		await flushPromises()
 
 		expect(api.update).toHaveBeenCalledWith(5, { space: 'model', point: { x: 2, y: 3, z: 4 }, text: 'Ab' })
+	})
+
+	test('a retried angle keeps its three points, corner in the middle', async () => {
+		const { measurement, notes, root } = setup()
+		const api = fakeApi({ create: jest.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ id: 8, author: null }) })
+		await notes.load(api)
+		const item = measurement.userAdd({ type: 'angle', point1: new THREE.Vector3(11, 0, 0), vertex: new THREE.Vector3(10, 0, 0), point2: new THREE.Vector3(10, 1, 0) })
+		await flushPromises()
+
+		root.position.set(0, 0, 25)
+		root.updateMatrixWorld(true)
+		await notes.retry('measurement', item)
+
+		expect(api.create).toHaveBeenLastCalledWith('angle', { space: 'model', points: [{ x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }, { x: 0, y: 1, z: 0 }] })
+	})
+
+	test('a legacy note in scene space, edited after a move, keeps the place it was converted to', async () => {
+		const { annotation, notes, root } = setup()
+		const api = fakeApi({ list: jest.fn().mockResolvedValue({ canEdit: true, private: [], notes: [{ id: 6, type: 'annotation', author: null, payload: { space: 'scene', point: { x: 12, y: 0, z: 0 }, text: 'A' } }] }) })
+		await notes.load(api)
+		await flushPromises()
+		// Converted once, on load, through the model as it was
+		expect(api.update).toHaveBeenCalledWith(6, { space: 'model', point: { x: 2, y: 0, z: 0 }, text: 'A' })
+
+		root.position.set(-5, 0, 0)
+		root.updateMatrixWorld(true)
+		annotation.userEditText(annotation.items[0], 'Ab')
+		await new Promise(resolve => setTimeout(resolve, TEXT_SAVE_DEBOUNCE_MS + 20))
+		await flushPromises()
+
+		expect(api.update).toHaveBeenLastCalledWith(6, { space: 'model', point: { x: 2, y: 0, z: 0 }, text: 'Ab' })
 	})
 
 	test('a retried save keeps the place the measurement was taken at', async () => {
