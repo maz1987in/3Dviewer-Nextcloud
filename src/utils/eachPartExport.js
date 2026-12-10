@@ -190,7 +190,7 @@ const WRITERS = {
  * @param {object} options - How
  * @param {string} options.format - The format, as the panel names it
  * @param {string} options.base - The model's name, without its extension
- * @param {number} [options.millimetresPerUnit] - For 3MF and USDZ
+ * @param {number} [options.millimetresPerUnit] - For GLB, 3MF and USDZ
  * @param {boolean} [options.shownOnly] - Only the parts showing in each
  * @param {function(Blob, string): Promise<void>} [options.onFile] - A save of each file
  * @param {function(object): void} [options.onProgress] - Each step of the set, as exportPartsEach tells it

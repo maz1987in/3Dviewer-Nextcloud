@@ -182,6 +182,10 @@ const GLTF = {
 async function savedGlbWidth(page: Page, viewer: Parameters<typeof openViewer>[3], model?: { id: number, name: string, body: string }) {
 	const puts = await mockFolder(page, 'RGDNVCK')
 	const { errors } = await open(page, viewer, model)
+	if (viewer?.unit) {
+		// The unit saved for the file arrives after the model; save once it has
+		await page.waitForFunction((unit) => (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer.fileUnitChosen === unit, viewer.unit)
+	}
 	await expect(saveButton(page)).toHaveText('Save GLB next to the model')
 	await saveButton(page).click()
 	await expect.poll(() => puts.length).toBe(1)
