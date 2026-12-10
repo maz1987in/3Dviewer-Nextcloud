@@ -1016,6 +1016,7 @@ import { getPublicShareContext } from '../composables/usePublicShare.js'
 import { changesPairName, changesSizesKey, readChangesSizes, writeChangesSizes } from '../utils/changesSizes.js'
 import { awaitStatusBeforeDownload, scheduleCapture } from '../thumbnails/captureFromViewer.js'
 import { measurementsFromJson, measurementsToJson } from '../utils/measurementJson.js'
+import { notesFileInModelSpace, notesFileInSceneSpace } from '../utils/notesFileSpace.js'
 import { millimetresPerUnit, millimetresPerFileUnit, defaultDisplayUnit, formatLength, changeDigits } from '../utils/sourceUnits.js'
 import { usePerformance } from '../composables/usePerformance.js'
 import { useExport, getGeometryStats } from '../composables/useExport.js'
@@ -4225,12 +4226,20 @@ export default {
 
 		const exportAnnotationsJSON = () => {
 			try {
-				const doc = {
+				// Each point on the model, not where this opening drew it (notesFileSpace.js):
+				// where shared notes know it, as the model may have moved since; else through
+				// the model as it is. In the order exportAsJSON and measurementsToJson write.
+				const listed = measurement.measurements.value
+				const doc = notesFileInModelSpace({
 					...annotation.exportAsJSON(props.filename || ''),
-					version: 2,
+					version: 3,
 					// Distances under `measurements`, angles under `angles` (see measurementJson.js)
-					...measurementsToJson(measurement.measurements.value),
-				}
+					...measurementsToJson(listed),
+				}, toRaw(modelRoot.value), {
+					annotations: annotation.annotations.value.map(sharedNotes.placeOnModel),
+					measurements: listed.filter(m => m.type !== 'angle').map(sharedNotes.placeOnModel),
+					angles: listed.filter(m => m.type === 'angle').map(sharedNotes.placeOnModel),
+				})
 				const blob = new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' })
 				const url = URL.createObjectURL(blob)
 				const link = document.createElement('a')
@@ -4268,8 +4277,10 @@ export default {
 
 			try {
 				const text = await file.text()
-				const result = annotation.importFromJSON(text)
-				const parsed = JSON.parse(text)
+				// A file written on the model is placed on the model as it is now; an older
+				// one, in scene space, where it says
+				const parsed = notesFileInSceneSpace(JSON.parse(text), toRaw(modelRoot.value))
+				const result = annotation.importFromJSON(parsed)
 				// Each measurement is added whole, not click by click: the panel's Distance /
 				// Angle switch must not decide how many of the file's points make one, and a
 				// half-taken measurement is dropped rather than paired with them.
