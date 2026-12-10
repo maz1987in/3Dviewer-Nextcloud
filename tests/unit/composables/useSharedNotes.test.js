@@ -828,3 +828,17 @@ describe('a note after the model is moved', () => {
 		expect(api.create).toHaveBeenLastCalledWith('measurement', { space: 'model', points: [{ x: 0, y: 0, z: 0 }, { x: 0, y: 1, z: 0 }] })
 	})
 })
+
+test('a pre-3.6 note in scene space, edited with no model to convert through, stays in scene space', async () => {
+	const annotation = fakeTool('a')
+	const measurement = fakeTool('m')
+	const notes = useSharedNotes({ annotation, measurement, getModelRoot: () => null, notify: jest.fn() })
+	const api = fakeApi({ list: jest.fn().mockResolvedValue({ canEdit: true, private: [], notes: [{ id: 6, type: 'annotation', author: null, payload: { space: 'scene', point: { x: 5, y: 6, z: 7 }, text: 'A' } }] }) })
+	await notes.load(api)
+
+	annotation.userEditText(annotation.items[0], 'Ab')
+	await new Promise(resolve => setTimeout(resolve, TEXT_SAVE_DEBOUNCE_MS + 20))
+	await flushPromises()
+
+	expect(api.update).toHaveBeenCalledWith(6, { space: 'scene', point: { x: 5, y: 6, z: 7 }, text: 'Ab' })
+})

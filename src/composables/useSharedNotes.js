@@ -310,10 +310,12 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 		}
 		const { payload } = note
 		// A stored note in model space is where it says; a pre-3.6 one in scene space is
-		// converted through the model it is drawn on, now
-		const storedAt = (kind, item) => (payload.space === 'model'
-			? (kind === 'annotation' ? { space: 'model', point: toPlain(payload.point) } : { space: 'model', points: payload.points.map(toPlain) })
-			: placeOf(kind, item, root))
+		// converted through the model it is drawn on, now, or kept as it is with no model
+		const asStored = (kind, space) => (kind === 'annotation' ? { space, point: toPlain(payload.point) } : { space, points: payload.points.map(toPlain) })
+		const storedAt = (kind, item) => {
+			if (payload.space === 'model') return asStored(kind, 'model')
+			return root ? placeOf(kind, item, root) : asStored(kind, 'scene')
+		}
 		if (note.type === 'annotation') {
 			const item = track(annotation.addAnnotationFromNote(pointToScene(payload.point, payload.space, root), payload.text, meta))
 			itemApi.set(item, { api: notesApi, gen, root, where: storedAt('annotation', item) })
