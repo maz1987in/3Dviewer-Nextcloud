@@ -842,3 +842,115 @@ test('a pre-3.6 note in scene space, edited with no model to convert through, st
 
 	expect(api.update).toHaveBeenCalledWith(6, { space: 'scene', point: { x: 5, y: 6, z: 7 }, text: 'Ab' })
 })
+
+/*
+ * Opening a file clears the notes and asks for its list. Measure can stay on across the
+ * switch, so a distance can be taken before the list arrives, while it is not yet known
+ * whether the person may edit: it waits, and is saved once the list says they may.
+ */
+describe('a note taken while the notes are loading', () => {
+	test('is saved once the list says the person may edit', async () => {
+		const { measurement, notes } = setup()
+		let answer
+		const api = fakeApi({ list: jest.fn().mockImplementation(() => new Promise((resolve) => { answer = resolve })) })
+		const loading = notes.load(api)
+		const item = measurement.userAdd({ point1: new THREE.Vector3(10, 0, 0), point2: new THREE.Vector3(10, 1, 0) })
+		expect(item.meta.saveState).toBe('local')
+		expect(api.create).not.toHaveBeenCalled()
+
+		answer({ canEdit: true, notes: [], private: [] })
+		await loading
+		await flushPromises()
+
+		expect(api.create).toHaveBeenCalledWith('measurement', { space: 'model', points: [{ x: 0, y: 0, z: 0 }, { x: 0, y: 1, z: 0 }] })
+		expect(item.meta).toMatchObject({ noteId: 100, saveState: 'saved' })
+	})
+
+	test('stays the person\'s own when the list says they may not edit', async () => {
+		const { measurement, notes } = setup()
+		let answer
+		const api = fakeApi({ list: jest.fn().mockImplementation(() => new Promise((resolve) => { answer = resolve })) })
+		const loading = notes.load(api)
+		const item = measurement.userAdd({ point1: new THREE.Vector3(10, 0, 0), point2: new THREE.Vector3(10, 1, 0) })
+
+		answer({ canEdit: false, notes: [], private: [] })
+		await loading
+		await flushPromises()
+
+		expect(api.create).not.toHaveBeenCalled()
+		expect(item.meta.saveState).toBe('local')
+	})
+
+	test('is not saved if it was deleted before the list arrived', async () => {
+		const { measurement, notes } = setup()
+		let answer
+		const api = fakeApi({ list: jest.fn().mockImplementation(() => new Promise((resolve) => { answer = resolve })) })
+		const loading = notes.load(api)
+		const item = measurement.userAdd({ point1: new THREE.Vector3(10, 0, 0), point2: new THREE.Vector3(10, 1, 0) })
+		measurement.userDelete(item)
+
+		answer({ canEdit: true, notes: [], private: [] })
+		await loading
+		await flushPromises()
+
+		expect(api.create).not.toHaveBeenCalled()
+	})
+})
+
+describe('a note taken while the notes are loading, saved once they have', () => {
+	const deferredList = () => {
+		let answer
+		const list = jest.fn().mockImplementation(() => new Promise((resolve) => { answer = resolve }))
+		return { list, answer: (data) => answer(data) }
+	}
+
+	test('is saved where it was taken, though another file was opened meanwhile', async () => {
+		const { measurement, notes, state } = setupSwappableRoot()
+		const { list, answer } = deferredList()
+		const api = fakeApi({ list })
+		const loading = notes.load(api)
+		measurement.userAdd({ point1: new THREE.Vector3(10, 0, 0), point2: new THREE.Vector3(10, 1, 0) })
+
+		// Another file is opening: no model for now
+		state.root = null
+		answer({ canEdit: true, notes: [], private: [] })
+		await loading
+		await flushPromises()
+
+		expect(api.create).toHaveBeenCalledWith('measurement', { space: 'model', points: [{ x: 0, y: 0, z: 0 }, { x: 0, y: 1, z: 0 }] })
+	})
+
+	test('is saved where it was taken, though the model turned meanwhile', async () => {
+		const { measurement, notes, root } = setup()
+		const { list, answer } = deferredList()
+		const api = fakeApi({ list })
+		const loading = notes.load(api)
+		measurement.userAdd({ point1: new THREE.Vector3(10, 0, 0), point2: new THREE.Vector3(10, 1, 0) })
+
+		// A scan's saved "up" turns it
+		root.rotation.set(Math.PI / 2, 0, 0)
+		root.updateMatrixWorld(true)
+		answer({ canEdit: true, notes: [], private: [] })
+		await loading
+		await flushPromises()
+
+		expect(api.create).toHaveBeenCalledWith('measurement', { space: 'model', points: [{ x: 0, y: 0, z: 0 }, { x: 0, y: 1, z: 0 }] })
+	})
+})
+
+test('an annotation imported while the notes load is saved once the list says the person may edit', async () => {
+	const { annotation, notes } = setup()
+	let answer
+	const api = fakeApi({ list: jest.fn().mockImplementation(() => new Promise((resolve) => { answer = resolve })) })
+	const loading = notes.load(api)
+	// An import adds through the same hook, whatever canAdd says
+	const item = annotation.userAdd({ point: new THREE.Vector3(11, 0, 0), text: 'Imported' })
+	expect(item.meta.saveState).toBe('local')
+
+	answer({ canEdit: true, notes: [], private: [] })
+	await loading
+	await flushPromises()
+
+	expect(api.create).toHaveBeenCalledWith('annotation', { space: 'model', point: { x: 1, y: 0, z: 0 }, text: 'Imported' })
+	expect(item.meta.saveState).toBe('saved')
+})

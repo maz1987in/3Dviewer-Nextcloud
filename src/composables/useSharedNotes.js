@@ -268,6 +268,10 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 			track(item)
 			if (!canEdit.value) {
 				item.meta.saveState = 'local'
+				// Saved later if the list says this person may edit (load()): through the file,
+				// model and place it was taken on, whatever opens or turns before then
+				const root = getModelRoot()
+				itemApi.set(item, { api, gen: generation, root, where: placeOf(kind, item, root) })
 				return
 			}
 			create(kind, item)
@@ -392,6 +396,19 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 		for (const note of data.notes) place(note, root, data.canEdit ? 'saved' : 'shared', notesApi, gen)
 		for (const note of data.private) place(note, root, 'private', notesApi, gen)
 		status.value = data.canEdit ? 'saved' : 'readonly'
+		if (data.canEdit) {
+			// Measure stays on across a switch, so a distance or angle can be taken before the
+			// list said whether this person may edit: it waited, and is saved now
+			for (const kind of ['annotation', 'measurement']) {
+				const list = kind === 'annotation' ? annotation.annotations?.value : measurement.measurements?.value
+				for (const entry of [...(list ?? [])]) {
+					const item = live(entry)
+					if (item.meta?.saveState === 'local' && item.meta.noteId === null && !item.meta.deleted) {
+						create(kind, item)
+					}
+				}
+			}
+		}
 	}
 
 	const retry = async (kind, view) => {
