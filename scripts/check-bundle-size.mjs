@@ -137,7 +137,10 @@ const BUDGETS = [
   // says the rest were not loaded, apart from the files it could not find (skippedFiles and
   // utils/skippedFilesToast.js), on top of the reference-loop guard of #375:
   // 427.8 KB raw, 121.6 KB gzip, 0.1 KB over the old limit.
-  { pattern: /^App-.*\.chunk\.mjs$/, name: 'app', maxRaw: 440000, maxGzip: 125000 },
+  // Gzip 125 KB → 126 KB: shared notes save a measurement taken while a file's notes load
+  // (#402), and the annotations JSON file is written and read on the model (notesFileSpace.js,
+  // useSharedNotes.placeOnModel): 428.9 KB raw, 122.1 KB gzip, 4 B over the old limit.
+  { pattern: /^App-.*\.chunk\.mjs$/, name: 'app', maxRaw: 440000, maxGzip: 126000 },
   { pattern: /^three-core-.*\.chunk\.mjs$/, name: 'three-core', maxRaw: 800000, maxGzip: 210000 }, // Three.js core
   // Three chunks are named index-<hash>: the main one, a ~280 KB one and a 250-byte one.
   // This used to separate them with /^index-[A-Z][a-z]/, written to exclude one specific
