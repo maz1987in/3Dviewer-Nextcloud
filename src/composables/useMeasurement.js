@@ -192,14 +192,23 @@ export function useMeasurement() {
 		}
 	}
 
+	/**
+	 * Every distance's reading in the current unit and scale. Each entry is changed in
+	 * place: shared notes know a measurement by its entry, to save it or retry its save.
+	 */
+	const recalculateReadings = () => {
+		for (const m of measurements.value) {
+			if (m.type !== 'angle') {
+				Object.assign(m, convertDistance(m.distance))
+			}
+		}
+	}
+
 	// Show every reading in a unit, without saying who chose it
 	const applyUnit = (unit) => {
 		const oldUnit = currentUnit.value
 		currentUnit.value = unit
-		// Recalculate all existing measurements
-		measurements.value = measurements.value.map(m => (m.type === 'angle'
-			? m
-			: { ...m, ...convertDistance(m.distance) }))
+		recalculateReadings()
 		// Update all text labels on 3D objects
 		updateAllTextLabels()
 		logger.info('useMeasurement', 'Unit changed', { unit, oldUnit, measurementCount: measurements.value.length })
@@ -258,10 +267,7 @@ export function useMeasurement() {
 
 		modelScale.value = scale
 		fileScale.value = Number.isFinite(perFileUnit) && perFileUnit > 0 ? perFileUnit : scale
-		// Recalculate all existing measurements
-		measurements.value = measurements.value.map(m => (m.type === 'angle'
-			? m
-			: { ...m, ...convertDistance(m.distance) }))
+		recalculateReadings()
 		// Update all text labels on 3D objects
 		updateAllTextLabels()
 		logger.info('useMeasurement', 'Model scale updated', { scale })

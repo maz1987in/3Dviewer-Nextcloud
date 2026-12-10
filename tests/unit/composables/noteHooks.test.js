@@ -193,3 +193,44 @@ describe('useMeasurement note hooks', () => {
 		expect(a.id).not.toBe(b.id)
 	})
 })
+
+describe('a distance whose save failed, after its unit changed', () => {
+	const { readonly } = require('vue')
+	const { useSharedNotes } = require('../../../src/composables/useSharedNotes.js')
+	const flushPromises = () => new Promise(resolve => setTimeout(resolve, 0))
+
+	test('is saved by Retry where it was taken, once, though its reading was recalculated', async () => {
+		const scene = sceneWithModel()
+		const root = new THREE.Group()
+		scene.add(root)
+		const annotation = useAnnotation()
+		const measurement = useMeasurement()
+		annotation.init(scene)
+		measurement.init(scene)
+		const notes = useSharedNotes({ annotation, measurement, getModelRoot: () => root, notify: jest.fn() })
+		const api = {
+			readOnly: false,
+			list: jest.fn().mockResolvedValue({ canEdit: true, notes: [], private: [] }),
+			create: jest.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ id: 9, author: null }),
+			update: jest.fn().mockResolvedValue({}),
+			remove: jest.fn().mockResolvedValue(undefined),
+		}
+		await notes.load(api)
+		measurement.addMeasurement('distance', [new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 1, 0)])
+		await flushPromises()
+		expect(measurement.measurements.value[0].meta.saveState).toBe('failed')
+
+		// The file's unit arrives: every reading is recalculated
+		measurement.setModelScale(25.4)
+		// and the model is moved
+		root.position.set(40, 0, 0)
+		root.updateMatrixWorld(true)
+		// Retry, from the panel's read-only list
+		await notes.retry('measurement', readonly(measurement.measurements.value[0]))
+
+		expect(api.create).toHaveBeenLastCalledWith('measurement', { space: 'model', points: [{ x: 0, y: 0, z: 0 }, { x: 0, y: 1, z: 0 }] })
+		expect(measurement.measurements.value[0].meta).toMatchObject({ noteId: 9, saveState: 'saved' })
+		await notes.retry('measurement', readonly(measurement.measurements.value[0]))
+		expect(api.create).toHaveBeenCalledTimes(2)
+	})
+})
