@@ -4109,7 +4109,8 @@ export default {
 				// Export based on format
 				switch (format.toLowerCase()) {
 				case 'glb':
-					await exportComposable.exportAsGLB(modelRoot.value, baseFilename, { onFile, shownOnly: onlyShown, chosen })
+					// glTF is in metres: an STL's millimetres are written as thousandths
+					await exportComposable.exportAsGLB(modelRoot.value, baseFilename, { millimetresPerUnit: modelMillimetresPerUnit.value, onFile, shownOnly: onlyShown, chosen })
 					exported(`${baseFilename}.glb`)
 					break
 				case 'stl':
@@ -4129,7 +4130,7 @@ export default {
 						'3mf': exportComposable.exportAs3MF,
 						usdz: exportComposable.exportAsUSDZ,
 					}
-					// 3MF and USDZ carry a real size: a glTF is in metres, an STL in millimetres
+					// 3MF and USDZ carry a real size too: a glTF is in metres, an STL in millimetres
 					await exporters[ext](modelRoot.value, baseFilename, {
 						millimetresPerUnit: modelMillimetresPerUnit.value,
 						onFile,

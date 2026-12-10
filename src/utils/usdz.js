@@ -52,16 +52,28 @@ export async function buildUsdz(object, { millimetresPerUnit = 1 } = {}) {
 		throw new NothingToExportError('USDZ')
 	}
 	const { USDZExporter } = await import('three/examples/jsm/exporters/USDZExporter.js')
+	return new USDZExporter().parseAsync(inMetres(object, millimetresPerUnit))
+}
+
+/**
+ * The model for an exporter that writes metres (USDZ, glTF): the model itself when a
+ * scene unit is a metre already, or else a group named "Model" that scales it to metres.
+ * The model is listed as the group's child for the exporter only, which reads each
+ * object's local matrix and its children; it is not moved out of the scene.
+ *
+ * @param {THREE.Object3D} object - The model
+ * @param {number} millimetresPerUnit - Millimetres per scene unit (utils/sourceUnits.js)
+ * @return {THREE.Object3D} What to give the exporter
+ */
+export function inMetres(object, millimetresPerUnit) {
 	const metresPerUnit = millimetresPerUnit / 1000
-	if (metresPerUnit === 1) {
-		return new USDZExporter().parseAsync(object)
+	if (metresPerUnit === 1 || !(Number.isFinite(metresPerUnit) && metresPerUnit > 0)) {
+		return object
 	}
-	const inMetres = new Group()
-	inMetres.name = 'Model'
-	inMetres.scale.setScalar(metresPerUnit)
-	inMetres.updateMatrix()
-	// Listed as its child for the exporter only, which reads each object's local
-	// matrix and its children; the model is not moved out of the scene.
-	inMetres.children = [object]
-	return new USDZExporter().parseAsync(inMetres)
+	const group = new Group()
+	group.name = 'Model'
+	group.scale.setScalar(metresPerUnit)
+	group.updateMatrix()
+	group.children = [object]
+	return group
 }

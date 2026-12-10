@@ -17,8 +17,8 @@ const panel = (page: Page) => page.locator('.slide-out-panel')
 const saveButton = (page: Page) => panel(page).getByRole('button', { name: /next to the model$/ })
 
 /** Open the model, and the panel's Export section. */
-async function open(page: Page, viewer?: Parameters<typeof openViewer>[3]) {
-	const result = await openViewer(page, server.url, MODEL, viewer)
+async function open(page: Page, viewer?: Parameters<typeof openViewer>[3], model: { id: number, name: string, body: string } = MODEL) {
+	const result = await openViewer(page, server.url, model, viewer)
 	const header = page.locator('.slide-out-panel .section-header[aria-controls="panel-section-export"]')
 	if (await header.getAttribute('aria-expanded') !== 'true') {
 		await header.click()
@@ -116,4 +116,87 @@ test('a full Nextcloud says so, and the button works again', async ({ page }) =>
 	await expect.poll(() => puts.length).toBe(1)
 	await expect(page.getByText('There isn\'t enough space in your Nextcloud to save it. Download it instead.')).toBeVisible()
 	await expect(saveButton(page)).not.toHaveAttribute('aria-disabled', 'true')
+})
+
+/** A column-major 4×4 product, a·b */
+function multiply(a: number[], b: number[]): number[] {
+	const out = new Array(16).fill(0)
+	for (let column = 0; column < 4; column++) {
+		for (let row = 0; row < 4; row++) {
+			for (let k = 0; k < 4; k++) out[column * 4 + row] += a[k * 4 + row] * b[column * 4 + k]
+		}
+	}
+	return out
+}
+
+/** A node's local matrix, from its `matrix` or its scale and translation (none here rotate) */
+function localMatrix(node: any): number[] {
+	if (node.matrix) return node.matrix
+	const [sx, sy, sz] = node.scale ?? [1, 1, 1]
+	const [tx, ty, tz] = node.translation ?? [0, 0, 0]
+	return [sx, 0, 0, 0, 0, sy, 0, 0, 0, 0, sz, 0, tx, ty, tz, 1]
+}
+
+/** How wide a GLB's model is along x, in the file's metres, as a glTF reader places it */
+function glbWidth(glb: Buffer): number {
+	const json = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString('utf8'))
+	let min = Infinity
+	let max = -Infinity
+	const visit = (index: number, parent: number[]) => {
+		const node = json.nodes[index]
+		const matrix = multiply(parent, localMatrix(node))
+		if (node.mesh !== undefined) {
+			for (const primitive of json.meshes[node.mesh].primitives) {
+				const accessor = json.accessors[primitive.attributes.POSITION]
+				for (const x of [accessor.min[0], accessor.max[0]]) {
+					// Scale and translation only: x maps to x
+					const placed = matrix[0] * x + matrix[12]
+					min = Math.min(min, placed)
+					max = Math.max(max, placed)
+				}
+			}
+		}
+		for (const child of node.children ?? []) visit(child, matrix)
+	}
+	for (const index of json.scenes[json.scene ?? 0].nodes) visit(index, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])
+	return max - min
+}
+
+// A glTF triangle 10 units across: glTF is metres by specification
+const GLTF = {
+	id: 7182,
+	name: 'triangle.gltf',
+	body: JSON.stringify({
+		asset: { version: '2.0' },
+		scene: 0,
+		scenes: [{ nodes: [0] }],
+		nodes: [{ mesh: 0 }],
+		meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
+		buffers: [{ byteLength: 36, uri: 'data:application/octet-stream;base64,' + Buffer.from(new Float32Array([0, 0, 0, 10, 0, 0, 0, 10, 0]).buffer).toString('base64') }],
+		bufferViews: [{ buffer: 0, byteLength: 36 }],
+		accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3', min: [0, 0, 0], max: [10, 10, 0] }],
+	}),
+}
+
+/** Save the model as a GLB next to it, and give back how wide the GLB's model is */
+async function savedGlbWidth(page: Page, viewer: Parameters<typeof openViewer>[3], model?: { id: number, name: string, body: string }) {
+	const puts = await mockFolder(page, 'RGDNVCK')
+	const { errors } = await open(page, viewer, model)
+	if (viewer?.unit) {
+		// The unit saved for the file arrives after the model; save once it has
+		await page.waitForFunction((unit) => (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer.fileUnitChosen === unit, viewer.unit)
+	}
+	await expect(saveButton(page)).toHaveText('Save GLB next to the model')
+	await saveButton(page).click()
+	await expect.poll(() => puts.length).toBe(1)
+	expect(errors).toEqual([])
+	return glbWidth(puts[0].body)
+}
+
+test('a GLB is in metres, as glTF is: a cube whose unit is the inch, 10 across, is 0.254', async ({ page }) => {
+	expect(await savedGlbWidth(page, { user: 'alice', unit: 'in' })).toBeCloseTo(0.254, 6)
+})
+
+test('a GLB of a glTF keeps its metres: a triangle 10 across stays 10', async ({ page }) => {
+	expect(await savedGlbWidth(page, { user: 'alice' }, GLTF)).toBeCloseTo(10, 6)
 })

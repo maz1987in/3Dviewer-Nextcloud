@@ -105,3 +105,78 @@ describe('a GLB of G-code', () => {
 		expect(material.color.getHex()).toBe(0xff0000)
 	})
 })
+
+/**
+ * The size of a GLB's model in metres, as a glTF reader places it: each mesh's positions
+ * through the matrices of the nodes above it.
+ *
+ * @param {object} json - The GLB's JSON chunk
+ * @return {THREE.Vector3} Its size
+ */
+function glbSize(json) {
+	const box = new THREE.Box3()
+	const visit = (index, parentMatrix) => {
+		const node = json.nodes[index]
+		const local = new THREE.Matrix4()
+		if (node.matrix) {
+			local.fromArray(node.matrix)
+		} else {
+			local.compose(
+				new THREE.Vector3(...(node.translation ?? [0, 0, 0])),
+				new THREE.Quaternion(...(node.rotation ?? [0, 0, 0, 1])),
+				new THREE.Vector3(...(node.scale ?? [1, 1, 1])),
+			)
+		}
+		const matrix = parentMatrix.clone().multiply(local)
+		if (node.mesh !== undefined) {
+			for (const primitive of json.meshes[node.mesh].primitives) {
+				const accessor = json.accessors[primitive.attributes.POSITION]
+				box.union(new THREE.Box3(new THREE.Vector3(...accessor.min), new THREE.Vector3(...accessor.max)).applyMatrix4(matrix))
+			}
+		}
+		for (const child of node.children ?? []) {
+			visit(child, matrix)
+		}
+	}
+	for (const index of json.scenes[json.scene ?? 0].nodes) {
+		visit(index, new THREE.Matrix4())
+	}
+	return box.getSize(new THREE.Vector3())
+}
+
+describe('a GLB of a model in millimetres', () => {
+	/** A 20 mm cube, as an STL opens: one scene unit a millimetre */
+	function cube() {
+		const root = new THREE.Group()
+		root.add(new THREE.Mesh(new THREE.BoxGeometry(20, 20, 20), new THREE.MeshStandardMaterial()))
+		root.children[0].position.set(5, 0, 0)
+		new THREE.Scene().add(root)
+		return root
+	}
+
+	async function writeGlb(root, options) {
+		let file = null
+		await useExport().exportAsGLB(root, 'model', { paced: false, onFile: async (blob) => { file = new Uint8Array(await blob.arrayBuffer()) }, ...options })
+		return glbJson(file)
+	}
+
+	it('is written in metres, as glTF is: a 20 mm cube 0.02 across', async () => {
+		const root = cube()
+
+		const size = glbSize(await writeGlb(root, { millimetresPerUnit: 1 }))
+
+		expect(size.x).toBeCloseTo(0.02, 6)
+		expect(size.y).toBeCloseTo(0.02, 6)
+		expect(size.z).toBeCloseTo(0.02, 6)
+		// The model in the viewer is left as it was
+		expect(root.parent.type).toBe('Scene')
+		expect(root.scale.x).toBe(1)
+	})
+
+	it('of a model already in metres, as a glTF opens, is written as it is', async () => {
+		const json = await writeGlb(cube(), { millimetresPerUnit: 1000 })
+
+		expect(glbSize(json).x).toBeCloseTo(20, 6)
+		expect(json.nodes.some((node) => node.name === 'Model')).toBe(false)
+	})
+})
