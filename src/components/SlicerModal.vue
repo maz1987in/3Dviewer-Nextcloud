@@ -250,6 +250,8 @@ export default {
 
 		// Local state
 		const exporting = ref(false)
+		// Counts sends and closes: a send whose number is no longer this one is stale
+		let sendAttempt = 0
 		const exportMessage = ref('')
 		const errorMessage = ref(null)
 		const tempBlobUrl = ref(null)
@@ -491,6 +493,10 @@ export default {
 		 * @param {string} slicerId - Slicer ID
 		 */
 		const handleOpenInSlicer = async (slicerId) => {
+			// Closing the dialog, or another send, makes this one stale: from then on it
+			// changes nothing the person sees, so a dialog opened since is left alone
+			const attempt = ++sendAttempt
+			const stale = () => attempt !== sendAttempt
 			try {
 				const slicer = slicerIntegration.getSlicerById(slicerId)
 
@@ -522,6 +528,9 @@ export default {
 					}
 					blob = await exportModel(fmt)
 				}
+				if (stale()) {
+					return
+				}
 
 				if (slicer.supportLevel === 'download-only') {
 					exporting.value = true
@@ -530,6 +539,9 @@ export default {
 					exportMessage.value = t('threedviewer', '{name} cannot open a file from a Nextcloud link, so it was downloaded. Open it in {name}.', { name: slicer.name })
 					logger.info('SlicerModal', 'Downloaded for a slicer no link opens', { slicerId, filename })
 					await new Promise(resolve => setTimeout(resolve, 3500))
+					if (stale()) {
+						return
+					}
 					emit('success', { slicerId, method: 'download' })
 					exporting.value = false
 					return
@@ -554,6 +566,17 @@ export default {
 						throw new Error('Server did not return download URL')
 					}
 
+					// Auto-cleanup after 2 minutes (share will auto-expire tomorrow anyway),
+					// whatever becomes of this send
+					setTimeout(() => {
+						deleteTempFile(data.fileId)
+							.catch(err => logger.warn('SlicerModal', 'Auto-cleanup failed', err))
+					}, 120000)
+					// Closed before the link came: the slicer is not opened
+					if (stale()) {
+						return
+					}
+
 					lastShareUrl.value = data.downloadUrl
 
 					logger.info('SlicerModal', 'Got public share URL', {
@@ -570,6 +593,9 @@ export default {
 
 					// Wait for the error detection timeout (2 seconds in useSlicerIntegration)
 					await new Promise(resolve => setTimeout(resolve, 2500))
+					if (stale()) {
+						return
+					}
 
 					// Check if there was an error (scheme not registered)
 					if (slicerIntegration.error.value) {
@@ -589,12 +615,18 @@ export default {
 
 						// Wait a bit then offer download
 						await new Promise(resolve => setTimeout(resolve, 500))
+						if (stale()) {
+							return
+						}
 
 						// Auto-download as fallback
 						window.open(data.downloadUrl, '_blank')
 						logger.warn('SlicerModal', 'Slicer not installed, downloading file', { slicerId })
 
 						await new Promise(resolve => setTimeout(resolve, 2000))
+						if (stale()) {
+							return
+						}
 						exporting.value = false
 
 						// Clear error for next attempt
@@ -616,22 +648,25 @@ export default {
 					}
 
 					await new Promise(resolve => setTimeout(resolve, 2000))
+					if (stale()) {
+						return
+					}
 
 					emit('success', { slicerId, method: success ? 'url-scheme' : 'download', shareToken: data.shareToken })
 					exporting.value = false
-
-					// Auto-cleanup after 2 minutes (share will auto-expire tomorrow anyway)
-					setTimeout(() => {
-						deleteTempFile(data.fileId)
-							.catch(err => logger.warn('SlicerModal', 'Auto-cleanup failed', err))
-					}, 120000)
 
 				} catch (serverError) {
 					// Server approach failed, fallback to direct download
 					logger.warn('SlicerModal', 'Server upload failed, using direct download', serverError)
 
+					if (stale()) {
+						return
+					}
 					exportMessage.value = t('threedviewer', 'Downloading file...')
 					await new Promise(resolve => setTimeout(resolve, 200))
+					if (stale()) {
+						return
+					}
 
 					downloadBlob(blob, filename)
 
@@ -639,6 +674,9 @@ export default {
 
 					exportMessage.value = t('threedviewer', 'Downloaded! Open the file in {name}', { name: slicer.name })
 					await new Promise(resolve => setTimeout(resolve, 2500))
+					if (stale()) {
+						return
+					}
 
 					emit('success', { slicerId, method: 'download' })
 					exporting.value = false
@@ -647,6 +685,9 @@ export default {
 				}
 			} catch (error) {
 				logger.error('SlicerModal', 'Failed to open in slicer', error)
+				if (stale()) {
+					return
+				}
 				errorMessage.value = t('threedviewer', 'Failed to prepare file: {error}', { error: error.message })
 				exporting.value = false
 				emit('error', error)
@@ -666,6 +707,8 @@ export default {
 			if (isOpen) {
 				nextTick(() => focusTrap.activate())
 			} else {
+				// A send under way changes nothing from here on
+				sendAttempt++
 				focusTrap.deactivate()
 				exporting.value = false
 				errorMessage.value = null
