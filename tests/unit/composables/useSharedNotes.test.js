@@ -1056,6 +1056,22 @@ describe('notes that wait for the model to be ready', () => {
 		expect(notes.status.value).toBe('saved')
 	})
 
+	test('are drawn after a few seconds through the model as it is, when it is never readied', async () => {
+		jest.useFakeTimers()
+		const { annotation, notes, root } = setup()
+		const api = fakeApi({ list: jest.fn().mockResolvedValue({ canEdit: true, private: [], notes: [{ id: 3, type: 'annotation', author: null, payload: { space: 'model', point: { x: 1, y: 0, z: 0 }, text: 'A' } }] }) })
+
+		const loading = notes.load(api, { ready: new Promise(() => {}) })
+		await jest.advanceTimersByTimeAsync(5000)
+		expect(annotation.items).toHaveLength(0)
+		await jest.advanceTimersByTimeAsync(5000)
+		await loading
+
+		expect(annotation.items).toHaveLength(1)
+		expect(annotation.items[0].point).toMatchObject({ x: 11, y: 0, z: 0 })
+		expect(notes.status.value).toBe('saved')
+	})
+
 	test('of a file left while they waited are not drawn on the next one', async () => {
 		const { annotation, notes } = setup()
 		const note = (id, text) => ({ canEdit: true, private: [], notes: [{ id, type: 'annotation', author: null, payload: { space: 'model', point: { x: 1, y: 0, z: 0 }, text } }] })
