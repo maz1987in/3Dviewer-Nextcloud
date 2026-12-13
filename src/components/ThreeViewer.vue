@@ -1372,6 +1372,9 @@ export default {
 
 				// Initialize annotation system
 				annotation.init(scene.value)
+				// Their markers live under the scene: they move with the model root (follow)
+				measurement.followModel(() => toRaw(modelRoot.value))
+				annotation.followModel(() => toRaw(modelRoot.value))
 
 				// Initialize clipping plane system
 				clippingPlane.init(renderer.value, scene.value)
@@ -2504,6 +2507,9 @@ export default {
 			comparison.syncOverlay(modelRoot.value)
 			// Print check's overlays follow their parts, and a moved model is measured again
 			printCheck.value?.onFrame()
+			// Annotations and measurements stay on the model when it is moved, turned or scaled
+			annotation.follow()
+			measurement.follow()
 			// Compare's change colours are shown only while their part is
 			versionChanges.value?.sync()
 

@@ -16,6 +16,7 @@ import {
 	updateTextMesh,
 } from '../utils/modelScaleUtils.js'
 import { applyMarkerLook } from '../utils/noteReview.js'
+import { createRootFollower } from '../utils/rootFollower.js'
 
 // Visual sizing configuration for annotations (percentages of model size)
 const ANNOTATION_SIZING = (VIEWER_CONFIG.visualSizing && VIEWER_CONFIG.visualSizing.annotation) || {
@@ -56,6 +57,27 @@ export function useAnnotation() {
 	// Date.now() alone collides when notes are drawn in the same millisecond on load.
 	let idSequence = 0
 	const nextId = () => `${Date.now()}-${++idSequence}`
+
+	/*
+	 * The markers live under the scene and the model root moves (the transform gizmo, Reset,
+	 * Lay on a face, a scan's "up"): each annotation moves by the root's change since it was
+	 * placed, its label by as much as its point, so it stays the same height above it.
+	 */
+	let follower = null
+	const followModel = (getRoot) => { follower = getRoot ? createRootFollower(getRoot) : null }
+	const follow = () => {
+		const change = follower?.change()
+		if (!change) {
+			return
+		}
+		for (const annotation of annotations.value) {
+			const was = annotation.point.clone()
+			annotation.point.applyMatrix4(change)
+			const moved = annotation.point.clone().sub(was)
+			toRaw(annotation.pointMesh)?.position.add(moved)
+			toRaw(annotation.textMesh)?.position.add(moved)
+		}
+	}
 
 	// Computed properties
 	const hasAnnotations = computed(() => annotations.value.length > 0)
@@ -132,6 +154,8 @@ export function useAnnotation() {
 	// Add annotation point
 	const addAnnotationPoint = (point, { silent = false, text, meta } = {}) => {
 		try {
+			// Placed through the root as it is now: what came before has to catch up first
+			follow()
 			annotations.value.push({
 				id: nextId(),
 				point: point.clone(),
@@ -530,6 +554,8 @@ export function useAnnotation() {
 
 		// Methods
 		init,
+		followModel,
+		follow,
 		updateModelScale,
 		toggleAnnotation,
 		handleClick,

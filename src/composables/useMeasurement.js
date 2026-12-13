@@ -13,6 +13,7 @@ import {
 } from '../utils/modelScaleUtils.js'
 import { displayLengthFactor, formatLength } from '../utils/sourceUnits.js'
 import { applyMarkerLook } from '../utils/noteReview.js'
+import { createRootFollower } from '../utils/rootFollower.js'
 
 // Unit conversion factors from config
 const UNIT_SCALES = VIEWER_CONFIG.measurement.unitScales
@@ -126,6 +127,76 @@ export function useMeasurement() {
 	// Date.now() alone collides when notes are drawn in the same millisecond on load.
 	let idSequence = 0
 	const nextId = () => `${Date.now()}-${++idSequence}`
+
+	/*
+	 * The markers live under the scene and the model root moves (the transform gizmo, Reset,
+	 * Lay on a face, a scan's "up"): each measurement, and each point picked for the next,
+	 * moves by the root's change since it was placed. A distance then reads what the model
+	 * shows, as a new measurement of the same points would; each entry is changed in place,
+	 * as shared notes know a measurement by its entry.
+	 */
+	let follower = null
+	const followModel = (getRoot) => { follower = getRoot ? createRootFollower(getRoot) : null }
+	const placeLeg = (line, start, end) => {
+		const direction = new THREE.Vector3().subVectors(end, start)
+		const length = direction.length()
+		if (length === 0) {
+			return
+		}
+		line.position.copy(start).addScaledVector(direction, 0.5)
+		line.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize())
+		line.scale.set(1, length / line.geometry.parameters.height, 1)
+	}
+	const follow = () => {
+		const change = follower?.change()
+		if (!change) {
+			return
+		}
+		for (const point of points.value) {
+			point.applyMatrix4(change)
+		}
+		for (const marker of pendingPointMeshes) {
+			marker?.position.applyMatrix4(change)
+		}
+		for (const m of measurements.value) {
+			const anchorWas = m.midpoint.clone()
+			const readingWas = m.formatted
+			m.point1.applyMatrix4(change)
+			m.point2.applyMatrix4(change)
+			if (m.type === 'angle') {
+				m.vertex.applyMatrix4(change)
+				const angle = computeAngle(m.point1, m.vertex, m.point2)
+				Object.assign(m, { angle, ...formatAngle(angle) })
+				m.midpoint.copy(angleLabelPosition(m.point1, m.vertex, m.point2))
+			} else {
+				m.distance = m.point1.distanceTo(m.point2)
+				Object.assign(m, convertDistance(m.distance))
+				m.midpoint.addVectors(m.point1, m.point2).multiplyScalar(0.5)
+			}
+			const objects = measurementObjects.get(m.id)
+			if (!objects) {
+				continue
+			}
+			for (const marker of objects.points) {
+				marker.position.applyMatrix4(change)
+			}
+			for (const line of objects.lines) {
+				const [a, b] = line.userData.ends ?? []
+				if (a && b) {
+					placeLeg(line, m[a], m[b])
+				}
+			}
+			if (objects.text) {
+				objects.text.position.add(m.midpoint.clone().sub(anchorWas))
+				if (m.formatted !== readingWas) {
+					updateTextMesh(objects.text, m.formatted, {
+						textColor: MARKER_COLORS.measurement,
+						bgColor: MARKER_COLORS.labelSurface,
+					})
+				}
+			}
+		}
+	}
 
 	// Computed properties
 	const hasPoints = computed(() => points.value.length > 0)
@@ -344,6 +415,8 @@ export function useMeasurement() {
 
 	// Add a measurement point
 	const addMeasurementPoint = (point) => {
+		// Picked through the root as it is now: what came before has to catch up first
+		follow()
 		// An angle's legs need length. A second click on the point just picked (usually a
 		// double click) would leave the angle undefined and read 0°, so it is not taken.
 		const previous = points.value[points.value.length - 1]
@@ -382,6 +455,8 @@ export function useMeasurement() {
 		if (measured.length !== (type === 'angle' ? 3 : 2)) {
 			throw new Error(`A ${type} measurement needs ${type === 'angle' ? 3 : 2} points`)
 		}
+		// Placed through the root as it is now: what came before has to catch up first
+		follow()
 		cancelPendingPoint()
 		const markers = measured.map(createPointIndicator)
 		return finishMeasurement(type, measured.map(p => p.clone()), markers, { silent, meta })
@@ -510,12 +585,18 @@ export function useMeasurement() {
 
 		// Legs: one for a distance, two meeting at the vertex for an angle
 		const legs = type === 'angle'
-			? [[measurement.vertex, measurement.point1], [measurement.vertex, measurement.point2]]
-			: [[measurement.point1, measurement.point2]]
+			? [['vertex', 'point1'], ['vertex', 'point2']]
+			: [['point1', 'point2']]
+		const drawLeg = ([a, b]) => {
+			const line = createMeasurementLine(measurement[a], measurement[b], id)
+			// Which points it joins, to be set again when the model moves (follow)
+			if (line) line.userData.ends = [a, b]
+			return line
+		}
 
 		measurementObjects.set(id, {
 			points: markers.filter(Boolean),
-			lines: legs.map(([a, b]) => createMeasurementLine(a, b, id)).filter(Boolean),
+			lines: legs.map(drawLeg).filter(Boolean),
 			text: createMeasurementText(measurement.formatted, measurement.midpoint),
 		})
 
@@ -731,6 +812,8 @@ export function useMeasurement() {
 
 		// Methods
 		init,
+		followModel,
+		follow,
 		updateVisualScale,
 		toggleMeasurement,
 		handleClick,
