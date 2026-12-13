@@ -284,6 +284,10 @@ test('retry succeeds after user cancel', async ({ page }) => {
   await page.goto(baseURL + '/smoke-temp.html')
   await page.waitForSelector('#threedviewer', { timeout: 8000 })
   await page.waitForFunction(() => (window as any).__LOAD_STARTED === true, { timeout: 8000 })
+  // __LOAD_STARTED is set before the viewer starts its load. Cancelled before then, the
+  // load stops before it asks for the model, and the first request, the one held above,
+  // would be the retry's: wait until the load has asked for the model.
+  await expect.poll(() => fetchCallCount, { timeout: 8000 }).toBeGreaterThan(0)
 
   // Cancel the first (hanging) fetch.
   await page.evaluate(() => { (window as any).__THREEDVIEWER_VIEWER.cancelLoad() })
