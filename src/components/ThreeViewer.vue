@@ -2102,20 +2102,24 @@ export default {
 					if (fileId && fileId !== 'comparison') {
 						const share = getPublicShareContext()
 						const linkedNote = linkedView?.note ?? null
-						sharedNotes.load(createNotesApi({ fileId, shareToken: share?.token ?? null }))
-							.then(() => { if (linkedNote) focusLinkedNote(linkedNote) })
-							.catch((e) => {
-								logger.warn('ThreeViewer', 'Loading notes failed', e)
-							})
 						// The unit chosen for a file that records none; an answer for a model
 						// since replaced is dropped by useFileUnit
 						const settingsApi = createFileSettingsApi({ fileId, shareToken: share?.token ?? null })
 						fileUnit.load(settingsApi)
 							.then((changed) => { if (changed) applyChosenUnit() })
-						// Which way is up for a scan or splat; an answer for a model since replaced is dropped
-						if (cloud || splatMeta) {
-							fileUp.load(settingsApi).then((changed) => { if (changed) turnModel(fileUp.state.value.up) })
-						}
+						// Which way is up for a scan or splat; an answer for a model since replaced
+						// is dropped. Its notes are drawn once it has turned: they are placed through
+						// the model as it is when they are drawn, and do not move with it afterwards.
+						const turned = (cloud || splatMeta)
+							? fileUp.load(settingsApi)
+								.then((changed) => (changed ? turnModel(fileUp.state.value.up) : undefined))
+								.catch((e) => { logger.warn('ThreeViewer', 'Which way is up not applied', e) })
+							: null
+						sharedNotes.load(createNotesApi({ fileId, shareToken: share?.token ?? null }), { ready: turned })
+							.then(() => { if (linkedNote) focusLinkedNote(linkedNote) })
+							.catch((e) => {
+								logger.warn('ThreeViewer', 'Loading notes failed', e)
+							})
 					}
 
 					// Capture a thumbnail once per file version (if enabled). It is rendered
