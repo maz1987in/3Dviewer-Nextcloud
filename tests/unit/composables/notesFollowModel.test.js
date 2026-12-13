@@ -143,4 +143,32 @@ describe('a measurement follows the model', () => {
 		close(item.point1, { x: 0, y: 3, z: 0 })
 		close(item.point2, { x: 1, y: 3, z: 0 })
 	})
+
+	test('a reading is not written again when a move leaves the distance as it was', () => {
+		const { scene, root } = sceneWithRoot()
+		const m = useMeasurement()
+		m.init(scene)
+		m.followModel(() => root)
+		const item = m.addMeasurementFromNote(new THREE.Vector3(0, 0, 0), new THREE.Vector3(1, 0, 0), { noteId: 4, author: null, saveState: 'saved' })
+		const reading = { distance: item.distance, value: item.value }
+
+		root.rotation.set(0.7, 0.2, 0)
+		m.follow()
+
+		expect({ distance: item.distance, value: item.value }).toEqual(reading)
+	})
+
+	test('moving the whole scene, as View in AR does, moves nothing again', () => {
+		const { scene, root } = sceneWithRoot()
+		const m = useMeasurement()
+		m.init(scene)
+		m.followModel(() => root)
+		const item = m.addMeasurementFromNote(new THREE.Vector3(0, 0, 0), new THREE.Vector3(1, 0, 0), { noteId: 5, author: null, saveState: 'saved' })
+
+		scene.scale.set(0.001, 0.001, 0.001)
+		m.follow()
+
+		close(item.point2, { x: 1, y: 0, z: 0 })
+	})
 })
+

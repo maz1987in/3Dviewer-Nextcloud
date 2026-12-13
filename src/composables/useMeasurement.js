@@ -136,7 +136,7 @@ export function useMeasurement() {
 	 * as shared notes know a measurement by its entry.
 	 */
 	let follower = null
-	const followModel = (getRoot) => { follower = getRoot ? createRootFollower(getRoot) : null }
+	const followModel = (getRoot) => { follower = getRoot ? createRootFollower(getRoot, () => measurementGroup.value) : null }
 	const placeLeg = (line, start, end) => {
 		const direction = new THREE.Vector3().subVectors(end, start)
 		const length = direction.length()

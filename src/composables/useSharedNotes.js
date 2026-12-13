@@ -124,8 +124,8 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 	 * Where an item is on its model, without its text: the payload's points, in model space.
 	 * Taken once, when the item is first saved or drawn from a stored note, and sent with
 	 * every later save. The model root can move after that (the transform gizmo, Reset,
-	 * Print check's "Lay on a face", a scan's "Which way is up") while the drawn item stays
-	 * where it was in the scene, so converting it again would move the note on the model.
+	 * Print check's "Lay on a face", a scan's "Which way is up"); the drawn item follows it
+	 * once the tools next look, so a save never depends on its marker having caught up.
 	 *
 	 * @param {'annotation'|'measurement'} kind - the note kind
 	 * @param {object} item - the reactive list entry
@@ -380,8 +380,7 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 	 * @param {object} notesApi - the notes API of the model just opened
 	 * @param {object} [options] - options
 	 * @param {Promise<void>} [options.ready] - settles once the model is where it will stay
-	 *   (a scan turned by its saved up): notes are drawn through it as it is then, and do not
-	 *   follow it afterwards
+	 *   (a scan turned by its saved up): notes are drawn through it as it is then
 	 * @return {Promise<void>}
 	 */
 	const load = async (notesApi, { ready = null } = {}) => {
@@ -507,8 +506,8 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 	}
 
 	/**
-	 * Where a note is on its model, as it was taken or stored: the model can have moved
-	 * since, and its marker with it not. Null for an entry shared notes do not know.
+	 * Where a note is on its model, as it was taken or stored, whatever its marker has done
+	 * since. Null for an entry shared notes do not know.
 	 *
 	 * @param {object} view - a list entry, or the panel's read-only view of one
 	 * @return {?object} `{ space: 'model', point }` or `{ space: 'model', points }`

@@ -142,7 +142,7 @@ const BUDGETS = [
   // useSharedNotes.placeOnModel): 428.9 KB raw, 122.1 KB gzip, 4 B over the old limit.
   // Raw 440 KB → 445 KB: annotations and measurements move with the model root
   // (utils/rootFollower.js and each tool's follow, which run every frame and so stay here):
-  // 429.3 KB → 431.3 KB raw, 122.3 KB → 122.9 KB gzip.
+  // 429.3 KB → 431.6 KB raw, 122.3 KB → 123.0 KB gzip.
   { pattern: /^App-.*\.chunk\.mjs$/, name: 'app', maxRaw: 445000, maxGzip: 126000 },
   { pattern: /^three-core-.*\.chunk\.mjs$/, name: 'three-core', maxRaw: 800000, maxGzip: 210000 }, // Three.js core
   // Three chunks are named index-<hash>: the main one, a ~280 KB one and a 250-byte one.

@@ -64,7 +64,7 @@ export function useAnnotation() {
 	 * placed, its label by as much as its point, so it stays the same height above it.
 	 */
 	let follower = null
-	const followModel = (getRoot) => { follower = getRoot ? createRootFollower(getRoot) : null }
+	const followModel = (getRoot) => { follower = getRoot ? createRootFollower(getRoot, () => annotationGroup.value) : null }
 	const follow = () => {
 		const change = follower?.change()
 		if (!change) {

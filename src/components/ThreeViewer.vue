@@ -2111,8 +2111,8 @@ export default {
 						fileUnit.load(settingsApi)
 							.then((changed) => { if (changed) applyChosenUnit() })
 						// Which way is up for a scan or splat; an answer for a model since replaced
-						// is dropped. Its notes are drawn once it has turned: they are placed through
-						// the model as it is when they are drawn, and do not move with it afterwards.
+						// is dropped. Its notes are drawn once it has turned, through the model as it
+						// is then.
 						const turned = (cloud || splatMeta)
 							? fileUp.load(settingsApi)
 								.then((changed) => (changed ? turnModel(fileUp.state.value.up) : undefined))
