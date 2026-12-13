@@ -1378,9 +1378,8 @@ export default {
 				// and with the part they are on as Exploded view moves the parts: each point is
 				// matched to its part before the parts move
 				explodedView.onBeforeMove(() => {
-					const parts = explodedView.parts()
-					annotation.followParts(parts)
-					measurement.followParts(parts)
+					annotation.followParts(explodedView.parts)
+					measurement.followParts(explodedView.parts)
 				})
 
 				// Initialize clipping plane system

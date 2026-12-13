@@ -1091,3 +1091,26 @@ describe('notes that wait for the model to be ready', () => {
 		expect(apiB.create).toHaveBeenCalledWith('measurement', { space: 'model', points: [{ x: 0, y: 0, z: 0 }, { x: 0, y: 1, z: 0 }] })
 	})
 })
+
+/*
+ * An old note's place on the model comes from what was stored, not from where the tool drew
+ * it: in Exploded view the tool draws it on its part where the part now is.
+ */
+test('a pre-3.6 note is converted from its stored point, though it was drawn elsewhere', async () => {
+	const { annotation, notes } = setup()
+	// What a tool does with a note on a part that has moved
+	const draw = annotation.addAnnotationFromNote
+	annotation.addAnnotationFromNote = (point, text, meta) => draw(point.clone().add(new THREE.Vector3(0, 7, 0)), text, meta)
+	const api = fakeApi({
+		list: jest.fn().mockResolvedValue({
+			canEdit: true,
+			notes: [{ id: 5, type: 'annotation', payload: { space: 'scene', point: { x: 12, y: 0, z: 0 }, text: 'Old' }, author: null }],
+			private: [],
+		}),
+	})
+
+	await notes.load(api)
+	await flushPromises()
+
+	expect(api.update).toHaveBeenCalledWith(5, { space: 'model', point: { x: 2, y: 0, z: 0 }, text: 'Old' })
+})

@@ -84,9 +84,9 @@ export function useAnnotation() {
 		}
 	}
 	/**
-	 * The parts Exploded view is about to move: each annotation on one follows it from now on.
+	 * Exploded view is about to move the parts: each annotation on one follows it from now on.
 	 *
-	 * @param {Array<object>} parts - from useExplodedView's parts()
+	 * @param {function(): Array<object>} parts - useExplodedView's parts, read when matching
 	 */
 	const followParts = (parts) => {
 		if (!followers) {
@@ -94,11 +94,9 @@ export function useAnnotation() {
 		}
 		follow()
 		followers.setParts(parts)
+		const placed = followers.snapshot()
 		for (const annotation of annotations.value) {
-			const was = annotation.point.clone()
-			if (followers.matchAgain(annotation.point)) {
-				moveMarkers(annotation, annotation.point.clone().sub(was))
-			}
+			followers.matchAgain(annotation.point, placed)
 		}
 	}
 
@@ -175,7 +173,7 @@ export function useAnnotation() {
 	}
 
 	// Add annotation point
-	const addAnnotationPoint = (point, { silent = false, text, meta } = {}) => {
+	const addAnnotationPoint = (point, { silent = false, text, meta, together = silent } = {}) => {
 		try {
 			// Placed through the root as it is now: what came before has to catch up first
 			follow()
@@ -193,7 +191,8 @@ export function useAnnotation() {
 			const annotation = annotations.value[annotations.value.length - 1]
 			currentAnnotation.value = annotation
 			// On a part of an exploded model, it is drawn on that part where the part is now
-			followers?.track(annotation.point)
+			// A stored or imported one is placed on the model with the parts together
+			followers?.track(annotation.point, { together })
 
 			annotation.pointMesh = createAnnotationPoint(annotation)
 			annotation.textMesh = createAnnotationText(annotation)
@@ -541,7 +540,8 @@ export function useAnnotation() {
 			const text = typeof item.text === 'string' && item.text.length > 0
 				? Array.from(item.text).slice(0, MAX_ANNOTATION_TEXT).join('')
 				: undefined
-			const fresh = addAnnotationPoint(point, { text })
+			// A file's point is where it is on the model with the parts together
+			const fresh = addAnnotationPoint(point, { text, together: true })
 			if (fresh && typeof item.timestamp === 'string') {
 				fresh.timestamp = item.timestamp
 			}

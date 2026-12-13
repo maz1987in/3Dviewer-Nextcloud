@@ -30,8 +30,8 @@ function twoParts() {
 	return { scene, root, left, right }
 }
 
-// As Exploded view gives them: each part as it is now, and as it is with the parts together
-const partsOf = (meshes, together = {}) => meshes.map((mesh) => {
+// As Exploded view gives them, read whenever asked: each part as it is now, and together
+const partsOf = (meshes, together = {}) => () => meshes.map((mesh) => {
 	mesh.updateWorldMatrix(true, false)
 	return { mesh, placement: mesh.matrixWorld.clone(), assembled: together[mesh.uuid] ?? mesh.matrixWorld.clone() }
 })
@@ -63,11 +63,13 @@ describe('an annotation follows its part', () => {
 	test('drawn while the parts are apart, it is drawn on its part where the part is', () => {
 		const { scene, root, left, right } = twoParts()
 		const together = { [right.uuid]: right.matrixWorld.clone() }
-		right.position.x = 5
 		const a = useAnnotation()
 		a.init(scene)
 		a.followModel(() => root)
+		// Told before the parts move, as Exploded view does
 		a.followParts(partsOf([left, right], together))
+		right.position.x = 5
+		a.follow()
 
 		// A stored note: its point is where it is on the model with the parts together
 		const item = a.addAnnotationFromNote(new THREE.Vector3(2.5, 0, 0), 'Stored', { noteId: 1, author: null, saveState: 'saved' })
@@ -155,7 +157,6 @@ describe('a measurement follows its parts', () => {
 		m.followParts(partsOf([left, right]))
 		right.position.x = 5
 		m.follow()
-		m.followParts(partsOf([left, right]))
 
 		m.addMeasurementPoint(new THREE.Vector3(-0.5, 0, 0))
 		m.addMeasurementPoint(new THREE.Vector3(5.5, 0, 0))
@@ -167,3 +168,48 @@ describe('a measurement follows its parts', () => {
 		expect(item.distance).toBeCloseTo(3)
 	})
 })
+
+describe('with Exploded view itself', () => {
+	const { useExplodedView } = require('../../../src/composables/useExplodedView.js')
+
+	function exploded() {
+		const { scene, root, left, right } = twoParts()
+		const view = useExplodedView()
+		const a = useAnnotation()
+		a.init(scene)
+		a.followModel(() => root)
+		view.onBeforeMove(() => a.followParts(view.parts))
+		view.init(root)
+		return { scene, root, left, right, view, a }
+	}
+
+	test('a note opened while the parts are apart is on its part, and back with it', () => {
+		const { right, view, a } = exploded()
+		view.toggle()
+		const rightFace = () => right.localToWorld(new THREE.Vector3(0.5, 0, 0))
+
+		const item = a.addAnnotationFromNote(new THREE.Vector3(2.5, 0, 0), 'Stored', { noteId: 1, author: null, saveState: 'saved' })
+		close(item.point, rightFace())
+
+		view.setFactor(0)
+		a.follow()
+		close(item.point, { x: 2.5, y: 0, z: 0 })
+	})
+
+	test('a click on no part is left where it was clicked, and no part passing it takes it', () => {
+		const { view, a } = exploded()
+		view.toggle()
+		// Where the right part's face is with the parts together, and nothing is now
+		const item = a.addAnnotationPoint(new THREE.Vector3(2.5, 0, 0))
+		close(item.point, { x: 2.5, y: 0, z: 0 })
+
+		// The parts come together: the right part's face passes through the point, and on
+		view.setFactor(0)
+		a.follow()
+		view.setFactor(1)
+		a.follow()
+
+		close(item.point, { x: 2.5, y: 0, z: 0 })
+	})
+})
+

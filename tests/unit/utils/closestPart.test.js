@@ -32,3 +32,9 @@ describe('closestPart', () => {
 		expect(closestPart(new THREE.Vector3(2, 0, 0), [elsewhere], 1e-3)).toBe(elsewhere)
 	})
 })
+
+test('two parts sharing a face: the first given is the one', () => {
+	const left = box(0)
+	const right = box(1)
+	expect(closestPart(new THREE.Vector3(0.5, 0, 0), [left, right], 1e-3)).toBe(left)
+})

@@ -73,16 +73,22 @@ export function closestPart(point, parts, tolerance) {
 	}
 	byBox.sort((a, b) => a.boxDistance - b.boxDistance)
 
+	// On a surface: no other part can be nearer, and on a face two parts share, the first
+	// given is the one
+	const onSurface = tolerance * 1e-3
 	let found = null
 	let best = tolerance
 	for (const { part, boxDistance } of byBox) {
 		if (boxDistance > best) {
 			break
 		}
-		const distance = distanceToSurface(point, part.mesh, part.placement, tolerance * 1e-3)
-		if (distance <= best) {
+		const distance = distanceToSurface(point, part.mesh, part.placement, onSurface)
+		if (found === null ? distance <= best : distance < best) {
 			best = distance
 			found = part
+			if (best <= onSurface) {
+				break
+			}
 		}
 	}
 	return found

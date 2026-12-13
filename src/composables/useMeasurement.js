@@ -210,9 +210,9 @@ export function useMeasurement() {
 		}
 	}
 	/**
-	 * The parts Exploded view is about to move: each point on one follows it from now on.
+	 * Exploded view is about to move the parts: each point on one follows it from now on.
 	 *
-	 * @param {Array<object>} parts - from useExplodedView's parts()
+	 * @param {function(): Array<object>} parts - useExplodedView's parts, read when matching
 	 */
 	const followParts = (parts) => {
 		if (!followers) {
@@ -220,18 +220,13 @@ export function useMeasurement() {
 		}
 		follow()
 		followers.setParts(parts)
-		points.value.forEach((point, i) => {
-			if (followers.matchAgain(point)) {
-				pendingPointMeshes[i]?.position.copy(point)
-			}
-		})
+		const placed = followers.snapshot()
+		for (const point of points.value) {
+			followers.matchAgain(point, placed)
+		}
 		for (const m of measurements.value) {
-			let moved = false
 			for (const key of pointKeys(m)) {
-				moved = followers.matchAgain(m[key]) || moved
-			}
-			if (moved) {
-				placeAgain(m)
+				followers.matchAgain(m[key], placed)
 			}
 		}
 	}
@@ -500,7 +495,7 @@ export function useMeasurement() {
 		cancelPendingPoint()
 		const placed = measured.map(p => p.clone())
 		// On a part of an exploded model, a point is drawn on that part where the part is now
-		placed.forEach(point => followers?.track(point))
+		placed.forEach(point => followers?.track(point, { together: true }))
 		const markers = placed.map(createPointIndicator)
 		return finishMeasurement(type, placed, markers, { silent, meta })
 	}

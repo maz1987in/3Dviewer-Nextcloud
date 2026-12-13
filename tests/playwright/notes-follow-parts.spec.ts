@@ -63,3 +63,30 @@ test('a note on a part, and a distance from one part to another, follow the part
 	expect(await page.evaluate(`${viewer}.measurement.measurements.value[0].distance`)).toBeGreaterThan(together)
 	expect(errors).toEqual([])
 })
+
+test('a note opened while the parts are apart is drawn on its part, and comes back with it', async ({ page }) => {
+	await openViewer(page, server.url, { id: 7622, name: 'first.obj', body: TWO_CUBES_OBJ }, { user: 'alice', notes: NOTES })
+	await expect.poll(() => page.evaluate(`${viewer}.annotation.annotations.value.length`)).toBe(1)
+	await page.evaluate(`(() => { ${app}.onToggleExplodedView(); ${app}.onSetExplodedFactor(1) })()`)
+
+	// Exploded view stays on for the next model, and its notes are drawn with the parts apart
+	await page.route('**/apps/threedviewer/api/file/7623*', (route) => route.fulfill({ status: 200, contentType: 'application/octet-stream', body: TWO_CUBES_OBJ }))
+	await page.evaluate(`${app}.onSelectFile({ id: 7623, name: 'second.obj' })`)
+	const offPart = () => page.evaluate(`(() => {
+		const v = ${viewer}
+		const note = v.annotation.annotations.value[0]
+		if (!note || !v.modelRoot) return null
+		const meshes = []
+		v.modelRoot.traverse((o) => { if (o.isMesh) meshes.push(o) })
+		const right = meshes.find((m) => m.name === 'right' || m.parent?.name === 'right')
+		v.modelRoot.updateMatrixWorld(true)
+		const p = ${JSON.stringify(ON_RIGHT)}
+		return note.point.distanceTo(right.localToWorld(right.position.clone().set(p.x, p.y, p.z)))
+	})()`)
+	await expect.poll(offPart, { timeout: 15000 }).toBeLessThan(1e-6)
+
+	// Put together again, it is back where it is on the model
+	await page.evaluate(`${app}.onToggleExplodedView()`)
+	await expect.poll(offPart).toBeLessThan(1e-6)
+})
+
