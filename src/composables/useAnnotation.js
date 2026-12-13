@@ -16,7 +16,7 @@ import {
 	updateTextMesh,
 } from '../utils/modelScaleUtils.js'
 import { applyMarkerLook } from '../utils/noteReview.js'
-import { createRootFollower } from '../utils/rootFollower.js'
+import { createPointFollowers } from '../utils/pointFollowers.js'
 
 // Visual sizing configuration for annotations (percentages of model size)
 const ANNOTATION_SIZING = (VIEWER_CONFIG.visualSizing && VIEWER_CONFIG.visualSizing.annotation) || {
@@ -59,23 +59,46 @@ export function useAnnotation() {
 	const nextId = () => `${Date.now()}-${++idSequence}`
 
 	/*
-	 * The markers live under the scene and the model root moves (the transform gizmo, Reset,
-	 * Lay on a face, a scan's "up"): each annotation moves by the root's change since it was
-	 * placed, its label by as much as its point, so it stays the same height above it.
+	 * The markers live under the scene, and the model moves: the root (the transform gizmo,
+	 * Reset, Lay on a face, a scan's "up") and, in Exploded view, its parts. Each annotation
+	 * moves with the part it is on, or with the root, by the change since it was placed; its
+	 * label by as much as its point, so it stays the same height above it.
 	 */
-	let follower = null
-	const followModel = (getRoot) => { follower = getRoot ? createRootFollower(getRoot, () => annotationGroup.value) : null }
+	let followers = null
+	const followModel = (getRoot) => { followers = getRoot ? createPointFollowers(getRoot, () => annotationGroup.value) : null }
+	const moveMarkers = (annotation, moved) => {
+		toRaw(annotation.pointMesh)?.position.add(moved)
+		toRaw(annotation.textMesh)?.position.add(moved)
+	}
 	const follow = () => {
-		const change = follower?.change()
-		if (!change) {
+		if (!followers) {
 			return
 		}
 		for (const annotation of annotations.value) {
+			const change = followers.change(annotation.point)
+			if (change) {
+				const was = annotation.point.clone()
+				annotation.point.applyMatrix4(change)
+				moveMarkers(annotation, annotation.point.clone().sub(was))
+			}
+		}
+	}
+	/**
+	 * The parts Exploded view is about to move: each annotation on one follows it from now on.
+	 *
+	 * @param {Array<object>} parts - from useExplodedView's parts()
+	 */
+	const followParts = (parts) => {
+		if (!followers) {
+			return
+		}
+		follow()
+		followers.setParts(parts)
+		for (const annotation of annotations.value) {
 			const was = annotation.point.clone()
-			annotation.point.applyMatrix4(change)
-			const moved = annotation.point.clone().sub(was)
-			toRaw(annotation.pointMesh)?.position.add(moved)
-			toRaw(annotation.textMesh)?.position.add(moved)
+			if (followers.matchAgain(annotation.point)) {
+				moveMarkers(annotation, annotation.point.clone().sub(was))
+			}
 		}
 	}
 
@@ -169,6 +192,8 @@ export function useAnnotation() {
 			// and the panel has to see those writes.
 			const annotation = annotations.value[annotations.value.length - 1]
 			currentAnnotation.value = annotation
+			// On a part of an exploded model, it is drawn on that part where the part is now
+			followers?.track(annotation.point)
 
 			annotation.pointMesh = createAnnotationPoint(annotation)
 			annotation.textMesh = createAnnotationText(annotation)
@@ -556,6 +581,7 @@ export function useAnnotation() {
 		init,
 		followModel,
 		follow,
+		followParts,
 		updateModelScale,
 		toggleAnnotation,
 		handleClick,

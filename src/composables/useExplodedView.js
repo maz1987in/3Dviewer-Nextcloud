@@ -7,7 +7,7 @@
  * the parts back together.
  */
 
-import { ref, shallowRef, computed } from 'vue'
+import { ref, shallowRef, computed, toRaw } from 'vue'
 import { Vector3, Box3 } from 'three'
 import { logger } from '../utils/logger.js'
 import { MOVED_BY, ownTransformOf, rememberOwnTransform } from '../utils/viewerTransforms.js'
@@ -129,7 +129,32 @@ export function useExplodedView() {
 	/**
 	 * Apply current factor to mesh positions
 	 */
+	/*
+	 * Annotations and measurements follow the part they are on: they are told before the
+	 * parts move, so each point is matched to its part where both still are.
+	 */
+	let beforeMove = null
+	const onBeforeMove = (callback) => { beforeMove = callback }
+
+	/**
+	 * Each part, placed as it is now and as it is with the parts together: its parent's
+	 * world matrix and its own, its position put back where the model has it.
+	 *
+	 * @return {Array<{mesh: object, placement: Matrix4, assembled: Matrix4}>}
+	 */
+	const parts = () => meshData.value.map(({ mesh: entry, originalPos }) => {
+		// The mesh itself: its triangles are read, and a proxy would slow every read
+		const mesh = toRaw(entry)
+		mesh.updateWorldMatrix(true, false)
+		const own = mesh.matrix.clone().setPosition(originalPos)
+		const assembled = mesh.parent ? mesh.parent.matrixWorld.clone().multiply(own) : own
+		return { mesh, placement: mesh.matrixWorld.clone(), assembled }
+	})
+
 	const applyExplosion = () => {
+		if (meshData.value.length > 0) {
+			beforeMove?.()
+		}
 		// While an export has the parts together, the slider moves nothing until it ends
 		const amount = suspended > 0 ? 0 : factor.value
 		meshData.value.forEach(({ mesh, originalPos, direction }) => {
@@ -225,6 +250,8 @@ export function useExplodedView() {
 		factor,
 		hasMeshes,
 		init,
+		parts,
+		onBeforeMove,
 		setFactor,
 		toggle,
 		suspend,

@@ -13,7 +13,7 @@ import {
 } from '../utils/modelScaleUtils.js'
 import { displayLengthFactor, formatLength } from '../utils/sourceUnits.js'
 import { applyMarkerLook } from '../utils/noteReview.js'
-import { createRootFollower } from '../utils/rootFollower.js'
+import { createPointFollowers } from '../utils/pointFollowers.js'
 
 // Unit conversion factors from config
 const UNIT_SCALES = VIEWER_CONFIG.measurement.unitScales
@@ -129,14 +129,16 @@ export function useMeasurement() {
 	const nextId = () => `${Date.now()}-${++idSequence}`
 
 	/*
-	 * The markers live under the scene and the model root moves (the transform gizmo, Reset,
-	 * Lay on a face, a scan's "up"): each measurement, and each point picked for the next,
-	 * moves by the root's change since it was placed. A distance then reads what the model
+	 * The markers live under the scene, and the model moves: the root (the transform gizmo,
+	 * Reset, Lay on a face, a scan's "up") and, in Exploded view, its parts. Each point of a
+	 * measurement, and each point picked for the next, moves with the part it is on, or with
+	 * the root, by the change since it was placed. A distance then reads what the model
 	 * shows, as a new measurement of the same points would; each entry is changed in place,
 	 * as shared notes know a measurement by its entry.
 	 */
-	let follower = null
-	const followModel = (getRoot) => { follower = getRoot ? createRootFollower(getRoot, () => measurementGroup.value) : null }
+	let followers = null
+	const followModel = (getRoot) => { followers = getRoot ? createPointFollowers(getRoot, () => measurementGroup.value) : null }
+	const pointKeys = (m) => (m.type === 'angle' ? ['point1', 'vertex', 'point2'] : ['point1', 'point2'])
 	const placeLeg = (line, start, end) => {
 		const direction = new THREE.Vector3().subVectors(end, start)
 		const length = direction.length()
@@ -147,53 +149,89 @@ export function useMeasurement() {
 		line.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize())
 		line.scale.set(1, length / line.geometry.parameters.height, 1)
 	}
-	const follow = () => {
-		const change = follower?.change()
-		if (!change) {
+	// Its reading, markers, legs and label again, from its points as they now are
+	const placeAgain = (m) => {
+		const anchorWas = m.midpoint.clone()
+		const readingWas = m.formatted
+		if (m.type === 'angle') {
+			const angle = computeAngle(m.point1, m.vertex, m.point2)
+			Object.assign(m, { angle, ...formatAngle(angle) })
+			m.midpoint.copy(angleLabelPosition(m.point1, m.vertex, m.point2))
+		} else {
+			m.distance = m.point1.distanceTo(m.point2)
+			Object.assign(m, convertDistance(m.distance))
+			m.midpoint.addVectors(m.point1, m.point2).multiplyScalar(0.5)
+		}
+		const objects = measurementObjects.get(m.id)
+		if (!objects) {
 			return
 		}
-		for (const point of points.value) {
-			point.applyMatrix4(change)
+		// Drawn in the order of its points
+		pointKeys(m).forEach((key, i) => objects.points[i]?.position.copy(m[key]))
+		for (const line of objects.lines) {
+			const [a, b] = line.userData.ends ?? []
+			if (a && b) {
+				placeLeg(line, m[a], m[b])
+			}
 		}
-		for (const marker of pendingPointMeshes) {
-			marker?.position.applyMatrix4(change)
+		if (objects.text) {
+			objects.text.position.add(m.midpoint.clone().sub(anchorWas))
+			if (m.formatted !== readingWas) {
+				updateTextMesh(objects.text, m.formatted, {
+					textColor: MARKER_COLORS.measurement,
+					bgColor: MARKER_COLORS.labelSurface,
+				})
+			}
 		}
+	}
+	const follow = () => {
+		if (!followers) {
+			return
+		}
+		points.value.forEach((point, i) => {
+			const change = followers.change(point)
+			if (change) {
+				point.applyMatrix4(change)
+				pendingPointMeshes[i]?.position.copy(point)
+			}
+		})
 		for (const m of measurements.value) {
-			const anchorWas = m.midpoint.clone()
-			const readingWas = m.formatted
-			m.point1.applyMatrix4(change)
-			m.point2.applyMatrix4(change)
-			if (m.type === 'angle') {
-				m.vertex.applyMatrix4(change)
-				const angle = computeAngle(m.point1, m.vertex, m.point2)
-				Object.assign(m, { angle, ...formatAngle(angle) })
-				m.midpoint.copy(angleLabelPosition(m.point1, m.vertex, m.point2))
-			} else {
-				m.distance = m.point1.distanceTo(m.point2)
-				Object.assign(m, convertDistance(m.distance))
-				m.midpoint.addVectors(m.point1, m.point2).multiplyScalar(0.5)
-			}
-			const objects = measurementObjects.get(m.id)
-			if (!objects) {
-				continue
-			}
-			for (const marker of objects.points) {
-				marker.position.applyMatrix4(change)
-			}
-			for (const line of objects.lines) {
-				const [a, b] = line.userData.ends ?? []
-				if (a && b) {
-					placeLeg(line, m[a], m[b])
+			let moved = false
+			for (const key of pointKeys(m)) {
+				const change = followers.change(m[key])
+				if (change) {
+					m[key].applyMatrix4(change)
+					moved = true
 				}
 			}
-			if (objects.text) {
-				objects.text.position.add(m.midpoint.clone().sub(anchorWas))
-				if (m.formatted !== readingWas) {
-					updateTextMesh(objects.text, m.formatted, {
-						textColor: MARKER_COLORS.measurement,
-						bgColor: MARKER_COLORS.labelSurface,
-					})
-				}
+			if (moved) {
+				placeAgain(m)
+			}
+		}
+	}
+	/**
+	 * The parts Exploded view is about to move: each point on one follows it from now on.
+	 *
+	 * @param {Array<object>} parts - from useExplodedView's parts()
+	 */
+	const followParts = (parts) => {
+		if (!followers) {
+			return
+		}
+		follow()
+		followers.setParts(parts)
+		points.value.forEach((point, i) => {
+			if (followers.matchAgain(point)) {
+				pendingPointMeshes[i]?.position.copy(point)
+			}
+		})
+		for (const m of measurements.value) {
+			let moved = false
+			for (const key of pointKeys(m)) {
+				moved = followers.matchAgain(m[key]) || moved
+			}
+			if (moved) {
+				placeAgain(m)
 			}
 		}
 	}
@@ -425,10 +463,12 @@ export function useMeasurement() {
 			return
 		}
 
-		points.value.push(point.clone())
+		const picked = point.clone()
+		followers?.track(picked)
+		points.value.push(picked)
 
 		// Create visual indicator for the point
-		pendingPointMeshes.push(createPointIndicator(point))
+		pendingPointMeshes.push(createPointIndicator(picked))
 
 		// Two clicks make a distance, three make an angle
 		if (points.value.length >= requiredPoints.value) {
@@ -458,8 +498,11 @@ export function useMeasurement() {
 		// Placed through the root as it is now: what came before has to catch up first
 		follow()
 		cancelPendingPoint()
-		const markers = measured.map(createPointIndicator)
-		return finishMeasurement(type, measured.map(p => p.clone()), markers, { silent, meta })
+		const placed = measured.map(p => p.clone())
+		// On a part of an exploded model, a point is drawn on that part where the part is now
+		placed.forEach(point => followers?.track(point))
+		const markers = placed.map(createPointIndicator)
+		return finishMeasurement(type, placed, markers, { silent, meta })
 	}
 
 	/**
@@ -553,6 +596,8 @@ export function useMeasurement() {
 	 */
 	const finishMeasurement = (type, picked, markers, { silent, meta }) => {
 		const id = nextId()
+		// Picked as the parts are now: each point follows its part from here
+		picked.forEach(point => followers?.track(point))
 		let measurement
 
 		if (type === 'angle') {
@@ -814,6 +859,7 @@ export function useMeasurement() {
 		init,
 		followModel,
 		follow,
+		followParts,
 		updateVisualScale,
 		toggleMeasurement,
 		handleClick,
