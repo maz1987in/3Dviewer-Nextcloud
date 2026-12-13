@@ -1375,6 +1375,12 @@ export default {
 				// Their markers live under the scene: they move with the model root (follow)
 				measurement.followModel(() => toRaw(modelRoot.value))
 				annotation.followModel(() => toRaw(modelRoot.value))
+				// and with the part they are on as Exploded view moves the parts: each point is
+				// matched to its part before the parts move
+				explodedView.onBeforeMove(() => {
+					annotation.followParts(explodedView.parts)
+					measurement.followParts(explodedView.parts)
+				})
 
 				// Initialize clipping plane system
 				clippingPlane.init(renderer.value, scene.value)

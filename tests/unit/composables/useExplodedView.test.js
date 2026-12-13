@@ -118,3 +118,29 @@ describe('the model statistics of a model opened in Exploded view', () => {
 		expect(xs(next)).toEqual(apart)
 	})
 })
+
+describe('what Exploded view tells the notes', () => {
+	it('says before it moves the parts, with each part as it is and as it is together', () => {
+		const view = useExplodedView()
+		const root = parts(2)
+		view.init(root)
+		const seen = []
+		view.onBeforeMove(() => {
+			seen.push(view.parts().map(({ mesh, placement, assembled }) => ({
+				x: mesh.position.x,
+				now: new THREE.Vector3().setFromMatrixPosition(placement).x,
+				together: new THREE.Vector3().setFromMatrixPosition(assembled).x,
+			})))
+		})
+
+		view.toggle()
+		view.setFactor(1)
+
+		// Told twice, each time before the move: the first with the parts together
+		expect(seen).toHaveLength(2)
+		expect(seen[0].map(p => p.x)).toEqual([0, 2])
+		expect(seen[1][1].together).toBeCloseTo(2)
+		expect(seen[1][1].now).toBeCloseTo(seen[1][1].x)
+		expect(seen[1][1].x).toBeGreaterThan(2)
+	})
+})

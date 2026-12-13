@@ -316,13 +316,17 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 		// A stored note in model space is where it says; a pre-3.6 one in scene space is
 		// converted through the model it is drawn on, now, or kept as it is with no model
 		const asStored = (kind, space) => (kind === 'annotation' ? { space, point: toPlain(payload.point) } : { space, points: payload.points.map(toPlain) })
-		const storedAt = (kind, item) => {
+		// From the stored points, not the drawn ones: in Exploded view a note is drawn on its
+		// part where the part now is
+		const storedAt = (kind) => {
 			if (payload.space === 'model') return asStored(kind, 'model')
-			return root ? placeOf(kind, item, root) : asStored(kind, 'scene')
+			if (!root) return asStored(kind, 'scene')
+			const toModel = (p) => sceneToModel(p, root)
+			return kind === 'annotation' ? { space: 'model', point: toModel(payload.point) } : { space: 'model', points: payload.points.map(toModel) }
 		}
 		if (note.type === 'annotation') {
 			const item = track(annotation.addAnnotationFromNote(pointToScene(payload.point, payload.space, root), payload.text, meta))
-			itemApi.set(item, { api: notesApi, gen, root, where: storedAt('annotation', item) })
+			itemApi.set(item, { api: notesApi, gen, root, where: storedAt('annotation') })
 			applyLook('annotation', item)
 			if (payload.space === 'scene' && saveState === 'saved' && root) {
 				// A migrated pre-3.6 annotation: save it back in model space, once. Uses the
@@ -338,7 +342,7 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 				pointToScene(payload.points[1], payload.space, root),
 				meta,
 			))
-			itemApi.set(item, { api: notesApi, gen, root, where: storedAt('measurement', item) })
+			itemApi.set(item, { api: notesApi, gen, root, where: storedAt('measurement') })
 			applyLook('measurement', item)
 		} else if (note.type === 'angle') {
 			const item = track(measurement.addAngleFromNote(
@@ -347,7 +351,7 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 				pointToScene(payload.points[2], payload.space, root),
 				meta,
 			))
-			itemApi.set(item, { api: notesApi, gen, root, where: storedAt('measurement', item) })
+			itemApi.set(item, { api: notesApi, gen, root, where: storedAt('measurement') })
 			applyLook('measurement', item)
 		}
 	}

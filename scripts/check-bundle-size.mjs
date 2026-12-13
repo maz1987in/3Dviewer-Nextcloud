@@ -143,7 +143,11 @@ const BUDGETS = [
   // Raw 440 KB → 445 KB: annotations and measurements move with the model root
   // (utils/rootFollower.js and each tool's follow, which run every frame and so stay here):
   // 429.3 KB → 431.6 KB raw, 122.3 KB → 123.0 KB gzip.
-  { pattern: /^App-.*\.chunk\.mjs$/, name: 'app', maxRaw: 445000, maxGzip: 126000 },
+  // Raw 445 KB → 450 KB, gzip 126 KB → 127.5 KB: annotations and measurements follow the part
+  // they are on in Exploded view (utils/pointFollowers.js, utils/closestPart.js). Each point is
+  // matched to its part as the parts are about to move, at once, so the matching cannot wait
+  // for a chunk to load: 431.6 KB → 434.9 KB raw, 123.0 KB → 124.4 KB gzip.
+  { pattern: /^App-.*\.chunk\.mjs$/, name: 'app', maxRaw: 450000, maxGzip: 127500 },
   { pattern: /^three-core-.*\.chunk\.mjs$/, name: 'three-core', maxRaw: 800000, maxGzip: 210000 }, // Three.js core
   // Three chunks are named index-<hash>: the main one, a ~280 KB one and a 250-byte one.
   // This used to separate them with /^index-[A-Z][a-z]/, written to exclude one specific
