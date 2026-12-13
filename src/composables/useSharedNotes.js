@@ -27,6 +27,22 @@ import { expandMentions, markerLook } from '../utils/noteReview.js'
 
 export const TEXT_SAVE_DEBOUNCE_MS = 600
 
+/** How long a model's notes wait for it to be ready (a scan's saved up) before they are drawn. */
+export const READY_WAIT_MS = 10000
+
+/**
+ * @param {Promise<void>} promise - what to wait for; a rejection counts as settled
+ * @param {number} ms - the longest wait
+ * @return {Promise<void>} settles when `promise` does, or after `ms`
+ */
+function waitAtMost(promise, ms) {
+	let timer
+	return Promise.race([
+		Promise.resolve(promise).catch(() => {}),
+		new Promise((resolve) => { timer = setTimeout(resolve, ms) }),
+	]).finally(() => clearTimeout(timer))
+}
+
 const fallbackT = (_app, text, vars = {}) => text.replace(/{(\w+)}/g, (_, k) => String(vars[k] ?? ''))
 
 /**
@@ -384,7 +400,8 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 	 * @param {object} notesApi - the notes API of the model just opened
 	 * @param {object} [options] - options
 	 * @param {Promise<void>} [options.ready] - settles once the model is where it will stay
-	 *   (a scan turned by its saved up): notes are drawn through it as it is then
+	 *   (a scan turned by its saved up): notes are drawn through it as it is then, or after
+	 *   READY_WAIT_MS if it has not settled; a later turn moves them with the model root
 	 * @return {Promise<void>}
 	 */
 	const load = async (notesApi, { ready = null } = {}) => {
@@ -394,7 +411,7 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 
 		let data
 		try {
-			[data] = await Promise.all([notesApi.list(), ready ? Promise.resolve(ready).catch(() => {}) : null])
+			[data] = await Promise.all([notesApi.list(), ready ? waitAtMost(ready, READY_WAIT_MS) : null])
 		} catch (error) {
 			logger.warn('useSharedNotes', 'Loading notes failed', { error: error?.message })
 			if (!isCurrent(gen)) return

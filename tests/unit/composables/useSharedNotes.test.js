@@ -1,6 +1,6 @@
 const THREE = require('three')
 const { reactive, readonly } = require('vue')
-const { useSharedNotes, TEXT_SAVE_DEBOUNCE_MS } = require('../../../src/composables/useSharedNotes.js')
+const { useSharedNotes, TEXT_SAVE_DEBOUNCE_MS, READY_WAIT_MS } = require('../../../src/composables/useSharedNotes.js')
 
 /*
  * Stand-ins for useAnnotation / useMeasurement that behave like the real list: items
@@ -1046,6 +1046,17 @@ describe('notes that wait for the model to be ready', () => {
 		expect(annotation.items[0].point).toMatchObject({ x: 1, y: 20, z: 0 })
 	})
 
+	test('leave no timer behind once the model is ready in time', async () => {
+		jest.useFakeTimers()
+		const { annotation, notes } = setup()
+		const api = fakeApi({ list: jest.fn().mockResolvedValue({ canEdit: true, private: [], notes: [{ id: 3, type: 'annotation', author: null, payload: { space: 'model', point: { x: 1, y: 0, z: 0 }, text: 'A' } }] }) })
+
+		await notes.load(api, { ready: Promise.resolve() })
+
+		expect(annotation.items).toHaveLength(1)
+		expect(jest.getTimerCount()).toBe(0)
+	})
+
 	test('are drawn when the model could not be readied, as it is then', async () => {
 		const { annotation, notes } = setup()
 		const api = fakeApi({ list: jest.fn().mockResolvedValue({ canEdit: true, private: [], notes: [{ id: 3, type: 'annotation', author: null, payload: { space: 'model', point: { x: 1, y: 0, z: 0 }, text: 'A' } }] }) })
@@ -1053,6 +1064,22 @@ describe('notes that wait for the model to be ready', () => {
 		await notes.load(api, { ready: Promise.reject(new Error('turn failed')) })
 
 		expect(annotation.items).toHaveLength(1)
+		expect(notes.status.value).toBe('saved')
+	})
+
+	test('are drawn after a few seconds through the model as it is, when it is never readied', async () => {
+		jest.useFakeTimers()
+		const { annotation, notes, root } = setup()
+		const api = fakeApi({ list: jest.fn().mockResolvedValue({ canEdit: true, private: [], notes: [{ id: 3, type: 'annotation', author: null, payload: { space: 'model', point: { x: 1, y: 0, z: 0 }, text: 'A' } }] }) })
+
+		const loading = notes.load(api, { ready: new Promise(() => {}) })
+		await jest.advanceTimersByTimeAsync(READY_WAIT_MS - 1)
+		expect(annotation.items).toHaveLength(0)
+		await jest.advanceTimersByTimeAsync(1)
+		await loading
+
+		expect(annotation.items).toHaveLength(1)
+		expect(annotation.items[0].point).toMatchObject({ x: 11, y: 0, z: 0 })
 		expect(notes.status.value).toBe('saved')
 	})
 
