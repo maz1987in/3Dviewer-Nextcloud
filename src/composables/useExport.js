@@ -262,90 +262,6 @@ export function useExport() {
 	}
 
 	/**
-	 * Export model as GLTF (JSON glTF)
-	 * @param {THREE.Object3D} object - 3D object to export
-	 * @param {string} filename - Base filename (without extension)
-	 * @param {object} [options] - Options
-	 * @param {Function} [options.onFile] - async (blob, filename) => void, given the file
-	 *   instead of it being downloaded
-	 * @return {Promise<void>}
-	 */
-	const exportAsGLTF = async (object, filename = 'model', { onFile } = {}) => {
-		if (!object) {
-			throw new Error('No object provided for export')
-		}
-
-		exporting.value = true
-		exportError.value = null
-		exportProgress.value = { stage: t('threedviewer', 'Preparing GLTF export…'), percentage: 0 }
-
-		try {
-			logger.info('useExport', 'Starting GLTF export', { filename })
-
-			await new Promise(resolve => setTimeout(resolve, 100))
-
-			const { GLTFExporter } = await import('three/examples/jsm/exporters/GLTFExporter.js')
-			const exporter = new GLTFExporter()
-
-			return new Promise((resolve, reject) => {
-				exportProgress.value = { stage: t('threedviewer', 'Exporting to GLTF…'), percentage: 30 }
-
-				exporter.parse(
-					object,
-					async (result) => {
-						try {
-							exportProgress.value = { stage: t('threedviewer', 'Converting to JSON…'), percentage: 60 }
-							await new Promise(resolve => setTimeout(resolve, 100))
-
-							// Result is JSON object for non-binary export
-							const json = JSON.stringify(result, null, 2)
-
-							exportProgress.value = { stage: t('threedviewer', 'Creating JSON file…'), percentage: 80 }
-							await new Promise(resolve => setTimeout(resolve, 100))
-
-							const blob = new Blob([json], { type: 'application/json' })
-
-							const sizeMB = (blob.size / 1024 / 1024).toFixed(2)
-							logger.info('useExport', 'GLTF export complete', { filename, sizeMB: `${sizeMB}MB` })
-
-							exportProgress.value = { stage: t('threedviewer', 'Starting the download…'), percentage: 95 }
-							await new Promise(resolve => setTimeout(resolve, 100))
-
-							await deliver(blob, `${filename}.gltf`, onFile)
-
-							exportProgress.value = { stage: t('threedviewer', 'Export complete'), percentage: 100 }
-							await new Promise(resolve => setTimeout(resolve, 500))
-
-							exporting.value = false
-							resolve()
-						} catch (error) {
-							logger.error('useExport', 'Failed to create GLTF blob', error)
-							exporting.value = false
-							reject(error)
-						}
-					},
-					(error) => {
-						logger.error('useExport', 'GLTF export failed', error)
-						exportError.value = error.message
-						exporting.value = false
-						reject(error)
-					},
-					{
-						binary: false,
-						embedImages: true,
-						includeCustomExtensions: true,
-					},
-				)
-			})
-		} catch (error) {
-			logger.error('useExport', 'GLTF export error', error)
-			exportError.value = error.message
-			exporting.value = false
-			throw error
-		}
-	}
-
-	/**
 	 * Export model as STL (for 3D printing)
 	 * @param {THREE.Object3D} object - 3D object to export
 	 * @param {string} filename - Base filename (without extension)
@@ -725,7 +641,6 @@ export function useExport() {
 
 		// Methods
 		exportAsGLB,
-		exportAsGLTF,
 		exportAsSTL,
 		exportAsOBJ,
 		exportAsPLY,
