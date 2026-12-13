@@ -1372,6 +1372,9 @@ export default {
 
 				// Initialize annotation system
 				annotation.init(scene.value)
+				// Their markers live under the scene: they move with the model root (follow)
+				measurement.followModel(() => toRaw(modelRoot.value))
+				annotation.followModel(() => toRaw(modelRoot.value))
 
 				// Initialize clipping plane system
 				clippingPlane.init(renderer.value, scene.value)
@@ -2108,8 +2111,8 @@ export default {
 						fileUnit.load(settingsApi)
 							.then((changed) => { if (changed) applyChosenUnit() })
 						// Which way is up for a scan or splat; an answer for a model since replaced
-						// is dropped. Its notes are drawn once it has turned: they are placed through
-						// the model as it is when they are drawn, and do not move with it afterwards.
+						// is dropped. Its notes are drawn once it has turned, through the model as it
+						// is then.
 						const turned = (cloud || splatMeta)
 							? fileUp.load(settingsApi)
 								.then((changed) => (changed ? turnModel(fileUp.state.value.up) : undefined))
@@ -2504,6 +2507,9 @@ export default {
 			comparison.syncOverlay(modelRoot.value)
 			// Print check's overlays follow their parts, and a moved model is measured again
 			printCheck.value?.onFrame()
+			// Annotations and measurements stay on the model when it is moved, turned or scaled
+			annotation.follow()
+			measurement.follow()
 			// Compare's change colours are shown only while their part is
 			versionChanges.value?.sync()
 
