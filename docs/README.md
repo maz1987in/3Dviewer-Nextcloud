@@ -35,13 +35,13 @@ A comprehensive 3D model viewer application for Nextcloud that supports multiple
 ### Core Capabilities
 - **Multi-format support**: 44 extensions across 31 formats, from meshes (GLB, GLTF, OBJ, STL, PLY, FBX, 3MF, USDZ, USD…) to CAD (STEP, IGES, BREP, FreeCAD), BIM (IFC, dotbim, Rhino 3DM), G-code, point clouds (LAS, LAZ, E57, PCD, XYZ) and Gaussian splats; the full list is in the [main README](../README.md#-supported-formats)
 - **Dynamic grid system**: Automatically adapts to model size and position
-- **Model comparison**: Load a second model, position side-by-side, fit both to view
+- **Model comparison**: Load a second model or an earlier version of the file, position side-by-side or overlay it, align it on the open model, and colour where they differ; scans compare too, with each other or with their CAD model
 - **Measurement and annotations**: Distance and angle measurements and text notes, saved with the model as shared notes
-- **Parts**: A tree of the model's parts to hide, isolate, zoom to and find by name; IFC elements by storey with their properties
+- **Parts**: A tree of the model's parts to hide, isolate, zoom to and find by name or property, one or several at a time; IFC elements by storey with their properties, material, classification and groups, a switch per IFC type or Rhino layer, and the properties glTF, Rhino, dotbim, FreeCAD and STEP files give their parts
 - **3D Camera Controller**: Intuitive circular controller for precise camera navigation
 - **Face Labels**: Orientation markers on model faces (TOP, BOTTOM, FRONT, BACK, LEFT, RIGHT)
-- **Print check and repair**: Fit to a printer, overhangs, a filament estimate and wall thickness, and the mesh problems that stop a model printing (holes, flipped faces, inside-out parts, duplicate or zero-area faces, parts that touch along an edge), with a repair that saves the repaired STL or 3MF next to the model
-- **Export functionality**: Export models to GLB, STL, OBJ, 3MF, PLY and USDZ formats, as a download or saved next to the model in Nextcloud
+- **Print check and repair**: Fit to a printer, overhangs, a filament estimate and wall thickness, and the mesh problems that stop a model printing (holes, flipped faces, inside-out parts, duplicate or zero-area faces, parts that touch along an edge), with a repair that saves the repaired STL or 3MF next to the model, and a lay on a face or on the best side
+- **Export functionality**: Export models to GLB, STL, OBJ, 3MF, PLY and USDZ formats, as a download or saved next to the model in Nextcloud; the whole model, only the parts showing or chosen, or each chosen part to a file of its own
 - **View in AR**: Put the model in your room at its real size on an iPhone, iPad or Android phone, also from a public link
 - **Camera projection toggle**: Switch between perspective and orthographic views
 - **Performance optimization**: Dynamic imports, decoder auto-detection (DRACO/Basis)
@@ -52,7 +52,7 @@ A comprehensive 3D model viewer application for Nextcloud that supports multiple
 - **Multi-file loading**: Automatic MTL/texture loading for OBJ models
 - **Performance monitoring**: Real-time FPS, memory usage, quality settings
 - **Slicer Integration**: Open models directly in desktop slicing software (Cura, BambuStudio, OrcaSlicer, etc.), each sent in a format it opens; PrusaSlicer and Simplify3D, which cannot open a file from a link, get a download
-- **Link previews**: Links to a model show as a card in Talk, Text, Collectives and Deck, and the Smart Picker can insert one
+- **Link previews**: Links to a model, and share links to one, show as a card in Talk, Text, Collectives, Deck and Mail, and the Smart Picker can insert one
 - **Note notifications**: The owner and earlier note authors are notified of a new note, and the Activity stream records note changes
 - **Personal Settings**: Customize appearance, controls, and performance preferences
 - **Mobile support**: Touch gestures, responsive design
