@@ -1,6 +1,6 @@
 # 3D Viewer for Nextcloud
 
-[![Version](https://img.shields.io/badge/version-3.15.0-blue)](https://github.com/maz1987in/3Dviewer-Nextcloud/releases)
+[![Version](https://img.shields.io/badge/version-3.16.0-blue)](https://github.com/maz1987in/3Dviewer-Nextcloud/releases)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-orange)](LICENSE)
 [![Nextcloud](https://img.shields.io/badge/Nextcloud-31--35-0082c9)](https://nextcloud.com)
 [![Update nextcloud/ocp](https://github.com/maz1987in/3Dviewer-Nextcloud/actions/workflows/update-nextcloud-ocp-matrix.yml/badge.svg)](https://github.com/maz1987in/3Dviewer-Nextcloud/actions/workflows/update-nextcloud-ocp-matrix.yml)
@@ -268,26 +268,48 @@ This project is licensed under the **AGPL-3.0 License**. See [LICENSE](LICENSE) 
 
 ## 📊 Version
 
-**Current Version**: 3.15.0
-**Released**: December 4, 2026
+**Current Version**: 3.16.0
+**Released**: December 13, 2026
 **Requires**: Nextcloud 31 -- 35
 
-### What's New in 3.15.0
+### What's New in 3.16.0
 
-**Repair for printing:**
-- Repair now separates parts that touch along an edge (the non-manifold edges Bambu Studio and PrusaSlicer warn about), so the saved STL reads as closed
-- A thin face with a real area is no longer removed as one with no area, and Repair no longer claims to fill a hole it could only fill with such faces
+**More files open:**
+- USDZ files, as iPhone capture apps such as Object Capture, Polycam and Scaniverse save them
+- Loose USD files (`.usd`, `.usda`, `.usdc`), with the layers they reference and the textures beside them
 
-**Send to slicer:**
-- BambuStudio opens again instead of the file only being downloaded, and is sent a 3MF
-- Every slicer is sent a file it opens: Cura an STL, OrcaSlicer no PLY, Eufy Studio an STL, OBJ or 3MF
-- PrusaSlicer and Simplify3D cannot open a file from a Nextcloud link, so their button now reads Download and says to open the file in the slicer
+**Parts:**
+- Choose several parts at once, with Ctrl- or ⌘-click, Shift-click or Ctrl+A, or by pressing and holding on a touch screen, and hide, isolate or frame them together
+- See what the file says about a part: a glTF's custom properties, a Rhino object's user text, dotbim and FreeCAD parameters, and a STEP part's number, description, revision and attributes
+- An IFC element shows its material, its classification, the systems and zones it belongs to, and its quantities with their units
+- A switch per IFC type and per Rhino layer hides every element of it at once
+- The filter finds parts by any property value as well as by name
+
+**Compare:**
+- Align finds where a compared model fits the open one, and the fit can be saved with the model
+- Changes colours the model where material was added or taken away, from a smallest change you set
+- Scans can be compared with another file or an earlier version, and against their CAD model, leaving out the points far from it
+
+**Export and print:**
+- Export only the parts showing or the parts chosen, or each chosen part to a file of its own
+- Print check can lay a model on a face you click, or on its best side
+- A GLB from a model in millimetres, such as an STL, is now its real size
+
+**Sharing:**
+- A view link keeps the parts hidden, isolated or chosen, and the comparison
+- A share link to a model shows a card in Talk, Text, Collectives, Deck and Mail, on public pages too
+
+**Notes:**
+- Annotations and measurements stay on the model when it is moved, turned or scaled, and on their part in Exploded view
+- Opening another file takes the last file's notes away at once, and a distance taken while notes load is saved
 
 **Also:**
-- DOMPurify and the minimatch under webdav are updated for security advisories
+- A model that does not open says why, in the viewer's language, in Files, on public links and in embeds
+- The viewer shows in German, Spanish and Arabic as far as it is translated
 
 ### Recent releases
 
+- **3.15.0:** Repair separates parts that touch along an edge, and every slicer is sent a file it opens
 - **3.14.1:** Print check looks for mesh problems on a large model as soon as it opens, beside the measurements
 - **3.14.0:** note review (resolve, reply and @mention), repair for printing from Print check, and a 3D tab in the Files sidebar
 - **3.13.0:** save an export next to the model in Nextcloud, and a View in AR button in other iPhone browsers that points to Safari
