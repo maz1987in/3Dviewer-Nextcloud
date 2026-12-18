@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Japanese, Korean and Dutch: every string of the viewer, its settings, the Files sidebar tab and its notifications, in the form of address Nextcloud uses in each (polite です/ます; formal 합니다; informal je).
+
 ## [3.17.3] - 2026-12-18
 
 The viewer is complete in Brazilian Portuguese, Simplified Chinese and Traditional Chinese.
