@@ -9,7 +9,6 @@ use OCA\ThreeDViewer\Service\EmbedOrigins;
 use OCA\ThreeDViewer\Service\ModelFileSupport;
 use OCA\ThreeDViewer\Service\ResponseBuilder;
 use OCP\AppFramework\Services\IInitialState;
-use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
 use OCP\Files\IUserFolder;
 use OCP\IConfig;

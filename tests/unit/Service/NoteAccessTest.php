@@ -8,9 +8,9 @@ use OCA\ThreeDViewer\Service\NoteAccess;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
+use OCP\Files\IUserFolder;
 use OCP\Files\NotPermittedException;
 use OCP\Files\StorageNotAvailableException;
-use OCP\Files\IUserFolder;
 use PHPUnit\Framework\TestCase;
 
 class NoteAccessTest extends TestCase
