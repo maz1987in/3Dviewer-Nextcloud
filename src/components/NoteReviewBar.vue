@@ -28,7 +28,7 @@ import { computed } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
 
 /**
- * The notes list's filter — All, Open, Resolved, each with how many notes it shows — and
+ * The notes list's filter — All, Unresolved (id 'open'), Resolved, each with how many notes it shows — and
  * the switch that decides whether resolved notes still have a marker in the scene.
  */
 export default {

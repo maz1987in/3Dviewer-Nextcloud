@@ -1,6 +1,6 @@
 # 3D Viewer for Nextcloud
 
-[![Version](https://img.shields.io/badge/version-3.16.0-blue)](https://github.com/maz1987in/3Dviewer-Nextcloud/releases)
+[![Version](https://img.shields.io/badge/version-3.17.0-blue)](https://github.com/maz1987in/3Dviewer-Nextcloud/releases)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-orange)](LICENSE)
 [![Nextcloud](https://img.shields.io/badge/Nextcloud-31--35-0082c9)](https://nextcloud.com)
 [![Update nextcloud/ocp](https://github.com/maz1987in/3Dviewer-Nextcloud/actions/workflows/update-nextcloud-ocp-matrix.yml/badge.svg)](https://github.com/maz1987in/3Dviewer-Nextcloud/actions/workflows/update-nextcloud-ocp-matrix.yml)
@@ -107,7 +107,7 @@ A comprehensive 3D model viewer application for Nextcloud that supports multiple
 - **Embed on Other Websites** - Once an admin lists the sites allowed (Administration settings › 3D Viewer › Embedding), "Copy embed code" copies a frame that shows a public link's model on such a site, with full screen, a download when the link allows it and a link to open it in Nextcloud. If the link later gets a password, expires or is deleted, the frame says so
 - **Shared Notes** - Annotations, distance and angle measurements are saved with the model and shown to everyone who can open it; anyone who can edit the model can add or change them
 - **Note Notifications** - A note added to a model notifies its owner and the people who have written notes on it, one notification for a run of notes, opening the model at the note. Adding, changing, resolving, replying to and deleting notes shows in the Activity stream of everyone who can open the model, under a "3D Viewer" filter. Neither says what a note says
-- **Note Review** - Resolve a note and open it again, filter the list by All, Open and Resolved, reply to a note in a thread, and type @ to mention a colleague, who is notified and taken to the note. A resolved note stays in the list and its marker is hidden or dimmed. Public links show states and replies read-only
+- **Note Review** - Resolve a note and open it again, filter the list by All, Unresolved and Resolved, reply to a note in a thread, and type @ to mention a colleague, who is notified and taken to the note. A resolved note stays in the list and its marker is hidden or dimmed. Public links show states and replies read-only
 - **Measurements in Real Units** - Distances, areas, volumes and exports use the unit of the format the model came from: metres for glTF, IFC and X3D, millimetres for STL, 3MF, OBJ and CAD formats, and the file's own unit for Rhino, 3MF, FBX and USD
 - **File Units** - Mark a file that records no unit (STL, OBJ, PLY, OFF, 3DS, and FBX without one) as millimetres, centimetres, metres, inches, feet or US survey feet. The unit is saved with the file for everyone who can open it, and sizes, measurements, Print check and Send to Slicer follow it
 - **3D Camera Controller** - Enhanced intuitive circular controller for precise camera navigation with improved controls
@@ -121,9 +121,11 @@ A comprehensive 3D model viewer application for Nextcloud that supports multiple
 - **Progressive Texture Loading** - Background loading for improved performance
 - **Dependency Caching** - IndexedDB caching for faster multi-file model loading with live cache statistics (size, entries, hit rate)
 - **Model Statistics Panel** - Size, surface area, volume, and mesh, vertex, face, material and texture counts for the loaded model, in its real unit
-- **Help Panel** - Comprehensive in-app documentation and controls guide
+- **Help Panel** - Comprehensive in-app documentation and controls guide, with links to rate the app, star it on GitHub and report a problem
 - **Performance Optimized** - Code splitting, dynamic imports, quality modes with visual overlay, and automatic performance suggestions for large models
 - **Theme Integration** - Respects Nextcloud light/dark themes with RTL support
+- **Languages** - Complete in German (informal and formal), Spanish and Arabic, laid out right to left in Arabic and other right-to-left languages
+- **Sample Model** - With no model open, open a toy rocket made of named parts, saved to `3D Viewer samples` in your files, to try the tools on
 - **Accessibility** - Every control in the tools panel works from the keyboard and tells a screen reader its name and state, with High Contrast support
 - **Compression Support** - DRACO geometry and KTX2/Basis texture compression
 - **Live File Indexing** - Database-backed index updates automatically via filesystem events with CLI/REST helpers for bulk reindexing
@@ -268,47 +270,27 @@ This project is licensed under the **AGPL-3.0 License**. See [LICENSE](LICENSE) 
 
 ## 📊 Version
 
-**Current Version**: 3.16.0
-**Released**: December 13, 2026
+**Current Version**: 3.17.0
+**Released**: December 18, 2026
 **Requires**: Nextcloud 31 -- 35
 
-### What's New in 3.16.0
+### What's New in 3.17.0
 
-**More files open:**
-- USDZ files, as iPhone capture apps such as Object Capture, Polycam and Scaniverse save them
-- Loose USD files (`.usd`, `.usda`, `.usdc`), with the layers they reference and the textures beside them
+**Getting started:**
+- No 3D files yet? Open a sample model (a toy rocket made of parts) from the empty viewer or the sidebar
+- The App Store listing says what the app does at a glance, and how to move over from 3D Model Viewer or files_3d
 
-**Parts:**
-- Choose several parts at once, with Ctrl- or ⌘-click, Shift-click or Ctrl+A, or by pressing and holding on a touch screen, and hide, isolate or frame them together
-- See what the file says about a part: a glTF's custom properties, a Rhino object's user text, dotbim and FreeCAD parameters, and a STEP part's number, description, revision and attributes
-- An IFC element shows its material, its classification, the systems and zones it belongs to, and its quantities with their units
-- A switch per IFC type and per Rhino layer hides every element of it at once
-- The filter finds parts by any property value as well as by name
-
-**Compare:**
-- Align finds where a compared model fits the open one, and the fit can be saved with the model
-- Changes colours the model where material was added or taken away, from a smallest change you set
-- Scans can be compared with another file or an earlier version, and against their CAD model, leaving out the points far from it
-
-**Export and print:**
-- Export only the parts showing or the parts chosen, or each chosen part to a file of its own
-- Print check can lay a model on a face you click, or on its best side
-- A GLB from a model in millimetres, such as an STL, is now its real size
-
-**Sharing:**
-- A view link keeps the parts hidden, isolated or chosen, and the comparison
-- A share link to a model shows a card in Talk, Text, Collectives, Deck and Mail, on public pages too
-
-**Notes:**
-- Annotations and measurements stay on the model when it is moved, turned or scaled, and on their part in Exploded view
-- Opening another file takes the last file's notes away at once, and a distance taken while notes load is saved
+**Languages:**
+- Complete German (informal and formal), Spanish and Arabic, down to the performance overlay
+- Arabic and other right-to-left languages are laid out right to left: panels and messages open inside the viewer, and Arabic text joins as it should
 
 **Also:**
-- A model that does not open says why, in the viewer's language, in Files, on public links and in embeds
-- The viewer shows in German, Spanish and Arabic as far as it is translated
+- The Help panel links to rating the app, starring it on GitHub and reporting a problem, and admins are asked once, after 5 models, to rate it
+- "No 3D files found" shows again in an empty folder, and messages close when you come back to the viewer
 
 ### Recent releases
 
+- **3.16.0:** USD and USDZ files, choosing several parts and their properties, aligning and colouring a comparison, and exporting only the chosen parts
 - **3.15.0:** Repair separates parts that touch along an edge, and every slicer is sent a file it opens
 - **3.14.1:** Print check looks for mesh problems on a large model as soon as it opens, beside the measurements
 - **3.14.0:** note review (resolve, reply and @mention), repair for printing from Print check, and a 3D tab in the Files sidebar
