@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- French: every string of the viewer, its settings, the Files sidebar tab and its notifications, in the vous form and French typography Nextcloud uses.
+
 ## [3.17.0] - 2026-12-18
 
 Someone with no 3D files yet can open a sample model from the empty viewer or the sidebar. The viewer is complete in German (informal and formal), Spanish and Arabic, and Arabic and other right-to-left languages are laid out right to left without the panels landing on the navigation. The Help panel links to rating the app, starring it on GitHub and reporting a problem, and the App Store listing now says plainly what the app does.
