@@ -71,7 +71,11 @@ export default {
 			immediate: true,
 		},
 	},
-	created() {
+	// Before the watchers, not in created(): the toasts watcher is immediate, so it runs as
+	// the component is set up, and a container mounted while toasts are showing (the viewer
+	// coming back from the file browser) would find no Maps, throw, and leave those toasts
+	// up with no timer to take them down.
+	beforeCreate() {
 		// Keep Maps outside reactive data — Vue 3 proxy breaks Map.has()/Map.get()
 		this._timers = new Map()
 		this._progressIntervals = new Map()

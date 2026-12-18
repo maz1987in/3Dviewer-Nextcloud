@@ -147,7 +147,12 @@ const BUDGETS = [
   // they are on in Exploded view (utils/pointFollowers.js, utils/closestPart.js). Each point is
   // matched to its part as the parts are about to move, at once, so the matching cannot wait
   // for a chunk to load: 431.6 KB → 434.9 KB raw, 123.0 KB → 124.4 KB gzip.
-  { pattern: /^App-.*\.chunk\.mjs$/, name: 'app', maxRaw: 450000, maxGzip: 127500 },
+  // Gzip 127.5 KB → 128.5 KB: the sample model and the rating prompt. Their cards, the saving
+  // and the counting load on first use (components/ViewerNudges.vue); what stays is the hook
+  // that counts a model opened and the file navigation's "Open a sample model", which shows
+  // before anything else loads: 433.4 KB → 434.8 KB raw, 123.7 KB → 124.1 KB gzip here (CI's
+  // gzip reads about 0.5 KB more, which left main 0.3 KB under the old line).
+  { pattern: /^App-.*\.chunk\.mjs$/, name: 'app', maxRaw: 450000, maxGzip: 128500 },
   { pattern: /^three-core-.*\.chunk\.mjs$/, name: 'three-core', maxRaw: 800000, maxGzip: 210000 }, // Three.js core
   // Three chunks are named index-<hash>: the main one, a ~280 KB one and a 250-byte one.
   // This used to separate them with /^index-[A-Z][a-z]/, written to exclude one specific

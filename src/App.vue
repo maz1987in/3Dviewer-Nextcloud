@@ -21,7 +21,8 @@
 			@navigate-type="onNavigateType"
 			@navigate-date="onNavigateDate"
 			@navigate-viewer="onNavigateViewer"
-			@navigate-all="onNavigateAll" />
+			@navigate-all="onNavigateAll"
+			@open-sample="onRequestSample" />
 		<NcAppContent>
 			<!-- File Browser View -->
 			<FileBrowser
@@ -49,6 +50,15 @@
 				key="viewer-wrapper"
 				tabindex="-1">
 				<ToastContainer :toasts="toasts" @dismiss="dismissToast" />
+
+				<!-- With no model open, a sample to try; after a few models, an admin is asked to rate -->
+				<ViewerNudges v-if="signedIn"
+					:no-model-open="!currentFileId && !isLoading && prefsLoaded"
+					:model-opens="modelOpens"
+					:sample-requests="sampleRequests"
+					@open-file="onOpenSample"
+					@browse="$refs.fileNavigation?.changeSort('folders')"
+					@toast="pushToast" />
 
 				<!-- Help Panel -->
 				<HelpPanel v-if="showHelp" @close="showHelp = false" />
@@ -320,6 +330,7 @@ export default {
 		// Opened with Help or ?, so it loads the first time it is
 		HelpPanel: defineAsyncComponent(() => import('./components/HelpPanel.vue')),
 		SlicerModal,
+		ViewerNudges: defineAsyncComponent(() => import('./components/ViewerNudges.vue')),
 	},
 	props: {
 		fileId: { type: [Number, String], default: null },
@@ -423,6 +434,9 @@ export default {
 			prefsLoaded: false,
 			// UI state
 			isLoading: false,
+			// Models opened, and samples asked for from the navigation (ViewerNudges)
+			modelOpens: 0,
+			sampleRequests: 0,
 			fps: 0,
 			showPerformance: true,
 			showHelp: false,
@@ -493,6 +507,11 @@ export default {
 		canRecordVideo() {
 			return canRecordVideo()
 		},
+		// Someone signed in, looking at their own files rather than a public link
+		signedIn() {
+			return !isPublicShare() && !!getCurrentUser()
+		},
+
 		// Versions are a logged-in user's: Nextcloud lists none to a public link
 		canCompareVersions() {
 			return !isPublicShare() && !!getCurrentUser()
@@ -1294,6 +1313,10 @@ export default {
 			this.lastError = null
 			this.isLoading = false
 			this.modelLoaded = true
+			// The demo scene shown with no file open is not a model they opened
+			if (meta.fileId && meta.fileId !== 'demo') {
+				this.modelOpens++
+			}
 			this.hasMultipleSourceFiles = this.$refs.viewer?.hasMultipleSourceFiles ?? false
 			// A new model has its own shares, read now if the panel is already open
 			this.publicShares = []
@@ -1435,6 +1458,18 @@ export default {
 			this.browserFolders = null
 			this.browserTypes = null
 			this.saveBrowserStateSnapshot()
+		},
+		// Asked for from the navigation, where the file browser shows: the viewer, and the
+		// cards with it, come back, and they open it
+		onRequestSample() {
+			this.showFileBrowser = false
+			this.sampleRequests++
+		},
+		onOpenSample(file) {
+			this.onSelectFile(file)
+			// Opening it keeps the list on screen to return to, read before the sample
+			// was there: drop it, so going back reads the list again
+			this.lastSortState = null
 		},
 		onNavigateViewer() {
 			// Switch to viewer mode - hide file browser and show 3D viewer in default/empty state

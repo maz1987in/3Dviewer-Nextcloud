@@ -3,7 +3,7 @@
     "info": {
         "title": "threedviewer",
         "version": "0.0.1",
-        "description": "View, analyze & export 3D models, scans and Gaussian splats across 25+ formats, with thumbnails, annotations & embedding",
+        "description": "View 3D models, CAD, BIM, scans and splats in Nextcloud: 30+ formats with thumbnails, notes, sharing and 3D-print tools",
         "license": {
             "name": "agpl"
         }
