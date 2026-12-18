@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.17.0] - 2026-12-18
+
+Someone with no 3D files yet can open a sample model from the empty viewer or the sidebar. The viewer is complete in German (informal and formal), Spanish and Arabic, and Arabic and other right-to-left languages are laid out right to left without the panels landing on the navigation. The Help panel links to rating the app, starring it on GitHub and reporting a problem, and the App Store listing now says plainly what the app does.
+
+### Added
+- With no model open, a card offers "Open a sample model", and so does the sidebar when it finds no 3D files. It saves a toy rocket made of named parts to `3D Viewer samples/Toy rocket.glb` in your files and opens it, so Parts, Exploded view and the other tools have something to show. Pressing it again opens that copy; nothing is overwritten.
+- German, in an informal (`de`, du) and a formal (`de_DE`, Sie) version, Spanish and Arabic are complete: the viewer, its settings, the Files sidebar tab and its notifications.
+- The Help panel has a "Like 3D Viewer?" section with links to rate the app on the App Store, star it on GitHub and report a problem.
+- After an admin has opened 5 models, a card asks them to rate the app on the App Store: Rate it, Later (asks once more 25 models on) or Don't ask again. Other users are never asked or counted. The answer is kept in the browser.
+
+### Changed
+- The App Store listing leads with what the app does, lists its formats by family (31 formats, 44 extensions), says how to move over from 3D Model Viewer or files_3d, and adds the Files and Tools categories.
+- The performance overlay's labels and the name of its mode are translated, and the labels have no colon, as in the app's other overlays.
+- The notes filter's "Open" now reads "Unresolved". It shared its text with the Open button, so translations read it as the verb.
+- vite 7.3.8 and semver 7.8.6, for npm audit advisories in the build tools.
+
+### Fixed
+- In Arabic and other right-to-left languages, the tools panel and messages open inside the viewer instead of over the navigation, the statistics, performance and export boxes, the view cube and the Help panel's tips sit on the mirrored side, and the controller's cube stays in its ring with its + button showing. The layout had been mirrored twice.
+- Arabic words no longer come apart in the Help panel's mouse labels, the hint under the controller and section headings. They were letter-spaced or set in a monospaced font, which breaks the joins between Arabic letters.
+- "No 3D files found" shows again when a folder, type or date holds no models. Its heading was passed under the wrong name.
+- Messages showing when you come back to the viewer from the file browser now close as they should, instead of staying on screen.
+
 ## [3.16.0] - 2026-12-13
 
 USD and USDZ files open in the viewer. Parts chooses several parts at once and shows what a file says about a part, for IFC, glTF, Rhino, dotbim, FreeCAD and STEP models. Compare can align a model on another and colour where they differ, for scans as well as meshes. Export can write only the parts chosen, or each to a file of its own, Print check can lay a model on a face, and a share link to a model shows a card in Talk and elsewhere. Annotations and measurements now stay on the model when it is moved, and on their part in Exploded view.

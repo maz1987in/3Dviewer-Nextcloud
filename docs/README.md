@@ -20,7 +20,7 @@ A comprehensive 3D model viewer application for Nextcloud that supports multiple
 ### For Users
 1. **Install the app** in your Nextcloud admin panel
 2. **Upload 3D files** to your Files app (GLB, GLTF, OBJ, STL, PLY, FBX, 3MF, 3DS, DAE, X3D, VRML)
-3. **Click any 3D file** to open it in the viewer
+3. **Click any 3D file** to open it in the viewer, or open the sample model from the empty viewer
 4. **Navigate** using mouse/touch controls
 
 ### For Developers
@@ -46,6 +46,7 @@ A comprehensive 3D model viewer application for Nextcloud that supports multiple
 - **Camera projection toggle**: Switch between perspective and orthographic views
 - **Performance optimization**: Dynamic imports, decoder auto-detection (DRACO/Basis)
 - **Theme integration**: Works with light/dark themes, ARIA roles
+- **Languages**: Complete in German (informal and formal), Spanish and Arabic, with right-to-left layout
 
 ### Advanced Features
 - **Dual-mode architecture**: Quick preview (Files app) + Full-featured standalone viewer
@@ -323,7 +324,7 @@ Adding, changing, resolving, replying to and deleting notes also shows in the Ac
 Notes work as a review of the model. Everything here is for people who may add notes to it; people who can only view the model, and visitors on a public link, see the same states and threads but cannot change them.
 
 - **Resolve and reopen.** **Resolve** on a note marks it resolved, with who did it and when; **Reopen** puts it back. Every note starts open, those made before this feature included. A resolved note stays in the list, marked as resolved, and its marker in the scene is hidden. Tick **Show resolved notes in the scene** to draw them dimmed. Measurements and angles are notes too and can be resolved.
-- **Filter.** **All**, **Open** and **Resolved** above the list each show how many notes they hold. A link to a note shows it whatever the filter says.
+- **Filter.** **All**, **Unresolved** and **Resolved** above the list each show how many notes they hold. A link to a note shows it whatever the filter says.
 - **Replies.** Under a note, **Reply** adds to its thread. Replies are text only, shown oldest first with who wrote them and when. Anyone who may add notes may edit or delete any reply, as they may any note; deleting a note deletes its replies. A reply to a resolved note leaves it resolved.
 - **Mentions.** Type **@** in a note's text or a reply and pick someone from the list, which offers the people who can open the model. They are shown by name everywhere, including the note's label in the scene. An @ only becomes a person if they can open the model and Nextcloud's people search would show them to you, under the administrator's sharing and user-enumeration settings; otherwise it stays plain text. A person you mention gets a notification, "*Name* mentioned you in a note on *file*", that opens the model at the note. Someone who cannot open the model is never told, you are never told about yourself, and someone who would also have been told that a note was added gets the mention alone. A note's text is saved as you type, so a name at the very end of it counts once something follows it; a reply counts at once.
 
