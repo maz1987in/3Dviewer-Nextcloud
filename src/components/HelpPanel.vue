@@ -699,6 +699,12 @@ export default {
 	box-shadow: 0 2px 4px rgb(0 0 0 / 10%);
 }
 
+/* The mouse "keys" are words. In Arabic script a monospace font sets each letter in its
+   own cell, so the word comes apart: the panel's own font keeps it joined. */
+:is(:lang(ar), :lang(fa), :lang(ur), :lang(ps), :lang(ug), :lang(ckb), :lang(sd)) .shortcut-row kbd {
+	font-family: inherit;
+}
+
 .shortcut-row span {
 	flex: 1;
 	font-size: 14px;
@@ -730,7 +736,8 @@ export default {
 
 .tips-list {
 	margin: 0;
-	padding: 0 0 0 24px;
+	padding: 0;
+	padding-inline-start: 24px;
 	list-style: none;
 }
 
@@ -917,14 +924,15 @@ export default {
 		margin-bottom: 6px;
 		font-size: 11px;
 		line-height: 1.3;
-		padding: 4px 0 4px 20px;
+		padding-block: 4px;
+		padding-inline: 20px 0;
 		position: relative;
 	}
 
 	.tips-list li::before {
 		content: '';
 		position: absolute;
-		left: 0;
+		inset-inline-start: 0;
 		top: 8px;
 		width: 5px;
 		height: 5px;
@@ -1002,30 +1010,14 @@ export default {
 
 	.tips-list li {
 		font-size: 10px;
-		padding: 3px 0 3px 18px;
+		padding-block: 3px;
+		padding-inline: 18px 0;
 	}
 
 	.tips-list li::before {
 		font-size: 9px;
 		top: 3px;
 	}
-}
-
-/* RTL Support */
-[dir="rtl"] .help-item {
-	flex-direction: row-reverse;
-}
-
-[dir="rtl"] .tips-list {
-	padding: 0 24px 0 0;
-}
-
-[dir="rtl"] .tips-list li {
-	padding-inline: 0 8px;
-}
-
-[dir="rtl"] .tips-list li::before {
-	inset-inline: auto -24px;
 }
 
 /* Theme-aware colors */

@@ -312,6 +312,11 @@ body.theme--dark {
 	color: var(--tdv-color-text-secondary);
 }
 
+/* Arabic script joins its letters; added spacing pulls the words apart */
+:is(:lang(ar), :lang(fa), :lang(ur), :lang(ps), :lang(ug), :lang(ckb), :lang(sd)) .tdv-section-label {
+	letter-spacing: normal;
+}
+
 .tdv-body {
 	font-size: var(--tdv-font-size-body);
 	color: var(--tdv-color-text);

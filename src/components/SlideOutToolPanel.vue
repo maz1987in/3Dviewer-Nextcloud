@@ -2165,26 +2165,13 @@ export default {
 	}
 }
 
-/* RTL (Right-to-Left) Support */
-[dir="rtl"] .slide-out-panel {
-	inset-inline: 0 auto;
-	box-shadow: 4px 0 20px rgb(0 0 0 / 10%);
+/* Right to left the card sits at the left edge (inset-inline-end), so it slides in from there */
+[dir="rtl"] .slide-panel-enter-from:not(.mobile),
+[dir="rtl"] .slide-panel-leave-to:not(.mobile) {
+	transform: translateX(-100%);
 }
 
 [dir="rtl"] .expand-icon {
 	transform: scaleX(-1);
-}
-
-[dir="rtl"] .slide-panel-enter-active { animation: slide-in-left 0.3s ease; }
-[dir="rtl"] .slide-panel-leave-active { animation: slide-out-left 0.3s ease; }
-
-@keyframes slide-in-left {
-	from { transform: translateX(-100%); }
-	to { transform: translateX(0); }
-}
-
-@keyframes slide-out-left {
-	from { transform: translateX(0); }
-	to { transform: translateX(-100%); }
 }
 </style>
