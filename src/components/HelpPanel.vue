@@ -403,6 +403,34 @@
 							<li>{{ t('threedviewer', 'Send to Slicer creates a temporary 24-hour share link — the file is auto-cleaned after use.') }}</li>
 						</ul>
 					</section>
+
+					<!-- SUPPORT Section -->
+					<section class="help-section">
+						<h3>{{ t('threedviewer', 'Like 3D Viewer?') }}</h3>
+						<p class="help-support-text">
+							{{ t('threedviewer', '3D Viewer is free and open source. A rating or a star helps others find it, and a report helps make it better.') }}
+						</p>
+						<div class="help-support-links">
+							<a class="tdv-btn tdv-btn--secondary"
+								:href="appStoreUrl"
+								target="_blank"
+								rel="noopener noreferrer">
+								{{ t('threedviewer', 'Rate it on the App Store') }}
+							</a>
+							<a class="tdv-btn tdv-btn--tertiary"
+								:href="githubUrl"
+								target="_blank"
+								rel="noopener noreferrer">
+								{{ t('threedviewer', 'Star it on GitHub') }}
+							</a>
+							<a class="tdv-btn tdv-btn--tertiary"
+								:href="issuesUrl"
+								target="_blank"
+								rel="noopener noreferrer">
+								{{ t('threedviewer', 'Report a problem or suggest an idea') }}
+							</a>
+						</div>
+					</section>
 				</div>
 			</div>
 		</div>
@@ -417,6 +445,7 @@ import { translate as t } from '@nextcloud/l10n'
 import { FORMATS_DISPLAY_LIST } from '../config/viewer-config.js'
 import { useFocusTrap } from '../composables/useFocusTrap.js'
 import { TOOL_SHORTCUTS } from '../utils/toolShortcuts.js'
+import { APP_STORE_URL, GITHUB_URL, ISSUES_URL } from '../utils/appLinks.js'
 
 export default {
 	name: 'HelpPanel',
@@ -463,6 +492,9 @@ export default {
 			close,
 			supportedFormats: FORMATS_DISPLAY_LIST,
 			toolShortcuts: TOOL_SHORTCUTS,
+			appStoreUrl: APP_STORE_URL,
+			githubUrl: GITHUB_URL,
+			issuesUrl: ISSUES_URL,
 			// What each shortcut does, in this panel's words. Keyed by the event so a key
 			// that moves in the table moves here with it.
 			shortcutLabels: {
@@ -674,6 +706,28 @@ export default {
 }
 
 /* Tips List */
+.help-support-text {
+	margin: 0 0 12px;
+	font-size: 14px;
+	line-height: 1.6;
+	color: var(--tdv-color-text);
+}
+
+.help-support-links {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+/* Nextcloud's margin on buttons would set them off the links beside them */
+.help-support-links > .tdv-btn {
+	margin: 0;
+}
+
+.help-support-links a.tdv-btn {
+	text-decoration: none;
+}
+
 .tips-list {
 	margin: 0;
 	padding: 0 0 0 24px;

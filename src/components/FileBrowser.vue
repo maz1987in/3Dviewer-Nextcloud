@@ -344,7 +344,7 @@
 
 		<!-- Empty State -->
 		<NcEmptyContent v-else-if="!loading && filteredFiles.length === 0 && !folders && !types && !dates && !currentPath && !currentType && !(currentDate && currentDate.year && !currentDate.month) && !currentDate"
-			:title="t('threedviewer', 'No 3D files found')">
+			:name="t('threedviewer', 'No 3D files found')">
 			<template #icon>
 				<FileIcon :size="20" />
 			</template>

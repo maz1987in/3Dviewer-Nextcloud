@@ -22,15 +22,21 @@
 
 			<!-- Empty State -->
 			<NcEmptyContent v-else-if="!loading && hasNoFiles && !indexing"
-				:title="t('threedviewer', 'No 3D files found')">
+				:name="t('threedviewer', 'No 3D files found')"
+				:description="t('threedviewer', 'Models you add to your files show up here.')">
 				<template #icon>
 					<FileIcon :size="20" />
+				</template>
+				<template #action>
+					<button type="button" class="tdv-btn tdv-btn--secondary" @click="$emit('open-sample')">
+						{{ t('threedviewer', 'Open a sample model') }}
+					</button>
 				</template>
 			</NcEmptyContent>
 
 			<!-- Indexing State -->
 			<NcEmptyContent v-else-if="indexing"
-				:title="t('threedviewer', 'Indexing files...')">
+				:name="t('threedviewer', 'Indexing files...')">
 				<template #icon>
 					<h2 class="icon-loading-small" />
 				</template>
@@ -88,7 +94,7 @@ export default {
 			default: null,
 		},
 	},
-	emits: ['navigate-all', 'navigate-viewer'],
+	emits: ['navigate-all', 'navigate-viewer', 'open-sample'],
 
 	data() {
 		return {

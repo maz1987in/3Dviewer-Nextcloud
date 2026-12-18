@@ -21,7 +21,8 @@
 			@navigate-type="onNavigateType"
 			@navigate-date="onNavigateDate"
 			@navigate-viewer="onNavigateViewer"
-			@navigate-all="onNavigateAll" />
+			@navigate-all="onNavigateAll"
+			@open-sample="onOpenSample" />
 		<NcAppContent>
 			<!-- File Browser View -->
 			<FileBrowser
@@ -49,6 +50,16 @@
 				key="viewer-wrapper"
 				tabindex="-1">
 				<ToastContainer :toasts="toasts" @dismiss="dismissToast" />
+
+				<!-- With no model open: where models are, and a sample to try -->
+				<SampleModelCard v-if="showSampleCard"
+					:busy="savingSample"
+					@open-sample="onOpenSample"
+					@browse="onBrowseModels"
+					@close="sampleCardClosed = true" />
+
+				<!-- An admin who has opened a few models is asked, once, to rate the app -->
+				<RatePrompt v-else-if="showRatePrompt" @choose="onRateChoice" />
 
 				<!-- Help Panel -->
 				<HelpPanel v-if="showHelp" @close="showHelp = false" />
@@ -306,6 +317,19 @@ import { listLinkShares, modelPath, pickableShares } from './utils/linkShares.js
 import { readInitialState } from './utils/initialState.js'
 import { toastMessage } from './utils/error-handler.js'
 
+/**
+ * The browser's localStorage, or null where reading it throws (some privacy settings).
+ *
+ * @return {Storage|null} The store
+ */
+function browserStorage() {
+	try {
+		return window.localStorage
+	} catch (error) {
+		return null
+	}
+}
+
 export default {
 	name: 'App',
 	components: {
@@ -320,6 +344,9 @@ export default {
 		// Opened with Help or ?, so it loads the first time it is
 		HelpPanel: defineAsyncComponent(() => import('./components/HelpPanel.vue')),
 		SlicerModal,
+		// Each shows now and then, so each loads the first time it does
+		RatePrompt: defineAsyncComponent(() => import('./components/RatePrompt.vue')),
+		SampleModelCard: defineAsyncComponent(() => import('./components/SampleModelCard.vue')),
 	},
 	props: {
 		fileId: { type: [Number, String], default: null },
@@ -423,6 +450,11 @@ export default {
 			prefsLoaded: false,
 			// UI state
 			isLoading: false,
+			// The "no model open" card: closed for this visit, and saving the sample
+			sampleCardClosed: false,
+			savingSample: false,
+			// Whether the rating prompt shows (utils/ratePrompt.js)
+			showRatePrompt: false,
 			fps: 0,
 			showPerformance: true,
 			showHelp: false,
@@ -493,6 +525,17 @@ export default {
 		canRecordVideo() {
 			return canRecordVideo()
 		},
+		// Someone signed in, looking at their own files rather than a public link
+		signedIn() {
+			return !isPublicShare() && !!getCurrentUser()
+		},
+
+		// Only once the first load has settled, so the card does not flash up while a
+		// model given in the address is on its way
+		showSampleCard() {
+			return this.signedIn && !this.currentFileId && !this.isLoading && this.prefsLoaded && !this.sampleCardClosed
+		},
+
 		// Versions are a logged-in user's: Nextcloud lists none to a public link
 		canCompareVersions() {
 			return !isPublicShare() && !!getCurrentUser()
@@ -1294,6 +1337,13 @@ export default {
 			this.lastError = null
 			this.isLoading = false
 			this.modelLoaded = true
+			// Only admins are asked to rate, so only they load what decides when. The demo
+			// scene shown with no file open is not a model they opened.
+			if (this.signedIn && getCurrentUser()?.isAdmin === true && meta.fileId && meta.fileId !== 'demo') {
+				import('./utils/ratePrompt.js').then(({ countOpen }) => {
+					this.showRatePrompt = countOpen(browserStorage(), { isAdmin: true })
+				}).catch(() => {})
+			}
 			this.hasMultipleSourceFiles = this.$refs.viewer?.hasMultipleSourceFiles ?? false
 			// A new model has its own shares, read now if the panel is already open
 			this.publicShares = []
@@ -1435,6 +1485,40 @@ export default {
 			this.browserFolders = null
 			this.browserTypes = null
 			this.saveBrowserStateSnapshot()
+		},
+		/**
+		 * Save the sample model into the user's files, unless it is there already, and
+		 * open it.
+		 */
+		async onOpenSample() {
+			if (this.savingSample || !this.signedIn) {
+				return
+			}
+			this.savingSample = true
+			let sample = null
+			try {
+				sample = await import('./utils/sampleModel.js')
+				this.onSelectFile(await sample.ensureSampleModel(getCurrentUser().uid))
+				// Opening it keeps the list on screen to return to, read before the sample
+				// was there: drop it, so going back reads the list again
+				this.lastSortState = null
+			} catch (error) {
+				console.error('Failed to save the sample model:', error)
+				// Its words come with it: if it never loaded, the console has the reason
+				if (sample) {
+					this.pushToast({ type: 'error', ...sample.sampleErrorToast() })
+				}
+			} finally {
+				this.savingSample = false
+			}
+		},
+		onBrowseModels() {
+			this.$refs.fileNavigation?.changeSort('folders')
+		},
+		async onRateChoice(choice) {
+			this.showRatePrompt = false
+			const { choose } = await import('./utils/ratePrompt.js')
+			choose(browserStorage(), choice)
 		},
 		onNavigateViewer() {
 			// Switch to viewer mode - hide file browser and show 3D viewer in default/empty state
