@@ -46,7 +46,8 @@ export default {
 	setup() {
 		const choices = computed(() => [
 			{ id: 'all', label: t('threedviewer', 'All') },
-			{ id: 'open', label: t('threedviewer', 'Open') },
+			// TRANSLATORS: Filter that shows notes not yet marked as resolved
+			{ id: 'open', label: t('threedviewer', 'Unresolved') },
 			{ id: 'resolved', label: t('threedviewer', 'Resolved') },
 		])
 

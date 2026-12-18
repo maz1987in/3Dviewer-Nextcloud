@@ -600,50 +600,55 @@
 					class="tdv-hud-chip stats-mode clickable"
 					:title="t('threedviewer', 'Click to cycle performance mode')"
 					@click="cyclePerformanceModeFromStats">
-					{{ currentPerformanceMode }}
+					{{ performanceModeLabel }}
 				</button>
 			</div>
 			<div class="stats-grid">
 				<div class="tdv-hud-row stat-item">
-					<span class="tdv-hud-label">FPS:</span>
+					<span class="tdv-hud-label">{{ t('threedviewer', 'FPS') }}</span>
 					<span class="tdv-hud-value stat-value" :class="{ 'good': currentFPS >= 60, 'warning': currentFPS >= 30 && currentFPS < 60, 'poor': currentFPS < 30 }">
 						{{ currentFPS }}
 					</span>
 				</div>
 				<div class="tdv-hud-row stat-item">
-					<span class="tdv-hud-label">Frame:</span>
+					<!-- TRANSLATORS: Time taken to draw one frame of the 3D view, in milliseconds -->
+					<span class="tdv-hud-label">{{ t('threedviewer', 'Frame time') }}</span>
 					<span class="tdv-hud-value stat-value">{{ currentFrameTime?.toFixed(1) }}ms</span>
 				</div>
 				<div class="tdv-hud-row stat-item">
-					<span class="tdv-hud-label">Memory:</span>
+					<span class="tdv-hud-label">{{ t('threedviewer', 'Memory') }}</span>
 					<span class="tdv-hud-value stat-value">{{ currentMemoryUsage?.toFixed(1) }}MB</span>
 				</div>
 				<div class="tdv-hud-row stat-item">
-					<span class="tdv-hud-label">Quality:</span>
+					<!-- TRANSLATORS: Render resolution, shown as a multiple of the screen's pixels such as 1.50x -->
+					<span class="tdv-hud-label">{{ t('threedviewer', 'Quality') }}</span>
 					<span class="tdv-hud-value stat-value">{{ currentPixelRatio?.toFixed(2) }}x</span>
 				</div>
 				<div class="tdv-hud-row stat-item">
-					<span class="tdv-hud-label">Draws:</span>
+					<!-- TRANSLATORS: Number of draw calls the graphics card makes per frame -->
+					<span class="tdv-hud-label">{{ t('threedviewer', 'Draw calls') }}</span>
 					<span class="tdv-hud-value stat-value">{{ currentDrawCalls }}</span>
 				</div>
 				<div class="tdv-hud-row stat-item">
-					<span class="tdv-hud-label">Triangles:</span>
+					<span class="tdv-hud-label">{{ t('threedviewer', 'Triangles') }}</span>
 					<span class="tdv-hud-value stat-value">{{ (currentTriangles / 1000).toFixed(1) }}K</span>
 				</div>
 				<div v-if="cacheStats.enabled" class="tdv-hud-row stat-item cache-stats">
-					<span class="tdv-hud-label">Cache:</span>
+					<span class="tdv-hud-label">{{ t('threedviewer', 'Cache') }}</span>
 					<span class="tdv-hud-value stat-value">{{ cacheStats.sizeMB.toFixed(1) }}MB</span>
 				</div>
 				<div v-if="cacheStats.enabled && cacheStats.hits + cacheStats.misses > 0" class="tdv-hud-row stat-item cache-stats">
-					<span class="tdv-hud-label">Hits:</span>
+					<!-- TRANSLATORS: Models loaded from the browser cache -->
+					<span class="tdv-hud-label">{{ t('threedviewer', 'Cache hits') }}</span>
 					<span class="stat-value good">{{ cacheStats.hits }}</span>
 				</div>
 				<div v-if="cacheStats.enabled && cacheStats.hits + cacheStats.misses > 0" class="tdv-hud-row stat-item cache-stats">
-					<span class="tdv-hud-label">Misses:</span>
+					<!-- TRANSLATORS: Models that were not in the browser cache and had to be downloaded -->
+					<span class="tdv-hud-label">{{ t('threedviewer', 'Cache misses') }}</span>
 					<span class="stat-value poor">{{ cacheStats.misses }}</span>
 				</div>
 				<div v-if="cacheStats.enabled && cacheStats.hits + cacheStats.misses > 0" class="tdv-hud-row stat-item cache-stats">
-					<span class="tdv-hud-label">Hit Rate:</span>
+					<span class="tdv-hud-label">{{ t('threedviewer', 'Hit Rate') }}</span>
 					<span class="tdv-hud-value stat-value" :class="{ 'good': cacheStats.hitRate >= 70, 'warning': cacheStats.hitRate >= 50 && cacheStats.hitRate < 70, 'poor': cacheStats.hitRate < 50 }">
 						{{ cacheStats.hitRate.toFixed(1) }}%
 					</span>
@@ -1185,6 +1190,16 @@ export default {
 			t,
 		})
 		const performance = usePerformance()
+		// The overlay's mode chip, named as the tools panel names the same modes.
+		const performanceModeLabel = computed(() => {
+			switch (performance.currentPerformanceMode.value) {
+			case 'low': return t('threedviewer', 'Low')
+			case 'balanced': return t('threedviewer', 'Balanced')
+			case 'high': return t('threedviewer', 'High')
+			case 'ultra': return t('threedviewer', 'Ultra')
+			default: return t('threedviewer', 'Auto')
+			}
+		})
 		const exportComposable = useExport()
 		// The step a set of files, one per part, is on, with the set's bar for it; null
 		// outside a set. Each part's export turns its own progress on and off, so the
@@ -5925,6 +5940,7 @@ export default {
 			currentDrawCalls: performance.currentDrawCalls,
 			currentTriangles: performance.currentTriangles,
 			currentPerformanceMode: performance.currentPerformanceMode,
+			performanceModeLabel,
 			currentPixelRatio: performance.currentPixelRatio,
 			showPerformanceStats,
 			cacheStats,
