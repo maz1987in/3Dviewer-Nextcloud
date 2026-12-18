@@ -46,7 +46,7 @@ A comprehensive 3D model viewer application for Nextcloud that supports multiple
 - **Camera projection toggle**: Switch between perspective and orthographic views
 - **Performance optimization**: Dynamic imports, decoder auto-detection (DRACO/Basis)
 - **Theme integration**: Works with light/dark themes, ARIA roles
-- **Languages**: Complete in French, German (informal and formal), Spanish and Arabic, with right-to-left layout
+- **Languages**: Complete in French, German (informal and formal), Italian, Spanish and Arabic, with right-to-left layout
 
 ### Advanced Features
 - **Dual-mode architecture**: Quick preview (Files app) + Full-featured standalone viewer

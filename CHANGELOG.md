@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Italian: every string of the viewer, its settings, the Files sidebar tab and its notifications, in the informal tu form Nextcloud's Italian uses.
+
 ## [3.17.1] - 2026-12-18
 
 The viewer is complete in French.
