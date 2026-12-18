@@ -48,7 +48,7 @@ Coming from 3D Model Viewer or files_3d? Disable the old app, then install this 
 **Works where you work:** light and dark themes, right-to-left languages, keyboard navigation and screen readers, phones and tablets, Nextcloud 31 to 35.
 
 Built on Three.js. Free and open source (AGPL). If it helps you, a rating here helps others find it. ⭐]]></description>
-	<version>3.17.3</version>
+	<version>3.17.4</version>
 	<licence>agpl</licence>
 	<author mail="maz1987in@gmail.com" homepage="https://github.com/maz1987in">Mazin Al Saadi</author>
 	<namespace>ThreeDViewer</namespace>
