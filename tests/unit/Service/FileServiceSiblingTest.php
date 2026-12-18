@@ -12,6 +12,7 @@ use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
 use OCP\Files\Node;
 use OCP\Files\NotFoundException;
+use OCP\Files\IUserFolder;
 use OCP\IUser;
 use OCP\IUserSession;
 use PHPUnit\Framework\TestCase;
@@ -56,7 +57,7 @@ class FileServiceSiblingTest extends TestCase
         $session = $this->makeUserSession($user);
 
         $root = $this->createMock(IRootFolder::class);
-    $userFolder = $this->createMock(Folder::class);
+    $userFolder = $this->createMock(IUserFolder::class);
         $root->method('getUserFolder')->willReturn($userFolder);
 
         $mtl = $this->makeFile(2, 'model.mtl');
@@ -90,7 +91,7 @@ class FileServiceSiblingTest extends TestCase
         $user->method('getUID')->willReturn('u1');
         $session = $this->makeUserSession($user);
         $root = $this->createMock(IRootFolder::class);
-        $userFolder = $this->createMock(Folder::class);
+        $userFolder = $this->createMock(IUserFolder::class);
         $root->method('getUserFolder')->willReturn($userFolder);
         $obj = $this->makeFile(1, 'chair.obj');
         $folder = $this->createMock(Folder::class);
@@ -114,7 +115,7 @@ class FileServiceSiblingTest extends TestCase
         $user->method('getUID')->willReturn('u1');
         $session = $this->makeUserSession($user);
         $root = $this->createMock(IRootFolder::class);
-        $userFolder = $this->createMock(Folder::class);
+        $userFolder = $this->createMock(IUserFolder::class);
         $root->method('getUserFolder')->willReturn($userFolder);
         $glb = $this->makeFile(1, 'scene.glb');
         $userFolder->method('getById')->willReturn([$glb]);

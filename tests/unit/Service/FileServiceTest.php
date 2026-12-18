@@ -10,6 +10,7 @@ use OCA\ThreeDViewer\Service\FileService;
 use OCA\ThreeDViewer\Service\ModelFileSupport;
 use OCP\Files\File;
 use OCP\Files\IRootFolder;
+use OCP\Files\IUserFolder;
 use OCP\Files\NotFoundException;
 use OCP\IUser;
 use OCP\IUserSession;
@@ -33,7 +34,7 @@ final class FileServiceTest extends TestCase
         $this->userSession = $this->createMock(IUserSession::class);
         $this->user = $this->createMock(IUser::class);
         // userFolder uses dynamic class implementing needed methods via anonymous class when mocking becomes problematic
-        $this->userFolder = $this->getMockBuilder(IRootFolder::class)->disableOriginalConstructor()->getMock();
+        $this->userFolder = $this->getMockBuilder(IUserFolder::class)->disableOriginalConstructor()->getMock();
     }
 
     public function testGetValidatedFileNoUser(): void

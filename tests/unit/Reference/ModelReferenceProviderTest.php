@@ -12,6 +12,7 @@ use OCA\ThreeDViewer\Service\ThumbnailService;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
+use OCP\Files\IUserFolder;
 use OCP\IConfig;
 use OCP\IL10N;
 use OCP\IRequest;
@@ -215,7 +216,7 @@ class ModelReferenceProviderTest extends TestCase
     private function filesVisibleTo(array $byUser): void
     {
         $this->rootFolder->method('getUserFolder')->willReturnCallback(function (string $uid) use ($byUser): Folder {
-            $home = $this->createMock(Folder::class);
+            $home = $this->createMock(IUserFolder::class);
             $home->method('getFirstNodeById')->willReturn($byUser[$uid] ?? null);
 
             return $home;
@@ -270,7 +271,7 @@ class ModelReferenceProviderTest extends TestCase
     public function testTheFileIsLookedUpInTheReadersOwnFiles(): void
     {
         $this->rootFolder->expects($this->once())->method('getUserFolder')->with('alice')
-            ->willReturn($this->createMock(Folder::class));
+            ->willReturn($this->createMock(IUserFolder::class));
 
         $this->provider()->resolveReference(self::HOST . '/apps/threedviewer/f/123');
     }

@@ -16,6 +16,7 @@ use OCP\AppFramework\Http\StreamResponse;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
+use OCP\Files\IUserFolder;
 use OCP\ICache;
 use OCP\ICacheFactory;
 use OCP\IRequest;
@@ -67,7 +68,7 @@ class FileControllerTest extends TestCase
         $this->cacheFactory = $this->createMock(ICacheFactory::class);
         $this->cacheFactory->method('createDistributed')->willReturn($this->createMock(ICache::class));
         $this->user = $this->createMock(IUser::class);
-        $this->userFolder = $this->createMock(Folder::class);
+        $this->userFolder = $this->createMock(IUserFolder::class);
 
         $this->user->method('getUID')->willReturn('testuser');
         $this->userSession->method('getUser')->willReturn($this->user);

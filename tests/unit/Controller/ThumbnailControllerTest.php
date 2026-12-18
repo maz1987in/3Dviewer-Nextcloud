@@ -18,6 +18,7 @@ use OCP\Collaboration\Reference\IReferenceManager;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
+use OCP\Files\IUserFolder;
 use OCP\ICache;
 use OCP\ICacheFactory;
 use OCP\IRequest;
@@ -52,7 +53,7 @@ class ThumbnailControllerTest extends TestCase
         $this->modelStats = $this->createMock(ModelStatsService::class);
         $this->modelStats->method('measured')->willReturn([]);
 
-        $this->home = $this->createMock(Folder::class);
+        $this->home = $this->createMock(IUserFolder::class);
         $this->home->method('getRelativePath')->willReturnCallback(static fn (string $p): string => preg_replace('#^/alice/files#', '', $p));
         $rootFolder = $this->createMock(IRootFolder::class);
         $rootFolder->method('getUserFolder')->with('alice')->willReturn($this->home);

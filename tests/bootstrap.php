@@ -33,6 +33,13 @@ if (!interface_exists('OCP\\IRequest')) {
     });
 }
 
+// Nextcloud 36 types IRootFolder::getUserFolder() as OCP\Files\IUserFolder (which extends Folder).
+// Tests mock IUserFolder so the mocks satisfy that return type; on 31-35, where the interface does
+// not exist yet, this empty stand-in extends Folder and the same mocks still pass as a Folder.
+if (!interface_exists('OCP\\Files\\IUserFolder')) {
+    eval('namespace OCP\\Files; interface IUserFolder extends Folder {}');
+}
+
 // Provide minimal stubs for internal classes referenced by public interfaces when not running inside full server
 if (!interface_exists('OC\\Hooks\\Emitter')) {
     eval('namespace OC\\Hooks; interface Emitter {}');
