@@ -124,7 +124,7 @@ A comprehensive 3D model viewer application for Nextcloud that supports multiple
 - **Help Panel** - Comprehensive in-app documentation and controls guide, with links to rate the app, star it on GitHub and report a problem
 - **Performance Optimized** - Code splitting, dynamic imports, quality modes with visual overlay, and automatic performance suggestions for large models
 - **Theme Integration** - Respects Nextcloud light/dark themes with RTL support
-- **Languages** - Complete in French, German (informal and formal), Italian, Spanish and Arabic, laid out right to left in Arabic and other right-to-left languages
+- **Languages** - Complete in Arabic, Chinese (Simplified and Traditional), French, German (informal and formal), Italian, Brazilian Portuguese and Spanish, laid out right to left in Arabic and other right-to-left languages
 - **Sample Model** - With no model open, open a toy rocket made of named parts, saved to `3D Viewer samples` in your files, to try the tools on
 - **Accessibility** - Every control in the tools panel works from the keyboard and tells a screen reader its name and state, with High Contrast support
 - **Compression Support** - DRACO geometry and KTX2/Basis texture compression
