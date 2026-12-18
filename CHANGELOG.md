@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Brazilian Portuguese, Simplified Chinese and Traditional Chinese (Taiwan): every string of the viewer, its settings, the Files sidebar tab and its notifications, in the form of address and wording Nextcloud uses in each (você; 您 with mainland terms; 您 with Taiwan terms).
+
 ## [3.17.2] - 2026-12-18
 
 The viewer is complete in Italian.
