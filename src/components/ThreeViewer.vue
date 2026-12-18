@@ -7536,21 +7536,4 @@ export default {
 		padding: 12px 14px 14px;
 	}
 }
-
-/* RTL (Right-to-Left) Support */
-[dir="rtl"] .model-stats-overlay {
-	inset-inline: auto 20px;
-}
-
-[dir="rtl"] .export-progress-overlay {
-	/* Center aligned, no change needed */
-}
-
-[dir="rtl"] .texture-progress-indicator {
-	inset-inline: 10px auto;
-}
-
-[dir="rtl"] .performance-stats {
-	inset-inline: auto 10px;
-}
 </style>

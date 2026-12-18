@@ -307,13 +307,4 @@ export default {
 		inset-inline-end: 10px;
 	}
 }
-
-/* RTL support */
-[dir="rtl"] .view-cube-container {
-	inset-inline: 20px auto;
-}
-
-[dir="rtl"] .view-cube-container.mobile {
-	inset-inline: 10px auto;
-}
 </style>

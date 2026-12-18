@@ -2193,20 +2193,11 @@ export default {
 	backdrop-filter: blur(4px);
 }
 
-[dir="rtl"] .texture-warning-banner {
-	left: 10px;
-	right: 10px;
-}
-
 .texture-warning-content {
 	display: flex;
 	align-items: flex-start;
 	gap: 10px;
 	color: var(--tdv-color-text);
-}
-
-[dir="rtl"] .texture-warning-content {
-	flex-direction: row-reverse;
 }
 
 .texture-warning-icon {
@@ -2216,18 +2207,9 @@ export default {
 	opacity: 1;
 }
 
-[dir="rtl"] .texture-warning-icon {
-	margin-top: 2px;
-	margin-inline: 0;
-}
-
 .texture-warning-text {
 	flex: 1;
 	color: var(--tdv-color-surface-sunken);
-	text-align: start;
-}
-
-[dir="rtl"] .texture-warning-text {
 	text-align: start;
 }
 
@@ -2261,10 +2243,6 @@ export default {
 
 .texture-warning-button .open-in-app-label {
 	gap: 6px;
-}
-
-[dir="rtl"] .texture-warning-button {
-	margin-inline: auto 0;
 }
 
 .texture-warning-button:hover {

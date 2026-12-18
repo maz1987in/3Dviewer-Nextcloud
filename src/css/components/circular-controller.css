@@ -63,9 +63,14 @@
 
 /* ---- Steering annulus ---------------------------------------------------- */
 
+/* A compass, not text: west is left and east right in every language, and the steering
+   and the cube read the pointer in screen coordinates. Left to right inside, so the
+   items centred with inset-inline-start: 50% and translate(-50%) stay centred when the
+   page reads right to left (the cube moved a whole width over, onto the zoom buttons). */
 .gizmo {
 	position: relative;
 	flex: none;
+	direction: ltr;
 }
 
 .steer-ring {
@@ -277,6 +282,13 @@
 	text-align: center;
 	pointer-events: none;
 	min-height: 11px;
+}
+
+/* Arabic script joins its letters: spacing them, or setting them in a monospace font
+   (whose Arabic glyphs each take a fixed cell), pulls every word apart. */
+:is(:lang(ar), :lang(fa), :lang(ur), :lang(ps), :lang(ug), :lang(ckb), :lang(sd)) .readout {
+	font-family: inherit;
+	letter-spacing: normal;
 }
 
 /* ---- Mobile -------------------------------------------------------------- */

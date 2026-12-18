@@ -234,23 +234,4 @@ export default {
 		transition: none;
 	}
 }
-
-/* RTL (Right-to-Left) Support */
-[dir="rtl"] .toast-container {
-	inset-inline: 12px auto;
-}
-
-[dir="rtl"] .toast {
-	border-inline-start: none;
-	border-inline-end: 4px solid;
-}
-
-[dir="rtl"] .toast.success { border-inline-end: 4px solid var(--tdv-color-success); }
-[dir="rtl"] .toast.error { border-inline-end: 4px solid var(--tdv-color-error); }
-[dir="rtl"] .toast.info { border-inline-end: 4px solid var(--tdv-color-primary); }
-[dir="rtl"] .toast.warning { border-inline-end: 4px solid var(--tdv-color-warning); }
-
-[dir="rtl"] .toast .close {
-	inset-inline: 6px auto;
-}
 </style>
