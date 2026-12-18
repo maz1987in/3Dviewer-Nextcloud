@@ -9,8 +9,8 @@ use OCA\ThreeDViewer\Service\EmbedOrigins;
 use OCA\ThreeDViewer\Service\ModelFileSupport;
 use OCA\ThreeDViewer\Service\ResponseBuilder;
 use OCP\AppFramework\Services\IInitialState;
-use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
+use OCP\Files\IUserFolder;
 use OCP\IConfig;
 use OCP\IRequest;
 use OCP\IUser;
@@ -60,7 +60,7 @@ class PageControllerTest extends TestCase
         $config = $this->createMock(IConfig::class);
         $config->method('getUserValue')->willReturnArgument(3);
         $root = $this->createMock(IRootFolder::class);
-        $root->method('getUserFolder')->willReturn($this->createMock(Folder::class));
+        $root->method('getUserFolder')->willReturn($this->createMock(IUserFolder::class));
 
         return new PageController(
             'threedviewer',

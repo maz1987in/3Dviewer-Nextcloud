@@ -10,6 +10,7 @@ use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IMimeTypeDetector;
 use OCP\Files\IRootFolder;
+use OCP\Files\IUserFolder;
 use OCP\IL10N;
 use OCP\IURLGenerator;
 use OCP\IUser;
@@ -31,10 +32,10 @@ class ModelSearchProviderTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->home = $this->createMock(Folder::class);
+        $this->home = $this->createMock(IUserFolder::class);
         $this->home->method('getRelativePath')->willReturnCallback(static fn (string $p): string => preg_replace('#^/alice/files#', '', $p));
         $rootFolder = $this->createMock(IRootFolder::class);
-        $rootFolder->method('getUserFolder')->willReturnCallback(fn (string $uid): Folder => $uid === 'alice' ? $this->home : $this->createMock(Folder::class));
+        $rootFolder->method('getUserFolder')->willReturnCallback(fn (string $uid): Folder => $uid === 'alice' ? $this->home : $this->createMock(IUserFolder::class));
 
         $urls = $this->createMock(IURLGenerator::class);
         $urls->method('linkToRouteAbsolute')->willReturnCallback(

@@ -11,6 +11,7 @@ use OCA\ThreeDViewer\Service\ModelFileSupport;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
+use OCP\Files\IUserFolder;
 use OCP\ICache;
 use OCP\ICacheFactory;
 use OCP\IUserSession;
@@ -45,7 +46,7 @@ class FileIndexServiceTest extends TestCase
         $this->cacheFactory = $this->createMock(ICacheFactory::class);
         $this->cacheFactory->method('createDistributed')->willReturn($this->createMock(ICache::class));
         $this->logger = $this->createMock(LoggerInterface::class);
-        $this->userFolder = $this->createMock(Folder::class);
+        $this->userFolder = $this->createMock(IUserFolder::class);
 
         $this->rootFolder->method('getUserFolder')
             ->with('testuser')
@@ -255,7 +256,7 @@ class FileIndexServiceTest extends TestCase
         // Mock userFolder as Folder interface
         // The folder name must not start with '.' to avoid being skipped
         // Empty string is fine - it won't match the skip condition
-        $userFolder = $this->createMock(Folder::class);
+        $userFolder = $this->createMock(IUserFolder::class);
         $userFolder->method('getDirectoryListing')->willReturn([$file1, $file2]);
         $userFolder->method('getPath')->willReturn('/testuser');
         $userFolder->method('getName')->willReturn(''); // Empty name won't be skipped

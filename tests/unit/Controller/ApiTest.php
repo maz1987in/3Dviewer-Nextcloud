@@ -9,6 +9,7 @@ use OCP\Files\File;
 use OCP\Files\FileInfo;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
+use OCP\Files\IUserFolder;
 use OCP\IRequest;
 use OCP\IUser;
 use OCP\IUserSession;
@@ -36,7 +37,7 @@ final class ApiTest extends TestCase
         $sub = $this->createMock(Folder::class);
         $sub->method('getType')->willReturn(FileInfo::TYPE_FOLDER);
         $sub->method('getDirectoryListing')->willReturn([$this->file('scans/site.e57'), $this->file('scans/site.LAZ')]);
-        $home = $this->createMock(Folder::class);
+        $home = $this->createMock(IUserFolder::class);
         $home->method('getDirectoryListing')->willReturn([
             $this->file('cube.stl'),
             $this->file('bunny.usdz'),

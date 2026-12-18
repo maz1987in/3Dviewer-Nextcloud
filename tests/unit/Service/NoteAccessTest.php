@@ -8,6 +8,7 @@ use OCA\ThreeDViewer\Service\NoteAccess;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
+use OCP\Files\IUserFolder;
 use OCP\Files\NotPermittedException;
 use OCP\Files\StorageNotAvailableException;
 use PHPUnit\Framework\TestCase;
@@ -69,7 +70,7 @@ class NoteAccessTest extends TestCase
     public function testAStorageFailureDuringLookupPropagates(): void
     {
         $exception = $this->createMock(StorageNotAvailableException::class);
-        $home = $this->createMock(Folder::class);
+        $home = $this->createMock(IUserFolder::class);
         $home->method('getById')->willThrowException($exception);
         $root = $this->createMock(IRootFolder::class);
         $root->method('getUserFolder')->willReturn($home);
@@ -81,7 +82,7 @@ class NoteAccessTest extends TestCase
     /** @param list<object> $nodes */
     private function access(array $nodes): NoteAccess
     {
-        $home = $this->createMock(Folder::class);
+        $home = $this->createMock(IUserFolder::class);
         $home->method('getById')->with(7)->willReturn($nodes);
         $root = $this->createMock(IRootFolder::class);
         $root->method('getUserFolder')->with('alice')->willReturn($home);
