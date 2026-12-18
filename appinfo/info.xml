@@ -3,94 +3,58 @@
 	  xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/info.xsd">
 	<id>threedviewer</id>
 	<name>3D Viewer</name>
-	<summary>View, analyze &amp; export 3D models, scans and Gaussian splats across 25+ formats, with thumbnails, annotations &amp; embedding</summary>
-	<description><![CDATA[A comprehensive 3D model viewer that allows you to view, interact with, and analyze 3D models directly within Nextcloud. Supports 25+ formats across mesh, CAD, BIM, point cloud and Gaussian splat families with full material and texture support.
+	<summary>View 3D models, CAD, BIM, scans and splats in Nextcloud: 30+ formats with thumbnails, notes, sharing and 3D-print tools</summary>
+	<description><![CDATA[Open 3D models, CAD drawings, BIM files, laser scans and Gaussian splats right in Nextcloud: no plugins, no uploads to outside services, nothing to install on your computer. Everything renders in the browser, on your own server, for you and everyone you share with.
 
-**📦 Format Support:**
-- 🎨 Mesh formats: GLB, GLTF, OBJ+MTL, STL, PLY, FBX, 3MF, 3DS, DAE, X3D, VRML, OFF, AMF, USDZ (phone captures and AR models), USD (.usd, .usda, .usdc, with the layers and textures beside them)
-- 🏗️ CAD formats: STEP (.step/.stp), IGES (.iges/.igs), BREP (.brep/.brp), FCSTD (FreeCAD) — powered by a shared OpenCascade (OCCT) runtime
-- 🏛️ BIM formats: IFC (via web-ifc WASM), BIM (dotbim JSON), 3DM (Rhinoceros via rhino3dm WASM)
-- 🛰️ Point clouds: LAS, LAZ, E57, PCD, XYZ and PLY scans, coloured by their colours, height, intensity or classification, and thinned to what the device can draw
-- ✨ Gaussian splats: `.splat`, `.spz` and splat `.ply` captures, drawn by Spark, thinned to what the device can draw
-- 🧊 WASM loaders lazy-chunk: a 3–7 MB runtime only downloads when the user opens a file of that format; air-gapped deploys ship their own WASM copies (no CDN required)
-- 🚀 Enhanced loaders: Significantly improved FBX, VRML, and DAE loaders with better material and texture support
-- 📁 Multi-file models: Full support for OBJ+MTL+textures and GLTF+bins+images
-- 🗜️ Compression: DRACO geometry and KTX2/Basis texture compression (needs more work)
-- 🔧 Centralized format definitions: Single source of truth for all format definitions ensuring consistency
-- ✅ Format sync validation: Automated tests ensure format consistency across backend, frontend, and MIME registration
-- 📦 Bundle budget enforcement: Automated bundle size checking with historical tracking and CI integration
- - 🛠️ G-code toolpaths: Support for `.gcode`, `.gco`, `.nc`, `.acode` with 3D toolpath visualization (smooth rainbow gradient coloring, travel/retraction filtering, automatic layer detection)
- - 🧩 Extended G-code ecosystem: Recognizes additional variants `.g`, `.gx` (FlashForge), `.g3drem` (Dremel), `.makerbot`, `.thing` with proper MIME mappings
+**Why people use it**
 
-**🎮 Interactive Features:**
-- 🎯 3D Camera Controller: Enhanced intuitive circular controller for precise camera navigation with improved controls
-- 🔄 Model comparison: Side-by-side viewing with synchronized controls, against another file or an earlier version of the same file, for models and scans alike
-- 🎯 Align: Find where a compared model fits the open one, so a scan lies on its CAD model, see where they differ and by how much, and save the fit with the model
-- 🕘 Compare with an earlier version: Pick one of the versions Nextcloud kept and see what changed, side by side or as a see-through ghost over the current model, with the model coloured where material was added or taken away
-- 🧩 Parts: A tree of the model's parts: hide a part, show only one, zoom to it, or find it by name or by any property value, and click a part in the model to find it in the list. Choose several parts at once to hide, isolate or frame them together. IFC elements are listed by storey, with their type, material, classification, groups and property sets, and a switch per IFC type or Rhino layer hides all of it; glTF, Rhino, dotbim, FreeCAD and STEP parts show what their files say about them
-- 📝 Shared notes: Annotations and measurements are saved with the model and shown to everyone who can open it
-- 🔔 Note notifications: When someone adds a note, the model's owner and earlier note authors are notified, and changes show in the Activity stream under a "3D Viewer" filter
-- ✅ Note review: Resolve and reopen notes, filter them by state, reply in a thread under a note, and @mention colleagues, who are notified and taken to the note
-- 📏 Measurements: Distance and angle measurement tools (with billboard text) with per-user sizing controls for point size, line thickness, and label width
-- 🎬 Animation Controls: Play/pause controls for animated models with loop toggle, timeline scrubber, and frame stepping
-- ✂️ Cross-Section: Interactive clipping plane to slice models along X/Y/Z axes for interior inspection
-- 💡 Lighting Presets: Quick-switch between Default, Studio, Outdoor, Dramatic, and Flat lighting setups
-- 🔖 View Bookmarks: Save and restore camera positions with display state (grid, axes, wireframe, background)
-- 🔗 Links to a view: Copy a link that reopens the model as you see it (camera, shading, lighting, cut, exploded view, the parts hidden, isolated or chosen, and a comparison), or one that opens a note
-- 📐 File units: Mark a file that records no unit (STL, OBJ, PLY, OFF, 3DS) as millimetres, centimetres, metres, inches or feet, saved for everyone who can open it
-- 💥 Exploded View: Animate multi-mesh models outward from centroid with adjustable factor slider
-- 🧭 Face labels: Orientation markers (TOP, BOTTOM, FRONT, BACK, LEFT, RIGHT)
-- 👁️ Camera projection toggle: Switch between perspective and orthographic views
-- ⚙️ Personal Settings: User-specific preferences and settings page in Nextcloud personal settings
+- 📂 **Every common 3D format.** 31 formats and 44 file extensions: GLB/glTF, OBJ, STL, 3MF, FBX, PLY, USDZ/USD, STEP, IGES, IFC, Rhino 3DM, FreeCAD, point clouds, splats, G-code and more.
+- 🖼️ **Thumbnails in Files.** Models get a preview while you browse a folder, and a 3D tab in the sidebar shows their size, triangles, parts and materials.
+- 🔗 **Share and embed.** Public links open in the viewer, link previews show in Talk, Text, Deck and Collectives, and an admin can allow embedding a model on another website.
+- 📝 **Review with your team.** Notes and measurements are saved with the model, with replies, @mentions, notifications and resolve/reopen.
+- 🖨️ **Made for 3D printing.** Send a model to Cura, BambuStudio, OrcaSlicer and others; check it fits your printer, find overhangs and thin walls, estimate filament, and repair broken STLs.
+- 🔒 **Your data stays yours.** Large engines (CAD, IFC, Rhino) load only when needed and ship with the app, so it works on air-gapped servers too.
 
-**📂 File Browser:**
-- 🗂️ Smart navigation: Toggle between Viewer, Folders, Type, Date, and Favorites modes
-- 📋 List and Grid views: Switch between compact list view and grid view with customizable default preference
-- ⚙️ Default view setting: Set your preferred view mode (Grid/List) in Personal Settings
-- ⌨️ Keyboard navigation: Full keyboard support for list view (Arrow keys, Home, End, Enter, Space)
-- 🍞 Breadcrumb navigation: Easy navigation back through folder/type/date hierarchies
-- 🔄 Lazy loading: Fast navigation with on-demand data loading
+**Formats**
 
-**🖨️ Print Check:**
-- 📦 Build volume: See whether a model fits common printers or your own size, and by how much it doesn't
-- 📐 Overhangs: Surfaces that overhang past an angle you choose are shaded, with their share of the surface; lay the model on a face you click, or on the side that overhangs least
-- 🧵 Filament estimate: Roughly how many grams and metres a closed model needs, for your infill and material
-- 🧱 Wall thickness: Walls thinner than a minimum you set are coloured
-- 🩹 Repair: Holes, flipped faces, inside-out parts, duplicate or zero-area faces and parts that touch along an edge are listed and mended, and the repaired STL or 3MF is saved next to the model or downloaded
-- ⏱️ G-code: The print time and filament the slicer worked out
+- **Meshes:** GLB, glTF (with .bin and textures), OBJ + MTL, STL, PLY, FBX, 3MF, 3DS, DAE, X3D, VRML, OFF, AMF, USDZ, USD (.usd, .usda, .usdc)
+- **CAD:** STEP (.step, .stp), IGES (.iges, .igs), BREP, FreeCAD (.fcstd)
+- **BIM and architecture:** IFC, dotbim (.bim), Rhino (.3dm)
+- **Scans:** LAS, LAZ, E57, PCD, XYZ and PLY point clouds, coloured by colour, height, intensity or classification
+- **Gaussian splats:** .splat, .spz and splat .ply, the photo-real captures phone apps make
+- **G-code:** .gcode, .gco, .nc, .acode, .g, .gx, .g3drem, .makerbot, .thing, drawn as toolpaths layer by layer
+- **Compression:** Draco geometry and KTX2/Basis textures
 
-**⚡ Export & Tools:**
-- 📷 Screenshot capture: Take high-quality PNG/JPEG screenshots of your models
-- 🎥 Turntable video: Record one full turn around the model and download it, or save it next to the model in your Nextcloud
-- 🥽 View in AR: Put the open model in your room at its real size, on an iPhone or iPad in Safari (AR Quick Look) or an Android phone with Chrome, in the full viewer, on public links and in the Files preview (other iPhone browsers point to Safari)
-- 💾 Export models to GLB, STL, OBJ, 3MF, PLY and USDZ formats, as a download or saved next to the model in your Nextcloud; only the parts showing or chosen, or each chosen part to a file of its own
-- 🖨️ Slicer integration: Send models directly to Cura, BambuStudio, OrcaSlicer, Eufy Studio and AnycubicSlicer, each in a format it opens, or download them for PrusaSlicer and Simplify3D; with enhanced security (file size limits, MIME validation, rolling expiration)
-- 📊 Model statistics panel with detailed information
-- 🔲 Wireframe and bounding box visualization
-- 📐 Dynamic grid system that adapts to model size and position
-- ❓ Help panel with comprehensive in-app documentation
+**Look closer**
 
-**🚀 Performance & UX:**
-- 🖼️ Thumbnails in Files: Models get a thumbnail while you browse a folder, kept per file version and shown to everyone who can see the file
-- 📑 3D tab in Files: The sidebar of a model shows its size in the file's unit, triangles, parts, materials, textures and notes, measured in your browser and kept per file version
-- 🖼️ Progressive texture loading for improved performance
-- 💿 Dependency caching using IndexedDB for faster multi-file loading with live cache statistics (size, entries, hit rate)
-- ⚙️ Performance modes with visual quality overlay and automatic suggestions for large models
-- 📊 Performance scaling: Automatic performance mode suggestions based on model complexity (triangle count thresholds)
-- 📦 Code splitting and dynamic imports
- - 📱 Mobile-optimized UI: Responsive toolbar (icons-only on small screens), full-screen help panel with sticky header, and performance stats hidden by default on mobile (≤768px)
-- 🌓 Light and dark theme support with RTL layout
-- 🔗 Works with public shares and authenticated users
-- 🌐 Embedding: Once an admin lists the sites allowed, show a public link's model in a frame on another website
-- 💬 Link previews: A link to a model in Talk, Text, Collectives or Deck, or a share link to one, shows as a card with its thumbnail and an "Open in 3D Viewer" button, and "3D models" in the Smart Picker inserts one
-- ♿ Accessibility features with keyboard navigation and ARIA labels
+- Orbit, pan and zoom with the mouse, touch or the on-screen controller; switch between perspective and orthographic
+- **Parts:** a tree of the model's parts to hide, isolate, frame or search, including IFC storeys, types and property sets
+- **Cross-section**, **exploded view**, wireframe, lighting presets and face labels
+- **Measure** distances and angles, and mark the unit of files that don't record one
+- **Compare** two models side by side, align a scan with its CAD model, or see what changed since an earlier version of the file
+- **Bookmarks** and **links to a view** that reopen the model exactly as you see it
+- **Animations** with play, pause, loop and a timeline
 
-Built with Three.js for high-performance WebGL rendering. ✨]]></description>
+**Share and export**
+
+- Screenshots, turntable videos, and **View in AR** on iPhone, iPad and Android
+- Export to GLB, STL, OBJ, 3MF, PLY or USDZ, the whole model or only the parts you choose, downloaded or saved next to the original
+- A full-page viewer app with folder, type, date and favourites views, plus the Files viewer, Unified Search and the Smart Picker
+
+**Switching from another 3D viewer?**
+
+Coming from 3D Model Viewer or files_3d? Disable the old app, then install this one. On install, 3D Viewer only adds its own file types to `config/mimetypemapping.json`: any type you already mapped is kept, and `config.php` is never touched. Uninstalling removes only what it added.
+
+**Works where you work:** light and dark themes, right-to-left languages, keyboard navigation and screen readers, phones and tablets, Nextcloud 31 to 35.
+
+Built on Three.js. Free and open source (AGPL). If it helps you, a rating here helps others find it. ⭐]]></description>
 	<version>3.16.0</version>
 	<licence>agpl</licence>
 	<author mail="maz1987in@gmail.com" homepage="https://github.com/maz1987in">Mazin Al Saadi</author>
 	<namespace>ThreeDViewer</namespace>
 	<category>multimedia</category>
+	<category>files</category>
+	<category>tools</category>
 	<website>https://github.com/maz1987in/3Dviewer-Nextcloud</website>
 	<bugs>https://github.com/maz1987in/3Dviewer-Nextcloud/issues</bugs>
 	<screenshot>https://raw.githubusercontent.com/maz1987in/3Dviewer-Nextcloud/main/img/screenshots/01-main-viewer.png</screenshot>
