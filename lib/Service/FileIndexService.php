@@ -203,6 +203,56 @@ class FileIndexService
     }
 
     /**
+     * Remove every file indexed in a folder or below it: the folder was deleted.
+     *
+     * @param string $path The folder's absolute path
+     */
+    public function removeFolder(string $path, string $userId): void
+    {
+        try {
+            $relativePath = $this->rootFolder->getUserFolder($userId)->getRelativePath($path);
+            $folder = trim($relativePath ?? '', '/');
+            if ($folder === '') {
+                // Not in this user's files, or all of them
+                return;
+            }
+
+            $this->fileIndexMapper->deleteByFolders($userId, $this->fileIndexMapper->getFolderPathsAtOrBelow($userId, $folder));
+        } catch (\Throwable $e) {
+            // A failure here must not fail the delete; a re-index puts the list right
+            $this->logger->error('Failed to remove a folder from the index: ' . $e->getMessage(), [
+                'path' => $path,
+                'user_id' => $userId,
+                'exception' => $e,
+            ]);
+        }
+    }
+
+    /**
+     * Index a model, or every model in a folder and below it as a re-index would: it was
+     * copied, or came back from the trash.
+     *
+     * By path, as Nextcloud 31 sends what it restored as a node that doesn't exist.
+     *
+     * @param string $path The file's or folder's absolute path
+     */
+    public function indexPath(string $path, string $userId): void
+    {
+        $userFolder = $this->rootFolder->getUserFolder($userId);
+        $relativePath = $userFolder->getRelativePath($path);
+        if ($relativePath === null) {
+            return;
+        }
+
+        $node = $userFolder->get($relativePath);
+        if ($node instanceof File) {
+            $this->indexFile($node, $userId);
+        } elseif ($node instanceof \OCP\Files\Folder) {
+            $this->indexFolder($node, $userId);
+        }
+    }
+
+    /**
      * Remove file from index.
      */
     public function removeFile(int $fileId, string $userId): void
@@ -307,7 +357,8 @@ class FileIndexService
     private function bumpProgress(string $userId): void
     {
         $current = $this->getProgressCache()->get($userId);
-        if (!is_array($current)) {
+        // Only a re-index is counted, not a folder that was copied or restored after one
+        if (!is_array($current) || ($current['active'] ?? false) !== true) {
             return;
         }
         $current['processed'] = (int) ($current['processed'] ?? 0) + 1;

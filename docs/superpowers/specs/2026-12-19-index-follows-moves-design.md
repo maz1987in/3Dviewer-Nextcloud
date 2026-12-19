@@ -44,7 +44,7 @@ file again by id took about 4 more queries per model (802 for 200).
 - Rows left wrong by moves made before this change stay until a re-index.
 - Hidden folders and folders with a `.no3d` marker are skipped by a re-index but not when a
   model is created, moved or renamed into one: the same as for created files today.
-- Copies (`NodeCopiedEvent`) are not followed yet.
+- Copies, deleted folders and the trash: followed in a later change (`removeFolder`, `indexPath`).
 
 ## Checks
 

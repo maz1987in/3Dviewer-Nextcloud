@@ -314,6 +314,24 @@ class FileIndexMapper extends QBMapper
     }
 
     /**
+     * Delete the entries of every file indexed in the folders given (not of those below).
+     *
+     * @param string[] $folders
+     */
+    public function deleteByFolders(string $userId, array $folders): void
+    {
+        // Oracle takes at most 1000 values in a list
+        foreach (array_chunk($folders, 1000) as $chunk) {
+            $hashes = array_map(static fn (string $folder): string => hash('sha256', $folder), $chunk);
+            $qb = $this->db->getQueryBuilder();
+            $qb->delete($this->getTableName())
+                ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId, IQueryBuilder::PARAM_STR)))
+                ->andWhere($qb->expr()->in('folder_path_hash', $qb->createNamedParameter($hashes, IQueryBuilder::PARAM_STR_ARRAY)));
+            $qb->executeStatement();
+        }
+    }
+
+    /**
      * Delete all entries for a user.
      */
     public function deleteByUser(string $userId): void
