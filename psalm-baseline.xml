@@ -1012,6 +1012,7 @@
       <code><![CDATA[$this->rootFolder]]></code>
       <code><![CDATA[private]]></code>
       <code><![CDATA[$this->rootFolder]]></code>
+      <code><![CDATA[$this->rootFolder]]></code>
     </MissingDependency>
     <MixedArgument>
       <code><![CDATA[$from]]></code>
@@ -1028,12 +1029,17 @@
       <code><![CDATA[$userFolder]]></code>
       <code><![CDATA[$userFolderPath]]></code>
       <code><![CDATA[$relativePath]]></code>
+      <code><![CDATA[$node]]></code>
+      <code><![CDATA[$relativePath]]></code>
+      <code><![CDATA[$userFolder]]></code>
     </MixedAssignment>
     <MixedMethodCall>
       <code><![CDATA[getPath]]></code>
       <code><![CDATA[getRelativePath]]></code>
       <code><![CDATA[getRelativePath]]></code>
       <code><![CDATA[getPath]]></code>
+      <code><![CDATA[getRelativePath]]></code>
+      <code><![CDATA[get]]></code>
       <code><![CDATA[getRelativePath]]></code>
     </MixedMethodCall>
     <PossiblyInvalidArgument>

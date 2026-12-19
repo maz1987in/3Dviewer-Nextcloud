@@ -88,10 +88,8 @@ class FileIndexListener implements IEventListener
             // sent; a copied file is indexed when its created event comes.
             try {
                 $target = $event->getTarget();
-                if ($target instanceof Folder) {
-                    $this->fileIndexService->addFolder($target, $userId);
-                } elseif ($target instanceof File && !$event instanceof NodeCopiedEvent) {
-                    $this->fileIndexService->indexFile($target, $userId);
+                if (!$event instanceof NodeCopiedEvent || $target instanceof Folder) {
+                    $this->fileIndexService->indexPath($target->getPath(), $userId);
                 }
             } catch (\Throwable $e) {
                 $this->logger->warning('FileIndexListener: Could not index a copy or a restored file', ['exception' => $e]);

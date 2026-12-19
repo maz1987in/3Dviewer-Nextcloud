@@ -229,12 +229,27 @@ class FileIndexService
     }
 
     /**
-     * Index every model in a folder and below it, as a re-index would: the folder was
+     * Index a model, or every model in a folder and below it as a re-index would: it was
      * copied, or came back from the trash.
+     *
+     * By path, as Nextcloud 31 sends what it restored as a node that doesn't exist.
+     *
+     * @param string $path The file's or folder's absolute path
      */
-    public function addFolder(\OCP\Files\Folder $folder, string $userId): void
+    public function indexPath(string $path, string $userId): void
     {
-        $this->indexFolder($folder, $userId);
+        $userFolder = $this->rootFolder->getUserFolder($userId);
+        $relativePath = $userFolder->getRelativePath($path);
+        if ($relativePath === null) {
+            return;
+        }
+
+        $node = $userFolder->get($relativePath);
+        if ($node instanceof File) {
+            $this->indexFile($node, $userId);
+        } elseif ($node instanceof \OCP\Files\Folder) {
+            $this->indexFolder($node, $userId);
+        }
     }
 
     /**
