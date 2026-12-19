@@ -10,7 +10,7 @@
  * (#204).
  *
  * This is the same repair `occt-no-eval.mjs` makes for the CAD runtime, written against
- * the newer emscripten that built rhino3dm 8.32.1: both eval sites are replaced with the
+ * the newer emscripten that builds rhino3dm 8.32.1 to 9.2.0: both eval sites are replaced with the
  * closure-based code emscripten ships for `DYNAMIC_EXECUTION=0`, mirroring the generated
  * text statement for statement. The wasm binary is untouched.
  *

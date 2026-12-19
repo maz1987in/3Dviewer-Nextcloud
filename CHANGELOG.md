@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Rhino files are read with version 9 of McNeel's library. Textures keep the offset and rotation Rhino gives them, and curves are drawn with fewer points. A name with an emoji in it, of a layer or an object, loses its last characters until McNeel's next version.
+
 ## [3.19.0] - 2026-12-19
 
 Toolpaths in a slicer's colours, every plate of a sliced 3MF, and thumbnails of STL files drawn by the server.

@@ -20,7 +20,7 @@ import { stripDynamicExecution } from '../../../scripts/rhino3dm-no-eval.mjs'
 
 const ROOT = process.cwd()
 const RHINO = path.join(ROOT, 'node_modules/rhino3dm')
-const LOADER = path.join(ROOT, 'node_modules/three/examples/jsm/loaders/3DMLoader.js')
+const LOADER = path.join(ROOT, 'src/loaders/three/3DMLoader.js')
 const FIXTURE = path.join(ROOT, 'tests/fixtures/shapes.3dm')
 const glue = () => fs.readFileSync(path.join(RHINO, 'rhino3dm.js'), 'utf8')
 

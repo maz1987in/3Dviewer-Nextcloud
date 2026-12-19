@@ -27,11 +27,12 @@ function layer(name, [r, g, b], { visible = true, parent = null } = {}) {
 	const added = new rhino.Layer()
 	added.name = name
 	added.color = { r, g, b, a: 255 }
-	added.visible = visible
+	added.isVisible = visible
 	if (parent) {
 		added.parentLayerId = parent.id
 	}
-	return doc.layers().get(doc.layers().add(added))
+	doc.layers.add(added)
+	return [...doc.layers].at(-1)
 }
 
 /**
@@ -42,12 +43,12 @@ function layer(name, [r, g, b], { visible = true, parent = null } = {}) {
 function cube(x, y) {
 	const mesh = new rhino.Mesh()
 	for (const [a, b, c] of [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]]) {
-		mesh.vertices().add(a + x, b + y, c)
+		mesh.vertices.add(a + x, b + y, c)
 	}
 	for (const face of [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]]) {
-		mesh.faces().addQuadFace(...face)
+		mesh.faces.addFace(...face)
 	}
-	mesh.normals().computeNormals()
+	mesh.normals.computeNormals()
 	return mesh
 }
 
@@ -60,7 +61,7 @@ function add(mesh, on, name) {
 	const attributes = new rhino.ObjectAttributes()
 	attributes.layerIndex = on.index
 	attributes.name = name
-	doc.objects().add(mesh, attributes)
+	doc.objects.add(mesh, attributes)
 }
 
 const walls = layer('Walls', [200, 0, 0])

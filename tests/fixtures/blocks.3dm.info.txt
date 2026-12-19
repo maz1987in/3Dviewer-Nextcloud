@@ -3,3 +3,4 @@ Walls, and a Chair block (one unit cube, Seat, on Default) placed four times: Co
 and two unnamed chairs on Furniture, and one on Stored, which the file hides. Parts lists
 them under Layers as "Furniture, 3", "Stored, 1" (off) and "Walls, 1"; Default, which
 holds only the block's own object, is not listed.
+The file is in Rhino 9's format; shapes.3dm is in Rhino 8's.
