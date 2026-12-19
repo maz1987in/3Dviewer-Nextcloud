@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OCA\ThreeDViewer\Preview;
 
 use OCA\ThreeDViewer\Constants\SupportedFormats;
+use OCA\ThreeDViewer\Service\EmbeddedThumbnailService;
 use OCA\ThreeDViewer\Service\ThumbnailService;
 use OCP\Files\File;
 use OCP\Files\FileInfo;
@@ -20,6 +21,10 @@ use Psr\Log\LoggerInterface;
  * for public-link visitors, none of whom have the session that uploaded the thumbnail.
  * Thumbnails are stored once per file version (see ThumbnailService), so a lookup by
  * file id and ETag serves any reader and never serves a thumbnail of an older version.
+ *
+ * A file with none yet may carry a picture of itself, as G-code, 3MF and FreeCAD files do
+ * (EmbeddedThumbnailService). That one is stored as the version's thumbnail the first time
+ * it is asked for, so clients without a browser, such as the mobile apps, see it too.
  *
  * This provider can be enabled/disabled by Nextcloud admins via the
  * `enabledPreviewProviders` config option in config/config.php:
@@ -38,6 +43,7 @@ class ModelPreviewProvider implements IProviderV2
 {
     public function __construct(
         private readonly ThumbnailService $thumbnailService,
+        private readonly EmbeddedThumbnailService $embedded,
         private readonly LoggerInterface $logger,
     ) {
     }
@@ -58,12 +64,13 @@ class ModelPreviewProvider implements IProviderV2
     /**
      * Check if this provider can generate a preview for a given file.
      *
-     * Only returns true if we have a stored client-generated thumbnail for the file's
-     * current version. This allows Nextcloud to fall back to mime type icons for files
-     * that haven't been viewed yet.
+     * True if there is a stored thumbnail for the file's current version, or if the file
+     * is of a kind that may carry its own: this runs for every file of a listing, so the
+     * file is not opened to find out. Nextcloud falls back to the filetype icon when
+     * getThumbnail() then finds none, and for files that haven't been viewed yet.
      *
      * @param FileInfo $file The file info to check
-     * @return bool True if we have a thumbnail available
+     * @return bool True if we may have a thumbnail available
      */
     public function isAvailable(FileInfo $file): bool
     {
@@ -74,6 +81,9 @@ class ModelPreviewProvider implements IProviderV2
         $key = $this->versionKey($file->getId(), $file->getEtag());
         if ($key === null) {
             return false;
+        }
+        if ($this->embedded->mayHold(pathinfo($file->getName(), PATHINFO_EXTENSION))) {
+            return true;
         }
 
         try {
@@ -109,7 +119,7 @@ class ModelPreviewProvider implements IProviderV2
         }
 
         try {
-            $bytes = $this->thumbnailService->get($key[0], $key[1]);
+            $bytes = $this->thumbnailService->get($key[0], $key[1]) ?? $this->takeEmbedded($file, $key[0], $key[1]);
             if ($bytes === null) {
                 return null;
             }
@@ -130,6 +140,26 @@ class ModelPreviewProvider implements IProviderV2
 
             return null;
         }
+    }
+
+    /**
+     * The picture the file carries, kept as its thumbnail from now on.
+     */
+    private function takeEmbedded(File $file, int $fileId, string $etag): ?string
+    {
+        $png = $this->embedded->extract($file);
+        if ($png === null) {
+            return null;
+        }
+
+        try {
+            $this->thumbnailService->store($fileId, $etag, $png);
+        } catch (\Throwable $e) {
+            // Shown all the same; it is read out of the file again next time
+            $this->logger->warning('Could not store the thumbnail a model carries', ['exception' => $e, 'fileId' => $fileId]);
+        }
+
+        return $png;
     }
 
     /**

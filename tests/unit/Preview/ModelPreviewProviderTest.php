@@ -6,6 +6,7 @@ namespace OCA\ThreeDViewer\Tests\Unit\Preview;
 
 use OCA\ThreeDViewer\Constants\SupportedFormats;
 use OCA\ThreeDViewer\Preview\ModelPreviewProvider;
+use OCA\ThreeDViewer\Service\EmbeddedThumbnailService;
 use OCA\ThreeDViewer\Service\ThumbnailService;
 use OCP\Files\File;
 use OCP\Files\FileInfo;
@@ -27,18 +28,22 @@ class ModelPreviewProviderTest extends TestCase
     /** @var ThumbnailService&MockObject */
     private ThumbnailService $thumbnails;
 
+    /** @var EmbeddedThumbnailService&MockObject */
+    private EmbeddedThumbnailService $embedded;
+
     /** @var LoggerInterface&MockObject */
     private LoggerInterface $logger;
 
     protected function setUp(): void
     {
         $this->thumbnails = $this->createMock(ThumbnailService::class);
+        $this->embedded = $this->createMock(EmbeddedThumbnailService::class);
         $this->logger = $this->createMock(LoggerInterface::class);
     }
 
     private function provider(?IImage $image = null): RecordingProvider
     {
-        $provider = new RecordingProvider($this->thumbnails, $this->logger);
+        $provider = new RecordingProvider($this->thumbnails, $this->embedded, $this->logger);
         $provider->image = $image;
 
         return $provider;
@@ -83,6 +88,44 @@ class ModelPreviewProviderTest extends TestCase
             ->willReturnCallback(fn (int $id, string $e): bool => $id === $fileId && $e === $etag);
         $this->thumbnails->method('get')
             ->willReturnCallback(fn (int $id, string $e): ?string => $id === $fileId && $e === $etag ? $bytes : null);
+    }
+
+    public function testAFileThatMayCarryItsOwnPictureIsAvailableWithoutBeingOpened(): void
+    {
+        $this->thumbnails->method('has')->willReturn(false);
+        $this->embedded->method('mayHold')->willReturnCallback(static fn (string $ext): bool => $ext === 'gcode');
+        $this->embedded->expects($this->never())->method('extract');
+
+        $this->assertTrue($this->provider()->isAvailable($this->fileInfo('part.gcode', 7, '"e1"')));
+        $this->assertFalse($this->provider()->isAvailable($this->fileInfo('part.stl', 7, '"e1"')));
+    }
+
+    public function testTheFilesOwnPictureIsShownAndKept(): void
+    {
+        $this->thumbnails->method('get')->willReturn(null);
+        $this->embedded->method('extract')->willReturn('OWNPNG');
+        $this->thumbnails->expects($this->once())->method('store')->with(7, '"e1"', 'OWNPNG');
+        $image = $this->image();
+
+        $this->assertSame($image, $this->provider($image)->getThumbnail($this->file('part.gcode', 7, '"e1"'), 256, 256));
+    }
+
+    public function testTheFilesOwnPictureIsShownWhenItCannotBeKept(): void
+    {
+        $this->thumbnails->method('get')->willReturn(null);
+        $this->thumbnails->method('store')->willThrowException(new \RuntimeException('read-only'));
+        $this->embedded->method('extract')->willReturn('OWNPNG');
+        $image = $this->image();
+
+        $this->assertSame($image, $this->provider($image)->getThumbnail($this->file('part.gcode', 7, '"e1"'), 256, 256));
+    }
+
+    public function testAStoredThumbnailComesBeforeTheFilesOwn(): void
+    {
+        $this->storeHolds(7, '"e1"');
+        $this->embedded->expects($this->never())->method('extract');
+
+        $this->assertNotNull($this->provider($this->image())->getThumbnail($this->file('part.gcode', 7, '"e1"'), 256, 256));
     }
 
     public function testAvailableOnlyForCurrentVersion(): void
