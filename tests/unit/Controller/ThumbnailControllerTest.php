@@ -43,6 +43,9 @@ class ThumbnailControllerTest extends TestCase
     private IUserSession&MockObject $session;
     private ThumbnailController $controller;
 
+    /** @var array<int, array<\OCP\Files\Node>> */
+    private array $byId = [];
+
     protected function setUp(): void
     {
         $this->thumbnails = $this->createMock(ThumbnailService::class);
@@ -113,7 +116,22 @@ class ThumbnailControllerTest extends TestCase
     /** @param array<int, array<\OCP\Files\Node>> $byId */
     private function filesById(array $byId): void
     {
+        $this->byId = $byId;
         $this->home->method('getById')->willReturnCallback(static fn (int $id): array => $byId[$id] ?? []);
+    }
+
+    /**
+     * Rights by file id, for a status check that judges them from the nodes it looked up.
+     *
+     * @param callable(int): ?NoteAccessResult $judge
+     */
+    private function accessById(callable $judge): void
+    {
+        $this->access->method('forNodes')->willReturnCallback(function ($home, array $nodes) use ($judge): ?NoteAccessResult {
+            $this->assertSame($this->home, $home);
+
+            return $judge((int) array_search($nodes, $this->byId, true));
+        });
     }
 
     public function testStoresForCurrentVersion(): void
@@ -302,7 +320,7 @@ class ThumbnailControllerTest extends TestCase
             3 => [$this->file('a.glb', '"e1"', '/alice/files/models')],
             4 => [$this->file('b.stl', '"e2"', '/alice/files')],
         ]);
-        $this->access->method('forUser')->willReturnCallback(static fn (int $id): NoteAccessResult => new NoteAccessResult($id === 3));
+        $this->accessById(static fn (int $id): NoteAccessResult => new NoteAccessResult($id === 3));
         $this->thumbnails->method('has')->willReturnCallback(static fn (int $id, string $etag): bool => $id === 3 && $etag === '"e1"');
         $this->modelStats = $this->createMock(ModelStatsService::class);
         $this->modelStats->expects($this->once())->method('measured')->with([3 => '"e1"', 4 => '"e2"'])->willReturn([3]);
@@ -319,6 +337,22 @@ class ThumbnailControllerTest extends TestCase
         ], json_decode((string) json_encode($response->getData()), true));
     }
 
+    /**
+     * Each lookup by id costs database queries, and the Files list asks about up to 200
+     * models at once: the file and the rights over it come from one lookup.
+     */
+    public function testStatusLooksEachModelUpOnce(): void
+    {
+        $nodes = [3 => [$this->file('a.glb')], 4 => [$this->file('b.stl')]];
+        $this->home->expects($this->exactly(2))->method('getById')->willReturnCallback(static fn (int $id): array => $nodes[$id]);
+        $this->access->expects($this->never())->method('forUser');
+        $this->access->method('forNodes')->willReturn(new NoteAccessResult(true));
+
+        $body = $this->controller->status('3,4')->getData();
+
+        $this->assertSame([3, 4], array_keys((array) $body['files']));
+    }
+
     public function testStatusOmitsUnreadableAndNonModelIds(): void
     {
         $this->filesById([
@@ -326,7 +360,7 @@ class ThumbnailControllerTest extends TestCase
             5 => [$this->file('notes.txt')],
             6 => [$this->createMock(Folder::class)],
         ]);
-        $this->access->method('forUser')->willReturnCallback(static fn (int $id): ?NoteAccessResult => $id === 8 ? null : new NoteAccessResult(true));
+        $this->accessById(static fn (int $id): ?NoteAccessResult => $id === 8 ? null : new NoteAccessResult(true));
         $this->thumbnails->method('has')->willReturn(false);
 
         $files = (array) $this->controller->status('3,5,6,9')->getData()['files'];
@@ -337,7 +371,7 @@ class ThumbnailControllerTest extends TestCase
     public function testStatusOmitsFileWithoutAccessResult(): void
     {
         $this->filesById([3 => [$this->file('a.glb')]]);
-        $this->access->method('forUser')->willReturn(null);
+        $this->access->method('forNodes')->willReturn(null);
 
         $this->assertSame([], (array) $this->controller->status('3')->getData()['files']);
     }
@@ -345,7 +379,7 @@ class ThumbnailControllerTest extends TestCase
     public function testStatusSkipsAFailingFileAndKeepsTheRest(): void
     {
         $this->filesById([3 => [$this->file('a.glb')], 4 => [$this->file('b.glb')]]);
-        $this->access->method('forUser')->willReturn(new NoteAccessResult(true));
+        $this->access->method('forNodes')->willReturn(new NoteAccessResult(true));
         $this->thumbnails->method('has')->willReturnCallback(static function (int $id): bool {
             if ($id === 3) {
                 throw new \RuntimeException('boom');
@@ -364,7 +398,7 @@ class ThumbnailControllerTest extends TestCase
     public function testStatusDoesNotDependOnTheStatisticsStore(): void
     {
         $this->filesById([3 => [$this->file('a.glb')]]);
-        $this->access->method('forUser')->willReturn(new NoteAccessResult(true));
+        $this->access->method('forNodes')->willReturn(new NoteAccessResult(true));
         $this->thumbnails->method('has')->willReturn(true);
         $this->modelStats = $this->createMock(ModelStatsService::class);
         $this->modelStats->method('measured')->willThrowException(new \RuntimeException('table missing'));

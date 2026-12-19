@@ -79,6 +79,32 @@ class NoteAccessTest extends TestCase
         (new NoteAccess($root))->forUser(7, 'alice');
     }
 
+    /**
+     * The thumbnail check already holds the nodes it looked up; judging from them must give
+     * what looking the file up again would.
+     */
+    public function testJudgesNodesAlreadyFoundAsItJudgesAnId(): void
+    {
+        $nodes = [$this->createMock(Folder::class), $this->file(false, 'a.stl'), $this->file(true, 'b.stl')];
+        $home = $this->createMock(IUserFolder::class);
+        $home->expects($this->never())->method('getById');
+        $root = $this->createMock(IRootFolder::class);
+        $root->expects($this->never())->method('getUserFolder');
+
+        $result = (new NoteAccess($root))->forNodes($home, $nodes);
+
+        $this->assertEquals($this->access($nodes)->forUser(7, 'alice'), $result);
+        $this->assertTrue($result?->canEdit);
+    }
+
+    public function testNoFileAmongTheNodesMeansNoAccess(): void
+    {
+        $access = new NoteAccess($this->createMock(IRootFolder::class));
+
+        $this->assertNull($access->forNodes($this->createMock(IUserFolder::class), []));
+        $this->assertNull($access->forNodes($this->createMock(IUserFolder::class), [$this->createMock(Folder::class)]));
+    }
+
     /** @param list<object> $nodes */
     private function access(array $nodes): NoteAccess
     {

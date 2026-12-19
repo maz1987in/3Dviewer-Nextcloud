@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- The Files list's check of which models have a thumbnail runs about a third fewer database queries: 701 instead of 1,101 for 200 models. It now looks each model up once rather than twice.
+
 ## [3.20.0] - 2026-12-19
 
 Thumbnails of simple OBJ, PLY, GLB and 3MF models without a browser.

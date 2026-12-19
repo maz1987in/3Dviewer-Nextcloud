@@ -39,8 +39,16 @@ class NoteAccess
             return null;
         }
 
-        $nodes = $home->getById($fileId);
+        return $this->forNodes($home, $home->getById($fileId));
+    }
 
+    /**
+     * The same judgement from the nodes of one file id, already looked up in the user's home.
+     *
+     * @param array<Node> $nodes What `$home->getById()` returned for the file
+     */
+    public function forNodes(Folder $home, array $nodes): ?NoteAccessResult
+    {
         $files = array_filter($nodes, static fn (Node $node): bool => $node instanceof File);
         if ($files === []) {
             return null;

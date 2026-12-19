@@ -72,6 +72,15 @@ class ThumbnailServiceTest extends TestCase
         $this->assertNull($this->service->get(7, '"abc"'));
     }
 
+    public function testFindsAThumbnailStoredAfterAnEmptyCheck(): void
+    {
+        $this->assertFalse($this->service->has(7, '"abc"'));
+
+        $this->service->store(7, '"abc"', $this->fixture('64x64.png'));
+
+        $this->assertTrue($this->service->has(7, '"abc"'));
+    }
+
     #[DataProvider('rejectedPayloads')]
     public function testRejectsAnythingThatIsNotAnInRangePng(string $payload): void
     {

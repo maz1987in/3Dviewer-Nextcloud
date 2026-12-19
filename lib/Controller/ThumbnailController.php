@@ -19,6 +19,7 @@ use OCP\AppFramework\Http\JSONResponse;
 use OCP\Collaboration\Reference\IReferenceManager;
 use OCP\Files\File;
 use OCP\Files\IRootFolder;
+use OCP\Files\Node;
 use OCP\ICacheFactory;
 use OCP\IRequest;
 use OCP\IUserSession;
@@ -160,8 +161,12 @@ class ThumbnailController extends BaseController
         $etags = [];
         foreach ($parsed as $id) {
             try {
-                $file = $this->findThumbnailableFile($id, $uid);
-                $access = $file === null ? null : $this->noteAccess->forUser($id, $uid);
+                // One lookup serves both the file and the rights: each one costs queries,
+                // and this runs for every model in the list
+                $home = $this->rootFolder->getUserFolder($uid);
+                $nodes = $home->getById($id);
+                $file = $this->thumbnailableFile($nodes);
+                $access = $file === null ? null : $this->noteAccess->forNodes($home, $nodes);
                 if ($file === null || $access === null) {
                     continue;
                 }
@@ -243,7 +248,17 @@ class ThumbnailController extends BaseController
             return null;
         }
 
-        foreach ($this->rootFolder->getUserFolder($uid)->getById($fileId) as $node) {
+        return $this->thumbnailableFile($this->rootFolder->getUserFolder($uid)->getById($fileId));
+    }
+
+    /**
+     * The first file among the nodes of one id, if it is of a thumbnailable type.
+     *
+     * @param array<Node> $nodes
+     */
+    private function thumbnailableFile(array $nodes): ?File
+    {
+        foreach ($nodes as $node) {
             if ($node instanceof File) {
                 $extension = strtolower($node->getExtension());
 
