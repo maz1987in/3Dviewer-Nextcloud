@@ -144,11 +144,12 @@ class FileIndexFollowsMovesTest extends TestCase
         $few = $this->folderOfModels('few', 2);
         $many = $this->folderOfModels('many', 12);
 
-        $this->assertSame(
-            $this->queriesToMove($few, 'few-moved'),
-            $this->queriesToMove($many, 'many-moved'),
-            'Moving a folder spent queries for each model in it',
-        );
+        // Nextcloud's own move may cost a query or two more for a bigger folder on some
+        // databases (MySQL); looking each model up again cost about four per model
+        $forFew = $this->queriesToMove($few, 'few-moved');
+        $forMany = $this->queriesToMove($many, 'many-moved');
+        $extra = $forMany - $forFew;
+        $this->assertLessThan(10, $extra, 'Moving a folder spent queries for each model in it');
         $this->assertCount(12, $this->listed('many-moved/sub'));
     }
 
