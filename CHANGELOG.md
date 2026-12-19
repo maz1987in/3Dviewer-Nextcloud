@@ -18,6 +18,8 @@ Toolpaths in a slicer's colours, every plate of a sliced 3MF, and thumbnails of 
 - Thumbnails are lit more strongly: models without colours of their own were so dark that they were hard to see on the dark theme. Thumbnails already made stay as they are until the file changes.
 
 ### Fixed
+- Large prints from Bambu Studio and other slicers that lift the nozzle between moves were slow to turn (8 frames a second for a 433-layer print, now 60), and their statistics gave far too many layers.
+- Files opened one after another in the same page stayed in memory, up to hundreds of megabytes for large models. Each is now freed when the next one opens.
 - STL files without normals, as many programs write them, were drawn solid black.
 
 ## [3.18.0] - 2026-12-19
