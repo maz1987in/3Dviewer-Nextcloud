@@ -1504,7 +1504,18 @@
     "{user} resolved a note on {file}": "وضع {user} علامة «تم الحل» على ملاحظة في {file}",
     "Δ": "Δ",
     "−Y up": "−Y للأعلى",
-    "−Z up": "−Z للأعلى"
+    "−Z up": "−Z للأعلى",
+    "Width × height, in the unit set for this file": "العرض × الارتفاع، بالوحدة المحددة لهذا الملف",
+    "Width × height, in the unit the file records": "العرض × الارتفاع، بالوحدة التي يسجّلها الملف",
+    "Width × height. This file names no unit, so {unit} is a guess; it can be set on the file in 3D Viewer.": "العرض × الارتفاع. لا يحدد هذا الملف أي وحدة، لذا فإن {unit} مجرد تخمين؛ يمكن تحديد الوحدة للملف في 3D Viewer.",
+    "Line segments": "قطع الخطوط",
+    "Drawing": "رسم",
+    "Not available for drawings": "غير متاح للرسومات",
+    "A drawing is lines and text, with no surface to shade.": "الرسم خطوط ونصوص، ولا سطح فيه للتظليل.",
+    "A drawing is flat, so there's nothing to check for printing.": "الرسم مسطّح، لذا لا يوجد ما يُفحص للطباعة.",
+    "A drawing is flat, with no parts to pull apart.": "الرسم مسطّح، ولا أجزاء فيه لتفكيكها.",
+    "Export saves meshes, and a drawing is lines.": "يحفظ التصدير الشبكات، والرسم مجرد خطوط.",
+    "A drawing is flat, with nothing to stand in a room.": "الرسم مسطّح، ولا شيء فيه يمكن وضعه في غرفة."
   },
   "pluralForm": "nplurals=6; plural=n==0?0:n==1?1:n==2?2:n%100>=3 && n%100<=10?3:n%100>=11 && n%100<=99?4:5;"
 }

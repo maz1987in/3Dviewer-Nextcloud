@@ -53,8 +53,12 @@
     "@nextcloud/vue": "^9.15.0",
     "@sparkjsdev/spark": "2.4.0",
     "@xmldom/xmldom": "^0.9.12",
+    "dejavu-fonts-ttf": "2.37.3",
+    "dxf-viewer": "1.0.51",
     "laz-perf": "0.0.7",
+    "loglevel": "^1.9.2",
     "occt-import-js": "^0.0.23",
+    "opentype.js": "^1.3.4",
     "rhino3dm": "8.35.0",
     "three": "^0.187.0",
     "three-mesh-bvh": "^0.10.1",
@@ -90,6 +94,9 @@
   "overrides": {
     "postcss": "^8.4.49",
     "fast-xml-parser": ">=5.5.7",
+    "dxf-viewer": {
+      "three": "$three"
+    },
     "webdav": {
       "minimatch": "^11.0.1"
     }
@@ -97,6 +104,9 @@
   "resolutions": {
     "postcss": "^8.4.49",
     "fast-xml-parser": ">=5.5.7",
+    "dxf-viewer": {
+      "three": "$three"
+    },
     "webdav/minimatch": "^10.2.3"
   },
   "jest": {
@@ -114,7 +124,7 @@
       "vue"
     ],
     "transformIgnorePatterns": [
-      "/node_modules/(?!three|@nextcloud)"
+      "/node_modules/(?!three|@nextcloud|dxf-viewer|earcut)"
     ],
     "testPathIgnorePatterns": [
       "<rootDir>/tests/playwright/",

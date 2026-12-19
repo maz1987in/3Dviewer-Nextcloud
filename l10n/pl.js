@@ -1232,6 +1232,17 @@ OC.L10N.register(
     "{user} resolved a note on {file}" : "Użytkownik {user} rozwiązał notatkę w pliku {file}",
     "Δ" : "Δ",
     "−Y up" : "−Y w górę",
-    "−Z up" : "−Z w górę"
+    "−Z up" : "−Z w górę",
+    "Width × height, in the unit set for this file" : "Szerokość × wysokość w jednostce ustawionej dla tego pliku",
+    "Width × height, in the unit the file records" : "Szerokość × wysokość w jednostce zapisanej w pliku",
+    "Width × height. This file names no unit, so {unit} is a guess; it can be set on the file in 3D Viewer." : "Szerokość × wysokość. Ten plik nie podaje jednostki, więc jednostka {unit} jest przypuszczeniem; można ją ustawić dla pliku w aplikacji 3D Viewer.",
+    "Line segments" : "Odcinki",
+    "Drawing" : "Rysunek",
+    "Not available for drawings" : "Niedostępne dla rysunków",
+    "A drawing is lines and text, with no surface to shade." : "Rysunek to linie i tekst, bez powierzchni do cieniowania.",
+    "A drawing is flat, so there's nothing to check for printing." : "Rysunek jest płaski, więc nie ma czego sprawdzać pod kątem druku.",
+    "A drawing is flat, with no parts to pull apart." : "Rysunek jest płaski i nie ma części do rozsunięcia.",
+    "Export saves meshes, and a drawing is lines." : "Eksport zapisuje siatki, a rysunek to linie.",
+    "A drawing is flat, with nothing to stand in a room." : "Rysunek jest płaski i nie ma w nim niczego, co można postawić w pokoju."
 },
 "nplurals=4; plural=(n==1 ? 0 : (n%10>=2 && n%10<=4) && (n%100<12 || n%100>14) ? 1 : n!=1 && (n%10>=0 && n%10<=1) || (n%10>=5 && n%10<=9) || (n%100>=12 && n%100<=14) ? 2 : 3);");

@@ -222,6 +222,16 @@ describe('a model that has its numbers', () => {
 		expect(row('Triangles')).toBeUndefined()
 	})
 
+	it('shows a drawing\'s layers, and its size without a depth', async () => {
+		mount(info({ stats: stats({ kind: 'drawing', layers: 12 }) }), { props: { name: 'plan.dxf' } })
+		await settle()
+
+		expect(value('Layers')).toBe('12')
+		expect(value('Size')).toContain('120.50 × 45.00 mm')
+		expect(value('Size')).toContain('Width × height')
+		expect(row('Triangles')).toBeUndefined()
+	})
+
 	it('does not measure anything', async () => {
 		const { deps } = mount()
 		await settle()

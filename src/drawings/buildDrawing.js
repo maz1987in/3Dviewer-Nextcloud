@@ -1,0 +1,194 @@
+/**
+ * SPDX-FileCopyrightText: 2026 Nextcloud contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * A DXF file's lines and triangles (readDxf.js) as a three.js model: a group per layer,
+ * which is what the Parts panel lists, holding one object per colour.
+ *
+ * A drawing stands upright, as it would on a screen. Everything in it is in one plane, so
+ * depth says nothing about what covers what: it is drawn in the file's order, areas first
+ * and lines over them, and writes no depth. A model in space is turned from the Z up of CAD
+ * to the Y up of the viewer and is lit like any other.
+ */
+
+import {
+	BufferAttribute,
+	BufferGeometry,
+	Color,
+	DoubleSide,
+	Group,
+	LineBasicMaterial,
+	LineSegments,
+	Mesh,
+	MeshBasicMaterial,
+	MeshStandardMaterial,
+	Points,
+	PointsMaterial,
+} from 'three'
+import { legibleColor, luminanceOf } from './legibleColor.js'
+
+const WHITE = 0xffffff
+
+/** Drawn after the grid, which is at 0, and in this order among themselves. */
+const ORDER = Object.freeze({ TRIANGLE: 1, POLYLINE: 2, POINT: 3 })
+
+/** What a surface of a model is drawn in when its colour is "white". */
+const SURFACE_GREY = 0xc8c8c8
+
+/**
+ * Keep an object's colour legible on the background it is drawn on, whenever it is drawn:
+ * the theme can change under it, and a thumbnail has no background at all.
+ *
+ * @param {THREE.Object3D} object - A line, point or filled area
+ * @param {number} rgb - Its colour in the file
+ */
+function followBackground(object, rgb) {
+	const own = object.material
+	object.onBeforeRender = (renderer, scene, camera, geometry, material) => {
+		// A render mode (Clay, X-ray) draws with a material of its own
+		if (material === own) {
+			legibleColor(rgb, scene.background?.isColor ? luminanceOf(scene.background) : null, own.color)
+		}
+	}
+}
+
+/**
+ * @param {string} type - POINT, POLYLINE or TRIANGLE
+ * @param {number} rgb - The colour in the file
+ * @param {boolean} flat - Whether it is in a drawing
+ * @return {THREE.Material} Its material
+ */
+function materialFor(type, rgb, flat) {
+	if (type === 'TRIANGLE' && !flat) {
+		return new MeshStandardMaterial({
+			color: rgb === WHITE ? SURFACE_GREY : rgb,
+			side: DoubleSide,
+			metalness: 0,
+			roughness: 0.8,
+			// Edges drawn on a face win over it
+			polygonOffset: true,
+			polygonOffsetFactor: 1,
+			polygonOffsetUnits: 1,
+		})
+	}
+	const options = {
+		color: legibleColor(rgb, null, new Color()),
+		toneMapped: false,
+		// Three draws what is transparent in `renderOrder`, after the rest
+		...(flat ? { transparent: true, depthWrite: false } : {}),
+	}
+	if (type === 'TRIANGLE') {
+		return new MeshBasicMaterial({ ...options, side: DoubleSide })
+	}
+	return type === 'POINT'
+		? new PointsMaterial({ ...options, size: 4, sizeAttenuation: false })
+		: new LineBasicMaterial(options)
+}
+
+/**
+ * @param {number[][][]} runs - Vertices of each line, triangle or point
+ * @param {string} type - Which of them they are
+ * @param {number[]} origin - The point the model is centred on, taken off here, in double
+ *   precision: survey coordinates run to millions, where a float is off by centimetres
+ * @return {Float32Array} Coordinates, two vertices for each segment of a line
+ */
+function coordinates(runs, type, origin) {
+	const total = type === 'POLYLINE'
+		? runs.reduce((sum, run) => sum + 2 * (run.length - 1), 0)
+		: runs.reduce((sum, run) => sum + run.length, 0)
+	const out = new Float32Array(total * 3)
+	let at = 0
+	const put = (vertex) => {
+		out[at++] = vertex[0] - origin[0]
+		out[at++] = vertex[1] - origin[1]
+		out[at++] = (vertex[2] ?? 0) - origin[2]
+	}
+	for (const run of runs) {
+		if (type === 'POLYLINE') {
+			for (let i = 1; i < run.length; i++) {
+				put(run[i - 1])
+				put(run[i])
+			}
+		} else {
+			run.forEach(put)
+		}
+	}
+	return out
+}
+
+/**
+ * @param {object[]} primitives - Points, lines and triangles
+ * @return {number[]} The middle of what they cover
+ */
+function middleOf(primitives) {
+	const low = [Infinity, Infinity, Infinity]
+	const high = [-Infinity, -Infinity, -Infinity]
+	for (const { vertices } of primitives) {
+		for (const vertex of vertices) {
+			for (let axis = 0; axis < 3; axis++) {
+				const value = vertex[axis] ?? 0
+				low[axis] = Math.min(low[axis], value)
+				high[axis] = Math.max(high[axis], value)
+			}
+		}
+	}
+	return low.map((value, axis) => (value + high[axis]) / 2)
+}
+
+/**
+ * @param {import('./readDxf.js').DxfContent} content - What the file holds, not empty
+ * @return {THREE.Group} The model, its account of itself in `userData.tdvDrawing`
+ */
+export function buildDrawing({ primitives, flat, layers, unit }) {
+	const origin = middleOf(primitives)
+	const byLayer = new Map()
+	let segments = 0
+	for (const { type, layer, color, vertices } of primitives) {
+		const name = layer ?? '0'
+		if (!byLayer.has(name)) {
+			byLayer.set(name, new Map())
+		}
+		const kinds = byLayer.get(name)
+		const key = `${type}:${color}`
+		if (!kinds.has(key)) {
+			kinds.set(key, { type, color, runs: [] })
+		}
+		kinds.get(key).runs.push(vertices)
+		segments += type === 'POLYLINE' ? vertices.length - 1 : 0
+	}
+
+	const root = new Group()
+	root.name = 'Drawing'
+	for (const [name, kinds] of byLayer) {
+		const group = new Group()
+		group.name = name
+		// Switched off in the file; the Parts panel switches it on
+		group.visible = layers.get(name) ?? true
+		for (const { type, color, runs } of kinds.values()) {
+			const geometry = new BufferGeometry()
+			geometry.setAttribute('position', new BufferAttribute(coordinates(runs, type, origin), 3))
+			const material = materialFor(type, color, flat)
+			let object
+			if (type === 'TRIANGLE') {
+				geometry.computeVertexNormals()
+				object = new Mesh(geometry, material)
+			} else {
+				object = type === 'POINT' ? new Points(geometry, material) : new LineSegments(geometry, material)
+			}
+			if (flat) {
+				object.renderOrder = ORDER[type]
+			}
+			if (flat || type !== 'TRIANGLE') {
+				followBackground(object, color)
+			}
+			object.userData.tdvDrawn = type
+			group.add(object)
+		}
+		root.add(group)
+	}
+	if (!flat) {
+		root.rotation.x = -Math.PI / 2
+	}
+	root.userData.tdvDrawing = { flat, unit, layers: byLayer.size, segments }
+	return root
+}

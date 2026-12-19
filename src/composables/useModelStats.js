@@ -4,6 +4,7 @@
  */
 
 import { ref, computed, readonly } from 'vue'
+import { drawingOf } from '../drawings/drawing.js'
 import { logger } from '../utils/logger.js'
 import { getBoundingInfo } from '../utils/three-utils.js'
 import { VIEWER_CONFIG } from '../config/viewer-config.js'
@@ -164,6 +165,8 @@ export function useModelStats() {
 			// (splats/loadSplat.js)
 			const cloud = object3D.userData?.tdvPointCloud ?? null
 			const splat = object3D.userData?.tdvSplat ?? null
+			// And a flat drawing's (drawings/buildDrawing.js): its layers and lines
+			const drawing = drawingOf(object3D)
 
 			// Create statistics object
 			const stats = {
@@ -182,6 +185,7 @@ export function useModelStats() {
 				isSplat: splat !== null,
 				splatCount: splat?.count ?? 0,
 				splatTotal: splat?.total ?? 0,
+				drawing: drawing?.flat ? { layers: drawing.layers, segments: drawing.segments } : null,
 
 				// Materials
 				materials: materials.slice(0, 10), // Limit to 10 for display

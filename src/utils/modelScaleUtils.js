@@ -426,6 +426,23 @@ function isDrawn(object) {
 }
 
 /**
+ * @param {THREE.Object3D} object - An object
+ * @return {boolean} Whether it is a line of a drawing (drawings/buildDrawing.js). Other
+ *   lines, a toolpath's or a helper's, are not clicked on
+ */
+export function isDrawingLine(object) {
+	return object.isLineSegments === true && object.userData?.tdvDrawn === 'POLYLINE'
+}
+
+/**
+ * @param {THREE.Object3D} object - An object
+ * @return {boolean} Whether a click can land on it: a surface, a scan, a drawing's line
+ */
+function isPickable(object) {
+	return object.isMesh === true || object.isPoints === true || isDrawingLine(object)
+}
+
+/**
  * Get cached intersectable objects for a scene
  * @param {THREE.Scene} scene - Scene to cache objects for
  * @param {Function} filterMesh - Filter function for meshes
@@ -448,7 +465,7 @@ function getCachedIntersectableObjects(scene, filterMesh, cacheKey) {
 	const intersectableObjects = []
 	scene.traverse((child) => {
 		// Early exit conditions for better performance. A scan is picked like a mesh.
-		if (!(child.isMesh || child.isPoints) || !isDrawn(child) || !child.geometry || !child.material) {
+		if (!isPickable(child) || !isDrawn(child) || !child.geometry || !child.material) {
 			return
 		}
 
@@ -523,6 +540,10 @@ export function updateTextMesh(mesh, text, options = {}) {
 /** How near a click must land to a scan's point to pick it, in CSS px. */
 const POINT_PICK_PX = 5
 
+/** The same for a drawing's line, and for the end of one, which a click near it means. */
+const LINE_PICK_PX = 6
+const LINE_END_PICK_PX = 10
+
 /**
  * @param {THREE.Points} cloud - A scan
  * @param {THREE.Camera} camera - The camera clicked through
@@ -542,6 +563,60 @@ function pickingRadius(cloud, camera, heightPx) {
 }
 
 /**
+ * @param {THREE.Object3D} lines - Some of a drawing's lines
+ * @param {THREE.Camera} camera - The camera clicked through
+ * @param {number} heightPx - The canvas's height, in CSS px
+ * @return {number} The size of a pixel at the drawing, in world units. By its depth, not its
+ *   distance: close up on a corner, the middle of a large drawing is far off to the side
+ */
+function pixelAt(lines, camera, heightPx) {
+	if (camera.isOrthographicCamera) {
+		return (camera.top - camera.bottom) / camera.zoom / Math.max(heightPx, 1)
+	}
+	if (!lines.geometry.boundingSphere) {
+		lines.geometry.computeBoundingSphere()
+	}
+	const centre = lines.geometry.boundingSphere.center.clone().applyMatrix4(lines.matrixWorld)
+	const toCentre = centre.sub(camera.getWorldPosition(new THREE.Vector3()))
+	const depth = Math.max(toCentre.dot(camera.getWorldDirection(new THREE.Vector3())), camera.near)
+	return 2 * depth * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) / camera.zoom / Math.max(heightPx, 1)
+}
+
+/**
+ * The point of a drawing that a click means. Its lines lie in one plane, all as near to the
+ * camera, so the first one a ray meets is any of them; and what is measured is mostly from
+ * corner to corner. So: the nearest end of a line within a few pixels of the click, or else
+ * the nearest line.
+ *
+ * @param {object[]} hits - A raycaster's hits on lines, which are drawn
+ * @param {THREE.Ray} ray - The click's ray
+ * @param {number} pixel - The size of a pixel at the drawing
+ * @return {?object} The hit, its `point` moved to the end it means; null when the click is
+ *   not near enough to any
+ */
+function nearestOnLines(hits, ray, pixel) {
+	let end = null
+	let line = null
+	const vertex = new THREE.Vector3()
+	for (const hit of hits) {
+		const away = ray.distanceToPoint(hit.point)
+		if (away <= LINE_PICK_PX * pixel && (!line || away < line.away)) {
+			line = { hit, away, point: hit.point }
+		}
+		const positions = hit.object.geometry.getAttribute('position')
+		for (const index of [hit.index, hit.index + 1]) {
+			vertex.fromBufferAttribute(positions, index).applyMatrix4(hit.object.matrixWorld)
+			const distance = ray.distanceToPoint(vertex)
+			if (distance <= LINE_END_PICK_PX * pixel && (!end || distance < end.away)) {
+				end = { hit, away: distance, point: vertex.clone() }
+			}
+		}
+	}
+	const meant = end ?? line
+	return meant && { ...meant.hit, point: meant.point }
+}
+
+/**
  * Cast a ray through a mouse click and return the nearest thing it meets.
  * Optimized version with caching and early exit conditions
  *
@@ -552,7 +627,8 @@ function pickingRadius(cloud, camera, heightPx) {
  * @param {Function} options.filterMesh - Optional filter function (mesh => boolean)
  * @param {boolean} options.recursive - Recursive intersection (default: true)
  * @param {boolean} options.useCache - Whether to use object caching (default: true)
- * @param {number} options.maxDistance - Maximum raycast distance (default: 1000)
+ * @param {number} options.maxDistance - Maximum raycast distance (default: none). It was 1000
+ *   units once, which a model over a metre, in millimetres, is seen from farther than
  * @return {THREE.Intersection|null} The nearest intersection or null if there is none
  */
 export function raycastHit(event, camera, scene, options = {}) {
@@ -560,7 +636,7 @@ export function raycastHit(event, camera, scene, options = {}) {
 		filterMesh = (mesh) => mesh.isMesh && mesh.visible,
 		recursive = true,
 		useCache = true,
-		maxDistance = 1000,
+		maxDistance = Infinity,
 	} = options
 
 	try {
@@ -586,7 +662,7 @@ export function raycastHit(event, camera, scene, options = {}) {
 		} else {
 			intersectableObjects = []
 			scene.traverse((child) => {
-				if ((child.isMesh || child.isPoints) && isDrawn(child) && child.geometry && child.material && filterMesh(child)) {
+				if (isPickable(child) && isDrawn(child) && child.geometry && child.material && filterMesh(child)) {
 					intersectableObjects.push(child)
 				}
 			})
@@ -603,10 +679,26 @@ export function raycastHit(event, camera, scene, options = {}) {
 			raycaster.params.Points.threshold = pickingRadius(cloud, camera, rect.height)
 		}
 
+		const lines = intersectableObjects.find(isDrawingLine)
+		const pixel = lines ? pixelAt(lines, camera, rect.height) : 0
+		if (lines) {
+			raycaster.params.Line.threshold = LINE_END_PICK_PX * pixel
+		}
+
 		// Perform raycasting
 		const intersects = raycaster.intersectObjects(intersectableObjects, recursive)
+		if (!lines) {
+			return firstDrawn(intersects)
+		}
 
-		return firstDrawn(intersects)
+		// A drawing's lines before its areas, unless the lines are behind something
+		const surface = firstDrawn(intersects, (hit) => !isDrawingLine(hit.object))
+		const planes = cutPlanes()
+		const onLines = intersects.filter((hit) => isDrawingLine(hit.object)
+			&& isDrawn(hit.object)
+			&& (!planes.length || keptByCut(hit.point, planes))
+			&& (!surface || hit.distance <= surface.distance + LINE_END_PICK_PX * pixel))
+		return nearestOnLines(onLines, raycaster.ray, pixel) ?? surface
 
 	} catch (error) {
 		logError('modelScaleUtils', 'Failed to perform raycasting', error)

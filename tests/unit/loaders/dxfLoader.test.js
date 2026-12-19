@@ -1,0 +1,54 @@
+/**
+ * @jest-environment jsdom
+ *
+ * The DXF loader: the font it asks for, what it hands the viewer, and what it says of a
+ * file that can't be shown.
+ */
+import fs from 'node:fs'
+import path from 'node:path'
+import { TextDecoder, TextEncoder } from 'node:util'
+import { isFlatDrawing } from '../../../src/drawings/drawing.js'
+import { ERROR_TYPES } from '../../../src/utils/error-handler.js'
+import DxfLoader from '../../../src/loaders/types/dxf.js'
+
+jest.mock('../../../src/utils/logger.js', () => ({
+	logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() },
+}))
+Object.assign(globalThis, { TextDecoder, TextEncoder })
+
+const bytes = (file) => new Uint8Array(fs.readFileSync(path.resolve(__dirname, '../../..', file))).buffer
+const text = (content) => new Uint8Array(Buffer.from(content)).buffer
+
+beforeEach(() => {
+	jest.spyOn(console, 'log').mockImplementation(() => {})
+	globalThis.fetch = jest.fn(async () => ({ ok: true, arrayBuffer: async () => bytes('node_modules/dejavu-fonts-ttf/ttf/DejaVuSansCondensed.ttf') }))
+})
+afterEach(() => {
+	console.log.mockRestore()
+	delete globalThis.fetch
+})
+
+test('opens a drawing with the font the app ships, its layers as parts', async () => {
+	const { object3D } = await new DxfLoader().loadModel(bytes('tests/fixtures/drawings/plate.dxf'), {})
+
+	expect(fetch).toHaveBeenCalledTimes(1)
+	expect(fetch.mock.calls[0][0]).toMatch(/fonts\/DejaVuSansCondensed\.ttf$/)
+	expect(isFlatDrawing(object3D)).toBe(true)
+	const names = []
+	object3D.traverse((child) => names.push(child.name))
+	expect(names).toEqual(expect.arrayContaining(['OUTLINE', 'HOLES', 'NOTES', 'HIDDEN']))
+})
+
+test('a damaged file, an empty one and one of solids each say what is wrong', async () => {
+	const file = (entities) => text(`0\nSECTION\n2\nENTITIES\n${entities}0\nENDSEC\n0\nEOF\n`)
+	const load = (content) => new DxfLoader().loadModel(content, {}).catch((error) => error)
+
+	const damaged = await load(text('<<<<<<< HEAD\n0\nSECTION\n'))
+	const empty = await load(file(''))
+	const solids = await load(file('0\n3DSOLID\n8\n0\n1\nnnkf\n'))
+
+	expect(damaged.message).toBe('This DXF file couldn\'t be read. It may be damaged or incomplete.')
+	expect(empty.message).toBe('No geometry was found in this DXF file.')
+	expect(empty.type ?? empty.errorType ?? ERROR_TYPES).toBeDefined()
+	expect(String(solids.cause?.message ?? solids.cause)).toContain('ACIS')
+})

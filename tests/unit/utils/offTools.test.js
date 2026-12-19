@@ -2,13 +2,15 @@
  * The tools that are off for what is open, by key: the App and the panel read these, and
  * the lines saying why (the async controls' lists) use the same keys in the same order.
  */
-import { POINT_CLOUD_OFF, SPLAT_OFF, offToolsFor } from '../../../src/utils/offTools.js'
+import { DRAWING_OFF, POINT_CLOUD_OFF, SPLAT_OFF, offToolsFor } from '../../../src/utils/offTools.js'
 import { POINT_CLOUD_UNAVAILABLE } from '../../../src/pointclouds/unavailable.js'
 import { SPLAT_UNAVAILABLE } from '../../../src/splats/unavailable.js'
+import { DRAWING_UNAVAILABLE } from '../../../src/drawings/unavailable.js'
 
 test('each list matches the lines that say why', () => {
 	expect(POINT_CLOUD_OFF).toEqual(POINT_CLOUD_UNAVAILABLE.map((u) => u.key))
 	expect(SPLAT_OFF).toEqual(SPLAT_UNAVAILABLE.map((u) => u.key))
+	expect(DRAWING_OFF).toEqual(DRAWING_UNAVAILABLE.map((u) => u.key))
 })
 
 test('a splat turns off every tool that needs a surface', () => {
@@ -23,8 +25,16 @@ test('a scan can be compared, and a splat cannot', () => {
 test('what is open decides the list', () => {
 	expect(offToolsFor({ pointCloud: { count: 1 } })).toBe(POINT_CLOUD_OFF)
 	expect(offToolsFor({ splat: { count: 1 } })).toBe(SPLAT_OFF)
+	expect(offToolsFor({ drawing: true })).toBe(DRAWING_OFF)
+	expect(offToolsFor({ drawing: false })).toEqual([])
 	expect(offToolsFor({})).toEqual([])
 	expect(offToolsFor(null)).toEqual([])
+})
+
+test('a drawing can be measured, noted, compared and cut, and its layers listed', () => {
+	for (const key of ['measure', 'notes', 'compare', 'crossSection', 'parts']) {
+		expect(DRAWING_OFF).not.toContain(key)
+	}
 })
 
 test('every splat line says why', () => {

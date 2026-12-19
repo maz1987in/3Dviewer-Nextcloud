@@ -59,6 +59,10 @@
  *                    file's numbers; the app's loader records the unit in the root's
  *                    userData.threeMFUnit; see `threeMFUnit`.
  *
+ *   dxf              the header's $INSUNITS, which the app's loader records in the root's
+ *                    userData.tdvDrawing.unit; millimetres when it names none, and one can
+ *                    then be chosen; see `dxfUnit`.
+ *
  * Anything not listed is taken as millimetres.
  *
  * a unit chosen for the file
@@ -114,6 +118,7 @@ export const SOURCE_UNITS = Object.freeze({
 	splat: METRE,
 	spz: METRE,
 	fbx: CENTIMETRE,
+	dxf: MILLIMETRE,
 	gcode: MILLIMETRE,
 })
 
@@ -244,6 +249,17 @@ export function usdzUnit(root) {
 }
 
 /**
+ * The unit a DXF file is drawn in, from its header, as the app's loader records it.
+ *
+ * @param {?THREE.Object3D} root - The loaded model
+ * @return {?number} Millimetres per unit, or null when the file names none
+ */
+export function dxfUnit(root) {
+	const unit = recorded(root, (data) => data.tdvDrawing)?.unit
+	return isLength(unit) ? unit : null
+}
+
+/**
  * The uniform scale the viewer's loader applied to a model to fit it to its lighting (the
  * FBX loader does, to a model larger than 50 units), or to bring its unit to the scene's
  * (the USDZ loader, by the stage's metersPerUnit): `userData.viewerScale`. A scene unit
@@ -258,7 +274,7 @@ export function viewerScale(root) {
 }
 
 // Formats whose files never record a unit, so one can be chosen for them (and FBX, when
-// the file has no UnitScaleFactor, and a scan whose coordinate system names none)
+// the file has no UnitScaleFactor, a DXF whose header names none, and a scan whose coordinate system names none)
 const CHANGEABLE_FORMATS = new Set(['stl', 'obj', 'ply', 'off', '3ds', 'las', 'laz', 'pcd', 'xyz', 'splat', 'spz'])
 
 /**
@@ -320,7 +336,9 @@ export function isUnitChangeable(filename, root = null) {
 	if (splatOf(root)) {
 		return true
 	}
-	return CHANGEABLE_FORMATS.has(extension) || (extension === 'fbx' && fbxUnit(root) === null)
+	return CHANGEABLE_FORMATS.has(extension)
+		|| (extension === 'fbx' && fbxUnit(root) === null)
+		|| (extension === 'dxf' && dxfUnit(root) === null)
 }
 
 /**
@@ -393,6 +411,9 @@ export function millimetresPerFileUnit(filename, root = null, chosenUnit = null)
 	}
 	if (extension === 'fbx') {
 		return fbxUnit(root) ?? CENTIMETRE
+	}
+	if (extension === 'dxf') {
+		return dxfUnit(root) ?? MILLIMETRE
 	}
 	if (['usdz', 'usd', 'usda', 'usdc'].includes(extension)) {
 		return usdzUnit(root) ?? METRE

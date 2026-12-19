@@ -782,6 +782,15 @@ export const SUPPORTED_FORMATS = {
 		displayOrder: 40,
 		icon: imagePath('threedviewer', 'filetypes/spz.svg'),
 	},
+	dxf: {
+		name: 'DXF',
+		description: 'CAD drawing, or a 3D model made of faces and wires',
+		mimeType: 'application/dxf',
+		features: ['cad', 'layers', 'drawing'],
+		multiFile: false,
+		displayOrder: 45,
+		icon: imagePath('threedviewer', 'filetypes/dxf.svg'),
+	},
 	usdz: {
 		name: 'USDZ',
 		description: 'Universal Scene Description package',

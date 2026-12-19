@@ -7,7 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- DXF drawings open in the viewer and get a thumbnail in Files: the files laser cutters, CNC shops and CAD programs exchange. A drawing opens from the front on graph paper, with its text, dimensions, hatches and blocks, in the file's colours, adjusted where they would be lost on the light or dark background. Parts lists its layers, and those switched off in the file start hidden. Measuring and notes snap to corners and the ends of lines, in the unit the file names, or one you choose when it names none. Text and binary files both open, and a DXF holding a 3D model made of faces or lines opens as a model. Not supported: DWG files, ACIS solids, dashed line types (drawn solid), and Chinese, Japanese and Korean text (drawn as question marks).
+
 ### Fixed
+- STEP, IGES, BREP, IFC, Rhino, 3DS and AMF files keep their thumbnail in Files when the app is updated. Each update gave the files already there a second type that no thumbnail is served for, until they were uploaded again. Updating to this version brings the lost thumbnails back.
+- Measuring, adding notes and picking work on a model seen from more than 1,000 units away. Clicks on it did nothing before, as on an STL in millimetres that is over a metre across.
 - Deleting a folder takes its models out of the app's file browser. They stayed listed there until a manual re-index, which also clears those left from before. Models in a folder that is copied, and anything restored from the trash, now appear there too.
 - The app's file browser now follows models that are moved or renamed in Files. A moved model stayed listed in its old folder under its old name, and renaming a folder left every model in it behind, until a manual re-index.
 

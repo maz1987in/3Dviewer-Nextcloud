@@ -104,6 +104,18 @@ describe('a unit chosen for the file', () => {
 		expect(millimetresPerFileUnit('a.fbx', scaled, 'm')).toBe(10)
 	})
 
+	it('applies to a DXF whose header names no unit, and not to one with', () => {
+		const bare = new THREE.Group()
+		const inches = new THREE.Group()
+		bare.userData.tdvDrawing = { unit: null }
+		inches.userData.tdvDrawing = { unit: 25.4 }
+		expect(millimetresPerFileUnit('a.dxf', bare)).toBe(1)
+		expect(millimetresPerFileUnit('a.dxf', bare, 'in')).toBe(25.4)
+		expect(isUnitChangeable('a.dxf', bare)).toBe(true)
+		expect(millimetresPerFileUnit('a.dxf', inches, 'm')).toBe(25.4)
+		expect(isUnitChangeable('a.dxf', inches)).toBe(false)
+	})
+
 	it('ignores a chosen unit for a format that records its own', () => {
 		expect(millimetresPerFileUnit('a.glb', null, 'in')).toBe(1000)
 		expect(millimetresPerFileUnit('a.3mf', null, 'in')).toBe(1)

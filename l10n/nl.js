@@ -1232,6 +1232,17 @@ OC.L10N.register(
     "{user} resolved a note on {file}" : "{user} heeft een notitie bij {file} opgelost",
     "Δ" : "Δ",
     "−Y up" : "−Y omhoog",
-    "−Z up" : "−Z omhoog"
+    "−Z up" : "−Z omhoog",
+    "Width × height, in the unit set for this file" : "Breedte × hoogte, in de eenheid die voor dit bestand is ingesteld",
+    "Width × height, in the unit the file records" : "Breedte × hoogte, in de eenheid die het bestand vastlegt",
+    "Width × height. This file names no unit, so {unit} is a guess; it can be set on the file in 3D Viewer." : "Breedte × hoogte. Dit bestand noemt geen eenheid, dus {unit} is een gok; je kunt de eenheid voor het bestand instellen in 3D Viewer.",
+    "Line segments" : "Lijnsegmenten",
+    "Drawing" : "Tekening",
+    "Not available for drawings" : "Niet beschikbaar voor tekeningen",
+    "A drawing is lines and text, with no surface to shade." : "Een tekening bestaat uit lijnen en tekst, zonder oppervlak om te schaduwen.",
+    "A drawing is flat, so there's nothing to check for printing." : "Een tekening is plat, dus er valt niets te controleren voor het printen.",
+    "A drawing is flat, with no parts to pull apart." : "Een tekening is plat, zonder onderdelen om uit elkaar te trekken.",
+    "Export saves meshes, and a drawing is lines." : "Exporteren slaat meshes op, en een tekening bestaat uit lijnen.",
+    "A drawing is flat, with nothing to stand in a room." : "Een tekening is plat, met niets om in een kamer te zetten."
 },
 "nplurals=2; plural=(n != 1);");

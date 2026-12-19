@@ -246,6 +246,7 @@ import { useScreenshot } from '../composables/useScreenshot.js'
 import { logger } from '../utils/logger.js'
 import { createErrorState, downloadError, graphicsError, isModelError } from '../utils/error-handler.js'
 import { computeCameraFit } from '../thumbnails/cameraFit.js'
+import { isFlatDrawing } from '../drawings/drawing.js'
 import { buildViewUrl, cameraFromScene, cameraToScene, isUsableCamera, takeViewFromUrl, viewerLinkBase } from '../utils/viewLink.js'
 import { copyText } from '../utils/clipboard.js'
 import { createMetalReflections } from '../utils/metalReflections.js'
@@ -386,7 +387,7 @@ export default {
 			isFullscreen: false,
 			// What View in AR says on this page, in a polite line and an urgent one
 			arMessage: { status: '', alert: '' },
-			// Why View in AR is off for a scan or splat (pointclouds/unavailable.js, splats/unavailable.js)
+			// Why View in AR is off for a scan, splat or drawing (their unavailable.js)
 			arOffNote: '',
 		}
 	},
@@ -435,10 +436,10 @@ export default {
 			return lightViewerOffersAr(this.arPath, { embedded: Boolean(this.embed) })
 		},
 
-		/** A scan or a splat has no surface to stand in a room (utils/offTools.js) */
+		/** A scan, a splat or a drawing has no surface to stand in a room (utils/offTools.js) */
 		arOff() {
 			const data = this.linkModel?.userData
-			return offToolsFor({ pointCloud: data?.tdvPointCloud, splat: data?.tdvSplat }).includes('ar')
+			return offToolsFor({ pointCloud: data?.tdvPointCloud, splat: data?.tdvSplat, drawing: isFlatDrawing(this.linkModel) }).includes('ar')
 		},
 
 		arBusy() {
@@ -839,7 +840,7 @@ export default {
 		},
 
 		/**
-		 * The line saying why View in AR is off, for a scan or splat on a device that has a
+		 * The line saying why View in AR is off, for a scan, splat or drawing on a device that has a
 		 * way. Its words load with it, as the full viewer's panel loads them.
 		 */
 		async loadArOffNote() {
@@ -848,9 +849,14 @@ export default {
 				return
 			}
 			const root = this.linkModel
-			const list = root?.userData?.tdvSplat
-				? (await import('../splats/unavailable.js')).SPLAT_UNAVAILABLE
-				: (await import('../pointclouds/unavailable.js')).POINT_CLOUD_UNAVAILABLE
+			let list
+			if (isFlatDrawing(root)) {
+				list = (await import('../drawings/unavailable.js')).DRAWING_UNAVAILABLE
+			} else if (root?.userData?.tdvSplat) {
+				list = (await import('../splats/unavailable.js')).SPLAT_UNAVAILABLE
+			} else {
+				list = (await import('../pointclouds/unavailable.js')).POINT_CLOUD_UNAVAILABLE
+			}
 			if (root === this.linkModel) {
 				this.arOffNote = list.find((entry) => entry.key === 'ar')?.note ?? ''
 			}
@@ -1630,7 +1636,7 @@ export default {
 				const center = box.getCenter(new THREE.Vector3())
 
 				// Same framing the background thumbnails use (see computeCameraFit)
-				const fit = computeCameraFit(box, this.camera.fov)
+				const fit = computeCameraFit(box, this.camera.fov, { facing: isFlatDrawing(object), aspect: this.camera.aspect })
 				if (!fit) {
 					logger.error('ViewerComponent', 'Invalid camera position calculated', { center })
 					return

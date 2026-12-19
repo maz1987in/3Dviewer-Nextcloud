@@ -27,7 +27,8 @@ const BUDGETS = [
   // share page loads the toasts with the first one, an import this file lists with its
   // preloads; with the skipped-files notice of #376 it came to 5,803 B, 1.8 KB gzip.
   // 6000 raw since .bgcode: one more MIME type for the Files viewer (+23 B, to 5,905 B).
-  { pattern: /^threedviewer-main\.mjs$/, name: 'main', maxRaw: 6000, maxGzip: 2100 },
+  // 6100 raw since .dxf: two more MIME types (+34 B, to 6,0xx B).
+  { pattern: /^threedviewer-main\.mjs$/, name: 'main', maxRaw: 6100, maxGzip: 2100 },
   // The embed page's entry: the token, one request, then the light viewer the share page
   // mounts. No more than main's, which does the same and more.
   { pattern: /^threedviewer-embed\.mjs$/, name: 'embed', maxRaw: 5800, maxGzip: 2100 },
@@ -50,7 +51,8 @@ const BUDGETS = [
   // The tab itself (its component, the numbers' wording and the code that reads and stores
   // them), loaded when the sidebar first shows it. The code that measures a model that has no
   // numbers yet is a chunk of its own, loaded only then. 12.3 KB raw / 4.0 KB gzip when added.
-  { pattern: /^ModelStatsTab-.*\.chunk\.mjs$/, name: 'files-sidebar-tab', maxRaw: 14000, maxGzip: 4600 },
+  // 15000 since drawings, whose size has no depth and a note of its own (+530 B raw).
+  { pattern: /^ModelStatsTab-.*\.chunk\.mjs$/, name: 'files-sidebar-tab', maxRaw: 15000, maxGzip: 4600 },
   { pattern: /^gltf-.*\.chunk\.mjs$/, name: 'gltf-loader', maxRaw: 22000, maxGzip: 6000 }, // GLTF loader chunk (includes decoder worker pool tuning via setWorkerLimit)
   // Main app component. Bumped 360 KB → 370 KB in v3.3.0 for the 9 new viewer-config
   // entries, and unchanged by the redesign: replacing every emoji control with a Material

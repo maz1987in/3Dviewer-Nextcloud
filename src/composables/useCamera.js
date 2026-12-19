@@ -9,6 +9,9 @@ import { VIEWER_CONFIG } from '../config/viewer-config.js'
 import { logger } from '../utils/logger.js'
 import { throttle } from '../utils/mathHelpers.js'
 import { pushAll } from '../utils/arrayHelpers.js'
+import { DEFAULT_CAMERA_FOV } from '../config/cameraDefaults.js'
+import { isFlatDrawing } from '../drawings/drawing.js'
+import { computeCameraFit, facingHeight, TOOLBAR_MARGIN } from '../thumbnails/cameraFit.js'
 
 // CRITICAL FIX: Patch Object3D.updateMatrixWorld to prevent crashes from undefined matrices
 // This handles cases where objects might be missing matrixWorld properties which causes
@@ -336,12 +339,20 @@ export function useCamera() {
 				cameraDistance = maxDim * 2
 			}
 
-			// Set camera position at a good angle (offset from center)
-			camera.value.position.set(
-				center.x + cameraDistance * 0.5,
-				center.y + cameraDistance * 0.5,
-				center.z + cameraDistance,
-			)
+			// A drawing is looked at from the front, as close as it fits
+			const facing = isFlatDrawing(obj)
+			const aspect = perspectiveCamera.value?.aspect || 1
+			if (facing) {
+				cameraDistance = computeCameraFit(box, perspectiveCamera.value?.fov ?? DEFAULT_CAMERA_FOV, { facing, aspect, margin: TOOLBAR_MARGIN }).position[2] - center.z
+				camera.value.position.set(center.x, center.y, center.z + cameraDistance)
+			} else {
+				// Set camera position at a good angle (offset from center)
+				camera.value.position.set(
+					center.x + cameraDistance * 0.5,
+					center.y + cameraDistance * 0.5,
+					center.z + cameraDistance,
+				)
+			}
 
 			// Look at center
 			camera.value.lookAt(center)
@@ -359,7 +370,7 @@ export function useCamera() {
 
 			// Handle orthographic zoom
 			if (cameraType.value === 'orthographic' && orthographicCamera.value) {
-				orthographicCamera.value.zoom = VIEWER_CONFIG.camera.orthographic.frustumSize / maxDim
+				orthographicCamera.value.zoom = VIEWER_CONFIG.camera.orthographic.frustumSize / (facing ? facingHeight(size, aspect, TOOLBAR_MARGIN) : maxDim)
 			}
 
 			camera.value.updateProjectionMatrix()
@@ -493,6 +504,10 @@ export function useCamera() {
 	 */
 	const fitToView = (obj, padding = 1.2) => {
 		if (!camera.value || !controls.value || !obj) return
+		if (isFlatDrawing(obj)) {
+			fitCameraToObject(obj)
+			return
+		}
 
 		try {
 			const box = new THREE.Box3().setFromObject(obj)

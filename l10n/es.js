@@ -1232,6 +1232,17 @@ OC.L10N.register(
     "{user} resolved a note on {file}" : "{user} ha marcado como resuelta una nota en {file}",
     "Δ" : "Δ",
     "−Y up" : "−Y arriba",
-    "−Z up" : "−Z arriba"
+    "−Z up" : "−Z arriba",
+    "Width × height, in the unit set for this file" : "Ancho × alto, en la unidad definida para este archivo",
+    "Width × height, in the unit the file records" : "Ancho × alto, en la unidad que registra el archivo",
+    "Width × height. This file names no unit, so {unit} is a guess; it can be set on the file in 3D Viewer." : "Ancho × alto. Este archivo no indica ninguna unidad, así que {unit} es una suposición; puede definirse en el archivo en 3D Viewer.",
+    "Line segments" : "Segmentos de línea",
+    "Drawing" : "Dibujo",
+    "Not available for drawings" : "No disponible para dibujos",
+    "A drawing is lines and text, with no surface to shade." : "Un dibujo son líneas y texto, sin superficie que sombrear.",
+    "A drawing is flat, so there's nothing to check for printing." : "Un dibujo es plano, así que no hay nada que comprobar para la impresión.",
+    "A drawing is flat, with no parts to pull apart." : "Un dibujo es plano, sin piezas que separar.",
+    "Export saves meshes, and a drawing is lines." : "La exportación guarda mallas, y un dibujo son líneas.",
+    "A drawing is flat, with nothing to stand in a room." : "Un dibujo es plano, sin nada que colocar en una habitación."
 },
 "nplurals=2; plural=(n != 1);");
