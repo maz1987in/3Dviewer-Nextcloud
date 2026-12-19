@@ -1,6 +1,6 @@
 # 3D Viewer for Nextcloud
 
-[![Version](https://img.shields.io/badge/version-3.17.5-blue)](https://github.com/maz1987in/3Dviewer-Nextcloud/releases)
+[![Version](https://img.shields.io/badge/version-3.18.0-blue)](https://github.com/maz1987in/3Dviewer-Nextcloud/releases)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-orange)](LICENSE)
 [![Nextcloud](https://img.shields.io/badge/Nextcloud-31--35-0082c9)](https://nextcloud.com)
 [![Update nextcloud/ocp](https://github.com/maz1987in/3Dviewer-Nextcloud/actions/workflows/update-nextcloud-ocp-matrix.yml/badge.svg)](https://github.com/maz1987in/3Dviewer-Nextcloud/actions/workflows/update-nextcloud-ocp-matrix.yml)
@@ -270,9 +270,22 @@ This project is licensed under the **AGPL-3.0 License**. See [LICENSE](LICENSE) 
 
 ## 📊 Version
 
-**Current Version**: 3.17.5
-**Released**: December 18, 2026
+**Current Version**: 3.18.0
+**Released**: December 19, 2026
 **Requires**: Nextcloud 31 -- 35
+
+### What's New in 3.18.0
+
+**3D printing:**
+- G-code from PrusaSlicer, OrcaSlicer and Bambu Studio is drawn whole: moves with relative extrusion, long walls and arcs were missing
+- Prusa's binary G-code (`.bgcode`) and the sliced `.gcode.3mf` of Bambu Studio and OrcaSlicer open as toolpaths
+
+**Files:**
+- G-code, 3MF and FreeCAD files that carry a picture of themselves show it as their thumbnail without being opened first
+- The app's file browser lists every format the viewer opens, STEP, IFC, scans and splats included
+
+**Languages:**
+- The viewer is complete in Russian and Turkish
 
 ### What's New in 3.17.5
 

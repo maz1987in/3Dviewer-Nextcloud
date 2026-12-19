@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.18.0] - 2026-12-19
+
 G-code from today's slicers opens whole, binary and Bambu files included, files show the picture their slicer saved in them, and the viewer is complete in Russian and Turkish.
 
 ### Added
