@@ -52,6 +52,10 @@ final class MeshRenderer
         [0.899, 0.742, 0.619, 0.537, 0.477, 0.431, 0.395, 0.365, 0.345],
     ];
 
+    /** What is more of a metal than this reflects a room, this strongly (metalReflections.js, renderThumbnail.js). */
+    private const METAL_ABOVE = 0.1;
+    private const REFLECTION_STRENGTH = 0.25;
+
     /** Steps in the table that turns linear light into sRGB; the last is white. */
     private const SHADES = 8191;
 
@@ -449,7 +453,7 @@ final class MeshRenderer
     /**
      * How the normal, the place and the colour run across the picture of a triangle that
      * blending its corners' shades won't do for: they face apart, or it is of a metal, whose
-     * shade isn't in step with its colour.
+     * shade isn't in step with its colour or what it reflects.
      *
      * @param array{array{float, float, float}, array{float, float, float}, array{float, float, float}} $corners
      * @param array{float, float, float, float, float, float, float, float, float} $seen Each
@@ -460,7 +464,7 @@ final class MeshRenderer
     private function bend(Part $part, int $n, array $corners, array $seen, float $area, bool $zUp): ?array
     {
         $normals = $this->normalsOf($part, $n, $corners, $zUp, $area > 0);
-        if (($part->colors === null || $part->surface->metalness === 0.0)
+        if (($part->surface->metalness === 0.0 || ($part->colors === null && $part->surface->metalness <= self::METAL_ABOVE))
             && min(self::dot($normals[0], $normals[1]), self::dot($normals[1], $normals[2]), self::dot($normals[2], $normals[0])) > self::BENT) {
             return null;
         }
@@ -632,6 +636,7 @@ final class MeshRenderer
 
         $light = [0.0, 0.0, 0.0];
         $metal = $surface->metalness;
+        $room = $surface->lit && $metal > self::METAL_ABOVE ? $this->room($surface, $normal, $at) : null;
         foreach ([0, 1, 2] as $channel) {
             $color = $surface->color[$channel] * $tint[$channel];
             if (!$surface->lit) {
@@ -644,12 +649,68 @@ final class MeshRenderer
                 $shade = $color * (1 - $metal) * ($diffuse + self::AMBIENT) * self::UNDER_GLOSS
                     + $shine * $reflects * (1 + $reflects * $bounced)
                     + $surface->emissive[$channel];
+                if ($room !== null) {
+                    $shade += self::reflected($room, $metal, $color);
+                }
             }
             // Nothing below black, above white or that is not a number
             $light[$channel] = $shade > 0 ? min(1.0, $shade) * self::SHADES : 0.0;
         }
 
         return $light;
+    }
+
+    /**
+     * What the room is to a point of a metal.
+     *
+     * @param array{float, float, float} $normal
+     * @param array{float, float, float} $at
+     * @return array{float, float, float, float} The light it mirrors and the light it gathers,
+     *   and how much it reflects at once: of its colour, and whatever its colour
+     */
+    private function room(Surface $surface, array $normal, array $at): array
+    {
+        $rough = max(self::MIN_ROUGHNESS, $surface->roughness);
+        $eye = self::unit([$this->eye[0] - $at[0], $this->eye[1] - $at[1], $this->eye[2] - $at[2]]);
+        $towards = self::dot($normal, $eye);
+        // The rougher, the more it mirrors what it faces rather than what the eye would see in it
+        $facing = $rough ** 4;
+        $mirrored = [0.0, 0.0, 0.0];
+        foreach ([0, 1, 2] as $axis) {
+            $mirrored[$axis] = (2 * $towards * $normal[$axis] - $eye[$axis]) * (1 - $facing) + $normal[$axis] * $facing;
+        }
+        $towards = max(0.0, min(1.0, $towards));
+        $strength = self::REFLECTION_STRENGTH * $surface->metalness;
+        $always = Room::grazing($rough, $towards);
+
+        return [
+            Room::light(self::unit($mirrored), $rough) * $strength,
+            Room::light($normal, 1.0) * $strength,
+            self::escaping($rough, $towards) - $always,
+            $always,
+        ];
+    }
+
+    /**
+     * What a metal shows of the room in one channel, as three's RE_IndirectSpecular_Physical has it.
+     *
+     * @param array{float, float, float, float} $room
+     */
+    private static function reflected(array $room, float $metal, float $color): float
+    {
+        [$mirrored, $gathered, $colored, $always] = $room;
+        $trapped = 1 - $colored - $always;
+        $once = [];
+        $again = [];
+        foreach ([self::DIELECTRIC, $color] as $reflects) {
+            $first = $reflects * $colored + $always;
+            $mean = $reflects + (1 - $reflects) / 21;
+            $once[] = $first;
+            $again[] = $first * $mean / (1 - $trapped * $mean) * $trapped;
+        }
+
+        return $mirrored * ($once[0] * (1 - $metal) + $once[1] * $metal)
+            + $gathered * ($again[0] * (1 - $metal) + $again[1] * $metal + $color * (1 - $metal) * (1 - $once[0] - $again[0]));
     }
 
     /**

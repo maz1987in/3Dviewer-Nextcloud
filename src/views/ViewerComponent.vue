@@ -248,6 +248,7 @@ import { createErrorState, downloadError, graphicsError, isModelError } from '..
 import { computeCameraFit } from '../thumbnails/cameraFit.js'
 import { buildViewUrl, cameraFromScene, cameraToScene, isUsableCamera, takeViewFromUrl, viewerLinkBase } from '../utils/viewLink.js'
 import { copyText } from '../utils/clipboard.js'
+import { createMetalReflections } from '../utils/metalReflections.js'
 import { createFileSettingsApi } from '../utils/fileSettingsApi.js'
 import { isScanExtension } from '../pointclouds/scanExtensions.js'
 import { isSplatExtension } from '../splats/splatExtensions.js'
@@ -347,6 +348,7 @@ export default {
 			scene: null,
 			camera: null,
 			renderer: null,
+			metalReflections: null,
 			controls: null,
 			loadingProgress: {
 				show: false,
@@ -1105,6 +1107,7 @@ export default {
 				} catch (error) {
 					throw graphicsError(error)
 				}
+				this.metalReflections = markRaw(createMetalReflections())
 				this.renderer.setSize(this.$refs.canvas.clientWidth, this.$refs.canvas.clientHeight)
 				this.renderer.setPixelRatio(window.devicePixelRatio)
 				this.renderer.shadowMap.enabled = false
@@ -1263,6 +1266,7 @@ export default {
 				if (modelResult && modelResult.object3D) {
 					this.modelRoot = modelResult.object3D
 					this.scene.add(this.modelRoot)
+					this.metalReflections.apply(this.modelRoot)
 
 					// Fit camera to model
 					this.fitCameraToModel(this.modelRoot, THREE)
@@ -1531,6 +1535,7 @@ export default {
 					// Add loaded model to scene
 					this.updateProgress(true, 80, this.t('threedviewer', 'Adding model to scene...'), '', false)
 					this.scene.add(result.object3D)
+					this.metalReflections.apply(result.object3D)
 					// A splat is drawn by Spark, with this viewer's renderer (splats/sparkHost.js).
 					// Closed while it attaches, the viewer has already been cleaned up
 					this.dropSplatHost()
@@ -1853,6 +1858,7 @@ export default {
 			}
 
 			// Dispose of renderer and controls
+			this.metalReflections?.dispose()
 			if (this.renderer) {
 				this.renderer.dispose()
 			}

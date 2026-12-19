@@ -6,6 +6,20 @@ import { attachSpark } from '../../../src/splats/sparkHost.js'
 jest.mock('../../../src/splats/sparkHost.js', () => ({ attachSpark: jest.fn() }))
 
 const mockRenderers = []
+const mockRoom = { isTexture: true }
+const mockRoomGone = jest.fn()
+
+jest.mock('../../../src/utils/metalReflections.js', () => ({
+	createMetalReflections: jest.fn(() => ({
+		apply: (object3D) => {
+			const { material } = object3D
+			const before = material?.envMap
+			if (material) material.envMap = mockRoom
+			return () => { if (material) material.envMap = before }
+		},
+		dispose: mockRoomGone,
+	})),
+}))
 
 jest.mock('three', () => {
 	const actual = jest.requireActual('three')
@@ -325,4 +339,25 @@ test('a mesh never asks for Spark', async () => {
 	await renderThumbnail(cube(), { canvas: offscreenCanvas() })
 
 	expect(attachSpark).not.toHaveBeenCalled()
+})
+
+test('metals have a room to reflect while the model is drawn, and the viewer\'s again after', async () => {
+	const viewerRoom = { isTexture: true }
+	const model = cube()
+	model.material.envMap = viewerRoom
+	let drawnWith = null
+	THREE.WebGLRenderer.mockImplementationOnce(() => {
+		const renderer = {
+			setClearColor: jest.fn(), setPixelRatio: jest.fn(), setSize: jest.fn(), dispose: jest.fn(), forceContextLoss: jest.fn(),
+			render: jest.fn(() => { drawnWith = model.material.envMap }),
+		}
+		mockRenderers.push(renderer)
+		return renderer
+	})
+
+	await renderThumbnail(model, { canvas: offscreenCanvas() })
+
+	expect(drawnWith).toBe(mockRoom)
+	expect(model.material.envMap).toBe(viewerRoom)
+	expect(mockRoomGone).toHaveBeenCalled()
 })

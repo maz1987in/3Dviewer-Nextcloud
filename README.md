@@ -1,12 +1,16 @@
 # 3D Viewer for Nextcloud
 
-[![Version](https://img.shields.io/badge/version-3.20.0-blue)](https://github.com/maz1987in/3Dviewer-Nextcloud/releases)
+[![Version](https://img.shields.io/badge/version-3.20.1-blue)](https://github.com/maz1987in/3Dviewer-Nextcloud/releases)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-orange)](LICENSE)
 [![Nextcloud](https://img.shields.io/badge/Nextcloud-31--35-0082c9)](https://nextcloud.com)
 [![Update nextcloud/ocp](https://github.com/maz1987in/3Dviewer-Nextcloud/actions/workflows/update-nextcloud-ocp-matrix.yml/badge.svg)](https://github.com/maz1987in/3Dviewer-Nextcloud/actions/workflows/update-nextcloud-ocp-matrix.yml)
 [![Release](https://github.com/maz1987in/3Dviewer-Nextcloud/actions/workflows/release.yml/badge.svg)](https://github.com/maz1987in/3Dviewer-Nextcloud/actions/workflows/release.yml)
 
 A comprehensive 3D model viewer application for Nextcloud that supports multiple 3D file formats with advanced features like dynamic grid sizing, model comparison, and real-time streaming.
+
+![A folder of 3D files with thumbnails in Nextcloud Files. A car is opened and turned, pulled apart with Exploded View, and then a sliced print is gone through layer by layer](docs/media/3d-viewer-demo.gif)
+
+<sub>Models in the clip: [Car Concept](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept) and [Chronograph Watch](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/ChronographWatch), © Darmstadt Graphics Group GmbH, by Eric Chadwick, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The other glTF models are CC0.</sub>
 
 ## 📸 Screenshots
 
@@ -277,9 +281,14 @@ This project is licensed under the **AGPL-3.0 License**. See [LICENSE](LICENSE) 
 
 ## 📊 Version
 
-**Current Version**: 3.20.0
+**Current Version**: 3.20.1
 **Released**: December 19, 2026
 **Requires**: Nextcloud 31 -- 35
+
+### What's New in 3.20.1
+
+- Metal no longer looks almost black: gold, steel, chrome and metallic paint have a room to reflect, in the viewer and in thumbnails
+- Folders open faster in the app's file browser, however many folders are below them
 
 ### What's New in 3.20.0
 

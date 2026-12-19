@@ -7,12 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- The app's file browser now follows models that are moved or renamed in Files. A moved model stayed listed in its old folder under its old name, and renaming a folder left every model in it behind, until a manual re-index.
+
+## [3.20.1] - 2026-12-19
+
+Metal that looks like metal, and a faster file browser.
+
 ### Changed
 - Opening a folder in the app's file browser takes two database queries, whatever the number of folders below it. Each subfolder used to cost two queries: a folder with 930 subfolders took 1,862 queries and 0.6 to 0.9 s on SQLite, and now takes 2 queries and about 30 ms, with the same answer.
 - The Files list's check of which models have a thumbnail runs about a third fewer database queries: 701 instead of 1,101 for 200 models. It now looks each model up once rather than twice.
 
 ### Fixed
-- The app's file browser now follows models that are moved or renamed in Files. A moved model stayed listed in its old folder under its old name, and renaming a folder left every model in it behind, until a manual re-index.
+- Metal no longer looks almost black. Gold, steel, chrome and metallic paint now have a room to reflect, in the viewer, when opened from Files, on shared links and in thumbnails. Models without metal look as they did. Thumbnails already made stay as they are until the file changes.
 
 ## [3.20.0] - 2026-12-19
 

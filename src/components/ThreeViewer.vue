@@ -1036,6 +1036,7 @@ import { useAnimation } from '../composables/useAnimation.js'
 import { useClippingPlane } from '../composables/useClippingPlane.js'
 import { applyCameraState } from '../utils/cameraUrlState.js'
 import { copyText } from '../utils/clipboard.js'
+import { createMetalReflections } from '../utils/metalReflections.js'
 import { buildViewUrl, captureViewState, cameraToScene, isUsableCamera, takeViewFromUrl } from '../utils/viewLink.js'
 import { linkedComparison, comparedPath, applyLinkedComparison } from '../utils/linkedComparison.js'
 import { firstDrawn } from '../utils/modelScaleUtils.js'
@@ -1136,6 +1137,7 @@ export default {
 		// A splat's state for the panel ({ upState }), or null; and Spark's renderer for it
 		const splat = ref(null)
 		let splatHost = null
+		let metalReflections = null
 		let unmounted = false
 		const dropSplatHost = () => {
 			splatHost?.dispose()
@@ -1527,6 +1529,8 @@ export default {
 					throw graphicsError(error)
 				}
 
+				metalReflections = createMetalReflections()
+
 				// Set initial size - this will set pixel ratio to window.devicePixelRatio by default
 				// but initPerformance() will immediately override it with the detected optimal ratio
 				renderer.value.setSize(containerWidth, containerHeight)
@@ -1859,6 +1863,7 @@ export default {
 					highlightedNoteId.value = null
 					notePlacementHeld.value = false
 					scene.value.add(modelRoot.value)
+					metalReflections.apply(modelRoot.value)
 					// A splat is drawn by Spark, with this viewer's renderer (splats/sparkHost.js).
 					// Another file may be picked, or the viewer closed, while it attaches: a host
 					// for a model no longer shown would draw the next splat a second time
@@ -2303,6 +2308,7 @@ export default {
 				// Add to scene
 				modelRoot.value = demoGroup
 				scene.value.add(modelRoot.value)
+				metalReflections.apply(modelRoot.value)
 
 				// Apply the same positioning logic as regular models
 				// Update matrix world first to ensure accurate measurements
@@ -4384,6 +4390,7 @@ export default {
 					// This prevents render errors with undefined matrices
 					try {
 						const comparisonModel = comparison.comparisonModel.value
+						metalReflections.apply(comparisonModel)
 
 						// Ensure matrices exist for the model and all its children recursively
 						// This validates the entire hierarchy before adding to scene
@@ -5842,6 +5849,7 @@ export default {
 				renderer.value.domElement.removeEventListener('pointerdown', onCanvasPointerDown)
 			}
 
+			metalReflections?.dispose()
 			if (renderer.value) {
 				renderer.value.dispose()
 			}
