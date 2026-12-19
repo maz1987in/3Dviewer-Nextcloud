@@ -41,7 +41,7 @@ const NAMES = [
 	[/external|outer/, KIND.outerWall],
 	[/perimeter|wall/, KIND.innerWall],
 	[/top|ironing/, KIND.topSurface],
-	[/solid|skin|bottom/, KIND.solidInfill],
+	[/solid|skin|bottom|shell/, KIND.solidInfill],
 	[/fill/, KIND.infill],
 ]
 

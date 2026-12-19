@@ -14,9 +14,8 @@ const Z_EPSILON = 1e-4
 /**
  * Group a toolpath's line objects into layers.
  *
- * The loader starts a new object at every Z change, so a Z-hop splits one layer into
- * several objects at the same height, one after another. Those are merged back into a
- * single layer here; the slider then counts layers the way a slicer does.
+ * The loader makes one object for each run of moves at a height. Objects at the same
+ * height, one after another, are one layer here, so the slider counts as a slicer does.
  *
  * @param {THREE.Object3D} model - the loaded model
  * @return {Array<{ z: number|null, objects: THREE.Object3D[] }>} layers in print order

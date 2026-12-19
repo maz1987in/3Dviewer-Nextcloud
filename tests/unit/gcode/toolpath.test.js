@@ -104,6 +104,16 @@ describe('positions', () => {
 	it('starts a layer at each height', () => {
 		expect(readToolpath('M83\nG1 Z.2\nG1 X5 E1\nG1 Z.4\nG1 X0 E1').layers.map(({ z }) => z)).toEqual([0.2, 0.4])
 	})
+
+	it('keeps a layer whole when the head lifts to travel, as Bambu Studio does at every move', () => {
+		const hop = 'G3 Z.6 I1 J0 P1\nG1 X9 Y9 Z.6\nG1 Z.2\nG1 X5 Y5 E1\n'
+		const { layers } = readToolpath(`M83\nG1 Z.2\nG1 X5 E1\n${hop.repeat(3)}G1 Z.4\nG1 X0 E1`)
+		expect(layers.map(({ z, positions }) => [z, positions.length / 6])).toEqual([[0.2, 4], [0.4, 1]])
+	})
+
+	it('starts a layer at each object when they are printed one by one', () => {
+		expect(readToolpath('M83\nG1 Z.2\nG1 X5 E1\nG1 Z.4\nG1 X0 E1\nG1 Z.2\nG1 X9 E1').layers.map(({ z }) => z)).toEqual([0.2, 0.4, 0.2])
+	})
 })
 
 describe('arcs', () => {

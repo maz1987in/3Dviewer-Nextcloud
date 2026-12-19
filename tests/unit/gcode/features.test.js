@@ -23,11 +23,11 @@ describe('featureOf', () => {
 		['innerWall', ';TYPE:Perimeter', '; FEATURE: Inner wall', ';TYPE:WALL-INNER', '; feature inner perimeter'],
 		['overhang', ';TYPE:Overhang perimeter', '; FEATURE: Overhang wall'],
 		['infill', ';TYPE:Internal infill', '; FEATURE: Sparse infill', ';TYPE:FILL', ';TYPE:Gap fill', '; feature infill'],
-		['solidInfill', ';TYPE:Solid infill', '; FEATURE: Internal solid infill', '; FEATURE: Bottom surface', ';TYPE:SKIN', '; feature solid layer'],
+		['solidInfill', ';TYPE:Solid infill', '; FEATURE: Internal solid infill', '; FEATURE: Bottom surface', '; FEATURE: Floating vertical shell', ';TYPE:SKIN', '; feature solid layer'],
 		['topSurface', ';TYPE:Top solid infill', '; FEATURE: Top surface', ';TYPE:Ironing'],
 		['bridge', ';TYPE:Bridge infill', '; FEATURE: Internal Bridge'],
 		['support', ';TYPE:Support material', '; FEATURE: Support', ';TYPE:SUPPORT'],
-		['supportInterface', ';TYPE:Support material interface', '; FEATURE: Support interface', ';TYPE:SUPPORT-INTERFACE', '; feature dense support'],
+		['supportInterface', ';TYPE:Support material interface', '; FEATURE: Support interface', '; FEATURE: Support transition', ';TYPE:SUPPORT-INTERFACE', '; feature dense support'],
 		['adhesion', ';TYPE:Skirt/Brim', '; FEATURE: Prime tower', ';TYPE:Wipe tower', ';TYPE:PRIME-TOWER', '; feature raft'],
 		['other', ';TYPE:Custom'],
 	])('%s', (id, ...comments) => {

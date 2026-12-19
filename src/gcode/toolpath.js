@@ -21,6 +21,8 @@ const ARC_TOLERANCE = 0.02
 // Chords for a whole circle at most, however large it is
 const MAX_ARC_CHORDS = 180
 const INCH = 25.4
+// Heights closer than this are one layer; slicers write Z to 3 decimals at most
+const SAME_HEIGHT = 1e-4
 // A shorter travel than this is rounding, not a move
 const EPSILON = 1e-9
 
@@ -373,12 +375,14 @@ function readMoves(text, extrudingOnly) {
 			}
 		}
 
-		if (z !== null && to[2] !== z) {
-			closeLayer()
-		}
-		z = to[2]
-
 		if (extrudingOnly ? extrusion > 0 : motion !== 0) {
+			// Only a drawn move starts a layer. The head also lifts to travel and comes back down
+			// (a Z-hop), tens of thousands of times in a large print, and a layer is an object to
+			// draw: one for each hop brought the viewer down to 8 frames a second.
+			if (z === null || Math.abs(to[2] - z) > SAME_HEIGHT) {
+				closeLayer()
+				z = to[2]
+			}
 			const arc = motion >= 2 && drawArc(at, to, motion === 2, offsets, radius)
 			if (!arc && (to[0] !== at[0] || to[1] !== at[1] || to[2] !== at[2])) {
 				draw(at[0], at[1], at[2], to[0], to[1], to[2])
@@ -395,7 +399,7 @@ function readMoves(text, extrudingOnly) {
 
 /**
  * The moves a G-code file draws, a layer for each height in the order they are printed. A
- * Z-hop closes a layer early; the layer slider joins the pieces (useGcodeLayers).
+ * height printed again after another, as in objects printed one by one, is a layer again.
  *
  * @param {string} text - The G-code
  * @return {{ layers: ToolpathLayer[], extrudes: boolean, named: boolean }} The layers,
