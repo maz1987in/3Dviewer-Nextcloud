@@ -1286,6 +1286,14 @@
       <code><![CDATA[ServerEnvironmentTest]]></code>
     </UnusedClass>
   </file>
+  <file src="tests/integration/ThumbnailStatusQueriesTest.php">
+    <UndefinedClass>
+      <code><![CDATA[TestCase]]></code>
+    </UndefinedClass>
+    <UnusedClass>
+      <code><![CDATA[ThumbnailStatusQueriesTest]]></code>
+    </UnusedClass>
+  </file>
   <file src="tests/stubs/ContentSecurityPolicyManager.php">
     <UnusedClass>
       <code><![CDATA[ContentSecurityPolicyManager]]></code>
