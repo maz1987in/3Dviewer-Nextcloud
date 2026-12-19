@@ -8,6 +8,10 @@
 
 A comprehensive 3D model viewer application for Nextcloud that supports multiple 3D file formats with advanced features like dynamic grid sizing, model comparison, and real-time streaming.
 
+![A folder of 3D files with thumbnails in Nextcloud Files. A car is opened and turned, pulled apart with Exploded View, and then a sliced print is gone through layer by layer](docs/media/3d-viewer-demo.gif)
+
+<sub>Models in the clip: [Car Concept](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept) and [Chronograph Watch](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/ChronographWatch), © Darmstadt Graphics Group GmbH, by Eric Chadwick, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The other glTF models are CC0.</sub>
+
 ## 📸 Screenshots
 
 <table>
