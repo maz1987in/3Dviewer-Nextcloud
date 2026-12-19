@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- The Files list's check of which models have a thumbnail runs about a third fewer database queries: 701 instead of 1,101 for 200 models. It now looks each model up once rather than twice.
+
 ### Fixed
 - Metal no longer looks almost black. Gold, steel, chrome and metallic paint now have a room to reflect, in the viewer, when opened from Files, on shared links and in thumbnails. Models without metal look as they did. Thumbnails already made stay as they are until the file changes.
 
