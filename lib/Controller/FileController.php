@@ -786,11 +786,31 @@ class FileController extends BaseController
      */
     private function buildFolderStructureForPath(string $userId, string $parentPath, array $favoriteFileIds = []): array
     {
+        // The whole tree in one query, then folder by folder in memory: asking the
+        // database for each subfolder cost two queries per folder, so a library of a
+        // few hundred folders took a few hundred queries to open.
+        $filesByFolder = [];
+        foreach ($this->fileIndexMapper->getFilesBelowFolder($userId, $parentPath) as $file) {
+            $filesByFolder[$file->getFolderPath()][] = $file;
+        }
+        $childFolders = FileIndexMapper::childFolders(array_map('strval', array_keys($filesByFolder)), $parentPath);
+
+        return $this->buildFolderLevel($parentPath, $childFolders, $filesByFolder, $favoriteFileIds);
+    }
+
+    /**
+     * One level of the folder tree, and every level below it.
+     *
+     * @param array<string, list<string>> $childFolders Child folder paths, by folder path
+     * @param array<string, list<\OCA\ThreeDViewer\Db\FileIndex>> $filesByFolder Each folder's own files
+     */
+    private function buildFolderLevel(string $parentPath, array $childFolders, array $filesByFolder, array $favoriteFileIds): array
+    {
         // Normalize parent path (handle empty/root case)
         $normalizedParentPath = $parentPath === '' ? null : $parentPath;
 
-        // Get immediate child folders (this now includes intermediate folders)
-        $subfolderPaths = $this->fileIndexMapper->getFolders($userId, $normalizedParentPath);
+        // Immediate child folders, intermediate folders included
+        $subfolderPaths = $childFolders[$parentPath] ?? [];
 
         $folders = [];
         foreach ($subfolderPaths as $subfolderPath) {
@@ -811,7 +831,7 @@ class FileController extends BaseController
             }
 
             // Get files in this folder (may be empty if it's an intermediate folder)
-            $childFiles = $this->fileIndexMapper->getFilesByFolder($userId, $subfolderPath);
+            $childFiles = $filesByFolder[$subfolderPath] ?? [];
 
             $filteredChildFiles = array_values(array_filter($childFiles, function ($file) {
                 $ext = strtolower($file->getExtension() ?? '');
@@ -825,7 +845,7 @@ class FileController extends BaseController
             }, $filteredChildFiles);
 
             // Recursively get nested children (this will find subfolder3 even if subfolder2 has no files)
-            $nestedChildren = $this->buildFolderStructureForPath($userId, $subfolderPath, $favoriteFileIds);
+            $nestedChildren = $this->buildFolderLevel($subfolderPath, $childFolders, $filesByFolder, $favoriteFileIds);
 
             // Check if this folder has 3D files directly (filter out non-3D files)
             $has3DFilesDirectly = false;

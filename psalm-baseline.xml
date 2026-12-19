@@ -557,6 +557,7 @@
       <code><![CDATA[$this->findEntities($qb)]]></code>
       <code><![CDATA[$this->findEntities($qb)]]></code>
       <code><![CDATA[$this->findEntities($qb)]]></code>
+      <code><![CDATA[$this->findEntities($qb)]]></code>
       <code><![CDATA[$this->findEntity($qb)]]></code>
     </LessSpecificReturnStatement>
     <MissingTemplateParam>
@@ -565,24 +566,19 @@
     <MixedArgument>
       <code><![CDATA[$row['extension']]]></code>
     </MixedArgument>
-    <MixedArgumentTypeCoercion>
-      <code><![CDATA[$allFolderPaths]]></code>
-    </MixedArgumentTypeCoercion>
     <MixedArrayAccess>
       <code><![CDATA[$row['extension']]]></code>
-      <code><![CDATA[$row['folder_path']]]></code>
       <code><![CDATA[$row['month']]]></code>
       <code><![CDATA[$row['year']]]></code>
     </MixedArrayAccess>
     <MixedAssignment>
-      <code><![CDATA[$allFolderPaths[]]]></code>
-      <code><![CDATA[$row]]></code>
       <code><![CDATA[$row]]></code>
       <code><![CDATA[$row]]></code>
       <code><![CDATA[$row]]></code>
     </MixedAssignment>
     <MoreSpecificReturnType>
       <code><![CDATA[?FileIndex]]></code>
+      <code><![CDATA[FileIndex[]]]></code>
       <code><![CDATA[FileIndex[]]]></code>
       <code><![CDATA[FileIndex[]]]></code>
       <code><![CDATA[FileIndex[]]]></code>
@@ -1236,6 +1232,14 @@
     </UndefinedClass>
     <UnusedClass>
       <code><![CDATA[FileSettingMapperTest]]></code>
+    </UnusedClass>
+  </file>
+  <file src="tests/integration/FolderListingQueriesTest.php">
+    <UndefinedClass>
+      <code><![CDATA[TestCase]]></code>
+    </UndefinedClass>
+    <UnusedClass>
+      <code><![CDATA[FolderListingQueriesTest]]></code>
     </UnusedClass>
   </file>
   <file src="tests/integration/ModelDependencyResolverTest.php">

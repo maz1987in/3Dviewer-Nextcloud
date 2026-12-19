@@ -59,7 +59,9 @@ class FileIndexMapper extends QBMapper
             ->from($this->getTableName())
             ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId, IQueryBuilder::PARAM_STR)))
             ->andWhere($qb->expr()->eq('folder_path_hash', $qb->createNamedParameter($folderHash, IQueryBuilder::PARAM_STR)))
-            ->andWhere($qb->expr()->eq('folder_path', $qb->createNamedParameter($folderPath, IQueryBuilder::PARAM_STR)));
+            ->andWhere($qb->expr()->eq('folder_path', $qb->createNamedParameter($folderPath, IQueryBuilder::PARAM_STR)))
+            // Oldest entry first, as the folders below it are listed
+            ->orderBy('id', 'ASC');
 
         return $this->findEntities($qb);
     }
@@ -105,17 +107,32 @@ class FileIndexMapper extends QBMapper
     }
 
     /**
-     * Get distinct folders that contain 3D files.
-     * @return string[]
+     * Every indexed file in the folders below one folder, at any depth, oldest entry first.
+     * Not the folder's own files: getFilesByFolder() has those.
+     *
+     * Opening a folder in the browser lists its whole tree; this reads it in one query
+     * where asking folder by folder took two queries per subfolder.
+     *
+     * @return FileIndex[]
      */
-    public function getFolders(string $userId, ?string $parentFolder = null): array
+    public function getFilesBelowFolder(string $userId, string $parentFolder): array
     {
         $qb = $this->db->getQueryBuilder();
-        $qb->selectDistinct('folder_path')
+        $qb->select('*')
             ->from($this->getTableName())
             ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId, IQueryBuilder::PARAM_STR)));
+        $this->whereBelow($qb, $parentFolder);
+        $qb->orderBy('id', 'ASC');
 
-        if ($parentFolder !== null && $parentFolder !== '') {
+        return $this->findEntities($qb);
+    }
+
+    /**
+     * Limit a query to folder paths below a folder ('' for the user's home).
+     */
+    private function whereBelow(IQueryBuilder $qb, string $parentFolder): void
+    {
+        if ($parentFolder !== '') {
             // Get all folders that are descendants of the parent folder
             // This includes nested folders at any depth
             // escapeLikeParameter() is declared on IDBConnection, not on
@@ -128,64 +145,48 @@ class FileIndexMapper extends QBMapper
             // Get all folders (not just root-level) to support deep structures like Group Folders
             $qb->andWhere($qb->expr()->neq('folder_path', $qb->createNamedParameter('', IQueryBuilder::PARAM_STR)));
         }
-
-        $qb->orderBy('folder_path', 'ASC');
-
-        $result = $qb->executeQuery();
-        $allFolderPaths = [];
-        while ($row = $result->fetch()) {
-            $allFolderPaths[] = $row['folder_path'];
-        }
-        $result->closeCursor();
-
-        // Extract immediate children and intermediate folders
-        // If parentFolder is null/empty, we extract top-level folders
-        return $this->extractImmediateChildren($allFolderPaths, $parentFolder ?? '');
     }
 
     /**
-     * Extract immediate children from a list of folder paths
-     * This includes intermediate folders that don't have files but contain subfolders with files.
+     * The immediate subfolders of a folder and of every folder below it, from the paths of
+     * the folders below it that hold files. A folder without files of its own but with
+     * files further down is included: it is on the way to them.
      *
-     * @param string[] $allFolderPaths All folder paths that are descendants of parent
-     * @param string $parentFolder The parent folder path
-     * @return string[] Immediate child folder paths
+     * Only the leading parent prefix comes off a path. str_replace() removed every
+     * occurrence, so "models/models/v2" under "models" became "models/v2", and with no
+     * parent at all the prefix was a bare "/" — which stripped every separator and turned
+     * "models/textures" into "modelstextures", a folder name that does not exist.
+     *
+     * @param string[] $folderPaths Folder paths below $parentFolder ('' for the home)
+     * @return array<string, list<string>> Sorted child folder paths, by folder path
      */
-    private function extractImmediateChildren(array $allFolderPaths, string $parentFolder): array
+    public static function childFolders(array $folderPaths, string $parentFolder): array
     {
-        $immediateChildren = [];
-        $seenPaths = [];
-
-        // Only the leading parent prefix comes off. str_replace() removed every
-        // occurrence, so "models/models/v2" under "models" became "models/v2",
-        // and with no parent at all the prefix was a bare "/" — which stripped
-        // every separator and turned "models/textures" into "modelstextures",
-        // a folder name that does not exist.
         $prefix = $parentFolder === '' ? '' : $parentFolder . '/';
+        $children = [];
 
-        foreach ($allFolderPaths as $folderPath) {
+        foreach ($folderPaths as $folderPath) {
             $relativePath = ($prefix !== '' && str_starts_with($folderPath, $prefix))
                 ? substr($folderPath, strlen($prefix))
                 : $folderPath;
 
-            // Get the first segment (immediate child)
-            $pathParts = explode('/', $relativePath);
-            $immediateChildName = $pathParts[0];
-
-            // Build the immediate child path
-            $immediateChildPath = $parentFolder === '' ? $immediateChildName : $parentFolder . '/' . $immediateChildName;
-
-            // Add if not already seen
-            if (!in_array($immediateChildPath, $seenPaths, true)) {
-                $immediateChildren[] = $immediateChildPath;
-                $seenPaths[] = $immediateChildPath;
+            // Each folder on the way down is a child of the one above it
+            $folder = $parentFolder;
+            foreach (explode('/', $relativePath) as $name) {
+                $child = $folder === '' ? $name : $folder . '/' . $name;
+                $children[$folder][$child] = true;
+                $folder = $child;
             }
         }
 
-        // Sort and return
-        sort($immediateChildren);
+        return array_map(static function (array $set): array {
+            $paths = array_keys($set);
+            // Keys that look like integers come back as ints; folder paths are strings
+            $paths = array_map('strval', $paths);
+            sort($paths);
 
-        return $immediateChildren;
+            return $paths;
+        }, $children);
     }
 
     /**

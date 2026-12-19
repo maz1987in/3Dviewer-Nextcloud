@@ -13,7 +13,7 @@ use PHPUnit\Framework\TestCase;
  * The file browser's folder listing against the real database.
  *
  * Two defects here reached production and neither was reachable from the unit suite.
- * `getFolders()` built child names with `str_replace()`, which strips every occurrence
+ * The folder listing built child names with `str_replace()`, which strips every occurrence
  * of the prefix rather than the leading one — with no parent the prefix was a bare `/`,
  * so `models/textures` was listed as `modelstextures`, a folder nobody has. And the
  * query called `escapeLikeParameter()` on the query builder, where the interface does
@@ -47,7 +47,7 @@ class FileIndexMapperTest extends TestCase
         $this->index('models', 'chair.obj');
         $this->index('scans', 'head.stl');
 
-        $folders = $this->mapper->getFolders($this->userId);
+        $folders = $this->folders($this->userId);
 
         $this->assertSame(['models', 'scans'], $folders);
         $this->assertNotContains('modelstextures', $folders);
@@ -60,7 +60,7 @@ class FileIndexMapperTest extends TestCase
         $this->index('models/meshes/deep', 'nested.obj');
         $this->index('elsewhere', 'other.obj');
 
-        $folders = $this->mapper->getFolders($this->userId, 'models');
+        $folders = $this->folders($this->userId, 'models');
 
         $this->assertSame(['models/meshes', 'models/textures'], $folders);
     }
@@ -72,7 +72,7 @@ class FileIndexMapperTest extends TestCase
     {
         $this->index('models/models/v2', 'chair.obj');
 
-        $folders = $this->mapper->getFolders($this->userId, 'models');
+        $folders = $this->folders($this->userId, 'models');
 
         $this->assertSame(['models/models'], $folders);
     }
@@ -87,7 +87,7 @@ class FileIndexMapperTest extends TestCase
         $this->index('a_b/child', 'one.obj');
         $this->index('axb/child', 'two.obj');
 
-        $folders = $this->mapper->getFolders($this->userId, 'a_b');
+        $folders = $this->folders($this->userId, 'a_b');
 
         $this->assertSame(['a_b/child'], $folders);
     }
@@ -115,7 +115,7 @@ class FileIndexMapperTest extends TestCase
         $this->index('Models/alpha', 'one.obj');
         $this->index('models/beta', 'two.obj');
 
-        $folders = $this->mapper->getFolders($this->userId, 'Models');
+        $folders = $this->folders($this->userId, 'Models');
 
         $this->assertSame(['Models/alpha'], $folders);
     }
@@ -144,8 +144,8 @@ class FileIndexMapperTest extends TestCase
         try {
             $this->index('secrets', 'private.obj', $other);
 
-            $this->assertSame(['models'], $this->mapper->getFolders($this->userId));
-            $this->assertSame(['secrets'], $this->mapper->getFolders($other));
+            $this->assertSame(['models'], $this->folders($this->userId));
+            $this->assertSame(['secrets'], $this->folders($other));
         } finally {
             $this->mapper->deleteByUser($other);
         }
@@ -173,5 +173,21 @@ class FileIndexMapperTest extends TestCase
         $row->setIndexedAt(1_700_000_000);
 
         $this->mapper->insert($row);
+    }
+
+    /**
+     * The immediate subfolders of a folder, as the file browser works them out: the rows
+     * below it from the database, the tree from their paths.
+     *
+     * @return list<string>
+     */
+    private function folders(string $userId, string $parent = ''): array
+    {
+        $paths = array_values(array_unique(array_map(
+            static fn ($row): string => (string) $row->getFolderPath(),
+            $this->mapper->getFilesBelowFolder($userId, $parent),
+        )));
+
+        return FileIndexMapper::childFolders($paths, $parent)[$parent] ?? [];
     }
 }

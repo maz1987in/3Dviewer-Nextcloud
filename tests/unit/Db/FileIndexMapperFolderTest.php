@@ -5,14 +5,10 @@ declare(strict_types=1);
 namespace OCA\ThreeDViewer\Tests\Unit\Db;
 
 use OCA\ThreeDViewer\Db\FileIndexMapper;
-use OCP\DB\IResult;
-use OCP\DB\QueryBuilder\IExpressionBuilder;
-use OCP\DB\QueryBuilder\IQueryBuilder;
-use OCP\IDBConnection;
 use PHPUnit\Framework\TestCase;
 
 /**
- * getFolders() turns the flat list of indexed folder paths into the immediate
+ * childFolders() turns the flat list of indexed folder paths into the immediate
  * children of one parent. folder_path is stored relative to the user's root
  * with no leading slash — "models", "models/textures" — which is what makes the
  * prefix arithmetic below load-bearing.
@@ -20,37 +16,12 @@ use PHPUnit\Framework\TestCase;
 class FileIndexMapperFolderTest extends TestCase
 {
     /**
-     * @param string[] $storedFolderPaths
+     * @param string[] $storedFolderPaths The folder paths the index holds below $parent
      * @return string[]
      */
     private function foldersFor(array $storedFolderPaths, ?string $parent): array
     {
-        $result = $this->createMock(IResult::class);
-        $queue = array_map(static fn (string $path) => ['folder_path' => $path], $storedFolderPaths);
-        $result->method('fetch')->willReturnCallback(static function () use (&$queue) {
-            return array_shift($queue) ?? false;
-        });
-
-        $expr = $this->createMock(IExpressionBuilder::class);
-        $expr->method('eq')->willReturn('user_id = :user');
-        $expr->method('neq')->willReturn('folder_path <> :empty');
-        $expr->method('like')->willReturn('folder_path LIKE :prefix');
-
-        $qb = $this->createMock(IQueryBuilder::class);
-        $qb->method('selectDistinct')->willReturnSelf();
-        $qb->method('from')->willReturnSelf();
-        $qb->method('where')->willReturnSelf();
-        $qb->method('andWhere')->willReturnSelf();
-        $qb->method('orderBy')->willReturnSelf();
-        $qb->method('expr')->willReturn($expr);
-        $qb->method('createNamedParameter')->willReturn(':p');
-        $qb->method('executeQuery')->willReturn($result);
-
-        $db = $this->createMock(IDBConnection::class);
-        $db->method('getQueryBuilder')->willReturn($qb);
-        $db->method('escapeLikeParameter')->willReturnArgument(0);
-
-        return (new FileIndexMapper($db))->getFolders('alice', $parent);
+        return FileIndexMapper::childFolders($storedFolderPaths, $parent ?? '')[$parent ?? ''] ?? [];
     }
 
     public function testListsTopLevelFoldersWhenNoParentIsGiven(): void
