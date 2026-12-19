@@ -7,11 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.20.0] - 2026-12-19
+
+Thumbnails of simple OBJ, PLY, GLB and 3MF models without a browser.
+
 ### Added
 - OBJ, PLY, GLB and 3MF files up to 50 MB get their thumbnail from the server too, as STL files do, so the mobile apps and folders nobody has opened in a browser show them. Models with textures, others the server can't draw as the browser does, and large ones it lacks the memory for are still left to the browser.
 
 ### Fixed
-- An STL made of thousands of very large triangles could keep the server busy for half a minute. It now stops after 4 seconds.
+- Drawing an STL made of thousands of very large triangles could run a few seconds past the server's 4-second limit. It now stops on time.
 
 ## [3.19.0] - 2026-12-19
 
