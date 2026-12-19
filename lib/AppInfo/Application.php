@@ -32,6 +32,7 @@ use OCP\AppFramework\Http\Events\BeforeTemplateRenderedEvent;
 use OCP\Collaboration\Reference\RenderReferenceEvent;
 use OCP\Files\Events\Node\NodeCreatedEvent;
 use OCP\Files\Events\Node\NodeDeletedEvent;
+use OCP\Files\Events\Node\NodeRenamedEvent;
 use OCP\Files\Events\Node\NodeWrittenEvent;
 use OCP\IL10N;
 use OCP\IURLGenerator;
@@ -91,6 +92,7 @@ class Application extends App implements IBootstrap
         $context->registerEventListener(NodeCreatedEvent::class, FileIndexListener::class);
         $context->registerEventListener(NodeWrittenEvent::class, FileIndexListener::class);
         $context->registerEventListener(NodeDeletedEvent::class, FileIndexListener::class);
+        $context->registerEventListener(NodeRenamedEvent::class, FileIndexListener::class);
 
         // Thumbnails are stored per file version; drop them when the file changes or goes
         $context->registerEventListener(NodeWrittenEvent::class, ThumbnailInvalidationListener::class);

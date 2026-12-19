@@ -10,9 +10,12 @@ use OCP\EventDispatcher\Event;
 use OCP\EventDispatcher\IEventListener;
 use OCP\Files\Events\Node\NodeCreatedEvent;
 use OCP\Files\Events\Node\NodeDeletedEvent;
+use OCP\Files\Events\Node\NodeRenamedEvent;
 use OCP\Files\Events\Node\NodeWrittenEvent;
 use OCP\Files\File;
+use OCP\Files\Folder;
 use OCP\IUserSession;
+use Psr\Log\LoggerInterface;
 
 /**
  * @template-implements IEventListener<Event>
@@ -23,6 +26,7 @@ class FileIndexListener implements IEventListener
         private readonly FileIndexService $fileIndexService,
         private readonly IUserSession $userSession,
         private readonly ModelFileSupport $modelFileSupport,
+        private readonly LoggerInterface $logger,
     ) {
     }
 
@@ -46,6 +50,25 @@ class FileIndexListener implements IEventListener
             $node = $event->getNode();
             if ($node instanceof File) {
                 $this->fileIndexService->removeFile($node->getId(), $userId);
+            }
+        } elseif ($event instanceof NodeRenamedEvent) {
+            // A move or a rename: the browser lists models where the index says they are.
+            // It runs inside the user's move, which must not fail because of it.
+            try {
+                $source = $event->getSource();
+                $target = $event->getTarget();
+                if ($target instanceof File) {
+                    if ($this->modelFileSupport->isSupported(strtolower($target->getExtension()))) {
+                        $this->fileIndexService->indexFile($target, $userId);
+                    } elseif ($this->modelFileSupport->isSupported(strtolower(pathinfo($source->getName(), PATHINFO_EXTENSION)))) {
+                        // Only a file that was a model is in the index
+                        $this->fileIndexService->removeFile($target->getId(), $userId);
+                    }
+                } elseif ($target instanceof Folder) {
+                    $this->fileIndexService->moveFolder($source->getPath(), $target->getPath(), $userId);
+                }
+            } catch (\Throwable $e) {
+                $this->logger->warning('FileIndexListener: Could not follow a move in the index', ['exception' => $e]);
             }
         }
     }

@@ -162,6 +162,47 @@ class FileIndexService
     }
 
     /**
+     * Follow a folder that was moved or renamed: every file indexed in it or below it now
+     * has the new folder in its path. Only the folder's own event is sent for all of them.
+     *
+     * The paths are rewritten from the event's two paths, one query per folder, rather than
+     * by looking each file up: the user's move waits for this, and a received share inside
+     * the folder is moved to its new place only after this runs.
+     *
+     * @param string $oldPath The folder's absolute path before the move
+     * @param string $newPath The folder's absolute path after it
+     */
+    public function moveFolder(string $oldPath, string $newPath, string $userId): void
+    {
+        try {
+            $userFolder = $this->rootFolder->getUserFolder($userId);
+            $from = $userFolder->getRelativePath($oldPath);
+            $to = $userFolder->getRelativePath($newPath);
+            if ($from === null || $to === null) {
+                // Moved in from, or out to, somewhere outside this user's files
+                return;
+            }
+            $from = trim($from, '/');
+            $to = trim($to, '/');
+            if ($from === '' || $from === $to) {
+                return;
+            }
+
+            foreach ($this->fileIndexMapper->getFolderPathsAtOrBelow($userId, $from) as $folder) {
+                $this->fileIndexMapper->moveFolder($userId, $folder, $to . substr($folder, strlen($from)));
+            }
+        } catch (\Throwable $e) {
+            // A failure here must not fail the move; a re-index puts the list right
+            $this->logger->error('Failed to update the index after a folder move: ' . $e->getMessage(), [
+                'from' => $oldPath,
+                'to' => $newPath,
+                'user_id' => $userId,
+                'exception' => $e,
+            ]);
+        }
+    }
+
+    /**
      * Remove file from index.
      */
     public function removeFile(int $fileId, string $userId): void
