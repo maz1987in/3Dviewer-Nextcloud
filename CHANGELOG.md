@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.20.1] - 2026-12-19
+
+Metal that looks like metal, and a faster file browser.
+
 ### Changed
 - Opening a folder in the app's file browser takes two database queries, whatever the number of folders below it. Each subfolder used to cost two queries: a folder with 930 subfolders took 1,862 queries and 0.6 to 0.9 s on SQLite, and now takes 2 queries and about 30 ms, with the same answer.
 - The Files list's check of which models have a thumbnail runs about a third fewer database queries: 701 instead of 1,101 for 200 models. It now looks each model up once rather than twice.
