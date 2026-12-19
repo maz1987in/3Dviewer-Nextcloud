@@ -37,6 +37,11 @@ class StlLoader extends BaseLoader {
 			throw noGeometry('STL', 'No valid geometry found in STL file')
 		}
 
+		// The normals the file gives are not used: many programs write them as 0 0 0, which
+		// draws the model black, and others against the winding. STL has no shared corners, so
+		// these are the faces' own
+		geometry.computeVertexNormals()
+
 		// Create material with STL-specific defaults
 		const material = this.createMaterial({
 			side: THREE.DoubleSide, // STL files often need double-sided rendering
