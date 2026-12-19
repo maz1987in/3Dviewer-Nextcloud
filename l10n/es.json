@@ -11,7 +11,6 @@
     "3D Viewer Configuration": "Configuración de 3D Viewer",
     "3D Viewer Help": "Ayuda de 3D Viewer",
     "3D Viewer is free and open source. A rating or a star helps others find it, and a report helps make it better.": "3D Viewer es gratuito y de código abierto. Una valoración o una estrella ayuda a que otros lo encuentren, y un informe ayuda a mejorarlo.",
-    "3D files": "archivos 3D",
     "3D graphics (WebGL) are turned off or not available in this browser.": "Los gráficos 3D (WebGL) están desactivados o no están disponibles en este navegador.",
     "3D models": "Modelos 3D",
     "3D navigation controller": "Controlador de navegación 3D",
@@ -222,7 +221,6 @@
     "Contains": "Contiene",
     "Control the relative size of measurement and annotation visuals. Values are percentages of the model size.": "Controlar el tamaño relativo de los elementos visuales de medición y anotación. Los valores son porcentajes del tamaño del modelo.",
     "Converting to 3MF format…": "Convirtiendo a formato 3MF…",
-    "Converting to JSON…": "Convirtiendo a JSON…",
     "Converting to OBJ format...": "Convirtiendo a formato OBJ…",
     "Converting to PLY format...": "Convirtiendo a formato PLY…",
     "Converting to STL format...": "Convirtiendo a formato STL…",
@@ -273,7 +271,6 @@
     "Couldn’t open the sample model": "No se pudo abrir el modelo de ejemplo",
     "Counter-clockwise": "En sentido antihorario",
     "Create thumbnails while browsing Files": "Crear miniaturas al explorar Archivos",
-    "Creating JSON file…": "Creando archivo JSON…",
     "Creating binary STL file…": "Creando archivo STL binario…",
     "Creating download file…": "Creando archivo de descarga…",
     "Creating file...": "Creando archivo…",
@@ -377,7 +374,6 @@
     "Exporting geometry to {format}…": "Exportando geometría a {format}…",
     "Exporting model to {format}...": "Exportando modelo a {format}…",
     "Exporting to GLB…": "Exportando a GLB…",
-    "Exporting to GLTF…": "Exportando a GLTF…",
     "FPS": "FPS",
     "FPS: {fps}": "FPS: {fps}",
     "Faces": "Caras",
@@ -677,6 +673,7 @@
     "Pinch to zoom": "Pellizque para hacer zoom",
     "Placed at real size. Tap somewhere else to move it.": "Colocado a tamaño real. Toque en otro lugar para moverlo.",
     "Plane": "Plano",
+    "Plate {plate} of {count}": "Placa {plate} de {count}",
     "Play": "Reproducir",
     "Play animation": "Reproducir animación",
     "Point 1": "Punto 1",
@@ -688,7 +685,6 @@
     "Positions only": "Solo posiciones",
     "Preparing AR…": "Preparando RA…",
     "Preparing GLB export…": "Preparando exportación GLB…",
-    "Preparing GLTF export…": "Preparando exportación GLTF…",
     "Preparing OBJ export…": "Preparando exportación OBJ…",
     "Preparing STL export…": "Preparando exportación STL…",
     "Preparing ZIP archive…": "Preparando archivo ZIP…",
@@ -943,6 +939,7 @@
     "This file format is not supported. Please try a different file.": "Este formato de archivo no es compatible. Pruebe con otro archivo.",
     "This file has no model to show.": "Este archivo no contiene ningún modelo que mostrar.",
     "This file holds no splats.": "Este archivo no contiene splats.",
+    "This file holds several sliced plates. The first one is shown.": "Este archivo contiene varias placas laminadas. Se muestra la primera.",
     "This file type is only measured when you ask, because other programs use it too.": "Este tipo de archivo solo se mide cuando usted lo solicita, porque otros programas también lo usan.",
     "This model could not be measured here. Open it in 3D Viewer to see whether it loads.": "Este modelo no se pudo medir aquí. Ábralo en 3D Viewer para ver si se carga.",
     "This model has holes, so the thickness may be wrong": "Este modelo tiene agujeros, por lo que el grosor puede ser incorrecto",
@@ -1068,6 +1065,10 @@
     "Zoom out": "Alejar",
     "Zoom out — hold to repeat": "Alejar — mantener pulsado para repetir",
     "Zoom to": "Enfocar",
+    "_%n 3D file_::_%n 3D files_": [
+      "%n archivo 3D",
+      "%n archivos 3D"
+    ],
     "_%n duplicate face_::_%n duplicate faces_": [
       "%n cara duplicada",
       "%n caras duplicadas"
@@ -1091,6 +1092,14 @@
     "_%n file the model uses could not be loaded_::_%n files the model uses could not be loaded_": [
       "No se ha podido cargar %n archivo que utiliza el modelo",
       "No se han podido cargar %n archivos que utiliza el modelo"
+    ],
+    "_%n file_::_%n files_": [
+      "%n archivo",
+      "%n archivos"
+    ],
+    "_%n folder_::_%n folders_": [
+      "%n carpeta",
+      "%n carpetas"
     ],
     "_%n hole, open edges: {edges}_::_%n holes, open edges: {edges}_": [
       "%n agujero, aristas abiertas: {edges}",
@@ -1226,8 +1235,6 @@
     "a scan's fields don't line up into points": "los campos de un escaneo no se agrupan en puntos",
     "a vertex property is of an unknown type, {type}": "una propiedad de vértice es de un tipo desconocido, {type}",
     "drag the ring to steer": "arrastre el anillo para orientar",
-    "files": "archivos",
-    "folders": "carpetas",
     "from its type": "de su tipo",
     "glTF 1.0 files can't be opened here. Save the model as glTF 2.0 from Blender or another 3D tool.": "Los archivos glTF 1.0 no se pueden abrir aquí. Guarde el modelo como glTF 2.0 desde Blender u otra herramienta 3D.",
     "hidden": "oculta",
@@ -1241,7 +1248,6 @@
     "it isn't a LAS file": "no es un archivo LAS",
     "it isn't a PLY file": "no es un archivo PLY",
     "it isn't an E57 file": "no es un archivo E57",
-    "items": "elementos",
     "its DATA, {data}, isn't one PCD has": "su DATA, {data}, no es uno de los que admite PCD",
     "its FIELDS, SIZE, TYPE and COUNT don't agree": "sus FIELDS, SIZE, TYPE y COUNT no concuerdan",
     "its XML can't be read": "su XML no se puede leer",

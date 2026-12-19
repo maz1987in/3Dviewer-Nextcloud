@@ -11,7 +11,6 @@
     "3D Viewer Configuration": "Configuratie van 3D Viewer",
     "3D Viewer Help": "Help bij 3D Viewer",
     "3D Viewer is free and open source. A rating or a star helps others find it, and a report helps make it better.": "3D Viewer is gratis en open source. Een beoordeling of een ster helpt anderen de app te vinden, en een probleemmelding helpt de app te verbeteren.",
-    "3D files": "3D-bestanden",
     "3D graphics (WebGL) are turned off or not available in this browser.": "3D-graphics (WebGL) zijn uitgeschakeld of niet beschikbaar in deze browser.",
     "3D models": "3D-modellen",
     "3D navigation controller": "3D-navigatiebediening",
@@ -222,7 +221,6 @@
     "Contains": "Bevat",
     "Control the relative size of measurement and annotation visuals. Values are percentages of the model size.": "Bepaal de relatieve grootte van metingen en annotaties in beeld. Waarden zijn percentages van de modelgrootte.",
     "Converting to 3MF format…": "Converteren naar 3MF-formaat…",
-    "Converting to JSON…": "Converteren naar JSON…",
     "Converting to OBJ format...": "Converteren naar OBJ-formaat…",
     "Converting to PLY format...": "Converteren naar PLY-formaat…",
     "Converting to STL format...": "Converteren naar STL-formaat…",
@@ -273,7 +271,6 @@
     "Couldn’t open the sample model": "Kan het voorbeeldmodel niet openen",
     "Counter-clockwise": "Tegen de klok in",
     "Create thumbnails while browsing Files": "Miniaturen maken tijdens het bladeren in Bestanden",
-    "Creating JSON file…": "JSON-bestand maken…",
     "Creating binary STL file…": "Binair STL-bestand maken…",
     "Creating download file…": "Downloadbestand maken…",
     "Creating file...": "Bestand maken…",
@@ -377,7 +374,6 @@
     "Exporting geometry to {format}…": "Geometrie exporteren naar {format}…",
     "Exporting model to {format}...": "Model exporteren naar {format}…",
     "Exporting to GLB…": "Exporteren naar GLB…",
-    "Exporting to GLTF…": "Exporteren naar GLTF…",
     "FPS": "FPS",
     "FPS: {fps}": "FPS: {fps}",
     "Faces": "Vlakken",
@@ -677,6 +673,7 @@
     "Pinch to zoom": "Knijp om te zoomen",
     "Placed at real size. Tap somewhere else to move it.": "Op ware grootte geplaatst. Tik ergens anders om het te verplaatsen.",
     "Plane": "Vlak",
+    "Plate {plate} of {count}": "Plaat {plate} van {count}",
     "Play": "Afspelen",
     "Play animation": "Animatie afspelen",
     "Point 1": "Punt 1",
@@ -688,7 +685,6 @@
     "Positions only": "Alleen posities",
     "Preparing AR…": "AR voorbereiden…",
     "Preparing GLB export…": "GLB-export voorbereiden…",
-    "Preparing GLTF export…": "GLTF-export voorbereiden…",
     "Preparing OBJ export…": "OBJ-export voorbereiden…",
     "Preparing STL export…": "STL-export voorbereiden…",
     "Preparing ZIP archive…": "ZIP-archief voorbereiden…",
@@ -943,6 +939,7 @@
     "This file format is not supported. Please try a different file.": "Dit bestandsformaat wordt niet ondersteund. Probeer een ander bestand.",
     "This file has no model to show.": "Dit bestand bevat geen model om te tonen.",
     "This file holds no splats.": "Dit bestand bevat geen splats.",
+    "This file holds several sliced plates. The first one is shown.": "Dit bestand bevat meerdere geslicete platen. De eerste wordt getoond.",
     "This file type is only measured when you ask, because other programs use it too.": "Dit bestandstype wordt alleen gemeten als je erom vraagt, omdat andere programma's het ook gebruiken.",
     "This model could not be measured here. Open it in 3D Viewer to see whether it loads.": "Kan dit model hier niet meten. Open het in 3D Viewer om te zien of het laadt.",
     "This model has holes, so the thickness may be wrong": "Dit model heeft gaten, dus de dikte klopt mogelijk niet",
@@ -1068,6 +1065,10 @@
     "Zoom out": "Uitzoomen",
     "Zoom out — hold to repeat": "Uitzoomen — ingedrukt houden om te herhalen",
     "Zoom to": "Inzoomen",
+    "_%n 3D file_::_%n 3D files_": [
+      "%n 3D-bestand",
+      "%n 3D-bestanden"
+    ],
     "_%n duplicate face_::_%n duplicate faces_": [
       "%n dubbel vlak",
       "%n dubbele vlakken"
@@ -1091,6 +1092,14 @@
     "_%n file the model uses could not be loaded_::_%n files the model uses could not be loaded_": [
       "%n bestand dat het model gebruikt kon niet worden geladen",
       "%n bestanden die het model gebruikt konden niet worden geladen"
+    ],
+    "_%n file_::_%n files_": [
+      "%n bestand",
+      "%n bestanden"
+    ],
+    "_%n folder_::_%n folders_": [
+      "%n map",
+      "%n mappen"
     ],
     "_%n hole, open edges: {edges}_::_%n holes, open edges: {edges}_": [
       "%n gat, open randen: {edges}",
@@ -1226,8 +1235,6 @@
     "a scan's fields don't line up into points": "de velden van een scan vormen samen geen punten",
     "a vertex property is of an unknown type, {type}": "een hoekpunteigenschap heeft een onbekend type, {type}",
     "drag the ring to steer": "sleep de ring om te sturen",
-    "files": "bestanden",
-    "folders": "mappen",
     "from its type": "van het type",
     "glTF 1.0 files can't be opened here. Save the model as glTF 2.0 from Blender or another 3D tool.": "glTF 1.0-bestanden kunnen hier niet worden geopend. Sla het model op als glTF 2.0 vanuit Blender of een ander 3D-programma.",
     "hidden": "verborgen",
@@ -1241,7 +1248,6 @@
     "it isn't a LAS file": "het is geen LAS-bestand",
     "it isn't a PLY file": "het is geen PLY-bestand",
     "it isn't an E57 file": "het is geen E57-bestand",
-    "items": "items",
     "its DATA, {data}, isn't one PCD has": "de DATA, {data}, is geen waarde die PCD kent",
     "its FIELDS, SIZE, TYPE and COUNT don't agree": "FIELDS, SIZE, TYPE en COUNT komen niet overeen",
     "its XML can't be read": "de XML kan niet worden gelezen",

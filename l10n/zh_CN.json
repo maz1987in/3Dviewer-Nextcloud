@@ -11,7 +11,6 @@
     "3D Viewer Configuration": "3D Viewer 配置",
     "3D Viewer Help": "3D Viewer 帮助",
     "3D Viewer is free and open source. A rating or a star helps others find it, and a report helps make it better.": "3D Viewer 是免费的开源软件。评分或加星可以帮助其他人发现它，报告问题则有助于改进它。",
-    "3D files": "3D 文件",
     "3D graphics (WebGL) are turned off or not available in this browser.": "此浏览器中的 3D 图形（WebGL）已关闭或不可用。",
     "3D models": "3D 模型",
     "3D navigation controller": "3D 导航控制器",
@@ -222,7 +221,6 @@
     "Contains": "包含",
     "Control the relative size of measurement and annotation visuals. Values are percentages of the model size.": "控制测量和标注视觉元素的相对大小。数值为模型尺寸的百分比。",
     "Converting to 3MF format…": "正在转换为 3MF 格式…",
-    "Converting to JSON…": "正在转换为 JSON…",
     "Converting to OBJ format...": "正在转换为 OBJ 格式…",
     "Converting to PLY format...": "正在转换为 PLY 格式…",
     "Converting to STL format...": "正在转换为 STL 格式…",
@@ -273,7 +271,6 @@
     "Couldn’t open the sample model": "无法打开示例模型",
     "Counter-clockwise": "逆时针",
     "Create thumbnails while browsing Files": "浏览“文件”时生成缩略图",
-    "Creating JSON file…": "正在创建 JSON 文件…",
     "Creating binary STL file…": "正在创建二进制 STL 文件…",
     "Creating download file…": "正在创建下载文件…",
     "Creating file...": "正在创建文件…",
@@ -377,7 +374,6 @@
     "Exporting geometry to {format}…": "正在将几何体导出为 {format}…",
     "Exporting model to {format}...": "正在将模型导出为 {format}…",
     "Exporting to GLB…": "正在导出为 GLB…",
-    "Exporting to GLTF…": "正在导出为 GLTF…",
     "FPS": "FPS",
     "FPS: {fps}": "FPS: {fps}",
     "Faces": "面",
@@ -677,6 +673,7 @@
     "Pinch to zoom": "双指缩放",
     "Placed at real size. Tap somewhere else to move it.": "已按实际尺寸放置。点按其他位置可移动它。",
     "Plane": "平面",
+    "Plate {plate} of {count}": "第 {plate} 盘，共 {count} 盘",
     "Play": "播放",
     "Play animation": "播放动画",
     "Point 1": "点 1",
@@ -688,7 +685,6 @@
     "Positions only": "仅位置",
     "Preparing AR…": "正在准备 AR…",
     "Preparing GLB export…": "正在准备 GLB 导出…",
-    "Preparing GLTF export…": "正在准备 GLTF 导出…",
     "Preparing OBJ export…": "正在准备 OBJ 导出…",
     "Preparing STL export…": "正在准备 STL 导出…",
     "Preparing ZIP archive…": "正在准备 ZIP 压缩包…",
@@ -943,6 +939,7 @@
     "This file format is not supported. Please try a different file.": "不支持此文件格式。请尝试其他文件。",
     "This file has no model to show.": "此文件中没有可显示的模型。",
     "This file holds no splats.": "此文件不包含泼溅。",
+    "This file holds several sliced plates. The first one is shown.": "此文件包含多个已切片的打印盘，当前显示第一个。",
     "This file type is only measured when you ask, because other programs use it too.": "此文件类型仅在您要求时才会测量，因为其他程序也使用这种类型。",
     "This model could not be measured here. Open it in 3D Viewer to see whether it loads.": "无法在此处测量此模型。请在 3D Viewer 中打开，查看它能否加载。",
     "This model has holes, so the thickness may be wrong": "此模型有孔洞，因此厚度可能不准确",
@@ -1068,6 +1065,9 @@
     "Zoom out": "缩小",
     "Zoom out — hold to repeat": "缩小（按住可连续缩放）",
     "Zoom to": "聚焦",
+    "_%n 3D file_::_%n 3D files_": [
+      "%n 个 3D 文件"
+    ],
     "_%n duplicate face_::_%n duplicate faces_": [
       "%n 个重复面"
     ],
@@ -1085,6 +1085,12 @@
     ],
     "_%n file the model uses could not be loaded_::_%n files the model uses could not be loaded_": [
       "模型使用的 %n 个文件无法加载"
+    ],
+    "_%n file_::_%n files_": [
+      "%n 个文件"
+    ],
+    "_%n folder_::_%n folders_": [
+      "%n 个文件夹"
     ],
     "_%n hole, open edges: {edges}_::_%n holes, open edges: {edges}_": [
       "%n 个孔洞，开放边：{edges}"
@@ -1190,8 +1196,6 @@
     "a scan's fields don't line up into points": "某个扫描的字段无法对应成点",
     "a vertex property is of an unknown type, {type}": "某个顶点属性的类型 {type} 未知",
     "drag the ring to steer": "拖动圆环以控制方向",
-    "files": "个文件",
-    "folders": "个文件夹",
     "from its type": "来自其类型",
     "glTF 1.0 files can't be opened here. Save the model as glTF 2.0 from Blender or another 3D tool.": "无法在此打开 glTF 1.0 文件。请使用 Blender 或其他 3D 工具将模型另存为 glTF 2.0。",
     "hidden": "已隐藏",
@@ -1205,7 +1209,6 @@
     "it isn't a LAS file": "该文件不是 LAS 文件",
     "it isn't a PLY file": "该文件不是 PLY 文件",
     "it isn't an E57 file": "该文件不是 E57 文件",
-    "items": "项",
     "its DATA, {data}, isn't one PCD has": "其 DATA 值 {data} 在 PCD 中不存在",
     "its FIELDS, SIZE, TYPE and COUNT don't agree": "其 FIELDS、SIZE、TYPE 和 COUNT 不一致",
     "its XML can't be read": "无法读取其 XML",
