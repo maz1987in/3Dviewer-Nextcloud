@@ -49,6 +49,7 @@ const SUPPORTED_MIMES = [
 	'model/x3d+xml', // .x3d
 	'model/vrml', // .vrml, .wrl
 	'text/x-gcode', // .gcode, .gco, .nc, .acode, .g
+	'application/x-bgcode', // .bgcode — Prusa's binary G-code
 	'application/x-gcode', // .gx, .g3drem, .makerbot, .thing
 	'model/off', // .off — Geomview OFF (plain-text mesh)
 	'application/x-amf', // .amf — Additive Manufacturing Format

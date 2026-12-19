@@ -14,6 +14,7 @@
     "vrml": "model/vrml",
     "wrl": "model/vrml",
     "gcode": "text/x-gcode",
+    "bgcode": "application/x-bgcode",
     "gco": "text/x-gcode",
     "nc": "text/x-gcode",
     "acode": "text/x-gcode",

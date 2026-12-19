@@ -495,7 +495,7 @@ class SlicerController extends Controller
      */
     private function getAllowedExtensions(): array
     {
-        return ['stl', 'obj', 'ply', 'gcode', 'gco', 'nc', 'g', 'gx', '3mf', 'amf'];
+        return ['stl', 'obj', 'ply', 'gcode', 'bgcode', 'gco', 'nc', 'g', 'gx', '3mf', 'amf'];
     }
 
     /**

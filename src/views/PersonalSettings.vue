@@ -571,6 +571,7 @@ export default {
 							default: SLICER_SETTINGS.passthroughFormats,
 							options: [
 								{ value: 'gcode', label: 'gcode' },
+								{ value: 'bgcode', label: 'bgcode' },
 								{ value: 'gco', label: 'gco' },
 								{ value: 'nc', label: 'nc' },
 								{ value: 'g', label: 'g' },

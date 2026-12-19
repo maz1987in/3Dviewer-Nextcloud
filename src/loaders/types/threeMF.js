@@ -211,6 +211,37 @@ export function read3MFUnit(data) {
 	return scanner.unit()
 }
 
+// A plate's G-code, in a 3MF that Bambu Studio or OrcaSlicer saved sliced
+const PLATE_GCODE = /^Metadata\/plate_(\d{1,4})\.gcode$/
+const SLICED_NAME = /\.gcode\.3mf$/i
+
+/**
+ * The sliced plates in a 3MF: Bambu Studio and OrcaSlicer put each plate's G-code beside
+ * the model, and `.gcode.3mf`, the file their printers take, holds only that.
+ *
+ * @param {Uint8Array} bytes - The 3MF archive
+ * @return {Array<{ plate: number, name: string }>} The plates, in order; empty when the
+ *   file is not sliced, or can't be read
+ */
+export function slicedPlates(bytes) {
+	const plates = []
+	try {
+		// Reads the list of entries and inflates none
+		unzipSync(bytes, {
+			filter: ({ name }) => {
+				const plate = PLATE_GCODE.exec(name)
+				if (plate) {
+					plates.push({ plate: Number(plate[1]), name })
+				}
+				return false
+			},
+		})
+	} catch {
+		// A damaged archive: three's loader reports it
+	}
+	return plates.sort((a, b) => a.plate - b.plate)
+}
+
 class ThreeMfLoader extends BaseLoader {
 
 	/**
@@ -255,6 +286,25 @@ class ThreeMfLoader extends BaseLoader {
 	}
 
 	/**
+	 * The toolpath of a sliced 3MF's first plate. Each plate is a print of its own, with
+	 * its own layers, so one is shown; how many there are goes with the model.
+	 *
+	 * @param {Uint8Array} bytes - The 3MF archive
+	 * @param {Array<{ plate: number, name: string }>} plates - From slicedPlates
+	 * @param {object} context - Loading context
+	 * @return {Promise<object>} Load result
+	 */
+	async loadPlate(bytes, plates, context) {
+		const { plate, name } = plates[0]
+		const gcode = unzipSync(bytes, { filter: (file) => file.name === name })[name]
+		const { default: GCodeLoader } = await import('./gcode.js')
+		const toolpath = new GCodeLoader().buildToolpath(new TextDecoder('utf-8').decode(gcode), context)
+		toolpath.userData.slicedPlate = { plate, plates: plates.length }
+		this.logInfo('Sliced 3MF loaded as a toolpath', { plate, plates: plates.length })
+		return this.processModel(toolpath, context)
+	}
+
+	/**
 	 * Load 3MF model
 	 * @param {ArrayBuffer} arrayBuffer - File data
 	 * @param {object} context - Loading context
@@ -278,11 +328,21 @@ class ThreeMfLoader extends BaseLoader {
 				throw unreadable('3MF', 'Invalid 3MF file format - not a ZIP archive')
 			}
 
+			// A file sliced for the printer shows what it prints, as a .gcode does; a project
+			// that also keeps its model shows the model
+			const plates = slicedPlates(uint8Array)
+			if (plates.length > 0 && SLICED_NAME.test(filename ?? '')) {
+				return await this.loadPlate(uint8Array, plates, context)
+			}
+
 			// Parse the 3MF file
 			const object = this.loader.parse(arrayBuffer)
 
 			// Validate the parsed result
 			if (!object || !object.children || object.children.length === 0) {
+				if (plates.length > 0) {
+					return await this.loadPlate(uint8Array, plates, context)
+				}
 				throw noGeometry('3MF', '3MF file contains no valid 3D models')
 			}
 

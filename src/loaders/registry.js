@@ -18,6 +18,7 @@ const loaders = {
 	vrml: () => import('./types/vrml.js'),
 	wrl: () => import('./types/vrml.js'), // VRML files can have .wrl extension
 	gcode: () => import('./types/gcode.js'),
+	bgcode: () => import('./types/gcode.js'), // Prusa's binary G-code
 	gco: () => import('./types/gcode.js'), // Alternative G-code extension
 	nc: () => import('./types/gcode.js'), // CNC G-code extension
 	acode: () => import('./types/gcode.js'), // AnkerMake G-code extension

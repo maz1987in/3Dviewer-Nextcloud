@@ -79,7 +79,7 @@ describe('SOURCE_UNITS', () => {
 	it('decides every format the viewer opens, or leaves it to the millimetre default on purpose', () => {
 		const listed = new Set([...Object.keys(SOURCE_UNITS), '3dm'])
 		// Toolpath extensions other than .gcode are printer coordinates, millimetres
-		const toolpaths = ['gco', 'nc', 'acode', 'gx', 'g', 'g3drem', 'makerbot', 'thing']
+		const toolpaths = ['bgcode', 'gco', 'nc', 'acode', 'gx', 'g', 'g3drem', 'makerbot', 'thing']
 		const undecided = MODEL_EXTENSIONS.filter((ext) => !listed.has(ext) && !toolpaths.includes(ext))
 		expect(undecided).toEqual([])
 	})

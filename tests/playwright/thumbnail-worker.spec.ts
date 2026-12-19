@@ -518,6 +518,7 @@ const SAMPLES: Sample[] = [
   { name: '3ds', extension: '3ds', files: [`${GENERATED}triangle.3ds`] },
   { name: 'fbx', extension: 'fbx', files: [`${GENERATED}triangle.fbx`] },
   { name: 'gcode', extension: 'gcode', files: [`${GENERATED}square.gcode`] },
+  { name: 'bgcode', extension: 'bgcode', files: [`${FIXTURES}gcode/mini-cube.bgcode`] },
   { name: 'wrl', extension: 'wrl', files: [`${GENERATED}triangle.wrl`] },
   { name: 'vrml', extension: 'vrml', files: [`${GENERATED}triangle.vrml`] },
   // The XML formats, parsed with the worker's own DOMParser
