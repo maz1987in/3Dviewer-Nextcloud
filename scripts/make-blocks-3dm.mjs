@@ -28,8 +28,9 @@ function layer(name, [r, g, b], { visible = true } = {}) {
 	const added = new rhino.Layer()
 	added.name = name
 	added.color = { r, g, b, a: 255 }
-	added.visible = visible
-	return doc.layers().get(doc.layers().add(added))
+	added.isVisible = visible
+	doc.layers.add(added)
+	return [...doc.layers].at(-1)
 }
 
 /**
@@ -40,12 +41,12 @@ function layer(name, [r, g, b], { visible = true } = {}) {
 function cube(x, y) {
 	const mesh = new rhino.Mesh()
 	for (const [a, b, c] of [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]]) {
-		mesh.vertices().add(a + x, b + y, c)
+		mesh.vertices.add(a + x, b + y, c)
 	}
 	for (const face of [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]]) {
-		mesh.faces().addQuadFace(...face)
+		mesh.faces.addFace(...face)
 	}
-	mesh.normals().computeNormals()
+	mesh.normals.computeNormals()
 	return mesh
 }
 
@@ -66,11 +67,10 @@ const walls = layer('Walls', [200, 0, 0])
 const furniture = layer('Furniture', [0, 200, 0])
 const stored = layer('Stored', [200, 200, 0], { visible: false })
 
-doc.objects().add(cube(-3, 0), attributes(walls, 'Wall'))
+doc.objects.add(cube(-3, 0), attributes(walls, 'Wall'))
 
-const chair = doc.instanceDefinitions().get(
-	doc.instanceDefinitions().add('Chair', '', '', '', [0, 0, 0], [cube(0, 0)], [attributes(inside, 'Seat')]),
-)
+doc.instanceDefinitions.add('Chair', '', new rhino.Point3d(0, 0, 0), [cube(0, 0)], [attributes(inside, 'Seat')])
+const [chair] = doc.instanceDefinitions
 
 /**
  * @param {number} x - Where it goes
@@ -78,7 +78,7 @@ const chair = doc.instanceDefinitions().get(
  * @param {string} [name] - Its name
  */
 function place(x, on, name) {
-	doc.objects().addInstanceObject(new rhino.InstanceReference(chair.id, rhino.Transform.translationXYZ(x, 0, 0)), attributes(on, name))
+	doc.objects.addInstanceObject(chair.index, rhino.Transform.translation(x, 0, 0), attributes(on, name))
 }
 
 place(0, furniture, 'Corner chair')

@@ -1,4 +1,4 @@
-import { Rhino3dmLoader } from 'three/examples/jsm/loaders/3DMLoader.js'
+import { Rhino3dmLoader } from '../three/3DMLoader.js'
 import { appAssetPath } from '../appAssetPath.js'
 import { BaseLoader } from '../BaseLoader.js'
 import { noGeometry, unreadable } from '../../utils/error-handler.js'
@@ -7,12 +7,12 @@ import { keepInstanceAttributes } from '../rhinoBlocks.js'
 /**
  * Rhinoceros 3DM loader.
  *
- * Uses three.js's `Rhino3dmLoader`, which spawns a Web Worker that downloads
- * `rhino3dm.js` + `rhino3dm.wasm` (~2.8 MB) on first use. Both come from the
- * `rhino3dm` npm package and are copied into the app's top-level `rhino3dm/`
- * directory by `scripts/copy-decoders.mjs`, so no CDN traffic happens at
- * runtime — that matters for air-gapped Nextcloud deployments. The copy also
- * rewrites the glue so it runs without `unsafe-eval` (#204).
+ * Uses three.js's `Rhino3dmLoader` (kept in `../three/` until three's release for rhino3dm 9),
+ * which spawns a Web Worker that downloads `rhino3dm.js` + `rhino3dm.wasm` (~3.9 MB) on
+ * first use. Both come from the `rhino3dm` npm package and are copied into the app's
+ * top-level `rhino3dm/` directory by `scripts/copy-decoders.mjs`, so no CDN traffic happens
+ * at runtime — that matters for air-gapped Nextcloud deployments. The copy also rewrites
+ * the glue so it runs without `unsafe-eval` (#204).
  *
  * The loader handles: meshes, NURBS curves (tessellated to lines), points,
  * SubD objects (approximated), per-layer colors, and basic materials.
@@ -24,6 +24,13 @@ import { keepInstanceAttributes } from '../rhinoBlocks.js'
  * Generous: it covers downloading the runtime as well as decoding the file.
  */
 const PARSE_TIMEOUT_MS = 120000
+
+/**
+ * How long the images stored in a file keep their blob: URLs. The loader makes one for each
+ * and never takes it back, which would keep every image opened in memory. Their loading
+ * starts while the model is built and reads memory only, so this is far longer than it takes.
+ */
+const IMAGE_URL_MS = 60000
 
 /**
  * The error a Rhino3dmLoader rejection carries. Its worker reports failures as
@@ -43,7 +50,8 @@ function toError(reason) {
 }
 
 /**
- * Rhino3dmLoader, with each block instance it builds given its own attributes.
+ * Rhino3dmLoader, with each block instance it builds given its own attributes, and the URLs
+ * it makes for a file's images taken back.
  */
 class BlockLayerRhino3dmLoader extends Rhino3dmLoader {
 
@@ -59,6 +67,10 @@ class BlockLayerRhino3dmLoader extends Rhino3dmLoader {
 		const object = super._createGeometry(data)
 		if (!keepInstanceAttributes(object, data)) {
 			this.onUnmatched()
+		}
+		const urls = [...(data.files?.values() ?? [])].map((file) => file.url).filter(Boolean)
+		if (urls.length > 0) {
+			setTimeout(() => urls.forEach((url) => URL.revokeObjectURL(url)), IMAGE_URL_MS)
 		}
 		return object
 	}

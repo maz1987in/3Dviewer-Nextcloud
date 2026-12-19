@@ -26,7 +26,7 @@ jest.mock('web-ifc', () => {
 	}
 })
 
-jest.mock('three/examples/jsm/loaders/3DMLoader.js', () => {
+jest.mock('../../../src/loaders/three/3DMLoader.js', () => {
 	const libraryPaths = []
 	return {
 		libraryPaths,
@@ -90,7 +90,7 @@ test('IFC loads web-ifc from the app web root', async () => {
 })
 
 test('3DM loads rhino3dm from the app web root', async () => {
-	const { libraryPaths } = await import('three/examples/jsm/loaders/3DMLoader.js')
+	const { libraryPaths } = await import('../../../src/loaders/three/3DMLoader.js')
 	const ThreeDMLoader = (await import('../../../src/loaders/types/threeDM.js')).default
 
 	await expect(new ThreeDMLoader().loadModel(new ArrayBuffer(0), {})).rejects.toThrow()
