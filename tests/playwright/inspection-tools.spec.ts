@@ -507,8 +507,15 @@ test.describe('Inspection tools', () => {
 
 		const plates = page.getByRole('combobox', { name: 'Plate' })
 		await expect(plates.locator('option')).toHaveText(['Plate 1', 'Plate 2'])
+		// The plate left behind is freed: three keeps what is not disposed of for good
+		await page.evaluate(() => {
+			const viewer = (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer;
+			(window as any).__freed = 0
+			viewer.modelRoot.children.forEach((line: any) => line.geometry.addEventListener('dispose', () => { (window as any).__freed++ }))
+		})
 		await plates.selectOption('2')
 		await expect(layers).toContainText('Layer 5 of 5')
+		expect(await page.evaluate(() => (window as any).__freed)).toBe(3)
 		await expect(plates).toHaveValue('2')
 		// The colours chosen stay for the next plate
 		await expect(colours).toHaveValue('feature')

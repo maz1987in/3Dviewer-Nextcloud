@@ -985,6 +985,7 @@
 <script>
 import { ref, shallowRef, reactive, markRaw, toRaw, onMounted, onBeforeUnmount, watch, computed, nextTick, defineAsyncComponent } from 'vue'
 import { disposeSplat } from '../splats/disposeSplat.js'
+import { disposeObject } from '../utils/three-utils.js'
 import ViewerIcon from './ViewerIcon.vue'
 import * as THREE from 'three'
 import { NcProgressBar, NcButton } from '@nextcloud/vue'
@@ -5565,6 +5566,9 @@ export default {
 			splat.value = null
 			if (modelRoot.value) {
 				scene.value.remove(modelRoot.value)
+				// three keeps a geometry's arrays until it is disposed of, so without this every
+				// file or plate opened in the same page stays in memory
+				disposeObject(modelRoot.value)
 				disposeSplat(modelRoot.value)
 				modelRoot.value = null
 				modelSourceFiles.value = null
