@@ -48,7 +48,7 @@ test('a drawing shows its size and layers, and no tool that needs a surface', as
 	expect(errors).toEqual([])
 })
 
-test('a file that names its unit keeps it, and one that does not can be given one', async ({ page }) => {
+test('a file that names no unit can be given one', async ({ page }) => {
 	const { unitPuts } = await open(page, { id: 8802, name: 'bare.dxf', body: rectangle(0) })
 	await panel(page).getByRole('button', { name: /^Model Statistics/ }).click()
 	const stats = page.locator('.model-stats-overlay')
@@ -58,9 +58,12 @@ test('a file that names its unit keeps it, and one that does not can be given on
 
 	await expect(stats).toContainText('100.00 in')
 	expect(unitPuts).toEqual([{ unit: 'in' }])
+})
 
+test('a file that names its unit is in that unit, with none to choose', async ({ page }) => {
 	await open(page, { id: 8803, name: 'named.dxf', body: rectangle(1) })
 	await panel(page).getByRole('button', { name: /^Model Statistics/ }).click()
+	const stats = page.locator('.model-stats-overlay')
 	await expect(stats).toContainText('100.00 in')
 	await expect(stats.locator('#stats-file-unit')).toHaveCount(0)
 })
