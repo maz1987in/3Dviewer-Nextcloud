@@ -51,8 +51,26 @@ class FileIndexFollowsMovesTest extends TestCase
         // process used; a request has one user, a test run has many
         \OC_Util::tearDownFS();
         \OC_Util::setupFS($uid);
+        self::connectFileEvents();
         $this->home = Server::get(IRootFolder::class)->getUserFolder($uid)->newFolder('t' . bin2hex(random_bytes(4)));
         $this->index = Server::get(FileIndexMapper::class);
+    }
+
+    /**
+     * File events reach apps through the server's hook connector, which turns the
+     * filesystem's hooks into node events. The server's own test bootstrap clears every
+     * hook after loading the apps, which leaves the connector disconnected in CI; an
+     * installed instance keeps it. Connect it again only when it is missing, so that no
+     * event is sent twice.
+     */
+    private static function connectFileEvents(): void
+    {
+        foreach (\OC_Hook::getHooks()['OC_Filesystem']['post_rename'] ?? [] as $slot) {
+            if ($slot['class'] instanceof \OC\Files\Node\HookConnector) {
+                return;
+            }
+        }
+        Server::get(\OC\Files\Node\HookConnector::class)->viewToNode();
     }
 
     private function uid(): string
