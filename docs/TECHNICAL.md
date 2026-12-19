@@ -85,6 +85,7 @@ The 3D Viewer is a Nextcloud application that provides 3D model viewing capabili
 - **`ModelFileSupport`**: 3D format support wrapper (delegates to `SupportedFormats`)
 - **`FileIndexService`**: Database-backed file indexing for navigation
 - **`ThumbnailService`**: One thumbnail per file version, stored in IAppData
+- **`EmbeddedThumbnailService`**: The picture a G-code, 3MF or FreeCAD file carries of itself
 
 **Constants:**
 - **`SupportedFormats`**: Centralized format definitions and MIME type mappings (single source of truth)
@@ -1219,6 +1220,7 @@ All 3D model format definitions are centralized in `lib/Constants/SupportedForma
 - **COLLADA**: dae → `types/dae.js` (model/vnd.collada+xml)
 - **FBX**: fbx → `types/fbx.js` (model/x.fbx)
 - **3MF**: 3mf → `types/threeMF.js` (model/3mf)
+- **G-code**: gcode, bgcode and the other toolpath extensions → `types/gcode.js`. `src/gcode/toolpath.js` reads the moves (absolute and relative extrusion, `G92`, arcs, inches, modal CNC motion); `src/gcode/binaryGcode.js` turns `.bgcode` into text first (Deflate, Heatshrink, MeatPack). A 3MF that holds sliced plates and no mesh goes the same way, from `types/threeMF.js`
 - **3DS**: 3ds → `types/threeDS.js` (application/x-3ds)
 - **X3D**: x3d → `types/x3d.js` (model/x3d+xml)
 - **VRML**: vrml, wrl → `types/vrml.js` (model/vrml)
@@ -1396,7 +1398,7 @@ An exported file is stored in the user's Nextcloud storage (`.3dviewer_temp/`) a
 | **Authentication** | All API endpoints require a logged-in user | `IUserSession` check; returns 401 if absent |
 | **Path traversal** | Filename sanitized with `basename()` + regex whitelist | `preg_replace('/[^a-zA-Z0-9_\-\.]/', '_', ...)` |
 | **Path containment** | Files verified inside `.3dviewer_temp/` before access | `str_starts_with($filePath, $tempFolderPath . '/')` |
-| **Extension allowlist** | Only slicer-relevant formats accepted | `stl, obj, ply, gcode, gco, nc, g, gx, 3mf, amf` |
+| **Extension allowlist** | Only slicer-relevant formats accepted | `stl, obj, ply, gcode, bgcode, gco, nc, g, gx, 3mf, amf` |
 | **MIME validation** | `finfo` sniffs actual content; heuristics for STL/G-code | Rejects files that don't match expected content |
 | **Per-file size limit** | 50 MB hard cap | Checked via Content-Length header and actual data length |
 | **Folder quota** | 200 MB rolling cap per user | Enforced before each upload |
@@ -2003,7 +2005,7 @@ Nextcloud cannot render 3D models on the server, so the browser renders them and
 - `GET /api/thumbnails/status?ids=1,2,3`: up to 200 ids. For each model file the user can read it returns `name`, `dir`, `size`, `etag`, `canEdit`, `hasThumbnail` and `hasStats` (each for that ETag; `hasStats` is whether the Files sidebar tab's numbers were stored, see [The Files Sidebar Tab](#the-files-sidebar-tab)). Folders, other files and unreadable ids are left out.
 - `POST /api/thumbnail/{fileId}?etag=<etag>`: the body is the raw PNG. 201 stored, 409 exists, 412 stale, 403 without edit rights (`NoteAccess::forUser(...)->canEdit`), 404 for a file the user cannot read or that is not a model, 400 for a missing ETag or an image that is not accepted.
 
-**Preview provider** (`ModelPreviewProvider`, registered with `SupportedFormats::getPreviewMimeRegex()`, which covers every thumbnail format's MIME type, including `application/x-step`, `application/x-fcstd` and `text/x-gcode`): `isAvailable()` is true only when a thumbnail exists for the file's current ETag, and `getThumbnail()` returns it, scaled down to the requested size. It does not depend on the session, so share recipients and public links get the same image. Files without one fall back to the MIME icon.
+**Preview provider** (`ModelPreviewProvider`, registered with `SupportedFormats::getPreviewMimeRegex()`, which covers every thumbnail format's MIME type, including `application/x-step`, `application/x-fcstd` and `text/x-gcode`): `isAvailable()` is true when a thumbnail exists for the file's current ETag, or when the file is of a kind that may carry its own picture, and `getThumbnail()` returns it, scaled down to the requested size. For a file without a stored one, `EmbeddedThumbnailService` reads the picture a slicer or FreeCAD saved in it (`; thumbnail begin` comments in G-code, the thumbnail blocks of `.bgcode`, PNG entries of 3MF and FCStd), in PHP and without a browser, and stores it for that ETag. PNG is kept as it is and Prusa's QOI is converted by `QoiDecoder`; entries are read by `ZipEntryReader` with size limits, since the files come from users. It does not depend on the session, so share recipients and public links get the same image. Files without one fall back to the MIME icon.
 
 **From the viewer:**
 

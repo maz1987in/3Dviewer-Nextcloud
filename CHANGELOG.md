@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+G-code from today's slicers opens whole, binary and Bambu files included, files show the picture their slicer saved in them, and the viewer is complete in Russian and Turkish.
+
+### Added
+- Russian and Turkish: every string of the viewer, its settings, the Files sidebar tab and its notifications.
+- Prusa's binary G-code (`.bgcode`) opens as a toolpath, with the layer slider and the slicer's print time and filament.
+- Sliced 3MF files (`.gcode.3mf`), as Bambu Studio and OrcaSlicer save them, open as the toolpath of their first plate, with a note when there are more.
+- G-code, 3MF and FreeCAD files that carry a picture of themselves show it as their thumbnail without being opened in a browser first, so the mobile apps show it too.
+
+### Fixed
+- G-code with relative extrusion (`M83`), the default of PrusaSlicer, OrcaSlicer and Bambu Studio, lost most of its moves. Walls longer than 50 mm were left out as well, and arcs (`G2`, `G3`) were not drawn.
+- G-code in inches, with relative positions, with line numbers or in CNC style (`G01`, repeated motion) is drawn where the machine would go.
+- The app's file browser lists every format the viewer opens. STEP, IGES, IFC, 3DM, FreeCAD, USDZ, scans and splats were missing from its folder, type and date views.
+- File and folder counts in the file browser use each language's plural forms.
+
 ## [3.17.5] - 2026-12-18
 
 The viewer is complete in Polish.

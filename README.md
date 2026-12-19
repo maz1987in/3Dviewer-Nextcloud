@@ -73,12 +73,12 @@ A comprehensive 3D model viewer application for Nextcloud that supports multiple
 
 ## ✨ Key Features
 
-- **Thumbnails in Files** - Models get a thumbnail while you browse a folder, without being opened. Your browser renders them in the background, one file at a time, within per-user limits on file size, time and download per folder. A thumbnail is kept per file version and shown to everyone who can see the file, including share recipients and public links
+- **Thumbnails in Files** - Models get a thumbnail while you browse a folder, without being opened. Your browser renders them in the background, one file at a time, within per-user limits on file size, time and download per folder. A thumbnail is kept per file version and shown to everyone who can see the file, including share recipients and public links. G-code, 3MF and FreeCAD files that carry their own picture show it at once, in the mobile apps too
 - **3D tab in Files** - Open a model's details in the Files sidebar and the 3D tab shows its size in the file's own unit (and says when the unit is a guess), triangles, vertices, parts, materials, textures, notes and an Open in 3D Viewer button. The numbers are measured in your browser, within your size and time limits, and, when you can edit the file, kept per file version for everyone who can open it
-- **Multi-Format Support** - 44 extensions across 31 formats: GLB, GLTF, OBJ (+MTL), STL, PLY, FBX, 3MF, 3DS, DAE, X3D, VRML, OFF, AMF, USDZ (phone captures and AR models), USD (`.usd`, `.usda`, `.usdc`, with the layers and textures beside them), 3DM (Rhino), BIM (dotbim), IFC, STEP, IGES, BREP, FCSTD (FreeCAD), G-code (`.gcode`, `.gco`, `.nc`, `.acode`, `.g`, `.gx`, `.g3drem`, `.makerbot`, `.thing`), the scan formats LAS, LAZ, E57, PCD and XYZ, and the Gaussian splat formats SPLAT and SPZ (and splat PLY)
+- **Multi-Format Support** - 45 extensions across 31 formats: GLB, GLTF, OBJ (+MTL), STL, PLY, FBX, 3MF, 3DS, DAE, X3D, VRML, OFF, AMF, USDZ (phone captures and AR models), USD (`.usd`, `.usda`, `.usdc`, with the layers and textures beside them), 3DM (Rhino), BIM (dotbim), IFC, STEP, IGES, BREP, FCSTD (FreeCAD), G-code (`.gcode`, `.bgcode`, `.gco`, `.nc`, `.acode`, `.g`, `.gx`, `.g3drem`, `.makerbot`, `.thing`), the scan formats LAS, LAZ, E57, PCD and XYZ, and the Gaussian splat formats SPLAT and SPZ (and splat PLY)
 - **Point Clouds** - Laser, drone and phone scans open as points: coloured by the file's colours, height, intensity or classification, with a point size slider. Large scans are thinned to what the device can draw (a note says how much is shown), survey coordinates keep their millimetres, and "Which way is up" is saved with the file. Measurement snaps to points, and the cross-section cuts them
 - **Gaussian Splats** - The photo-real captures phone apps make (`.splat`, `.spz` and splat `.ply`) open as they were captured, drawn by [Spark](https://sparkjs.dev/). Orbit, bookmarks, view links, snapshots, turntable videos, thumbnails, public links and embedding all work; large captures are thinned to what the device can draw, with a note, and "Which way is up" is saved with the file. The tools that need a surface are off for a splat, each saying why
-- **G-code Toolpath Visualization** - View 3D printer and CNC toolpaths with smooth rainbow gradient coloring, intelligent travel/retraction filtering, and a layer slider to step through the print
+- **G-code Toolpath Visualization** - View 3D printer and CNC toolpaths, from PrusaSlicer, OrcaSlicer, Bambu Studio, Cura and others, including binary `.bgcode` and sliced `.gcode.3mf`, with smooth rainbow gradient coloring, intelligent travel/retraction filtering, and a layer slider to step through the print
 - **Enhanced File Loaders** - Significantly improved FBX, VRML, and DAE loaders with better material and texture support
 - **Multi-File Models** - Full support for OBJ+MTL+textures and GLTF+bins+images
 - **Personal Settings** - User-specific preferences and settings page integrated with Nextcloud personal settings
@@ -124,7 +124,7 @@ A comprehensive 3D model viewer application for Nextcloud that supports multiple
 - **Help Panel** - Comprehensive in-app documentation and controls guide, with links to rate the app, star it on GitHub and report a problem
 - **Performance Optimized** - Code splitting, dynamic imports, quality modes with visual overlay, and automatic performance suggestions for large models
 - **Theme Integration** - Respects Nextcloud light/dark themes with RTL support
-- **Languages** - Complete in Arabic, Chinese (Simplified and Traditional), Dutch, French, German (informal and formal), Italian, Japanese, Korean, Polish, Brazilian Portuguese and Spanish, laid out right to left in Arabic and other right-to-left languages
+- **Languages** - Complete in Arabic, Chinese (Simplified and Traditional), Dutch, French, German (informal and formal), Italian, Japanese, Korean, Polish, Brazilian Portuguese, Russian, Spanish and Turkish, laid out right to left in Arabic and other right-to-left languages
 - **Sample Model** - With no model open, open a toy rocket made of named parts, saved to `3D Viewer samples` in your files, to try the tools on
 - **Accessibility** - Every control in the tools panel works from the keyboard and tells a screen reader its name and state, with High Contrast support
 - **Compression Support** - DRACO geometry and KTX2/Basis texture compression
@@ -218,7 +218,7 @@ The UI will also call `POST /apps/threedviewer/api/files/index` the first time i
 | IGES   | `.iges`, `.igs` | No | Legacy CAD NURBS (shared OCCT WASM) |
 | BREP   | `.brep`, `.brp` | No | OpenCascade native B-Rep (shared OCCT WASM) |
 | FCSTD  | `.fcstd`  | No | FreeCAD document (ZIP containing BREP bodies, shared OCCT WASM); draws the objects FreeCAD shows |
-| G-code | `.gcode`, `.gco`, `.nc`, `.acode`, `.g`, `.gx`, `.g3drem`, `.makerbot`, `.thing` | No | 3D printer and CNC toolpaths, with a layer slider |
+| G-code | `.gcode`, `.bgcode`, `.gco`, `.nc`, `.acode`, `.g`, `.gx`, `.g3drem`, `.makerbot`, `.thing` | No | 3D printer and CNC toolpaths, with a layer slider; Prusa's binary G-code, and the sliced `.gcode.3mf` of Bambu Studio and OrcaSlicer (first plate) |
 | LAS    | `.las`    | No | LiDAR and survey point clouds, 1.0–1.4, point formats 0–10; the unit comes from the coordinate system |
 | LAZ    | `.laz`    | No | Compressed LAS (laz-perf WASM ~210 KB lazy-loaded), point formats 0–3 and 6–8 |
 | E57    | `.e57`    | No | Laser scans (ASTM E57), several scans placed by their poses; Cartesian scans |
