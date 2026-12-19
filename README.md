@@ -59,6 +59,13 @@ A comprehensive 3D model viewer application for Nextcloud that supports multiple
       A link to a model in Text, Talk, Collectives or Deck shows as a card for everyone who can open it
     </td>
   </tr>
+  <tr>
+    <td align="center" colspan="2">
+      <img src="img/screenshots/09-gcode-by-type.png" alt="A sliced print cut open at layer 62 of 110, its outer walls orange, inner walls yellow, infill red and solid infill purple, with the legend and the layer slider in the tools panel" width="400"/><br/>
+      <b>G-code as your slicer shows it</b><br/>
+      Walls, infill and supports in their own colours, layer by layer, from PrusaSlicer, OrcaSlicer, Bambu Studio and Cura
+    </td>
+  </tr>
 </table>
 
 <sub>Car Concept by Eric Chadwick, © 2024 Darmstadt Graphics Group GmbH, from the <a href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept">Khronos glTF Sample Assets</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</sub>
@@ -73,12 +80,12 @@ A comprehensive 3D model viewer application for Nextcloud that supports multiple
 
 ## ✨ Key Features
 
-- **Thumbnails in Files** - Models get a thumbnail while you browse a folder, without being opened. Your browser renders them in the background, one file at a time, within per-user limits on file size, time and download per folder. A thumbnail is kept per file version and shown to everyone who can see the file, including share recipients and public links. G-code, 3MF and FreeCAD files that carry their own picture show it at once, in the mobile apps too
+- **Thumbnails in Files** - Models get a thumbnail while you browse a folder, without being opened. Your browser renders them in the background, one file at a time, within per-user limits on file size, time and download per folder. A thumbnail is kept per file version and shown to everyone who can see the file, including share recipients and public links. G-code, 3MF and FreeCAD files that carry their own picture show it at once, and STL files are drawn by the server, so both have one in the mobile apps too
 - **3D tab in Files** - Open a model's details in the Files sidebar and the 3D tab shows its size in the file's own unit (and says when the unit is a guess), triangles, vertices, parts, materials, textures, notes and an Open in 3D Viewer button. The numbers are measured in your browser, within your size and time limits, and, when you can edit the file, kept per file version for everyone who can open it
 - **Multi-Format Support** - 45 extensions across 31 formats: GLB, GLTF, OBJ (+MTL), STL, PLY, FBX, 3MF, 3DS, DAE, X3D, VRML, OFF, AMF, USDZ (phone captures and AR models), USD (`.usd`, `.usda`, `.usdc`, with the layers and textures beside them), 3DM (Rhino), BIM (dotbim), IFC, STEP, IGES, BREP, FCSTD (FreeCAD), G-code (`.gcode`, `.bgcode`, `.gco`, `.nc`, `.acode`, `.g`, `.gx`, `.g3drem`, `.makerbot`, `.thing`), the scan formats LAS, LAZ, E57, PCD and XYZ, and the Gaussian splat formats SPLAT and SPZ (and splat PLY)
 - **Point Clouds** - Laser, drone and phone scans open as points: coloured by the file's colours, height, intensity or classification, with a point size slider. Large scans are thinned to what the device can draw (a note says how much is shown), survey coordinates keep their millimetres, and "Which way is up" is saved with the file. Measurement snaps to points, and the cross-section cuts them
 - **Gaussian Splats** - The photo-real captures phone apps make (`.splat`, `.spz` and splat `.ply`) open as they were captured, drawn by [Spark](https://sparkjs.dev/). Orbit, bookmarks, view links, snapshots, turntable videos, thumbnails, public links and embedding all work; large captures are thinned to what the device can draw, with a note, and "Which way is up" is saved with the file. The tools that need a surface are off for a splat, each saying why
-- **G-code Toolpath Visualization** - View 3D printer and CNC toolpaths, from PrusaSlicer, OrcaSlicer, Bambu Studio, Cura and others, including binary `.bgcode` and sliced `.gcode.3mf`, with smooth rainbow gradient coloring, intelligent travel/retraction filtering, and a layer slider to step through the print
+- **G-code Toolpath Visualization** - View 3D printer and CNC toolpaths, from PrusaSlicer, OrcaSlicer, Bambu Studio, Cura and others, including binary `.bgcode` and sliced `.gcode.3mf`, with smooth rainbow gradient coloring, intelligent travel/retraction filtering, a slicer's colours by type (walls, infill, supports) with a legend, a plate picker for sliced 3MF files, and a layer slider to step through the print
 - **Enhanced File Loaders** - Significantly improved FBX, VRML, and DAE loaders with better material and texture support
 - **Multi-File Models** - Full support for OBJ+MTL+textures and GLTF+bins+images
 - **Personal Settings** - User-specific preferences and settings page integrated with Nextcloud personal settings
@@ -218,7 +225,7 @@ The UI will also call `POST /apps/threedviewer/api/files/index` the first time i
 | IGES   | `.iges`, `.igs` | No | Legacy CAD NURBS (shared OCCT WASM) |
 | BREP   | `.brep`, `.brp` | No | OpenCascade native B-Rep (shared OCCT WASM) |
 | FCSTD  | `.fcstd`  | No | FreeCAD document (ZIP containing BREP bodies, shared OCCT WASM); draws the objects FreeCAD shows |
-| G-code | `.gcode`, `.bgcode`, `.gco`, `.nc`, `.acode`, `.g`, `.gx`, `.g3drem`, `.makerbot`, `.thing` | No | 3D printer and CNC toolpaths, with a layer slider; Prusa's binary G-code, and the sliced `.gcode.3mf` of Bambu Studio and OrcaSlicer (first plate) |
+| G-code | `.gcode`, `.bgcode`, `.gco`, `.nc`, `.acode`, `.g`, `.gx`, `.g3drem`, `.makerbot`, `.thing` | No | 3D printer and CNC toolpaths, with a layer slider; Prusa's binary G-code, and the sliced `.gcode.3mf` of Bambu Studio and OrcaSlicer, plate by plate |
 | LAS    | `.las`    | No | LiDAR and survey point clouds, 1.0–1.4, point formats 0–10; the unit comes from the coordinate system |
 | LAZ    | `.laz`    | No | Compressed LAS (laz-perf WASM ~210 KB lazy-loaded), point formats 0–3 and 6–8 |
 | E57    | `.e57`    | No | Laser scans (ASTM E57), several scans placed by their poses; Cartesian scans |

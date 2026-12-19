@@ -85,6 +85,7 @@ The 3D Viewer is a Nextcloud application that provides 3D model viewing capabili
 - **`ModelFileSupport`**: 3D format support wrapper (delegates to `SupportedFormats`)
 - **`FileIndexService`**: Database-backed file indexing for navigation
 - **`ThumbnailService`**: One thumbnail per file version, stored in IAppData
+- **`StlRenderer`**: An STL drawn without a browser
 - **`EmbeddedThumbnailService`**: The picture a G-code, 3MF or FreeCAD file carries of itself
 
 **Constants:**
@@ -1220,7 +1221,7 @@ All 3D model format definitions are centralized in `lib/Constants/SupportedForma
 - **COLLADA**: dae → `types/dae.js` (model/vnd.collada+xml)
 - **FBX**: fbx → `types/fbx.js` (model/x.fbx)
 - **3MF**: 3mf → `types/threeMF.js` (model/3mf)
-- **G-code**: gcode, bgcode and the other toolpath extensions → `types/gcode.js`. `src/gcode/toolpath.js` reads the moves (absolute and relative extrusion, `G92`, arcs, inches, modal CNC motion); `src/gcode/binaryGcode.js` turns `.bgcode` into text first (Deflate, Heatshrink, MeatPack). A 3MF that holds sliced plates and no mesh goes the same way, from `types/threeMF.js`
+- **G-code**: gcode, bgcode and the other toolpath extensions → `types/gcode.js`. `src/gcode/toolpath.js` reads the moves (absolute and relative extrusion, `G92`, arcs, inches, modal CNC motion); `src/gcode/binaryGcode.js` turns `.bgcode` into text first (Deflate, Heatshrink, MeatPack). `src/gcode/features.js` reads what moves are for from the slicer's comments, for the colour by type (`src/utils/gcodeColorScheme.js`), which is a viewer setting: thumbnails and exports keep the gradient. A 3MF that holds sliced plates and no mesh goes the same way, from `types/threeMF.js`, the first plate unless the load context's `plate` names another
 - **3DS**: 3ds → `types/threeDS.js` (application/x-3ds)
 - **X3D**: x3d → `types/x3d.js` (model/x3d+xml)
 - **VRML**: vrml, wrl → `types/vrml.js` (model/vrml)
@@ -1989,7 +1990,7 @@ The application provides a comprehensive user-specific configuration system that
 
 ### Thumbnail Generation System
 
-Nextcloud cannot render 3D models on the server, so the browser renders them and uploads a PNG that the app's preview provider then serves to the Files app. There are two producers: the open viewer, and a background queue on the Files page that works through the folder being browsed. Both render with the same fixed look (512x512, transparent background, default lighting and camera framing), so a thumbnail does not depend on who made it or how the viewer was set up.
+The browser renders most models and uploads a PNG that the app's preview provider then serves to the Files app, as Nextcloud has no 3D renderer on the server. Two kinds need no browser (see the preview provider below): files that carry a picture of themselves, and STL. There are two producers: the open viewer, and a background queue on the Files page that works through the folder being browsed. Both render with the same fixed look (512x512, transparent background, default lighting and camera framing), so a thumbnail does not depend on who made it or how the viewer was set up.
 
 **Storage and the version rule:**
 
@@ -2005,7 +2006,7 @@ Nextcloud cannot render 3D models on the server, so the browser renders them and
 - `GET /api/thumbnails/status?ids=1,2,3`: up to 200 ids. For each model file the user can read it returns `name`, `dir`, `size`, `etag`, `canEdit`, `hasThumbnail` and `hasStats` (each for that ETag; `hasStats` is whether the Files sidebar tab's numbers were stored, see [The Files Sidebar Tab](#the-files-sidebar-tab)). Folders, other files and unreadable ids are left out.
 - `POST /api/thumbnail/{fileId}?etag=<etag>`: the body is the raw PNG. 201 stored, 409 exists, 412 stale, 403 without edit rights (`NoteAccess::forUser(...)->canEdit`), 404 for a file the user cannot read or that is not a model, 400 for a missing ETag or an image that is not accepted.
 
-**Preview provider** (`ModelPreviewProvider`, registered with `SupportedFormats::getPreviewMimeRegex()`, which covers every thumbnail format's MIME type, including `application/x-step`, `application/x-fcstd` and `text/x-gcode`): `isAvailable()` is true when a thumbnail exists for the file's current ETag, or when the file is of a kind that may carry its own picture, and `getThumbnail()` returns it, scaled down to the requested size. For a file without a stored one, `EmbeddedThumbnailService` reads the picture a slicer or FreeCAD saved in it (`; thumbnail begin` comments in G-code, the thumbnail blocks of `.bgcode`, PNG entries of 3MF and FCStd), in PHP and without a browser, and stores it for that ETag. PNG is kept as it is and Prusa's QOI is converted by `QoiDecoder`; entries are read by `ZipEntryReader` with size limits, since the files come from users. It does not depend on the session, so share recipients and public links get the same image. Files without one fall back to the MIME icon.
+**Preview provider** (`ModelPreviewProvider`, registered with `SupportedFormats::getPreviewMimeRegex()`, which covers every thumbnail format's MIME type, including `application/x-step`, `application/x-fcstd` and `text/x-gcode`): `isAvailable()` is true when a thumbnail exists for the file's current ETag, or when the file is of a kind that may carry its own picture, and `getThumbnail()` returns it, scaled down to the requested size. For a file without a stored one, `EmbeddedThumbnailService` reads the picture a slicer or FreeCAD saved in it (`; thumbnail begin` comments in G-code, the thumbnail blocks of `.bgcode`, PNG entries of 3MF and FCStd), in PHP and without a browser, and stores it for that ETag. PNG is kept as it is and Prusa's QOI is converted by `QoiDecoder`; entries are read by `ZipEntryReader` with size limits, since the files come from users. An STL up to `StlRenderer::MAX_BYTES` is drawn by `StlRenderer`, a small software rasteriser in PHP with the camera, lights and material of `renderThumbnail.js`: keep the two alike. It takes well under a second for 500,000 triangles, and gives up early, leaving the file to the browser, when a first look says it would pass `MAX_SECONDS`. It does not depend on the session, so share recipients and public links get the same image. Files without one fall back to the MIME icon.
 
 **From the viewer:**
 
