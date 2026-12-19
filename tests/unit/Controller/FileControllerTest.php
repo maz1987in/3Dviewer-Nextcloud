@@ -240,4 +240,63 @@ class FileControllerTest extends TestCase
         $this->assertInstanceOf(JSONResponse::class, $response);
         $this->assertSame(Http::STATUS_UNAUTHORIZED, $response->getStatus());
     }
+
+    /** @return array<string, array{string}> */
+    public static function browserViews(): array
+    {
+        return ['by folder' => ['folders'], 'by type' => ['type'], 'by date' => ['date']];
+    }
+
+    /**
+     * The file browser had its own list of formats, which missed every one added after
+     * the first meshes: a STEP or IFC file opened from Files but was in none of its views.
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('browserViews')]
+    public function testTheFileBrowserShowsEveryFormatTheViewerOpens(string $sort): void
+    {
+        $files = [];
+        $names = [];
+        foreach ([...\OCA\ThreeDViewer\Constants\SupportedFormats::getModelExtensions(), 'png', 'mtl', 'bin'] as $i => $extension) {
+            $file = new \OCA\ThreeDViewer\Db\FileIndex();
+            $file->setFileId($i + 1);
+            $file->setName("part.{$extension}");
+            $file->setPath("parts/part.{$extension}");
+            $file->setFolderPath('parts');
+            $file->setExtension($extension);
+            $file->setMtime(1700000000);
+            $file->setSize(10);
+            $file->setYear(2023);
+            $file->setMonth(11);
+            $files[] = $file;
+            if (!in_array($extension, ['png', 'mtl', 'bin'], true)) {
+                $names[] = "part.{$extension}";
+            }
+        }
+
+        $controller = new FileController(
+            'threedviewer',
+            $this->request,
+            $this->rootFolder,
+            $this->userSession,
+            $this->fileIndexMapper,
+            $this->fileIndexService,
+            $this->createMock(ITagManager::class),
+            new ModelFileSupport(),
+            $this->responseBuilder,
+            $this->logger,
+            $this->cacheFactory,
+            new PathLocator()
+        );
+        $structure = (new \ReflectionMethod($controller, 'buildHierarchicalResponse'))->invoke($controller, $files, $sort, 'testuser');
+
+        $shown = [];
+        array_walk_recursive($structure, static function (mixed $value, int|string $key) use (&$shown): void {
+            if ($key === 'name' && is_string($value) && str_starts_with($value, 'part.')) {
+                $shown[] = $value;
+            }
+        });
+        sort($shown);
+        sort($names);
+        $this->assertSame($names, $shown);
+    }
 }

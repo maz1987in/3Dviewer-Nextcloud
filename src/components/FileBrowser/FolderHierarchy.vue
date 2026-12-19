@@ -15,16 +15,16 @@
 				<div class="folder-meta">
 					<!-- Backend already filters, so count all files and children as-is -->
 					<span v-if="hasFiles && hasChildren">
-						{{ getFilesArray.length }} {{ t('threedviewer', '3D files') }}, {{ folder.children.length }} {{ t('threedviewer', 'folders') }}
+						{{ n('threedviewer', '%n 3D file', '%n 3D files', getFilesArray.length) }}, {{ n('threedviewer', '%n folder', '%n folders', folder.children.length) }}
 					</span>
 					<span v-else-if="hasFiles">
-						{{ getFilesArray.length }} {{ t('threedviewer', '3D files') }}
+						{{ n('threedviewer', '%n 3D file', '%n 3D files', getFilesArray.length) }}
 					</span>
 					<span v-else-if="hasChildren">
-						{{ folder.children.length }} {{ t('threedviewer', 'folders') }}
+						{{ n('threedviewer', '%n folder', '%n folders', folder.children.length) }}
 					</span>
 					<span v-else>
-						0 {{ t('threedviewer', 'items') }}
+						{{ n('threedviewer', '%n 3D file', '%n 3D files', 0) }}
 					</span>
 				</div>
 			</div>
