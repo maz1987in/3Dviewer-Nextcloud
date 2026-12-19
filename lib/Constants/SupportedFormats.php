@@ -38,6 +38,7 @@ class SupportedFormats
         'vrml' => ['model/vrml'],
         'wrl' => ['model/vrml'], // VRML alternative extension
         'gcode' => ['text/x-gcode'], // G-code toolpath format
+        'bgcode' => ['application/x-bgcode'], // Prusa's binary G-code
         'gco' => ['text/x-gcode'], // G-code alternative extension
         'nc' => ['text/x-gcode'], // CNC G-code extension
         'acode' => ['text/x-gcode'], // AnkerMake G-code extension
@@ -97,6 +98,7 @@ class SupportedFormats
         'vrml' => 'model/vrml',
         'wrl' => 'model/vrml',
         'gcode' => 'text/x-gcode',
+        'bgcode' => 'application/x-bgcode',
         'gco' => 'text/x-gcode',
         'nc' => 'text/x-gcode',
         'acode' => 'text/x-gcode',

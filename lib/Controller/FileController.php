@@ -358,23 +358,12 @@ class FileController extends BaseController
                 // Get files directly in this folder
                 $files = $this->fileIndexMapper->getFilesByFolder($userId, $folderPath);
 
-                // Filter to only include 3D model files (exclude images)
-                $supportedExtensions = [
-                    'glb', 'gltf', 'obj', 'stl', 'ply', 'fbx', '3mf', '3ds', 'dae', 'x3d', 'vrml', 'wrl',
-                    // G-code and related container formats
-                    'gcode', 'gco', 'nc', 'acode', 'gx', 'g', 'g3drem', 'makerbot', 'thing',
-                ];
-                $imageExtensions = ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 'svg', 'ico', 'tiff', 'tif', 'heic', 'heif'];
-                $filteredFiles = array_filter($files, function ($file) use ($supportedExtensions, $imageExtensions) {
+                $filteredFiles = array_values(array_filter($files, function ($file) {
                     $ext = strtolower($file->getExtension() ?? '');
-                    // Exclude image files
-                    if (in_array($ext, $imageExtensions, true)) {
-                        return false;
-                    }
 
                     // Only include supported 3D model extensions
-                    return in_array($ext, $supportedExtensions, true);
-                });
+                    return $this->modelFileSupport->isModel($ext);
+                }));
 
                 $formattedFiles = array_map(function ($file) use ($favoriteFileIds) {
                     return $this->formatFileIndex($file, $favoriteFileIds);
@@ -606,21 +595,10 @@ class FileController extends BaseController
         }
 
         // Now add files to their folders (filter out image files)
-        $supportedExtensions = [
-            'glb', 'gltf', 'obj', 'stl', 'ply', 'fbx', '3mf', '3ds', 'dae', 'x3d', 'vrml', 'wrl',
-            // G-code and related container formats
-            'gcode', 'gco', 'nc', 'acode', 'gx', 'g', 'g3drem', 'makerbot', 'thing',
-        ];
-        $imageExtensions = ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 'svg', 'ico', 'tiff', 'tif', 'heic', 'heif'];
-
         foreach ($files as $file) {
             $ext = strtolower($file->getExtension() ?? '');
-            // Exclude image files
-            if (in_array($ext, $imageExtensions, true)) {
-                continue;
-            }
             // Only include supported 3D model extensions
-            if (!in_array($ext, $supportedExtensions, true)) {
+            if (!$this->modelFileSupport->isModel($ext)) {
                 continue;
             }
 
@@ -717,21 +695,10 @@ class FileController extends BaseController
     private function buildTypeStructure(array $files, array $favoriteFileIds = []): array
     {
         $types = [];
-        $supportedExtensions = [
-            'glb', 'gltf', 'obj', 'stl', 'ply', 'fbx', '3mf', '3ds', 'dae', 'x3d', 'vrml', 'wrl',
-            // G-code and related container formats
-            'gcode', 'gco', 'nc', 'acode', 'gx', 'g', 'g3drem', 'makerbot', 'thing',
-        ];
-        $imageExtensions = ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 'svg', 'ico', 'tiff', 'tif', 'heic', 'heif'];
-
         foreach ($files as $file) {
             $ext = strtolower($file->getExtension() ?? '');
-            // Exclude image files
-            if (in_array($ext, $imageExtensions, true)) {
-                continue;
-            }
             // Only include supported 3D model extensions
-            if (!in_array($ext, $supportedExtensions, true)) {
+            if (!$this->modelFileSupport->isModel($ext)) {
                 continue;
             }
 
@@ -756,21 +723,10 @@ class FileController extends BaseController
     private function buildDateStructure(array $files, array $favoriteFileIds = []): array
     {
         $years = [];
-        $supportedExtensions = [
-            'glb', 'gltf', 'obj', 'stl', 'ply', 'fbx', '3mf', '3ds', 'dae', 'x3d', 'vrml', 'wrl',
-            // G-code and related container formats
-            'gcode', 'gco', 'nc', 'acode', 'gx', 'g', 'g3drem', 'makerbot', 'thing',
-        ];
-        $imageExtensions = ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 'svg', 'ico', 'tiff', 'tif', 'heic', 'heif'];
-
         foreach ($files as $file) {
             $ext = strtolower($file->getExtension() ?? '');
-            // Exclude image files
-            if (in_array($ext, $imageExtensions, true)) {
-                continue;
-            }
             // Only include supported 3D model extensions
-            if (!in_array($ext, $supportedExtensions, true)) {
+            if (!$this->modelFileSupport->isModel($ext)) {
                 continue;
             }
             $year = $file->getYear();
@@ -857,23 +813,12 @@ class FileController extends BaseController
             // Get files in this folder (may be empty if it's an intermediate folder)
             $childFiles = $this->fileIndexMapper->getFilesByFolder($userId, $subfolderPath);
 
-            // Filter to only include 3D model files (exclude images)
-            $supportedExtensions = [
-                'glb', 'gltf', 'obj', 'stl', 'ply', 'fbx', '3mf', '3ds', 'dae', 'x3d', 'vrml', 'wrl',
-                // G-code and related container formats
-                'gcode', 'gco', 'nc', 'acode', 'gx', 'g', 'g3drem', 'makerbot', 'thing',
-            ];
-            $imageExtensions = ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 'svg', 'ico', 'tiff', 'tif', 'heic', 'heif'];
-            $filteredChildFiles = array_filter($childFiles, function ($file) use ($supportedExtensions, $imageExtensions) {
+            $filteredChildFiles = array_values(array_filter($childFiles, function ($file) {
                 $ext = strtolower($file->getExtension() ?? '');
-                // Exclude image files
-                if (in_array($ext, $imageExtensions, true)) {
-                    return false;
-                }
 
                 // Only include supported 3D model extensions
-                return in_array($ext, $supportedExtensions, true);
-            });
+                return $this->modelFileSupport->isModel($ext);
+            }));
 
             $childFormattedFiles = array_map(function ($file) use ($favoriteFileIds) {
                 return $this->formatFileIndex($file, $favoriteFileIds);
@@ -883,15 +828,10 @@ class FileController extends BaseController
             $nestedChildren = $this->buildFolderStructureForPath($userId, $subfolderPath, $favoriteFileIds);
 
             // Check if this folder has 3D files directly (filter out non-3D files)
-            $supportedExtensions = [
-                'glb', 'gltf', 'obj', 'stl', 'ply', 'fbx', '3mf', '3ds', 'dae', 'x3d', 'vrml', 'wrl',
-                // G-code and related container formats
-                'gcode', 'gco', 'nc', 'acode', 'gx', 'g', 'g3drem', 'makerbot', 'thing',
-            ];
             $has3DFilesDirectly = false;
             foreach ($childFormattedFiles as $file) {
                 $ext = strtolower($file['extension'] ?? $file['type'] ?? '');
-                if (in_array($ext, $supportedExtensions, true)) {
+                if ($this->modelFileSupport->isModel($ext)) {
                     $has3DFilesDirectly = true;
                     break;
                 }
@@ -924,18 +864,12 @@ class FileController extends BaseController
      */
     private function has3DFilesInDescendants(array $folders): bool
     {
-        $supportedExtensions = [
-            'glb', 'gltf', 'obj', 'stl', 'ply', 'fbx', '3mf', '3ds', 'dae', 'x3d', 'vrml', 'wrl',
-            // G-code and related container formats
-            'gcode', 'gco', 'nc', 'acode', 'gx', 'g', 'g3drem', 'makerbot', 'thing',
-        ];
-
         foreach ($folders as $folder) {
             // Check if this folder has 3D files directly (not just any files)
             if (isset($folder['files']) && is_array($folder['files'])) {
                 foreach ($folder['files'] as $file) {
                     $ext = strtolower($file['extension'] ?? $file['type'] ?? '');
-                    if (in_array($ext, $supportedExtensions, true)) {
+                    if ($this->modelFileSupport->isModel($ext)) {
                         return true;
                     }
                 }
@@ -961,11 +895,6 @@ class FileController extends BaseController
     private function filterFoldersWith3DFiles(array $folders): array
     {
         $filtered = [];
-        $supportedExtensions = [
-            'glb', 'gltf', 'obj', 'stl', 'ply', 'fbx', '3mf', '3ds', 'dae', 'x3d', 'vrml', 'wrl',
-            // G-code and related container formats
-            'gcode', 'gco', 'nc', 'acode', 'gx', 'g', 'g3drem', 'makerbot', 'thing',
-        ];
 
         foreach ($folders as $folder) {
             $folderName = $folder['name'] ?? 'unknown';
@@ -1007,7 +936,7 @@ class FileController extends BaseController
                     if (!empty($ext)) {
                         $fileExtensions[] = $ext;
 
-                        if (in_array($ext, $supportedExtensions, true)) {
+                        if ($this->modelFileSupport->isModel($ext)) {
                             $has3DFiles = true;
                         }
                     }

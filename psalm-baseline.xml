@@ -1674,6 +1674,14 @@
       <code><![CDATA[EmbedServiceTest]]></code>
     </UnusedClass>
   </file>
+  <file src="tests/unit/Service/EmbeddedThumbnailServiceTest.php">
+    <UndefinedClass>
+      <code><![CDATA[TestCase]]></code>
+    </UndefinedClass>
+    <UnusedClass>
+      <code><![CDATA[EmbeddedThumbnailServiceTest]]></code>
+    </UnusedClass>
+  </file>
   <file src="tests/unit/Service/FileIndexServiceTest.php">
     <UndefinedClass>
       <code><![CDATA[TestCase]]></code>

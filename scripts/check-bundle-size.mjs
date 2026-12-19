@@ -26,7 +26,8 @@ const BUDGETS = [
   // 5900 raw since the viewer's warnings are shown in Files and on public links (#377): the
   // share page loads the toasts with the first one, an import this file lists with its
   // preloads; with the skipped-files notice of #376 it came to 5,803 B, 1.8 KB gzip.
-  { pattern: /^threedviewer-main\.mjs$/, name: 'main', maxRaw: 5900, maxGzip: 2100 },
+  // 6000 raw since .bgcode: one more MIME type for the Files viewer (+23 B, to 5,905 B).
+  { pattern: /^threedviewer-main\.mjs$/, name: 'main', maxRaw: 6000, maxGzip: 2100 },
   // The embed page's entry: the token, one request, then the light viewer the share page
   // mounts. No more than main's, which does the same and more.
   { pattern: /^threedviewer-embed\.mjs$/, name: 'embed', maxRaw: 5800, maxGzip: 2100 },

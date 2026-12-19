@@ -33,7 +33,7 @@ A comprehensive 3D model viewer application for Nextcloud that supports multiple
 ## ✨ Features
 
 ### Core Capabilities
-- **Multi-format support**: 44 extensions across 31 formats, from meshes (GLB, GLTF, OBJ, STL, PLY, FBX, 3MF, USDZ, USD…) to CAD (STEP, IGES, BREP, FreeCAD), BIM (IFC, dotbim, Rhino 3DM), G-code, point clouds (LAS, LAZ, E57, PCD, XYZ) and Gaussian splats; the full list is in the [main README](../README.md#-supported-formats)
+- **Multi-format support**: 45 extensions across 31 formats, from meshes (GLB, GLTF, OBJ, STL, PLY, FBX, 3MF, USDZ, USD…) to CAD (STEP, IGES, BREP, FreeCAD), BIM (IFC, dotbim, Rhino 3DM), G-code, point clouds (LAS, LAZ, E57, PCD, XYZ) and Gaussian splats; the full list is in the [main README](../README.md#-supported-formats)
 - **Dynamic grid system**: Automatically adapts to model size and position
 - **Model comparison**: Load a second model or an earlier version of the file, position side-by-side or overlay it, align it on the open model, and colour where they differ; scans compare too, with each other or with their CAD model
 - **Measurement and annotations**: Distance and angle measurements and text notes, saved with the model as shared notes
@@ -46,7 +46,7 @@ A comprehensive 3D model viewer application for Nextcloud that supports multiple
 - **Camera projection toggle**: Switch between perspective and orthographic views
 - **Performance optimization**: Dynamic imports, decoder auto-detection (DRACO/Basis)
 - **Theme integration**: Works with light/dark themes, ARIA roles
-- **Languages**: Complete in Arabic, Chinese (Simplified and Traditional), Dutch, French, German (informal and formal), Italian, Japanese, Korean, Polish, Brazilian Portuguese and Spanish, with right-to-left layout
+- **Languages**: Complete in Arabic, Chinese (Simplified and Traditional), Dutch, French, German (informal and formal), Italian, Japanese, Korean, Polish, Brazilian Portuguese, Russian, Spanish and Turkish, with right-to-left layout
 
 ### Advanced Features
 - **Dual-mode architecture**: Quick preview (Files app) + Full-featured standalone viewer

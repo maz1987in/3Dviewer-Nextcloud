@@ -316,7 +316,7 @@ export const CACHE_SETTINGS = {
  * Slicer/export settings
  */
 export const SLICER_SETTINGS = {
-	passthroughFormats: ['gcode', 'gco', 'nc', 'g', 'gx', '3mf', 'amf'], // These extensions are sent as-is to slicer
+	passthroughFormats: ['gcode', 'bgcode', 'gco', 'nc', 'g', 'gx', '3mf', 'amf'], // These extensions are sent as-is to slicer
 	exportFormat: 'stl', // Default export format for conversion: 'stl', 'obj', or 'ply'
 }
 
@@ -526,6 +526,15 @@ export const SUPPORTED_FORMATS = {
 		description: 'G-code toolpath format',
 		mimeType: 'text/x-gcode',
 		features: ['toolpath', 'layers', 'cnc'],
+		multiFile: false,
+		displayOrder: 13,
+		icon: imagePath('threedviewer', 'filetypes/gcode.svg'),
+	},
+	bgcode: {
+		name: 'BGCODE',
+		description: 'Binary G-code (Prusa)',
+		mimeType: 'application/x-bgcode',
+		features: ['toolpath', 'layers'],
 		multiFile: false,
 		displayOrder: 13,
 		icon: imagePath('threedviewer', 'filetypes/gcode.svg'),

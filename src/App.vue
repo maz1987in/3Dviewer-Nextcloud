@@ -1323,14 +1323,8 @@ export default {
 			this.publicSharesPath = null
 			this.loadPublicShares()
 
-			// Check if the loaded model is a G-code file
-			if (meta.filename) {
-				const gcodeExtensions = ['gcode', 'gco', 'nc', 'acode', 'gx', 'g', 'g3drem', 'makerbot', 'thing']
-				const fileExt = meta.filename.split('.').pop()?.toLowerCase() || ''
-				this.isGcodeModel = gcodeExtensions.includes(fileExt)
-			} else {
-				this.isGcodeModel = false
-			}
+			// A toolpath has its own tools; a sliced 3MF is one too, so it is not the name that tells
+			this.isGcodeModel = Boolean(meta.toolpath)
 
 			// Update cache stats immediately after model loads (files may have been cached)
 			await this.updateCacheStats()

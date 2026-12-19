@@ -3,7 +3,7 @@
 		<!-- Header -->
 		<div class="file-browser-header">
 			<h2>{{ displayTitle }}</h2>
-			<span v-if="filteredFiles.length > 0" class="file-count">{{ filteredFiles.length }} {{ t('threedviewer', 'files') }}</span>
+			<span v-if="filteredFiles.length > 0" class="file-count">{{ n('threedviewer', '%n file', '%n files', filteredFiles.length) }}</span>
 		</div>
 
 		<!-- Breadcrumbs -->
@@ -286,7 +286,7 @@
 								{{ type.name }}
 							</div>
 							<div class="folder-meta">
-								<span>{{ type.files?.length || 0 }} {{ t('threedviewer', 'files') }}</span>
+								<span>{{ n('threedviewer', '%n file', '%n files', type.files?.length || 0) }}</span>
 							</div>
 						</div>
 					</div>
@@ -333,7 +333,7 @@
 									{{ month.name }}
 								</div>
 								<div class="folder-meta">
-									<span>{{ month.files?.length || 0 }} {{ t('threedviewer', 'files') }}</span>
+									<span>{{ n('threedviewer', '%n file', '%n files', month.files?.length || 0) }}</span>
 								</div>
 							</div>
 						</div>

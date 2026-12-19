@@ -265,8 +265,8 @@ describe('a variant the viewer does not read', () => {
 	})
 
 	it('binary G-code: says to export plain G-code', async () => {
-		// Prusa's binary G-code starts with "GCDE"
-		const error = await thrownBy(GCodeLoader, new Uint8Array([0x47, 0x43, 0x44, 0x45, 1, 0, 0, 0, 0, 0, 0, 0]))
+		// Prusa's binary G-code, "GCDE", with a G-code block compressed in a way there is none of
+		const error = await thrownBy(GCodeLoader, new Uint8Array([0x47, 0x43, 0x44, 0x45, 1, 0, 0, 0, 0, 0, 1, 0, 99, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0]))
 
 		expect(error.type).toBe(ERROR_TYPES.FORMAT)
 		expect(error.message).toBe('Binary G-code can\'t be opened here. Export plain .gcode from your slicer.')

@@ -2099,6 +2099,16 @@ export default {
 					if (skipped) {
 						warnings.push(skipped)
 					}
+					// A sliced 3MF with several plates shows the first
+					const slicedPlate = modelRoot.value.userData?.slicedPlate
+					if (slicedPlate?.plates > 1) {
+						warnings.push({
+							type: 'info',
+							title: t('threedviewer', 'Plate {plate} of {count}', { plate: slicedPlate.plate, count: slicedPlate.plates }),
+							message: t('threedviewer', 'This file holds several sliced plates. The first one is shown.'),
+							timeout: 8000,
+						})
+					}
 					for (const warning of warnings) {
 						emit('push-toast', warning)
 					}
@@ -2108,6 +2118,7 @@ export default {
 						filename,
 						pointCloud: cloud ? { ...pointCloudSummary(cloud), ...pointCloud.value } : null,
 						splat: splatMeta ? { ...splatSummary(splatMeta), ...splat.value } : null,
+						toolpath: modelRoot.value.name === 'GCodeToolpath',
 					})
 					logger.info('ThreeViewer', 'Model loaded successfully')
 
