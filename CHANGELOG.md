@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- Deleting a folder takes its models out of the app's file browser. They stayed listed there until a manual re-index, which also clears those left from before. Models in a folder that is copied, and anything restored from the trash, now appear there too.
 - The app's file browser now follows models that are moved or renamed in Files. A moved model stayed listed in its old folder under its old name, and renaming a folder left every model in it behind, until a manual re-index.
 
 ## [3.20.1] - 2026-12-19

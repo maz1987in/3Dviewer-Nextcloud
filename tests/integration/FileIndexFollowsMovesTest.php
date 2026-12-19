@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace OCA\ThreeDViewer\Tests\Integration;
 
 use OC\DB\Connection;
+use OCA\Files_Trashbin\Trash\ITrashManager;
 use OCA\ThreeDViewer\Db\FileIndexMapper;
+use OCA\ThreeDViewer\Service\FileIndexService;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
 use OCP\IUser;
@@ -17,7 +19,9 @@ use PHPUnit\Framework\TestCase;
 /**
  * The app's file browser lists models from its own index, which the file events keep up
  * to date. A model moved or renamed in Files has to show where it went, under its new
- * name, and nowhere else; until a manual re-index it stayed listed where it had been.
+ * name, and nowhere else; until a manual re-index it stayed listed where it had been. The
+ * same goes for the models in a folder that is deleted, restored or copied, for which only
+ * the folder's own event is sent.
  */
 class FileIndexFollowsMovesTest extends TestCase
 {
@@ -153,6 +157,94 @@ class FileIndexFollowsMovesTest extends TestCase
         $this->assertCount(12, $this->listed('many-moved/sub'));
     }
 
+    public function testTheModelsOfADeletedFolderAreNoLongerListed(): void
+    {
+        $this->library();
+        $this->home->newFolder('lib-other')->newFile('keep.stl', 'solid');
+        $this->home->newFolder('Lib')->newFile('keep.stl', 'solid');
+
+        $this->home->get('lib')->delete();
+
+        $this->assertSame([], $this->listed('lib'));
+        $this->assertSame([], $this->listed('lib/parts'));
+        $this->assertSame([], $this->listed('lib/parts/small'));
+        $this->assertSame(['lib-other/keep.stl'], $this->listed('lib-other'));
+        $this->assertSame(['Lib/keep.stl'], $this->listed('Lib'));
+    }
+
+    public function testDeletingAFolderCostsTheSameForFewModelsAsForMany(): void
+    {
+        $few = $this->folderOfModels('few', 2);
+        $many = $this->folderOfModels('many', 12);
+        $index = Server::get(FileIndexService::class);
+
+        $forFew = $this->queriesOf(fn () => $index->removeFolder($few->getPath(), $this->uid()));
+        $forMany = $this->queriesOf(fn () => $index->removeFolder($many->getPath(), $this->uid()));
+
+        $this->assertSame([], $this->listed('many/sub'));
+        $this->assertSame($forFew, $forMany);
+    }
+
+    public function testTheModelsOfARestoredFolderAreListedAgain(): void
+    {
+        $this->library();
+        $this->home->get('lib')->delete();
+        $this->assertSame([], $this->listed('lib/parts/small'));
+
+        $this->restore('lib');
+
+        $this->assertSame(['lib/top.stl'], $this->listed('lib'));
+        $this->assertSame(['lib/parts/gear.stl'], $this->listed('lib/parts'));
+        $this->assertSame(['lib/parts/small/pin.glb'], $this->listed('lib/parts/small'));
+    }
+
+    public function testARestoredModelIsListedAgain(): void
+    {
+        $this->home->newFolder('a')->newFile('gear.stl', 'solid')->delete();
+        $this->assertSame([], $this->listed('a'));
+
+        $this->restore('gear.stl');
+
+        $this->assertSame(['a/gear.stl'], $this->listed('a'));
+    }
+
+    public function testTheModelsOfACopiedFolderAreListedInBoth(): void
+    {
+        $this->library();
+
+        $this->home->get('lib')->copy($this->home->getPath() . '/copy');
+
+        $this->assertSame(['lib/parts/small/pin.glb'], $this->listed('lib/parts/small'));
+        $this->assertSame(['copy/top.stl'], $this->listed('copy'));
+        $this->assertSame(['copy/parts/gear.stl'], $this->listed('copy/parts'));
+        $this->assertSame(['copy/parts/small/pin.glb'], $this->listed('copy/parts/small'));
+    }
+
+    /** A folder `lib` with models in it and two levels down */
+    private function library(): void
+    {
+        $lib = $this->home->newFolder('lib');
+        $lib->newFile('top.stl', 'solid');
+        $parts = $lib->newFolder('parts');
+        $parts->newFile('gear.stl', 'solid');
+        $parts->newFolder('small')->newFile('pin.glb', 'glTF');
+    }
+
+    /** Take what this test deleted out of the trash, as the Deleted files view does */
+    private function restore(string $name): void
+    {
+        $this->assertNotNull(self::$user);
+        $trash = Server::get(ITrashManager::class);
+        foreach ($trash->listTrashRoot(self::$user) as $item) {
+            if ($item->getOriginalLocation() === $this->home->getName() . ($name === 'lib' ? '/lib' : '/a/' . $name)) {
+                $trash->restoreItem($item);
+
+                return;
+            }
+        }
+        $this->fail("$name is not in the trash");
+    }
+
     private function folderOfModels(string $name, int $count): Folder
     {
         $folder = $this->home->newFolder($name);
@@ -166,9 +258,14 @@ class FileIndexFollowsMovesTest extends TestCase
 
     private function queriesToMove(Folder $folder, string $to): int
     {
+        return $this->queriesOf(fn () => $folder->move($this->home->getPath() . '/' . $to));
+    }
+
+    private function queriesOf(callable $change): int
+    {
         $connection = Server::get(Connection::class);
         $before = $connection->getStats()['executed'];
-        $folder->move($this->home->getPath() . '/' . $to);
+        $change();
 
         return $connection->getStats()['executed'] - $before;
     }

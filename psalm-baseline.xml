@@ -1011,12 +1011,14 @@
       <code><![CDATA[$this->rootFolder]]></code>
       <code><![CDATA[$this->rootFolder]]></code>
       <code><![CDATA[private]]></code>
+      <code><![CDATA[$this->rootFolder]]></code>
     </MissingDependency>
     <MixedArgument>
       <code><![CDATA[$from]]></code>
       <code><![CDATA[$to]]></code>
       <code><![CDATA[$userFolder]]></code>
       <code><![CDATA[$userFolderPath]]></code>
+      <code><![CDATA[$relativePath ?? '']]></code>
     </MixedArgument>
     <MixedAssignment>
       <code><![CDATA[$from]]></code>
@@ -1025,12 +1027,14 @@
       <code><![CDATA[$userFolder]]></code>
       <code><![CDATA[$userFolder]]></code>
       <code><![CDATA[$userFolderPath]]></code>
+      <code><![CDATA[$relativePath]]></code>
     </MixedAssignment>
     <MixedMethodCall>
       <code><![CDATA[getPath]]></code>
       <code><![CDATA[getRelativePath]]></code>
       <code><![CDATA[getRelativePath]]></code>
       <code><![CDATA[getPath]]></code>
+      <code><![CDATA[getRelativePath]]></code>
     </MixedMethodCall>
     <PossiblyInvalidArgument>
       <code><![CDATA[$file->getSize()]]></code>

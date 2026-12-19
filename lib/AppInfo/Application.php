@@ -30,6 +30,7 @@ use OCP\AppFramework\Bootstrap\IBootstrap;
 use OCP\AppFramework\Bootstrap\IRegistrationContext;
 use OCP\AppFramework\Http\Events\BeforeTemplateRenderedEvent;
 use OCP\Collaboration\Reference\RenderReferenceEvent;
+use OCP\Files\Events\Node\NodeCopiedEvent;
 use OCP\Files\Events\Node\NodeCreatedEvent;
 use OCP\Files\Events\Node\NodeDeletedEvent;
 use OCP\Files\Events\Node\NodeRenamedEvent;
@@ -93,6 +94,9 @@ class Application extends App implements IBootstrap
         $context->registerEventListener(NodeWrittenEvent::class, FileIndexListener::class);
         $context->registerEventListener(NodeDeletedEvent::class, FileIndexListener::class);
         $context->registerEventListener(NodeRenamedEvent::class, FileIndexListener::class);
+        $context->registerEventListener(NodeCopiedEvent::class, FileIndexListener::class);
+        // By name: the trash is an app of its own, which can be turned off
+        $context->registerEventListener('OCA\\Files_Trashbin\\Events\\NodeRestoredEvent', FileIndexListener::class);
 
         // Thumbnails are stored per file version; drop them when the file changes or goes
         $context->registerEventListener(NodeWrittenEvent::class, ThumbnailInvalidationListener::class);
