@@ -14,6 +14,8 @@
  * worker.
  */
 
+import { featureOf } from './features.js'
+
 // The farthest a chord of a drawn arc strays from the arc, in millimetres
 const ARC_TOLERANCE = 0.02
 // Chords for a whole circle at most, however large it is
@@ -128,13 +130,14 @@ function wordReader() {
  * @typedef {object} ToolpathLayer
  * @property {number} z - The height the layer is at, in the file's millimetres
  * @property {number[]} positions - Start and end points of its moves, three numbers each, Y up
+ * @property {number[]} kinds - What each move is for, a place in FEATURES (features.js)
  */
 
 /**
  * @param {string} text - The G-code
  * @param {boolean} extrudingOnly - Draw the moves that extrude, or every feed move
- * @return {{ layers: ToolpathLayer[], extrudes: boolean }} The layers, and whether any
- *   line gives an extrusion
+ * @return {{ layers: ToolpathLayer[], extrudes: boolean, named: boolean }} The layers,
+ *   whether any line gives an extrusion, and whether the file says what its moves are for
  */
 function readMoves(text, extrudingOnly) {
 	const layers = []
@@ -154,17 +157,22 @@ function readMoves(text, extrudingOnly) {
 
 	let z = null
 	let positions = []
+	let kinds = []
+	let kind = 0
+	let named = false
 
 	const closeLayer = () => {
 		if (positions.length > 0) {
-			layers.push({ z, positions })
+			layers.push({ z, positions, kinds })
 			positions = []
+			kinds = []
 		}
 	}
 
 	// Y up, as the scene is
 	const draw = (x1, y1, z1, x2, y2, z2) => {
 		positions.push(x1, z1, -y1, x2, z2, -y2)
+		kinds.push(kind)
 	}
 
 	const drawArc = (from, to, clockwise, offsets, radius) => {
@@ -232,6 +240,15 @@ function readMoves(text, extrudingOnly) {
 		let lineEnd = text.indexOf('\n', lineStart)
 		if (lineEnd === -1) {
 			lineEnd = text.length
+		}
+		if (text.charCodeAt(lineStart) === CHAR_SEMICOLON) {
+			const feature = featureOf(text.slice(lineStart, Math.min(lineEnd, lineStart + 80)))
+			if (feature !== null) {
+				kind = feature
+				named = true
+			}
+			lineStart = lineEnd + 1
+			continue
 		}
 		const count = words.read(text, lineStart, lineEnd)
 		lineStart = lineEnd + 1
@@ -373,7 +390,7 @@ function readMoves(text, extrudingOnly) {
 	}
 	closeLayer()
 
-	return { layers, extrudes }
+	return { layers, extrudes, named }
 }
 
 /**
@@ -381,8 +398,9 @@ function readMoves(text, extrudingOnly) {
  * Z-hop closes a layer early; the layer slider joins the pieces (useGcodeLayers).
  *
  * @param {string} text - The G-code
- * @return {{ layers: ToolpathLayer[], extrudes: boolean }} The layers, and whether the
- *   file extrudes, as a printer's does and a mill's or a laser's does not
+ * @return {{ layers: ToolpathLayer[], extrudes: boolean, named: boolean }} The layers,
+ *   whether the file extrudes, as a printer's does and a mill's or a laser's does not, and
+ *   whether it says what its moves are for
  */
 export function readToolpath(text) {
 	const printed = readMoves(text, true)

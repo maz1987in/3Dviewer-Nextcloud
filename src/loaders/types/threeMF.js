@@ -286,8 +286,9 @@ class ThreeMfLoader extends BaseLoader {
 	}
 
 	/**
-	 * The toolpath of a sliced 3MF's first plate. Each plate is a print of its own, with
-	 * its own layers, so one is shown; how many there are goes with the model.
+	 * The toolpath of one plate of a sliced 3MF, the first unless `context.plate` asks for
+	 * another. Each plate is a print of its own, with its own layers, so one is shown; which
+	 * there are goes with the model, for the plate picker.
 	 *
 	 * @param {Uint8Array} bytes - The 3MF archive
 	 * @param {Array<{ plate: number, name: string }>} plates - From slicedPlates
@@ -295,11 +296,11 @@ class ThreeMfLoader extends BaseLoader {
 	 * @return {Promise<object>} Load result
 	 */
 	async loadPlate(bytes, plates, context) {
-		const { plate, name } = plates[0]
+		const { plate, name } = plates.find((item) => item.plate === context.plate) ?? plates[0]
 		const gcode = unzipSync(bytes, { filter: (file) => file.name === name })[name]
 		const { default: GCodeLoader } = await import('./gcode.js')
 		const toolpath = new GCodeLoader().buildToolpath(new TextDecoder('utf-8').decode(gcode), context)
-		toolpath.userData.slicedPlate = { plate, plates: plates.length }
+		toolpath.userData.slicedPlate = { plate, plates: plates.map((item) => item.plate) }
 		this.logInfo('Sliced 3MF loaded as a toolpath', { plate, plates: plates.length })
 		return this.processModel(toolpath, context)
 	}

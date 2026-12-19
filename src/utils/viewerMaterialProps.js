@@ -10,6 +10,9 @@
  * back, which is not always the default: a file can ship a wireframe material. Anything
  * that must see the model as it is renders inside `withOwnMaterialProps`.
  *
+ * The attributes of a geometry take part too: the G-code colour by type gives a layer
+ * another `color` (gcodeColorScheme.js).
+ *
  * Plain module, no Vue and no DOM: the thumbnail renderer that reads it also runs in a
  * Web Worker.
  */
@@ -106,6 +109,14 @@ export function ownValueOf(material, property) {
 const listOf = (material) => (Array.isArray(material) ? material : material ? [material] : [])
 
 /**
+ * What of an object a viewer tool may have changed: its materials and its geometry's attributes.
+ *
+ * @param {THREE.Object3D} child - The object
+ * @return {object[]} Each, as `setForViewer` was given it
+ */
+const changeable = (child) => (child.geometry ? [...listOf(child.material), child.geometry.attributes] : listOf(child.material))
+
+/**
  * Switch the viewer's Wireframe on or off for a model. Its own materials take the
  * change through the registry, so off gives each its own value back, and a render
  * mode's stand-ins showing in their place follow them.
@@ -142,14 +153,15 @@ export function setViewerWireframe(root, on) {
 export function showsViewerValues(root) {
 	let found = false
 	root.traverse((child) => {
-		found ||= listOf(child.material).some((material) => ownValues.get(material)?.size > 0)
+		found ||= changeable(child).some((item) => ownValues.get(item)?.size > 0)
 	})
 	return found
 }
 
 /**
  * Give every object under `root`, a copy of the model that an export writes, a copy of
- * each material showing a value the viewer set, with the material's own values. The
+ * each material showing a value the viewer set, with the material's own values, and a
+ * geometry of its own where an attribute is the viewer's. The
  * model's materials keep what the viewer shows. A material shared by several objects
  * gets one copy, still shared.
  *
@@ -178,6 +190,13 @@ export function giveOwnMaterialCopies(root) {
 		if (child.material) {
 			child.material = Array.isArray(child.material) ? child.material.map(copyOf) : copyOf(child.material)
 		}
+		const own = child.geometry && ownValues.get(child.geometry.attributes)
+		if (own) {
+			// Shares every other attribute: nothing of the model's is copied or changed
+			const geometry = Object.create(Object.getPrototypeOf(child.geometry), Object.getOwnPropertyDescriptors(child.geometry))
+			geometry.attributes = { ...child.geometry.attributes, ...Object.fromEntries(own) }
+			child.geometry = geometry
+		}
 	})
 }
 
@@ -194,7 +213,7 @@ export function withOwnMaterialProps(root, fn) {
 	const seen = new Set()
 	const shown = []
 	root.traverse((child) => {
-		for (const material of listOf(child.material)) {
+		for (const material of changeable(child)) {
 			const own = ownValues.get(material)
 			if (!own || seen.has(material)) {
 				continue

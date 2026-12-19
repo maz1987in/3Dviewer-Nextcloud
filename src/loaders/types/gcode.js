@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { decodeBinaryGcode, isBinaryGcode } from '../../gcode/binaryGcode.js'
+import { setKinds } from '../../gcode/features.js'
 import { readToolpath } from '../../gcode/toolpath.js'
 import { parseSlicerSummary } from '../../printCheck/slicerSummary.js'
 import { BaseLoader } from '../BaseLoader.js'
@@ -78,7 +79,7 @@ class GCodeLoader extends BaseLoader {
 	 */
 	buildToolpath(text, context, isBinary = false) {
 		// Parse the G-code and generate geometry
-		const { geometries, layers } = this.parseGCode(text)
+		const { geometries, layers, named } = this.parseGCode(text)
 
 		if (geometries.length === 0) {
 			if (isBinary) {
@@ -152,6 +153,10 @@ class GCodeLoader extends BaseLoader {
 			line.name = `Layer_${index + 1}`
 			// Read by the layer slider (useGcodeLayers) to group and label layers
 			line.userData.gcodeLayerZ = layers[index]?.z ?? null
+			// Read by the colour by type (utils/gcodeColorScheme.js)
+			if (named) {
+				setKinds(line, Uint8Array.from(layers[index].kinds))
+			}
 			gcodeGroup.add(line)
 		})
 
@@ -166,17 +171,18 @@ class GCodeLoader extends BaseLoader {
 	/**
 	 * Parse G-code text into geometry, one for each run of moves at a height
 	 * @param {string} text - G-code content
-	 * @return {{ geometries: THREE.BufferGeometry[], layers: Array<{ z: number, points: number }> }} Parsed geometries and layer information
+	 * @return {{ geometries: THREE.BufferGeometry[], layers: Array<{ z: number, points: number, kinds: number[] }>, named: boolean }} Parsed geometries and layer information
 	 */
 	parseGCode(text) {
-		const { layers } = readToolpath(text)
+		const { layers, named } = readToolpath(text)
 		return {
 			geometries: layers.map(({ positions }) => {
 				const geometry = new THREE.BufferGeometry()
 				geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
 				return geometry
 			}),
-			layers: layers.map(({ z, positions }) => ({ z, points: positions.length / 3 })),
+			layers: layers.map(({ z, positions, kinds }) => ({ z, points: positions.length / 3, kinds })),
+			named,
 		}
 	}
 
