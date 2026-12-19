@@ -79,11 +79,17 @@ class FolderListingQueriesTest extends TestCase
             ['name' => 'empty', 'path' => 'lib/empty', 'files' => [], 'children' => [
                 ['name' => 'deep', 'path' => 'lib/empty/deep', 'files' => ['bolt.3mf'], 'children' => []],
             ]],
-            ['name' => 'parts', 'path' => 'lib/parts', 'files' => ['gear.stl', 'cog.stl'], 'children' => [
+            ['name' => 'parts', 'path' => 'lib/parts', 'files' => ['cog.stl', 'gear.stl'], 'children' => [
                 ['name' => 'Parts', 'path' => 'lib/parts/Parts', 'files' => ['axle.obj'], 'children' => []],
             ]],
         ], $this->outline($body['folders']));
         $this->assertSame('lib/parts', $body['folders'][2]['files'][0]['folder_path']);
+        // A folder's files come in the order they were indexed, which depends on the database
+        $indexed = array_map(
+            static fn (\OCA\ThreeDViewer\Db\FileIndex $row): string => $row->getName(),
+            Server::get(FileIndexMapper::class)->getFilesByFolder($this->user->getUID(), 'lib/parts'),
+        );
+        $this->assertSame($indexed, array_column($body['folders'][2]['files'], 'name'));
     }
 
     public function testCostsTheSameForAFewSubfoldersAsForMany(): void
@@ -137,9 +143,24 @@ class FolderListingQueriesTest extends TestCase
         return array_map(fn (array $folder): array => [
             'name' => $folder['name'],
             'path' => $folder['path'],
-            'files' => array_column($folder['files'], 'name'),
+            'files' => $this->sortedNames($folder['files']),
             'children' => $this->outline($folder['children']),
         ], $folders);
+    }
+
+    /**
+     * The order a re-index gives files depends on the database, so the outline sorts them;
+     * the order itself is checked on its own.
+     *
+     * @param list<array<string, mixed>> $files
+     * @return list<string>
+     */
+    private function sortedNames(array $files): array
+    {
+        $names = array_map(static fn (array $file): string => (string) $file['name'], $files);
+        sort($names);
+
+        return $names;
     }
 
     /** @param array<string, string> $params */
