@@ -1529,7 +1529,7 @@ export default {
 					throw graphicsError(error)
 				}
 
-				metalReflections = createMetalReflections(renderer.value)
+				metalReflections = createMetalReflections()
 
 				// Set initial size - this will set pixel ratio to window.devicePixelRatio by default
 				// but initPerformance() will immediately override it with the detected optimal ratio

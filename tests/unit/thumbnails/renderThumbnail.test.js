@@ -7,17 +7,17 @@ jest.mock('../../../src/splats/sparkHost.js', () => ({ attachSpark: jest.fn() })
 
 const mockRenderers = []
 const mockRoom = { isTexture: true }
+const mockRoomGone = jest.fn()
 
-// Making the room needs a graphics card
 jest.mock('../../../src/utils/metalReflections.js', () => ({
-	createMetalReflections: jest.fn((renderer, strength) => ({
+	createMetalReflections: jest.fn(() => ({
 		apply: (object3D) => {
 			const { material } = object3D
 			const before = material?.envMap
-			if (material) Object.assign(material, { envMap: mockRoom, strength })
+			if (material) material.envMap = mockRoom
 			return () => { if (material) material.envMap = before }
 		},
-		dispose: () => { renderer.roomGone = renderer.dispose.mock?.calls.length === 0 },
+		dispose: mockRoomGone,
 	})),
 }))
 
@@ -359,6 +359,5 @@ test('metals have a room to reflect while the model is drawn, and the viewer\'s 
 
 	expect(drawnWith).toBe(mockRoom)
 	expect(model.material.envMap).toBe(viewerRoom)
-	// Freed while its renderer can still do it
-	expect(mockRenderers.at(-1).roomGone).toBe(true)
+	expect(mockRoomGone).toHaveBeenCalled()
 })

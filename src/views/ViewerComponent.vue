@@ -1107,7 +1107,7 @@ export default {
 				} catch (error) {
 					throw graphicsError(error)
 				}
-				this.metalReflections = markRaw(createMetalReflections(toRaw(this.renderer)))
+				this.metalReflections = markRaw(createMetalReflections())
 				this.renderer.setSize(this.$refs.canvas.clientWidth, this.$refs.canvas.clientHeight)
 				this.renderer.setPixelRatio(window.devicePixelRatio)
 				this.renderer.shadowMap.enabled = false

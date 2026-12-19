@@ -117,7 +117,7 @@ export async function renderThumbnail(object3D, { canvas, size = DEFAULT_SIZE, f
 	const originalParent = object3D.parent
 	const originalIndex = originalParent ? originalParent.children.indexOf(object3D) : -1
 	const scene = new Scene()
-	const reflections = createMetalReflections(renderer, REFLECTION_STRENGTH)
+	const reflections = createMetalReflections(REFLECTION_STRENGTH)
 	let moved = false
 	// A splat is drawn by Spark, after its sort for the camera (splats/sparkHost.js)
 	const splat = Boolean(object3D.userData?.tdvSplat)
@@ -172,7 +172,7 @@ export async function renderThumbnail(object3D, { canvas, size = DEFAULT_SIZE, f
 			camera.updateMatrixWorld()
 
 			if (!splat) {
-				// The viewer's room belongs to the viewer's renderer, so this one has its own
+				// Dimmer than the viewer's, which a live model gets back
 				const takeAway = reflections.apply(object3D)
 				try {
 					renderer.render(scene, camera)
