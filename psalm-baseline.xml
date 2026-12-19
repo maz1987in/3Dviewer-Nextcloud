@@ -948,6 +948,53 @@
       <code><![CDATA[__construct]]></code>
     </PossiblyUnusedMethod>
   </file>
+  <file src="lib/Service/Drawing/GlbReader.php">
+    <MixedAssignment>
+      <code><![CDATA[$buffer]]></code>
+      <code><![CDATA[$child]]></code>
+      <code><![CDATA[$gltf]]></code>
+      <code><![CDATA[$list]]></code>
+      <code><![CDATA[$mesh]]></code>
+      <code><![CDATA[$node]]></code>
+      <code><![CDATA[$node]]></code>
+      <code><![CDATA[$number]]></code>
+      <code><![CDATA[$primitive]]></code>
+      <code><![CDATA[$primitive]]></code>
+      <code><![CDATA[$value]]></code>
+    </MixedAssignment>
+  </file>
+  <file src="lib/Service/Drawing/Matrix.php">
+    <PossiblyUndefinedArrayOffset>
+      <code><![CDATA[$a]]></code>
+    </PossiblyUndefinedArrayOffset>
+  </file>
+  <file src="lib/Service/Drawing/MeshRenderer.php">
+    <PossiblyUndefinedArrayOffset>
+      <code><![CDATA[$light[$channel]]]></code>
+    </PossiblyUndefinedArrayOffset>
+  </file>
+  <file src="lib/Service/Drawing/ObjReader.php">
+    <PossiblyUndefinedArrayOffset>
+      <code><![CDATA[$places[0]]]></code>
+    </PossiblyUndefinedArrayOffset>
+  </file>
+  <file src="lib/Service/Drawing/PlyReader.php">
+    <LessSpecificReturnStatement>
+      <code><![CDATA[[$format, $elements, $end + strlen($match[0][0])]]]></code>
+    </LessSpecificReturnStatement>
+    <MoreSpecificReturnType>
+      <code><![CDATA[?array{string, list<array{name: string, count: int, properties: list<array{name: string, type: string, length: ?string}>}>, int}]]></code>
+    </MoreSpecificReturnType>
+    <PossiblyInvalidArgument>
+      <code><![CDATA[$counter[$order]]]></code>
+    </PossiblyInvalidArgument>
+    <PossiblyUndefinedArrayOffset>
+      <code><![CDATA[$r]]></code>
+      <code><![CDATA[$vertex]]></code>
+      <code><![CDATA[$x]]></code>
+      <code><![CDATA[$x]]></code>
+    </PossiblyUndefinedArrayOffset>
+  </file>
   <file src="lib/Service/EmbedOrigins.php">
     <MixedAssignment>
       <code><![CDATA[$stored]]></code>
@@ -1658,6 +1705,59 @@
       <code><![CDATA[AlignmentServiceTest]]></code>
     </UnusedClass>
   </file>
+  <file src="tests/unit/Service/Drawing/DrawingTestCase.php">
+    <PossiblyUnusedMethod>
+      <code><![CDATA[assertColor]]></code>
+      <code><![CDATA[corners]]></code>
+      <code><![CDATA[deadline]]></code>
+      <code><![CDATA[draw]]></code>
+      <code><![CDATA[pixel]]></code>
+      <code><![CDATA[triangles]]></code>
+    </PossiblyUnusedMethod>
+    <UndefinedClass>
+      <code><![CDATA[TestCase]]></code>
+    </UndefinedClass>
+  </file>
+  <file src="tests/unit/Service/Drawing/GlbReaderTest.php">
+    <MissingDependency>
+      <code><![CDATA[DrawingTestCase]]></code>
+    </MissingDependency>
+    <UnusedClass>
+      <code><![CDATA[GlbReaderTest]]></code>
+    </UnusedClass>
+  </file>
+  <file src="tests/unit/Service/Drawing/ObjReaderTest.php">
+    <MissingDependency>
+      <code><![CDATA[DrawingTestCase]]></code>
+    </MissingDependency>
+    <UnusedClass>
+      <code><![CDATA[ObjReaderTest]]></code>
+    </UnusedClass>
+  </file>
+  <file src="tests/unit/Service/Drawing/PlyReaderTest.php">
+    <MissingDependency>
+      <code><![CDATA[DrawingTestCase]]></code>
+    </MissingDependency>
+    <UnusedClass>
+      <code><![CDATA[PlyReaderTest]]></code>
+    </UnusedClass>
+  </file>
+  <file src="tests/unit/Service/Drawing/StlReaderTest.php">
+    <MissingDependency>
+      <code><![CDATA[DrawingTestCase]]></code>
+    </MissingDependency>
+    <UnusedClass>
+      <code><![CDATA[StlReaderTest]]></code>
+    </UnusedClass>
+  </file>
+  <file src="tests/unit/Service/Drawing/ThreeMfReaderTest.php">
+    <MissingDependency>
+      <code><![CDATA[DrawingTestCase]]></code>
+    </MissingDependency>
+    <UnusedClass>
+      <code><![CDATA[ThreeMfReaderTest]]></code>
+    </UnusedClass>
+  </file>
   <file src="tests/unit/Service/EmbedOriginsTest.php">
     <UndefinedClass>
       <code><![CDATA[TestCase]]></code>
@@ -1728,6 +1828,32 @@
     </UndefinedClass>
     <UnusedClass>
       <code><![CDATA[ModelDependencyResolverTest]]></code>
+    </UnusedClass>
+  </file>
+  <file src="tests/unit/Service/ModelDrawingServiceTest.php">
+    <MissingParamType>
+      <code><![CDATA[$consumed]]></code>
+      <code><![CDATA[$in]]></code>
+      <code><![CDATA[$out]]></code>
+    </MissingParamType>
+    <MixedArgument>
+      <code><![CDATA[$in]]></code>
+      <code><![CDATA[$out]]></code>
+    </MixedArgument>
+    <MixedAssignment>
+      <code><![CDATA[$consumed]]></code>
+      <code><![CDATA[self::$read]]></code>
+    </MixedAssignment>
+    <MixedOperand>
+      <code><![CDATA[$consumed]]></code>
+      <code><![CDATA[self::$read]]></code>
+    </MixedOperand>
+    <UndefinedClass>
+      <code><![CDATA[TestCase]]></code>
+    </UndefinedClass>
+    <UnusedClass>
+      <code><![CDATA[CountingFilter]]></code>
+      <code><![CDATA[ModelDrawingServiceTest]]></code>
     </UnusedClass>
   </file>
   <file src="tests/unit/Service/ModelFileSupport3dsTest.php">
@@ -1848,14 +1974,6 @@
     </UndefinedClass>
     <UnusedClass>
       <code><![CDATA[ShareFileServiceTest]]></code>
-    </UnusedClass>
-  </file>
-  <file src="tests/unit/Service/StlRendererTest.php">
-    <UndefinedClass>
-      <code><![CDATA[TestCase]]></code>
-    </UndefinedClass>
-    <UnusedClass>
-      <code><![CDATA[StlRendererTest]]></code>
     </UnusedClass>
   </file>
   <file src="tests/unit/Service/ThumbnailServiceTest.php">

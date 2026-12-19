@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- OBJ, PLY, GLB and 3MF files up to 50 MB get their thumbnail from the server too, as STL files do, so the mobile apps and folders nobody has opened in a browser show them. Models with textures, others the server can't draw as the browser does, and large ones it lacks the memory for are still left to the browser.
+
+### Fixed
+- An STL made of thousands of very large triangles could keep the server busy for half a minute. It now stops after 4 seconds.
+
 ## [3.19.0] - 2026-12-19
 
 Toolpaths in a slicer's colours, every plate of a sliced 3MF, and thumbnails of STL files drawn by the server.

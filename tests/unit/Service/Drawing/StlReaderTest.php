@@ -2,20 +2,21 @@
 
 declare(strict_types=1);
 
-namespace OCA\ThreeDViewer\Tests\Unit\Service;
+namespace OCA\ThreeDViewer\Tests\Unit\Service\Drawing;
 
-use OCA\ThreeDViewer\Service\StlRenderer;
+use OCA\ThreeDViewer\Service\Drawing\Deadline;
+use OCA\ThreeDViewer\Service\Drawing\MeshRenderer;
+use OCA\ThreeDViewer\Service\Drawing\StlReader;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\TestCase;
+
+require_once __DIR__ . '/DrawingTestCase.php';
 
 /**
  * An STL drawn on the server, for clients without a browser. It has to look like the
  * browser's thumbnail of the same file, and never fail on a damaged one.
  */
-class StlRendererTest extends TestCase
+class StlReaderTest extends DrawingTestCase
 {
-    private const SIZE = 384;
-
     /** @return list<list<float>> A box's triangles, nine numbers each, Z up */
     private static function box(float $x, float $y, float $z): array
     {
@@ -56,52 +57,47 @@ class StlRendererTest extends TestCase
         return $stl . "endsolid part\n";
     }
 
-    /** @return array{int, int} The grey and the alpha of a pixel */
-    private static function pixel(string $png, int $x, int $y): array
+    private static function render(string $stl): ?string
     {
-        $length = unpack('N', $png, 33);
-        $rows = (string) gzuncompress(substr($png, 41, $length[1]));
-        $at = $y * (1 + self::SIZE * 2) + 1 + $x * 2;
+        $mesh = (new StlReader())->read($stl, self::deadline());
 
-        return [ord($rows[$at]), ord($rows[$at + 1])];
+        return $mesh === null ? null : (new MeshRenderer())->render($mesh, self::deadline());
     }
 
     public function testACubeLooksAsTheBrowserDrawsIt(): void
     {
-        $png = (string) (new StlRenderer())->render(self::binary(self::box(20, 20, 20)));
+        $png = (string) self::render(self::binary(self::box(20, 20, 20)));
 
         $info = getimagesizefromstring($png);
         $this->assertNotFalse($info);
         $this->assertSame([self::SIZE, self::SIZE, IMAGETYPE_PNG], [$info[0], $info[1], $info[2]]);
-        $this->assertSame([0, 0], self::pixel($png, 5, 5), 'Transparent around it');
+        $this->assertSame([0, 0, 0, 0], self::pixel($png, [5, 5]), 'Transparent around it');
         // Greys of the browser's thumbnail of this cube: its front, its top and its right side
-        foreach ([[92, 170, 220], [118, 200, 110], [118, 285, 160]] as [$grey, $x, $y]) {
-            [$drawn, $alpha] = self::pixel($png, $x, $y);
-            $this->assertSame(255, $alpha);
-            $this->assertEqualsWithDelta($grey, $drawn, 6, "At {$x}, {$y}");
-        }
+        self::assertColor([92, 92, 92], $png, [170, 220]);
+        self::assertColor([118, 118, 118], $png, self::TOP);
+        self::assertColor([118, 118, 118], $png, self::RIGHT);
     }
 
     public function testUpIsUp(): void
     {
         // A pole three times as tall as it is wide stands in a file that is Z up
-        $png = (string) (new StlRenderer())->render(self::binary(self::box(10, 10, 60)));
+        $png = (string) self::render(self::binary(self::box(10, 10, 60)));
 
         $middle = intdiv(self::SIZE, 2);
-        $this->assertSame(255, self::pixel($png, $middle, $middle - 70)[1]);
-        $this->assertSame(0, self::pixel($png, $middle - 70, $middle)[1]);
+        $this->assertSame(255, self::pixel($png, [$middle, $middle - 70])[3]);
+        $this->assertSame(0, self::pixel($png, [$middle - 70, $middle])[3]);
     }
 
     public function testTextAndBinaryGiveTheSamePicture(): void
     {
         $box = self::box(30, 20, 10);
-        $binary = (new StlRenderer())->render(self::binary($box));
+        $binary = self::render(self::binary($box));
 
         $this->assertNotNull($binary);
-        $this->assertSame($binary, (new StlRenderer())->render(self::ascii($box)));
-        $this->assertSame($binary, (new StlRenderer())->render(strtoupper(self::ascii($box))));
-        $this->assertSame($binary, (new StlRenderer())->render(self::binary($box, 'solid, says a binary file')));
-        $this->assertSame($binary, (new StlRenderer())->render(self::binary($box) . 'more'));
+        $this->assertSame($binary, self::render(self::ascii($box)));
+        $this->assertSame($binary, self::render(strtoupper(self::ascii($box))));
+        $this->assertSame($binary, self::render(self::binary($box, 'solid, says a binary file')));
+        $this->assertSame($binary, self::render(self::binary($box) . 'more'));
     }
 
     public function testATriangleThatIsNotNumbersIsLeftOut(): void
@@ -109,8 +105,8 @@ class StlRendererTest extends TestCase
         $box = self::box(30, 20, 10);
 
         $this->assertSame(
-            (new StlRenderer())->render(self::binary($box)),
-            (new StlRenderer())->render(self::binary([...$box, array_fill(0, 9, NAN)])),
+            self::render(self::binary($box)),
+            self::render(self::binary([...$box, array_fill(0, 9, NAN)])),
         );
     }
 
@@ -135,6 +131,20 @@ class StlRendererTest extends TestCase
     #[DataProvider('nothingToDraw')]
     public function testGivesNoneForADamagedFile(string $stl): void
     {
-        $this->assertNull((new StlRenderer())->render($stl));
+        $this->assertNull(self::render($stl));
+    }
+
+    public function testLargeTrianglesOnTopOfEachOtherDoNotHoldItUp(): void
+    {
+        $triangles = [];
+        for ($n = 0; $n < 4000; $n++) {
+            $triangles[] = [0, -$n / 1e6, 0, 1, -$n / 1e6, 0, 0, -$n / 1e6, 1];
+        }
+        $mesh = (new StlReader())->read(self::binary($triangles), self::deadline());
+        $this->assertNotNull($mesh);
+        $start = microtime(true);
+
+        $this->assertNull((new MeshRenderer())->render($mesh, new Deadline(0.05)));
+        $this->assertLessThan(0.3, microtime(true) - $start);
     }
 }

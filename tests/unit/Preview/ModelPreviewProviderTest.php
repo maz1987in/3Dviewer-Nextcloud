@@ -7,7 +7,7 @@ namespace OCA\ThreeDViewer\Tests\Unit\Preview;
 use OCA\ThreeDViewer\Constants\SupportedFormats;
 use OCA\ThreeDViewer\Preview\ModelPreviewProvider;
 use OCA\ThreeDViewer\Service\EmbeddedThumbnailService;
-use OCA\ThreeDViewer\Service\StlRenderer;
+use OCA\ThreeDViewer\Service\ModelDrawingService;
 use OCA\ThreeDViewer\Service\ThumbnailService;
 use OCP\Files\File;
 use OCP\Files\FileInfo;
@@ -44,7 +44,7 @@ class ModelPreviewProviderTest extends TestCase
 
     private function provider(?IImage $image = null): RecordingProvider
     {
-        $provider = new RecordingProvider($this->thumbnails, $this->embedded, new StlRenderer(), $this->logger);
+        $provider = new RecordingProvider($this->thumbnails, $this->embedded, new ModelDrawingService(), $this->logger);
         $provider->image = $image;
 
         return $provider;
@@ -134,7 +134,10 @@ class ModelPreviewProviderTest extends TestCase
         $triangle = pack('g12v', 0, 0, 0, 0, 0, 0, 10, 0, 0, 0, 10, 5, 0);
         $file = $this->file('part.STL', 7, '"e1"');
         $file->method('getSize')->willReturn(134);
-        $file->method('getContent')->willReturn(str_repeat("\0", 80) . pack('V', 1) . $triangle);
+        $stream = fopen('php://memory', 'r+b');
+        fwrite($stream, str_repeat("\0", 80) . pack('V', 1) . $triangle);
+        rewind($stream);
+        $file->method('fopen')->willReturn($stream);
         $this->thumbnails->method('has')->willReturn(false);
         $this->thumbnails->method('get')->willReturn(null);
         $this->thumbnails->expects($this->once())->method('store')->with(7, '"e1"', $this->stringStartsWith("\x89PNG"));
@@ -144,11 +147,24 @@ class ModelPreviewProviderTest extends TestCase
         $this->assertSame($image, $this->provider($image)->getThumbnail($file, 256, 256));
     }
 
+    public function testAFilesOwnPictureComesBeforeADrawnOne(): void
+    {
+        $this->thumbnails->method('get')->willReturn(null);
+        $this->embedded->method('extract')->willReturn('OWNPNG');
+        $file = $this->file('part.3mf', 7, '"e1"');
+        $file->method('getSize')->willReturn(1000);
+        $file->expects($this->never())->method('fopen');
+        $provider = $this->provider($this->image());
+
+        $this->assertNotNull($provider->getThumbnail($file, 256, 256));
+        $this->assertSame(['OWNPNG'], $provider->received);
+    }
+
     public function testAnStlTooLargeIsLeftToTheBrowser(): void
     {
         $file = $this->file('part.stl', 7, '"e1"');
-        $file->method('getSize')->willReturn(StlRenderer::MAX_BYTES + 1);
-        $file->expects($this->never())->method('getContent');
+        $file->method('getSize')->willReturn(ModelDrawingService::MAX_BYTES + 1);
+        $file->expects($this->never())->method('fopen');
         $this->thumbnails->method('has')->willReturn(false);
         $this->thumbnails->method('get')->willReturn(null);
 

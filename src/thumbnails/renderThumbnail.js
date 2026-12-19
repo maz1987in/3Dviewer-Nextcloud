@@ -35,7 +35,7 @@ const PNG = 'image/png'
  * How much stronger the lights are than the viewer's. Three's lights are in physical units,
  * where a white surface facing a light of intensity 1 shows 1/π of it. In the viewer's scene
  * that is a matter of taste; a small picture of a plain grey model all but vanished on the
- * dark theme. At π, a surface facing the light shows its own colour. StlRenderer.php draws
+ * dark theme. At π, a surface facing the light shows its own colour. MeshRenderer.php draws
  * the server's thumbnails under the same light.
  */
 const LIGHT_STRENGTH = Math.PI
