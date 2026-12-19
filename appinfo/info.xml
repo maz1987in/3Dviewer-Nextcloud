@@ -22,7 +22,7 @@
 - **BIM and architecture:** IFC, dotbim (.bim), Rhino (.3dm)
 - **Scans:** LAS, LAZ, E57, PCD, XYZ and PLY point clouds, coloured by colour, height, intensity or classification
 - **Gaussian splats:** .splat, .spz and splat .ply, the photo-real captures phone apps make
-- **G-code:** .gcode, .bgcode, .gco, .nc, .acode, .g, .gx, .g3drem, .makerbot, .thing, drawn as toolpaths layer by layer, and sliced .gcode.3mf
+- **G-code:** .gcode, .bgcode, .gco, .nc, .acode, .g, .gx, .g3drem, .makerbot, .thing, drawn as toolpaths layer by layer, in a slicer's colours, and sliced .gcode.3mf with every plate
 - **Compression:** Draco geometry and KTX2/Basis textures
 
 **Look closer**
@@ -65,6 +65,7 @@ Built on Three.js. Free and open source (AGPL). If it helps you, a rating here h
 	<screenshot>https://raw.githubusercontent.com/maz1987in/3Dviewer-Nextcloud/main/img/screenshots/06-send-to-slicer.png</screenshot>
 	<screenshot>https://raw.githubusercontent.com/maz1987in/3Dviewer-Nextcloud/main/img/screenshots/07-parts-panel.png</screenshot>
 	<screenshot>https://raw.githubusercontent.com/maz1987in/3Dviewer-Nextcloud/main/img/screenshots/08-link-preview.png</screenshot>
+	<screenshot>https://raw.githubusercontent.com/maz1987in/3Dviewer-Nextcloud/main/img/screenshots/09-gcode-by-type.png</screenshot>
 	<donation title="Donate to the developers with PayPal" type="paypal">https://www.paypal.com/ncp/payment/KZCB3XTCHGKZC</donation>
 	<dependencies>
 		<nextcloud min-version="31" max-version="35"/>

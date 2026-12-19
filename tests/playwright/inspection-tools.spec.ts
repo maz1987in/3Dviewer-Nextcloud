@@ -10,7 +10,7 @@ import http from 'http'
 import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
-import { unzipSync, strFromU8 } from 'three/examples/jsm/libs/fflate.module.js'
+import { strFromU8, strToU8, unzipSync, zipSync } from 'three/examples/jsm/libs/fflate.module.js'
 
 const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 // Three layers, with a Z-hop in the first, so the slider must read "of 3" rather than "of 4"
@@ -82,7 +82,21 @@ function cubeStl() {
 	return ['solid cube', ...facets, 'endsolid cube'].join('\n')
 }
 
+// Two plates, as Bambu Studio saves a sliced project: G-code and a 3D model with nothing in it
+function slicedPlates() {
+	const plate = (layers: number) => ['; BambuStudio 02.01.00.59', 'M83', ...Array.from({ length: layers }, (_, i) => [
+		`G1 Z${((i + 1) * 0.2).toFixed(1)}`, 'G1 X0 Y0', '; FEATURE: Outer wall', 'G1 X20 E1', 'G1 Y20 E1', '; FEATURE: Sparse infill', 'G1 X0 Y0 E1',
+	]).flat()].join('\n')
+	return Buffer.from(zipSync({
+		'3D/3dmodel.model': strToU8('<?xml version="1.0"?><model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><resources/><build/></model>'),
+		'_rels/.rels': strToU8('<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/3dmodel.model" Id="r" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>'),
+		'Metadata/plate_1.gcode': strToU8(plate(3)),
+		'Metadata/plate_2.gcode': strToU8(plate(5)),
+	}))
+}
+
 const MODELS = {
+	sliced: { id: 5050, name: 'plates.gcode.3mf', body: slicedPlates() },
 	gcode: { id: 4242, name: 'print.gcode', body: GCODE },
 	cube: { id: 4343, name: 'cube.obj', body: CUBE_OBJ },
 	// A second cube, opened after the first in the same viewer
@@ -478,6 +492,33 @@ test.describe('Inspection tools', () => {
 		await slider.focus()
 		await page.keyboard.press('ArrowRight')
 		await expect(panel).toContainText('Layer 2 of 3')
+		expect(errors).toEqual([])
+	})
+
+	test('a sliced 3MF shows the plate picked, coloured by type', async ({ page }) => {
+		const { errors } = await openLoadedViewer(page, server.url, 'sliced')
+		const layers = page.locator('.gcode-layers')
+		await expect(layers).toContainText('Layer 3 of 3')
+
+		const colours = page.getByLabel('Toolpath colors')
+		await expect(page.locator('.gcode-legend')).toHaveCount(0)
+		await colours.selectOption('feature')
+		await expect(page.locator('.gcode-legend li')).toHaveText(['Outer wall', 'Infill'])
+
+		const plates = page.getByRole('combobox', { name: 'Plate' })
+		await expect(plates.locator('option')).toHaveText(['Plate 1', 'Plate 2'])
+		// The plate left behind is freed: three keeps what is not disposed of for good
+		await page.evaluate(() => {
+			const viewer = (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer;
+			(window as any).__freed = 0
+			viewer.modelRoot.children.forEach((line: any) => line.geometry.addEventListener('dispose', () => { (window as any).__freed++ }))
+		})
+		await plates.selectOption('2')
+		await expect(layers).toContainText('Layer 5 of 5')
+		expect(await page.evaluate(() => (window as any).__freed)).toBe(3)
+		await expect(plates).toHaveValue('2')
+		// The colours chosen stay for the next plate
+		await expect(colours).toHaveValue('feature')
 		expect(errors).toEqual([])
 	})
 

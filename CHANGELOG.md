@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Toolpaths in a slicer's colours, every plate of a sliced 3MF, and thumbnails of STL files drawn by the server.
+
+### Added
+- G-code can be coloured by type: outer and inner walls, infill, top surfaces, bridges, support and more, with a legend, as slicers show it. It reads the comments of PrusaSlicer, OrcaSlicer, Bambu Studio, Cura and Simplify3D. Choose it under Toolpath colors in Tools, or with the palette button.
+- A sliced 3MF with several plates has a plate picker in Tools.
+- STL files up to 50 MB get their thumbnail from the server, so the mobile apps and folders nobody has opened in a browser show them too.
+
+### Changed
+- Thumbnails are lit more strongly: models without colours of their own were so dark that they were hard to see on the dark theme. Thumbnails already made stay as they are until the file changes.
+
+### Fixed
+- Large prints from Bambu Studio and other slicers that lift the nozzle between moves were slow to turn (8 frames a second for a 433-layer print, now 60), and their statistics gave far too many layers.
+- Files opened one after another in the same page stayed in memory, up to hundreds of megabytes for large models. Each is now freed when the next one opens.
+- STL files without normals, as many programs write them, were drawn solid black.
+
 ## [3.18.0] - 2026-12-19
 
 G-code from today's slicers opens whole, binary and Bambu files included, files show the picture their slicer saved in them, and the viewer is complete in Russian and Turkish.

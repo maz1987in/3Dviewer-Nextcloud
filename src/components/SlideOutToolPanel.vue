@@ -421,6 +421,44 @@
 										:value="explodedViewFactor"
 										@input="emit('set-exploded-factor', parseFloat($event.target.value))">
 								</div>
+								<!-- A sliced 3MF's plates, each a print of its own -->
+								<div v-if="toolpath && toolpath.plates.length > 1" class="clip-selector gcode-choice">
+									<label class="clip-label" for="gcode-plate-select">{{ t('threedviewer', 'Plate') }}</label>
+									<select id="gcode-plate-select"
+										class="clip-dropdown"
+										:value="toolpath.plate"
+										@change="emit('select-plate', parseInt($event.target.value, 10))">
+										<option v-for="plate in toolpath.plates" :key="plate" :value="plate">
+											{{ t('threedviewer', 'Plate {plate}', { plate }) }}
+										</option>
+									</select>
+								</div>
+								<!-- What the toolpath's colours mean, as a slicer's preview shows them -->
+								<div v-if="toolpath" class="tool-group gcode-colors">
+									<div class="clip-selector gcode-choice">
+										<label class="clip-label" for="gcode-color-select">{{ t('threedviewer', 'Toolpath colors') }}</label>
+										<select id="gcode-color-select"
+											class="clip-dropdown"
+											:value="gcodeColorMode"
+											@change="emit('set-gcode-color-mode', $event.target.value)">
+											<option value="gradient">
+												{{ t('threedviewer', 'Gradient') }}
+											</option>
+											<option v-if="toolpath.features.length" value="feature">
+												{{ t('threedviewer', 'By type') }}
+											</option>
+											<option value="single">
+												{{ t('threedviewer', 'Single colour') }}
+											</option>
+										</select>
+									</div>
+									<ul v-if="gcodeColorMode === 'feature'" class="gcode-legend">
+										<li v-for="feature in toolpath.features" :key="feature.id">
+											<span class="gcode-swatch" :style="{ backgroundColor: feature.color }" aria-hidden="true" />
+											{{ featureLabel(feature.id) }}
+										</li>
+									</ul>
+								</div>
 								<!-- G-code layers: step through a print the way a slicer preview does -->
 								<div v-if="gcodeLayerCount > 1" class="tool-group gcode-layers">
 									<label class="tool-label-small" for="gcode-layer-slider">
@@ -957,6 +995,9 @@ export default {
 		explodedViewActive: { type: Boolean, default: false },
 		explodedViewAvailable: { type: Boolean, default: false },
 		explodedViewFactor: { type: Number, default: 0 },
+		// A toolpath's kinds of move and plates, null for any other model
+		toolpath: { type: Object, default: null },
+		gcodeColorMode: { type: String, default: 'gradient' }, // 'single' | 'feature' | 'gradient'
 		// G-code layer slider
 		gcodeLayerCount: { type: Number, default: 0 },
 		gcodeLayer: { type: Number, default: 0 },
@@ -1042,6 +1083,8 @@ export default {
 		'remove-bookmark',
 		'toggle-exploded-view',
 		'set-exploded-factor',
+		'set-gcode-color-mode',
+		'select-plate',
 		'set-gcode-layer',
 		'toggle-gcode-single-layer',
 		'set-render-mode',
@@ -1276,6 +1319,20 @@ export default {
 		})
 
 		// G-code heights are printer coordinates, in millimetres
+		// The kinds of move, as slicers name them (gcode/features.js)
+		const featureLabel = (id) => ({
+			outerWall: t('threedviewer', 'Outer wall'),
+			innerWall: t('threedviewer', 'Inner wall'),
+			overhang: t('threedviewer', 'Overhang'),
+			infill: t('threedviewer', 'Infill'),
+			solidInfill: t('threedviewer', 'Solid infill'),
+			topSurface: t('threedviewer', 'Top surface'),
+			bridge: t('threedviewer', 'Bridge'),
+			support: t('threedviewer', 'Support material'),
+			supportInterface: t('threedviewer', 'Support interface'),
+			adhesion: t('threedviewer', 'Skirt, brim and prime tower'),
+		}[id] ?? t('threedviewer', 'Other'))
+
 		const gcodeLayerHeight = computed(() => (props.gcodeLayerZ === null
 			? ''
 			: t('threedviewer', 'Height {height} mm', { height: Number(props.gcodeLayerZ).toFixed(2) })))
@@ -1331,6 +1388,7 @@ export default {
 			renderModeOptions,
 			gcodeLayerValueText,
 			gcodeLayerHeight,
+			featureLabel,
 			// The rows print their hints from the shared table, so the template needs it.
 			shortcutKey,
 			isOpen,
@@ -1618,6 +1676,34 @@ export default {
 
 .gcode-layer-z {
 	font-family: var(--tdv-font-mono);
+}
+
+.gcode-choice {
+	padding-inline: 10px;
+}
+
+.gcode-legend {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+	gap: 4px 12px;
+	margin: 0;
+	padding: 0 10px 8px;
+	list-style: none;
+	font-size: 12px;
+	color: var(--tdv-color-text-secondary);
+}
+
+.gcode-legend li {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.gcode-swatch {
+	flex: none;
+	width: 12px;
+	height: 12px;
+	border-radius: 3px;
 }
 
 /* Clip selector */

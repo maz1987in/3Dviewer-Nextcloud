@@ -7,6 +7,7 @@ namespace OCA\ThreeDViewer\Tests\Unit\Preview;
 use OCA\ThreeDViewer\Constants\SupportedFormats;
 use OCA\ThreeDViewer\Preview\ModelPreviewProvider;
 use OCA\ThreeDViewer\Service\EmbeddedThumbnailService;
+use OCA\ThreeDViewer\Service\StlRenderer;
 use OCA\ThreeDViewer\Service\ThumbnailService;
 use OCP\Files\File;
 use OCP\Files\FileInfo;
@@ -43,7 +44,7 @@ class ModelPreviewProviderTest extends TestCase
 
     private function provider(?IImage $image = null): RecordingProvider
     {
-        $provider = new RecordingProvider($this->thumbnails, $this->embedded, $this->logger);
+        $provider = new RecordingProvider($this->thumbnails, $this->embedded, new StlRenderer(), $this->logger);
         $provider->image = $image;
 
         return $provider;
@@ -126,6 +127,33 @@ class ModelPreviewProviderTest extends TestCase
         $this->embedded->expects($this->never())->method('extract');
 
         $this->assertNotNull($this->provider($this->image())->getThumbnail($this->file('part.gcode', 7, '"e1"'), 256, 256));
+    }
+
+    public function testTheServerDrawsAnStlAndKeepsIt(): void
+    {
+        $triangle = pack('g12v', 0, 0, 0, 0, 0, 0, 10, 0, 0, 0, 10, 5, 0);
+        $file = $this->file('part.STL', 7, '"e1"');
+        $file->method('getSize')->willReturn(134);
+        $file->method('getContent')->willReturn(str_repeat("\0", 80) . pack('V', 1) . $triangle);
+        $this->thumbnails->method('has')->willReturn(false);
+        $this->thumbnails->method('get')->willReturn(null);
+        $this->thumbnails->expects($this->once())->method('store')->with(7, '"e1"', $this->stringStartsWith("\x89PNG"));
+        $image = $this->image();
+
+        $this->assertTrue($this->provider()->isAvailable($file));
+        $this->assertSame($image, $this->provider($image)->getThumbnail($file, 256, 256));
+    }
+
+    public function testAnStlTooLargeIsLeftToTheBrowser(): void
+    {
+        $file = $this->file('part.stl', 7, '"e1"');
+        $file->method('getSize')->willReturn(StlRenderer::MAX_BYTES + 1);
+        $file->expects($this->never())->method('getContent');
+        $this->thumbnails->method('has')->willReturn(false);
+        $this->thumbnails->method('get')->willReturn(null);
+
+        $this->assertFalse($this->provider()->isAvailable($file));
+        $this->assertNull($this->provider()->getThumbnail($file, 256, 256));
     }
 
     public function testAvailableOnlyForCurrentVersion(): void

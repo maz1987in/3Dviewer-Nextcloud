@@ -985,6 +985,7 @@
 <script>
 import { ref, shallowRef, reactive, markRaw, toRaw, onMounted, onBeforeUnmount, watch, computed, nextTick, defineAsyncComponent } from 'vue'
 import { disposeSplat } from '../splats/disposeSplat.js'
+import { disposeObject } from '../utils/three-utils.js'
 import ViewerIcon from './ViewerIcon.vue'
 import * as THREE from 'three'
 import { NcProgressBar, NcButton } from '@nextcloud/vue'
@@ -1048,6 +1049,7 @@ import { useWebXR } from '../composables/useWebXR.js'
 import { useViewInAR } from '../composables/useViewInAR.js'
 import { logger } from '../utils/logger.js'
 import { setViewerWireframe } from '../utils/viewerMaterialProps.js'
+import { featuresIn } from '../gcode/features.js'
 import { applyGcodeColorScheme } from '../utils/gcodeColorScheme.js'
 import { VIEWER_CONFIG } from '../config/viewer-config.js'
 import { POINT_SIZE } from '../pointclouds/limits.js'
@@ -1105,7 +1107,7 @@ export default {
 		ambientLightIntensity: { type: Number, default: 2.0 },
 		directionalLightIntensity: { type: Number, default: 1.0 },
 		// G-code toolpath color props (from App topbar)
-		gcodeColorMode: { type: String, default: 'gradient' }, // 'single' | 'gradient'
+		gcodeColorMode: { type: String, default: 'gradient' }, // 'single' | 'feature' | 'gradient'
 		gcodeSingleColor: { type: String, default: '#ff5722' },
 		// Thumbnail generation
 		enableThumbnails: { type: Boolean, default: true },
@@ -1712,6 +1714,9 @@ export default {
 			}
 		}
 
+		// The plate picked from a sliced 3MF that holds several, for that file only
+		let chosenPlate = null
+
 		/**
 		 * Load a 3D model from file ID
 		 * @param {string|number} fileId - Nextcloud file ID
@@ -1819,6 +1824,7 @@ export default {
 					// background thumbnail draws; setGcodeColorScheme below shows the
 					// viewer's choice over it, through the registry a thumbnail reads
 					gcodeOptions: { colorMode: 'gradient' },
+					plate: chosenPlate?.fileId === fileId ? chosenPlate.plate : null,
 				})
 
 				if (loadedModel && loadedModel.object3D) {
@@ -2099,13 +2105,13 @@ export default {
 					if (skipped) {
 						warnings.push(skipped)
 					}
-					// A sliced 3MF with several plates shows the first
-					const slicedPlate = modelRoot.value.userData?.slicedPlate
-					if (slicedPlate?.plates > 1) {
+					// A sliced 3MF with several plates shows the first until another is picked
+					const slicedPlate = modelRoot.value.userData?.slicedPlate ?? null
+					if (slicedPlate?.plates.length > 1 && chosenPlate?.fileId !== fileId) {
 						warnings.push({
 							type: 'info',
-							title: t('threedviewer', 'Plate {plate} of {count}', { plate: slicedPlate.plate, count: slicedPlate.plates }),
-							message: t('threedviewer', 'This file holds several sliced plates. The first one is shown.'),
+							title: t('threedviewer', 'Plate {plate}', { plate: slicedPlate.plate }),
+							message: t('threedviewer', 'This file holds several sliced plates. Choose another one in Tools.'),
 							timeout: 8000,
 						})
 					}
@@ -2118,7 +2124,9 @@ export default {
 						filename,
 						pointCloud: cloud ? { ...pointCloudSummary(cloud), ...pointCloud.value } : null,
 						splat: splatMeta ? { ...splatSummary(splatMeta), ...splat.value } : null,
-						toolpath: modelRoot.value.name === 'GCodeToolpath',
+						toolpath: modelRoot.value.name === 'GCodeToolpath'
+							? { features: featuresIn(modelRoot.value), plate: slicedPlate?.plate ?? null, plates: slicedPlate?.plates ?? [] }
+							: null,
 					})
 					logger.info('ThreeViewer', 'Model loaded successfully')
 
@@ -2163,17 +2171,20 @@ export default {
 					// The model and the status both belong to this load; the model is not
 					// read back from modelRoot, which another load may have replaced by now.
 					const model = loadedModel.object3D
-					scheduleCapture({
-						fileId: Number(fileId),
-						extension,
-						object3D: model,
-						statuses: thumbnailStatus,
-						// The dependency cache is not keyed by version; a cached companion
-						// skips the capture rather than freeze an old texture into it
-						sourceFiles: loadedModel.sourceFiles,
-						// Skip when another model replaced this one in the meantime
-						isCurrent: () => modelRoot.value === model,
-					})
+					// The thumbnail is of the first plate, whichever is being looked at
+					if (!slicedPlate || slicedPlate.plate === slicedPlate.plates[0]) {
+						scheduleCapture({
+							fileId: Number(fileId),
+							extension,
+							object3D: model,
+							statuses: thumbnailStatus,
+							// The dependency cache is not keyed by version; a cached companion
+							// skips the capture rather than freeze an old texture into it
+							sourceFiles: loadedModel.sourceFiles,
+							// Skip when another model replaced this one in the meantime
+							isCurrent: () => modelRoot.value === model,
+						})
+					}
 				} else {
 					// Don't fallback to demo scene - let error state handle it
 					throw new Error('Model loaded but no object3D returned')
@@ -5548,6 +5559,55 @@ export default {
 			}
 		})
 
+		// Take the model shown off the screen, and what belongs to it, before another loads
+		const clearShownModel = () => {
+			// A splat's splats are freed with it
+			dropSplatHost()
+			splat.value = null
+			if (modelRoot.value) {
+				scene.value.remove(modelRoot.value)
+				// three keeps a geometry's arrays until it is disposed of, so without this every
+				// file or plate opened in the same page stays in memory
+				disposeObject(modelRoot.value)
+				disposeSplat(modelRoot.value)
+				modelRoot.value = null
+				modelSourceFiles.value = null
+			}
+			partsApi.value?.clear()
+			partsRoot = null
+
+			// The last file's notes go with it, now: left until the next file's notes load,
+			// they read in the wrong unit meanwhile, and stay if it cannot be opened
+			// (useSharedNotes.leave: a text edit still waiting is saved to that file first,
+			// and nothing is deleted on the server)
+			sharedNotes.leave()
+
+			// Clear model stats
+			modelStatsComposable.clearStats()
+			fileUnit.reset()
+			fileUp.reset()
+			pointCloud.value = null
+			applySourceUnits(null, null)
+		}
+
+		/**
+		 * Show another plate of the sliced 3MF that is open.
+		 *
+		 * @param {number} plate - The plate's number in the file
+		 */
+		const selectPlate = async (plate) => {
+			if (activeLoad !== null || initializing.value) {
+				return
+			}
+			chosenPlate = { fileId: props.fileId, plate }
+			clearShownModel()
+			try {
+				await loadModel(props.fileId)
+			} catch {
+				// Logged and reported by loadModel
+			}
+		}
+
 		// Watch for fileId changes to reload model when file is selected from navigation
 		// Also watch filename and dir to ensure they're updated before loading
 		watch([() => props.fileId, () => props.filename, () => props.dir], async ([newFileId, newFilename, newDir], [oldFileId]) => {
@@ -5563,30 +5623,8 @@ export default {
 					dir: newDir || props.dir,
 				})
 
-				// Clear previous model; a splat's splats are freed with it
-				dropSplatHost()
-				splat.value = null
-				if (modelRoot.value) {
-					scene.value.remove(modelRoot.value)
-					disposeSplat(modelRoot.value)
-					modelRoot.value = null
-					modelSourceFiles.value = null
-				}
-				partsApi.value?.clear()
-				partsRoot = null
-
-				// The last file's notes go with it, now: left until the next file's notes load,
-				// they read in the wrong unit meanwhile, and stay if it cannot be opened
-				// (useSharedNotes.leave: a text edit still waiting is saved to that file first,
-				// and nothing is deleted on the server)
-				sharedNotes.leave()
-
-				// Clear model stats
-				modelStatsComposable.clearStats()
-				fileUnit.reset()
-				fileUp.reset()
-				pointCloud.value = null
-				applySourceUnits(null, null)
+				chosenPlate = null
+				clearShownModel()
 
 				// Load new model (loadModel will use updated props.filename and props.dir)
 				try {
@@ -5980,6 +6018,7 @@ export default {
 			partsApi,
 			loadParts,
 			gcodeLayers,
+			selectPlate,
 			renderMode,
 			setRenderMode,
 

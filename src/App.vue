@@ -92,7 +92,7 @@
 					:has-animations="hasAnimationsComputed"
 					:is-animation-playing="isAnimationPlayingComputed"
 					:is-gcode-model="isGcodeModel"
-					:gcode-color-mode="gcodeColorMode"
+					:gcode-color-mode="shownGcodeColorMode"
 					:gcode-single-color="gcodeSingleColor"
 					:webxr-supported="webxrSupported && !isOff('vr')"
 					:webxr-active="webxrActive"
@@ -159,6 +159,8 @@
 					:exploded-view-active="explodedViewActive"
 					:exploded-view-available="explodedViewAvailable"
 					:exploded-view-factor="explodedViewFactor"
+					:toolpath="toolpath"
+					:gcode-color-mode="shownGcodeColorMode"
 					:gcode-layer-count="gcodeLayerCount"
 					:gcode-layer="gcodeLayer"
 					:gcode-layer-z="gcodeLayerZ"
@@ -228,6 +230,8 @@
 					@apply-lighting-preset="onApplyLightingPreset"
 					@toggle-exploded-view="onToggleExplodedView"
 					@set-exploded-factor="onSetExplodedFactor"
+					@set-gcode-color-mode="setGcodeColorMode"
+					@select-plate="$refs.viewer?.selectPlate($event)"
 					@set-gcode-layer="onSetGcodeLayer"
 					@toggle-gcode-single-layer="onToggleGcodeSingleLayer"
 					@set-render-mode="onSetRenderMode"
@@ -249,7 +253,7 @@
 					:show-axes="axes"
 					:wireframe="wireframe"
 					:background="background"
-					:gcode-color-mode="gcodeColorMode"
+					:gcode-color-mode="shownGcodeColorMode"
 					:gcode-single-color="gcodeSingleColor"
 					:show-controller="showController"
 					:persist-controller-position="persistControllerPosition"
@@ -453,7 +457,8 @@ export default {
 			// G-code toolpath color state for topbar controls
 			gcodeColorMode: 'gradient',
 			gcodeSingleColor: '#ff5722',
-			isGcodeModel: false,
+			// For a toolpath: its kinds of move, and the plates of a sliced 3MF
+			toolpath: null,
 			// Clipping plane state
 			clippingActive: false,
 			clippingMode: 'plane', // 'plane' | 'box'
@@ -504,6 +509,13 @@ export default {
 		}
 	},
 	computed: {
+		isGcodeModel() {
+			return this.toolpath !== null
+		},
+		// "By type" stays chosen for the next file, but shows the gradient in one that names no types
+		shownGcodeColorMode() {
+			return this.gcodeColorMode === 'feature' && !this.toolpath?.features.length ? 'gradient' : this.gcodeColorMode
+		},
 		canRecordVideo() {
 			return canRecordVideo()
 		},
@@ -605,8 +617,8 @@ export default {
 		// Initialize persisted G-code color preferences
 		try {
 			const savedMode = localStorage.getItem('threedviewer.gcodeColorMode')
-			if (savedMode === 'gradient') {
-				this.gcodeColorMode = 'gradient'
+			if (savedMode === 'gradient' || savedMode === 'feature') {
+				this.gcodeColorMode = savedMode
 			} else if (savedMode === 'single') {
 				// Migrate old single-color default to gradient for better contrast
 				this.gcodeColorMode = 'gradient'
@@ -1083,7 +1095,11 @@ export default {
 
 		// G-code color controls (topbar)
 		onToggleGcodeColorMode() {
-			this.gcodeColorMode = this.gcodeColorMode === 'single' ? 'gradient' : 'single'
+			const modes = this.toolpath?.features.length ? ['gradient', 'feature', 'single'] : ['gradient', 'single']
+			this.setGcodeColorMode(modes[(modes.indexOf(this.shownGcodeColorMode) + 1) % modes.length])
+		},
+		setGcodeColorMode(mode) {
+			this.gcodeColorMode = mode
 			try { localStorage.setItem('threedviewer.gcodeColorMode', this.gcodeColorMode) } catch (_) {}
 			this.$refs.viewer?.setGcodeColorScheme?.(this.gcodeColorMode, this.gcodeSingleColor)
 		},
@@ -1324,7 +1340,7 @@ export default {
 			this.loadPublicShares()
 
 			// A toolpath has its own tools; a sliced 3MF is one too, so it is not the name that tells
-			this.isGcodeModel = Boolean(meta.toolpath)
+			this.toolpath = meta.toolpath ?? null
 
 			// Update cache stats immediately after model loads (files may have been cached)
 			await this.updateCacheStats()

@@ -6,6 +6,7 @@ namespace OCA\ThreeDViewer\Preview;
 
 use OCA\ThreeDViewer\Constants\SupportedFormats;
 use OCA\ThreeDViewer\Service\EmbeddedThumbnailService;
+use OCA\ThreeDViewer\Service\StlRenderer;
 use OCA\ThreeDViewer\Service\ThumbnailService;
 use OCP\Files\File;
 use OCP\Files\FileInfo;
@@ -23,8 +24,8 @@ use Psr\Log\LoggerInterface;
  * file id and ETag serves any reader and never serves a thumbnail of an older version.
  *
  * A file with none yet may carry a picture of itself, as G-code, 3MF and FreeCAD files do
- * (EmbeddedThumbnailService). That one is stored as the version's thumbnail the first time
- * it is asked for, so clients without a browser, such as the mobile apps, see it too.
+ * (EmbeddedThumbnailService), and an STL is drawn here (StlRenderer). Either is stored as the
+ * version's thumbnail the first time it is asked for, so clients without a browser, such as the mobile apps, see it too.
  *
  * This provider can be enabled/disabled by Nextcloud admins via the
  * `enabledPreviewProviders` config option in config/config.php:
@@ -44,6 +45,7 @@ class ModelPreviewProvider implements IProviderV2
     public function __construct(
         private readonly ThumbnailService $thumbnailService,
         private readonly EmbeddedThumbnailService $embedded,
+        private readonly StlRenderer $stl,
         private readonly LoggerInterface $logger,
     ) {
     }
@@ -65,7 +67,7 @@ class ModelPreviewProvider implements IProviderV2
      * Check if this provider can generate a preview for a given file.
      *
      * True if there is a stored thumbnail for the file's current version, or if the file
-     * is of a kind that may carry its own: this runs for every file of a listing, so the
+     * is of a kind that may carry its own or that the server draws: this runs for every file of a listing, so the
      * file is not opened to find out. Nextcloud falls back to the filetype icon when
      * getThumbnail() then finds none, and for files that haven't been viewed yet.
      *
@@ -82,7 +84,7 @@ class ModelPreviewProvider implements IProviderV2
         if ($key === null) {
             return false;
         }
-        if ($this->embedded->mayHold(pathinfo($file->getName(), PATHINFO_EXTENSION))) {
+        if ($this->embedded->mayHold(pathinfo($file->getName(), PATHINFO_EXTENSION)) || $this->canDraw($file)) {
             return true;
         }
 
@@ -119,7 +121,7 @@ class ModelPreviewProvider implements IProviderV2
         }
 
         try {
-            $bytes = $this->thumbnailService->get($key[0], $key[1]) ?? $this->takeEmbedded($file, $key[0], $key[1]);
+            $bytes = $this->thumbnailService->get($key[0], $key[1]) ?? $this->make($file, $key[0], $key[1]);
             if ($bytes === null) {
                 return null;
             }
@@ -143,11 +145,21 @@ class ModelPreviewProvider implements IProviderV2
     }
 
     /**
-     * The picture the file carries, kept as its thumbnail from now on.
+     * Whether the server draws this file itself: an STL of a size it draws in a moment.
      */
-    private function takeEmbedded(File $file, int $fileId, string $etag): ?string
+    private function canDraw(FileInfo $file): bool
     {
-        $png = $this->embedded->extract($file);
+        return strtolower(pathinfo($file->getName(), PATHINFO_EXTENSION)) === 'stl'
+            && $file->getSize() > 0
+            && $file->getSize() <= StlRenderer::MAX_BYTES;
+    }
+
+    /**
+     * The picture the file carries, or one drawn here, kept as its thumbnail from now on.
+     */
+    private function make(File $file, int $fileId, string $etag): ?string
+    {
+        $png = $this->canDraw($file) ? $this->stl->render($file->getContent()) : $this->embedded->extract($file);
         if ($png === null) {
             return null;
         }
@@ -155,8 +167,8 @@ class ModelPreviewProvider implements IProviderV2
         try {
             $this->thumbnailService->store($fileId, $etag, $png);
         } catch (\Throwable $e) {
-            // Shown all the same; it is read out of the file again next time
-            $this->logger->warning('Could not store the thumbnail a model carries', ['exception' => $e, 'fileId' => $fileId]);
+            // Shown all the same; it is made again next time
+            $this->logger->warning('Could not store the thumbnail made of a model', ['exception' => $e, 'fileId' => $fileId]);
         }
 
         return $png;

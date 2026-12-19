@@ -95,7 +95,7 @@ describe('renderThumbnail', () => {
 		expect(mockRenderers[0].dispose).toHaveBeenCalled()
 	})
 
-	it('renders with the viewer camera and the default lighting preset', async () => {
+	it('renders with the viewer camera and the default lighting preset, strong enough to show a surface in its own colour', async () => {
 		await renderThumbnail(cube(), { canvas: domCanvas() })
 
 		const camera = mockRenderers[0].render.mock.calls[0][1]
@@ -106,10 +106,10 @@ describe('renderThumbnail', () => {
 		const ambient = children.find(c => c.isAmbientLight)
 		const directional = children.find(c => c.isDirectionalLight)
 		const point = children.find(c => c.isPointLight)
-		expect(ambient.intensity).toBe(preset.ambient.intensity)
-		expect(directional.intensity).toBe(preset.directional.intensity)
+		expect(ambient.intensity).toBe(preset.ambient.intensity * Math.PI)
+		expect(directional.intensity).toBe(preset.directional.intensity * Math.PI)
 		expect(directional.position.toArray()).toEqual([preset.directional.x, preset.directional.y, preset.directional.z])
-		expect(point.intensity).toBe(preset.point.intensity)
+		expect(point.intensity).toBe(preset.point.intensity * Math.PI)
 	})
 
 	it('uses a custom field of view', async () => {

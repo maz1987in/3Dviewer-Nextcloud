@@ -55,7 +55,7 @@
 			<button v-if="isGcodeModel"
 				:aria-label="t('threedviewer', 'Toggle toolpath color mode')"
 				class="tdv-btn tdv-btn--icon tdv-btn--on-canvas"
-				:title="gcodeColorMode === 'single' ? t('threedviewer', 'Color: Single') : t('threedviewer', 'Color: Gradient')"
+				:title="gcodeColorTitle"
 				@click="$emit('toggle-gcode-color-mode')">
 				<ViewerIcon name="palette" :size="20" />
 			</button>
@@ -166,7 +166,7 @@ export default {
 		arState: { type: String, default: 'idle' },
 		// G-code toolpath color controls
 		isGcodeModel: { type: Boolean, default: false },
-		gcodeColorMode: { type: String, default: 'single' }, // 'single' | 'gradient'
+		gcodeColorMode: { type: String, default: 'single' }, // 'single' | 'feature' | 'gradient'
 		gcodeSingleColor: { type: String, default: '#ff5722' },
 	},
 
@@ -211,6 +211,11 @@ export default {
 		 */
 		const modelFormat = computed(() => getFormatLabel(props.modelName))
 
+		const gcodeColorTitle = computed(() => ({
+			single: t('threedviewer', 'Color: Single'),
+			feature: t('threedviewer', 'Color: By type'),
+		}[props.gcodeColorMode] ?? t('threedviewer', 'Color: Gradient')))
+
 		/** Which of the three status colours the dot takes. */
 		const fpsHealth = computed(() => {
 			if (!props.fps) return 'unknown'
@@ -225,6 +230,7 @@ export default {
 			onViewInAr,
 			performanceText,
 			modelFormat,
+			gcodeColorTitle,
 			fpsHealth,
 		}
 	},
