@@ -61,9 +61,9 @@ class GlbReaderTest extends DrawingTestCase
     {
         $png = self::drawn(self::glb());
 
-        self::assertColor([132, 68, 2], $png, self::FRONT);
-        self::assertColor([175, 93, 8], $png, self::TOP);
-        self::assertColor([176, 93, 9], $png, self::RIGHT);
+        self::assertColor([165, 86, 9], $png, self::FRONT);
+        self::assertColor([197, 107, 30], $png, self::TOP);
+        self::assertColor([190, 103, 27], $png, self::RIGHT);
     }
 
     public function testAnUnlitColorIsShownAsItIs(): void
@@ -86,9 +86,9 @@ class GlbReaderTest extends DrawingTestCase
             ['scale' => [-1, 1, 1]],
         ] as $placement) {
             $png = self::drawn(self::glb(['nodes.0' => ['mesh' => 0, ...$placement]]));
-            self::assertColor([132, 68, 2], $png, self::FRONT);
-            self::assertColor([175, 93, 8], $png, self::TOP);
-            self::assertColor([176, 93, 9], $png, self::RIGHT);
+            self::assertColor([165, 86, 9], $png, self::FRONT);
+            self::assertColor([197, 107, 30], $png, self::TOP);
+            self::assertColor([190, 103, 27], $png, self::RIGHT);
         }
     }
 
@@ -102,7 +102,7 @@ class GlbReaderTest extends DrawingTestCase
             'bufferViews.2' => ['buffer' => 0, 'byteOffset' => 168, 'byteLength' => 96],
         ], str_repeat(pack('g3', 1, 0, 0), 8));
 
-        self::assertColor([175, 93, 8], self::drawn($up), self::FRONT, 8);
+        self::assertColor([197, 107, 30], self::drawn($up), self::FRONT, 8);
     }
 
     /** @return array<string, array{array<string, mixed>}> */

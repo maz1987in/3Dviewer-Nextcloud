@@ -22,6 +22,7 @@ import {
 } from 'three'
 import { DEFAULT_CAMERA_FOV } from '../config/cameraDefaults.js'
 import { LIGHT_LAYOUT, LIGHTING_PRESETS } from '../config/lightingPresets.js'
+import { createMetalReflections } from '../utils/metalReflections.js'
 import { withOwnDisplayState } from '../utils/ownDisplayState.js'
 import { computeCameraFit } from './cameraFit.js'
 import { EmptyModelError } from './errors.js'
@@ -39,6 +40,13 @@ const PNG = 'image/png'
  * the server's thumbnails under the same light.
  */
 const LIGHT_STRENGTH = Math.PI
+
+/**
+ * How bright the room metals reflect is. Under lamps this strong a brighter one turns a white
+ * model flat, and to glTF a model that names no material is white metal. MeshRenderer.php has
+ * the same room.
+ */
+const REFLECTION_STRENGTH = 0.25
 
 /**
  * Add the default lighting preset to a scene.
@@ -109,6 +117,7 @@ export async function renderThumbnail(object3D, { canvas, size = DEFAULT_SIZE, f
 	const originalParent = object3D.parent
 	const originalIndex = originalParent ? originalParent.children.indexOf(object3D) : -1
 	const scene = new Scene()
+	const reflections = createMetalReflections(renderer, REFLECTION_STRENGTH)
 	let moved = false
 	// A splat is drawn by Spark, after its sort for the camera (splats/sparkHost.js)
 	const splat = Boolean(object3D.userData?.tdvSplat)
@@ -163,7 +172,13 @@ export async function renderThumbnail(object3D, { canvas, size = DEFAULT_SIZE, f
 			camera.updateMatrixWorld()
 
 			if (!splat) {
-				renderer.render(scene, camera)
+				// The viewer's room belongs to the viewer's renderer, so this one has its own
+				const takeAway = reflections.apply(object3D)
+				try {
+					renderer.render(scene, camera)
+				} finally {
+					takeAway()
+				}
 			}
 		})
 		if (splat) {
@@ -185,6 +200,7 @@ export async function renderThumbnail(object3D, { canvas, size = DEFAULT_SIZE, f
 		spark?.dispose()
 		restoreModel()
 		scene.clear()
+		reflections.dispose()
 		renderer.dispose()
 		renderer.forceContextLoss()
 	}

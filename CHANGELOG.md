@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Metal no longer looks almost black. Gold, steel, chrome and metallic paint now have a room to reflect, in the viewer, when opened from Files, on shared links and in thumbnails. Models without metal look as they did. Thumbnails already made stay as they are until the file changes.
+
 ## [3.20.0] - 2026-12-19
 
 Thumbnails of simple OBJ, PLY, GLB and 3MF models without a browser.
