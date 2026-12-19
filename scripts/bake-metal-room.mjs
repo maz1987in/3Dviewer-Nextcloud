@@ -14,7 +14,7 @@
 import { Buffer } from 'node:buffer'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
-import { dirname, join, normalize } from 'node:path'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from '@playwright/test'
 
@@ -63,14 +63,18 @@ async function bake({ size, levels, blur }) {
 	return light
 }
 
+/** All the page may ask for */
+const FILES = new Map([
+	'/node_modules/three/build/three.module.js',
+	'/node_modules/three/build/three.core.js',
+	'/node_modules/three/examples/jsm/environments/RoomEnvironment.js',
+].map((path) => [path, readFileSync(join(ROOT, path))]))
+
 const server = createServer((request, response) => {
-	const path = normalize(decodeURIComponent(request.url))
-	if (path === '/') return response.setHeader('content-type', 'text/html').end(PAGE)
-	try {
-		response.setHeader('content-type', 'text/javascript').end(readFileSync(join(ROOT, path)))
-	} catch {
-		response.writeHead(404).end()
-	}
+	if (request.url === '/') return response.setHeader('content-type', 'text/html').end(PAGE)
+	const file = FILES.get(request.url)
+	if (!file) return response.writeHead(404).end()
+	response.setHeader('content-type', 'text/javascript').end(file)
 }).listen(0, '127.0.0.1')
 
 const SIZE = 64
@@ -82,7 +86,7 @@ const light = await page.evaluate(bake, { size: SIZE, levels: LEVELS, blur: 0.04
 await browser.close()
 server.close()
 
-// A byte each, in equal steps of brightness as an eye has it: from DARKEST, doubling every so many
+// A byte each, in equal steps of brightness as an eye has it
 const [darkest, brightest] = light.reduce(([low, high], v) => [Math.min(low, v), Math.max(high, v)], [Infinity, 0])
 const range = Math.log(brightest / darkest)
 const bytes = Buffer.from(light.map((v) => Math.round(Math.log(v / darkest) / range * 255)))
