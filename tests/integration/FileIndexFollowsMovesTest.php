@@ -187,15 +187,16 @@ class FileIndexFollowsMovesTest extends TestCase
 
     public function testTheModelsOfARestoredFolderAreListedAgain(): void
     {
-        $this->library();
-        $this->home->get('lib')->delete();
-        $this->assertSame([], $this->listed('lib/parts/small'));
+        // A name no other test deletes: the trash tells items apart by name and second
+        $this->library('restored');
+        $this->home->get('restored')->delete();
+        $this->assertSame([], $this->listed('restored/parts/small'));
 
-        $this->restore('lib');
+        $this->restore('restored');
 
-        $this->assertSame(['lib/top.stl'], $this->listed('lib'));
-        $this->assertSame(['lib/parts/gear.stl'], $this->listed('lib/parts'));
-        $this->assertSame(['lib/parts/small/pin.glb'], $this->listed('lib/parts/small'));
+        $this->assertSame(['restored/top.stl'], $this->listed('restored'));
+        $this->assertSame(['restored/parts/gear.stl'], $this->listed('restored/parts'));
+        $this->assertSame(['restored/parts/small/pin.glb'], $this->listed('restored/parts/small'));
     }
 
     public function testARestoredModelIsListedAgain(): void
@@ -203,7 +204,7 @@ class FileIndexFollowsMovesTest extends TestCase
         $this->home->newFolder('a')->newFile('gear.stl', 'solid')->delete();
         $this->assertSame([], $this->listed('a'));
 
-        $this->restore('gear.stl');
+        $this->restore('a/gear.stl');
 
         $this->assertSame(['a/gear.stl'], $this->listed('a'));
     }
@@ -220,10 +221,10 @@ class FileIndexFollowsMovesTest extends TestCase
         $this->assertSame(['copy/parts/small/pin.glb'], $this->listed('copy/parts/small'));
     }
 
-    /** A folder `lib` with models in it and two levels down */
-    private function library(): void
+    /** A folder with models in it and two levels down */
+    private function library(string $name = 'lib'): void
     {
-        $lib = $this->home->newFolder('lib');
+        $lib = $this->home->newFolder($name);
         $lib->newFile('top.stl', 'solid');
         $parts = $lib->newFolder('parts');
         $parts->newFile('gear.stl', 'solid');
@@ -231,18 +232,18 @@ class FileIndexFollowsMovesTest extends TestCase
     }
 
     /** Take what this test deleted out of the trash, as the Deleted files view does */
-    private function restore(string $name): void
+    private function restore(string $path): void
     {
         $this->assertNotNull(self::$user);
         $trash = Server::get(ITrashManager::class);
         foreach ($trash->listTrashRoot(self::$user) as $item) {
-            if ($item->getOriginalLocation() === $this->home->getName() . ($name === 'lib' ? '/lib' : '/a/' . $name)) {
+            if ($item->getOriginalLocation() === $this->home->getName() . '/' . $path) {
                 $trash->restoreItem($item);
 
                 return;
             }
         }
-        $this->fail("$name is not in the trash");
+        $this->fail("$path is not in the trash");
     }
 
     private function folderOfModels(string $name, int $count): Folder
