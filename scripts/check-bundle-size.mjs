@@ -153,7 +153,12 @@ const BUDGETS = [
   // that counts a model opened and the file navigation's "Open a sample model", which shows
   // before anything else loads: 433.4 KB → 434.8 KB raw, 123.7 KB → 124.1 KB gzip here (CI's
   // gzip reads about 0.5 KB more, which left main 0.3 KB under the old line).
-  { pattern: /^App-.*\.chunk\.mjs$/, name: 'app', maxRaw: 450000, maxGzip: 128500 },
+  // Raw 450 KB → 455 KB, gzip 128.5 KB → 130 KB: toolpath colours by type with their legend, and
+  // the plate picker of a sliced 3MF, all in the tools panel and the viewer's load. The
+  // types and what reads them are a chunk of their own (gcode/features.js): 435.4 KB → 438.9 KB
+  // raw, 124.7 KB → 125.8 KB gzip on CI, 0.3 KB over the old limit. Node 26's gzip reads 0.5 KB less than CI's Node 22, so a build
+  // that passes there can still fail on CI.
+  { pattern: /^App-.*\.chunk\.mjs$/, name: 'app', maxRaw: 455000, maxGzip: 130000 },
   { pattern: /^three-core-.*\.chunk\.mjs$/, name: 'three-core', maxRaw: 800000, maxGzip: 210000 }, // Three.js core
   // Three chunks are named index-<hash>: the main one, a ~280 KB one and a 250-byte one.
   // This used to separate them with /^index-[A-Z][a-z]/, written to exclude one specific
