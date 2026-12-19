@@ -31,6 +31,14 @@ export { EmptyModelError }
 
 const DEFAULT_SIZE = 512
 const PNG = 'image/png'
+/**
+ * How much stronger the lights are than the viewer's. Three's lights are in physical units,
+ * where a white surface facing a light of intensity 1 shows 1/π of it. In the viewer's scene
+ * that is a matter of taste; a small picture of a plain grey model all but vanished on the
+ * dark theme. At π, a surface facing the light shows its own colour. StlRenderer.php draws
+ * the server's thumbnails under the same light.
+ */
+const LIGHT_STRENGTH = Math.PI
 
 /**
  * Add the default lighting preset to a scene.
@@ -40,13 +48,13 @@ const PNG = 'image/png'
 function addDefaultLights(scene) {
 	const preset = LIGHTING_PRESETS.default
 
-	scene.add(new AmbientLight(LIGHT_LAYOUT.ambientColor, preset.ambient.intensity))
+	scene.add(new AmbientLight(LIGHT_LAYOUT.ambientColor, preset.ambient.intensity * LIGHT_STRENGTH))
 
-	const directional = new DirectionalLight(LIGHT_LAYOUT.directionalColor, preset.directional.intensity)
+	const directional = new DirectionalLight(LIGHT_LAYOUT.directionalColor, preset.directional.intensity * LIGHT_STRENGTH)
 	directional.position.set(preset.directional.x, preset.directional.y, preset.directional.z)
 	scene.add(directional)
 
-	const point = new PointLight(LIGHT_LAYOUT.pointColor, preset.point.intensity, LIGHT_LAYOUT.pointDistance)
+	const point = new PointLight(LIGHT_LAYOUT.pointColor, preset.point.intensity * LIGHT_STRENGTH, LIGHT_LAYOUT.pointDistance)
 	point.position.set(LIGHT_LAYOUT.pointPosition.x, LIGHT_LAYOUT.pointPosition.y, LIGHT_LAYOUT.pointPosition.z)
 	scene.add(point)
 }

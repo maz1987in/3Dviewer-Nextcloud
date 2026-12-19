@@ -1850,6 +1850,14 @@
       <code><![CDATA[ShareFileServiceTest]]></code>
     </UnusedClass>
   </file>
+  <file src="tests/unit/Service/StlRendererTest.php">
+    <UndefinedClass>
+      <code><![CDATA[TestCase]]></code>
+    </UndefinedClass>
+    <UnusedClass>
+      <code><![CDATA[StlRendererTest]]></code>
+    </UnusedClass>
+  </file>
   <file src="tests/unit/Service/ThumbnailServiceTest.php">
     <UndefinedClass>
       <code><![CDATA[TestCase]]></code>

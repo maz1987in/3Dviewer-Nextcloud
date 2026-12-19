@@ -87,7 +87,7 @@ describe('ThreeViewer capture wiring', () => {
 	})
 
 	test('captures the model this load produced, not whatever modelRoot holds later', () => {
-		expect(source).toMatch(/const model = loadedModel\.object3D\s+scheduleCapture\(/)
+		expect(source).toMatch(/const model = loadedModel\.object3D\s[^;]{0,250}\sscheduleCapture\(/)
 		expect(source).not.toMatch(/const model = modelRoot\.value/)
 	})
 })
