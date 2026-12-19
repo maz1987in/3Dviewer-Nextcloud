@@ -128,6 +128,50 @@ class FileIndexMapper extends QBMapper
     }
 
     /**
+     * The indexed folder paths of a folder and of the folders below it, in one query.
+     *
+     * @return list<string>
+     */
+    public function getFolderPathsAtOrBelow(string $userId, string $folder): array
+    {
+        $qb = $this->db->getQueryBuilder();
+        $qb->selectDistinct('folder_path')
+            ->from($this->getTableName())
+            ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId, IQueryBuilder::PARAM_STR)))
+            ->andWhere($qb->expr()->orX(
+                $qb->expr()->eq('folder_path', $qb->createNamedParameter($folder, IQueryBuilder::PARAM_STR)),
+                $qb->expr()->like('folder_path', $qb->createNamedParameter($this->db->escapeLikeParameter($folder) . '/%', IQueryBuilder::PARAM_STR)),
+            ));
+
+        $result = $qb->executeQuery();
+        $paths = array_map(strval(...), $result->fetchAll(\PDO::FETCH_COLUMN));
+        $result->closeCursor();
+
+        // A database whose LIKE ignores case could return a sibling; the caller wants this one
+        return array_values(array_filter(
+            $paths,
+            static fn (string $path): bool => $path === $folder || str_starts_with($path, $folder . '/'),
+        ));
+    }
+
+    /**
+     * Give every file indexed in one folder a new folder, in one query: what a move or a
+     * rename of the folder changes. A file's path is its folder and its name.
+     */
+    public function moveFolder(string $userId, string $from, string $to): void
+    {
+        $qb = $this->db->getQueryBuilder();
+        $qb->update($this->getTableName())
+            ->set('folder_path', $qb->createNamedParameter($to, IQueryBuilder::PARAM_STR))
+            ->set('folder_path_hash', $qb->createNamedParameter(hash('sha256', $to), IQueryBuilder::PARAM_STR))
+            ->set('path', $qb->func()->concat($qb->createNamedParameter($to === '' ? '' : $to . '/', IQueryBuilder::PARAM_STR), 'name'))
+            ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId, IQueryBuilder::PARAM_STR)))
+            ->andWhere($qb->expr()->eq('folder_path_hash', $qb->createNamedParameter(hash('sha256', $from), IQueryBuilder::PARAM_STR)))
+            ->andWhere($qb->expr()->eq('folder_path', $qb->createNamedParameter($from, IQueryBuilder::PARAM_STR)));
+        $qb->executeStatement();
+    }
+
+    /**
      * Limit a query to folder paths below a folder ('' for the user's home).
      */
     private function whereBelow(IQueryBuilder $qb, string $parentFolder): void

@@ -1009,19 +1009,27 @@
     <MissingDependency>
       <code><![CDATA[$this->rootFolder]]></code>
       <code><![CDATA[$this->rootFolder]]></code>
+      <code><![CDATA[$this->rootFolder]]></code>
       <code><![CDATA[private]]></code>
     </MissingDependency>
     <MixedArgument>
+      <code><![CDATA[$from]]></code>
+      <code><![CDATA[$to]]></code>
       <code><![CDATA[$userFolder]]></code>
       <code><![CDATA[$userFolderPath]]></code>
     </MixedArgument>
     <MixedAssignment>
+      <code><![CDATA[$from]]></code>
+      <code><![CDATA[$to]]></code>
+      <code><![CDATA[$userFolder]]></code>
       <code><![CDATA[$userFolder]]></code>
       <code><![CDATA[$userFolder]]></code>
       <code><![CDATA[$userFolderPath]]></code>
     </MixedAssignment>
     <MixedMethodCall>
       <code><![CDATA[getPath]]></code>
+      <code><![CDATA[getRelativePath]]></code>
+      <code><![CDATA[getRelativePath]]></code>
       <code><![CDATA[getPath]]></code>
     </MixedMethodCall>
     <PossiblyInvalidArgument>
@@ -1216,6 +1224,14 @@
     </UndefinedClass>
     <UnusedClass>
       <code><![CDATA[FileControllerLookupTest]]></code>
+    </UnusedClass>
+  </file>
+  <file src="tests/integration/FileIndexFollowsMovesTest.php">
+    <UndefinedClass>
+      <code><![CDATA[TestCase]]></code>
+    </UndefinedClass>
+    <UnusedClass>
+      <code><![CDATA[FileIndexFollowsMovesTest]]></code>
     </UnusedClass>
   </file>
   <file src="tests/integration/FileIndexMapperTest.php">
