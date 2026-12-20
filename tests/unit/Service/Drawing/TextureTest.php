@@ -1,0 +1,146 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OCA\ThreeDViewer\Tests\Unit\Service\Drawing;
+
+use OCA\ThreeDViewer\Service\Drawing\Sampler;
+use OCA\ThreeDViewer\Service\Drawing\Texture;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RequiresPhpExtension;
+
+require_once __DIR__ . '/DrawingTestCase.php';
+
+/**
+ * Pictures read as a browser reads them, and what is between and past their pixels.
+ */
+class TextureTest extends DrawingTestCase
+{
+    private const CLOSE = [0.0, 0.0, 0.0, 0.0];
+
+    /** @return list<float> Values left as they are */
+    private static function asTheyAre(): array
+    {
+        return array_map('floatval', range(0, 255));
+    }
+
+    /** @return array{float, float, float} */
+    private static function at(string $picture, float $u, float $v, Sampler $sampler = new Sampler(), array $steps = self::CLOSE): array
+    {
+        $texture = Texture::open($picture);
+        self::assertNotNull($texture);
+
+        return $texture->at($u, $v, $steps, $sampler, self::asTheyAre());
+    }
+
+    /** @return array<string, array{int, list<int>}> The wrap, and the pixels from 6 before the first of 4 */
+    public static function edges(): array
+    {
+        return [
+            'starts over' => [Sampler::REPEAT, [2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1]],
+            'goes on as it ended' => [Sampler::CLAMP, [0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 3, 3, 3, 3, 3, 3]],
+            'runs back' => [Sampler::MIRROR, [2, 3, 3, 2, 1, 0, 0, 1, 2, 3, 3, 2, 1, 0, 0, 1]],
+        ];
+    }
+
+    /** @param list<int> $expected */
+    #[DataProvider('edges')]
+    public function testWhatIsPastTheEdges(int $wrap, array $expected): void
+    {
+        $this->assertSame($expected, array_map(static fn (int $at): int => Sampler::within($at, 4, $wrap), range(-6, 9)));
+    }
+
+    #[RequiresPhpExtension('gd')]
+    public function testBetweenPixels(): void
+    {
+        $two = self::picture([[[0, 100, 200], [100, 0, 200]]]);
+
+        $this->assertEqualsWithDelta([0, 100, 200], self::at($two, 0.25, 0.5), 0.001);
+        $this->assertEqualsWithDelta([25, 75, 200], self::at($two, 0.375, 0.5), 0.001);
+        $this->assertEqualsWithDelta([50, 50, 200], self::at($two, 1.0, 0.5), 0.001);
+        $this->assertEqualsWithDelta([100, 0, 200], self::at($two, 1.0, 0.5, new Sampler(Sampler::CLAMP)), 0.001);
+        $this->assertEqualsWithDelta([0, 100, 200], self::at($two, 0.375, 0.5, new Sampler(large: 9728)), 0.001);
+    }
+
+    #[RequiresPhpExtension('gd')]
+    public function testSeenSmallItsPixelsAreMixed(): void
+    {
+        $row = array_merge(...array_fill(0, 8, [[0, 0, 0], [200, 100, 50]]));
+        $stripes = self::picture(array_fill(0, 16, $row));
+        $small = [0.125, 0.0, 0.0, 0.125];
+
+        $this->assertEqualsWithDelta([100, 50, 25], self::at($stripes, 0.4, 0.4, steps: $small), 1.0);
+        $this->assertContains((int) self::at($stripes, 0.4, 0.4, new Sampler(small: 9728), $small)[0], [0, 200]);
+        // However small, and at no place at all
+        $this->assertEqualsWithDelta([100, 50, 25], self::at($stripes, 0.4, 0.4, steps: [90.0, 0.0, 0.0, 90.0]), 1.0);
+        $this->assertCount(3, self::at($stripes, NAN, INF, steps: [NAN, 0.0, 0.0, INF]));
+    }
+
+    #[RequiresPhpExtension('gd')]
+    public function testASeeThroughColorIsStillThatColor(): void
+    {
+        $palette = imagecreate(2, 1);
+        $orange = imagecolorallocate($palette, 250, 120, 10);
+        imagesetpixel($palette, 1, 0, imagecolorallocate($palette, 10, 20, 30));
+        imagecolortransparent($palette, $orange);
+        $whole = imagecreatetruecolor(2, 1);
+        imagealphablending($whole, false);
+        imagesavealpha($whole, true);
+        imagefill($whole, 0, 0, imagecolorallocatealpha($whole, 250, 120, 10, 127));
+
+        foreach ([$palette, $whole] as $image) {
+            ob_start();
+            imagepng($image);
+            $this->assertEqualsWithDelta([250, 120, 10], self::at((string) ob_get_clean(), 0.25, 0.5), 0.001);
+        }
+    }
+
+    #[RequiresPhpExtension('gd')]
+    public function testAPhotoToBeTurnedIsLeftToTheBrowser(): void
+    {
+        ob_start();
+        imagejpeg(imagecreatetruecolor(16, 8));
+        $photo = (string) ob_get_clean();
+        $exif = static fn (string $order, string $entry): string => substr_replace(
+            $photo,
+            "\xFF\xE1" . pack('n', 34) . "Exif\0\0" . $order . $entry . pack('N', 0),
+            2,
+            0
+        );
+        $big = static fn (int $turn): string => $exif("MM\0*\0\0\0\x08\0\x01", "\x01\x12\0\x03\0\0\0\x01\0" . chr($turn) . "\0\0");
+        $little = static fn (int $turn): string => $exif("II*\0\x08\0\0\0\x01\0", "\x12\x01\x03\0\x01\0\0\0" . chr($turn) . "\0\0\0");
+
+        $this->assertSame(128, Texture::pixels($photo));
+        foreach ([$big, $little] as $turned) {
+            $this->assertSame(128, Texture::pixels($turned(1)));
+            $this->assertNull(Texture::pixels($turned(6)));
+        }
+    }
+
+    #[RequiresPhpExtension('gd')]
+    public function testOtherPicturesAreLeftToTheBrowser(): void
+    {
+        ob_start();
+        imagegif(imagecreate(4, 4));
+        $this->assertNull(Texture::pixels((string) ob_get_clean()));
+        $this->assertNull(Texture::pixels(''));
+        $this->assertNull(Texture::pixels('no picture'));
+        // One that says it is 30000 x 30000
+        $this->assertNull(Texture::pixels(substr_replace(self::picture([[[1, 2, 3]]]), pack('N2', 30000, 30000), 16, 8)));
+    }
+
+    #[RequiresPhpExtension('gd')]
+    public function testIsNotOpenedWithoutTheMemoryForIt(): void
+    {
+        $limit = (string) ini_get('memory_limit');
+        $large = substr_replace(self::picture([[[1, 2, 3]]]), pack('N2', 4096, 4096), 16, 8);
+        ini_set('memory_limit', (string) (memory_get_usage() + 100 * 1048576));
+
+        try {
+            $this->assertNotNull(Texture::pixels($large));
+            $this->assertNull(Texture::open($large));
+        } finally {
+            ini_set('memory_limit', $limit);
+        }
+    }
+}

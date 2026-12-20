@@ -10,7 +10,8 @@ namespace OCA\ThreeDViewer\Service\Drawing;
  * The camera and the lights are those of src/thumbnails/renderThumbnail.js, and the
  * surfaces are three's: keep them alike. A model is drawn at twice the size into a depth
  * buffer and averaged down, for smooth edges. A smooth surface is shaded at each corner
- * and blended between them, and a large triangle that bends much also within.
+ * and blended between them, and a large triangle that bends much also within. One with
+ * textures is shaded last, once for each pixel it is seen in, as a graphics card does.
  */
 final class MeshRenderer
 {
@@ -31,14 +32,13 @@ final class MeshRenderer
     private const LIGHT = [2 / 3, 2 / 3, 1 / 3];
     private const AMBIENT = 0.1025;
 
-    /** What a non-metal reflects straight on, and what three's MeshPhongMaterial does: 0x111111. */
-    private const DIELECTRIC = 0.04;
+    /** What three's MeshPhongMaterial reflects straight on: 0x111111. */
     private const PHONG_SPECULAR = 0.0056;
     private const PHONG_SHININESS = 30;
     private const MIN_ROUGHNESS = 0.045;
 
-    /** The light a non-metal's gloss takes from the colour under it, about what three works out for it. */
-    private const UNDER_GLOSS = 0.955;
+    /** The light a non-metal's gloss takes from the colour under it, about what three works out for it, by how much it reflects. */
+    private const GLOSS_TAKES = 1.125;
 
     /**
      * How much light gets away from a rough metal at once, of three's table (DFGLUTData.js):
@@ -70,16 +70,27 @@ final class MeshRenderer
     private const BENT = 0.995;
     private const SHADED_EVERY = 8;
 
+    /** Samples to a pixel of the browser's thumbnail (renderThumbnail.js), by which textures are as sharp as there. */
+    private const SAMPLES_A_TEXEL = self::SIZE * self::SAMPLES / 512;
+
     /** @var list<int> sRGB, 0 to 255, by linear light */
     private readonly array $shown;
 
+    /** @var list<float> The linear light of each value of a coloured texture, 0 to 255, and of one of plain numbers */
+    private readonly array $light;
+    /** @var list<float> */
+    private readonly array $number;
+
     /** @var array{float, float, float} Where the camera is, the model's middle being the origin and its longest side 1 */
-    private array $eye;
+    private readonly array $eye;
+
+    private readonly View $view;
 
     public function __construct()
     {
         $distance = self::DISTANCE / sin(deg2rad(self::FIELD_OF_VIEW / 2));
         $this->eye = [$distance * 0.5, $distance * 0.5, $distance];
+        $this->view = new View($this->eye, self::SIZE * self::SAMPLES, deg2rad(self::FIELD_OF_VIEW / 2));
 
         $shown = [];
         for ($n = 0; $n <= self::SHADES; $n++) {
@@ -87,6 +98,8 @@ final class MeshRenderer
             $shown[] = (int) round(255 * ($light <= 0.0031308 ? $light * 12.92 : 1.055 * $light ** (1 / 2.4) - 0.055));
         }
         $this->shown = $shown;
+        $this->light = array_map(static fn (int $value): float => Surface::linear($value / 255), range(0, 255));
+        $this->number = array_map(static fn (int $value): float => $value / 255, range(0, 255));
     }
 
     /**
@@ -182,6 +195,14 @@ final class MeshRenderer
             }
         }
 
+        if ($mesh->box !== null) {
+            [$fromX, $fromY, $fromZ, $toX, $toY, $toZ] = $mesh->box;
+            $slack = 0.001 * max($toX - $fromX, $toY - $fromY, $toZ - $fromZ);
+            if (min($minX - $fromX, $minY - $fromY, $minZ - $fromZ, $toX - $maxX, $toY - $maxY, $toZ - $maxZ) < -$slack) {
+                return null;
+            }
+            [$minX, $minY, $minZ, $maxX, $maxY, $maxZ] = $mesh->box;
+        }
         $side = max($maxX - $minX, $maxY - $minY, $maxZ - $minZ);
         if (!is_finite($side) || $side <= 0) {
             return null;
@@ -198,24 +219,13 @@ final class MeshRenderer
     {
         [$midX, $midY, $midZ, $side] = $box;
         $width = self::SIZE * self::SAMPLES;
-
-        // The scene is Y up and the camera looks at the middle of the model, which is put at
-        // the origin with a longest side of 1
-        $half = deg2rad(self::FIELD_OF_VIEW / 2);
-        $eye = $this->eye;
-        $far = sqrt($eye[0] ** 2 + $eye[1] ** 2 + $eye[2] ** 2);
-        $backX = $eye[0] / $far;
-        $backY = $eye[1] / $far;
-        $backZ = $eye[2] / $far;
-        $flat = sqrt($backX ** 2 + $backZ ** 2);
-        // Right is up × back, and the camera's up is back × right
-        $rightX = $backZ / $flat;
-        $rightZ = -$backX / $flat;
-        $upX = -$backX * $backY / $flat;
-        $upY = $flat;
-        $upZ = -$backY * $backZ / $flat;
-        $focal = $width / 2 / tan($half);
         $middle = $width / 2;
+        $view = $this->view;
+        $far = $view->far;
+        $focal = $view->focal;
+        [$backX, $backY, $backZ] = $view->back;
+        [$rightX, , $rightZ] = $view->right;
+        [$upX, $upY, $upZ] = $view->up;
 
         $depth = array_fill(0, $width * $width, 0.0);
         $samples = [];
@@ -230,6 +240,7 @@ final class MeshRenderer
             $doubleSided = $surface->doubleSided;
             // One colour a face, unless its corners differ
             $plain = $part->normals === null && $part->colors === null;
+            $textured = $surface->maps !== null;
 
             for ($n = 0, $at = $part->offset; $n < $part->count; $n++, $at += $stride) {
                 if ($done++ % self::CLOCK_EVERY === 0 && $deadline->passed()) {
@@ -295,9 +306,10 @@ final class MeshRenderer
                     return null;
                 }
 
-                $color = -1;
+                // One with textures leaves its number, below 0, until what is seen of it is known
+                $color = $textured ? -$done : null;
                 $blend = null;
-                $bend = !$plain && $large
+                $bend = !$plain && !$textured && $large
                     ? $this->bend($part, $n, [[$ax, $ay, $az], [$bx, $by, $bz], [$cx, $cy, $cz]], [$ax2, $ay2, $aw, $bx2, $by2, $bw, $cx2, $cy2, $cw], $area, $zUp)
                     : null;
                 $top = max(0, $top);
@@ -339,7 +351,7 @@ final class MeshRenderer
                         if ($w <= $depth[$place]) {
                             continue;
                         }
-                        if ($color < 0) {
+                        if ($color === null) {
                             // Worked out only for a triangle that is seen
                             $corners = [[$ax, $ay, $az], [$bx, $by, $bz], [$cx, $cy, $cz]];
                             $light = $plain
@@ -378,7 +390,124 @@ final class MeshRenderer
             }
         }
 
-        return $samples === [] ? null : $samples;
+        return $samples === [] || !$this->texture($mesh, $box, $samples, $deadline) ? null : $samples;
+    }
+
+    /**
+     * Give the samples of triangles with textures their colours: one for all those of a
+     * triangle in a pixel, as three's antialiasing does.
+     *
+     * @param array{float, float, float, float} $box
+     * @param array<int, int> $samples Minus the number of a triangle, from 1, where one is seen
+     * @return bool Whether there was time for it
+     */
+    private function texture(Mesh $mesh, array $box, array &$samples, Deadline $deadline): bool
+    {
+        // The numbers of each part's triangles
+        $ranges = [];
+        $first = 1;
+        foreach ($mesh->parts as $part) {
+            if ($part->surface->maps !== null && $part->count > 0) {
+                $ranges[] = [$first, $first + $part->count, $part];
+            }
+            $first += $part->count;
+        }
+        if ($ranges === []) {
+            return true;
+        }
+
+        $width = self::SIZE * self::SAMPLES;
+        $shown = $this->shown;
+        $range = $ranges[0];
+        // Triangles seen in this row of pixels and in the one above
+        $facets = $above = [];
+        for ($y = 0; $y < $width; $y += self::SAMPLES) {
+            if ($y % 16 === 0 && $deadline->passed()) {
+                return false;
+            }
+            $above = $facets;
+            $facets = [];
+            for ($x = 0; $x < $width; $x += self::SAMPLES) {
+                $seen = [];
+                for ($down = 0; $down < self::SAMPLES; $down++) {
+                    for ($across = 0; $across < self::SAMPLES; $across++) {
+                        $place = ($y + $down) * $width + $x + $across;
+                        $number = $samples[$place] ?? 0;
+                        if ($number < 0) {
+                            $seen[-$number][] = $place;
+                        }
+                    }
+                }
+                foreach ($seen as $number => $places) {
+                    if ($number < $range[0] || $number >= $range[1]) {
+                        foreach ($ranges as $range) {
+                            if ($number < $range[1]) {
+                                break;
+                            }
+                        }
+                    }
+                    $facet = $facets[$number] ??= $above[$number] ?? new Facet($range[2], $number - $range[0], $mesh->zUp, $box, $this->view);
+                    $middleX = $middleY = 0.0;
+                    foreach ($places as $place) {
+                        $middleX += $place % $width;
+                        $middleY += intdiv($place, $width);
+                    }
+                    $light = $this->shadeTextured($range[2]->surface, $facet, $middleX / count($places) + 0.5, $middleY / count($places) + 0.5);
+                    $color = ($shown[(int) $light[0]] << 16) | ($shown[(int) $light[1]] << 8) | $shown[(int) $light[2]];
+                    foreach ($places as $place) {
+                        $samples[$place] = $color;
+                    }
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * @param float $x The point, in samples
+     * @return array{float, float, float} As shade() gives it
+     */
+    private function shadeTextured(Surface $surface, Facet $facet, float $x, float $y): array
+    {
+        /** @var Maps $maps */
+        $maps = $surface->maps;
+        $facet->look($x, $y, self::SAMPLES_A_TEXEL);
+        $normal = $facet->normal;
+        $color = $facet->color;
+        if ($maps->color !== null) {
+            $texel = $maps->color->at($facet->places[$maps->color->set], $this->light);
+            $color = [$color[0] * $texel[0], $color[1] * $texel[1], $color[2] * $texel[2]];
+        }
+        $color = [$color[0] * $surface->color[0], $color[1] * $surface->color[1], $color[2] * $surface->color[2]];
+        if (!$surface->lit) {
+            return $this->shade($surface->at($color, 0.0, 1.0, $surface->emissive), $normal, $facet->at, [1.0, 1.0, 1.0]);
+        }
+
+        $metalness = $surface->metalness;
+        $roughness = $surface->roughness;
+        if ($maps->rough !== null) {
+            $texel = $maps->rough->at($facet->places[$maps->rough->set], $this->number);
+            $roughness *= $texel[1];
+            $metalness *= $texel[2];
+        }
+        $emissive = $surface->emissive;
+        if ($maps->emissive !== null) {
+            $texel = $maps->emissive->at($facet->places[$maps->emissive->set], $this->light);
+            $emissive = [$emissive[0] * $texel[0], $emissive[1] * $texel[1], $emissive[2] * $texel[2]];
+        }
+        $open = 1.0;
+        if ($maps->open !== null) {
+            $open = 1 + ($maps->open->at($facet->places[$maps->open->set], $this->number)[0] - 1) * $maps->openStrength;
+        }
+        // Where it curves within a pixel, a highlight is spread as if it were rougher
+        $roughness = min(1.0, max(self::MIN_ROUGHNESS, $roughness) + $facet->curve);
+        if ($maps->normal !== null) {
+            $texel = $maps->normal->at($facet->places[$maps->normal->set], $this->number);
+            $normal = $facet->tilted($maps->normal, ($texel[0] * 2 - 1) * $maps->normalStrength, ($texel[1] * 2 - 1) * $maps->normalStrength, $texel[2] * 2 - 1);
+        }
+
+        return $this->shade($surface->at($color, $metalness, $roughness, $emissive), $normal, $facet->at, [1.0, 1.0, 1.0], $open);
     }
 
     /**
@@ -597,9 +726,10 @@ final class MeshRenderer
      * @param array{float, float, float} $normal At length 1, or zero where it isn't known
      * @param array{float, float, float} $at
      * @param array{float, float, float} $tint A colour over the surface's own
+     * @param float $open How much of the light around reaches it, 0 to 1
      * @return array{float, float, float} Red, green and blue as linear light, from 0 to SHADES
      */
-    private function shade(Surface $surface, array $normal, array $at, array $tint): array
+    private function shade(Surface $surface, array $normal, array $at, array $tint, float $open = 1.0): array
     {
         $diffuse = 0.0;
         // What a highlight is of, before the surface's colour has its say, and for a metal
@@ -636,7 +766,7 @@ final class MeshRenderer
 
         $light = [0.0, 0.0, 0.0];
         $metal = $surface->metalness;
-        $room = $surface->lit && $metal > self::METAL_ABOVE ? $this->room($surface, $normal, $at) : null;
+        $room = $surface->lit && $surface->mirrors > self::METAL_ABOVE ? $this->room($surface, $normal, $at, $open) : null;
         foreach ([0, 1, 2] as $channel) {
             $color = $surface->color[$channel] * $tint[$channel];
             if (!$surface->lit) {
@@ -645,12 +775,13 @@ final class MeshRenderer
                 $shade = $color * ($diffuse + self::AMBIENT) + $shine * self::PHONG_SPECULAR;
             } else {
                 // A metal reflects in its own colour and scatters nothing
-                $reflects = self::DIELECTRIC * (1 - $metal) + $color * $metal;
-                $shade = $color * (1 - $metal) * ($diffuse + self::AMBIENT) * self::UNDER_GLOSS
+                $gloss = $surface->gloss[$channel];
+                $reflects = $gloss * (1 - $metal) + $color * $metal;
+                $shade = $color * (1 - $metal) * ($diffuse + self::AMBIENT * $open) * max(0.0, 1 - $gloss * self::GLOSS_TAKES)
                     + $shine * $reflects * (1 + $reflects * $bounced)
                     + $surface->emissive[$channel];
                 if ($room !== null) {
-                    $shade += self::reflected($room, $metal, $color);
+                    $shade += self::reflected($room, $metal, $color, $gloss);
                 }
             }
             // Nothing below black, above white or that is not a number
@@ -665,10 +796,12 @@ final class MeshRenderer
      *
      * @param array{float, float, float} $normal
      * @param array{float, float, float} $at
-     * @return array{float, float, float, float} The light it mirrors and the light it gathers,
-     *   and how much it reflects at once: of its colour, and whatever its colour
+     * @param float $open How much of it reaches the point, 0 to 1
+     * @return array{float, float, float, float, float} The light it mirrors and the light it gathers,
+     *   how much it reflects at once: of its colour, and whatever its colour; and the light
+     *   gathered that it scatters
      */
-    private function room(Surface $surface, array $normal, array $at): array
+    private function room(Surface $surface, array $normal, array $at, float $open): array
     {
         $rough = max(self::MIN_ROUGHNESS, $surface->roughness);
         $eye = self::unit([$this->eye[0] - $at[0], $this->eye[1] - $at[1], $this->eye[2] - $at[2]]);
@@ -680,29 +813,34 @@ final class MeshRenderer
             $mirrored[$axis] = (2 * $towards * $normal[$axis] - $eye[$axis]) * (1 - $facing) + $normal[$axis] * $facing;
         }
         $towards = max(0.0, min(1.0, $towards));
-        $strength = self::REFLECTION_STRENGTH * $surface->metalness;
+        $strength = self::REFLECTION_STRENGTH * $surface->mirrors;
         $always = Room::grazing($rough, $towards);
+        $gathered = Room::light($normal, 1.0) * $strength;
+        // A mirror shows less of what is hidden from it than a rough surface (three's computeSpecularOcclusion)
+        $mirrors = $open < 1 ? max(0.0, min(1.0, ($towards + $open) ** (2 ** (-16 * $rough - 1)) - 1 + $open)) : 1.0;
 
         return [
-            Room::light(self::unit($mirrored), $rough) * $strength,
-            Room::light($normal, 1.0) * $strength,
+            Room::light(self::unit($mirrored), $rough) * $strength * $mirrors,
+            $gathered * $mirrors,
             self::escaping($rough, $towards) - $always,
             $always,
+            $gathered * $open,
         ];
     }
 
     /**
      * What a metal shows of the room in one channel, as three's RE_IndirectSpecular_Physical has it.
      *
-     * @param array{float, float, float, float} $room
+     * @param array{float, float, float, float, float} $room
+     * @param float $gloss What it reflects straight on where it is no metal
      */
-    private static function reflected(array $room, float $metal, float $color): float
+    private static function reflected(array $room, float $metal, float $color, float $gloss): float
     {
-        [$mirrored, $gathered, $colored, $always] = $room;
+        [$mirrored, $gathered, $colored, $always, $scattered] = $room;
         $trapped = 1 - $colored - $always;
         $once = [];
         $again = [];
-        foreach ([self::DIELECTRIC, $color] as $reflects) {
+        foreach ([$gloss, $color] as $reflects) {
             $first = $reflects * $colored + $always;
             $mean = $reflects + (1 - $reflects) / 21;
             $once[] = $first;
@@ -710,7 +848,8 @@ final class MeshRenderer
         }
 
         return $mirrored * ($once[0] * (1 - $metal) + $once[1] * $metal)
-            + $gathered * ($again[0] * (1 - $metal) + $again[1] * $metal + $color * (1 - $metal) * (1 - $once[0] - $again[0]));
+            + $gathered * ($again[0] * (1 - $metal) + $again[1] * $metal)
+            + $scattered * $color * (1 - $metal) * (1 - $once[0] - $again[0]);
     }
 
     /**

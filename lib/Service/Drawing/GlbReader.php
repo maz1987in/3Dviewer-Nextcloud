@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace OCA\ThreeDViewer\Service\Drawing;
 
 /**
- * Binary glTF in plain colours, as CAD programs and many modellers write it.
+ * Binary glTF, in plain colours or with textures.
  *
- * One with a texture on it is left to the browser, as is anything else that would look
- * different here: see-through materials, bones, compressed geometry and the like.
+ * What would look different here is left to the browser: see-through materials, bones,
+ * compressed geometry, coats of lacquer and the like.
  */
 final class GlbReader implements IMeshReader
 {
@@ -30,8 +30,16 @@ final class GlbReader implements IMeshReader
 
     private const TRIANGLES = 4;
 
-    /** Extensions that change nothing in a plain picture, beside KHR_materials_unlit. */
-    private const HARMLESS = ['KHR_materials_unlit', 'KHR_texture_transform', 'KHR_xmp', 'KHR_xmp_json_ld', 'KHR_materials_variants'];
+    /** Extensions read here, and those that change nothing in a picture. */
+    private const KNOWN = [
+        'KHR_materials_unlit', 'KHR_materials_emissive_strength', 'KHR_materials_ior', 'KHR_materials_specular',
+        'KHR_texture_transform', 'EXT_texture_webp',
+        'KHR_xmp', 'KHR_xmp_json_ld', 'KHR_materials_variants',
+    ];
+
+    /** What a triangle takes while it is read, and what a byte of the description does. */
+    private const MEMORY_A_TRIANGLE = 300;
+    private const MEMORY_A_JSON_BYTE = 10;
 
     public function accepts(string $head): bool
     {
@@ -45,7 +53,7 @@ final class GlbReader implements IMeshReader
         }
         $gltf = json_decode(substr($head, 20, (int) $size[1]), true, 64);
 
-        return is_array($gltf) && self::isPlain($gltf);
+        return is_array($gltf) && self::isKnown($gltf);
     }
 
     public function read(string $bytes, Deadline $deadline): ?Mesh
@@ -55,9 +63,10 @@ final class GlbReader implements IMeshReader
             return null;
         }
         [$gltf, $start, $size] = $chunks;
-        if (!self::isPlain($gltf)) {
+        if (!self::isKnown($gltf)) {
             return null;
         }
+        $textures = new GlbTextures($gltf, $bytes, $start, $size, $deadline);
 
         $scene = self::listOf($gltf, 'scenes')[self::int($gltf, 'scene', 0)] ?? null;
         $nodes = self::listOf($gltf, 'nodes');
@@ -67,6 +76,7 @@ final class GlbReader implements IMeshReader
         }
 
         $parts = [];
+        $box = [INF, INF, INF, -INF, -INF, -INF];
         $placed = 0;
         $triangles = 0;
         $queue = [];
@@ -95,16 +105,69 @@ final class GlbReader implements IMeshReader
                 return null;
             }
             foreach (self::listOf($mesh, 'primitives') as $primitive) {
-                $part = is_array($primitive) ? $this->part($gltf, $primitive, $matrix, $bytes, $start, $size, self::MAX_TRIANGLES - $triangles, $deadline) : null;
+                if (!is_array($primitive)) {
+                    return null;
+                }
+                $part = $this->part($gltf, $primitive, $matrix, $textures, $bytes, $start, $size, self::MAX_TRIANGLES - $triangles, $deadline);
                 if ($part === null) {
                     return null;
                 }
                 $triangles += $part->count;
+                $box = self::around($box, $matrix, $gltf, $primitive);
                 $parts[] = $part;
             }
         }
 
-        return $triangles === 0 ? null : new Mesh($parts, false);
+        return $triangles === 0 ? null : new Mesh($parts, false, $box);
+    }
+
+    /**
+     * A box with one more part in it, as three's Box3.setFromObject() measures it: by the
+     * turned box the file gives for the part, which is larger than what is in it.
+     *
+     * @param ?array{float, float, float, float, float, float} $box Null when a part before it had none
+     * @param list<float> $m
+     * @param array<array-key, mixed> $gltf
+     * @param array<array-key, mixed> $primitive
+     * @return ?array{float, float, float, float, float, float}
+     */
+    private static function around(?array $box, array $m, array $gltf, array $primitive): ?array
+    {
+        $accessor = self::listOf($gltf, 'accessors')[self::int(self::of($primitive, 'attributes'), 'POSITION', -1)] ?? null;
+        $accessor = is_array($accessor) ? $accessor : [];
+        $least = self::listOf($accessor, 'min');
+        $most = self::listOf($accessor, 'max');
+        if ($box === null || count($least) < 3 || count($most) < 3) {
+            return null;
+        }
+        $from = [$box[0], $box[1], $box[2]];
+        $to = [$box[3], $box[4], $box[5]];
+        foreach ([0, 1, 2] as $axis) {
+            $low = $high = $m[9 + $axis];
+            foreach ([0, 1, 2] as $of) {
+                $one = $m[3 * $of + $axis] * self::number($least[$of] ?? 0);
+                $other = $m[3 * $of + $axis] * self::number($most[$of] ?? 0);
+                $low += min($one, $other);
+                $high += max($one, $other);
+            }
+            $from[$axis] = min($from[$axis], $low);
+            $to[$axis] = max($to[$axis], $high);
+        }
+
+        return [$from[0], $from[1], $from[2], $to[0], $to[1], $to[2]];
+    }
+
+    /**
+     * What is in a thing under a name, or nothing.
+     *
+     * @param array<array-key, mixed> $thing
+     * @return array<array-key, mixed>
+     */
+    private static function of(array $thing, string $name): array
+    {
+        $within = $thing[$name] ?? null;
+
+        return is_array($within) ? $within : [];
     }
 
     /**
@@ -112,9 +175,9 @@ final class GlbReader implements IMeshReader
      *
      * @param array<array-key, mixed> $gltf
      */
-    private static function isPlain(array $gltf): bool
+    private static function isKnown(array $gltf): bool
     {
-        if (array_diff(array_filter(self::listOf($gltf, 'extensionsUsed'), 'is_string'), self::HARMLESS) !== []) {
+        if (array_diff(array_filter(self::listOf($gltf, 'extensionsUsed'), 'is_string'), self::KNOWN) !== []) {
             return false;
         }
         // The one its own data is in, unless that says it is in a file beside it
@@ -151,7 +214,7 @@ final class GlbReader implements IMeshReader
             return null;
         }
         $head = unpack('Vversion/Vtotal/Vsize/Vtype', $bytes, 4);
-        if ($head === false || $head['version'] !== 2 || $head['type'] !== self::JSON_CHUNK || $head['size'] > min($length - 20, self::MAX_JSON_BYTES)) {
+        if ($head === false || $head['version'] !== 2 || $head['type'] !== self::JSON_CHUNK || $head['size'] > min($length - 20, self::MAX_JSON_BYTES) || !Memory::has((int) $head['size'] * self::MEMORY_A_JSON_BYTE)) {
             return null;
         }
         $gltf = json_decode(substr($bytes, 20, (int) $head['size']), true, 64);
@@ -172,15 +235,15 @@ final class GlbReader implements IMeshReader
      * @param array<array-key, mixed> $primitive
      * @param list<float> $matrix
      */
-    private function part(array $gltf, array $primitive, array $matrix, string $bytes, int $start, int $size, int $most, Deadline $deadline): ?Part
+    private function part(array $gltf, array $primitive, array $matrix, GlbTextures $textures, string $bytes, int $start, int $size, int $most, Deadline $deadline): ?Part
     {
         $attributes = $primitive['attributes'] ?? null;
         if (!is_array($attributes)) {
             return null;
         }
-        $surface = self::surface($gltf, $primitive);
+        $surface = self::surface($gltf, $primitive, $textures);
         $positions = $this->vectors($gltf, $attributes['POSITION'] ?? null, $bytes, $start, $size);
-        if ($surface === null || $positions === null) {
+        if ($surface === null || $positions === null || !Memory::has(strlen($positions) * 4)) {
             return null;
         }
         $normals = $colors = null;
@@ -197,15 +260,27 @@ final class GlbReader implements IMeshReader
                 return null;
             }
         }
+        // By the set of places, for those the surface has a use for
+        $places = [];
+        foreach ([0, 1] as $set) {
+            if ($surface->maps?->uses($set) === true) {
+                $of = $this->places($gltf, $attributes["TEXCOORD_{$set}"] ?? null, $bytes, $start, $size);
+                if ($of === null || intdiv(strlen($of), 8) !== intdiv(strlen($positions), 12)) {
+                    return null;
+                }
+                $places[$set] = $of;
+            }
+        }
         $positions = Matrix::place($matrix, $positions);
 
         if (isset($primitive['indices'])) {
             $indices = $this->indices($gltf, $primitive['indices'], $size);
-            if ($indices === null || $indices[1] > $most * 3 || $deadline->passed()) {
+            if ($indices === null || $indices[1] > $most * 3 || !Memory::has(intdiv($indices[1], 3) * self::MEMORY_A_TRIANGLE) || $deadline->passed()) {
                 return null;
             }
             [$at, $indexCount, $code, $each] = $indices;
             $pickedPositions = $pickedNormals = $pickedColors = '';
+            $pickedPlaces = array_fill_keys(array_keys($places), '');
             // Some at a time: as a PHP array, all of them would take more than the file does
             for ($n = 0; $n < $indexCount; $n += self::INDICES_AT_ONCE) {
                 /** @var non-empty-array<int, int>|false $some */
@@ -226,10 +301,18 @@ final class GlbReader implements IMeshReader
                         $pickedColors .= substr($colors, $index * 12, 12);
                     }
                 }
+                foreach ($places as $set => $of) {
+                    $picked = '';
+                    foreach ($some as $index) {
+                        $picked .= substr($of, $index * 8, 8);
+                    }
+                    $pickedPlaces[$set] .= $picked;
+                }
             }
             $positions = $pickedPositions;
             $normals = $normals === null ? null : $pickedNormals;
             $colors = $colors === null ? null : $pickedColors;
+            $places = $pickedPlaces;
         }
         $count = intdiv(strlen($positions), Part::TRIANGLE_SIZE);
         if ($count > $most) {
@@ -240,9 +323,37 @@ final class GlbReader implements IMeshReader
             $positions = Matrix::rewind(substr($positions, 0, $whole));
             $normals = $normals === null ? null : Matrix::rewind(substr($normals, 0, $whole));
             $colors = $colors === null ? null : Matrix::rewind(substr($colors, 0, $whole));
+            $places = array_map(static fn (string $of): string => Matrix::rewind(substr($of, 0, $count * Part::PLACES_SIZE), 8), $places);
         }
 
-        return new Part($positions, $count, $surface, $normals, $colors);
+        return new Part($positions, $count, $surface, $normals, $colors, places: [$places[0] ?? null, $places[1] ?? null]);
+    }
+
+    /**
+     * An accessor of two floats each, packed: where the vertices are on a texture.
+     *
+     * @param array<array-key, mixed> $gltf
+     */
+    private function places(array $gltf, mixed $accessor, string $bytes, int $start, int $size): ?string
+    {
+        $found = self::accessor($gltf, $accessor, $size);
+        if ($found === null || $found[3] !== 'VEC2' || $found[4] !== self::FLOAT) {
+            return null;
+        }
+        [$at, $count, $stride] = $found;
+        $stride = $stride === 0 ? 8 : $stride;
+        if ($stride < 8 || $at + ($count - 1) * $stride + 8 > $size) {
+            return null;
+        }
+        if ($stride === 8) {
+            return substr($bytes, $start + $at, $count * 8);
+        }
+        $packed = '';
+        for ($n = 0, $at += $start; $n < $count; $n++, $at += $stride) {
+            $packed .= substr($bytes, $at, 8);
+        }
+
+        return $packed;
     }
 
     /**
@@ -326,8 +437,9 @@ final class GlbReader implements IMeshReader
     /**
      * @param array<array-key, mixed> $gltf
      * @param array<array-key, mixed> $primitive
+     * @param ?GlbTextures $textures Opens its textures; without it, they are only looked for
      */
-    private static function surface(array $gltf, array $primitive): ?Surface
+    private static function surface(array $gltf, array $primitive, ?GlbTextures $textures = null): ?Surface
     {
         if (!isset($primitive['material'])) {
             return Surface::standard([1.0, 1.0, 1.0], false, 1.0, 1.0);
@@ -340,25 +452,90 @@ final class GlbReader implements IMeshReader
         if (!is_array($metal)) {
             return null;
         }
-        foreach (['normalTexture', 'occlusionTexture', 'emissiveTexture'] as $texture) {
-            if (isset($material[$texture])) {
+        $extensions = self::of($material, 'extensions');
+        $unlit = isset($extensions['KHR_materials_unlit']);
+        $used = ['color' => $metal['baseColorTexture'] ?? null];
+        if (!$unlit) {
+            $used += [
+                'rough' => $metal['metallicRoughnessTexture'] ?? null,
+                'normal' => $material['normalTexture'] ?? null,
+                'open' => $material['occlusionTexture'] ?? null,
+                'emissive' => $material['emissiveTexture'] ?? null,
+            ];
+        }
+        $used = array_filter($used, static fn (mixed $texture): bool => $texture !== null);
+        $maps = [];
+        foreach ($used as $name => $texture) {
+            if (!is_array($texture) || !GlbTextures::isKnown($gltf, $texture)) {
                 return null;
             }
-        }
-        if (isset($metal['baseColorTexture']) || isset($metal['metallicRoughnessTexture'])) {
-            return null;
+            if ($textures !== null) {
+                $maps[$name] = $textures->map($texture);
+                if ($maps[$name] === null) {
+                    return null;
+                }
+            }
         }
         $color = self::color($metal['baseColorFactor'] ?? [1, 1, 1]);
         $emissive = self::color($material['emissiveFactor'] ?? [0, 0, 0]);
-        if ($color === null || $emissive === null) {
+        $gloss = self::gloss($extensions);
+        if ($color === null || $emissive === null || $gloss === null) {
             return null;
         }
         $doubleSided = ($material['doubleSided'] ?? false) === true;
-        if (is_array($material['extensions'] ?? null) && isset($material['extensions']['KHR_materials_unlit'])) {
-            return Surface::unlit($color, $doubleSided);
+        $maps = $maps === [] ? null : new Maps(
+            ...$maps,
+            normalStrength: self::number($used['normal']['scale'] ?? 1),
+            openStrength: self::unit($used['open']['strength'] ?? 1),
+        );
+        if ($unlit) {
+            return Surface::unlit($color, $doubleSided, $maps);
         }
+        $strength = max(0.0, self::number(self::of($extensions, 'KHR_materials_emissive_strength')['emissiveStrength'] ?? 1));
 
-        return Surface::standard($color, $doubleSided, self::unit($metal['metallicFactor'] ?? 1), self::unit($metal['roughnessFactor'] ?? 1), $emissive);
+        return Surface::standard(
+            $color,
+            $doubleSided,
+            self::unit($metal['metallicFactor'] ?? 1),
+            self::unit($metal['roughnessFactor'] ?? 1),
+            [$emissive[0] * $strength, $emissive[1] * $strength, $emissive[2] * $strength],
+            $gloss,
+            $maps,
+        );
+    }
+
+    /**
+     * What a material reflects straight on where it is no metal, as three works it out of how
+     * much it bends light and of its specular colour.
+     *
+     * @param array<array-key, mixed> $extensions The material's
+     * @return ?array{float, float, float} Null when a texture says it, or it is none of these
+     */
+    private static function gloss(array $extensions): ?array
+    {
+        $specular = self::of($extensions, 'KHR_materials_specular');
+        $color = $specular['specularColorFactor'] ?? [1, 1, 1];
+        if (isset($specular['specularTexture']) || isset($specular['specularColorTexture']) || !is_array($color)) {
+            return null;
+        }
+        $ior = self::number(self::of($extensions, 'KHR_materials_ior')['ior'] ?? 1.5);
+        // 0 is for a material that reflects its specular colour whole, as a metal does
+        if ($ior < 1) {
+            return null;
+        }
+        $straight = (($ior - 1) / ($ior + 1)) ** 2;
+        $strength = self::unit($specular['specularFactor'] ?? 1);
+
+        return [
+            min(1.0, $straight * max(0.0, self::number($color[0] ?? 1))) * $strength,
+            min(1.0, $straight * max(0.0, self::number($color[1] ?? 1))) * $strength,
+            min(1.0, $straight * max(0.0, self::number($color[2] ?? 1))) * $strength,
+        ];
+    }
+
+    private static function number(mixed $value): float
+    {
+        return is_int($value) || is_float($value) ? (float) $value : 0.0;
     }
 
     /**

@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- GLB models with textures get their thumbnail from the server, so they have one in the mobile apps, and in folders nobody has opened in a browser. Only GLB models in plain colours had that. It needs PHP's GD extension, which Nextcloud asks for anyway. GLB models with see-through materials, bones or compressed geometry still get theirs from the browser.
+
+### Fixed
+- Thumbnails the server draws of shiny metal show the same reflections as those of the browser. They were blurred.
+- GLB models with turned parts have the same size in thumbnails drawn by the server and by the browser.
+
 ## [3.22.0] - 2026-12-20
 
 Switch between the colours and finishes a glTF model comes in.

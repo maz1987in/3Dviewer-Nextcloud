@@ -87,13 +87,14 @@ final class Matrix
      * Triangles with their corners in the other order, so that a mirrored one still has its
      * front outside.
      *
-     * @param string $triangles Packed, 36 bytes each
+     * @param string $triangles Packed
+     * @param int $corner Bytes of what each corner has
      */
-    public static function rewind(string $triangles): string
+    public static function rewind(string $triangles, int $corner = 12): string
     {
         $turned = '';
-        for ($at = 0, $end = strlen($triangles); $at < $end; $at += Part::TRIANGLE_SIZE) {
-            $turned .= substr($triangles, $at, 12) . substr($triangles, $at + 24, 12) . substr($triangles, $at + 12, 12);
+        for ($at = 0, $end = strlen($triangles); $at < $end; $at += 3 * $corner) {
+            $turned .= substr($triangles, $at, $corner) . substr($triangles, $at + 2 * $corner, $corner) . substr($triangles, $at + $corner, $corner);
         }
 
         return $turned;

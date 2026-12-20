@@ -3,12 +3,12 @@
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * Writes src/utils/metalRoom.js: the room metals reflect (metalReflections.js), ready made.
+ * Writes src/utils/metalRoom.js: the room metals reflect (metalReflections.js), ready made,
+ * and the same for the pictures the server draws: lib/Service/Drawing/RoomLight.php.
  * It is three's RoomEnvironment as its PMREMGenerator blurs it, which takes many seconds on a
  * computer without a graphics card, so it is done here once instead of in every browser.
  *
  * Run it again only to change the room: node scripts/bake-metal-room.mjs
- * lib/Service/Drawing/Room.php has the same room for the server and must follow.
  */
 
 import { Buffer } from 'node:buffer'
@@ -89,7 +89,7 @@ server.close()
 // A byte each, in equal steps of brightness as an eye has it
 const [darkest, brightest] = light.reduce(([low, high], v) => [Math.min(low, v), Math.max(high, v)], [Infinity, 0])
 const range = Math.log(brightest / darkest)
-const bytes = Buffer.from(light.map((v) => Math.round(Math.log(v / darkest) / range * 255)))
+const room = Buffer.from(light.map((v) => Math.round(Math.log(v / darkest) / range * 255))).toString('base64')
 
 writeFileSync(join(ROOT, 'src/utils/metalRoom.js'), `/**
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
@@ -109,6 +109,37 @@ export const ROOM_BRIGHTEST = ${brightest.toPrecision(6)}
 
 /** Level by level, the faces +X, -X, +Y, -Y, +Z and -Z, row by row, a byte for each texel. */
 // eslint-disable-next-line @stylistic/max-len
-export const ROOM = '${bytes.toString('base64')}'
+export const ROOM = '${room}'
+`)
+writeFileSync(join(ROOT, 'lib/Service/Drawing/RoomLight.php'), `<?php
+
+/**
+ * SPDX-FileCopyrightText: 2026 Nextcloud contributors
+ * SPDX-FileCopyrightText: 2010-2026 three.js authors
+ * SPDX-License-Identifier: AGPL-3.0-or-later AND MIT.
+ *
+ * Written by scripts/bake-metal-room.mjs: do not edit.
+ */
+
+declare(strict_types=1);
+
+namespace OCA\\ThreeDViewer\\Service\\Drawing;
+
+/**
+ * The light of the room metals reflect, as src/utils/metalRoom.js has it for the browser.
+ */
+final class RoomLight
+{
+    /** Texels along a face of the sharpest level, and how many levels there are, each half the one before. */
+    public const SIZE = ${SIZE};
+    public const LEVELS = ${LEVELS};
+
+    /** The light at byte 0 and at byte 255; between them the bytes are its logarithm. */
+    public const DARKEST = ${darkest.toPrecision(6)};
+    public const BRIGHTEST = ${brightest.toPrecision(6)};
+
+    /** Level by level, the faces +X, -X, +Y, -Y, +Z and -Z, row by row, a byte for each texel, in base 64. */
+    public const BYTES = '${room}';
+}
 `)
 console.log(`${light.length} texels from ${darkest.toFixed(3)} to ${brightest.toFixed(1)}`)

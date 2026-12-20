@@ -41,6 +41,20 @@ abstract class DrawingTestCase extends TestCase
         return $triangles;
     }
 
+    /**
+     * A picture for a texture, made here so that only reading it takes GD.
+     *
+     * @param list<list<array{int, int, int}>> $rows Its pixels
+     */
+    protected static function picture(array $rows): string
+    {
+        $chunk = static fn (string $type, string $data): string => pack('N', strlen($data)) . $type . $data . pack('N', crc32($type . $data));
+        $bytes = implode('', array_map(static fn (array $row): string => "\0" . pack('C*', ...array_merge(...$row)), $rows));
+
+        return "\x89PNG\r\n\x1a\n" . $chunk('IHDR', pack('N2C5', count($rows[0]), count($rows), 8, 2, 0, 0, 0))
+            . $chunk('IDAT', (string) gzcompress($bytes)) . $chunk('IEND', '');
+    }
+
     protected static function deadline(): Deadline
     {
         return new Deadline(30.0);

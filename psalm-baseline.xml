@@ -946,6 +946,7 @@
   </file>
   <file src="lib/Service/Drawing/GlbReader.php">
     <MixedAssignment>
+      <code><![CDATA[$accessor]]></code>
       <code><![CDATA[$buffer]]></code>
       <code><![CDATA[$child]]></code>
       <code><![CDATA[$gltf]]></code>
@@ -957,6 +958,15 @@
       <code><![CDATA[$primitive]]></code>
       <code><![CDATA[$primitive]]></code>
       <code><![CDATA[$value]]></code>
+      <code><![CDATA[$within]]></code>
+    </MixedAssignment>
+  </file>
+  <file src="lib/Service/Drawing/GlbTextures.php">
+    <MixedAssignment>
+      <code><![CDATA[$extension]]></code>
+      <code><![CDATA[$extensions]]></code>
+      <code><![CDATA[$item]]></code>
+      <code><![CDATA[$items]]></code>
     </MixedAssignment>
   </file>
   <file src="lib/Service/Drawing/Matrix.php">
@@ -1757,6 +1767,7 @@
       <code><![CDATA[corners]]></code>
       <code><![CDATA[deadline]]></code>
       <code><![CDATA[draw]]></code>
+      <code><![CDATA[picture]]></code>
       <code><![CDATA[pixel]]></code>
       <code><![CDATA[triangles]]></code>
     </PossiblyUnusedMethod>
@@ -1802,6 +1813,14 @@
     </MissingDependency>
     <UnusedClass>
       <code><![CDATA[StlReaderTest]]></code>
+    </UnusedClass>
+  </file>
+  <file src="tests/unit/Service/Drawing/TextureTest.php">
+    <MissingDependency>
+      <code><![CDATA[DrawingTestCase]]></code>
+    </MissingDependency>
+    <UnusedClass>
+      <code><![CDATA[TextureTest]]></code>
     </UnusedClass>
   </file>
   <file src="tests/unit/Service/Drawing/ThreeMfReaderTest.php">
