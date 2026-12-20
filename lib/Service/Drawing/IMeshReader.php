@@ -9,7 +9,7 @@ namespace OCA\ThreeDViewer\Service\Drawing;
  *
  * Files come from users. A reader gives null, never an error, for a damaged or crafted
  * file, and for one with something in it that MeshRenderer would draw differently from the
- * browser, such as a texture: a thumbnail is kept until the file changes, so a wrong one
+ * browser, such as see-through glass: a thumbnail is kept until the file changes, so a wrong one
  * would stand in the way of the browser's.
  */
 interface IMeshReader

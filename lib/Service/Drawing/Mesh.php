@@ -12,10 +12,13 @@ final class Mesh
     /**
      * @param list<Part> $parts
      * @param bool $zUp Whether Z is up in the file, as in printing formats, rather than Y
+     * @param ?array{float, float, float, float, float, float} $box What the browser takes for its
+     *   size, where that is not just what its corners reach: the lowest x, y and z, then the highest
      */
     public function __construct(
         public readonly array $parts,
         public readonly bool $zUp,
+        public readonly ?array $box = null,
     ) {
     }
 

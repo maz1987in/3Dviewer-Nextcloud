@@ -7,6 +7,7 @@ namespace OCA\ThreeDViewer\Service;
 use OCA\ThreeDViewer\Service\Drawing\Deadline;
 use OCA\ThreeDViewer\Service\Drawing\GlbReader;
 use OCA\ThreeDViewer\Service\Drawing\IMeshReader;
+use OCA\ThreeDViewer\Service\Drawing\Memory;
 use OCA\ThreeDViewer\Service\Drawing\MeshRenderer;
 use OCA\ThreeDViewer\Service\Drawing\ObjReader;
 use OCA\ThreeDViewer\Service\Drawing\PlyReader;
@@ -18,10 +19,10 @@ use OCP\Files\File;
  * Thumbnails drawn by the server, for models nobody has opened in a browser: the mobile
  * apps, and folders filled by a sync client, show them too.
  *
- * Only the simple ones: a model in plain colours looks here as it does in the browser. A
- * thumbnail is kept until its file changes, so a model with a texture, or anything else the
- * readers in Drawing/ don't know, is left to the browser, and so is one too large to be
- * drawn in MAX_SECONDS.
+ * Only those that look here as they do in the browser: models in plain colours, and GLB files
+ * with textures. A thumbnail is kept until its file changes, so a model with anything the
+ * readers in Drawing/ don't know is left to the browser, and so is one too large to be drawn
+ * in MAX_SECONDS.
  */
 class ModelDrawingService
 {
@@ -46,10 +47,10 @@ class ModelDrawingService
 
     /**
      * The memory a model takes while it is drawn, as a multiple of its size and on top of
-     * it. Both were measured and rounded up; a ZIP is counted by what it may unpack to.
+     * what drawing takes anyway (Memory). Measured and rounded up; a ZIP is counted by what
+     * it may unpack to, and a GLB, whose size is mostly its textures, by its reader as it goes.
      */
-    private const MEMORY_FACTORS = ['stl' => 2, 'obj' => 4, 'ply' => 18, 'glb' => 10, self::PACKAGE => 35];
-    private const MEMORY_BASE = 67108864;
+    private const MEMORY_FACTORS = ['stl' => 2, 'obj' => 4, 'ply' => 18, 'glb' => 2, self::PACKAGE => 35];
 
     /** No 3MF takes more: ThreeMfReader limits what it unpacks and how much of it is placed. */
     private const PACKAGE_MEMORY = 356515840;
@@ -113,15 +114,7 @@ class ModelDrawingService
         if ($extension === self::PACKAGE) {
             $needed = min($needed, self::PACKAGE_MEMORY);
         }
-        // 512M or 1G, or a number of bytes
-        $setting = trim((string) ini_get('memory_limit'));
-        $limit = (int) $setting * match (strtoupper(substr($setting, -1))) {
-            'G' => 1073741824,
-            'M' => 1048576,
-            'K' => 1024,
-            default => 1,
-        };
 
-        return $limit <= 0 || $needed + self::MEMORY_BASE < $limit - memory_get_usage();
+        return Memory::has($needed);
     }
 }
