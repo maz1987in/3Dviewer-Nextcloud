@@ -28,7 +28,8 @@ const BUDGETS = [
   // preloads; with the skipped-files notice of #376 it came to 5,803 B, 1.8 KB gzip.
   // 6000 raw since .bgcode: one more MIME type for the Files viewer (+23 B, to 5,905 B).
   // 6100 raw since .dxf: two more MIME types (+34 B, to 6,0xx B).
-  { pattern: /^threedviewer-main\.mjs$/, name: 'main', maxRaw: 6100, maxGzip: 2100 },
+  // 6200 raw since .scad: one more MIME type, to 6,115 B.
+  { pattern: /^threedviewer-main\.mjs$/, name: 'main', maxRaw: 6200, maxGzip: 2100 },
   // The embed page's entry: the token, one request, then the light viewer the share page
   // mounts. No more than main's, which does the same and more.
   { pattern: /^threedviewer-embed\.mjs$/, name: 'embed', maxRaw: 5800, maxGzip: 2100 },
@@ -160,7 +161,11 @@ const BUDGETS = [
   // types and what reads them are a chunk of their own (gcode/features.js): 435.4 KB → 438.9 KB
   // raw, 124.7 KB → 125.8 KB gzip on CI, 0.3 KB over the old limit. Node 26's gzip reads 0.5 KB less than CI's Node 22, so a build
   // that passes there can still fail on CI.
-  { pattern: /^App-.*\.chunk\.mjs$/, name: 'app', maxRaw: 455000, maxGzip: 130000 },
+  // Raw 455 KB → 460 KB, gzip 130 KB → 131.5 KB: an OpenSCAD design's settings. Drawing it,
+  // the panel's controls and the STL are chunks of their own; what stays here is the panel's
+  // section, when to draw again (useScadDesign.js) and putting the new model in the old one's
+  // place: 456.1 KB raw, 129.9 KB gzip here.
+  { pattern: /^App-.*\.chunk\.mjs$/, name: 'app', maxRaw: 460000, maxGzip: 131500 },
   { pattern: /^three-core-.*\.chunk\.mjs$/, name: 'three-core', maxRaw: 800000, maxGzip: 210000 }, // Three.js core
   // Three chunks are named index-<hash>: the main one, a ~280 KB one and a 250-byte one.
   // This used to separate them with /^index-[A-Z][a-z]/, written to exclude one specific
@@ -186,6 +191,9 @@ const BUDGETS = [
   // The point-cloud worker's entry: it picks a reader for the file and sends the points
   // back. Each reader is a chunk of its own, loaded for its format only.
   { pattern: /^point-cloud-worker-[\w-]+\.mjs$/, name: 'point-cloud-worker', maxRaw: 40000, maxGzip: 14000 },
+  // OpenSCAD's worker: its JavaScript, the ZIP reader and what turns its output into
+  // triangles. 78 KB raw. OpenSCAD itself is openscad/*.wasm, not built here.
+  { pattern: /^openscad-worker-[\w-]+\.mjs$/, name: 'openscad-worker', maxRaw: 90000, maxGzip: 32000 },
   // Spark (@sparkjsdev/spark 2.4.0), the Gaussian splat renderer, with its WebAssembly and
   // workers inlined. Loaded only when a splat opens, and by the thumbnail worker for one.
   // 2,698,993 B raw / 950,652 B gzip (page) and 2,672,666 / 944,150 (worker) when added,

@@ -1,0 +1,166 @@
+/**
+ * An OpenSCAD design: drawn by OpenSCAD's own web build in both viewers, with the settings it
+ * offers to change, the files it names, and an STL of it as it is drawn.
+ */
+import { test, expect, type Page } from '@playwright/test'
+import fs from 'fs'
+import { startServer, openViewer, type Viewer, type ViewerModel } from './helpers/viewerServer'
+
+const BOX: ViewerModel = {
+	id: 9701,
+	name: 'box.scad',
+	body: `// How wide it is
+width = 20; // [10:1:100]
+style = "plain"; // [plain:Plain, "tall":Tall]
+/* [Extras] */
+lid = false;
+size = [10, 5];
+label = "Hi"; // 8
+color("red") cube([width, size[0], style == "tall" ? 30 : size[1]]);
+if (lid) translate([0, 0, 40]) color("blue") cube([width, 10, 1]);
+assert(label != "bad", "Pick another label");
+`,
+}
+const PLAIN: ViewerModel = { id: 9702, name: 'plain.scad', body: 'cube(10);' }
+const USES: ViewerModel = { id: 9703, name: 'uses.scad', body: 'use <parts/pin.scad>\ninclude <MCAD/units.scad>\npin(2*mm);\nimport("gone.stl");' }
+const FLAT: ViewerModel = { id: 9704, name: 'plate.scad', body: 'n = 2; // [1:5]\nsquare([40, 20]); translate([50, 0]) text(str(n));' }
+const BROKEN: ViewerModel = { id: 9705, name: 'broken.scad', body: 'cube(1);\ncube(;' }
+
+const VISITOR: Viewer = { user: null, publicToken: 'scad', lite: true }
+
+let server: { url: string, close: () => Promise<void> }
+test.beforeAll(async () => { server = await startServer() })
+test.afterAll(async () => { await server.close() })
+
+/** A binary STL's extent along x, y and z */
+function extent(stl: Buffer): number[] {
+	const low = [Infinity, Infinity, Infinity]
+	const high = [-Infinity, -Infinity, -Infinity]
+	for (let i = 0; i < stl.readUInt32LE(80); i++) {
+		for (let corner = 0; corner < 9; corner++) {
+			const value = stl.readFloatLE(84 + i * 50 + 12 + corner * 4)
+			low[corner % 3] = Math.min(low[corner % 3], value)
+			high[corner % 3] = Math.max(high[corner % 3], value)
+		}
+	}
+	return high.map((value, axis) => Math.round((value - low[axis]) * 100) / 100)
+}
+
+async function stl(page: Page) {
+	const download = page.waitForEvent('download')
+	await page.getByRole('button', { name: 'Download STL' }).click()
+	const file = await download
+	return { name: file.suggestedFilename(), extent: extent(fs.readFileSync(await file.path())) }
+}
+
+/** Wait until the design is drawn with the last change */
+async function drawn(page: Page) {
+	await expect(page.getByText('Drawing the design…')).toBeVisible()
+	await expect(page.getByText('Drawing the design…')).toHaveCount(0)
+}
+
+test('the full viewer draws a design, again with each setting changed', async ({ page }) => {
+	const { errors } = await openViewer(page, server.url, BOX, { user: 'alice' })
+	const panel = page.locator('#panel-section-customize')
+	await expect(panel.getByRole('group', { name: 'Extras' })).toBeVisible()
+	// Z up, as OpenSCAD and a slicer have it
+	expect(await stl(page)).toEqual({ name: 'box.stl', extent: [20, 10, 5] })
+
+	await panel.getByRole('spinbutton', { name: 'width' }).fill('60')
+	await panel.getByRole('spinbutton', { name: 'width' }).press('Enter')
+	await drawn(page)
+	expect((await stl(page)).extent).toEqual([60, 10, 5])
+
+	// Held to the limits the design gives
+	await panel.getByRole('spinbutton', { name: 'width' }).fill('5000')
+	await panel.getByRole('spinbutton', { name: 'width' }).press('Enter')
+	await expect(panel.getByRole('spinbutton', { name: 'width' })).toHaveValue('100')
+	await panel.getByRole('combobox', { name: 'style' }).selectOption('Tall')
+	await panel.getByRole('spinbutton', { name: 'size 1' }).fill('15')
+	await panel.getByRole('spinbutton', { name: 'size 1' }).press('Enter')
+	await panel.getByRole('checkbox', { name: 'lid' }).check()
+	await drawn(page)
+	expect((await stl(page)).extent).toEqual([100, 15, 41])
+
+	await panel.getByRole('button', { name: 'Reset' }).click()
+	await drawn(page)
+	expect((await stl(page)).extent).toEqual([20, 10, 5])
+	await expect(panel.getByRole('button', { name: 'Reset' })).toBeDisabled()
+	expect(errors).toEqual([])
+})
+
+test('a setting the design refuses says why, and leaves the model', async ({ page }) => {
+	await openViewer(page, server.url, BOX, { user: 'alice' })
+	const panel = page.locator('#panel-section-customize')
+	await panel.getByRole('textbox', { name: 'label' }).fill('bad')
+	await panel.getByRole('textbox', { name: 'label' }).press('Enter')
+	await expect(panel.getByRole('alert')).toContainText('Pick another label')
+	await expect(panel.getByRole('button', { name: 'Download STL' })).toBeDisabled()
+
+	await panel.getByRole('button', { name: 'Reset' }).click()
+	await expect(panel.getByRole('alert')).toBeEmpty()
+	expect((await stl(page)).extent).toEqual([20, 10, 5])
+})
+
+test('a design without settings has none to show', async ({ page }) => {
+	const { errors } = await openViewer(page, server.url, PLAIN, { user: 'alice' })
+	await expect(page.locator('#panel-section-scene')).toBeVisible()
+	await expect(page.locator('#panel-section-customize')).toHaveCount(0)
+	expect(errors).toEqual([])
+})
+
+test('the files a design names are read, and one that is not there is named', async ({ page }) => {
+	const asked: string[] = []
+	await page.route('**/remote.php/dav/files/alice/**', (route) => {
+		const path = new URL(route.request().url()).pathname.split('/files/alice/')[1]
+		asked.push(path)
+		return route.fulfill(path === 'models/parts/pin.scad'
+			? { status: 200, body: 'module pin(r) { cylinder(r = r, h = 9); }' }
+			: { status: 404, body: '' })
+	})
+	await openViewer(page, server.url, USES, { user: 'alice' })
+	expect(asked).toEqual(expect.arrayContaining(['models/parts/pin.scad', 'models/gone.stl']))
+	await expect(page.getByText('gone.stl').first()).toBeVisible()
+	await expect(page.getByText('units.scad')).toHaveCount(0)
+})
+
+test('a flat design is a drawing, with its settings and no STL', async ({ page }) => {
+	const { errors } = await openViewer(page, server.url, FLAT, { user: 'alice' })
+	const panel = page.locator('#panel-section-customize')
+	await expect(page.locator('#panel-section-drawing')).toBeVisible()
+	await expect(panel.getByRole('button', { name: 'Download STL' })).toHaveCount(0)
+	await panel.getByRole('spinbutton', { name: 'n' }).fill('5')
+	await panel.getByRole('spinbutton', { name: 'n' }).press('Enter')
+	await drawn(page)
+	await expect(panel.getByRole('alert')).toBeEmpty()
+	expect(errors).toEqual([])
+})
+
+test('a design that can\'t be read says where', async ({ page }) => {
+	await openViewer(page, server.url, BROKEN, { user: 'alice', loads: false })
+	await expect(page.getByText(/syntax error in file broken\.scad, line 2/).first()).toBeVisible({ timeout: 20000 })
+})
+
+test('a visitor to a public link changes it too', async ({ page }) => {
+	const { errors } = await openViewer(page, server.url, BOX, VISITOR)
+	await expect(page.locator('#viewer-design-panel')).toBeHidden()
+	await page.getByRole('button', { name: 'Customize' }).click()
+	const panel = page.locator('#viewer-design-panel')
+	const slider = panel.getByRole('slider', { name: 'width' })
+	await slider.focus()
+	await slider.press('ArrowRight')
+	await drawn(page)
+	expect((await stl(page)).extent).toEqual([21, 10, 5])
+	expect(errors).toEqual([])
+})
+
+test('an embed offers the settings, and the STL only where the link offers downloads', async ({ page }) => {
+	const embed = { shareUrl: 'https://cloud.example/s/scad', downloadUrl: null }
+	const { errors } = await openViewer(page, server.url, BOX, { user: null, publicToken: 'scadembed', embed })
+	await page.getByRole('button', { name: 'Customize' }).click()
+	await page.getByRole('checkbox', { name: 'lid' }).check()
+	await drawn(page)
+	await expect(page.getByRole('button', { name: 'Reset' })).toBeEnabled()
+	await expect(page.getByRole('button', { name: 'Download STL' })).toHaveCount(0)
+	expect(errors).toEqual([])
+})

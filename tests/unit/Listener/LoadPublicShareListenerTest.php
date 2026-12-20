@@ -44,11 +44,24 @@ class LoadPublicShareListenerTest extends TestCase
                 // The single-file page mounts the viewer directly, so it needs
                 // enough to render without a file listing to consult.
                 && $v['filename'] === 'model.stl'
-                && $v['mime'] === 'model/stl'));
+                && $v['mime'] === 'model/stl'
+                && $v['canDownload'] === true));
 
         $listener->handle($this->event($this->fileShare('stl', 42)));
 
         $this->assertTrue($listener->scriptLoaded);
+    }
+
+    public function testSaysWhenTheLinkHidesDownloads(): void
+    {
+        [$listener, $state] = $this->listenerFor(null);
+        $share = $this->fileShare('stl', 42);
+        $share->method('getHideDownload')->willReturn(true);
+
+        $state->expects($this->once())->method('provideInitialState')
+            ->with('publicShare', $this->callback(fn ($v) => $v['canDownload'] === false));
+
+        $listener->handle($this->event($share));
     }
 
     public function testLoadsForFolderShareWithoutAFileId(): void

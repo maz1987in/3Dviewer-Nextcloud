@@ -591,8 +591,9 @@ export function useExport() {
 
 				const buffer = await file.arrayBuffer()
 				// Prefer the relative path (preserves subdirectory layout) when present;
-				// fall back to the basename for files at the model's root.
-				const entryPath = file._relativePath || file.name
+				// fall back to the basename for files at the model's root. A file from a folder
+				// above the model's goes at the top: an archive's paths can't climb out of it.
+				const entryPath = file._relativePath?.replace(/^(?:\.\.\/)+/, '') || file.name
 				zipData[entryPath] = new Uint8Array(buffer)
 			}
 

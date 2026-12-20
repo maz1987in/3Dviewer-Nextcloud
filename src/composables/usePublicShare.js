@@ -21,7 +21,7 @@ let cached
  * element's shape — `<input id="initial-state-{app}-{key}" value="{base64 json}">`
  * — is a long-standing server contract written by `IInitialState`.
  *
- * @return {{token: string, fileId: (number|null), isSingleFile: boolean}|null}
+ * @return {{token: string, fileId: (number|null), isSingleFile: boolean, canDownload: boolean}|null}
  *         null on ordinary authenticated pages.
  */
 export function getPublicShareContext() {
@@ -66,6 +66,15 @@ export function setPublicShareContext(ctx) {
  */
 export function isPublicShare() {
 	return getPublicShareContext()?.token != null
+}
+
+/**
+ * @return {boolean} Whether the viewer may offer a file to download here: not on a link, or
+ *   in an embed of one, whose owner has hidden downloads.
+ */
+export function mayDownload() {
+	const ctx = getPublicShareContext()
+	return ctx?.embed ? Boolean(ctx.embed.downloadUrl) : ctx?.canDownload !== false
 }
 
 /**

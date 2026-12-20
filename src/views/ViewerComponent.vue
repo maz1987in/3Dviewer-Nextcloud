@@ -101,6 +101,16 @@
 				:title="t('threedviewer', 'Variant')"
 				:variants="variants"
 				@choose="selectVariant" />
+			<!-- What an OpenSCAD design offers to change; in words, as a visitor can't guess it's there -->
+			<button v-if="scadDesign"
+				type="button"
+				class="viewer-action-btn viewer-ar-btn"
+				:class="{ active: showDesign }"
+				:aria-expanded="showDesign ? 'true' : 'false'"
+				aria-controls="viewer-design-panel"
+				@click.prevent="showDesign = !showDesign">
+				{{ t('threedviewer', 'Customize') }}
+			</button>
 			<button
 				v-if="embed && canFullscreen"
 				type="button"
@@ -203,8 +213,21 @@
 			{{ t('threedviewer', 'Open in Nextcloud') }}
 		</a>
 
+		<div v-if="hasLoaded && scadDesign"
+			v-show="showDesign"
+			id="viewer-design-panel"
+			role="region"
+			:aria-label="t('threedviewer', 'Customize')"
+			class="viewer-design-panel">
+			<ScadControls :design="scadDesign"
+				:can-download="designDownload"
+				@set="designControls.set"
+				@reset="designControls.reset"
+				@download="downloadDesign" />
+		</div>
+
 		<!-- Stats panel overlay -->
-		<div v-if="showStats && modelStats"
+		<div v-if="showStats && modelStats && !(scadDesign && showDesign)"
 			id="viewer-stats-panel"
 			role="region"
 			:aria-label="t('threedviewer', 'Model statistics')"
@@ -236,14 +259,15 @@
 </template>
 
 <script>
-import { markRaw, toRaw } from 'vue'
+import { defineAsyncComponent, markRaw, toRaw } from 'vue'
 // Here as well as in main.js: the Files page loads that script without its stylesheet
 import '../css/design-system.css'
 import ViewerIcon from '../components/ViewerIcon.vue'
 import VariantSelect from '../components/VariantSelect.vue'
+import { useScadDesign } from '../composables/useScadDesign.js'
 import { NcProgressBar, NcButton } from '@nextcloud/vue'
 import { generateUrl } from '@nextcloud/router'
-import { buildFileUrl, getPublicShareContext, isPublicShare } from '../composables/usePublicShare.js'
+import { buildFileUrl, getPublicShareContext, isPublicShare, mayDownload } from '../composables/usePublicShare.js'
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import axios from '@nextcloud/axios'
 import { loadModelWithDependencies } from '../loaders/multiFileHelpers.js'
@@ -264,6 +288,7 @@ import { createMetalReflections } from '../utils/metalReflections.js'
 import { createFileSettingsApi } from '../utils/fileSettingsApi.js'
 import { isScanExtension } from '../pointclouds/scanExtensions.js'
 import { isSplatExtension } from '../splats/splatExtensions.js'
+import { disposeObject } from '../utils/three-utils.js'
 import { disposeSplat } from '../splats/disposeSplat.js'
 import { defaultDisplayUnit, displayLengthFactor, isUnitChangeable, millimetresPerFileUnit, millimetresPerUnit } from '../utils/sourceUnits.js'
 import { MULTI_FILE_FORMATS, VIEWER_CONFIG } from '../config/viewer-config.js'
@@ -273,6 +298,9 @@ import { offToolsFor } from '../utils/offTools.js'
 import { skippedFilesToast } from '../utils/skippedFilesToast.js'
 import { missingFilesToast } from '../utils/missingFilesToast.js'
 
+// Only an OpenSCAD design with settings needs these, so they load with the first one
+const ScadControls = defineAsyncComponent(() => import('../components/ScadControls.vue'))
+
 /** How long a View in AR message stays, in ms; an error stays longer, to be read */
 const AR_MESSAGE_MS = { status: 6000, alert: 10000 }
 
@@ -281,6 +309,7 @@ export default {
 	components: {
 		ViewerIcon,
 		VariantSelect,
+		ScadControls,
 		NcProgressBar,
 		NcButton,
 	},
@@ -336,8 +365,15 @@ export default {
 		// View in AR, as the full viewer has it (useViewInAR); the template reads its path and state
 		const viewInAR = useViewInAR()
 
+		// The settings of an OpenSCAD design; `created` gives it what to do with a new model
+		const designModel = { show: () => {} }
+		const designControls = useScadDesign({ onDrawn: (object) => designModel.show(object) })
+
 		// Return composables for use in Options API methods
 		return {
+			designModel,
+			designControls,
+			scadDesign: designControls.state,
 			sceneComposable,
 			cameraComposable,
 			animationComposable,
@@ -354,6 +390,9 @@ export default {
 			linkModel: null,
 			// The looks the model comes in (utils/materialVariants.js), null when it has one only
 			variants: null,
+			// Whether an OpenSCAD design's settings show, and whether it may be downloaded as an STL
+			showDesign: false,
+			designDownload: false,
 			// The parts a view link hid, while they are hidden, and how to show them again
 			partsHidden: false,
 			linkParts: null,
@@ -587,6 +626,7 @@ export default {
 
 	beforeUnmount() {
 		this.loadController?.abort()
+		this.designControls.dispose()
 		this.dropSplatHost()
 		clearTimeout(this.linkCopiedTimer)
 		clearTimeout(this.arMessageTimers?.status)
@@ -1265,12 +1305,17 @@ export default {
 					? mainName.split('.').pop().toLowerCase()
 					: (fallbackExtension || '').toLowerCase()
 
+				// Closing the viewer ends what a loader has running (beforeUnmount)
+				this.loadController = new AbortController()
+
 				// Create a mock context for multi-file loading
 				const context = {
 					THREE,
 					scene: this.scene,
 					renderer: this.renderer,
 					fileId,
+					fileName: mainName,
+					abortController: this.loadController,
 					additionalFiles: result.dependencies, // Pass dependencies to loader
 					applyWireframe: (enabled) => this.applyWireframe(enabled),
 					ensurePlaceholderRemoved: () => removePlaceholders(this.scene),
@@ -1319,11 +1364,13 @@ export default {
 					}
 
 					// Check for loading warnings (missing files/textures)
-					const totalMissing = (result.missingFiles?.length || 0) + (context.missingTextures?.length || 0)
+					// A loader that reads the files itself knows better which it lacked
+					const missingFiles = modelResult.missingFiles ?? result.missingFiles ?? []
+					const totalMissing = missingFiles.length + (context.missingTextures?.length || 0)
 					const warnings = []
 					if (totalMissing > 0) {
 						const missingList = [
-							...(result.missingFiles || []),
+							...missingFiles,
 							...(context.missingTextures || []),
 						]
 
@@ -1332,7 +1379,7 @@ export default {
 							missingFiles: missingList,
 						})
 
-						warnings.push(missingFilesToast(result.missingFiles, context.missingTextures))
+						warnings.push(missingFilesToast(missingFiles, context.missingTextures))
 					}
 					// Named, but more than the viewer fetches: not looked for, so not called missing
 					const skipped = skippedFilesToast(result.skippedFiles)
@@ -1435,7 +1482,7 @@ export default {
 					} catch (error) {
 						// The model's own download, or the model itself, says why: loaded on
 						// its own, it would fail the same way
-						if (isModelError(error)) {
+						if (isModelError(error) || this.loadController?.signal.aborted) {
 							throw error
 						}
 						logger.warn('ViewerComponent', 'Multi-file loading failed, falling back to single-file', error)
@@ -1681,6 +1728,9 @@ export default {
 				}
 				this.linkModel = markRaw(object)
 				this.variants = variantsOf(object)
+				this.designControls.describe(object)
+				this.designModel.show = (drawn) => this.showRedrawn(drawn, THREE)
+				this.designDownload = mayDownload() && !isFlatDrawing(object)
 				this.applyLinkedView(box)
 			} catch (error) {
 				logger.error('ViewerComponent', 'Failed to fit camera to model', error)
@@ -1757,6 +1807,55 @@ export default {
 			this.viewInAR.dropReady()
 			showVariant(this.linkModel, variant)
 			this.variants = variantsOf(this.linkModel)
+		},
+
+		/**
+		 * Show an OpenSCAD design as it is drawn with other settings, in place of the model on
+		 * screen. The camera stays, unless the new model is of quite another size.
+		 *
+		 * @param {object} object - The model, as its loader gives it
+		 * @param {object} THREE - Three.js module
+		 */
+		showRedrawn(object, THREE) {
+			const old = this.linkModel
+			if (!this.scene || !old) {
+				disposeObject(object)
+				return
+			}
+			// An AR file that waits for its tap shows the last one
+			this.viewInAR.dropReady()
+			this.forgetLinkedParts()
+			const sizeOf = (model) => new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3()).length()
+			const oldSize = sizeOf(old)
+			this.scene.remove(toRaw(old))
+			disposeObject(toRaw(old))
+
+			this.modelRoot = markRaw(object)
+			this.linkModel = markRaw(object)
+			this.scene.add(object)
+			this.metalReflections.apply(object)
+			const grown = sizeOf(object) / oldSize
+			if (!(grown > 0.5 && grown < 1.5)) {
+				const fit = computeCameraFit(new THREE.Box3().setFromObject(object), this.camera.fov, { facing: isFlatDrawing(object), aspect: this.camera.aspect })
+				if (fit) {
+					const distance = fit.position[2] - fit.target[2]
+					this.camera.position.set(...fit.position)
+					this.camera.near = distance / 100
+					this.camera.far = distance * 100
+					this.camera.updateProjectionMatrix()
+					this.controls?.target.set(...fit.target)
+					this.controls?.update()
+				}
+			}
+			this.computeModelStats()
+		},
+
+		/** Save the design, drawn as it is now, as an STL. */
+		async downloadDesign() {
+			const { downloadDesignStl } = await import('../openscad/designStl.js')
+			if (this.linkModel) {
+				downloadDesignStl(toRaw(this.linkModel), this.effectiveFilename)
+			}
 		},
 
 		/** Show every part a view link hid. */
@@ -2533,6 +2632,31 @@ a.viewer-action-btn.viewer-action-btn {
 	box-shadow: 0 2px 12px rgb(0 0 0 / 40%);
 	backdrop-filter: blur(4px);
 	font-size: 13px;
+}
+
+/* What an OpenSCAD design offers to change, in the same place */
+.viewer-design-panel {
+	position: absolute;
+	bottom: 108px;
+	inset-inline-end: 16px;
+	z-index: 999;
+	box-sizing: border-box;
+	width: 300px;
+	max-width: calc(100% - 32px);
+
+	/* Clear of "Open in 3D Viewer" above */
+	max-height: calc(100% - 220px);
+	padding: 12px 16px 16px;
+	overflow-y: auto;
+	border-radius: var(--tdv-radius-panel);
+	background: var(--tdv-color-surface);
+	color: var(--tdv-color-text);
+	box-shadow: var(--tdv-shadow-floating);
+}
+
+.is-embed .viewer-design-panel {
+	bottom: 68px;
+	max-height: calc(100% - 84px);
 }
 
 .stats-row {

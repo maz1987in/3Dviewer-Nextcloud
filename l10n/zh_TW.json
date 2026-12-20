@@ -1324,7 +1324,15 @@
     "Variant": "款式",
     "Variants": "款式",
     "Variant {number}": "款式 {number}",
-    "This model comes in several variants. Choose one in Tools.": "此模型有多種款式，可在「工具」中選擇。"
+    "This model comes in several variants. Choose one in Tools.": "此模型有多種款式，可在「工具」中選擇。",
+    "Changes show here only. The file keeps its own values.": "變更僅在此處顯示，檔案會保留其原有的值。",
+    "Customize": "自訂",
+    "Download STL": "下載 STL",
+    "Drawing the design…": "正在繪製設計…",
+    "OpenSCAD could not draw this design: {reason}": "OpenSCAD 無法繪製此設計：{reason}",
+    "Parameters": "參數",
+    "This design calls itself too many times to be drawn in a browser.": "此設計呼叫自身的次數過多，無法在瀏覽器中繪製。",
+    "This design has settings you can change. Open Tools to try them.": "此設計有可變更的設定。開啟「工具」即可試用。"
   },
   "pluralForm": "nplurals=1; plural=0;"
 }

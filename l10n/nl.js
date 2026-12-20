@@ -1247,6 +1247,14 @@ OC.L10N.register(
     "Variant" : "Variant",
     "Variants" : "Varianten",
     "Variant {number}" : "Variant {number}",
-    "This model comes in several variants. Choose one in Tools." : "Dit model heeft meerdere varianten. Kies er een bij Gereedschap."
+    "This model comes in several variants. Choose one in Tools." : "Dit model heeft meerdere varianten. Kies er een bij Gereedschap.",
+    "Changes show here only. The file keeps its own values." : "Wijzigingen zijn alleen hier te zien. Het bestand houdt zijn eigen waarden.",
+    "Customize" : "Aanpassen",
+    "Download STL" : "STL downloaden",
+    "Drawing the design…" : "Ontwerp wordt getekend…",
+    "OpenSCAD could not draw this design: {reason}" : "OpenSCAD kon dit ontwerp niet tekenen: {reason}",
+    "Parameters" : "Parameters",
+    "This design calls itself too many times to be drawn in a browser." : "Dit ontwerp roept zichzelf te vaak aan om in een browser te worden getekend.",
+    "This design has settings you can change. Open Tools to try them." : "Dit ontwerp heeft instellingen die je kunt wijzigen. Open Gereedschap om ze te proberen."
 },
 "nplurals=2; plural=(n != 1);");

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- OpenSCAD designs (`.scad`) open in the viewer and get a thumbnail in Files. The design is drawn by OpenSCAD itself, in the browser: nothing to install, and nothing is sent to another server. If it has settings for OpenSCAD's Customizer, the viewer shows them, under Customize in Tools and behind a Customize button in Files, on public links and in embeds. Change a width or a text and the model is drawn again, then download it as an STL that lies the right way up for a slicer. The file keeps its own values. Colours, `text()`, flat (2D) designs, and the files a design includes or imports from your folders all work, and the BOSL2 and MCAD libraries come with the app. Not supported: files a design names on a public link, where only the design itself is shared, and designs that call themselves hundreds of times over.
+
+### Fixed
+- Download as ZIP keeps the files of a model that uses files from a folder above its own inside the archive.
+
 ## [3.23.0] - 2026-12-20
 
 Thumbnails from the server for GLB models with textures.

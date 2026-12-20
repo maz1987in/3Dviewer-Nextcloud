@@ -14,6 +14,7 @@ namespace OCA\ThreeDViewer\Listener;
 use OCA\Files_Sharing\Event\BeforeTemplateRenderedEvent;
 use OCA\ThreeDViewer\AppInfo\Application;
 use OCA\ThreeDViewer\Service\ModelFileSupport;
+use OCA\ThreeDViewer\Service\ShareFileService;
 use OCP\AppFramework\Services\IInitialState;
 use OCP\EventDispatcher\Event;
 use OCP\EventDispatcher\IEventListener;
@@ -74,6 +75,8 @@ class LoadPublicShareListener implements IEventListener
             'isSingleFile' => $fileId !== null,
             'filename' => $filename,
             'mime' => $mime,
+            // Whether the link offers downloads, for what the viewer makes from the model too
+            'canDownload' => ShareFileService::allowsDownload($event->getShare()),
         ]);
 
         $this->addViewerScript();

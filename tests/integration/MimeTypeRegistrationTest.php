@@ -58,7 +58,7 @@ class MimeTypeRegistrationTest extends TestCase
 
     public function testExistingFilesKeepTheTypeTheirThumbnailIsRegisteredFor(): void
     {
-        $extensions = ['step', 'iges', 'brep', 'ifc', '3dm', '3ds', 'amf', 'dxf', 'stl'];
+        $extensions = ['step', 'iges', 'brep', 'ifc', '3dm', '3ds', 'amf', 'dxf', 'scad', 'stl'];
         $ids = [];
         foreach ($extensions as $ext) {
             $ids[$ext] = $this->home->newFile("model.$ext", 'content')->getId();

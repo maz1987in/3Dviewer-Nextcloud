@@ -1324,7 +1324,15 @@
     "Variant": "バリエーション",
     "Variants": "バリエーション",
     "Variant {number}": "バリエーション {number}",
-    "This model comes in several variants. Choose one in Tools.": "このモデルには複数のバリエーションがあります。「ツール」で選べます。"
+    "This model comes in several variants. Choose one in Tools.": "このモデルには複数のバリエーションがあります。「ツール」で選べます。",
+    "Changes show here only. The file keeps its own values.": "変更はこの表示だけに反映され、ファイルの値は変わりません。",
+    "Customize": "カスタマイズ",
+    "Download STL": "STL をダウンロード",
+    "Drawing the design…": "デザインを描画中…",
+    "OpenSCAD could not draw this design: {reason}": "OpenSCAD はこのデザインを描画できませんでした: {reason}",
+    "Parameters": "パラメーター",
+    "This design calls itself too many times to be drawn in a browser.": "このデザインは自分自身を呼び出す回数が多すぎるため、ブラウザーでは描画できません。",
+    "This design has settings you can change. Open Tools to try them.": "このデザインには変更できる設定があります。「ツール」を開いて試せます。"
   },
   "pluralForm": "nplurals=1; plural=0;"
 }

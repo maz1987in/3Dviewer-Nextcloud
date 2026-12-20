@@ -1247,6 +1247,14 @@ OC.L10N.register(
     "Variant" : "الشكل",
     "Variants" : "الأشكال المتاحة",
     "Variant {number}" : "الشكل {number}",
-    "This model comes in several variants. Choose one in Tools." : "يتوفر هذا النموذج بعدة أشكال. اختر أحدها من «الأدوات»."
+    "This model comes in several variants. Choose one in Tools." : "يتوفر هذا النموذج بعدة أشكال. اختر أحدها من «الأدوات».",
+    "Changes show here only. The file keeps its own values." : "تظهر التغييرات هنا فقط، ويحتفظ الملف بقيمه الأصلية.",
+    "Customize" : "تخصيص",
+    "Download STL" : "تنزيل STL",
+    "Drawing the design…" : "جارٍ رسم التصميم…",
+    "OpenSCAD could not draw this design: {reason}" : "تعذّر على OpenSCAD رسم هذا التصميم: {reason}",
+    "Parameters" : "المعاملات",
+    "This design calls itself too many times to be drawn in a browser." : "يستدعي هذا التصميم نفسه مرات أكثر مما يمكن رسمه في المتصفح.",
+    "This design has settings you can change. Open Tools to try them." : "لهذا التصميم إعدادات يمكنك تغييرها. افتح «الأدوات» لتجربتها."
 },
 "nplurals=6; plural=n==0?0:n==1?1:n==2?2:n%100>=3 && n%100<=10?3:n%100>=11 && n%100<=99?4:5;");

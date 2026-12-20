@@ -35,6 +35,28 @@
 
 					<!-- Panel Content -->
 					<div class="panel-content">
+						<!-- What an OpenSCAD design offers to change: first, as it is what the design is opened for -->
+						<section v-if="scadDesign" class="panel-section">
+							<button class="section-header"
+								:aria-expanded="sections.customize"
+								aria-controls="panel-section-customize"
+								@click="toggleSection('customize')">
+								<span class="section-title">{{ t('threedviewer', 'Customize') }}</span>
+								<ViewerIcon class="expand-icon"
+									:class="{ collapsed: !sections.customize }"
+									name="chevron"
+									:size="15" />
+							</button>
+							<div v-show="sections.customize" id="panel-section-customize" class="section-content">
+								<ScadControls class="design-settings"
+									:design="scadDesign"
+									:can-download="!drawing"
+									@set="(name, value) => emit('set-design-value', { name, value })"
+									@reset="emit('reset-design')"
+									@download="emit('download-design')" />
+							</div>
+						</section>
+
 						<!-- VIEW Section -->
 						<section class="panel-section">
 							<button class="section-header"
@@ -924,6 +946,7 @@ const EmbedCodeControl = defineAsyncComponent(() => import('./EmbedCodeControl.v
 const PointCloudControls = defineAsyncComponent(() => import('./PointCloudControls.vue'))
 const SplatControls = defineAsyncComponent(() => import('./SplatControls.vue'))
 const DrawingControls = defineAsyncComponent(() => import('./DrawingControls.vue'))
+const ScadControls = defineAsyncComponent(() => import('./ScadControls.vue'))
 // The part tree loads when the Parts section is first opened
 const PartsTree = defineAsyncComponent(() => import('./PartsTree.vue'))
 
@@ -931,6 +954,7 @@ export default {
 	name: 'SlideOutToolPanel',
 
 	components: {
+		ScadControls,
 		ViewerIcon,
 		ToggleSwitchRow,
 		VariantSelect,
@@ -1029,6 +1053,8 @@ export default {
 		explodedViewFactor: { type: Number, default: 0 },
 		// The looks the model comes in (utils/materialVariants.js), null when it has one only
 		variants: { type: Object, default: null },
+		// The settings of an OpenSCAD design (useScadDesign's state), null for any other model
+		scadDesign: { type: Object, default: null },
 		// A toolpath's kinds of move and plates, null for any other model
 		toolpath: { type: Object, default: null },
 		gcodeColorMode: { type: String, default: 'gradient' }, // 'single' | 'feature' | 'gradient'
@@ -1120,6 +1146,9 @@ export default {
 		'set-gcode-color-mode',
 		'select-plate',
 		'select-variant',
+		'set-design-value',
+		'reset-design',
+		'download-design',
 		'set-gcode-layer',
 		'toggle-gcode-single-layer',
 		'set-render-mode',
@@ -1136,6 +1165,7 @@ export default {
 			scan: true,
 			splat: true,
 			drawing: true,
+			customize: true,
 			view: true,
 			scene: true,
 			analyze: true,
@@ -1741,6 +1771,11 @@ export default {
 	width: 12px;
 	height: 12px;
 	border-radius: 3px;
+}
+
+/* In line with the section's name */
+.design-settings {
+	padding: 0 10px 8px;
 }
 
 /* Clip selector */

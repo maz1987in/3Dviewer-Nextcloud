@@ -368,6 +368,7 @@ Shape {
   geometry IndexedFaceSet { solid FALSE coord Coordinate { point [ 0 0 0, 1 0 0, 0 1 0 ] } coordIndex [ 0, 1, 2, -1 ] }
 }
 `,
+  'box.scad': 'color("orange") cube([20, 10, 5]);\ntranslate([0, 0, 5]) linear_extrude(1) text("Hi", size = 6);\n',
   'square.gcode': `G21
 G90
 M82
@@ -515,6 +516,8 @@ const SAMPLES: Sample[] = [
   // Text in the drawing has the worker fetch the app's font
   { name: 'dxf', extension: 'dxf', files: [`${FIXTURES}drawings/plate.dxf`] },
   { name: 'dxf model', extension: 'dxf', files: [`${FIXTURES}drawings/solids.dxf`] },
+  // It fetches OpenSCAD, and the fonts for its text
+  { name: 'scad', extension: 'scad', files: [`${GENERATED}box.scad`] },
   { name: 'ifc', extension: 'ifc', files: [`${GENERATED}box.ifc`] },
   // No fixture for these either; each is the smallest file of its kind, made below
   { name: 'glb', extension: 'glb', files: [`${GENERATED}triangle.glb`] },

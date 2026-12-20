@@ -1247,6 +1247,14 @@ OC.L10N.register(
     "Variant" : "款式",
     "Variants" : "款式",
     "Variant {number}" : "款式 {number}",
-    "This model comes in several variants. Choose one in Tools." : "此模型有多种款式，可在“工具”中选择。"
+    "This model comes in several variants. Choose one in Tools." : "此模型有多种款式，可在“工具”中选择。",
+    "Changes show here only. The file keeps its own values." : "更改仅在此处显示，文件保留其原有的值。",
+    "Customize" : "自定义",
+    "Download STL" : "下载 STL",
+    "Drawing the design…" : "正在绘制设计…",
+    "OpenSCAD could not draw this design: {reason}" : "OpenSCAD 无法绘制此设计：{reason}",
+    "Parameters" : "参数",
+    "This design calls itself too many times to be drawn in a browser." : "此设计调用自身的次数过多，无法在浏览器中绘制。",
+    "This design has settings you can change. Open Tools to try them." : "此设计有可更改的设置。打开“工具”即可试用。"
 },
 "nplurals=1; plural=0;");

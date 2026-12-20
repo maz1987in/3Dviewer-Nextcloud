@@ -44,15 +44,6 @@ class EmbedService
             return null;
         }
 
-        return new EmbedTarget($node, $this->allowsDownload($share));
-    }
-
-    private function allowsDownload(IShare $share): bool
-    {
-        if ($share->getHideDownload()) {
-            return false;
-        }
-
-        return $share->getAttributes()?->getAttribute('permissions', 'download') !== false;
+        return new EmbedTarget($node, ShareFileService::allowsDownload($share));
     }
 }

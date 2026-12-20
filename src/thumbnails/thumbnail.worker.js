@@ -174,6 +174,7 @@ self.onmessage = async ({ data }) => {
 			THREE,
 			additionalFiles,
 			fileExtension: extension,
+			fileName: name,
 			// A scan is drawn at the thumbnail budget (pointclouds/limits.js), in this thread
 			thumbnail: true,
 			hasDraco: true,

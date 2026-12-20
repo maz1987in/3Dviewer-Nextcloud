@@ -1222,6 +1222,7 @@ All 3D model format definitions are centralized in `lib/Constants/SupportedForma
 - **FBX**: fbx → `types/fbx.js` (model/x.fbx)
 - **3MF**: 3mf → `types/threeMF.js` (model/3mf)
 - **DXF**: dxf → `types/dxf.js` (application/dxf), see [DXF Drawings](#dxf-drawings)
+- **OpenSCAD**: scad → `types/scad.js` (application/x-openscad), see [OpenSCAD Designs](#openscad-designs)
 - **G-code**: gcode, bgcode and the other toolpath extensions → `types/gcode.js`. `src/gcode/toolpath.js` reads the moves (absolute and relative extrusion, `G92`, arcs, inches, modal CNC motion); `src/gcode/binaryGcode.js` turns `.bgcode` into text first (Deflate, Heatshrink, MeatPack). `src/gcode/features.js` reads what moves are for from the slicer's comments, for the colour by type (`src/utils/gcodeColorScheme.js`), which is a viewer setting: thumbnails and exports keep the gradient. A 3MF that holds sliced plates and no mesh goes the same way, from `types/threeMF.js`, the first plate unless the load context's `plate` names another
 - **3DS**: 3ds → `types/threeDS.js` (application/x-3ds)
 - **X3D**: x3d → `types/x3d.js` (model/x3d+xml)
@@ -2310,6 +2311,16 @@ A DXF file (`types/dxf.js`) opens as a drawing, or as a model when it holds one.
 - **Text** is drawn as filled letters from `fonts/DejaVuSansCondensed.ttf` (copied by `copy-decoders.mjs` from `dejavu-fonts-ttf`), fetched only when a file has text. If it can't be loaded the drawing opens without text. The font has no Chinese, Japanese or Korean.
 - **In the viewer.** A flat drawing is fitted from the front (`computeCameraFit` with `facing`), with the grid standing behind it. `raycastIntersection` snaps a click to the end of a line within 10 px, or to the line within 6 px. Tools that need a surface are off (`DRAWING_OFF` in `utils/offTools.js`, reasons in `drawings/unavailable.js`). Thumbnails draw the lines thicker (`renderBold`).
 - **Fixtures.** `tests/fixtures/drawings/`, described in its `info.txt`.
+
+## OpenSCAD Designs
+
+A `.scad` file is a program that makes a model. `types/scad.js` has it drawn by OpenSCAD's own web build, which ships in `openscad/` (its README says where each file comes from, and how to update it). The code is in `src/openscad/`.
+
+- **Running** (`drawDesign.js`). OpenSCAD runs in a worker of its own (`runDesign.js`, `scad.worker.js`), or inside the thumbnail worker. It sees a file system in memory with the design, the files it names, and the fonts and libraries it asks for; it can reach nothing else. Every run has a new engine, from a module compiled once per page. The build's 64 KB stack is replaced by one of 16 MB, so that what ends a design calling itself without end is the browser's own limit, about 300 calls deep. Cancelling ends the worker.
+- **Output.** Solids come back as OFF with a colour per face (`readOff.js`: one mesh per colour, turned from Z up to Y up). A flat design comes back as DXF and opens as a [drawing](#dxf-drawings). A design stopped by `assert()` or endless recursion is an error, although OpenSCAD writes what it had drawn until then.
+- **The files a design names** (`scadCompanions.js`). What `include`, `use`, `import()` and `surface()` name is fetched first, beside the file that names it, following included designs, 256 files at most. The viewer reads them over WebDAV (`fetchCompanions.js`), since a design may import files of any kind; background thumbnails use `api/files/find`. On a public link nothing is asked for. What is missing is told by OpenSCAD's messages, not guessed from the text.
+- **Settings** (`parameters.js`, `useScadDesign.js`, `ScadControls.vue`). OpenSCAD lists the design's parameters as JSON (`--export-format param`), and a changed one is passed with `-D`. A change is drawn 250 ms after the last; a newer one ends the drawing under way. The new model takes the old one's place without a load (`showRedrawn` in both viewers), so the camera stays unless the size changes a lot. Nothing is saved.
+- **Download STL** (`designStl.js`) writes millimetres with Z up. It is offered where the share offers downloads: `canDownload` in the share's initial state, `mayDownload()` in `usePublicShare.js`.
 
 ## Parts
 

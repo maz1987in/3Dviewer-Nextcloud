@@ -74,6 +74,7 @@ const SUPPORTED_MIMES = [
 	'model/x-spz', // .spz — compressed Gaussian splat
 	'application/dxf', // .dxf — CAD drawing
 	'image/vnd.dxf', // .dxf registered MIME
+	'application/x-openscad', // .scad — OpenSCAD design
 	'model/vnd.usdz+zip', // .usdz — Universal Scene Description package
 	'model/x-usd', // .usd — Universal Scene Description, text or binary
 	'model/vnd.usda', // .usda — Universal Scene Description, text
