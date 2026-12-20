@@ -188,6 +188,24 @@
 							</div>
 						</section>
 
+						<!-- DRAWING Section: the tools that are off for a flat drawing -->
+						<section v-if="drawing" class="panel-section">
+							<button class="section-header"
+								:aria-expanded="sections.drawing"
+								aria-controls="panel-section-drawing"
+								@click="toggleSection('drawing')">
+								<span class="section-title">{{ t('threedviewer', 'Drawing') }}</span>
+								<ViewerIcon class="expand-icon"
+									:class="{ collapsed: !sections.drawing }"
+									name="chevron"
+									:size="15" />
+							</button>
+							<!-- v-show: the gated controls are described by lines inside, open or not -->
+							<div v-show="sections.drawing" id="panel-section-drawing" class="section-content">
+								<DrawingControls />
+							</div>
+						</section>
+
 						<!-- SCENE Section (was Display) -->
 						<section class="panel-section">
 							<button class="section-header"
@@ -896,6 +914,7 @@ const EmbedCodeControl = defineAsyncComponent(() => import('./EmbedCodeControl.v
 // Only a scan needs these, so they load with the first one
 const PointCloudControls = defineAsyncComponent(() => import('./PointCloudControls.vue'))
 const SplatControls = defineAsyncComponent(() => import('./SplatControls.vue'))
+const DrawingControls = defineAsyncComponent(() => import('./DrawingControls.vue'))
 // The part tree loads when the Parts section is first opened
 const PartsTree = defineAsyncComponent(() => import('./PartsTree.vue'))
 
@@ -908,6 +927,7 @@ export default {
 		EmbedCodeControl,
 		PointCloudControls,
 		SplatControls,
+		DrawingControls,
 		PartsTree,
 	},
 
@@ -979,6 +999,8 @@ export default {
 		pointSize: { type: Number, default: 2 },
 		// A splat's summary (ThreeViewer's model-loaded splat), or null
 		splat: { type: Object, default: null },
+		// Whether it is a flat drawing (ThreeViewer's model-loaded drawing)
+		drawing: { type: Boolean, default: false },
 		// Whether the model is one with parts to list: not a toolpath, which has layers
 		partsAvailable: { type: Boolean, default: false },
 		// usePartsTree's API, or null until the viewer has loaded it
@@ -1100,6 +1122,7 @@ export default {
 		const sections = ref({
 			scan: true,
 			splat: true,
+			drawing: true,
 			view: true,
 			scene: true,
 			analyze: true,
@@ -1197,9 +1220,9 @@ export default {
 		const off = (key) => props.offTools.includes(key)
 
 		/**
-		 * What a control a scan or splat has turned off carries: it stays in its place, says
+		 * What a control a scan, splat or drawing has turned off carries: it stays in its place, says
 		 * it is unavailable, and is described by the line saying why (PointCloudControls,
-		 * SplatControls).
+		 * SplatControls, DrawingControls).
 		 *
 		 * @param {string} key - A key of utils/offTools.js
 		 * @return {object} Its attributes, or none when the tool is on

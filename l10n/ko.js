@@ -1232,6 +1232,17 @@ OC.L10N.register(
     "{user} resolved a note on {file}" : "{user} 님이 {file}의 메모를 해결했습니다",
     "Δ" : "Δ",
     "−Y up" : "−Y축 위쪽",
-    "−Z up" : "−Z축 위쪽"
+    "−Z up" : "−Z축 위쪽",
+    "Width × height, in the unit set for this file" : "너비 × 높이, 이 파일에 설정된 단위",
+    "Width × height, in the unit the file records" : "너비 × 높이, 파일에 기록된 단위",
+    "Width × height. This file names no unit, so {unit} is a guess; it can be set on the file in 3D Viewer." : "너비 × 높이. 이 파일에는 단위가 지정되어 있지 않으므로 {unit} 단위는 추정값입니다. 3D Viewer에서 파일의 단위를 설정할 수 있습니다.",
+    "Line segments" : "선분",
+    "Drawing" : "도면",
+    "Not available for drawings" : "도면에서는 사용할 수 없음",
+    "A drawing is lines and text, with no surface to shade." : "도면은 선과 텍스트로 되어 있어 음영을 넣을 표면이 없습니다.",
+    "A drawing is flat, so there's nothing to check for printing." : "도면은 평면이므로 인쇄를 위해 검사할 것이 없습니다.",
+    "A drawing is flat, with no parts to pull apart." : "도면은 평면이며 분해할 부품이 없습니다.",
+    "Export saves meshes, and a drawing is lines." : "내보내기는 메시를 저장하는데, 도면은 선입니다.",
+    "A drawing is flat, with nothing to stand in a room." : "도면은 평면이므로 방에 세워 둘 것이 없습니다."
 },
 "nplurals=1; plural=0;");

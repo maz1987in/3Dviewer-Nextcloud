@@ -512,6 +512,9 @@ const SAMPLES: Sample[] = [
   { name: 'brep', extension: 'brep', files: [`${OCCT_SAMPLES}cax-if-brep/as1_pe_203.brep`] },
   { name: 'fcstd', extension: 'fcstd', files: [`${OCCT_SAMPLES}cube-fcstd/cube.FCStd`] },
   { name: 'fcstd (.brep entries)', extension: 'fcstd', files: [`${GENERATED}cube.FCStd`] },
+  // Text in the drawing has the worker fetch the app's font
+  { name: 'dxf', extension: 'dxf', files: [`${FIXTURES}drawings/plate.dxf`] },
+  { name: 'dxf model', extension: 'dxf', files: [`${FIXTURES}drawings/solids.dxf`] },
   { name: 'ifc', extension: 'ifc', files: [`${GENERATED}box.ifc`] },
   // No fixture for these either; each is the smallest file of its kind, made below
   { name: 'glb', extension: 'glb', files: [`${GENERATED}triangle.glb`] },
@@ -835,7 +838,7 @@ test.describe('thumbnail worker', () => {
         expect(outcome.error).toBeUndefined()
         const stats = outcome.stats
         expect(stats).toMatchObject({ v: 1, unit: { changeable: expect.any(Boolean) } })
-        expect(['mesh', 'points', 'splats', 'toolpath']).toContain(stats.kind)
+        expect(['mesh', 'points', 'splats', 'toolpath', 'drawing']).toContain(stats.kind)
         expect(stats.size).toHaveLength(3)
         for (const length of stats.size) {
           expect(Number.isFinite(length) && length >= 0).toBe(true)

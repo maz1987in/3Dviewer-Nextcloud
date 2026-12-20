@@ -1232,6 +1232,17 @@ OC.L10N.register(
     "{user} resolved a note on {file}" : "Пользователь {user} отметил решённой заметку к файлу «{file}»",
     "Δ" : "Δ",
     "−Y up" : "−Y вверх",
-    "−Z up" : "−Z вверх"
+    "−Z up" : "−Z вверх",
+    "Width × height, in the unit set for this file" : "Ширина × высота в единице измерения, заданной для этого файла",
+    "Width × height, in the unit the file records" : "Ширина × высота в единице измерения, записанной в файле",
+    "Width × height. This file names no unit, so {unit} is a guess; it can be set on the file in 3D Viewer." : "Ширина × высота. В этом файле единица измерения не указана, поэтому {unit} — лишь предположение; её можно задать для файла в 3D Viewer.",
+    "Line segments" : "Отрезки линий",
+    "Drawing" : "Чертёж",
+    "Not available for drawings" : "Недоступно для чертежей",
+    "A drawing is lines and text, with no surface to shade." : "Чертёж состоит из линий и текста, у него нет поверхности для затенения.",
+    "A drawing is flat, so there's nothing to check for printing." : "Чертёж плоский, поэтому для печати проверять нечего.",
+    "A drawing is flat, with no parts to pull apart." : "Чертёж плоский, в нём нет деталей, которые можно раздвинуть.",
+    "Export saves meshes, and a drawing is lines." : "Экспорт сохраняет сетки, а чертёж состоит из линий.",
+    "A drawing is flat, with nothing to stand in a room." : "Чертёж плоский, в комнате ставить нечего."
 },
 "nplurals=4; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : n%10==0 || (n%10>=5 && n%10<=9) || (n%100>=11 && n%100<=14)? 2 : 3);");

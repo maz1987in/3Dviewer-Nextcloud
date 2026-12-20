@@ -258,6 +258,19 @@ describe('extractModelStats of other kinds of model', () => {
 		expect(stats).toMatchObject({ kind: 'toolpath', layers: 3, printSeconds: 3725, triangles: 0 })
 	})
 
+	it('counts the layers of a drawing, and takes a DXF model in space for a mesh', () => {
+		const root = new Group()
+		const geometry = new BufferGeometry()
+		geometry.setAttribute('position', new BufferAttribute(new Float32Array([0, 0, 0, 10, 5, 0]), 3))
+		root.add(new LineSegments(geometry, new LineBasicMaterial()))
+		root.userData.tdvDrawing = { flat: true, unit: 25.4, layers: 4, segments: 90 }
+
+		expect(extractModelStats(root, { filename: 'plan.dxf' })).toMatchObject({ kind: 'drawing', layers: 4, unit: { mm: 25.4, changeable: false } })
+
+		root.userData.tdvDrawing = { flat: false, unit: null, layers: 4, segments: 90 }
+		expect(extractModelStats(root, { filename: 'part.dxf' })).toMatchObject({ kind: 'mesh', layers: null, unit: { mm: 1, changeable: true } })
+	})
+
 	it('has no print time for a toolpath whose slicer wrote none', () => {
 		const root = new Group()
 		root.userData.slicerSummary = { slicer: null, printSeconds: null, filamentMm: null, filamentGrams: null }

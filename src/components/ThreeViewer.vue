@@ -93,6 +93,7 @@
 					<h4>{{ t('threedviewer', 'Geometry') }}</h4>
 					<PointCloudStats v-if="modelStats.isPointCloud" :stats="modelStats" />
 					<SplatStats v-else-if="modelStats.isSplat" :stats="modelStats" />
+					<DrawingStats v-else-if="modelStats.drawing" :stats="modelStats" />
 					<template v-else>
 						<div class="stat-row">
 							<span>{{ t('threedviewer', 'Vertices') }}:</span>
@@ -173,7 +174,7 @@
 						select-class="stats-unit-select"
 						@set="onSetFileUnit" />
 					<!-- Watertightness badge; a scan has no surface -->
-					<div v-if="!modelStats.isPointCloud && !modelStats.isSplat" class="stats-watertight-row">
+					<div v-if="isSurfaceModel" class="stats-watertight-row">
 						<span v-if="modelStats.allWatertight === true" class="stats-badge stats-badge-ok">
 							{{ t('threedviewer', 'Watertight — volume is reliable') }}
 						</span>
@@ -201,24 +202,24 @@
 						<span>{{ t('threedviewer', 'Height (Y)') }}:</span>
 						<span class="tdv-value stat-value">{{ formatStatNumber(modelStats.boundingBox.y * statsLengthScale) }} {{ statsUnitConfig.suffix }}</span>
 					</div>
-					<div class="stat-row">
+					<div v-if="!modelStats.drawing" class="stat-row">
 						<span>{{ t('threedviewer', 'Depth (Z)') }}:</span>
 						<span class="tdv-value stat-value">{{ formatStatNumber(modelStats.boundingBox.z * statsLengthScale) }} {{ statsUnitConfig.suffix }}</span>
 					</div>
-					<div v-if="!modelStats.isPointCloud && !modelStats.isSplat" class="stat-row">
+					<div v-if="isSurfaceModel" class="stat-row">
 						<span>{{ t('threedviewer', 'Surface Area') }}:</span>
 						<span class="tdv-value stat-value">{{ formatStatNumber(activeSurfaceArea * statsAreaScale) }} {{ statsUnitConfig.suffix }}²</span>
 					</div>
-					<div v-if="!modelStats.isPointCloud && !modelStats.isSplat" class="stat-row">
+					<div v-if="isSurfaceModel" class="stat-row">
 						<span>{{ t('threedviewer', 'Mesh Volume') }}:</span>
 						<span class="tdv-value stat-value">{{ formatStatNumber(activeVolume * statsVolumeScale) }} {{ statsUnitConfig.suffix }}³</span>
 					</div>
-					<div v-if="!activeMeshStats" class="stat-row">
+					<div v-if="!activeMeshStats && !modelStats.drawing" class="stat-row">
 						<span>{{ t('threedviewer', 'Bounding Box Vol.') }}:</span>
 						<span class="tdv-value stat-value">{{ formatStatNumber(modelStats.volume * statsVolumeScale) }} {{ statsUnitConfig.suffix }}³</span>
 					</div>
 					<!-- Per-mesh breakdown (only when >1 mesh) -->
-					<div v-if="modelStats.perMesh && modelStats.perMesh.length > 1" class="per-mesh-panel">
+					<div v-if="!modelStats.drawing && modelStats.perMesh && modelStats.perMesh.length > 1" class="per-mesh-panel">
 						<div class="per-mesh-header">
 							<span>{{ t('threedviewer', 'Per mesh') }} ({{ modelStats.perMesh.length }})</span>
 						</div>
@@ -242,7 +243,7 @@
 					</div>
 					<!-- Action bar: viewport pick + copy -->
 					<div class="stats-actions">
-						<button v-if="!modelStats.isPointCloud && !modelStats.isSplat"
+						<button v-if="isSurfaceModel"
 							class="stats-action-btn"
 							type="button"
 							:class="{ 'is-active': statsIsPickingMesh }"
@@ -985,6 +986,7 @@
 <script>
 import { ref, shallowRef, reactive, markRaw, toRaw, onMounted, onBeforeUnmount, watch, computed, nextTick, defineAsyncComponent } from 'vue'
 import { disposeSplat } from '../splats/disposeSplat.js'
+import { isFlatDrawing } from '../drawings/drawing.js'
 import { disposeObject } from '../utils/three-utils.js'
 import ViewerIcon from './ViewerIcon.vue'
 import * as THREE from 'three'
@@ -1077,6 +1079,7 @@ export default {
 		// A scan's geometry rows, only when one opens
 		PointCloudStats: defineAsyncComponent(() => import('./PointCloudStats.vue')),
 		SplatStats: defineAsyncComponent(() => import('./SplatStats.vue')),
+		DrawingStats: defineAsyncComponent(() => import('./DrawingStats.vue')),
 		// Loaded the first time someone records a turntable
 		TurntableDialog: defineAsyncComponent(() => import('./TurntableDialog.vue')),
 		// Review of a note — its filter, its thread, and the field that offers people to
@@ -1289,6 +1292,11 @@ export default {
 			const uuid = modelStatsComposable.selectedMeshUuid.value
 			if (!uuid || !modelStatsComposable.modelStats.value?.perMesh) return null
 			return modelStatsComposable.modelStats.value.perMesh.find(m => m.uuid === uuid) || null
+		})
+		// A scan, a splat and a drawing have no surface to measure or to pick
+		const isSurfaceModel = computed(() => {
+			const stats = modelStatsComposable.modelStats.value
+			return Boolean(stats) && !stats.isPointCloud && !stats.isSplat && !stats.drawing
 		})
 		const activeSurfaceArea = computed(() => {
 			const focus = activeMeshStats.value
@@ -2129,6 +2137,7 @@ export default {
 						filename,
 						pointCloud: cloud ? { ...pointCloudSummary(cloud), ...pointCloud.value } : null,
 						splat: splatMeta ? { ...splatSummary(splatMeta), ...splat.value } : null,
+						drawing: isFlatDrawing(modelRoot.value),
 						toolpath: modelRoot.value.name === 'GCodeToolpath'
 							? { features: featuresIn(modelRoot.value), plate: slicedPlate?.plate ?? null, plates: slicedPlate?.plates ?? [] }
 							: null,
@@ -2457,6 +2466,11 @@ export default {
 
 				// Position grid at the origin
 				grid.value.position.set(0, gridY, 0)
+				if (isFlatDrawing(obj)) {
+					// Graph paper behind a drawing: a floor would be seen through its lower half
+					grid.value.rotation.x = Math.PI / 2
+					grid.value.position.set(0, box.getCenter(new THREE.Vector3()).y, box.min.z - maxDim * 1e-3)
+				}
 
 				scene.value.add(grid.value)
 
@@ -2936,9 +2950,9 @@ export default {
 		 * @param {boolean} cameraFromUrl - whether the link's camera was used
 		 */
 		const applyLinkedView = (view, cameraFromUrl) => {
-			// A link is a view of whatever the file is now: a scan or splat has no shading
-			// or wireframe, and a splat no cut or parts (utils/offTools.js)
-			const unshaded = Boolean(pointCloud.value || splat.value)
+			// A link is a view of whatever the file is now: a scan, splat or drawing has no
+			// shading or wireframe, and a splat no cut or parts (utils/offTools.js)
+			const unshaded = Boolean(pointCloud.value || splat.value) || isFlatDrawing(modelRoot.value)
 			if (view.renderMode && !unshaded) setRenderMode(view.renderMode)
 			if (view.lighting) lightingPresets.applyPreset(view.lighting)
 			if (view.clipping && !splat.value) {
@@ -3474,8 +3488,8 @@ export default {
 		}
 
 		const togglePrintCheck = async () => {
-			// A scan has no surface to check (pointclouds/unavailable.js)
-			if (!printCheckActive.value && (comparison.comparisonMode.value || pointCloud.value)) {
+			// A scan or a drawing has no surface to check (utils/offTools.js)
+			if (!printCheckActive.value && (comparison.comparisonMode.value || pointCloud.value || isFlatDrawing(modelRoot.value))) {
 				return
 			}
 			const check = printCheck.value ?? await loadPrintCheck()
@@ -3761,8 +3775,8 @@ export default {
 		 * Chrome it starts a WebXR session over the camera.
 		 */
 		const startViewInAR = async () => {
-			// A scan or a splat has no surface to stand in a room (utils/offTools.js)
-			if (!viewInAR.path.value || !modelRoot.value || !renderer.value || pointCloud.value || splat.value) {
+			// A scan, a splat or a drawing has no surface to stand in a room (utils/offTools.js)
+			if (!viewInAR.path.value || !modelRoot.value || !renderer.value || pointCloud.value || splat.value || isFlatDrawing(modelRoot.value)) {
 				return
 			}
 			// A VR session already has the renderer
@@ -4052,8 +4066,8 @@ export default {
 		 *   its own: one ZIP downloaded, or each file saved
 		 */
 		const handleExport = async (format, { save = false, shownOnly = false, chosenOnly = false, eachFile = false } = {}) => {
-			// Export saves meshes, and a scan is points (pointclouds/unavailable.js)
-			if (pointCloud.value) {
+			// Export saves meshes; a scan is points and a drawing lines (utils/offTools.js)
+			if (pointCloud.value || isFlatDrawing(modelRoot.value)) {
 				return
 			}
 			if (save && !canSaveExport.value) {
@@ -6042,6 +6056,7 @@ export default {
 
 			// Model stats
 			modelStats: modelStatsComposable.modelStats,
+			isSurfaceModel,
 			showModelStats: modelStatsComposable.showStats,
 			statsCurrentUnit: modelStatsComposable.currentUnit,
 			statsAvailableUnits: computed(() => modelStatsComposable.getAvailableUnits()),

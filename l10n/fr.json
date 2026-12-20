@@ -1387,7 +1387,18 @@
     "{user} resolved a note on {file}": "{user} a résolu une note sur {file}",
     "Δ": "Δ",
     "−Y up": "−Y vers le haut",
-    "−Z up": "−Z vers le haut"
+    "−Z up": "−Z vers le haut",
+    "Width × height, in the unit set for this file": "Largeur × hauteur, dans l’unité définie pour ce fichier",
+    "Width × height, in the unit the file records": "Largeur × hauteur, dans l’unité enregistrée dans le fichier",
+    "Width × height. This file names no unit, so {unit} is a guess; it can be set on the file in 3D Viewer.": "Largeur × hauteur. Ce fichier n’indique aucune unité, donc {unit} est une supposition ; elle peut être définie sur le fichier dans 3D Viewer.",
+    "Line segments": "Segments de ligne",
+    "Drawing": "Dessin",
+    "Not available for drawings": "Non disponible pour les dessins",
+    "A drawing is lines and text, with no surface to shade.": "Un dessin est fait de lignes et de texte, sans surface à ombrer.",
+    "A drawing is flat, so there's nothing to check for printing.": "Un dessin est plat, il n’y a donc rien à vérifier pour l’impression.",
+    "A drawing is flat, with no parts to pull apart.": "Un dessin est plat, sans pièces à écarter.",
+    "Export saves meshes, and a drawing is lines.": "L’export enregistre des maillages, et un dessin est fait de lignes.",
+    "A drawing is flat, with nothing to stand in a room.": "Un dessin est plat, sans rien à placer dans une pièce."
   },
   "pluralForm": "nplurals=3; plural=(n == 0 || n == 1) ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;"
 }

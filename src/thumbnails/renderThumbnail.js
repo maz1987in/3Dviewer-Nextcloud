@@ -23,6 +23,7 @@ import {
 import { DEFAULT_CAMERA_FOV } from '../config/cameraDefaults.js'
 import { LIGHT_LAYOUT, LIGHTING_PRESETS } from '../config/lightingPresets.js'
 import { createMetalReflections } from '../utils/metalReflections.js'
+import { isFlatDrawing } from '../drawings/drawing.js'
 import { withOwnDisplayState } from '../utils/ownDisplayState.js'
 import { computeCameraFit } from './cameraFit.js'
 import { EmptyModelError } from './errors.js'
@@ -86,6 +87,28 @@ function encodePng(canvas) {
 			}
 		}, PNG)
 	})
+}
+
+/**
+ * Draw a drawing with lines three pixels wide. WebGL draws them one wide, which is lost when
+ * the picture is shown at a fraction of its size, so the same view is drawn again a pixel to
+ * every side of itself.
+ *
+ * @param {THREE.WebGLRenderer} renderer - The thumbnail's renderer
+ * @param {THREE.Scene} scene - The scene holding the drawing
+ * @param {THREE.PerspectiveCamera} camera - The camera facing it
+ * @param {number} size - Width and height of the picture in pixels
+ */
+function renderBold(renderer, scene, camera, size) {
+	renderer.autoClear = false
+	renderer.clear()
+	for (let x = -1; x <= 1; x++) {
+		for (let y = -1; y <= 1; y++) {
+			camera.setViewOffset(size, size, x, y, size, size)
+			renderer.render(scene, camera)
+		}
+	}
+	camera.clearViewOffset()
 }
 
 /**
@@ -159,7 +182,8 @@ export async function renderThumbnail(object3D, { canvas, size = DEFAULT_SIZE, f
 			object3D.updateWorldMatrix(true, true)
 
 			const fov = fovDegrees ?? DEFAULT_CAMERA_FOV
-			const fit = computeCameraFit(new Box3().setFromObject(object3D), fov)
+			const facing = isFlatDrawing(object3D)
+			const fit = computeCameraFit(new Box3().setFromObject(object3D), fov, { facing })
 			if (!fit) {
 				throw new EmptyModelError()
 			}
@@ -175,7 +199,11 @@ export async function renderThumbnail(object3D, { canvas, size = DEFAULT_SIZE, f
 				// Dimmer than the viewer's, which a live model gets back
 				const takeAway = reflections.apply(object3D)
 				try {
-					renderer.render(scene, camera)
+					if (facing) {
+						renderBold(renderer, scene, camera, size)
+					} else {
+						renderer.render(scene, camera)
+					}
 				} finally {
 					takeAway()
 				}

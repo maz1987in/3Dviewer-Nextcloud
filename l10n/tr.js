@@ -1232,6 +1232,17 @@ OC.L10N.register(
     "{user} resolved a note on {file}" : "{user}, {file} dosyasındaki bir notu çözüldü olarak işaretledi",
     "Δ" : "Δ",
     "−Y up" : "−Y yukarı",
-    "−Z up" : "−Z yukarı"
+    "−Z up" : "−Z yukarı",
+    "Width × height, in the unit set for this file" : "Genişlik × yükseklik, bu dosya için ayarlanmış birimle",
+    "Width × height, in the unit the file records" : "Genişlik × yükseklik, dosyada kayıtlı birimle",
+    "Width × height. This file names no unit, so {unit} is a guess; it can be set on the file in 3D Viewer." : "Genişlik × yükseklik. Bu dosyada birim belirtilmediğinden {unit} bir tahmindir; birim, 3D Viewer içinde dosya için ayarlanabilir.",
+    "Line segments" : "Çizgi parçaları",
+    "Drawing" : "Çizim",
+    "Not available for drawings" : "Çizimler için kullanılamaz",
+    "A drawing is lines and text, with no surface to shade." : "Çizim, çizgi ve metinden oluşur; gölgelendirilecek yüzeyi yoktur.",
+    "A drawing is flat, so there's nothing to check for printing." : "Çizim düzdür, bu nedenle baskı için denetlenecek bir şey yoktur.",
+    "A drawing is flat, with no parts to pull apart." : "Çizim düzdür, birbirinden ayrılacak parçası yoktur.",
+    "Export saves meshes, and a drawing is lines." : "Dışa aktarma ağları kaydeder, çizim ise çizgilerden oluşur.",
+    "A drawing is flat, with nothing to stand in a room." : "Çizim düzdür, odaya yerleştirilecek bir şeyi yoktur."
 },
 "nplurals=2; plural=(n > 1);");

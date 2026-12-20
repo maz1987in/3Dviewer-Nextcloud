@@ -72,6 +72,8 @@ const SUPPORTED_MIMES = [
 	'model/e57', // .e57 — laser scan
 	'model/x-gaussian-splat', // .splat — Gaussian splat
 	'model/x-spz', // .spz — compressed Gaussian splat
+	'application/dxf', // .dxf — CAD drawing
+	'image/vnd.dxf', // .dxf registered MIME
 	'model/vnd.usdz+zip', // .usdz — Universal Scene Description package
 	'model/x-usd', // .usd — Universal Scene Description, text or binary
 	'model/vnd.usda', // .usda — Universal Scene Description, text

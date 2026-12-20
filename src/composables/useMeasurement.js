@@ -8,6 +8,7 @@ import {
 	createTextMesh,
 	getModelMaxDimension,
 	isHelperMesh,
+	isDrawingLine,
 	raycastIntersection,
 	updateTextMesh,
 } from '../utils/modelScaleUtils.js'
@@ -434,7 +435,7 @@ export function useMeasurement() {
 			 * marker floated clear of the surface.
 			 */
 			const point = raycastIntersection(event, camera, sceneRef.value, {
-				filterMesh: (mesh) => (mesh.isMesh || mesh.isPoints) && mesh.visible && !isHelperMesh(mesh),
+				filterMesh: (mesh) => (mesh.isMesh || mesh.isPoints || isDrawingLine(mesh)) && mesh.visible && !isHelperMesh(mesh),
 				recursive: true,
 			})
 

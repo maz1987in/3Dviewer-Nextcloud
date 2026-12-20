@@ -32,7 +32,7 @@ class ModelStatsService
     public const VERSION = 1;
 
     /** What a model is made of, which decides which of its counts are the ones to show. */
-    public const KINDS = ['mesh', 'points', 'splats', 'toolpath'];
+    public const KINDS = ['mesh', 'points', 'splats', 'toolpath', 'drawing'];
 
     /** Which way is up for a scan or splat; FileSettingsService::UPS. */
     private const UPS = FileSettingsService::UPS;

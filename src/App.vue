@@ -145,6 +145,7 @@
 					:embed-offered="embedOffered"
 					:point-cloud="pointCloud"
 					:splat="splat"
+					:drawing="drawing"
 					:parts-available="modelLoaded && !isGcodeModel"
 					:parts="partsApi"
 					:off-tools="offTools"
@@ -401,6 +402,8 @@ export default {
 			pointCloud: null,
 			// A splat's summary, or null (ThreeViewer's model-loaded splat)
 			splat: null,
+			// Whether it is a flat drawing (ThreeViewer's model-loaded drawing)
+			drawing: false,
 			// The keys of the tools that are off for what is open (utils/offTools.js)
 			offTools: [],
 			pointColourBy: 'height',
@@ -1322,6 +1325,7 @@ export default {
 			this.modelMeta = meta
 			this.pointCloud = meta.pointCloud ?? null
 			this.splat = meta.splat ?? null
+			this.drawing = Boolean(meta.drawing)
 			this.offTools = offToolsFor(meta)
 			this.closeOffTools()
 			this.onPointCloudChanged(meta.pointCloud)

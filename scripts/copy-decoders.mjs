@@ -34,6 +34,9 @@ const sources = {
   // laz-perf's WASM for LAZ scans; its glue is bundled (src/pointclouds/lazPerf.js), so
   // only the binary is served, from lazperf/.
   lazperf: path.join(root, 'node_modules/laz-perf/lib/worker'),
+  // The font a DXF drawing's text is drawn in (src/loaders/types/dxf.js), with the licence
+  // it must be passed on with.
+  fonts: path.join(root, 'node_modules/dejavu-fonts-ttf'),
 }
 
 // Files we care about (kept small to avoid shipping unneeded encoders)
@@ -64,6 +67,10 @@ const fileGlobs = {
   ],
   lazperf: [
     'laz-perf.wasm',
+  ],
+  fonts: [
+    'ttf/DejaVuSansCondensed.ttf',
+    'LICENSE',
   ],
 }
 
@@ -123,8 +130,8 @@ async function run() {
 
     for (const file of fileGlobs[key]) {
       const from = path.join(srcDir, file)
-      const to = path.join(outDir, file)
-      const jsTo = path.join(jsOutDir, file)
+      const to = path.join(outDir, path.basename(file))
+      const jsTo = path.join(jsOutDir, path.basename(file))
       const transform = transforms[`${key}/${file}`]
       const copied = await copyIfExists(from, to, transform)
       const jsCopied = await copyIfExists(from, jsTo, transform)

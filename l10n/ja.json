@@ -1309,7 +1309,18 @@
     "{user} resolved a note on {file}": "{user}が{file}のメモを解決しました",
     "Δ": "Δ",
     "−Y up": "−Y軸が上",
-    "−Z up": "−Z軸が上"
+    "−Z up": "−Z軸が上",
+    "Width × height, in the unit set for this file": "幅×高さ（このファイルに設定された単位）",
+    "Width × height, in the unit the file records": "幅×高さ（ファイルに記録された単位）",
+    "Width × height. This file names no unit, so {unit} is a guess; it can be set on the file in 3D Viewer.": "幅×高さ。このファイルには単位の指定がないため、{unit}は推定です。単位は3D Viewerでファイルごとに設定できます。",
+    "Line segments": "線分",
+    "Drawing": "図面",
+    "Not available for drawings": "図面では使用できません",
+    "A drawing is lines and text, with no surface to shade.": "図面は線と文字だけで、陰影を付ける面がありません。",
+    "A drawing is flat, so there's nothing to check for printing.": "図面は平面のため、印刷用に確認するものがありません。",
+    "A drawing is flat, with no parts to pull apart.": "図面は平面で、分解する部品がありません。",
+    "Export saves meshes, and a drawing is lines.": "エクスポートはメッシュを保存しますが、図面は線でできています。",
+    "A drawing is flat, with nothing to stand in a room.": "図面は平面で、部屋に置けるものがありません。"
   },
   "pluralForm": "nplurals=1; plural=0;"
 }

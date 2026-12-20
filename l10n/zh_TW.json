@@ -1309,7 +1309,18 @@
     "{user} resolved a note on {file}": "{user} 解決了 {file} 的一則備註",
     "Δ": "Δ",
     "−Y up": "−Y 軸朝上",
-    "−Z up": "−Z 軸朝上"
+    "−Z up": "−Z 軸朝上",
+    "Width × height, in the unit set for this file": "寬 × 高，使用此檔案設定的單位",
+    "Width × height, in the unit the file records": "寬 × 高，使用檔案中記錄的單位",
+    "Width × height. This file names no unit, so {unit} is a guess; it can be set on the file in 3D Viewer.": "寬 × 高。此檔案未註明單位，因此 {unit} 為推測值；可在 3D Viewer 中為此檔案設定單位。",
+    "Line segments": "線段",
+    "Drawing": "圖面",
+    "Not available for drawings": "不適用於圖面",
+    "A drawing is lines and text, with no surface to shade.": "圖面由線條和文字組成，沒有可著色的表面。",
+    "A drawing is flat, so there's nothing to check for printing.": "圖面是平面的，因此沒有需要為列印檢查的內容。",
+    "A drawing is flat, with no parts to pull apart.": "圖面是平面的，沒有可拆開的零件。",
+    "Export saves meshes, and a drawing is lines.": "匯出儲存的是網格，而圖面是線條。",
+    "A drawing is flat, with nothing to stand in a room.": "圖面是平面的，沒有可放置在房間中的內容。"
   },
   "pluralForm": "nplurals=1; plural=0;"
 }

@@ -71,18 +71,23 @@ class RegisterThreeDMimeTypes implements IRepairStep
     /**
      * Register MIME types in Nextcloud's database and update file cache.
      *
+     * Existing files get the first type of their extension, the one a new upload gets and
+     * the preview provider is registered for. `updateFilecache` rewrites every file of the
+     * extension, so given each type in turn the last would stay, and with it no thumbnail.
+     *
      * @param array<string, list<string>> $mappable From SupportedFormats::mappableExtensions
      */
     private function registerInFileCache(IOutput $output, array $mappable): void
     {
         foreach ($mappable as $ext => $mimes) {
-            foreach ($mimes as $mime) {
+            foreach ($mimes as $index => $mime) {
                 try {
                     // Get or create the MIME type ID
                     $mimeTypeId = $this->mimeTypeLoader->getId($mime);
 
-                    // Update file cache for this extension
-                    $this->mimeTypeLoader->updateFilecache($ext, $mimeTypeId);
+                    if ($index === 0) {
+                        $this->mimeTypeLoader->updateFilecache($ext, $mimeTypeId);
+                    }
 
                     $output->info("  ✓ Registered: .$ext => $mime");
                 } catch (\Throwable $e) {

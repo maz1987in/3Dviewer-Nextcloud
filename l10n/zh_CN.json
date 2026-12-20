@@ -1309,7 +1309,18 @@
     "{user} resolved a note on {file}": "{user} 解决了 {file} 上的一条备注",
     "Δ": "Δ",
     "−Y up": "−Y 轴向上",
-    "−Z up": "−Z 轴向上"
+    "−Z up": "−Z 轴向上",
+    "Width × height, in the unit set for this file": "宽 × 高，使用为此文件设置的单位",
+    "Width × height, in the unit the file records": "宽 × 高，使用文件中记录的单位",
+    "Width × height. This file names no unit, so {unit} is a guess; it can be set on the file in 3D Viewer.": "宽 × 高。此文件未注明单位，因此 {unit} 是推测值；可在 3D Viewer 中为该文件设置单位。",
+    "Line segments": "线段",
+    "Drawing": "图纸",
+    "Not available for drawings": "不适用于图纸",
+    "A drawing is lines and text, with no surface to shade.": "图纸由线条和文字组成，没有可着色的表面。",
+    "A drawing is flat, so there's nothing to check for printing.": "图纸是平面的，因此没有需要为打印检查的内容。",
+    "A drawing is flat, with no parts to pull apart.": "图纸是平面的，没有可拆开的部件。",
+    "Export saves meshes, and a drawing is lines.": "导出保存的是网格，而图纸是线条。",
+    "A drawing is flat, with nothing to stand in a room.": "图纸是平面的，没有可放置在房间中的内容。"
   },
   "pluralForm": "nplurals=1; plural=0;"
 }

@@ -73,7 +73,7 @@ const standsOnZ = (up) => up === '+z' || up === '-z'
  * @param {object} stats - A stored measurement
  * @param {?string} chosenUp - The direction chosen for the file, or null for its format's own
  * @param {string} extension - The file's extension
- * @return {{width: number, depth: number, height: number}} In the file's unit
+ * @return {{width: number, depth: ?number, height: number}} In the file's unit
  */
 export function dimensionsOf(stats, chosenUp, extension) {
 	const [x, y, z] = stats.size
@@ -85,7 +85,8 @@ export function dimensionsOf(stats, chosenUp, extension) {
 			return { width: x, depth: y, height: z }
 		}
 	}
-	return { width: x, depth: z, height: y }
+	// A drawing has no depth to tell
+	return { width: x, depth: stats.kind === 'drawing' ? null : z, height: y }
 }
 
 /**
@@ -102,13 +103,13 @@ export function describeStats(stats, settings, extension) {
 		kind: stats.kind,
 		unit,
 		dimensions: dimensionsOf(stats, settings?.up ?? null, extension),
-		// A scan and a splat are points and splats, and a toolpath is layers: the triangles
+		// A scan and a splat are points and splats, a toolpath and a drawing layers: the triangles
 		// and vertices of a mesh do not describe them
 		triangles: stats.kind === 'mesh' ? stats.triangles : null,
 		vertices: stats.kind === 'mesh' ? stats.vertices : null,
 		points: stats.kind === 'points' ? stats.points : null,
 		splats: stats.kind === 'splats' ? stats.splats : null,
-		layers: stats.kind === 'toolpath' ? stats.layers : null,
+		layers: stats.kind === 'toolpath' || stats.kind === 'drawing' ? stats.layers : null,
 		printSeconds: stats.kind === 'toolpath' ? stats.printSeconds : null,
 		parts: stats.kind === 'mesh' ? stats.parts : null,
 		materials: stats.kind === 'mesh' ? stats.materials : null,

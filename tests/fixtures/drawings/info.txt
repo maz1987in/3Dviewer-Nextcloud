@@ -1,0 +1,14 @@
+DXF files written with ezdxf 1.x (https://ezdxf.mozman.at, MIT) for these tests; none is
+anyone's drawing.
+
+plate.dxf         R2010, millimetres. A 100 x 60 plate whose right edge is an arc (a polyline
+                  bulge of 0.5), two holes of radius 6, a text with O-slash, sharp s and
+                  Greek, a stacked tolerance, a filled hatch, a linear dimension, a spline
+                  through fit points, and a block inserted 3 x 2 times by one INSERT. The
+                  layers are OUTLINE, HOLES, NOTES and HIDDEN, the last one switched off.
+plate-binary.dxf  The same drawing saved as a binary DXF.
+japanese.dxf      R2000 in code page 932: a text of three kanji and a line.
+solids.dxf        R2000, metres, in space: a 2 x 1 x 3 box of 3DFACEs in a block, inserted
+                  twice (once turned by 90 degrees), the same box as a polyface mesh, a 4 x 5
+                  polygon mesh, and a circle drawn in the YZ plane by its extrusion.
+paper.dxf         R2000 whose one line is on a sheet (paper space), not in the model.

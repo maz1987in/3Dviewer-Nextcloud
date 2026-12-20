@@ -145,6 +145,13 @@ describe('describeStats', () => {
 		expect(describeStats(mesh({ kind: 'toolpath', layers: 2, printSeconds: null }), null, 'gcode').printSeconds).toBeNull()
 	})
 
+	it('gives a drawing its layers, and no depth', () => {
+		const rows = describeStats(mesh({ kind: 'drawing', layers: 12, triangles: 800 }), null, 'dxf')
+
+		expect(rows).toMatchObject({ layers: 12, triangles: null, vertices: null, parts: null })
+		expect(rows.dimensions.depth).toBeNull()
+	})
+
 	it('follows a unit chosen after the measurement', () => {
 		const rows = describeStats(mesh(), { unit: 'in', up: null }, 'stl')
 

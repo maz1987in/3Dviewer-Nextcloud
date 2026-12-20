@@ -75,6 +75,8 @@ rhino3dm/*.js
 web-ifc/*.wasm
 occt/*.wasm
 lazperf/*.wasm
+# The font of DXF text and its licence, copied from node_modules/dejavu-fonts-ttf
+fonts/
 
 # Keep decoder JS files for production
 # draco/*.js

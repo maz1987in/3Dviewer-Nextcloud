@@ -187,10 +187,13 @@ export default {
 		},
 		sizeText() {
 			const { width, depth, height } = this.rows.dimensions
-			const numbers = [width, depth, height].map((value) => this.formatQuantity(value)).join(' × ')
+			const numbers = [width, depth, height].filter((value) => value !== null).map((value) => this.formatQuantity(value)).join(' × ')
 			return `${numbers} ${this.rows.unit.suffix}`
 		},
 		unitNote() {
+			if (this.rows.dimensions.depth === null) {
+				return this.flatUnitNote
+			}
 			switch (this.rows.unit.source) {
 			case 'chosen':
 				return this.t('threedviewer', 'Width × depth × height, in the unit set for this file')
@@ -198,6 +201,16 @@ export default {
 				return this.t('threedviewer', 'Width × depth × height. This format records no unit, so {unit} is a guess; it can be set on the file in 3D Viewer.', { unit: this.rows.unit.suffix })
 			default:
 				return this.t('threedviewer', 'Width × depth × height, in the unit the file records')
+			}
+		},
+		flatUnitNote() {
+			switch (this.rows.unit.source) {
+			case 'chosen':
+				return this.t('threedviewer', 'Width × height, in the unit set for this file')
+			case 'default':
+				return this.t('threedviewer', 'Width × height. This file names no unit, so {unit} is a guess; it can be set on the file in 3D Viewer.', { unit: this.rows.unit.suffix })
+			default:
+				return this.t('threedviewer', 'Width × height, in the unit the file records')
 			}
 		},
 		noteCount() {

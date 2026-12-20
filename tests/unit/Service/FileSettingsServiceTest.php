@@ -163,6 +163,12 @@ class FileSettingsServiceTest extends TestCase
         $this->assertNotContains('e57', FileSettingsService::UNITLESS_FORMATS, 'E57 stores SI metres');
     }
 
+    public function testADxfMayNameNoUnit(): void
+    {
+        $this->assertContains('dxf', FileSettingsService::UNITLESS_FORMATS);
+        $this->assertNotContains('dxf', FileSettingsService::UP_FORMATS);
+    }
+
     /** @return array<string, array{mixed}> */
     public static function notAUnit(): array
     {

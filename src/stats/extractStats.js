@@ -4,7 +4,7 @@
  *
  * What the Files sidebar's "3D" tab shows of a model, measured off the loaded model: its
  * size in the file's own unit, its triangles, vertices, parts, materials and textures, a
- * scan's points, a splat's splats, a toolpath's layers and print time.
+ * scan's points, a splat's splats, a toolpath's layers and print time, a drawing's layers.
  *
  * Measured wherever a model is loaded anyway: in the background thumbnail worker, in the
  * viewer, and in the tab itself when nothing was measured yet. The result is what
@@ -19,6 +19,7 @@
 
 import { Box3, Vector3 } from 'three'
 import { computeMeshStats, getGeometryStats, getMaterials, getTextures } from '../utils/modelMeasures.js'
+import { drawingOf } from '../drawings/drawing.js'
 import { withOwnDisplayState } from '../utils/ownDisplayState.js'
 import { isUnitChangeable, millimetresPerFileUnit, viewerScale } from '../utils/sourceUnits.js'
 
@@ -127,6 +128,7 @@ function measure(root, filename) {
 		}
 	})
 	const toolpath = slicer !== undefined || layers > 0
+	const drawing = drawingOf(root)
 
 	let kind = 'mesh'
 	if (cloud) {
@@ -135,6 +137,8 @@ function measure(root, filename) {
 		kind = 'splats'
 	} else if (toolpath) {
 		kind = 'toolpath'
+	} else if (drawing?.flat) {
+		kind = 'drawing'
 	}
 
 	let area = null
@@ -164,7 +168,7 @@ function measure(root, filename) {
 		area,
 		volume,
 		watertight,
-		layers: kind === 'toolpath' ? layers : null,
+		layers: kind === 'drawing' ? drawing.layers : kind === 'toolpath' ? layers : null,
 		printSeconds: kind === 'toolpath' && Number.isFinite(slicer?.printSeconds) ? Math.round(slicer.printSeconds) : null,
 	}
 }
