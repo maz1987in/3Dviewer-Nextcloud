@@ -4,6 +4,7 @@
  */
 
 import { logger } from './logger.js'
+import { variantMaterials } from './materialVariants.js'
 import { VIEWER_CONFIG } from '../config/viewer-config.js'
 
 /** Maximum texture resolution per quality level */
@@ -97,7 +98,7 @@ export function optimizeTexture(texture, THREE, quality) {
 }
 
 /**
- * Optimize all textures on a Three.js object
+ * Optimize all textures on a Three.js object, those of its variants not showing included
  * @param {THREE.Object3D} object3D - Root object to traverse
  * @param {object} THREE - Three.js namespace
  * @param {string} [quality] - Override quality level
@@ -114,24 +115,26 @@ export function optimizeAllTextures(object3D, THREE, quality) {
 		'displacementMap', 'envMap',
 	]
 
+	const optimizeMaterial = (mat) => {
+		for (const prop of textureProps) {
+			const tex = mat[prop]
+			if (!tex || seen.has(tex.uuid)) continue
+			seen.add(tex.uuid)
+
+			if (optimizeTexture(tex, THREE, quality)) {
+				optimized++
+			} else {
+				skipped++
+			}
+		}
+	}
+
 	object3D.traverse((child) => {
 		if (!child.isMesh || !child.material) return
 		const mats = Array.isArray(child.material) ? child.material : [child.material]
-
-		for (const mat of mats) {
-			for (const prop of textureProps) {
-				const tex = mat[prop]
-				if (!tex || seen.has(tex.uuid)) continue
-				seen.add(tex.uuid)
-
-				if (optimizeTexture(tex, THREE, quality)) {
-					optimized++
-				} else {
-					skipped++
-				}
-			}
-		}
+		mats.forEach(optimizeMaterial)
 	})
+	variantMaterials(object3D).forEach(optimizeMaterial)
 
 	if (optimized > 0) {
 		logger.info('TextureOptimizer', `Optimized ${optimized} textures, skipped ${skipped}`)

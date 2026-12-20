@@ -30,6 +30,7 @@
 
 - Orbit, pan and zoom with the mouse, touch or the on-screen controller; switch between perspective and orthographic
 - **Parts:** a tree of the model's parts to hide, isolate, frame or search, including IFC storeys, types and property sets
+- **Variants:** switch between the colours or finishes a glTF product model comes in
 - **Cross-section**, **exploded view**, wireframe, lighting presets and face labels
 - **Measure** distances and angles, and mark the unit of files that don't record one
 - **Compare** two models side by side, align a scan with its CAD model, or see what changed since an earlier version of the file

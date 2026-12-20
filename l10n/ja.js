@@ -1243,6 +1243,10 @@ OC.L10N.register(
     "A drawing is flat, so there's nothing to check for printing." : "図面は平面のため、印刷用に確認するものがありません。",
     "A drawing is flat, with no parts to pull apart." : "図面は平面で、分解する部品がありません。",
     "Export saves meshes, and a drawing is lines." : "エクスポートはメッシュを保存しますが、図面は線でできています。",
-    "A drawing is flat, with nothing to stand in a room." : "図面は平面で、部屋に置けるものがありません。"
+    "A drawing is flat, with nothing to stand in a room." : "図面は平面で、部屋に置けるものがありません。",
+    "Variant" : "バリエーション",
+    "Variants" : "バリエーション",
+    "Variant {number}" : "バリエーション {number}",
+    "This model comes in several variants. Choose one in Tools." : "このモデルには複数のバリエーションがあります。「ツール」で選べます。"
 },
 "nplurals=1; plural=0;");

@@ -8,6 +8,9 @@
 import * as THREE from 'three'
 import { renderThumbnail } from '../../../src/thumbnails/renderThumbnail.js'
 import { setViewerWireframe } from '../../../src/utils/viewerMaterialProps.js'
+import { recordVariants, showVariant, variantsOf } from '../../../src/utils/materialVariants.js'
+import { withExportState } from '../../../src/utils/ownDisplayState.js'
+import { useRenderMode } from '../../../src/composables/useRenderMode.js'
 import { useClippingPlane } from '../../../src/composables/useClippingPlane.js'
 import { applyGcodeColorScheme } from '../../../src/utils/gcodeColorScheme.js'
 import GCodeLoader from '../../../src/loaders/types/gcode.js'
@@ -156,6 +159,60 @@ describe('Wireframe', () => {
 		const multi = root.children[2]
 		expect(rendered[0].objects.get(multi).wireframe).toEqual([false, true])
 		expect(b.material).toBe(shared)
+	})
+})
+
+describe('a variant', () => {
+	/**
+	 * The model, with its first part red in its one variant, and that variant showing.
+	 *
+	 * @return {object} The model, its parts and the red material
+	 */
+	function inRed() {
+		const made = model()
+		const red = new THREE.MeshStandardMaterial({ color: 0xff0000 })
+		recordVariants(made.root, ['red'], [{ mesh: made.a, own: made.shared, byVariant: new Map([[0, red]]) }])
+		showVariant(made.root, 0)
+		return { ...made, red }
+	}
+
+	it('is not in the thumbnail, and is still showing in the viewer afterwards', async () => {
+		const { root, a, red } = inRed()
+
+		const { objects } = await capture(root)
+
+		expect(objects.get(a).color).toEqual([0xffffff])
+		expect(a.material).toBe(red)
+		expect(variantsOf(root).shown).toBe(0)
+	})
+
+	it('is not in the thumbnail under a render mode and Wireframe either', async () => {
+		const { root, a } = inRed()
+		const renderMode = useRenderMode()
+		renderMode.init(root)
+		setViewerWireframe(root, true)
+		renderMode.setMode('xray')
+		const standIn = a.material
+
+		const { objects } = await capture(root)
+
+		expect(objects.get(a)).toMatchObject({ color: [0xffffff], wireframe: [false] })
+		expect(a.material).toBe(standIn)
+	})
+
+	it('is still showing when the render throws', async () => {
+		const { root, a, red } = inRed()
+		mockState.fail = true
+
+		await expect(renderThumbnail(root, { canvas: canvas() })).rejects.toThrow('context lost')
+
+		expect(a.material).toBe(red)
+	})
+
+	it('is what an export writes', () => {
+		const { root, a, red } = inRed()
+
+		expect(withExportState(root, () => a.material)).toBe(red)
 	})
 })
 

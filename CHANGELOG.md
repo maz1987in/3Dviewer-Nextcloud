@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- glTF models that come in several variants, such as a shoe's colours or a sofa's fabrics, have a picker for them: under Scene in Tools, and beside the buttons in the viewer Files, public links and embeds use. Links to a view, public links and embed codes open in the variant chosen, and exports, screenshots and View in AR use it too. The thumbnail stays the file's own look.
+
+### Fixed
+- The viewer inside Files has the rounded buttons and colours it has elsewhere. "Open in 3D Viewer" and "View in AR" were plain squares there, because the page did not load the styles they use.
+- The dropdowns in Tools show the arrow that says they are dropdowns.
+
 ## [3.21.0] - 2026-12-20
 
 DXF drawings, and glTF files that opened white or not at all.

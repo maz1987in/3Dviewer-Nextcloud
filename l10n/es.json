@@ -1359,7 +1359,11 @@
     "A drawing is flat, so there's nothing to check for printing.": "Un dibujo es plano, así que no hay nada que comprobar para la impresión.",
     "A drawing is flat, with no parts to pull apart.": "Un dibujo es plano, sin piezas que separar.",
     "Export saves meshes, and a drawing is lines.": "La exportación guarda mallas, y un dibujo son líneas.",
-    "A drawing is flat, with nothing to stand in a room.": "Un dibujo es plano, sin nada que colocar en una habitación."
+    "A drawing is flat, with nothing to stand in a room.": "Un dibujo es plano, sin nada que colocar en una habitación.",
+    "Variant": "Variante",
+    "Variants": "Variantes",
+    "Variant {number}": "Variante {number}",
+    "This model comes in several variants. Choose one in Tools.": "Este modelo viene en varias variantes. Elige una en Herramientas."
   },
   "pluralForm": "nplurals=2; plural=(n != 1);"
 }

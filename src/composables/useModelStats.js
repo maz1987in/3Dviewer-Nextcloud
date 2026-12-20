@@ -246,6 +246,29 @@ export function useModelStats() {
 	}
 
 	/**
+	 * Read the materials and textures again, after the model got others (a variant). Nothing
+	 * else of it changed, so nothing else is measured again.
+	 * @param {THREE.Object3D} object3D - The model the statistics are of
+	 */
+	const refreshMaterials = (object3D) => {
+		if (!object3D || !modelStats.value) {
+			return
+		}
+		const materials = getMaterials(object3D)
+		const textureInfo = getTextures(object3D)
+		modelStats.value = {
+			...modelStats.value,
+			materials: materials.slice(0, 10),
+			materialCount: materials.length,
+			textures: textureInfo.textures,
+			textureCount: textureInfo.count,
+			texturePendingCount: textureInfo.pendingCount,
+			textureMissingCount: textureInfo.missingCount,
+			textureMemoryMB: textureInfo.memoryMB,
+		}
+	}
+
+	/**
 	 * Toggle statistics panel visibility
 	 */
 	const toggleStatsPanel = () => {
@@ -394,6 +417,7 @@ export function useModelStats() {
 
 		// Methods
 		analyzeModel,
+		refreshMaterials,
 		getMaterials,
 		getTextures,
 		getGeometryStats,

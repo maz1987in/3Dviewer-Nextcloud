@@ -1437,7 +1437,11 @@
     "A drawing is flat, so there's nothing to check for printing.": "Чертёж плоский, поэтому для печати проверять нечего.",
     "A drawing is flat, with no parts to pull apart.": "Чертёж плоский, в нём нет деталей, которые можно раздвинуть.",
     "Export saves meshes, and a drawing is lines.": "Экспорт сохраняет сетки, а чертёж состоит из линий.",
-    "A drawing is flat, with nothing to stand in a room.": "Чертёж плоский, в комнате ставить нечего."
+    "A drawing is flat, with nothing to stand in a room.": "Чертёж плоский, в комнате ставить нечего.",
+    "Variant": "Вариант",
+    "Variants": "Варианты",
+    "Variant {number}": "Вариант {number}",
+    "This model comes in several variants. Choose one in Tools.": "У этой модели несколько вариантов. Выбрать можно в разделе «Инструменты»."
   },
   "pluralForm": "nplurals=4; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : n%10==0 || (n%10>=5 && n%10<=9) || (n%100>=11 && n%100<=14)? 2 : 3);"
 }

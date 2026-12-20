@@ -118,6 +118,11 @@ class GltfLoader extends BaseLoader {
 
 			const gltf = await this.parseModel(contentToParse, extension)
 			recordGltfExtras(gltf)
+			// A thumbnail shows the file's own look, so it doesn't wait for the others
+			if (gltf.parser?.json?.extensions?.KHR_materials_variants && !context.thumbnail) {
+				const { loadVariants } = await import('../gltfVariants.js')
+				await loadVariants(gltf)
+			}
 
 			// Process the result
 			const result = this.processModel(gltf.scene, context)

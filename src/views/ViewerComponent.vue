@@ -94,6 +94,13 @@
 
 		<!-- Bottom-right action buttons; an embed has its own few -->
 		<div v-if="hasLoaded" class="viewer-bottom-actions">
+			<!-- The looks the file itself offers, such as a product's colours -->
+			<VariantSelect v-if="variants"
+				class="viewer-variant-select"
+				:aria-label="t('threedviewer', 'Variant')"
+				:title="t('threedviewer', 'Variant')"
+				:variants="variants"
+				@choose="selectVariant" />
 			<button
 				v-if="embed && canFullscreen"
 				type="button"
@@ -230,7 +237,10 @@
 
 <script>
 import { markRaw, toRaw } from 'vue'
+// Here as well as in main.js: the Files page loads that script without its stylesheet
+import '../css/design-system.css'
 import ViewerIcon from '../components/ViewerIcon.vue'
+import VariantSelect from '../components/VariantSelect.vue'
 import { NcProgressBar, NcButton } from '@nextcloud/vue'
 import { generateUrl } from '@nextcloud/router'
 import { buildFileUrl, getPublicShareContext, isPublicShare } from '../composables/usePublicShare.js'
@@ -249,6 +259,7 @@ import { computeCameraFit } from '../thumbnails/cameraFit.js'
 import { isFlatDrawing } from '../drawings/drawing.js'
 import { buildViewUrl, cameraFromScene, cameraToScene, isUsableCamera, takeViewFromUrl, viewerLinkBase } from '../utils/viewLink.js'
 import { copyText } from '../utils/clipboard.js'
+import { showVariant, variantMaterials, variantsOf } from '../utils/materialVariants.js'
 import { createMetalReflections } from '../utils/metalReflections.js'
 import { createFileSettingsApi } from '../utils/fileSettingsApi.js'
 import { isScanExtension } from '../pointclouds/scanExtensions.js'
@@ -269,6 +280,7 @@ export default {
 	name: 'ViewerComponent',
 	components: {
 		ViewerIcon,
+		VariantSelect,
 		NcProgressBar,
 		NcButton,
 	},
@@ -340,6 +352,8 @@ export default {
 		return {
 			// The model a view link's camera is held relative to (utils/viewLink.js)
 			linkModel: null,
+			// The looks the model comes in (utils/materialVariants.js), null when it has one only
+			variants: null,
 			// The parts a view link hid, while they are hidden, and how to show them again
 			partsHidden: false,
 			linkParts: null,
@@ -1666,6 +1680,7 @@ export default {
 					this.forgetLinkedParts()
 				}
 				this.linkModel = markRaw(object)
+				this.variants = variantsOf(object)
 				this.applyLinkedView(box)
 			} catch (error) {
 				logger.error('ViewerComponent', 'Failed to fit camera to model', error)
@@ -1674,9 +1689,8 @@ export default {
 
 		/**
 		 * Put the camera where a view link says, the first time this page shows a model
-		 * (utils/viewLink.js), and hide the parts it hides. This viewer has no shading
-		 * modes, cut or exploded view, so the camera and the parts are all of a link it
-		 * applies; and it draws in perspective only, so an orthographic link's zoom is left
+		 * (utils/viewLink.js), show its variant and hide the parts it hides. This viewer has
+		 * no shading modes, cut or exploded view, so these are all of a link it applies; and it draws in perspective only, so an orthographic link's zoom is left
 		 * out. The link holds the camera relative to the
 		 * model; an older `cam=` link was in the full viewer's scene, which this viewer
 		 * doesn't share, so it is left alone, as it always was here. A camera that no
@@ -1687,6 +1701,7 @@ export default {
 		applyLinkedView(box) {
 			const view = takeViewFromUrl()
 			if (!view || !this.linkModel) return
+			if (view.variant !== undefined) this.selectVariant(view.variant)
 			if (view.parts) this.applyLinkedParts(view.parts)
 			if (!view.camera || view.inScene) return
 			const linked = view.camera
@@ -1732,6 +1747,18 @@ export default {
 			}
 		},
 
+		/**
+		 * Show one of the looks the model comes in.
+		 *
+		 * @param {?number} variant - The variant's number, null for the file's own look
+		 */
+		selectVariant(variant) {
+			// An AR file that waits for its tap shows the variant before
+			this.viewInAR.dropReady()
+			showVariant(this.linkModel, variant)
+			this.variants = variantsOf(this.linkModel)
+		},
+
 		/** Show every part a view link hid. */
 		showAllParts() {
 			this.showLinkedParts?.()
@@ -1746,7 +1773,7 @@ export default {
 		},
 
 		/**
-		 * Copy a link to this model with the camera as it is now, and the parts a view link
+		 * Copy a link to this model with the camera and the variant as they are now, and the parts a view link
 		 * hid while they are hidden: the share link for a visitor, the full viewer for a
 		 * logged-in user.
 		 */
@@ -1754,6 +1781,7 @@ export default {
 			if (!this.camera || !this.controls) return
 			const view = { camera: cameraFromScene(this.camera, this.controls, this.linkModel) }
 			if (this.linkParts) view.parts = this.linkParts
+			if (Number.isInteger(this.variants?.shown)) view.variant = this.variants.shown
 			const base = viewerLinkBase({ isPublic: this.isPublic, pageUrl: window.location.href, origin: window.location.origin, fileId: this.fileid })
 			try {
 				await copyText(buildViewUrl(base, view))
@@ -1840,6 +1868,7 @@ export default {
 
 			// Dispose of geometries, materials, and textures; a splat's splats are Spark's
 			this.scene.children.forEach((child) => disposeSplat(child))
+			this.scene.children.forEach((child) => variantMaterials(child).forEach((material) => this.disposeMaterial(material)))
 			this.scene.traverse((object) => {
 				if (object.geometry) {
 					object.geometry.dispose()
@@ -2300,8 +2329,46 @@ export default {
 	bottom: 56px;
 	inset-inline-end: 16px;
 	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
 	gap: 6px;
+	max-width: calc(100% - 32px);
 	z-index: 1000;
+}
+
+.viewer-variant-select.viewer-variant-select {
+	width: auto;
+	max-width: 200px;
+	height: 40px;
+	margin: 0;
+	padding-block: 0;
+	padding-inline: 14px 32px;
+	border: none;
+	border-radius: var(--tdv-radius-pill);
+
+	/* An arrow of its own: Nextcloud's is dark in the light theme */
+	background: rgb(0, 0, 0, 0.55) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath fill='%23fff' d='M0 0h10L5 6z'/%3E%3C/svg%3E") no-repeat right 14px center / 10px 6px;
+	color: #fff;
+	font-size: var(--tdv-font-size-secondary);
+	font-weight: bold;
+	text-overflow: ellipsis;
+	box-shadow: 0 2px 8px rgb(0 0 0 / 30%);
+	cursor: pointer;
+}
+
+.viewer-variant-select.viewer-variant-select:hover {
+	background-color: rgb(0, 0, 0, 0.75);
+}
+
+[dir='rtl'] .viewer-variant-select.viewer-variant-select {
+	background-position-x: 14px;
+}
+
+/* The list itself is drawn by the browser, on its own light or dark background */
+.viewer-variant-select.viewer-variant-select option {
+	background-color: #222;
+	color: #fff;
 }
 
 /* Read out, not shown: the button's icon turning into a tick says it visually */

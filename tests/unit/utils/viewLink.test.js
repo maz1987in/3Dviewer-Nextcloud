@@ -10,6 +10,7 @@ const full = {
 	renderMode: 'clay',
 	wireframe: true,
 	lighting: 'studio',
+	variant: 0,
 	clipping: { mode: 'plane', axis: 'z', position: -0.25, flipped: true },
 	exploded: 0.4,
 	note: 42,
@@ -31,6 +32,21 @@ describe('a view in a link', () => {
 	it('round-trips a camera-only view', () => {
 		const view = { camera: full.camera }
 		expect(Object.keys(decodeView(encodeView(view)))).toEqual(['camera'])
+	})
+
+	it('names the model\'s variant, and nothing for the file\'s own look', () => {
+		const state = { camera: new THREE.PerspectiveCamera(), controls: { target: new THREE.Vector3() } }
+
+		expect(decodeView(encodeView(captureViewState({ ...state, variant: 2 }))).variant).toBe(2)
+		expect(captureViewState({ ...state, variant: null })).not.toHaveProperty('variant')
+		expect(captureViewState(state)).not.toHaveProperty('variant')
+	})
+
+	it.each([-1, 1.5, '1', null, 1e9])('drops a variant no model has: %p', (m) => {
+		const view = decodeView(raw({ c: { p: [1, 2, 3], t: [0, 0, 0], z: 1, o: 0 }, m }))
+
+		expect(view.camera).toBeDefined()
+		expect(view).not.toHaveProperty('variant')
 	})
 
 	it('starts with the version', () => {

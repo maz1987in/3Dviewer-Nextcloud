@@ -1038,6 +1038,7 @@ import { useAnimation } from '../composables/useAnimation.js'
 import { useClippingPlane } from '../composables/useClippingPlane.js'
 import { applyCameraState } from '../utils/cameraUrlState.js'
 import { copyText } from '../utils/clipboard.js'
+import { showVariant, variantsOf } from '../utils/materialVariants.js'
 import { createMetalReflections } from '../utils/metalReflections.js'
 import { buildViewUrl, captureViewState, cameraToScene, isUsableCamera, takeViewFromUrl } from '../utils/viewLink.js'
 import { linkedComparison, comparedPath, applyLinkedComparison } from '../utils/linkedComparison.js'
@@ -1124,7 +1125,7 @@ export default {
 	// Declared and never sent is as misleading as sent and never declared: nine of these
 	// named toolbar actions the viewer stopped emitting long ago, and among them sat the
 	// three mode toggles it did send and nothing received.
-	emits: ['model-loaded', 'error', 'measurement-active', 'annotation-active', 'comparison-active', 'print-check-active', 'cycle-performance-mode', 'push-toast', 'loading-state-changed', 'fps-updated', 'animations-initialized', 'view-applied', 'point-cloud-changed', 'splat-changed', 'parts-ready', 'ar-path-changed', 'ar-state-changed', 'vrStateChanged', 'vrSupportChanged', 'export-save-changed'],
+	emits: ['model-loaded', 'error', 'measurement-active', 'annotation-active', 'comparison-active', 'print-check-active', 'cycle-performance-mode', 'push-toast', 'loading-state-changed', 'fps-updated', 'animations-initialized', 'view-applied', 'point-cloud-changed', 'splat-changed', 'variant-changed', 'parts-ready', 'ar-path-changed', 'ar-state-changed', 'vrStateChanged', 'vrSupportChanged', 'export-save-changed'],
 	setup(props, { emit }) {
 		// Refs
 		const container = ref(null)
@@ -2128,6 +2129,14 @@ export default {
 							timeout: 8000,
 						})
 					}
+					if (variantsOf(modelRoot.value)) {
+						warnings.push({
+							type: 'info',
+							title: t('threedviewer', 'Variants'),
+							message: t('threedviewer', 'This model comes in several variants. Choose one in Tools.'),
+							timeout: 8000,
+						})
+					}
 					for (const warning of warnings) {
 						emit('push-toast', warning)
 					}
@@ -2138,6 +2147,7 @@ export default {
 						pointCloud: cloud ? { ...pointCloudSummary(cloud), ...pointCloud.value } : null,
 						splat: splatMeta ? { ...splatSummary(splatMeta), ...splat.value } : null,
 						drawing: isFlatDrawing(modelRoot.value),
+						variants: variantsOf(modelRoot.value),
 						toolpath: modelRoot.value.name === 'GCodeToolpath'
 							? { features: featuresIn(modelRoot.value), plate: slicedPlate?.plate ?? null, plates: slicedPlate?.plates ?? [] }
 							: null,
@@ -2954,6 +2964,7 @@ export default {
 			// shading or wireframe, and a splat no cut or parts (utils/offTools.js)
 			const unshaded = Boolean(pointCloud.value || splat.value) || isFlatDrawing(modelRoot.value)
 			if (view.renderMode && !unshaded) setRenderMode(view.renderMode)
+			if (view.variant !== undefined) selectVariant(view.variant)
 			if (view.lighting) lightingPresets.applyPreset(view.lighting)
 			if (view.clipping && !splat.value) {
 				clippingPlane.setMode(view.clipping.mode)
@@ -3054,6 +3065,7 @@ export default {
 			renderMode: renderMode.mode.value,
 			wireframe: props.wireframe,
 			lightingPreset: lightingPresets.currentPreset.value,
+			variant: variantsOf(modelRoot.value)?.shown,
 			clipping: {
 				isActive: clippingPlane.isActive.value,
 				mode: clippingPlane.mode.value,
@@ -4263,6 +4275,27 @@ export default {
 		 */
 		const setRenderMode = (mode) => {
 			clippingPlane.aroundMaterialSwap(() => renderMode.setMode(mode))
+		}
+
+		/**
+		 * Show one of the looks the model comes in (utils/materialVariants.js). What the
+		 * tools show of the materials is set aside for it, and shown again on the new ones.
+		 * @param {?number} variant - the variant's number, null for the file's own look
+		 */
+		const selectVariant = (variant) => {
+			const root = modelRoot.value
+			if (!variantsOf(root)) return
+			// An AR file that waits for its tap shows the variant before
+			viewInAR.dropReady()
+			clippingPlane.aroundMaterialSwap(() => {
+				const modeToken = renderMode.suspend()
+				if (props.wireframe) setViewerWireframe(root, false)
+				showVariant(root, variant)
+				if (props.wireframe) setViewerWireframe(root, true)
+				renderMode.resume(modeToken)
+			})
+			modelStatsComposable.refreshMaterials(root)
+			emit('variant-changed', variantsOf(root))
 		}
 
 		/**
@@ -6043,6 +6076,7 @@ export default {
 			selectPlate,
 			renderMode,
 			setRenderMode,
+			selectVariant,
 
 			// Camera
 			cameraType: camera.cameraType,

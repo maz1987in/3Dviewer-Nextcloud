@@ -161,6 +161,7 @@
 					:exploded-view-available="explodedViewAvailable"
 					:exploded-view-factor="explodedViewFactor"
 					:toolpath="toolpath"
+					:variants="variants"
 					:gcode-color-mode="shownGcodeColorMode"
 					:gcode-layer-count="gcodeLayerCount"
 					:gcode-layer="gcodeLayer"
@@ -233,6 +234,7 @@
 					@set-exploded-factor="onSetExplodedFactor"
 					@set-gcode-color-mode="setGcodeColorMode"
 					@select-plate="$refs.viewer?.selectPlate($event)"
+					@select-variant="$refs.viewer?.selectVariant($event)"
 					@set-gcode-layer="onSetGcodeLayer"
 					@toggle-gcode-single-layer="onToggleGcodeSingleLayer"
 					@set-render-mode="onSetRenderMode"
@@ -276,6 +278,7 @@
 					@model-loaded="onModelLoaded"
 					@view-applied="onViewApplied"
 					@point-cloud-changed="onPointCloudChanged"
+					@variant-changed="variants = $event"
 					@splat-changed="onSplatChanged"
 					@parts-ready="partsApi = $event"
 					@ar-path-changed="arPath = $event"
@@ -314,7 +317,7 @@ import { getCurrentUser } from '@nextcloud/auth'
 import { isPublicShare } from './composables/usePublicShare.js'
 import { canRecordVideo } from './utils/turntable.js'
 import { copyText } from './utils/clipboard.js'
-import { buildViewUrl } from './utils/viewLink.js'
+import { buildViewUrl, publicView } from './utils/viewLink.js'
 import { bookmarkParts } from './composables/useBookmarks.js'
 import { offToolsFor } from './utils/offTools.js'
 import { listLinkShares, modelPath, pickableShares } from './utils/linkShares.js'
@@ -462,6 +465,8 @@ export default {
 			gcodeSingleColor: '#ff5722',
 			// For a toolpath: its kinds of move, and the plates of a sliced 3MF
 			toolpath: null,
+			// The looks a glTF file comes in, and the one showing
+			variants: null,
 			// Clipping plane state
 			clippingActive: false,
 			clippingMode: 'plane', // 'plane' | 'box'
@@ -932,8 +937,7 @@ export default {
 		async onCopyPublicViewLink(shareId) {
 			const share = this.publicShares.find((s) => s.id === shareId)
 			const view = this.$refs.viewer?.getViewState?.()
-			const publicView = view && { camera: view.camera, ...(view.parts ? { parts: view.parts } : {}) }
-			await this.copyLink(share && view ? buildViewUrl(share.url, publicView) : null,
+			await this.copyLink(share && view ? buildViewUrl(share.url, publicView(view)) : null,
 				view?.parts
 					? this.t('threedviewer', 'Anyone with the public link will see the model from this angle, with the same parts hidden.')
 					: this.t('threedviewer', 'Anyone with the public link will see the model from this angle.'))
@@ -1345,6 +1349,7 @@ export default {
 
 			// A toolpath has its own tools; a sliced 3MF is one too, so it is not the name that tells
 			this.toolpath = meta.toolpath ?? null
+			this.variants = meta.variants ?? null
 
 			// Update cache stats immediately after model loads (files may have been cached)
 			await this.updateCacheStats()

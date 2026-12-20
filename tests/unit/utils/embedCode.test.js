@@ -38,6 +38,13 @@ test('with a view, the embed URL carries its camera and nothing a public page ca
 	expect(decodeView(url.searchParams.get('view'))).toEqual({ camera })
 })
 
+test('with a variant chosen, the embed URL opens in it', () => {
+	const camera = { position: [30, 40, 50], target: [5, 5, 5], zoom: 1, projection: 'perspective' }
+	const url = new URL(embedUrl('https://cloud.example', 'AbC', { camera, renderMode: 'clay', variant: 1 }))
+
+	expect(decodeView(url.searchParams.get('view'))).toEqual({ camera, variant: 1 })
+})
+
 test('with parts hidden, the embed URL hides them too', () => {
 	const camera = { position: [30, 40, 50], target: [5, 5, 5], zoom: 1, projection: 'perspective' }
 	const parts = { count: 5, runs: [1, 4] }

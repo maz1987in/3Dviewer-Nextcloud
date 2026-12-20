@@ -1243,6 +1243,10 @@ OC.L10N.register(
     "A drawing is flat, so there's nothing to check for printing." : "도면은 평면이므로 인쇄를 위해 검사할 것이 없습니다.",
     "A drawing is flat, with no parts to pull apart." : "도면은 평면이며 분해할 부품이 없습니다.",
     "Export saves meshes, and a drawing is lines." : "내보내기는 메시를 저장하는데, 도면은 선입니다.",
-    "A drawing is flat, with nothing to stand in a room." : "도면은 평면이므로 방에 세워 둘 것이 없습니다."
+    "A drawing is flat, with nothing to stand in a room." : "도면은 평면이므로 방에 세워 둘 것이 없습니다.",
+    "Variant" : "변형",
+    "Variants" : "변형",
+    "Variant {number}" : "변형 {number}",
+    "This model comes in several variants. Choose one in Tools." : "이 모델에는 여러 변형이 있습니다. 도구에서 하나를 선택하세요."
 },
 "nplurals=1; plural=0;");

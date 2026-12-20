@@ -4,6 +4,7 @@
 
 import * as THREE from 'three'
 import { logger } from './logger.js'
+import { variantMaterials } from './materialVariants.js'
 
 /**
  * Create a standard material with consistent defaults
@@ -150,7 +151,7 @@ export function applyWireframe(object3D, enabled) {
 }
 
 /**
- * Dispose of Three.js objects to prevent memory leaks
+ * Dispose of Three.js objects to prevent memory leaks, a model's variants not showing included
  * @param {THREE.Object3D} object3D - Object to dispose
  */
 export function disposeObject(object3D) {
@@ -166,6 +167,7 @@ export function disposeObject(object3D) {
 			}
 		}
 	})
+	variantMaterials(object3D).forEach((material) => material.dispose())
 }
 
 /**
