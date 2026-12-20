@@ -1243,6 +1243,10 @@ OC.L10N.register(
     "A drawing is flat, so there's nothing to check for printing." : "Un dessin est plat, il n’y a donc rien à vérifier pour l’impression.",
     "A drawing is flat, with no parts to pull apart." : "Un dessin est plat, sans pièces à écarter.",
     "Export saves meshes, and a drawing is lines." : "L’export enregistre des maillages, et un dessin est fait de lignes.",
-    "A drawing is flat, with nothing to stand in a room." : "Un dessin est plat, sans rien à placer dans une pièce."
+    "A drawing is flat, with nothing to stand in a room." : "Un dessin est plat, sans rien à placer dans une pièce.",
+    "Variant" : "Variante",
+    "Variants" : "Variantes",
+    "Variant {number}" : "Variante {number}",
+    "This model comes in several variants. Choose one in Tools." : "Ce modèle existe en plusieurs variantes. Choisissez-en une dans Outils."
 },
 "nplurals=3; plural=(n == 0 || n == 1) ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;");

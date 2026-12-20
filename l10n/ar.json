@@ -1515,7 +1515,11 @@
     "A drawing is flat, so there's nothing to check for printing.": "الرسم مسطّح، لذا لا يوجد ما يُفحص للطباعة.",
     "A drawing is flat, with no parts to pull apart.": "الرسم مسطّح، ولا أجزاء فيه لتفكيكها.",
     "Export saves meshes, and a drawing is lines.": "يحفظ التصدير الشبكات، والرسم مجرد خطوط.",
-    "A drawing is flat, with nothing to stand in a room.": "الرسم مسطّح، ولا شيء فيه يمكن وضعه في غرفة."
+    "A drawing is flat, with nothing to stand in a room.": "الرسم مسطّح، ولا شيء فيه يمكن وضعه في غرفة.",
+    "Variant": "الشكل",
+    "Variants": "الأشكال المتاحة",
+    "Variant {number}": "الشكل {number}",
+    "This model comes in several variants. Choose one in Tools.": "يتوفر هذا النموذج بعدة أشكال. اختر أحدها من «الأدوات»."
   },
   "pluralForm": "nplurals=6; plural=n==0?0:n==1?1:n==2?2:n%100>=3 && n%100<=10?3:n%100>=11 && n%100<=99?4:5;"
 }

@@ -1320,7 +1320,11 @@
     "A drawing is flat, so there's nothing to check for printing.": "圖面是平面的，因此沒有需要為列印檢查的內容。",
     "A drawing is flat, with no parts to pull apart.": "圖面是平面的，沒有可拆開的零件。",
     "Export saves meshes, and a drawing is lines.": "匯出儲存的是網格，而圖面是線條。",
-    "A drawing is flat, with nothing to stand in a room.": "圖面是平面的，沒有可放置在房間中的內容。"
+    "A drawing is flat, with nothing to stand in a room.": "圖面是平面的，沒有可放置在房間中的內容。",
+    "Variant": "款式",
+    "Variants": "款式",
+    "Variant {number}": "款式 {number}",
+    "This model comes in several variants. Choose one in Tools.": "此模型有多種款式，可在「工具」中選擇。"
   },
   "pluralForm": "nplurals=1; plural=0;"
 }

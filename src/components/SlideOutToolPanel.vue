@@ -219,6 +219,14 @@
 									:size="15" />
 							</button>
 							<div v-show="sections.scene" id="panel-section-scene" class="section-content">
+								<!-- The looks the file itself offers, such as a product's colours -->
+								<div v-if="variants" class="clip-selector variant-choice">
+									<label class="clip-label" for="variant-select">{{ t('threedviewer', 'Variant') }}</label>
+									<VariantSelect id="variant-select"
+										class="clip-dropdown"
+										:variants="variants"
+										@choose="emit('select-variant', $event)" />
+								</div>
 								<ToggleSwitchRow :checked="grid"
 									:label="t('threedviewer', 'Grid')"
 									@toggle="emit('toggle-grid')" />
@@ -902,6 +910,7 @@
 import { ref, computed, watch, onMounted, onBeforeUnmount, defineAsyncComponent } from 'vue'
 import ViewerIcon from './ViewerIcon.vue'
 import ToggleSwitchRow from './ToggleSwitchRow.vue'
+import VariantSelect from './VariantSelect.vue'
 import { isShortcutBlocked, shortcutFor, shortcutKey, hasOpenModal } from '../utils/toolShortcuts.js'
 import { VIEWER_CONFIG } from '../config/viewer-config.js'
 import { arButtonLabel, isArBusy } from '../utils/viewInAr.js'
@@ -924,6 +933,7 @@ export default {
 	components: {
 		ViewerIcon,
 		ToggleSwitchRow,
+		VariantSelect,
 		EmbedCodeControl,
 		PointCloudControls,
 		SplatControls,
@@ -1017,6 +1027,8 @@ export default {
 		explodedViewActive: { type: Boolean, default: false },
 		explodedViewAvailable: { type: Boolean, default: false },
 		explodedViewFactor: { type: Number, default: 0 },
+		// The looks the model comes in (utils/materialVariants.js), null when it has one only
+		variants: { type: Object, default: null },
 		// A toolpath's kinds of move and plates, null for any other model
 		toolpath: { type: Object, default: null },
 		gcodeColorMode: { type: String, default: 'gradient' }, // 'single' | 'feature' | 'gradient'
@@ -1107,6 +1119,7 @@ export default {
 		'set-exploded-factor',
 		'set-gcode-color-mode',
 		'select-plate',
+		'select-variant',
 		'set-gcode-layer',
 		'toggle-gcode-single-layer',
 		'set-render-mode',
@@ -1701,7 +1714,8 @@ export default {
 	font-family: var(--tdv-font-mono);
 }
 
-.gcode-choice {
+.gcode-choice,
+.variant-choice {
 	padding-inline: 10px;
 }
 
@@ -1748,7 +1762,9 @@ export default {
 	padding: 4px 8px;
 	border: 1px solid var(--tdv-color-border);
 	border-radius: 4px;
-	background: var(--tdv-color-surface);
+
+	/* Not `background`, which would take Nextcloud's arrow away */
+	background-color: var(--tdv-color-surface);
 	color: var(--tdv-color-text);
 	font-size: 12px;
 	cursor: pointer;

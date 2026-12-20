@@ -1243,6 +1243,10 @@ OC.L10N.register(
     "A drawing is flat, so there's nothing to check for printing." : "Çizim düzdür, bu nedenle baskı için denetlenecek bir şey yoktur.",
     "A drawing is flat, with no parts to pull apart." : "Çizim düzdür, birbirinden ayrılacak parçası yoktur.",
     "Export saves meshes, and a drawing is lines." : "Dışa aktarma ağları kaydeder, çizim ise çizgilerden oluşur.",
-    "A drawing is flat, with nothing to stand in a room." : "Çizim düzdür, odaya yerleştirilecek bir şeyi yoktur."
+    "A drawing is flat, with nothing to stand in a room." : "Çizim düzdür, odaya yerleştirilecek bir şeyi yoktur.",
+    "Variant" : "Varyant",
+    "Variants" : "Varyantlar",
+    "Variant {number}" : "Varyant {number}",
+    "This model comes in several variants. Choose one in Tools." : "Bu modelin birden fazla varyantı var. Araçlar bölümünden birini seçebilirsiniz."
 },
 "nplurals=2; plural=(n > 1);");

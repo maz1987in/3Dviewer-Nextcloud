@@ -44,6 +44,8 @@ const MAX_COORDINATE = 1e7
 const ZOOM_RANGE = [0.01, 100]
 /** More parts than this is not a model anyone made, but an edited link. */
 const MAX_PARTS = 10_000_000
+/** More variants than this is not a model anyone made, but an edited link. */
+const MAX_VARIANTS = 10_000
 /** More rows chosen than this is not a link anyone would send. */
 const MAX_CHOSEN_ROWS = 1000
 /** More runs of shown and hidden parts than this is not a link anyone could send. */
@@ -62,6 +64,8 @@ const isVector = (v) => Array.isArray(v) && v.length === 3 && v.every((n) => isN
  * @property {string} [renderMode] - one of RENDER_MODES
  * @property {boolean} [wireframe]
  * @property {string} [lighting] - a key of LIGHTING_PRESETS
+ * @property {number} [variant] - the number of the model's variant showing (utils/materialVariants.js);
+ *   left out for the file's own look
  * @property {{mode: 'plane', axis: string, position: number, flipped: boolean}|{mode: 'box', offsets: object}} [clipping]
  * @property {number} [exploded] - 0..1
  * @property {number} [note] - a shared note's id
@@ -120,6 +124,7 @@ export function encodeView(view) {
 	if (view.renderMode !== undefined) out.r = view.renderMode
 	if (view.wireframe !== undefined) out.w = view.wireframe ? 1 : 0
 	if (view.lighting !== undefined) out.l = view.lighting
+	if (view.variant !== undefined) out.m = view.variant
 	if (view.clipping) {
 		out.k = view.clipping.mode === 'box'
 			? { m: 'b', o: BOX_FACES.map((face) => round(view.clipping.offsets?.[face], 3)) }
@@ -287,6 +292,7 @@ export function decodeView(raw) {
 	if (RENDER_MODES.includes(data.r)) view.renderMode = data.r
 	if (data.w === 0 || data.w === 1) view.wireframe = data.w === 1
 	if (typeof data.l === 'string' && Object.prototype.hasOwnProperty.call(LIGHTING_PRESETS, data.l)) view.lighting = data.l
+	if (Number.isInteger(data.m) && data.m >= 0 && data.m < MAX_VARIANTS) view.variant = data.m
 	const clipping = decodeClipping(data.k)
 	if (clipping) view.clipping = clipping
 	if (isNumber(data.e)) view.exploded = clamp(data.e, [0, 1])
@@ -441,6 +447,7 @@ export function isUsableCamera(position, target, box) {
  * @param {string} state.renderMode
  * @param {boolean} state.wireframe
  * @param {string} state.lightingPreset
+ * @param {?number} [state.variant] - the number of the model's variant showing; null for the file's own look
  * @param {{isActive: boolean, mode: string, axis: string, position: number, flipped: boolean, boxOffsets: object}} state.clipping
  * @param {{isActive: boolean, factor: number}} state.exploded
  * @param {number|null} state.highlightedNoteId
@@ -451,7 +458,7 @@ export function isUsableCamera(position, target, box) {
  * @param {?LinkedComparison} [state.comparison] - what the model is compared with
  * @return {ViewState|null} null without a camera
  */
-export function captureViewState({ camera, controls, model, renderMode, wireframe, lightingPreset, clipping, exploded, highlightedNoteId, pointCloud = null, parts = null, chosen = null, comparison = null }) {
+export function captureViewState({ camera, controls, model, renderMode, wireframe, lightingPreset, variant = null, clipping, exploded, highlightedNoteId, pointCloud = null, parts = null, chosen = null, comparison = null }) {
 	if (!camera?.position || !controls?.target) return null
 	const view = {
 		camera: cameraFromScene(camera, controls, model),
@@ -459,6 +466,7 @@ export function captureViewState({ camera, controls, model, renderMode, wirefram
 		wireframe: !!wireframe,
 		lighting: lightingPreset,
 	}
+	if (variant !== null) view.variant = variant
 	if (clipping?.isActive) {
 		view.clipping = clipping.mode === 'box'
 			? { mode: 'box', offsets: { ...clipping.boxOffsets } }
@@ -478,6 +486,17 @@ export function captureViewState({ camera, controls, model, renderMode, wirefram
 		view.comparison = comparison
 	}
 	return view
+}
+
+/**
+ * What of a view a public page shows: it has the light viewer, without the tools the rest
+ * of a view is about.
+ *
+ * @param {ViewState} view
+ * @return {ViewState} its camera, its variant and its hidden parts
+ */
+export function publicView({ camera, variant, parts }) {
+	return { camera, ...(variant !== undefined ? { variant } : {}), ...(parts ? { parts } : {}) }
 }
 
 /**

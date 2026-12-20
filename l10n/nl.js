@@ -1243,6 +1243,10 @@ OC.L10N.register(
     "A drawing is flat, so there's nothing to check for printing." : "Een tekening is plat, dus er valt niets te controleren voor het printen.",
     "A drawing is flat, with no parts to pull apart." : "Een tekening is plat, zonder onderdelen om uit elkaar te trekken.",
     "Export saves meshes, and a drawing is lines." : "Exporteren slaat meshes op, en een tekening bestaat uit lijnen.",
-    "A drawing is flat, with nothing to stand in a room." : "Een tekening is plat, met niets om in een kamer te zetten."
+    "A drawing is flat, with nothing to stand in a room." : "Een tekening is plat, met niets om in een kamer te zetten.",
+    "Variant" : "Variant",
+    "Variants" : "Varianten",
+    "Variant {number}" : "Variant {number}",
+    "This model comes in several variants. Choose one in Tools." : "Dit model heeft meerdere varianten. Kies er een bij Gereedschap."
 },
 "nplurals=2; plural=(n != 1);");

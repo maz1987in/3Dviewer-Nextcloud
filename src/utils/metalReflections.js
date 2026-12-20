@@ -21,6 +21,7 @@ import {
 	UnsignedInt5999Type,
 } from 'three'
 import { logger } from './logger.js'
+import { variantMaterials } from './materialVariants.js'
 import { ROOM, ROOM_BRIGHTEST, ROOM_DARKEST, ROOM_LEVELS, ROOM_SIZE } from './metalRoom.js'
 
 /** How bright the room is beside the viewer's lamps. */
@@ -58,21 +59,21 @@ export function metalOf(material) {
 }
 
 /**
- * Call back for each metal of a model, once each.
+ * Call back for each metal of a model, once each, those of a variant not showing included.
  *
  * @param {THREE.Object3D} object3D - Model
  * @param {(material: THREE.Material) => void} visit - Called with the material
  */
 function eachMetal(object3D, visit) {
 	const seen = new Set()
-	object3D.traverse((node) => {
-		for (const material of [node.material].flat()) {
-			if (!seen.has(material) && metalOf(material) > METAL_ABOVE) {
-				seen.add(material)
-				visit(material)
-			}
+	const look = (material) => {
+		if (!seen.has(material) && metalOf(material) > METAL_ABOVE) {
+			seen.add(material)
+			visit(material)
 		}
-	})
+	}
+	object3D.traverse((node) => [node.material].flat().forEach(look))
+	variantMaterials(object3D).forEach(look)
 }
 
 /**

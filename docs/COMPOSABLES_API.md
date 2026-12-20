@@ -568,6 +568,7 @@ export default {
 
 **Methods**:
 - `analyzeModel(model)`: Analyze model and generate stats
+- `refreshMaterials(model)`: Read the materials and textures again, after a variant gave the model others
 - `getStats()`: Get current statistics
 - `clearStats()`: Clear statistics
 

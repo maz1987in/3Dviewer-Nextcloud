@@ -1359,7 +1359,11 @@
     "A drawing is flat, so there's nothing to check for printing.": "Eine Zeichnung ist flach, daher gibt es für den Druck nichts zu prüfen.",
     "A drawing is flat, with no parts to pull apart.": "Eine Zeichnung ist flach und hat keine Teile, die sich auseinanderziehen lassen.",
     "Export saves meshes, and a drawing is lines.": "Beim Export werden Netze gespeichert, und eine Zeichnung besteht aus Linien.",
-    "A drawing is flat, with nothing to stand in a room.": "Eine Zeichnung ist flach und hat nichts, was in einem Raum stehen könnte."
+    "A drawing is flat, with nothing to stand in a room.": "Eine Zeichnung ist flach und hat nichts, was in einem Raum stehen könnte.",
+    "Variant": "Variante",
+    "Variants": "Varianten",
+    "Variant {number}": "Variante {number}",
+    "This model comes in several variants. Choose one in Tools.": "Dieses Modell gibt es in mehreren Varianten. Eine davon lässt sich unter „Werkzeuge“ auswählen."
   },
   "pluralForm": "nplurals=2; plural=(n != 1);"
 }
