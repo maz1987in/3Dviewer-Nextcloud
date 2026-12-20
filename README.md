@@ -139,7 +139,7 @@ A comprehensive 3D model viewer application for Nextcloud that supports multiple
 - **Languages** - Complete in Arabic, Chinese (Simplified and Traditional), Dutch, French, German (informal and formal), Italian, Japanese, Korean, Polish, Brazilian Portuguese, Russian, Spanish and Turkish, laid out right to left in Arabic and other right-to-left languages
 - **Sample Model** - With no model open, open a toy rocket made of named parts, saved to `3D Viewer samples` in your files, to try the tools on
 - **Accessibility** - Every control in the tools panel works from the keyboard and tells a screen reader its name and state, with High Contrast support
-- **Compression Support** - DRACO geometry and KTX2/Basis texture compression
+- **Compression Support** - DRACO and Meshopt geometry and KTX2/Basis texture compression
 - **Live File Indexing** - Database-backed index updates automatically via filesystem events with CLI/REST helpers for bulk reindexing
 
 ## 🚀 Quick Start
@@ -209,7 +209,7 @@ The UI will also call `POST /apps/threedviewer/api/files/index` the first time i
 
 | Format | Extension | Multi-file Support | Notes |
 |--------|-----------|-------------------|-------|
-| GLTF   | `.gltf`, `.glb` | Yes (bins, images) | Preferred format, full support |
+| GLTF   | `.gltf`, `.glb` | Yes (bins, images) | Preferred format; Draco, Meshopt and KTX2 compression, and the older specular-glossiness materials of many Sketchfab downloads |
 | OBJ    | `.obj`    | Yes (MTL, textures) | Requires MTL for materials |
 | STL    | `.stl`    | No | 3D printing format |
 | PLY    | `.ply`    | No | Point cloud support |

@@ -1,0 +1,10 @@
+A 1 m cube, each face with the whole texture, written with glTF-Transform 4 as the kinds
+of file people have:
+
+specular-glossiness.glb  A green KHR_materials_pbrSpecularGlossiness material and nothing to
+                         fall back on, as Sketchfab wrote its glTF downloads. Its glossiness
+                         texture is 1 on one half and 0.4 on the other, its glossiness factor
+                         0.5, so it is 0.5 and 0.8 rough.
+meshopt.glb              Orange, compressed with EXT_meshopt_compression, which the file requires.
+ktx2.glb                 Its blue is a KTX2 texture (Basis ETC1S), which the file requires.
+draco.glb                Blue, compressed with KHR_draco_mesh_compression, which the file requires.

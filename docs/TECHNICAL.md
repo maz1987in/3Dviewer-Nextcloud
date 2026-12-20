@@ -1812,7 +1812,7 @@ The in-browser 3D viewer is implemented with Vue 2 + Three.js with lazy-loaded o
 
 - **Background:** Respects Nextcloud light/dark theme variables by default; a custom color override toggle can be layered later.
 
-- **Performance:** Heavy/optional decoders (DRACO, KTX2/Basis) are prepared for future activation—decoder asset folders (`/draco`, `/basis`) are copied during build.
+- **Performance:** The decoders (DRACO, KTX2/Basis, Meshopt) are downloaded when a file needs them, and the DRACO and KTX2 workers are stopped once the model is open.
 
 - **Accessibility:** Toolbar buttons expose ARIA labels; further keyboard shortcuts (reset view, toggle wireframe) are candidates for a future iteration.
 
@@ -1823,15 +1823,23 @@ The in-browser 3D viewer is implemented with Vue 2 + Three.js with lazy-loaded o
 - The viewer never constructs raw WebDAV URLs; it only streams through the app's controlled endpoints, ensuring permission checks and extension allow-listing.
 - Failed loads surface toast notifications with concise, localizable error messages.
 
+### Specular-Glossiness Materials
+
+`KHR_materials_pbrSpecularGlossiness` is the older of glTF's two ways to describe a material: a diffuse colour, a reflected colour and how glossy it is. Khronos has archived it and three.js dropped it, but Sketchfab's glTF downloads used it for years, usually with nothing beside it to fall back on.
+
+`src/loaders/gltfSpecularGlossiness.js`, a GLTFLoader plugin, rewrites such materials in the file's parsed JSON before three reads them: the diffuse colour as the base colour of a material without metalness, the reflected colour through `KHR_materials_specular`, and an index of refraction of 0 (`KHR_materials_ior`), at which that colour is reflected whole. Glossiness in a texture's alpha channel is made into a roughness texture, at most 2048 pixels across. `metalReflections.js` counts such a material as metal by how strongly it reflects. USDZ cannot say it, so `usdz.js` writes such a material as paint, or as metal when it reflects more than it scatters by its factor alone; one that is metal by its texture comes out dark in View in AR on an iPhone. The server leaves these files to the browser (`GlbReader` draws no file that uses an extension it doesn't know).
+
 ### Compressed Geometry & Texture Decoders
 
 Three.js supports additional compression / texture container formats via external decoder or transcoder binaries:
 
 - **DRACO:** Geometry compression; requires `draco_decoder.{js,wasm}`.
-- **KTX2 / Basis Universal:** GPU texture compression; requires `basis_transcoder.{js,wasm}`.
-- **Meshopt (optional scaffolding):** Geometry and attribute compression; expects `meshopt_decoder.wasm` (and JS wrapper when present). If you place the decoder at `/apps/threedviewer/meshopt/meshopt_decoder.wasm` it will be auto-detected and wired into `GLTFLoader`.
+- **KTX2 / Basis Universal:** GPU texture compression; requires `basis_transcoder.{js,wasm}`. `copy-decoders.mjs` rewrites the `.js` as `occt-no-eval.mjs` does the CAD runtime's: as published it makes functions from text, which Nextcloud's Content Security Policy blocks.
+- **Meshopt:** Geometry and animation compression, as gltfpack and glTF-Transform write it (`EXT_meshopt_compression`, `KHR_meshopt_compression`). Its decoder is a chunk of the bundle with the WebAssembly inside, downloaded when the first file that needs it is opened.
 
-This app ships these binaries by copying them out of the `three` package during the build step rather than bundling them into JS. This keeps the main bundle lean and allows the browser to instantiate WebAssembly directly.
+The thumbnail worker has no renderer yet when it loads a model, so it cannot ask the graphics card which compressed textures it takes: KTX2 textures are unpacked whole there.
+
+This app ships the DRACO and Basis binaries by copying them out of the `three` package during the build step rather than bundling them into JS. This keeps the main bundle lean and allows the browser to instantiate WebAssembly directly.
 
 #### Build Integration
 
@@ -1849,8 +1857,6 @@ draco/
 basis/
   basis_transcoder.js
   basis_transcoder.wasm      (copied from node_modules/three/)
-meshopt/ (optional, not currently used)
-  meshopt_decoder.wasm
 ```
 
 **Note**: The `.js` files are committed to the repository, but `.wasm` binaries are copied during the build process from the `three` npm package. This keeps the repository size smaller and ensures decoder versions match the installed Three.js version.

@@ -25,7 +25,7 @@ function loadedModel() {
 }
 
 function context() {
-	return { THREE, scene: new THREE.Scene(), hasDraco: false, hasKtx2: false, hasMeshopt: false }
+	return { THREE, scene: new THREE.Scene(), hasDraco: false, hasKtx2: false }
 }
 
 beforeEach(() => {

@@ -12,6 +12,7 @@ import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import url from 'node:url'
 import { stripDynamicExecution as rhino3dmNoEval } from './rhino3dm-no-eval.mjs'
+import { stripDynamicExecution as occtNoEval } from './occt-no-eval.mjs'
 
 const root = path.resolve(path.dirname(url.fileURLToPath(import.meta.url)), '..')
 
@@ -74,9 +75,11 @@ const fileGlobs = {
   ],
 }
 
-// Text rewrites applied while copying. The rhino3dm glue is fetched as text and run
-// in a worker, so it never passes through Vite; this is where it loses its eval sites.
+// Text rewrites applied while copying. The rhino3dm glue and the Basis transcoder are
+// fetched as text and run in a worker, so they never pass through Vite; this is where they
+// lose the eval sites Nextcloud's Content Security Policy blocks.
 const transforms = {
+  'basis/basis_transcoder.js': (code) => occtNoEval(code, 'basis_transcoder'),
   'rhino3dm/rhino3dm.js': rhino3dmNoEval,
 }
 

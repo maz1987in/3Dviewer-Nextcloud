@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - DXF drawings open in the viewer and get a thumbnail in Files: the files laser cutters, CNC shops and CAD programs exchange. A drawing opens from the front on graph paper, with its text, dimensions, hatches and blocks, in the file's colours, adjusted where they would be lost on the light or dark background. Parts lists its layers, and those switched off in the file start hidden. Measuring and notes snap to corners and the ends of lines, in the unit the file names, or one you choose when it names none. Text and binary files both open, and a DXF holding a 3D model made of faces or lines opens as a model. Not supported: DWG files, ACIS solids, dashed line types (drawn solid), and Chinese, Japanese and Korean text (drawn as question marks).
 
 ### Fixed
+- Many glTF models downloaded from Sketchfab, and others with the older "specular-glossiness" materials, open in their own colours and textures. They were plain white.
+- glTF files compressed with Meshopt, as gltfpack and glTF-Transform make them, open. They failed with an error.
+- glTF files with KTX2 textures open. Nextcloud's security policy blocked what unpacks the textures, so the viewer stayed at "Parsing model".
+- glTF files with Meshopt compression or KTX2 textures get a thumbnail in Files.
+- Opening many Draco-compressed models one after another no longer leaves what unpacked each of them running until the page is closed.
 - STEP, IGES, BREP, IFC, Rhino, 3DS and AMF files keep their thumbnail in Files when the app is updated. Each update gave the files already there a second type that no thumbnail is served for, until they were uploaded again. Updating to this version brings the lost thumbnails back.
 - Measuring, adding notes and picking work on a model seen from more than 1,000 units away. Clicks on it did nothing before, as on an STL in millimetres that is over a metre across.
 - Deleting a folder takes its models out of the app's file browser. They stayed listed there until a manual re-index, which also clears those left from before. Models in a folder that is copied, and anything restored from the trash, now appear there too.

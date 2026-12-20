@@ -111,4 +111,15 @@ describe('occtNoEval as a plugin', () => {
 	test('an exempt entry pattern does not excuse any other build', () => {
 		expect(build(occtNoEval({ exemptEntry: WORKER }), ['/app/src/thumbnails/thumbnail.worker.js'])).toThrow('was never seen')
 	})
+
+	// three's KTX2 texture decoder, copied by copy-decoders.mjs. That it decodes under the
+	// CSP is checked in tests/playwright/gltf-kinds.spec.ts
+	it('rewrites the Basis transcoder too, the copy served included', () => {
+		const published = fs.readFileSync(path.resolve(process.cwd(), 'node_modules/three/examples/jsm/libs/basis/basis_transcoder.js'), 'utf8')
+		const rewritten = stripDynamicExecution(published, 'basis_transcoder')
+
+		expect(rewritten).not.toMatch(/newFunc\(Function\b/)
+		expect(fs.readFileSync(path.resolve(process.cwd(), 'basis/basis_transcoder.js'), 'utf8')).toBe(rewritten)
+		expect(() => stripDynamicExecution('var Module = {}', 'basis_transcoder')).toThrow(/basis_transcoder/)
+	})
 })

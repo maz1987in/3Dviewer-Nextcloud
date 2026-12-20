@@ -258,7 +258,7 @@ describe('the comparison table', () => {
 	it('compares real sizes: a 1 m glTF beside a 1000 mm STL is the same size', async () => {
 		loadModelByExtension.mockResolvedValue({ object3D: cube(1) })
 		const comparison = useComparison()
-		await comparison.loadComparisonModel(new File(['x'], 'other.glb'), { THREE, hasDraco: false, hasKtx2: false, hasMeshopt: false })
+		await comparison.loadComparisonModel(new File(['x'], 'other.glb'), { THREE, hasDraco: false, hasKtx2: false })
 		const original = cube(1000)
 		const diff = comparison.computeDiffStats(original, 'part.stl', millimetresPerUnit('part.stl'))
 		expect(diff.original.bbox.x).toBeCloseTo(1000, 6)

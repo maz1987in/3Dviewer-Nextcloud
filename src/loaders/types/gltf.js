@@ -5,6 +5,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { appAssetPath } from '../appAssetPath.js'
 import { BaseLoader, requestedFileNames, unmatchedResourceUrl } from '../BaseLoader.js'
 import { recordGltfExtras } from '../gltfExtras.js'
+import { SpecularGlossiness } from '../gltfSpecularGlossiness.js'
 import { ERROR_TYPES, modelError, unreadable } from '../../utils/error-handler.js'
 
 /**
@@ -44,6 +45,21 @@ function parseError(error, format, content) {
 }
 
 /**
+ * What unpacks a file compressed with Meshopt (gltfpack, glTF-Transform), downloaded when
+ * the first such file asks for it.
+ */
+const MESHOPT_DECODER = {
+	supported: typeof WebAssembly === 'object',
+	async decodeGltfBufferAsync(...args) {
+		const { MeshoptDecoder } = await import('three/examples/jsm/libs/meshopt_decoder.module.js')
+		return MeshoptDecoder.decodeGltfBufferAsync(...args)
+	},
+}
+
+/** For KTX2Loader in place of a renderer where there is none yet, as in the thumbnail worker: textures are unpacked whole, which every graphics card can draw. */
+const NO_COMPRESSED_TEXTURES = { extensions: { has: () => false } }
+
+/**
  * GLTF/GLB loader class
  */
 class GltfLoader extends BaseLoader {
@@ -60,7 +76,7 @@ class GltfLoader extends BaseLoader {
 	 * @return {Promise<object>} Load result
 	 */
 	async loadModel(arrayBuffer, context) {
-		const { renderer, hasDraco, hasKtx2, hasMeshopt, additionalFiles } = context
+		const { renderer, hasDraco, hasKtx2, additionalFiles } = context
 
 		// Detect if we're in modal viewer context (CSP restrictions)
 		// Check if we're in an iframe or if blob: URLs are likely to be blocked
@@ -76,9 +92,10 @@ class GltfLoader extends BaseLoader {
 
 		// Create loader (after patching)
 		this.loader = new GLTFLoader()
+		this.loader.register((parser) => new SpecularGlossiness(parser))
 
 		// Configure decoders
-		await this.configureDecoders(renderer, hasDraco, hasKtx2, hasMeshopt)
+		await this.configureDecoders(renderer, hasDraco, hasKtx2)
 
 		// Set up resource manager for multi-file loading. Also without companions: it is
 		// what keeps an external URI the model names from being requested
@@ -120,6 +137,20 @@ class GltfLoader extends BaseLoader {
 			if (textureLoaderPatch && textureLoaderPatch.restore) {
 				textureLoaderPatch.restore()
 			}
+			this.closeDecoders()
+		}
+	}
+
+	/**
+	 * Stop the decoders' workers, which would stay until the page closes. Everything has
+	 * been unpacked by the time the model is parsed.
+	 */
+	closeDecoders() {
+		const { dracoLoader, ktx2Loader } = this.loader
+		dracoLoader?.dispose?.()
+		// One that unpacked nothing started nothing, and three counts each that is closed
+		if (ktx2Loader?.transcoderPending) {
+			ktx2Loader.dispose()
 		}
 	}
 
@@ -828,9 +859,8 @@ class GltfLoader extends BaseLoader {
 	 * @param {THREE.WebGLRenderer} renderer - WebGL renderer
 	 * @param {boolean} hasDraco - Whether DRACO is available
 	 * @param {boolean} hasKtx2 - Whether KTX2 is available
-	 * @param {boolean} hasMeshopt - Whether Meshopt is available
 	 */
-	async configureDecoders(renderer, hasDraco, hasKtx2, hasMeshopt) {
+	async configureDecoders(renderer, hasDraco, hasKtx2) {
 		// Tune worker pool size to physical core count, capped at 4 to keep headroom
 		// for the main thread and competing tabs. Falls back to 2 on browsers that
 		// report navigator.hardwareConcurrency === 0 (very old or locked-down devices).
@@ -856,45 +886,23 @@ class GltfLoader extends BaseLoader {
 
 		// Configure KTX2 loader
 		if (hasKtx2) {
-			// KTX2Loader.detectSupport(renderer) reads either
-			// renderer.isWebGPURenderer (WebGPU) or renderer.extensions (WebGL)
-			// to decide which compressed-texture formats to transcode into.
-			// Without a renderer, Three.js r182+ throws on the `isWebGPURenderer`
-			// read. Rather than attempting a half-configured loader we skip
-			// KTX2 entirely and log why — the callsite is responsible for
-			// passing `context.renderer`.
-			if (!renderer) {
-				this.logWarning('KTX2 loader skipped: no renderer available in context — compressed textures will not be transcoded')
-			} else {
-				try {
-					const { KTX2Loader } = await import('three/examples/jsm/loaders/KTX2Loader.js')
-					const ktx2Loader = new KTX2Loader()
-					const basisPath = appAssetPath('basis')
-					ktx2Loader.setTranscoderPath(basisPath)
-					if (typeof ktx2Loader.setWorkerLimit === 'function') {
-						ktx2Loader.setWorkerLimit(workerLimit)
-					}
-					ktx2Loader.detectSupport(renderer)
-					this.loader.setKTX2Loader(ktx2Loader)
-					this.logInfo('KTX2 loader configured', { path: basisPath, workerLimit })
-				} catch (error) {
-					this.logWarning('KTX2 loader unavailable', { error: error.message })
+			try {
+				const { KTX2Loader } = await import('three/examples/jsm/loaders/KTX2Loader.js')
+				const ktx2Loader = new KTX2Loader()
+				const basisPath = appAssetPath('basis')
+				ktx2Loader.setTranscoderPath(basisPath)
+				if (typeof ktx2Loader.setWorkerLimit === 'function') {
+					ktx2Loader.setWorkerLimit(workerLimit)
 				}
+				ktx2Loader.detectSupport(renderer ?? NO_COMPRESSED_TEXTURES)
+				this.loader.setKTX2Loader(ktx2Loader)
+				this.logInfo('KTX2 loader configured', { path: basisPath, workerLimit })
+			} catch (error) {
+				this.logWarning('KTX2 loader unavailable', { error: error.message })
 			}
 		}
 
-		// Configure Meshopt decoder
-		if (hasMeshopt) {
-			try {
-				const { MeshoptDecoder } = await import('three/examples/jsm/libs/meshopt_decoder.module.js')
-				if (MeshoptDecoder) {
-					this.loader.setMeshoptDecoder(MeshoptDecoder)
-					this.logInfo('Meshopt decoder configured')
-				}
-			} catch (error) {
-				this.logWarning('Meshopt decoder unavailable', { error: error.message })
-			}
-		}
+		this.loader.setMeshoptDecoder(MESHOPT_DECODER)
 	}
 
 	/**

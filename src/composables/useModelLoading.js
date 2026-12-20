@@ -47,7 +47,6 @@ export function useModelLoading() {
 	// Decoder availability
 	const hasDraco = ref(false)
 	const hasKtx2 = ref(false)
-	const hasMeshopt = ref(false)
 
 	// Computed properties
 	const isLoading = computed(() => loading.value)
@@ -80,19 +79,9 @@ export function useModelLoading() {
 				hasKtx2.value = false
 			}
 
-			// Check Meshopt availability (disabled due to CSP restrictions)
-			try {
-				// Meshopt decoder disabled due to CSP 'unsafe-eval' restrictions
-				// await import('three/examples/jsm/libs/meshopt_decoder.module.js')
-				hasMeshopt.value = false
-			} catch (e) {
-				hasMeshopt.value = false
-			}
-
 			logger.info('useModelLoading', 'Decoders initialized', {
 				draco: hasDraco.value,
 				ktx2: hasKtx2.value,
-				meshopt: hasMeshopt.value,
 			})
 		} catch (error) {
 			logger.error('useModelLoading', 'Failed to initialize decoders', error)
@@ -201,7 +190,6 @@ export function useModelLoading() {
 						updateProgress,
 						hasDraco: hasDraco.value,
 						hasKtx2: hasKtx2.value,
-						hasMeshopt: hasMeshopt.value,
 						progressive: true, // Enable progressive texture loading
 					}
 
@@ -347,7 +335,6 @@ export function useModelLoading() {
 				updateProgress,
 				hasDraco: hasDraco.value,
 				hasKtx2: hasKtx2.value,
-				hasMeshopt: hasMeshopt.value,
 			}
 
 			const result = await loadModelByExtension(extension, body, loadingContext)
@@ -412,7 +399,6 @@ export function useModelLoading() {
 				updateProgress,
 				hasDraco: hasDraco.value,
 				hasKtx2: hasKtx2.value,
-				hasMeshopt: hasMeshopt.value,
 			}
 
 			// Load the model
@@ -807,7 +793,6 @@ export function useModelLoading() {
 		maxRetries,
 		hasDraco,
 		hasKtx2,
-		hasMeshopt,
 
 		// Computed (already readonly by nature)
 		isLoading,

@@ -59,27 +59,29 @@ const METHOD_CALLER = {
 }
 
 /**
- * Replace the glue's two `new Function` sites with closures.
+ * Replace the glue's two `new Function` sites with closures. three's Basis transcoder (KTX2
+ * textures) comes from the same emscripten, so `copy-decoders.mjs` puts it through this too.
  *
- * @param {string} code - Source of `occt-import-js/dist/occt-import-js.js`
+ * @param {string} code - Source of `occt-import-js/dist/occt-import-js.js` or `basis_transcoder.js`
+ * @param {string} [name] - What it is, for an error
  * @return {string} the same glue, free of dynamic code generation
  * @throws {Error} when either site is missing, or one survives the rewrite
  */
-export function stripDynamicExecution(code) {
+export function stripDynamicExecution(code, name = 'occt-import-js') {
 	let out = code
 	for (const { find, replace } of [INVOKER, METHOD_CALLER]) {
 		const next = out.replace(find, () => replace)
 		if (next === out) {
 			throw new Error(
-				'occt-no-eval: the occt-import-js glue no longer contains an eval site this rewrite '
+				`occt-no-eval: the ${name} glue no longer contains an eval site this rewrite `
 				+ 'expects. The dependency changed shape; update scripts/occt-no-eval.mjs against '
-				+ 'the new glue before building, or the CAD loaders will fail under Nextcloud\'s CSP.',
+				+ 'the new glue before building, or the files that need it will fail under Nextcloud\'s CSP.',
 			)
 		}
 		out = next
 	}
 	if (/newFunc\(Function\b/.test(out)) {
-		throw new Error('occt-no-eval: the occt-import-js glue still compiles a function from text after the rewrite.')
+		throw new Error(`occt-no-eval: the ${name} glue still compiles a function from text after the rewrite.`)
 	}
 	return out
 }

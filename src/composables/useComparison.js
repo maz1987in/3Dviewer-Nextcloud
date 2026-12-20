@@ -590,9 +590,8 @@ export function useComparison() {
 		// Initialize decoder availability if not provided
 		let hasDraco = context.hasDraco
 		let hasKtx2 = context.hasKtx2
-		let hasMeshopt = context.hasMeshopt
 
-		if (hasDraco === undefined || hasKtx2 === undefined || hasMeshopt === undefined) {
+		if (hasDraco === undefined || hasKtx2 === undefined) {
 			// Check decoder availability
 			try {
 				await import('three/examples/jsm/loaders/DRACOLoader.js')
@@ -607,8 +606,6 @@ export function useComparison() {
 			} catch (e) {
 				hasKtx2 = false
 			}
-
-			hasMeshopt = false // Disabled due to CSP restrictions
 		}
 
 		const result = await loadModelByExtension(extension, arrayBuffer, {
@@ -621,7 +618,6 @@ export function useComparison() {
 			renderer: context.renderer || null,
 			hasDraco,
 			hasKtx2,
-			hasMeshopt,
 			applyWireframe: context.applyWireframe,
 			ensurePlaceholderRemoved: context.ensurePlaceholderRemoved,
 			wireframe: context.wireframe,
