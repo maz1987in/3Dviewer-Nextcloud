@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.21.0] - 2026-12-20
+
+DXF drawings, and glTF files that opened white or not at all.
+
 ### Added
 - DXF drawings open in the viewer and get a thumbnail in Files: the files laser cutters, CNC shops and CAD programs exchange. A drawing opens from the front on graph paper, with its text, dimensions, hatches and blocks, in the file's colours, adjusted where they would be lost on the light or dark background. Parts lists its layers, and those switched off in the file start hidden. Measuring and notes snap to corners and the ends of lines, in the unit the file names, or one you choose when it names none. Text and binary files both open, and a DXF holding a 3D model made of faces or lines opens as a model. Not supported: DWG files, ACIS solids, dashed line types (drawn solid), and Chinese, Japanese and Korean text (drawn as question marks).
 
