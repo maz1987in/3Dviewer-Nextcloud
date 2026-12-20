@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.22.0] - 2026-12-20
+
+Switch between the colours and finishes a glTF model comes in.
+
 ### Added
 - glTF models that come in several variants, such as a shoe's colours or a sofa's fabrics, have a picker for them: under Scene in Tools, and beside the buttons in the viewer Files, public links and embeds use. Links to a view, public links and embed codes open in the variant chosen, and exports, screenshots and View in AR use it too. The thumbnail stays the file's own look.
 
