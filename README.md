@@ -1,6 +1,6 @@
 # 3D Viewer for Nextcloud
 
-[![Version](https://img.shields.io/badge/version-3.20.1-blue)](https://github.com/maz1987in/3Dviewer-Nextcloud/releases)
+[![Version](https://img.shields.io/badge/version-3.21.0-blue)](https://github.com/maz1987in/3Dviewer-Nextcloud/releases)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-orange)](LICENSE)
 [![Nextcloud](https://img.shields.io/badge/Nextcloud-31--35-0082c9)](https://nextcloud.com)
 [![Update nextcloud/ocp](https://github.com/maz1987in/3Dviewer-Nextcloud/actions/workflows/update-nextcloud-ocp-matrix.yml/badge.svg)](https://github.com/maz1987in/3Dviewer-Nextcloud/actions/workflows/update-nextcloud-ocp-matrix.yml)
@@ -283,9 +283,16 @@ This project is licensed under the **AGPL-3.0 License**. See [LICENSE](LICENSE) 
 
 ## 📊 Version
 
-**Current Version**: 3.20.1
-**Released**: December 19, 2026
+**Current Version**: 3.21.0
+**Released**: December 20, 2026
 **Requires**: Nextcloud 31 -- 35
+
+### What's New in 3.21.0
+
+- DXF drawings open in the viewer, with their layers, text, dimensions and hatches, and get a thumbnail in Files
+- glTF models with older Sketchfab materials open in their own colours and textures instead of plain white, and files with Meshopt compression or KTX2 textures open
+- The app's file browser follows models and folders that are moved, renamed, deleted, copied or restored
+- STEP, IFC, Rhino and other CAD files keep their thumbnails when the app is updated, and lost ones come back
 
 ### What's New in 3.20.1
 
