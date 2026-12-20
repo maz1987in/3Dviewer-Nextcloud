@@ -57,7 +57,7 @@ async function sideBySide(openModel, versionModel) {
 	fetchVersion.mockResolvedValue(new ArrayBuffer(1))
 	loadModelByExtension.mockResolvedValue({ object3D: versionModel, animations: [] })
 	const comparison = useComparison()
-	await comparison.loadComparisonModelFromVersion(VERSION, { fileId: 1, filename: 'a.stl', dirPath: '/' }, { THREE, scene, hasDraco: false, hasKtx2: false, hasMeshopt: false })
+	await comparison.loadComparisonModelFromVersion(VERSION, { fileId: 1, filename: 'a.stl', dirPath: '/' }, { THREE, scene, hasDraco: false, hasKtx2: false })
 	const fit = jest.fn()
 	comparison.fitBothModelsToView(openModel, comparison.comparisonModel.value, fit, scene)
 	return { scene, comparison, fit }

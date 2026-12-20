@@ -35,6 +35,18 @@ describe('createMetalReflections', () => {
 		others.forEach((material) => expect(material.envMap ?? null).toBeNull())
 	})
 
+	it('gives it to what reflects as a metal without metalness, as older glTF files say it', () => {
+		const physical = (specularColor, ior) => new THREE.MeshPhysicalMaterial({ metalness: 0, ior, specularColor: new THREE.Color().setScalar(specularColor) })
+		const [chrome, plastic, glass] = [physical(0.8, 1000), physical(0.04, 1000), physical(1, 1.5)]
+
+		createMetalReflections(0.5).apply(new THREE.Group().add(...[chrome, plastic, glass].map(mesh)))
+
+		expect(chrome.envMap.isCubeTexture).toBe(true)
+		expect(chrome.envMapIntensity).toBeCloseTo(0.4)
+		expect(plastic.envMap).toBeNull()
+		expect(glass.envMap).toBeNull()
+	})
+
 	it('takes the room away again, back to what was there', () => {
 		const viewerRoom = { isTexture: true }
 		const steel = standard(1)

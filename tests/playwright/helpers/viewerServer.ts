@@ -105,7 +105,11 @@ export function startServer(): Promise<{ url: string, close: () => Promise<void>
 				const entry = pages.get(embedded
 					? `embed:${requestUrl.pathname.slice(EMBED_PATH.length)}`
 					: requestUrl.searchParams.get('page') || '')
-				res.writeHead(entry ? 200 : 404, { 'Content-Type': 'text/html; charset=utf-8' })
+				// What Nextcloud lets a page run: no code made from text (`unsafe-eval`), which some decoders want
+				res.writeHead(entry ? 200 : 404, {
+					'Content-Type': 'text/html; charset=utf-8',
+					'Content-Security-Policy': "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:",
+				})
 				res.end(entry ? html(entry) : '')
 				return
 			}

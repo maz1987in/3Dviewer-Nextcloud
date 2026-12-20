@@ -169,7 +169,7 @@ self.onmessage = async ({ data }) => {
 		}
 
 		// No scene: the loader hands the model back without adding it anywhere. No
-		// renderer either, so KTX2 textures are left untranscoded (the loader logs it).
+		// renderer either, so KTX2 textures are unpacked whole.
 		const result = await loadModelByExtension(extension, buffer, {
 			THREE,
 			additionalFiles,
@@ -177,8 +177,7 @@ self.onmessage = async ({ data }) => {
 			// A scan is drawn at the thumbnail budget (pointclouds/limits.js), in this thread
 			thumbnail: true,
 			hasDraco: true,
-			hasKtx2: false,
-			hasMeshopt: false,
+			hasKtx2: true,
 		})
 		if (!result?.object3D) {
 			throw new Error('No valid 3D object returned from loader')

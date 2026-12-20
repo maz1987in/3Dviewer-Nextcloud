@@ -44,7 +44,7 @@ async function compare(openModel, versionModel, { mmPerUnit = 1 } = {}) {
 	fetchVersion.mockResolvedValue(new ArrayBuffer(1))
 	loadModelByExtension.mockResolvedValue({ object3D: versionModel, animations: [] })
 	const comparison = useComparison()
-	await comparison.loadComparisonModelFromVersion(VERSION, { fileId: 1, filename: 'a.stl', dirPath: '/' }, { THREE, scene, hasDraco: false, hasKtx2: false, hasMeshopt: false })
+	await comparison.loadComparisonModelFromVersion(VERSION, { fileId: 1, filename: 'a.stl', dirPath: '/' }, { THREE, scene, hasDraco: false, hasKtx2: false })
 	comparison.fitBothModelsToView(openModel, comparison.comparisonModel.value, jest.fn(), scene)
 	const changes = useVersionChanges({ scene: () => scene, camera: () => null, renderer: () => null, mmPerUnit: () => mmPerUnit })
 	return { scene, comparison, changes, earlier: comparison.comparisonModel.value }
@@ -217,7 +217,7 @@ test('pointing at the coloured model reads the change there, until the colours g
 	fetchVersion.mockResolvedValue(new ArrayBuffer(1))
 	loadModelByExtension.mockResolvedValue({ object3D: loadedModel(cube([0, 0, 0], 10)), animations: [] })
 	const comparison = useComparison()
-	await comparison.loadComparisonModelFromVersion(VERSION, { fileId: 1, filename: 'a.stl', dirPath: '/' }, { THREE, scene, hasDraco: false, hasKtx2: false, hasMeshopt: false })
+	await comparison.loadComparisonModelFromVersion(VERSION, { fileId: 1, filename: 'a.stl', dirPath: '/' }, { THREE, scene, hasDraco: false, hasKtx2: false })
 	const canvas = document.createElement('canvas')
 	canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100 })
 	const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 1000)

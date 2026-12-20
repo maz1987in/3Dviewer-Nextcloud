@@ -637,6 +637,8 @@ interface RenderOutcome {
   cornerAlpha?: number
   /** Distinct colours among covered pixels, coarsely quantised */
   colours?: number
+  /** The mean red, green and blue of the covered pixels */
+  mean?: number[]
 }
 
 /**
@@ -674,10 +676,12 @@ async function renderSample(page, appRoot: string, sample: Sample, timeoutMs = 3
       context.drawImage(bitmap, 0, 0)
       const { data } = context.getImageData(0, 0, bitmap.width, bitmap.height)
       let covered = 0
+      const sum = [0, 0, 0]
       const colours = new Set()
       for (let i = 0; i < data.length; i += 4) {
         if (data[i + 3] > 0) {
           covered++
+          sum.forEach((_, channel) => { sum[channel] += data[i + channel] })
           colours.add(`${data[i] >> 5},${data[i + 1] >> 5},${data[i + 2] >> 5}`)
         }
       }
@@ -689,6 +693,7 @@ async function renderSample(page, appRoot: string, sample: Sample, timeoutMs = 3
         covered,
         cornerAlpha: data[3],
         colours: colours.size,
+        mean: sum.map(total => total / covered),
       }
     } catch (error) {
       return { ok: false, error: String(error?.message || error), errorName: error?.name }
@@ -954,6 +959,19 @@ test.describe('thumbnail worker', () => {
     // A texture the job was not handed is not fetched by its name, and fails the job
     expect(mapNotHanded).toMatchObject({ ok: false, error: "Refused to load checker.png: not one of the model's files" })
   })
+
+  // A material three leaves white, and files it needs a decoder for
+  for (const [name, strongest] of [['specular-glossiness', 1], ['meshopt', 0], ['ktx2', 2]] as const) {
+    test(`glb (${name}) is drawn in its colours`, async ({ page }) => {
+      await openHarness(page, server.origin, APP_ROOTS[0])
+
+      const outcome = await renderSample(page, APP_ROOTS[0], { name, extension: 'glb', files: [`${FIXTURES}gltf/${name}.glb`] })
+
+      expect(outcome.error).toBeUndefined()
+      const others = outcome.mean.filter((_, channel) => channel !== strongest)
+      expect(outcome.mean[strongest]).toBeGreaterThan(Math.max(...others) * 1.5)
+    })
+  }
 
   test('gltf (draco): the decoder loads from the app root', async ({ page }) => {
     const appRoot = APP_ROOTS[0]

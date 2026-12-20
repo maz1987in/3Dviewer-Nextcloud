@@ -104,8 +104,8 @@ test('glTF loads the DRACO and Basis decoders from the app web root', async () =
 	const { GltfLoader } = await import('../../../src/loaders/types/gltf.js')
 
 	const loader = new GltfLoader()
-	loader.loader = { setDRACOLoader: jest.fn(), setKTX2Loader: jest.fn() }
-	await loader.configureDecoders({}, true, true, false)
+	loader.loader = { setDRACOLoader: jest.fn(), setKTX2Loader: jest.fn(), setMeshoptDecoder: jest.fn() }
+	await loader.configureDecoders({}, true, true)
 
 	expect(loader.loader.setDRACOLoader).toHaveBeenCalled()
 	expect(loader.loader.setKTX2Loader).toHaveBeenCalled()

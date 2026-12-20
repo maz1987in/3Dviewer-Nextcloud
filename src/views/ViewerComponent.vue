@@ -1958,7 +1958,7 @@ export default {
 			const textureProperties = [
 				'map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap',
 				'aoMap', 'displacementMap', 'bumpMap', 'alphaMap', 'lightMap',
-				'envMap', 'specularMap', 'clearcoatMap', 'clearcoatNormalMap',
+				'envMap', 'specularMap', 'specularColorMap', 'specularIntensityMap', 'clearcoatMap', 'clearcoatNormalMap',
 				'clearcoatRoughnessMap', 'sheenColorMap', 'sheenRoughnessMap',
 				'transmissionMap', 'thicknessMap', 'iridescenceMap', 'iridescenceThicknessMap',
 			]

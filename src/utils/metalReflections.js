@@ -29,14 +29,32 @@ const REFLECTION_STRENGTH = 0.35
 /** What is this little of a metal, such as the plastic of our own loaders, is left as it is. */
 export const METAL_ABOVE = 0.1
 
+/** No glass or plastic bends light this much; three writes 1000 for a material that reflects its specular colour whole. */
+const REFLECTS_WHOLE = 100
+
 /**
- * Whether a material is a metal, wholly or in part.
+ * Whether a material reflects its specular colour whole, as one rewritten by gltfSpecularGlossiness.js does.
  *
  * @param {THREE.Material} material - Material to look at
- * @return {boolean} True when it should reflect the room
+ * @return {boolean} True when it does
  */
-function needsReflections(material) {
-	return Boolean(material?.isMeshStandardMaterial) && material.metalness > METAL_ABOVE
+export const reflectsWhole = (material) => material?.ior >= REFLECTS_WHOLE
+
+/**
+ * How much of a metal a material is: 0 for none, 1 for wholly.
+ *
+ * @param {THREE.Material} material - Material to look at
+ * @return {number} Its metalness, or how strongly it reflects where the file gives that instead (gltfSpecularGlossiness.js)
+ */
+export function metalOf(material) {
+	if (!material?.isMeshStandardMaterial) {
+		return 0
+	}
+	if (!reflectsWhole(material)) {
+		return material.metalness
+	}
+	const { r, g, b } = material.specularColor
+	return Math.max(material.metalness, Math.min(1, Math.max(r, g, b) * material.specularIntensity))
 }
 
 /**
@@ -49,7 +67,7 @@ function eachMetal(object3D, visit) {
 	const seen = new Set()
 	object3D.traverse((node) => {
 		for (const material of [node.material].flat()) {
-			if (!seen.has(material) && needsReflections(material)) {
+			if (!seen.has(material) && metalOf(material) > METAL_ABOVE) {
 				seen.add(material)
 				visit(material)
 			}
@@ -139,7 +157,7 @@ export function createMetalReflections(strength = REFLECTION_STRENGTH) {
 					room ??= buildRoom()
 					before.push([material, material.envMap, material.envMapIntensity])
 					material.envMap = room
-					material.envMapIntensity = strength * material.metalness
+					material.envMapIntensity = strength * metalOf(material)
 				})
 			} catch (error) {
 				// Dark metal is better than no model

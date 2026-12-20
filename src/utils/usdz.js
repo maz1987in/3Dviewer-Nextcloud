@@ -8,6 +8,7 @@
 
 import { Group } from 'three'
 import { NothingToExportError } from './exportErrors.js'
+import { metalOf, reflectsWhole } from './metalReflections.js'
 
 /**
  * Whether anything under `object` that the viewer shows can go into a file of
@@ -52,7 +53,49 @@ export async function buildUsdz(object, { millimetresPerUnit = 1 } = {}) {
 		throw new NothingToExportError('USDZ')
 	}
 	const { USDZExporter } = await import('three/examples/jsm/exporters/USDZExporter.js')
-	return new USDZExporter().parseAsync(inMetres(object, millimetresPerUnit))
+	return withUsdMaterials(object, () => new USDZExporter().parseAsync(inMetres(object, millimetresPerUnit)))
+}
+
+/**
+ * Run `fn` with materials USDZ can say in place of those that reflect their specular colour
+ * whole: the exporter writes their index of refraction but not that colour, so each would be
+ * a mirror. One that reflects more than it scatters, and by no texture, is written as the
+ * metal it stands for; the others by their own colour alone.
+ *
+ * @param {THREE.Object3D} object - The model, changed only while `fn` runs
+ * @param {Function} fn - A call that has read the materials by the time it returns, as the exporter's has
+ * @return {*} What `fn` returns
+ */
+function withUsdMaterials(object, fn) {
+	const made = new Map()
+	const before = []
+	const forUsd = (material) => {
+		if (!reflectsWhole(material)) {
+			return material
+		}
+		if (!made.has(material)) {
+			const plain = material.clone()
+			plain.ior = 1.5
+			if (!material.specularColorMap && metalOf(material) > 0.5) {
+				plain.metalness = 1
+				plain.color.copy(material.specularColor)
+				plain.map = null
+			}
+			made.set(material, plain)
+		}
+		return made.get(material)
+	}
+	object.traverse((node) => {
+		if ([node.material].flat().some(reflectsWhole)) {
+			before.push([node, node.material])
+			node.material = Array.isArray(node.material) ? node.material.map(forUsd) : forUsd(node.material)
+		}
+	})
+	try {
+		return fn()
+	} finally {
+		before.forEach(([node, material]) => { node.material = material })
+	}
 }
 
 /**

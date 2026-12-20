@@ -190,7 +190,6 @@ export default {
 - `currentFileId` (ref): Current file ID
 - `hasDraco` (ref): DRACO decoder availability
 - `hasKtx2` (ref): KTX2 decoder availability
-- `hasMeshopt` (ref): Meshopt decoder availability
 
 **Computed**:
 - `isLoading`: Loading state
