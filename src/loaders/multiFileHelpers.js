@@ -1419,6 +1419,9 @@ async function loadWithDependencies(fileId, filename, extension, dirPath) {
 		}
 	} else if (isUsdStage(extension)) {
 		dependencyResult = await fetchUsdDependencies(arrayBuffer, mainBasename, fileId, dirPath)
+	} else if (extension === 'scad') {
+		const { fetchScadDependencies } = await import('../openscad/fetchCompanions.js')
+		dependencyResult = await fetchScadDependencies(await mainFile.text(), dirPath)
 	} else if (extension === 'dae' || extension === 'x3d') {
 		// COLLADA and X3D name their textures, so they resolve by declaration — the
 		// only route open on a public share, where the folder listing needs a session.

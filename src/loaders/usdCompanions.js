@@ -330,13 +330,15 @@ export async function gatherUsdCompanions(rootName, rootBytes, fetchFile, { conc
 }
 
 /**
+ * Work on every item, a few at a time.
+ *
  * @template T, R
  * @param {T[]} items - What to work on
  * @param {number} limit - How many may be under way at once
  * @param {function(T): Promise<R>} work - The work on one
  * @return {Promise<R[]>} Each result, in the order of the items
  */
-async function inTurn(items, limit, work) {
+export async function inTurn(items, limit, work) {
 	const results = new Array(items.length)
 	let next = 0
 	const worker = async () => {

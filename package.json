@@ -55,6 +55,7 @@
     "@xmldom/xmldom": "^0.9.12",
     "dejavu-fonts-ttf": "2.37.3",
     "dxf-viewer": "1.0.51",
+    "earcut": "^3.2.5",
     "laz-perf": "0.0.7",
     "loglevel": "^1.9.2",
     "occt-import-js": "^0.0.23",

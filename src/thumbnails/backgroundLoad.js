@@ -33,7 +33,7 @@ import { generateUrl } from '@nextcloud/router'
 import { buildFileUrl } from '../composables/usePublicShare.js'
 import { parse3dsDependencies, parseFbxDependencies } from '../loaders/binaryModelDependencies.js'
 import { parseGltfDependencies, parseMtlTexturePaths, parseObjMaterialFiles, parseXmlModelDependencies } from '../loaders/multiFileHelpers.js'
-import { gatherUsdCompanions, isUsdStage } from '../loaders/usdCompanions.js'
+import { foldPath, gatherUsdCompanions, isUsdStage } from '../loaders/usdCompanions.js'
 import { logger } from '../utils/logger.js'
 import { ThumbnailBudgetError, ThumbnailEnvironmentError } from './errors.js'
 
@@ -161,7 +161,7 @@ function failDownload(response, what) {
  */
 function joinPath(dirPath, ref) {
 	const dir = String(dirPath ?? '').replace(/^\/+|\/+$/g, '')
-	return dir ? `${dir}/${ref}` : ref
+	return foldPath(dir ? `${dir}/${ref}` : ref)
 }
 
 /**
@@ -210,14 +210,16 @@ export async function loadModelForBackground(fileId, filename, extension, dirPat
 	 *
 	 * @param {string} ref - The path the model declared
 	 * @param {string} type - MIME type to give the file when the server sends none
+	 * @param {object} [options] - Options
+	 * @param {boolean} [options.exact] - Look only where the model says it is
 	 * @return {Promise<?File>} The file, or null when it was not fetched
 	 */
-	const fetchCompanion = async (ref, type) => {
+	const fetchCompanion = async (ref, type, { exact = false } = {}) => {
 		if (missingFiles.length > 0 || dependencies.length >= MAX_COMPANIONS) {
 			missingFiles.push(ref)
 			return null
 		}
-		const located = await locate(ref, dirPath, signal)
+		const located = await locate(ref, dirPath, signal, exact)
 		if (!located || !Number.isFinite(located.size) || located.size < 0) {
 			// Not there, or of a size nobody can check against the budget
 			missingFiles.push(ref)
@@ -291,6 +293,19 @@ export async function loadModelForBackground(fileId, filename, extension, dirPat
 		// As the layers write them, each once, not every place one was looked for; a file
 		// the cap kept from being looked for was not fetched either
 		missingFiles.splice(0, missingFiles.length, ...missing, ...skipped)
+	} else if (extension === 'scad') {
+		const { gatherScadCompanions } = await import('../openscad/scadCompanions.js')
+		const { files, skipped } = await gatherScadCompanions(await mainFile.text(), async (where) => {
+			const file = await fetchCompanion(where, 'application/octet-stream', { exact: true })
+			if (!file && !budgetReached) {
+				// Not there: in the app's libraries, or no file at all. OpenSCAD says which when
+				// it draws the design (loaders/types/scad.js)
+				missingFiles.length = 0
+			}
+			return file
+		}, { concurrency: 1 })
+		files.forEach(({ path, file }) => Object.assign(file, { _relativePath: path }))
+		missingFiles.push(...skipped)
 	} else {
 		for (const ref of await declaredCompanions(extension, mainFile, buffer)) {
 			await fetchCompanion(ref, 'application/octet-stream')
@@ -351,11 +366,12 @@ async function declaredCompanions(extension, mainFile, buffer) {
  * @param {string} ref - The path the model declared
  * @param {string} dirPath - Folder of the model
  * @param {AbortSignal} [signal] - Stops the lookups
+ * @param {boolean} [exact] - Not beside the model too
  * @return {Promise<?{id: number, size: number}>} The file, or null when neither path has one
  */
-async function locate(ref, dirPath, signal) {
+async function locate(ref, dirPath, signal, exact = false) {
 	const basename = ref.split('/').pop()
-	const candidates = [...new Set([ref, basename].filter(Boolean))]
+	const candidates = [...new Set((exact ? [ref] : [ref, basename]).filter(Boolean))]
 	for (const candidate of candidates) {
 		const url = generateUrl('/apps/threedviewer/api/files/find')
 			+ `?path=${encodeURIComponent(joinPath(dirPath, candidate))}`

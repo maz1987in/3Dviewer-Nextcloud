@@ -300,6 +300,15 @@ class SupportedFormatsTest extends TestCase
         $this->assertSame(1024 ** 3, SupportedFormats::SPLAT_MAX_BYTES);
     }
 
+    /** OpenSCAD designs, under the type they are known by; none is registered (src/openscad/). */
+    public function testOpenScadIsSupported(): void
+    {
+        $this->assertSame(['application/x-openscad'], SupportedFormats::EXT_MIME_MAP['scad']);
+        $this->assertSame('application/x-openscad', SupportedFormats::CONTENT_TYPE_MAP['scad']);
+        $this->assertTrue(SupportedFormats::isSupported('scad'));
+        $this->assertMatchesRegularExpression(SupportedFormats::getPreviewMimeRegex(), 'application/x-openscad');
+    }
+
     /** USDZ, the package phones and AR tools save, under IANA's type (src/loaders/types/usdz.js). */
     public function testUsdzIsRegistered(): void
     {

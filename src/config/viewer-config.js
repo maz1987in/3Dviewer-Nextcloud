@@ -791,6 +791,15 @@ export const SUPPORTED_FORMATS = {
 		displayOrder: 45,
 		icon: imagePath('threedviewer', 'filetypes/dxf.svg'),
 	},
+	scad: {
+		name: 'OpenSCAD',
+		description: 'OpenSCAD design, drawn from its source, with its settings to change',
+		mimeType: 'application/x-openscad',
+		features: ['cad', 'parametric'],
+		multiFile: true,
+		displayOrder: 46,
+		icon: imagePath('threedviewer', 'filetypes/scad.svg'),
+	},
 	usdz: {
 		name: 'USDZ',
 		description: 'Universal Scene Description package',

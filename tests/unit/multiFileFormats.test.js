@@ -25,6 +25,6 @@ describe('the formats loaded with the files they name', () => {
 
 	it('are every format that names files beside it, X3D and the loose USD stages among them', async () => {
 		const { MULTI_FILE_FORMATS } = await import('../../src/config/viewer-config.js')
-		expect([...MULTI_FILE_FORMATS].sort()).toEqual(['3ds', 'dae', 'fbx', 'gltf', 'obj', 'usd', 'usda', 'usdc', 'x3d'])
+		expect([...MULTI_FILE_FORMATS].sort()).toEqual(['3ds', 'dae', 'fbx', 'gltf', 'obj', 'scad', 'usd', 'usda', 'usdc', 'x3d'])
 	})
 })

@@ -163,4 +163,16 @@ class ShareFileService
 
         return $share;
     }
+
+    /**
+     * Whether a share offers its file to download, rather than only to look at.
+     */
+    public static function allowsDownload(IShare $share): bool
+    {
+        if ($share->getHideDownload()) {
+            return false;
+        }
+
+        return $share->getAttributes()?->getAttribute('permissions', 'download') !== false;
+    }
 }

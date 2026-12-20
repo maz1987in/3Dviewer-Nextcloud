@@ -1247,6 +1247,14 @@ OC.L10N.register(
     "Variant" : "Varyant",
     "Variants" : "Varyantlar",
     "Variant {number}" : "Varyant {number}",
-    "This model comes in several variants. Choose one in Tools." : "Bu modelin birden fazla varyantı var. Araçlar bölümünden birini seçebilirsiniz."
+    "This model comes in several variants. Choose one in Tools." : "Bu modelin birden fazla varyantı var. Araçlar bölümünden birini seçebilirsiniz.",
+    "Changes show here only. The file keeps its own values." : "Değişiklikler yalnızca burada görünür. Dosya kendi değerlerini korur.",
+    "Customize" : "Özelleştir",
+    "Download STL" : "STL indir",
+    "Drawing the design…" : "Tasarım çiziliyor…",
+    "OpenSCAD could not draw this design: {reason}" : "OpenSCAD bu tasarımı çizemedi: {reason}",
+    "Parameters" : "Parametreler",
+    "This design calls itself too many times to be drawn in a browser." : "Bu tasarım kendini bir tarayıcıda çizilemeyecek kadar çok çağırıyor.",
+    "This design has settings you can change. Open Tools to try them." : "Bu tasarımın değiştirebileceğiniz ayarları var. Denemek için Araçlar’ı açın."
 },
 "nplurals=2; plural=(n > 1);");

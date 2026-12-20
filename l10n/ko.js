@@ -1247,6 +1247,14 @@ OC.L10N.register(
     "Variant" : "변형",
     "Variants" : "변형",
     "Variant {number}" : "변형 {number}",
-    "This model comes in several variants. Choose one in Tools." : "이 모델에는 여러 변형이 있습니다. 도구에서 하나를 선택하세요."
+    "This model comes in several variants. Choose one in Tools." : "이 모델에는 여러 변형이 있습니다. 도구에서 하나를 선택하세요.",
+    "Changes show here only. The file keeps its own values." : "변경 사항은 여기에만 표시되며 파일의 값은 그대로 유지됩니다.",
+    "Customize" : "사용자 지정",
+    "Download STL" : "STL 다운로드",
+    "Drawing the design…" : "디자인을 그리는 중…",
+    "OpenSCAD could not draw this design: {reason}" : "OpenSCAD에서 이 디자인을 그릴 수 없습니다: {reason}",
+    "Parameters" : "매개변수",
+    "This design calls itself too many times to be drawn in a browser." : "이 디자인은 자기 자신을 너무 많이 호출하여 브라우저에서 그릴 수 없습니다.",
+    "This design has settings you can change. Open Tools to try them." : "이 디자인에는 변경할 수 있는 설정이 있습니다. 도구를 열어 사용해 보세요."
 },
 "nplurals=1; plural=0;");

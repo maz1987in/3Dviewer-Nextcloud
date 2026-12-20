@@ -1,9 +1,9 @@
 import { createAppConfig } from "@nextcloud/vite-config";
 import { occtNoEval } from "./scripts/occt-no-eval.mjs";
 
-// Every file of a worker's bundle (see `worker` below): the background thumbnail worker's
-// and the print-check worker's
-const WORKER_FILE = /^js\/(thumbnail|print-check|point-cloud)-worker-/;
+// Every file of a worker's bundle (see `worker` below): the background thumbnail worker's,
+// the print-check worker's, the point-cloud worker's and OpenSCAD's
+const WORKER_FILE = /^js\/(thumbnail|print-check|point-cloud|openscad)-worker-/;
 
 // Which worker a bundle file belongs to: the file holding the print-check or point-cloud
 // worker's entry is that worker's, and every other worker file keeps the thumbnail worker's
@@ -13,7 +13,9 @@ const holds = (chunk, file) => [chunk.facadeModuleId, ...(chunk.moduleIds || [])
 const workerPrefix = (chunk) => (
   holds(chunk, '/src/printCheck/printCheck.worker.js')
     ? 'print-check-worker'
-    : holds(chunk, '/src/pointclouds/pointCloud.worker.js') ? 'point-cloud-worker' : 'thumbnail-worker'
+    : holds(chunk, '/src/pointclouds/pointCloud.worker.js')
+      ? 'point-cloud-worker'
+      : holds(chunk, '/src/openscad/scad.worker.js') ? 'openscad-worker' : 'thumbnail-worker'
 );
 
 const appConfig = createAppConfig(
@@ -47,14 +49,14 @@ const appConfig = createAppConfig(
       // blocks; rewrite it to closures as it is bundled (#169).
       plugins: [occtNoEval()],
       // The background thumbnail worker (src/thumbnails/thumbnail.worker.js), the
-      // print-check worker (src/printCheck/printCheck.worker.js) and the point-cloud worker
-      // (src/pointclouds/pointCloud.worker.js) are each bundled on their own, with none of the main build's plugins or output names. It is a module
+      // print-check worker (src/printCheck/printCheck.worker.js), the point-cloud worker
+      // (src/pointclouds/pointCloud.worker.js) and OpenSCAD's (src/openscad/scad.worker.js) are each bundled on their own, with none of the main build's plugins or output names. It is a module
       // worker, because the loader registry code-splits, and its files go under js/ like
       // every other chunk. The OCCT glue it bundles needs the same rewrite as above.
       worker: {
         format: 'es',
-        // The print-check and point-cloud workers bundle no OCCT loader, so they have no glue to rewrite
-        plugins: () => [occtNoEval({ exemptEntry: /[\\/]src[\\/](printCheck[\\/]printCheck|pointclouds[\\/]pointCloud)\.worker\.js$/ })],
+        // Only the thumbnail worker bundles the OCCT loader, so the others have no glue to rewrite
+        plugins: () => [occtNoEval({ exemptEntry: /[\\/]src[\\/](printCheck[\\/]printCheck|pointclouds[\\/]pointCloud|openscad[\\/]scad)\.worker\.js$/ })],
         rollupOptions: {
           output: {
             entryFileNames: (chunk) => `js/${workerPrefix(chunk)}-[hash].mjs`,

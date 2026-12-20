@@ -1441,7 +1441,15 @@
     "Variant": "Вариант",
     "Variants": "Варианты",
     "Variant {number}": "Вариант {number}",
-    "This model comes in several variants. Choose one in Tools.": "У этой модели несколько вариантов. Выбрать можно в разделе «Инструменты»."
+    "This model comes in several variants. Choose one in Tools.": "У этой модели несколько вариантов. Выбрать можно в разделе «Инструменты».",
+    "Changes show here only. The file keeps its own values.": "Изменения видны только здесь. Файл сохраняет свои значения.",
+    "Customize": "Настроить",
+    "Download STL": "Скачать STL",
+    "Drawing the design…": "Построение модели…",
+    "OpenSCAD could not draw this design: {reason}": "OpenSCAD не смог построить эту модель: {reason}",
+    "Parameters": "Параметры",
+    "This design calls itself too many times to be drawn in a browser.": "Эта модель вызывает саму себя слишком много раз, чтобы её можно было построить в браузере.",
+    "This design has settings you can change. Open Tools to try them.": "У этой модели есть параметры, которые можно изменить. Откройте «Инструменты», чтобы попробовать."
   },
   "pluralForm": "nplurals=4; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : n%10==0 || (n%10>=5 && n%10<=9) || (n%100>=11 && n%100<=14)? 2 : 3);"
 }

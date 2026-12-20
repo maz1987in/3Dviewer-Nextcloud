@@ -162,6 +162,10 @@
 					:exploded-view-factor="explodedViewFactor"
 					:toolpath="toolpath"
 					:variants="variants"
+					:scad-design="scadDesign"
+					@set-design-value="$refs.viewer?.setDesignValue($event.name, $event.value)"
+					@reset-design="$refs.viewer?.resetDesign()"
+					@download-design="$refs.viewer?.downloadDesign()"
 					:gcode-color-mode="shownGcodeColorMode"
 					:gcode-layer-count="gcodeLayerCount"
 					:gcode-layer="gcodeLayer"
@@ -279,6 +283,7 @@
 					@view-applied="onViewApplied"
 					@point-cloud-changed="onPointCloudChanged"
 					@variant-changed="variants = $event"
+					@design-changed="scadDesign = $event"
 					@splat-changed="onSplatChanged"
 					@parts-ready="partsApi = $event"
 					@ar-path-changed="arPath = $event"
@@ -467,6 +472,8 @@ export default {
 			toolpath: null,
 			// The looks a glTF file comes in, and the one showing
 			variants: null,
+			// The settings of an OpenSCAD design (useScadDesign's state)
+			scadDesign: null,
 			// Clipping plane state
 			clippingActive: false,
 			clippingMode: 'plane', // 'plane' | 'box'

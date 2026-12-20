@@ -8,7 +8,7 @@
 
 **Why people use it**
 
-- 📂 **Every common 3D format.** 32 formats and 46 file extensions: GLB/glTF, OBJ, STL, 3MF, FBX, PLY, USDZ/USD, STEP, IGES, IFC, Rhino 3DM, FreeCAD, DXF drawings, point clouds, splats, G-code and more.
+- 📂 **Every common 3D format.** 33 formats and 47 file extensions: GLB/glTF, OBJ, STL, 3MF, FBX, PLY, USDZ/USD, STEP, IGES, IFC, Rhino 3DM, FreeCAD, DXF drawings, OpenSCAD, point clouds, splats, G-code and more.
 - 🖼️ **Thumbnails in Files.** Models get a preview while you browse a folder, and a 3D tab in the sidebar shows their size, triangles, parts and materials.
 - 🔗 **Share and embed.** Public links open in the viewer, link previews show in Talk, Text, Deck and Collectives, and an admin can allow embedding a model on another website.
 - 📝 **Review with your team.** Notes and measurements are saved with the model, with replies, @mentions, notifications and resolve/reopen.
@@ -19,6 +19,7 @@
 
 - **Meshes:** GLB, glTF (with .bin and textures), OBJ + MTL, STL, PLY, FBX, 3MF, 3DS, DAE, X3D, VRML, OFF, AMF, USDZ, USD (.usd, .usda, .usdc)
 - **CAD:** STEP (.step, .stp), IGES (.iges, .igs), BREP, FreeCAD (.fcstd)
+- **OpenSCAD:** `.scad` designs drawn in the browser, with sliders and lists for their settings, and an STL to download
 - **Drawings:** DXF, with its layers, text, dimensions and hatches; measuring snaps to corners
 - **BIM and architecture:** IFC, dotbim (.bim), Rhino (.3dm)
 - **Scans:** LAS, LAZ, E57, PCD, XYZ and PLY point clouds, coloured by colour, height, intensity or classification

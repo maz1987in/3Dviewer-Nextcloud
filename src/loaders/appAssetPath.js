@@ -2,7 +2,7 @@
  * SPDX-FileCopyrightText: 2025 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * URLs of the decoder assets the app ships (draco/, basis/, rhino3dm/, occt/, web-ifc/, fonts/).
+ * URLs of the decoder assets the app ships (draco/, basis/, rhino3dm/, occt/, web-ifc/, fonts/, openscad/).
  *
  * On a page they resolve through @nextcloud/router against the app's web root, which is
  * `custom_apps/` rather than `apps/` on an App Store install (#188). The router reads that

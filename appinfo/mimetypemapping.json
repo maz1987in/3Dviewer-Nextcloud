@@ -43,6 +43,7 @@
     "splat": "model/x-gaussian-splat",
     "spz": "model/x-spz",
     "dxf": "application/dxf",
+    "scad": "application/x-openscad",
     "usdz": "model/vnd.usdz+zip",
     "usd": "model/x-usd",
     "usda": "model/vnd.usda",

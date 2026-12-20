@@ -119,6 +119,7 @@ export const SOURCE_UNITS = Object.freeze({
 	spz: METRE,
 	fbx: CENTIMETRE,
 	dxf: MILLIMETRE,
+	scad: MILLIMETRE,
 	gcode: MILLIMETRE,
 })
 

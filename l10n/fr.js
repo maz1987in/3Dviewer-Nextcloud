@@ -1247,6 +1247,14 @@ OC.L10N.register(
     "Variant" : "Variante",
     "Variants" : "Variantes",
     "Variant {number}" : "Variante {number}",
-    "This model comes in several variants. Choose one in Tools." : "Ce modèle existe en plusieurs variantes. Choisissez-en une dans Outils."
+    "This model comes in several variants. Choose one in Tools." : "Ce modèle existe en plusieurs variantes. Choisissez-en une dans Outils.",
+    "Changes show here only. The file keeps its own values." : "Les modifications ne valent que pour cet affichage. Le fichier garde ses propres valeurs.",
+    "Customize" : "Personnaliser",
+    "Download STL" : "Télécharger en STL",
+    "Drawing the design…" : "Tracé du modèle…",
+    "OpenSCAD could not draw this design: {reason}" : "OpenSCAD n’a pas pu dessiner ce modèle : {reason}",
+    "Parameters" : "Paramètres",
+    "This design calls itself too many times to be drawn in a browser." : "Ce modèle s’appelle lui-même trop de fois pour être dessiné dans un navigateur.",
+    "This design has settings you can change. Open Tools to try them." : "Ce modèle a des réglages modifiables. Ouvrez Outils pour les essayer."
 },
 "nplurals=3; plural=(n == 0 || n == 1) ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;");

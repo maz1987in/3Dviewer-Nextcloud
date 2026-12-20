@@ -8,7 +8,7 @@ import { translate as t } from '@nextcloud/l10n'
 import { ref, shallowRef, computed, markRaw, toRaw } from 'vue'
 import * as THREE from 'three'
 import { loadModelByExtension, isSupportedExtension } from '../loaders/registry.js'
-import { createErrorState, downloadError } from '../utils/error-handler.js'
+import { createErrorState, downloadError, isModelError } from '../utils/error-handler.js'
 import { loadModelWithDependencies } from '../loaders/multiFileHelpers.js'
 import { buildFileUrl } from './usePublicShare.js'
 import { isScanExtension } from '../pointclouds/scanExtensions.js'
@@ -184,8 +184,9 @@ export function useModelLoading() {
 					const loadingContext = {
 						...context,
 						fileId,
+						fileName: filename,
 						additionalFiles: result.dependencies,
-						abortController: abortController.value,
+						abortController: controller,
 						fileExtension: extension,
 						updateProgress,
 						hasDraco: hasDraco.value,
@@ -214,7 +215,7 @@ export function useModelLoading() {
 						// Attach source files for ZIP export
 						modelResult.sourceFiles = result.allFiles || [result.mainFile, ...result.dependencies]
 						// Add missing files info to result for error reporting
-						modelResult.missingFiles = result.missingFiles || []
+						modelResult.missingFiles ??= result.missingFiles || []
 						modelResult.skippedFiles = result.skippedFiles || []
 						modelResult.missingTextures = loadingContext.missingTextures || []
 
@@ -223,6 +224,14 @@ export function useModelLoading() {
 						throw new Error('No valid 3D object returned from loader')
 					}
 				} catch (multiFileError) {
+					// The model's own download, or the model itself, says why: loaded on its own it
+					// would fail the same way. And a cancelled load is not started again
+					if (signal.aborted) {
+						throw new DOMException('Aborted', 'AbortError')
+					}
+					if (isModelError(multiFileError)) {
+						throw multiFileError
+					}
 					logger.warn('useModelLoading', 'Multi-file loading failed, falling back to single-file', multiFileError)
 					// Fall through to single-file loading
 				}

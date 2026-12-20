@@ -47,6 +47,7 @@ const loaders = {
 	splat: () => import('./types/splat.js'),
 	spz: () => import('./types/spz.js'),
 	dxf: () => import('./types/dxf.js'),
+	scad: () => import('./types/scad.js'),
 	usdz: () => import('./types/usdz.js'),
 	usd: () => import('./types/usd.js'),
 	usda: () => import('./types/usd.js'),

@@ -1038,6 +1038,7 @@ import { useAnimation } from '../composables/useAnimation.js'
 import { useClippingPlane } from '../composables/useClippingPlane.js'
 import { applyCameraState } from '../utils/cameraUrlState.js'
 import { copyText } from '../utils/clipboard.js'
+import { useScadDesign } from '../composables/useScadDesign.js'
 import { showVariant, variantsOf } from '../utils/materialVariants.js'
 import { createMetalReflections } from '../utils/metalReflections.js'
 import { buildViewUrl, captureViewState, cameraToScene, isUsableCamera, takeViewFromUrl } from '../utils/viewLink.js'
@@ -1125,7 +1126,7 @@ export default {
 	// Declared and never sent is as misleading as sent and never declared: nine of these
 	// named toolbar actions the viewer stopped emitting long ago, and among them sat the
 	// three mode toggles it did send and nothing received.
-	emits: ['model-loaded', 'error', 'measurement-active', 'annotation-active', 'comparison-active', 'print-check-active', 'cycle-performance-mode', 'push-toast', 'loading-state-changed', 'fps-updated', 'animations-initialized', 'view-applied', 'point-cloud-changed', 'splat-changed', 'variant-changed', 'parts-ready', 'ar-path-changed', 'ar-state-changed', 'vrStateChanged', 'vrSupportChanged', 'export-save-changed'],
+	emits: ['model-loaded', 'error', 'measurement-active', 'annotation-active', 'comparison-active', 'print-check-active', 'cycle-performance-mode', 'push-toast', 'loading-state-changed', 'fps-updated', 'animations-initialized', 'view-applied', 'point-cloud-changed', 'splat-changed', 'variant-changed', 'design-changed', 'parts-ready', 'ar-path-changed', 'ar-state-changed', 'vrStateChanged', 'vrSupportChanged', 'export-save-changed'],
 	setup(props, { emit }) {
 		// Refs
 		const container = ref(null)
@@ -2074,6 +2075,7 @@ export default {
 						const progressTotal = modelLoading.progress.value.total || 0
 						if (progressTotal > 1000) fileSize = progressTotal
 					}
+					scadDesign.describe(modelRoot.value)
 					fileUnit.describe(filename, modelRoot.value)
 					applySourceUnits(filename, modelRoot.value)
 					statsFile = { filename, size: fileSize }
@@ -2134,6 +2136,14 @@ export default {
 							type: 'info',
 							title: t('threedviewer', 'Variants'),
 							message: t('threedviewer', 'This model comes in several variants. Choose one in Tools.'),
+							timeout: 8000,
+						})
+					}
+					if (scadDesign.state.value) {
+						warnings.push({
+							type: 'info',
+							title: t('threedviewer', 'Customize'),
+							message: t('threedviewer', 'This design has settings you can change. Open Tools to try them.'),
 							timeout: 8000,
 						})
 					}
@@ -4299,6 +4309,82 @@ export default {
 		}
 
 		/**
+		 * Show an OpenSCAD design as it is drawn with other settings, in place of the model on
+		 * screen. The same file is open: its notes, its unit and the camera stay, unless the
+		 * new model is of quite another size.
+		 *
+		 * @param {THREE.Object3D} object - The model, as its loader gives it
+		 */
+		const showRedrawn = (object) => {
+			const old = modelRoot.value
+			if (unmounted || !old) {
+				disposeObject(object)
+				return
+			}
+			// Both work on the model that goes
+			printCheck.value?.close()
+			if (comparison.isComparisonMode.value) {
+				toggleComparisonMode()
+			}
+			viewInAR.dropReady()
+			const sizeOf = (model) => new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3()).length()
+			const oldSize = sizeOf(old)
+			const moving = transformGizmo.isActive.value
+			if (moving) {
+				transformGizmo.toggle(null)
+			}
+			partsApi.value?.clear()
+			partsRoot = null
+			scene.value.remove(old)
+			disposeObject(old)
+
+			modelRoot.value = markRaw(object)
+			modelLoading.modelRoot.value = modelRoot.value
+			scene.value.add(object)
+			metalReflections.apply(object)
+			object.updateMatrixWorld(true)
+			const box = new THREE.Box3().setFromObject(object)
+			const centre = box.getCenter(new THREE.Vector3())
+			object.position.x -= centre.x
+			object.position.y -= box.min.y
+			object.position.z -= centre.z
+			object.updateMatrixWorld(true)
+			transformGizmo.rememberTransform(object)
+			if (moving) {
+				transformGizmo.toggle(object)
+			}
+
+			const placed = new THREE.Box3().setFromObject(object)
+			const grown = sizeOf(object) / oldSize
+			if (!(grown > 0.5 && grown < 1.5)) {
+				camera.fitCameraToObject(object, placed.getCenter(new THREE.Vector3()))
+			}
+			updateGridSize(object)
+			clippingPlane.updateBounds(placed)
+			if (props.showFaceLabels) {
+				faceLabels.addFaceLabels(object, scene.value)
+			}
+			explodedView.init(object)
+			clippingPlane.aroundMaterialSwap(() => renderMode.init(object))
+			syncParts()
+			if (props.wireframe) {
+				setViewerWireframe(object, true)
+			}
+			modelStatsComposable.analyzeModel(object, statsFile.filename, statsFile.size)
+		}
+
+		const scadDesign = useScadDesign({ onDrawn: showRedrawn })
+		watch(scadDesign.state, (state) => emit('design-changed', state))
+
+		/** Save the design, drawn as it is now, as an STL. */
+		const downloadDesign = async () => {
+			const { downloadDesignStl } = await import('../openscad/designStl.js')
+			if (modelRoot.value) {
+				downloadDesignStl(modelRoot.value, statsFile.filename)
+			}
+		}
+
+		/**
 		 * Get the current model object for external use (e.g., slicer modal)
 		 * @return {THREE.Object3D|null} The model object or null if not loaded
 		 */
@@ -5629,6 +5715,7 @@ export default {
 			}
 			partsApi.value?.clear()
 			partsRoot = null
+			scadDesign.describe(null)
 
 			// The last file's notes go with it, now: left until the next file's notes load,
 			// they read in the wrong unit meanwhile, and stay if it cannot be opened
@@ -5855,6 +5942,7 @@ export default {
 			printCheckGone = true
 			printCheck.value?.dispose()
 			turntable.dispose()
+			scadDesign.dispose()
 			versionListing?.abort()
 			renderer.value?.domElement?.removeEventListener('pointermove', onPrintCheckHover)
 			// Ends a running measurement of changes and takes its colours out of the scene
@@ -6188,6 +6276,9 @@ export default {
 			webxrActive: webxr.isSessionActive,
 			handleExport,
 			getModelObject,
+			setDesignValue: scadDesign.set,
+			resetDesign: scadDesign.reset,
+			downloadDesign,
 			holdModelForSlicer,
 			// Expose G-code recolor method to parent
 			setGcodeColorScheme,

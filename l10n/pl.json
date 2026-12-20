@@ -1441,7 +1441,15 @@
     "Variant": "Wariant",
     "Variants": "Warianty",
     "Variant {number}": "Wariant {number}",
-    "This model comes in several variants. Choose one in Tools.": "Ten model ma kilka wariantów. Jeden z nich można wybrać w Narzędziach."
+    "This model comes in several variants. Choose one in Tools.": "Ten model ma kilka wariantów. Jeden z nich można wybrać w Narzędziach.",
+    "Changes show here only. The file keeps its own values.": "Zmiany widać tylko tutaj. Plik zachowuje własne wartości.",
+    "Customize": "Dostosuj",
+    "Download STL": "Pobierz STL",
+    "Drawing the design…": "Rysowanie projektu…",
+    "OpenSCAD could not draw this design: {reason}": "OpenSCAD nie mógł narysować tego projektu: {reason}",
+    "Parameters": "Parametry",
+    "This design calls itself too many times to be drawn in a browser.": "Ten projekt wywołuje sam siebie zbyt wiele razy, aby narysować go w przeglądarce.",
+    "This design has settings you can change. Open Tools to try them.": "Ten projekt ma ustawienia, które można zmienić. Otwórz Narzędzia, aby je wypróbować."
   },
   "pluralForm": "nplurals=4; plural=(n==1 ? 0 : (n%10>=2 && n%10<=4) && (n%100<12 || n%100>14) ? 1 : n!=1 && (n%10>=0 && n%10<=1) || (n%10>=5 && n%10<=9) || (n%100>=12 && n%100<=14) ? 2 : 3);"
 }

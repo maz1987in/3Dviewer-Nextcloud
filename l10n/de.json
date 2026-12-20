@@ -1363,7 +1363,15 @@
     "Variant": "Variante",
     "Variants": "Varianten",
     "Variant {number}": "Variante {number}",
-    "This model comes in several variants. Choose one in Tools.": "Dieses Modell gibt es in mehreren Varianten. Eine davon lässt sich unter „Werkzeuge“ auswählen."
+    "This model comes in several variants. Choose one in Tools.": "Dieses Modell gibt es in mehreren Varianten. Eine davon lässt sich unter „Werkzeuge“ auswählen.",
+    "Changes show here only. The file keeps its own values.": "Änderungen gelten nur für diese Ansicht. Die Datei behält ihre eigenen Werte.",
+    "Customize": "Anpassen",
+    "Download STL": "STL herunterladen",
+    "Drawing the design…": "Entwurf wird gezeichnet …",
+    "OpenSCAD could not draw this design: {reason}": "OpenSCAD konnte diesen Entwurf nicht zeichnen: {reason}",
+    "Parameters": "Parameter",
+    "This design calls itself too many times to be drawn in a browser.": "Dieser Entwurf ruft sich zu oft selbst auf, um im Browser gezeichnet zu werden.",
+    "This design has settings you can change. Open Tools to try them.": "Dieser Entwurf hat Einstellungen, die sich ändern lassen. Sie stehen unter „Werkzeuge“."
   },
   "pluralForm": "nplurals=2; plural=(n != 1);"
 }
