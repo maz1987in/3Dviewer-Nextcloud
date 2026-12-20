@@ -1,6 +1,6 @@
 # 3D Viewer for Nextcloud
 
-[![Version](https://img.shields.io/badge/version-3.23.0-blue)](https://github.com/maz1987in/3Dviewer-Nextcloud/releases)
+[![Version](https://img.shields.io/badge/version-3.24.0-blue)](https://github.com/maz1987in/3Dviewer-Nextcloud/releases)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-orange)](LICENSE)
 [![Nextcloud](https://img.shields.io/badge/Nextcloud-31--35-0082c9)](https://nextcloud.com)
 [![Update nextcloud/ocp](https://github.com/maz1987in/3Dviewer-Nextcloud/actions/workflows/update-nextcloud-ocp-matrix.yml/badge.svg)](https://github.com/maz1987in/3Dviewer-Nextcloud/actions/workflows/update-nextcloud-ocp-matrix.yml)
@@ -286,9 +286,14 @@ This project is licensed under the **AGPL-3.0 License**. See [LICENSE](LICENSE) 
 
 ## 📊 Version
 
-**Current Version**: 3.23.0
+**Current Version**: 3.24.0
 **Released**: December 20, 2026
 **Requires**: Nextcloud 31 -- 35
+
+### What's New in 3.24.0
+
+- OpenSCAD designs (`.scad`) open in the viewer and get a thumbnail in Files, drawn by OpenSCAD itself in the browser
+- Change the settings a design offers, see the model drawn again, and download the STL, also on public links and in embeds
 
 ### What's New in 3.23.0
 
