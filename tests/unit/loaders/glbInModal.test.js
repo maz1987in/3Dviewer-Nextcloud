@@ -128,6 +128,34 @@ describe('a GLB opened in the viewer modal', () => {
 		expect(new GltfLoader().embedGlbImages(file)).toBe(file)
 	})
 
+	it('leaves an image held in another buffer to three, not read from its own binary chunk', () => {
+		const { json, bin } = triangleWithTexture()
+		json.buffers.push({ byteLength: PNG.length, uri: 'textures.bin' })
+		json.bufferViews.push({ buffer: 1, byteOffset: 0, byteLength: PNG.length })
+		json.images.push({ bufferView: 2, mimeType: 'image/png' })
+
+		const out = chunksOf(new GltfLoader().embedGlbImages(glb(json, bin)))
+
+		expect(out.json.images).toEqual([{ uri: `data:image/png;base64,${PNG.toString('base64')}` }, { bufferView: 2, mimeType: 'image/png' }])
+	})
+
+	it.each([
+		['a glTF 1.0 GLB, whose content is not JSON-chunked', 1],
+		['a GLB of a version not yet made', 3],
+	])('%s is handed over as it is, for the loader to say what it is', (_kind, version) => {
+		const { json, bin } = triangleWithTexture()
+		const file = glb(json, bin)
+		new DataView(file).setUint32(4, version, true)
+
+		expect(new GltfLoader().embedGlbImages(file)).toBe(file)
+	})
+
+	it('a .glb that is JSON text is handed over as it is', () => {
+		const file = new TextEncoder().encode('{"asset":{"version":"2.0"},"scenes":[]}').buffer
+
+		expect(new GltfLoader().embedGlbImages(file)).toBe(file)
+	})
+
 	it('that cannot be read says so', () => {
 		const bytes = new Uint8Array(glb({ asset: { version: '2.0' } }, new Uint8Array(0)))
 		bytes.fill(0x7B, 20, 24)

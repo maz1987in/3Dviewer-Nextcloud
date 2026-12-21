@@ -962,6 +962,11 @@ class GltfLoader extends BaseLoader {
 
 	glbWithImagesAsDataUris(arrayBuffer) {
 		const view = new DataView(arrayBuffer)
+		// Only a glTF 2.0 GLB is in chunks. Anything else (glTF 1.0, JSON text named .glb) goes
+		// to the loader as it is, which says what it is or opens it
+		if (arrayBuffer.byteLength < 20 || view.getUint32(0, true) !== 0x46546C67 || view.getUint32(4, true) !== 2) {
+			return arrayBuffer
+		}
 		const totalLength = Math.min(view.getUint32(8, true), arrayBuffer.byteLength)
 		let offset = 12
 		let jsonText = null
@@ -983,7 +988,9 @@ class GltfLoader extends BaseLoader {
 
 		const json = JSON.parse(jsonText)
 		const embedded = (Array.isArray(json.images) && Array.isArray(json.bufferViews) && bin)
-			? json.images.filter((image) => typeof image?.bufferView === 'number' && json.bufferViews[image.bufferView])
+			// The binary chunk is the first buffer's: an image in another (a .bin beside the
+			// model) is left to three
+			? json.images.filter((image) => typeof image?.bufferView === 'number' && (json.bufferViews[image.bufferView]?.buffer ?? 0) === 0 && json.bufferViews[image.bufferView])
 			: []
 		if (embedded.length === 0) {
 			return arrayBuffer

@@ -34,3 +34,13 @@ images still loaded without `blob:` URLs.
 - An unreadable GLB still says it could not be read (`unreadable('GLB')`).
 - The image bytes stay in the binary chunk, unused: copying them out would mean rewriting
   every buffer view's offset, for no gain.
+- Only a glTF 2.0 GLB is rewritten. glTF 1.0 and JSON text named .glb go to the loader as
+  they are, which says what they are or opens them, as it does outside the modal.
+- An image whose buffer view is in another buffer than the binary chunk's is left to three.
+
+## Limits left
+
+Measured in review: one image of about 130 MB or more is still too long a data: URI for
+Firefox, and images adding up to about 400 MB make a JSON chunk longer than Chromium's
+strings. Both are far past what drone and scan textures weigh; lifting them would mean
+loading the images without data: URIs at all.
