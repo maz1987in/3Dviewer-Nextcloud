@@ -131,3 +131,20 @@ does.
 
 `@nextcloud/viewer` is at 2.0.0-beta.22. A later beta may change a prop or an event name.
 The e2e run on master is what catches that.
+
+## After review
+
+- The element emits `update:canSwipe` with `false`: the 36 viewer keeps swipes on until a
+  handler says otherwise, and a horizontal drag that turns a model would move to the next
+  file in a folder of models.
+- The `host.style.display = 'block'` line went: the viewer's `v-show` overrides it, and the
+  modal's flex container sizes the element anyway.
+- `window.t`/`window.n` are set when the element is defined, for pages that open a model in
+  the server's viewer without running `main.js`.
+- The e2e workflow skips the Viewer checkout when the server checkout has `apps/viewer`,
+  not by branch name, so `stable36` works the day the version matrix starts returning it.
+- Left for later: an `embedded` preview (`<nc-viewer-file>`, used by Files' link widget when
+  no other provider matches) renders the full viewer in the small box; the app's own link
+  card is matched first for model links. The sidebar's `OCA.Viewer.open` logs the stand-in's
+  deprecation warning and has to move to the package API before Nextcloud 39.
+

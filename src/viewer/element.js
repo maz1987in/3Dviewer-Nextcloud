@@ -13,7 +13,7 @@
 
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import { translate, translatePlural } from '@nextcloud/l10n'
-import { defineCustomElement, h, markRaw, nextTick, onMounted, shallowRef, useHost } from 'vue'
+import { defineCustomElement, h, markRaw, nextTick, onMounted, shallowRef, watch } from 'vue'
 import { showViewerToast } from '../utils/viewerToasts.js'
 
 /**
@@ -46,14 +46,15 @@ function viewerElement(loadView) {
 		embedded: { type: Boolean, default: false },
 		isSidebarShown: { type: Boolean, default: false },
 	},
-	emits: ['loaded', 'errored'],
+	emits: ['loaded', 'errored', 'update:canSwipe'],
 	setup(props, { emit }) {
 		const view = shallowRef(null)
-		// An element of its own name is inline: it takes the box the viewer centres it in
-		const host = useHost()
-		if (host) {
-			host.style.display = 'block'
-		}
+
+		// A drag across the model turns it: the viewer would take it for a swipe to the next
+		// file, as it would for a picture. The viewer listens from a tick after the element
+		// mounts, so this is said with `loaded` and again each time the file is shown.
+		const keepSwipes = () => emit('update:canSwipe', false)
+		watch(() => props.shown, (shown) => shown && keepSwipes())
 
 		onMounted(async () => {
 			try {
@@ -64,6 +65,7 @@ function viewerElement(loadView) {
 				return
 			}
 			await nextTick()
+			keepSwipes()
 			emit('loaded')
 		})
 
@@ -101,6 +103,10 @@ export function defineViewerElement(tagName, loadView = importView) {
 	if (window.customElements.get(tagName)) {
 		return
 	}
+	// The view reads them from the page in places, which main.js sets where it runs; a page
+	// that opens a model in the server's viewer may not run it
+	window.t ??= translate
+	window.n ??= translatePlural
 	window.customElements.define(tagName, defineCustomElement(viewerElement(loadView), {
 		// In the page, where Nextcloud's variables and the viewer's own styles reach it
 		shadowRoot: false,

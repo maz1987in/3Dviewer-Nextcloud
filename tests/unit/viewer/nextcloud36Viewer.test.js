@@ -132,11 +132,41 @@ describe('the element the viewer shows a model in', () => {
 		const box = el.querySelector('.threedviewer-viewer-element')
 		expect(box.style.width).toBe('1200px')
 		expect(box.style.height).toBe('640px')
-		expect(el.style.display).toBe('block')
 
 		el.maxHeight = 500
 		await new Promise((resolve) => setTimeout(resolve, 0))
 		expect(box.style.height).toBe('500px')
+	})
+
+	test('keeps a swipe on the model for turning it, not for the next file', async () => {
+		const el = document.createElement(tagName)
+		const canSwipe = jest.fn()
+		el.addEventListener('update:canSwipe', canSwipe)
+		el.file = node
+		document.body.appendChild(el)
+		for (let i = 0; i < 10 && canSwipe.mock.calls.length === 0; i++) {
+			await new Promise((resolve) => setTimeout(resolve, 0))
+		}
+		expect(canSwipe).toHaveBeenCalled()
+		expect(canSwipe.mock.calls.every(([event]) => event.detail[0] === false)).toBe(true)
+	})
+
+	test('says so again once shown, when the viewer surely listens: it starts listening after the element mounts', async () => {
+		const el = document.createElement(tagName)
+		el.file = node
+		document.body.appendChild(el)
+		await new Promise((resolve) => setTimeout(resolve, 0))
+		const canSwipe = jest.fn()
+		el.addEventListener('update:canSwipe', canSwipe)
+		el.shown = true
+		await new Promise((resolve) => setTimeout(resolve, 0))
+		expect(canSwipe).toHaveBeenCalledTimes(1)
+		expect(canSwipe.mock.calls[0][0].detail).toEqual([false])
+	})
+
+	test('gives the view the translation functions it reads from the page', () => {
+		expect(typeof window.t).toBe('function')
+		expect(typeof window.n).toBe('function')
 	})
 
 	test('lives in the page, where Nextcloud\'s styles reach it', async () => {

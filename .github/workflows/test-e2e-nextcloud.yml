@@ -100,10 +100,16 @@ jobs:
       # The Files app opens a model through the Viewer app, which is bundled with a Nextcloud
       # release but is a repository of its own, so a checkout of the server does not have it.
       # Its stable branches carry the built JavaScript.
-      # Nextcloud 36 has no Viewer app: its viewer is the server's own, and server master
-      # carries apps/viewer itself, which a checkout here would replace.
+      # Nextcloud 36 has no Viewer app: its viewer is the server's own, and its server
+      # carries apps/viewer itself, which a checkout here would replace. Asked of the
+      # checkout rather than of the branch's name, which is master now and stable36 later.
+      - name: Does the server carry its own viewer?
+        id: server-viewer
+        run: |
+          if [ -f apps/viewer/appinfo/info.xml ]; then echo "bundled=true" >> "$GITHUB_OUTPUT"; else echo "bundled=false" >> "$GITHUB_OUTPUT"; fi
+
       - name: Checkout Viewer
-        if: matrix.server != 'master'
+        if: steps.server-viewer.outputs.bundled != 'true'
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           repository: nextcloud/viewer
