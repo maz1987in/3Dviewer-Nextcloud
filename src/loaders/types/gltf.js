@@ -108,12 +108,7 @@ class GltfLoader extends BaseLoader {
 			let contentToParse = arrayBuffer
 			const isGlbInput = this.isGLBFormat(arrayBuffer, extension)
 			if (isModalContext && isGlbInput) {
-				const converted = this.convertGlbToDataUriGltf(arrayBuffer)
-				contentToParse = JSON.stringify(converted.json)
-				this.logInfo('GLTFLoader', 'Converted GLB to data-URI GLTF for CSP', {
-					imagesConverted: converted.stats.imagesConverted,
-					binSize: converted.stats.binSize,
-				})
+				contentToParse = this.embedGlbImages(arrayBuffer)
 			}
 
 			const gltf = await this.parseModel(contentToParse, extension)
@@ -949,25 +944,28 @@ class GltfLoader extends BaseLoader {
 	}
 
 	/**
-	 * A GLB as a .gltf whose buffers and images are data: URIs, for where blob: URLs are refused.
+	 * A GLB whose images held in its binary chunk are data: URIs instead, for where blob: URLs
+	 * are refused: three makes one for each such image. The binary chunk stays bytes, as three
+	 * reads it straight from the buffer; written out as base64 text, a large file was more than
+	 * a browser would allocate (Firefox: "allocation size overflow").
 	 *
 	 * @param {ArrayBuffer} arrayBuffer - The GLB
-	 * @return {{json: object, stats: object}}
+	 * @return {ArrayBuffer} The GLB itself when it holds no image, else a new one
 	 */
-	convertGlbToDataUriGltf(arrayBuffer) {
+	embedGlbImages(arrayBuffer) {
 		try {
-			return this.glbToDataUriGltf(arrayBuffer)
+			return this.glbWithImagesAsDataUris(arrayBuffer)
 		} catch (error) {
 			throw unreadable('GLB', error)
 		}
 	}
 
-	glbToDataUriGltf(arrayBuffer) {
+	glbWithImagesAsDataUris(arrayBuffer) {
 		const view = new DataView(arrayBuffer)
-		const totalLength = view.getUint32(8, true)
+		const totalLength = Math.min(view.getUint32(8, true), arrayBuffer.byteLength)
 		let offset = 12
-		let jsonText = ''
-		let binBytes = null
+		let jsonText = null
+		let bin = null
 
 		const JSON_TYPE = 0x4E4F534A
 		const BIN_TYPE = 0x004E4942
@@ -975,22 +973,28 @@ class GltfLoader extends BaseLoader {
 			const chunkLength = view.getUint32(offset, true)
 			const chunkType = view.getUint32(offset + 4, true)
 			offset += 8
-			if (chunkType === JSON_TYPE) {
-				const jsonArray = new Uint8Array(arrayBuffer, offset, chunkLength)
-				jsonText = new TextDecoder('utf-8').decode(jsonArray)
-			} else if (chunkType === BIN_TYPE) {
-				binBytes = new Uint8Array(arrayBuffer, offset, chunkLength)
+			if (chunkType === JSON_TYPE && jsonText === null) {
+				jsonText = new TextDecoder('utf-8').decode(new Uint8Array(arrayBuffer, offset, chunkLength))
+			} else if (chunkType === BIN_TYPE && bin === null) {
+				bin = new Uint8Array(arrayBuffer, offset, Math.min(chunkLength, arrayBuffer.byteLength - offset))
 			}
 			offset += chunkLength
 		}
 
 		const json = JSON.parse(jsonText)
+		const embedded = (Array.isArray(json.images) && Array.isArray(json.bufferViews) && bin)
+			? json.images.filter((image) => typeof image?.bufferView === 'number' && json.bufferViews[image.bufferView])
+			: []
+		if (embedded.length === 0) {
+			return arrayBuffer
+		}
+
 		const toBase64 = (u8) => {
-			// Handle large buffers in chunks to avoid stack overflow
-			const chunk = 0x8000
+			// In pieces: one call with every byte as an argument overflows the stack
+			const piece = 0x8000
 			let binary = ''
-			for (let i = 0; i < u8.length; i += chunk) {
-				binary += String.fromCharCode.apply(null, Array.from(u8.subarray(i, i + chunk)))
+			for (let i = 0; i < u8.length; i += piece) {
+				binary += String.fromCharCode.apply(null, u8.subarray(i, i + piece))
 			}
 			return btoa(binary)
 		}
@@ -1001,27 +1005,34 @@ class GltfLoader extends BaseLoader {
 			return 'image/png'
 		}
 
-		let imagesConverted = 0
-		if (Array.isArray(json.images) && Array.isArray(json.bufferViews) && binBytes) {
-			for (const img of json.images) {
-				if (typeof img.bufferView === 'number') {
-					const bv = json.bufferViews[img.bufferView]
-					const slice = binBytes.subarray(bv.byteOffset || 0, (bv.byteOffset || 0) + bv.byteLength)
-					img.uri = `data:${img.mimeType || img.mime || detectMime(slice)};base64,${toBase64(slice)}`
-					delete img.bufferView
-					delete img.mimeType
-					delete img.mime
-					imagesConverted++
-				}
-			}
+		for (const image of embedded) {
+			const { byteOffset = 0, byteLength } = json.bufferViews[image.bufferView]
+			const bytes = bin.subarray(byteOffset, byteOffset + byteLength)
+			image.uri = `data:${image.mimeType || detectMime(bytes)};base64,${toBase64(bytes)}`
+			delete image.bufferView
+			delete image.mimeType
 		}
 
-		if (Array.isArray(json.buffers) && binBytes) {
-			if (!json.buffers[0]) json.buffers[0] = {}
-			json.buffers[0].uri = `data:application/octet-stream;base64,${toBase64(binBytes)}`
-		}
+		// The JSON chunk is padded with spaces and the binary chunk with zeros, to 4 bytes
+		const text = new TextEncoder().encode(JSON.stringify(json))
+		const jsonLength = Math.ceil(text.length / 4) * 4
+		const binLength = Math.ceil(bin.length / 4) * 4
+		const total = 12 + 8 + jsonLength + 8 + binLength
+		const out = new Uint8Array(total)
+		const outView = new DataView(out.buffer)
+		outView.setUint32(0, view.getUint32(0, true), true)
+		outView.setUint32(4, view.getUint32(4, true), true)
+		outView.setUint32(8, total, true)
+		outView.setUint32(12, jsonLength, true)
+		outView.setUint32(16, JSON_TYPE, true)
+		out.fill(0x20, 20, 20 + jsonLength)
+		out.set(text, 20)
+		outView.setUint32(20 + jsonLength, binLength, true)
+		outView.setUint32(24 + jsonLength, BIN_TYPE, true)
+		out.set(bin, 28 + jsonLength)
 
-		return { json, stats: { imagesConverted, binSize: binBytes?.length || 0 } }
+		this.logInfo('GLTFLoader', 'Embedded the GLB\'s images as data URIs for CSP', { images: embedded.length })
+		return out.buffer
 	}
 
 	/**
