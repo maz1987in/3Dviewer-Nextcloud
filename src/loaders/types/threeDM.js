@@ -1,4 +1,4 @@
-import { Rhino3dmLoader } from 'three/examples/jsm/loaders/3DMLoader.js'
+import { Rhino3dmLoader } from '../three/3DMLoader.js'
 import { appAssetPath } from '../appAssetPath.js'
 import { BaseLoader } from '../BaseLoader.js'
 import { noGeometry, unreadable } from '../../utils/error-handler.js'

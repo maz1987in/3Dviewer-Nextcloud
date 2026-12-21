@@ -381,9 +381,9 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 			}
 			sphere.union(points.geometry.boundingSphere)
 		}
-		// In the colours' own units: three.js scales the threshold by the points' own scale only,
-		// not by the open root's (a loader's rescale) above them
-		raycaster.params.Points.threshold = pixelsAt(view, rect.height, sphere.center.applyMatrix4(group.matrixWorld), 6) / (group.matrixWorld.getMaxScaleOnAxis() || 1)
+		// In world units: three.js (from r188) turns the threshold into the points' own units
+		// by their world scale, the open root's (a loader's rescale) included
+		raycaster.params.Points.threshold = pixelsAt(view, rect.height, sphere.center.applyMatrix4(group.matrixWorld), 6)
 		// The point drawn, past what the cross-section cuts away
 		const hit = firstDrawn(raycaster.intersectObjects(coloured, false))
 		const value = hit ? hit.object.geometry.getAttribute('change').getX(hit.index) : NaN

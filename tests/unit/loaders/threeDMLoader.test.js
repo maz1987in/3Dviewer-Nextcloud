@@ -13,7 +13,7 @@ import ThreeDMLoader from '../../../src/loaders/types/threeDM.js'
 const mockParse = jest.fn()
 const mockDispose = jest.fn()
 
-jest.mock('three/examples/jsm/loaders/3DMLoader.js', () => ({
+jest.mock('../../../src/loaders/three/3DMLoader.js', () => ({
 	Rhino3dmLoader: jest.fn().mockImplementation(() => ({
 		setLibraryPath: jest.fn(),
 		parse: mockParse,

@@ -5,4 +5,4 @@ checker.png, as a phone or Blender saves one. The stage is in centimetres
 the checker, and Lid, 10 x 10 x 1 cm, plain red, whose translate goes from (0, 0, 4) to
 (0, 0, 6) over frames 0 to 24 at 24 frames a second. Those whole-number translates are
 packed into the crate's value representations as signed bytes, which three r187's
-USDCParser did not read for double vectors.
+USDCParser did not read for double vectors (r188 does).
