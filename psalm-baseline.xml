@@ -726,6 +726,11 @@
       <code><![CDATA[LoadViewerListener]]></code>
     </UndefinedDocblockClass>
   </file>
+  <file src="lib/Listener/ViewerInitListener.php">
+    <PossiblyUnusedMethod>
+      <code><![CDATA[__construct]]></code>
+    </PossiblyUnusedMethod>
+  </file>
   <file src="lib/Migration/Version010902Date20251116061241.php">
     <MissingReturnType>
       <code><![CDATA[postSchemaChange]]></code>
@@ -1638,6 +1643,14 @@
     </UndefinedClass>
     <UnusedClass>
       <code><![CDATA[ThumbnailInvalidationListenerTest]]></code>
+    </UnusedClass>
+  </file>
+  <file src="tests/unit/Listener/ViewerInitListenerTest.php">
+    <UndefinedClass>
+      <code><![CDATA[TestCase]]></code>
+    </UndefinedClass>
+    <UnusedClass>
+      <code><![CDATA[ViewerInitListenerTest]]></code>
     </UnusedClass>
   </file>
   <file src="tests/unit/Migration/Version010902Date20251116061241Test.php">
