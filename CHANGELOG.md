@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.24.1] - 2026-12-21
+
+STL exports that stand on the slicer's bed, in millimetres, and three.js 0.188.
+
 ### Fixed
 - With three.js 0.188, models open closer to how they were made: AMF colours are no longer too light, 3DS textures have the right colours, VRML elevation grids, texture transforms, extrusions and shared textures are right, Collada files with several polygon lists, morph controllers or nodes without an id open, and USD lights point the right way, display colours reach primitives and rotations other than XYZ are applied. Metals reflect the viewer's ambient light as well as its grey room, so new thumbnails show them slightly lighter than before.
 - Copying, restoring or un-hiding a folder of thousands of models no longer keeps the move or copy waiting while the app's file browser lists them. Up to a thousand folders and models are listed at once, and the rest by the next background job run. Admins can change the number with `occ config:app:set threedviewer index_inline_limit --type=integer --value=<n>`.
