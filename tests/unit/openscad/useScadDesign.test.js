@@ -5,7 +5,7 @@ import { Object3D } from 'three'
 import { recordDesign } from '../../../src/openscad/designs.js'
 import { useScadDesign } from '../../../src/composables/useScadDesign.js'
 
-const design = { name: 'a.scad', files: [], parameters: [{ name: 'n', initial: 1 }, { name: 'v', initial: [1, 2] }] }
+const design = { name: 'a.scad', files: [], parameters: [{ name: 'n', type: 'number', initial: 1, options: null, min: null, max: null }, { name: 'v', type: 'vector', initial: [1, 2], options: null, min: null, max: null }] }
 const model = (of = design) => {
 	const object = new Object3D()
 	recordDesign(object, of)
@@ -79,4 +79,35 @@ it('draws nothing more for a file that was closed', async () => {
 	await settle()
 	expect(mockRedraw).not.toHaveBeenCalled()
 	expect(custom.state.value).toBeNull()
+})
+
+it('draws at once with the settings a view link gives, and says which differ from the file', async () => {
+	expect(custom.changes()).toBeNull()
+	const drawing = custom.take({ n: 4, gone: 1 })
+	expect(custom.state.value).toMatchObject({ values: { n: 4 }, changed: true, busy: true })
+	await expect(drawing).resolves.toBe(true)
+	expect(mockRedraw).toHaveBeenCalledTimes(1)
+	expect(mockRedraw.mock.calls[0][1]).toEqual({ n: 4 })
+	expect(onDrawn).toHaveBeenCalledTimes(1)
+	expect(custom.changes()).toEqual({ n: 4 })
+})
+
+it('takes nothing from a link with none of the design\'s settings', () => {
+	expect(custom.take({ gone: 1 })).toBeNull()
+	custom.describe(new Object3D())
+	expect(custom.take({ n: 4 })).toBeNull()
+	expect(mockRedraw).not.toHaveBeenCalled()
+})
+
+it('says a link\'s drawing was not shown when a newer change took over', async () => {
+	let finish
+	mockRedraw.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
+	const drawing = custom.take({ n: 4 })
+	await settle(0)
+	custom.set('n', 5)
+	finish(new Object3D())
+	await expect(drawing).resolves.toBe(false)
+	await settle()
+	expect(onDrawn).toHaveBeenCalledTimes(1)
+	expect(custom.changes()).toEqual({ n: 5 })
 })

@@ -17,6 +17,10 @@
  * The older `cam=` links, which carried the camera alone, are still read
  * (`cameraUrlState.js`). Those were in the full viewer's scene, and say so (`inScene`).
  *
+ * An OpenSCAD design's settings travel as `d`, those that differ from the file by name;
+ * whether the design still offers them is openscad/parameters.js `linkedValues`. Text in
+ * them is any language, so the JSON is written as UTF-8 before base64.
+ *
  * Which parts are drawn travels as `p`, runs along the parts' numbers in the file's order;
  * numbering them, and hiding what a link hides, is utils/partsInView.js.
  *
@@ -50,6 +54,14 @@ const MAX_VARIANTS = 10_000
 const MAX_CHOSEN_ROWS = 1000
 /** More runs of shown and hidden parts than this is not a link anyone could send. */
 const MAX_RUNS = 100_000
+/** More settings than this is not a design anyone wrote, but an edited link. */
+const MAX_SETTINGS = 500
+/** A setting's name: as OpenSCAD's own (openscad/parameters.js), and no longer than this */
+const SETTING_NAME = /^[$\w]{1,200}$/
+/** A text longer than this is not one anyone typed into a setting. */
+const MAX_TEXT = 2000
+/** Numbers in a vector setting */
+const MAX_VECTOR = 64
 const AXES = ['x', 'y', 'z']
 const BOX_FACES = ['xMin', 'xMax', 'yMin', 'yMax', 'zMin', 'zMax']
 
@@ -77,6 +89,8 @@ const isVector = (v) => Array.isArray(v) && v.length === 3 && v.every((n) => isN
  *   parts the model has, and each row's parts as runs along their numbers, those in it first
  *   (utils/partsInView.js `captureChosen`)
  * @property {LinkedComparison} [comparison] - what the model is compared with
+ * @property {Object<string, (number|string|boolean|number[])>} [design] - an OpenSCAD design's
+ *   settings that differ from the file, by name
  */
 
 /**
@@ -90,19 +104,23 @@ const isVector = (v) => Array.isArray(v) && v.length === 3 && v.every((n) => isN
  */
 
 /**
- * @param {string} text - ASCII text
- * @return {string} base64url, without padding
+ * @param {string} text - Any text
+ * @return {string} It as UTF-8, in base64url without padding; ASCII, as a link held before
+ *   designs, comes out as it always did
  */
 function toBase64Url(text) {
-	return btoa(text).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+	const bytes = encodeURIComponent(text).replace(/%([0-9A-F]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+	return btoa(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
 
 /**
  * @param {string} value - base64url, with or without padding
- * @return {string}
+ * @return {string} The text it holds
+ * @throws {Error} If it is not base64, or not UTF-8
  */
 function fromBase64Url(value) {
-	return atob(value.replace(/-/g, '+').replace(/_/g, '/'))
+	const bytes = atob(value.replace(/-/g, '+').replace(/_/g, '/'))
+	return decodeURIComponent(Array.from(bytes, (byte) => `%${byte.charCodeAt(0).toString(16).padStart(2, '0')}`).join(''))
 }
 
 /**
@@ -140,6 +158,9 @@ export function encodeView(view) {
 	}
 	if (view.comparison) {
 		out.v = encodeComparison(view.comparison)
+	}
+	if (view.design) {
+		out.d = view.design
 	}
 	return `${VIEW_VERSION}.${toBase64Url(JSON.stringify(out))}`
 }
@@ -214,6 +235,31 @@ function decodeClipping(k) {
 		return { mode: 'box', offsets: Object.fromEntries(BOX_FACES.map((face, i) => [face, clamp(k.o[i], [0, 1])])) }
 	}
 	return undefined
+}
+
+/**
+ * @param {unknown} value - a setting's value from a link
+ * @return {boolean} whether it is one a setting can hold
+ */
+const isSettingValue = (value) => (isNumber(value) || typeof value === 'boolean'
+	|| (typeof value === 'string' && value.length <= MAX_TEXT)
+	|| (Array.isArray(value) && value.length >= 1 && value.length <= MAX_VECTOR && value.every(isNumber)))
+
+/**
+ * @param {unknown} d - a design's settings, by name
+ * @return {object|undefined} those that are settings at all, or undefined when none are;
+ *   whether the design offers them is for the design to say
+ */
+function decodeDesign(d) {
+	if (!d || typeof d !== 'object' || Array.isArray(d)) {
+		return undefined
+	}
+	const settings = Object.entries(d)
+	if (settings.length > MAX_SETTINGS) {
+		return undefined
+	}
+	const kept = settings.filter(([name, value]) => SETTING_NAME.test(name) && isSettingValue(value))
+	return kept.length > 0 ? Object.fromEntries(kept) : undefined
 }
 
 /**
@@ -308,6 +354,10 @@ export function decodeView(raw) {
 	const comparison = decodeComparison(data.v)
 	if (comparison) {
 		view.comparison = comparison
+	}
+	const design = decodeDesign(data.d)
+	if (design) {
+		view.design = design
 	}
 	return view
 }
@@ -456,9 +506,10 @@ export function isUsableCamera(position, target, box) {
  *   some are hidden (utils/partsInView.js)
  * @param {?{count: number, rows: number[][]}} [state.chosen] - the rows chosen in Parts
  * @param {?LinkedComparison} [state.comparison] - what the model is compared with
+ * @param {?object} [state.design] - an OpenSCAD design's settings that differ from the file
  * @return {ViewState|null} null without a camera
  */
-export function captureViewState({ camera, controls, model, renderMode, wireframe, lightingPreset, variant = null, clipping, exploded, highlightedNoteId, pointCloud = null, parts = null, chosen = null, comparison = null }) {
+export function captureViewState({ camera, controls, model, renderMode, wireframe, lightingPreset, variant = null, clipping, exploded, highlightedNoteId, pointCloud = null, parts = null, chosen = null, comparison = null, design = null }) {
 	if (!camera?.position || !controls?.target) return null
 	const view = {
 		camera: cameraFromScene(camera, controls, model),
@@ -485,6 +536,9 @@ export function captureViewState({ camera, controls, model, renderMode, wirefram
 	if (comparison) {
 		view.comparison = comparison
 	}
+	if (design) {
+		view.design = design
+	}
 	return view
 }
 
@@ -493,10 +547,11 @@ export function captureViewState({ camera, controls, model, renderMode, wirefram
  * of a view is about.
  *
  * @param {ViewState} view
- * @return {ViewState} its camera, its variant and its hidden parts
+ * @return {ViewState} its camera, its variant, its hidden parts and a design's settings,
+ *   which a public page has a Customize panel for
  */
-export function publicView({ camera, variant, parts }) {
-	return { camera, ...(variant !== undefined ? { variant } : {}), ...(parts ? { parts } : {}) }
+export function publicView({ camera, variant, parts, design }) {
+	return { camera, ...(variant !== undefined ? { variant } : {}), ...(parts ? { parts } : {}), ...(design ? { design } : {}) }
 }
 
 /**

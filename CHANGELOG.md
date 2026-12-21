@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Links to a view of an OpenSCAD design carry the settings changed in Customize, so whoever opens one sees the design drawn as it was when the link was copied, from the same angle. This works in Files, on public links, in embeds and with "Copy public link to this view". A setting the design no longer has, or a value its Customizer could not have set, is left out, and numbers are held to the design's limits. The file keeps its own values.
+
 ### Fixed
 - A model too large for the browser to hold is said to be so ("Not enough memory to load this file", with what to try) instead of "An unexpected error occurred", or that the file may be damaged. This covers what Firefox, Chromium and Safari throw when they run out of room, such as Firefox's "allocation size overflow".
 

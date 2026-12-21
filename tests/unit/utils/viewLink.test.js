@@ -3,7 +3,7 @@
  * link was typed or edited by someone, so nothing in it is trusted until it is checked.
  */
 import * as THREE from 'three'
-import { encodeView, decodeView, readViewFromUrl, buildViewUrl, isUsableTarget, isUsableCamera, viewerLinkBase, cameraToScene, takeViewFromUrl, captureViewState, VIEW_PARAM, VIEW_VERSION } from '../../../src/utils/viewLink.js'
+import { encodeView, decodeView, readViewFromUrl, buildViewUrl, isUsableTarget, isUsableCamera, viewerLinkBase, cameraToScene, takeViewFromUrl, captureViewState, publicView, VIEW_PARAM, VIEW_VERSION } from '../../../src/utils/viewLink.js'
 
 const full = {
 	camera: { position: [1.23456, 2, 3], target: [0, 0.5, 0], zoom: 1, projection: 'orthographic' },
@@ -419,5 +419,55 @@ describe('what a view is compared with', () => {
 		const comparison = { source: 'file', id: 7, overlay: false, changes: false, toleranceMm: null, farMm: null }
 		expect(captureViewState({ ...base, comparison }).comparison).toEqual(comparison)
 		expect(captureViewState(base).comparison).toBeUndefined()
+	})
+})
+
+describe('an OpenSCAD design\'s settings', () => {
+	const camera = { c: { p: [0, 0, 5], t: [0, 0, 0], z: 1 } }
+	const design = { width: 60, label: 'Größe ✓ 字', lid: true, size: [10, 2.5] }
+
+	it('round-trip, in any language', () => {
+		const view = decodeView(encodeView({ ...full, design }))
+		expect(view.design).toEqual(design)
+		expect(view.renderMode).toBe('clay')
+		expect(encodeView({ ...full, design })).toMatch(/^[0-9]+\.[A-Za-z0-9_-]+$/)
+	})
+
+	it('leave a view without them written as before', () => {
+		expect(encodeView(full)).toBe(raw({ c: { p: [1.2346, 2, 3], t: [0, 0.5, 0], z: 1, o: 1 }, r: 'clay', w: 1, l: 'studio', m: 0, k: { m: 'p', a: 'z', s: -0.25, f: 1 }, e: 0.4, n: 42 }))
+	})
+
+	it.each([
+		['a list', [1, 2]],
+		['text', 'width=60'],
+		['nothing that is a setting', { 'a b': 1, c: null, d: { e: 1 }, f: [], g: ['x'] }],
+		['more settings than any design has', Object.fromEntries(Array.from({ length: 501 }, (_, i) => [`s${i}`, i]))],
+	])('are dropped when %s, and the rest of the view stays', (_, d) => {
+		const view = decodeView(raw({ ...camera, d, r: 'clay' }))
+		expect(view.design).toBeUndefined()
+		expect(view.renderMode).toBe('clay')
+	})
+
+	it('keep those that are settings, whatever else a link holds', () => {
+		const view = decodeView(raw({ ...camera, d: { width: 60, 'a;b': 1, long: 'x'.repeat(2001), big: Array(65).fill(1), lid: false } }))
+		expect(view.design).toEqual({ width: 60, lid: false })
+	})
+
+	it('do not reach Object.prototype', () => {
+		const view = decodeView(`${VIEW_VERSION}.` + Buffer.from('{"c":{"p":[0,0,5],"t":[0,0,0],"z":1},"d":{"__proto__":{"polluted":1},"width":3}}').toString('base64url'))
+		expect(view.design).toEqual({ width: 3 })
+		expect(({}).polluted).toBeUndefined()
+	})
+
+	it('reject a link that is not UTF-8', () => {
+		expect(decodeView(`${VIEW_VERSION}.` + Buffer.from([0x7b, 0xff, 0x7d]).toString('base64url'))).toBeNull()
+	})
+
+	it('are captured when the design has some that differ, and kept for a public page', () => {
+		const base = { camera: { position: new THREE.Vector3(0, 0, 5), zoom: 1, isOrthographicCamera: false }, controls: { target: new THREE.Vector3() }, renderMode: 'standard', wireframe: false, lightingPreset: 'default' }
+		const view = captureViewState({ ...base, design: { width: 60 } })
+		expect(view.design).toEqual({ width: 60 })
+		expect(captureViewState({ ...base, design: null }).design).toBeUndefined()
+		expect(publicView({ ...view, renderMode: 'clay' })).toEqual({ camera: view.camera, design: { width: 60 } })
 	})
 })

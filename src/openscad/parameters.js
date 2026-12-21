@@ -83,3 +83,68 @@ export function changedSettings(parameters, values) {
 		.filter(({ name, initial }) => name in values && literal(values[name]) !== literal(initial))
 		.map(({ name }) => `${name}=${literal(values[name])}`)
 }
+
+/**
+ * @param {ScadParameter[]} parameters - The settings a design offers
+ * @param {object} values - Those chosen, by name
+ * @return {?object} The ones that differ from the file, by name, as a view link carries
+ *   them; null when none do
+ */
+export function changedValues(parameters, values) {
+	const changed = parameters
+		.filter(({ name, initial }) => Object.hasOwn(values, name) && literal(values[name]) !== literal(initial))
+		.map(({ name }) => [name, values[name]])
+	return changed.length > 0 ? Object.fromEntries(changed) : null
+}
+
+/**
+ * @param {ScadParameter} parameter - A setting
+ * @param {number} number - A number for it
+ * @return {number} It, held to the limits the design gives, as the Customizer holds what is typed
+ */
+const held = ({ min, max }, number) => Math.min(Math.max(number, min ?? -Infinity), max ?? Infinity)
+
+/**
+ * @param {ScadParameter} parameter - A setting
+ * @param {unknown} value - A value for it, from a link
+ * @return {number|string|boolean|number[]|undefined} It, as the Customizer could have set it;
+ *   undefined when it could not have
+ */
+function fitting(parameter, value) {
+	const { type, initial, options, maxLength } = parameter
+	if (options && !options.some((option) => option.value === value)) {
+		return undefined
+	}
+	switch (type) {
+	case 'number':
+		return Number.isFinite(value) ? held(parameter, value) : undefined
+	case 'string':
+		return typeof value === 'string' && value.length <= (maxLength ?? Infinity) ? value : undefined
+	case 'boolean':
+		return typeof value === 'boolean' ? value : undefined
+	case 'vector':
+		return Array.isArray(value) && value.length === initial.length && value.every(Number.isFinite)
+			? value.map((number) => held(parameter, number))
+			: undefined
+	default:
+		return undefined
+	}
+}
+
+/**
+ * The settings a view link gives a design, as far as the design offers them. A link was
+ * made for the file as it was, and can be edited by anyone, so a setting the design no
+ * longer has, or a value its Customizer could not have set, is left out and the rest
+ * still applies.
+ *
+ * @param {ScadParameter[]} parameters - The settings the design offers
+ * @param {object} linked - Those a link gives, by name
+ * @return {?object} Those that apply, by name; null when none do
+ */
+export function linkedValues(parameters, linked) {
+	const values = parameters
+		.filter(({ name }) => Object.hasOwn(linked, name))
+		.map((parameter) => [parameter.name, fitting(parameter, linked[parameter.name])])
+		.filter(([, value]) => value !== undefined)
+	return values.length > 0 ? Object.fromEntries(values) : null
+}

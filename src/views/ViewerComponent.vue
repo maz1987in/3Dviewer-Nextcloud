@@ -1740,7 +1740,8 @@ export default {
 
 		/**
 		 * Put the camera where a view link says, the first time this page shows a model
-		 * (utils/viewLink.js), show its variant and hide the parts it hides. This viewer has
+		 * (utils/viewLink.js), show its variant, hide the parts it hides and draw a design
+		 * with its settings. This viewer has
 		 * no shading modes, cut or exploded view, so these are all of a link it applies; and it draws in perspective only, so an orthographic link's zoom is left
 		 * out. The link holds the camera relative to the
 		 * model; an older `cam=` link was in the full viewer's scene, which this viewer
@@ -1753,7 +1754,20 @@ export default {
 			const view = takeViewFromUrl()
 			if (!view || !this.linkModel) return
 			if (view.variant !== undefined) this.selectVariant(view.variant)
+			if (view.design) {
+				this.applyLinkedDesign(view).catch((error) => logger.warn('ViewerComponent', 'Could not draw the design with a view link\'s settings', error))
+			}
 			if (view.parts) this.applyLinkedParts(view.parts)
+			this.applyLinkedCamera(view, box)
+		},
+
+		/**
+		 * Put the camera where a view link says.
+		 *
+		 * @param {object} view - A ViewState
+		 * @param {object} box - THREE.Box3 of the model
+		 */
+		applyLinkedCamera(view, box) {
 			if (!view.camera || view.inScene) return
 			const linked = view.camera
 			const { position, target } = cameraToScene(linked, this.linkModel)
@@ -1771,6 +1785,21 @@ export default {
 			this.camera.updateProjectionMatrix()
 			this.controls?.update()
 			logger.info('ViewerComponent', 'Camera set from a view link')
+		},
+
+		/**
+		 * Draw an OpenSCAD design with the settings a view link gives it. The camera and the
+		 * hidden parts were for the model drawn with them, so they are put back once it is.
+		 *
+		 * @param {object} view - A ViewState with `design`
+		 */
+		async applyLinkedDesign(view) {
+			const model = this.linkModel
+			const drawing = this.designControls.take(view.design)
+			if (!drawing || !(await drawing) || this.linkModel === model) return
+			const THREE = await import(/* webpackChunkName: "three" */ 'three')
+			if (view.parts) this.applyLinkedParts(view.parts)
+			this.applyLinkedCamera(view, new THREE.Box3().setFromObject(toRaw(this.linkModel)))
 		},
 
 		/**
@@ -1882,6 +1911,8 @@ export default {
 			const view = { camera: cameraFromScene(this.camera, this.controls, this.linkModel) }
 			if (this.linkParts) view.parts = this.linkParts
 			if (Number.isInteger(this.variants?.shown)) view.variant = this.variants.shown
+			const design = this.designControls.changes()
+			if (design) view.design = design
 			const base = viewerLinkBase({ isPublic: this.isPublic, pageUrl: window.location.href, origin: window.location.origin, fileId: this.fileid })
 			try {
 				await copyText(buildViewUrl(base, view))
