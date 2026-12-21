@@ -143,6 +143,23 @@ describe('a model too large for the browser', () => {
 		expect(state.canRetry).toBe(true)
 	})
 
+	it('is said to be too large when the browser throws only the words: Firefox\'s "out of memory"', () => {
+		const state = createErrorState('out of memory')
+
+		expect(state.type).toBe(ERROR_TYPES.MEMORY)
+		expect(state.details).toBe('out of memory')
+		expect(unreadable('STL', 'out of memory').type).toBe(ERROR_TYPES.MEMORY)
+		expect(toastMessage('out of memory')).toBe(MEMORY)
+	})
+
+	it.each([
+		['web-ifc, whose message is a list', Object.assign(new Error(), { message: ['IFC_ERROR', 'std::bad_alloc'] })],
+		['a C++ library\'s bad_alloc', thrownByBrowser('Error', 'std::bad_alloc')],
+		['an emscripten module that cannot grow', thrownByBrowser('RuntimeError', 'Cannot enlarge memory arrays to size 2147483648 bytes')],
+	])('is said to be too large: %s', (_kind, error) => {
+		expect(createErrorState(error).type).toBe(ERROR_TYPES.MEMORY)
+	})
+
 	it('is found under what a loader wrapped it in', () => {
 		const state = createErrorState(new Error('GLB conversion failed', { cause: thrownByBrowser('InternalError', 'allocation size overflow') }))
 
@@ -164,6 +181,7 @@ describe('a model too large for the browser', () => {
 		['a damaged header\'s count', 'RangeError', 'Invalid typed array length: 4294967295'],
 		['a negative count', 'RangeError', 'Invalid array length'],
 		['a model\'s own words', 'Error', 'Memory card material not found'],
+		['a companion file\'s name', 'Error', 'THREE.GLTFLoader: Failed to load buffer "OOM.bin".'],
 	])('leaves other errors as they were: %s', (_kind, name, message) => {
 		const state = createErrorState(thrownByBrowser(name, message))
 

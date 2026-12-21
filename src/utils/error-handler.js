@@ -63,9 +63,19 @@ export function isModelError(error) {
 
 // What browsers throw when they cannot make room: Firefox and Safari ("allocation size
 // overflow", "out of memory"), Chromium ("Array buffer allocation failed", "Invalid string
-// length"), WebAssembly memory, and an emscripten module's abort. Not "Invalid typed array
-// length": a damaged header's huge or negative count throws that too
-const OUT_OF_MEMORY = /allocation size overflow|out of memory|array buffer allocation failed|invalid string length|could not allocate memory|\bOOM\b/i
+// length"), WebAssembly memory, an emscripten module's abort and a C++ library's bad_alloc.
+// Not "Invalid typed array length": a damaged header's huge or negative count throws that
+// too. Not a bare "OOM", which a file can be named
+const OUT_OF_MEMORY = /allocation size overflow|out of memory|array buffer allocation failed|invalid string length|could not allocate memory|aborted\(oom\)|cannot enlarge memory|bad_alloc/i
+
+/**
+ * @param {unknown} error - What was thrown: an Error, or Firefox's bare "out of memory"
+ * @return {string} Its words; web-ifc gives its message as a list
+ */
+function wordsOf(error) {
+	const message = typeof error === 'string' ? error : error?.message
+	return Array.isArray(message) ? message.join(' ') : (typeof message === 'string' ? message : '')
+}
 
 /**
  * @param {unknown} error - What was thrown
@@ -73,7 +83,7 @@ const OUT_OF_MEMORY = /allocation size overflow|out of memory|array buffer alloc
  */
 export function outOfMemory(error) {
 	for (let at = error, depth = 0; at && depth < 8; at = at.cause, depth++) {
-		if (typeof at.message === 'string' && OUT_OF_MEMORY.test(at.message)) {
+		if (OUT_OF_MEMORY.test(wordsOf(at))) {
 			return true
 		}
 	}
@@ -394,7 +404,7 @@ export function toastMessage(error) {
 export function createErrorState(error, context = {}) {
 	const type = kindOf(error)
 	const message = createUserFriendlyMessage({ type })
-	const details = error?.message || 'Unknown error'
+	const details = wordsOf(error) || 'Unknown error'
 	return {
 		type: type || ERROR_TYPES.UNKNOWN,
 		message,
