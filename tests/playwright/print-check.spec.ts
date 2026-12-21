@@ -282,8 +282,19 @@ test('opening print check on 240,000 triangles shows the card at once and never 
 	// The shading is drawn once its shader has had time to compile (1.5 s without
 	// KHR_parallel_shader_compile, which a software renderer lacks). There, the first frame
 	// that draws a new shader still waits for the renderer to catch up once: logged, not held
-	// to the limit
-	await page.waitForTimeout(3000)
+	// to the limit. Waited for until it is drawn, as a loaded runner can take longer than any
+	// fixed wait, and that frame would then be charged to the steps below
+	await page.waitForFunction(() => {
+		const viewer = (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer
+		let shown = false
+		viewer.scene.traverse((child: any) => {
+			shown ||= Boolean(child.userData?.viewerOverlay && child.isMesh && child.name.endsWith('(print check)') && child.visible)
+		})
+		return shown
+	}, null, { timeout: 20000 })
+	// Two frames: the first to draw it, whichever order the frame's callbacks run in
+	await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+	await page.waitForTimeout(500)
 	const shading = await longestSince(page, measured)
 	console.log(`the shading's first frame: longest script ${shading.script} ms of its own, ${shading.total} ms with waits for the GPU (${shading.invoker})`)
 

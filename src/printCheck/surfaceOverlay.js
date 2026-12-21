@@ -162,11 +162,14 @@ export function compileQuietly(renderer, camera, scene, objects) {
 		return Promise.resolve()
 	}
 	// Overlays that differ only in what they cover share one shader: compiling one does for
-	// all, and compiling each would go through the scene's lights once per part
+	// all, and compiling each would go through the scene's lights once per part. What their
+	// geometry holds is part of the shader too: three.js writes one for a mesh with normals
+	// (HAS_NORMAL) and another for the bed, which has none, so they are compiled apart
 	const kinds = new Map()
 	for (const object of objects) {
 		const material = object.material
-		const key = `${material?.type}:${material?.vertexShader ?? ''}:${material?.fragmentShader ?? ''}:${material?.clippingPlanes?.length ?? 0}`
+		const attributes = Object.keys(object.geometry?.attributes ?? {}).sort().join(',')
+		const key = `${material?.type}:${material?.vertexShader ?? ''}:${material?.fragmentShader ?? ''}:${material?.clippingPlanes?.length ?? 0}:${attributes}`
 		if (!kinds.has(key)) {
 			kinds.set(key, object)
 		}
