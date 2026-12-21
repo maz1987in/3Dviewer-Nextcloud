@@ -544,4 +544,27 @@ describe('a scan against a mesh', () => {
 
 		expect(changes.hoverMm.value).toBeCloseTo(-0.02, 6)
 	})
+
+	test('pointing well away from a colour over an open mesh scaled by its loader reads nothing', async () => {
+		const openModel = mesh()
+		openModel.scale.setScalar(0.01)
+		openModel.updateMatrixWorld(true)
+		const { scene, earlier } = await compare(openModel, scan([1000, 2000, 30]), { filename: 'part.ply', mmPerUnit: 1 })
+		const canvas = document.createElement('canvas')
+		canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100 })
+		const at = new THREE.Vector3(0, 3, 0).applyMatrix4(openModel.matrixWorld)
+		const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 1000)
+		camera.position.copy(at).add(new THREE.Vector3(0, 0, 40))
+		camera.lookAt(at)
+		camera.updateMatrixWorld(true)
+		const changes = useVersionChanges({ scene: () => scene, camera: () => camera, renderer: () => ({ domElement: canvas }), mmPerUnit: () => 1 })
+		answerSurface({ removed: [[[0, 3, 0], -2]], tolerance: 0.01, largestRemoved: 2 })
+
+		await changes.run(openModel, earlier, new THREE.Matrix4())
+		// Twenty pixels to the side: past the six the pointer reads, in the scaled root too
+		canvas.dispatchEvent(new MouseEvent('pointermove', { clientX: 70, clientY: 50 }))
+		await new Promise((resolve) => setTimeout(resolve, 50))
+
+		expect(changes.hoverMm.value).toBeNull()
+	})
 })

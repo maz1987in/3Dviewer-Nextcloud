@@ -7,7 +7,7 @@
  * loader's own _createGeometry, fed what its worker sends.
  */
 import { Object3D } from 'three'
-import { Rhino3dmLoader } from 'three/examples/jsm/loaders/3DMLoader.js'
+import { Rhino3dmLoader } from '../../../src/loaders/three/3DMLoader.js'
 import { keepInstanceAttributes } from '../../../src/loaders/rhinoBlocks.js'
 import { rhinoLayersOf } from '../../../src/utils/partsTree.js'
 
