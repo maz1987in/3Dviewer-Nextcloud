@@ -10,16 +10,14 @@
  */
 
 import { generateOcsUrl, generateUrl } from '@nextcloud/router'
+import { readInitialState } from '../utils/initialState.js'
 
 let cached
 
 /**
  * Read the share context injected by LoadPublicShareListener.
  *
- * Reads Nextcloud's initial-state element directly rather than pulling in
- * `@nextcloud/initial-state`: this app does not depend on that package, and the
- * element's shape — `<input id="initial-state-{app}-{key}" value="{base64 json}">`
- * — is a long-standing server contract written by `IInitialState`.
+ * Through `readInitialState`, which knows both shapes the server writes it in.
  *
  * @return {{token: string, fileId: (number|null), isSingleFile: boolean, canDownload: boolean}|null}
  *         null on ordinary authenticated pages.
@@ -29,25 +27,11 @@ export function getPublicShareContext() {
 		return cached
 	}
 
-	cached = null
-	const el = typeof document !== 'undefined'
-		? document.getElementById('initial-state-threedviewer-publicShare')
-		: null
-
-	if (el?.value) {
-		try {
-			const parsed = JSON.parse(atob(el.value))
-			// Guard against a malformed or half-written payload: without a token
-			// there is nothing usable, and falling through to the authenticated
-			// endpoint would 404 rather than fail loudly.
-			if (parsed && typeof parsed.token === 'string' && parsed.token !== '') {
-				cached = parsed
-			}
-		} catch (e) {
-			console.warn('[ThreeDViewer] could not read public share state', e)
-		}
-	}
-
+	const parsed = readInitialState('publicShare')
+	// Guard against a malformed or half-written payload: without a token
+	// there is nothing usable, and falling through to the authenticated
+	// endpoint would 404 rather than fail loudly.
+	cached = parsed && typeof parsed.token === 'string' && parsed.token !== '' ? parsed : null
 	return cached
 }
 

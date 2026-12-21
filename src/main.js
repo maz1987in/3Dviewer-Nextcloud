@@ -8,6 +8,8 @@ import { translate, translatePlural } from '@nextcloud/l10n'
 // Import Nextcloud dialogs styles
 import { getPublicShareContext } from './composables/usePublicShare.js'
 import { mountPublicViewer } from './utils/publicViewer.js'
+import { serverViewerOpensModels } from './viewer/serverViewer.js'
+import { registerWithViewerApp } from './viewer/viewerApp.js'
 
 // Design tokens and primitives for the viewer chrome. Themed values resolve to
 // Nextcloud variables, so a themed instance follows its own palette.
@@ -33,102 +35,18 @@ if (window.__THREEDVIEWER_TEST__ === true) {
 	})
 }
 
-// Supported MIME types for 3D models
-const SUPPORTED_MIMES = [
-	'model/gltf-binary', // .glb
-	'model/gltf+json', // .gltf
-	'model/obj', // .obj
-	'model/stl', // .stl
-	'application/sla', // .stl alternative MIME
-	'model/vnd.collada+xml', // .dae
-	'model/x.fbx', // .fbx
-	'model/3mf', // .3mf
-	'application/x-3ds', // .3ds
-	'model/ply', // .ply
-	'model/x.ply', // .ply alternative MIME
-	'model/x3d+xml', // .x3d
-	'model/vrml', // .vrml, .wrl
-	'text/x-gcode', // .gcode, .gco, .nc, .acode, .g
-	'application/x-bgcode', // .bgcode — Prusa's binary G-code
-	'application/x-gcode', // .gx, .g3drem, .makerbot, .thing
-	'model/off', // .off — Geomview OFF (plain-text mesh)
-	'application/x-amf', // .amf — Additive Manufacturing Format
-	'model/amf', // .amf alternative MIME
-	'model/3dm', // .3dm — Rhinoceros
-	'application/dotbim+json', // .bim — dotbim (JSON-based BIM)
-	'application/x-step', // .ifc — Industry Foundation Classes (also STEP-based)
-	'application/ifc', // .ifc alternative MIME
-	'model/step', // .step, .stp — STEP (ISO 10303)
-	'application/step', // STEP alternative MIME
-	'model/iges', // .iges, .igs — IGES
-	'application/iges', // IGES alternative MIME
-	'model/brep', // .brep, .brp — OpenCascade native B-Rep
-	'application/x-brep', // BREP alternative MIME
-	'application/x-fcstd', // .fcstd — FreeCAD document
-	'application/x-xyz-pointcloud', // .xyz — point cloud as text
-	'application/x-pcd', // .pcd — Point Cloud Library point cloud
-	'application/vnd.las', // .las — LiDAR and survey point cloud
-	'application/vnd.laszip', // .laz — compressed LiDAR and survey point cloud
-	'model/e57', // .e57 — laser scan
-	'model/x-gaussian-splat', // .splat — Gaussian splat
-	'model/x-spz', // .spz — compressed Gaussian splat
-	'application/dxf', // .dxf — CAD drawing
-	'image/vnd.dxf', // .dxf registered MIME
-	'application/x-openscad', // .scad — OpenSCAD design
-	'model/vnd.usdz+zip', // .usdz — Universal Scene Description package
-	'model/x-usd', // .usd — Universal Scene Description, text or binary
-	'model/vnd.usda', // .usda — Universal Scene Description, text
-	'model/x-usdc', // .usdc — Universal Scene Description, binary
-]
-
-// Mode 1: Register simple viewer handler with Viewer API (modal preview)
-// Note: Script may load multiple times (Files app + direct access)
-// Check if handler is already registered to prevent duplicate registration warnings
-const VIEWER_HANDLER_ID = 'threedviewer'
-const VIEWER_REGISTRATION_KEY = '__threedviewer_viewer_handler_registered'
-
-// Check if already registered using multiple methods
-const isHandlerAlreadyRegistered
-	= window[VIEWER_REGISTRATION_KEY] === true
-	|| globalThis[VIEWER_REGISTRATION_KEY] === true
-	|| (globalThis?.OCA?.Viewer?.handlers?.[VIEWER_HANDLER_ID])
-
-if (globalThis?.OCA?.Viewer && !isHandlerAlreadyRegistered) {
-	// Set flag IMMEDIATELY to prevent race conditions
-	window[VIEWER_REGISTRATION_KEY] = true
-	globalThis[VIEWER_REGISTRATION_KEY] = true
-
-	try {
-		OCA.Viewer.registerHandler({
-			id: VIEWER_HANDLER_ID,
-			group: '3d-models',
-			mimes: SUPPORTED_MIMES,
-			component: () => import(/* webpackChunkName: "threedviewer-viewer" */ './views/ViewerWrapper.js'),
-			canCompare: false,
-		})
-		// Viewer handler registered successfully
-	} catch (error) {
-		// Silently catch duplicate registration errors
-		if (error?.message?.includes('already registered')
-		    || error?.message?.includes('duplicate')
-		    || error?.message?.includes('same name')) {
-			// Viewer handler already registered, skipping
-		} else {
-			console.error('[ThreeDViewer] Failed to register viewer handler:', error)
-			// Reset flag if registration failed for unknown reason
-			delete window[VIEWER_REGISTRATION_KEY]
-			delete globalThis[VIEWER_REGISTRATION_KEY]
-		}
-	}
-}
+// Mode 1: The Viewer app's handler, on Nextcloud 31-35. Nextcloud 36 has no Viewer app: its
+// handler is registered by the threedviewer-viewer-init script instead.
+registerWithViewerApp(globalThis?.OCA?.Viewer)
 
 // Mode 1b: Public share of a single 3D file.
-// There is no file list to click and no #threedviewer container — files_sharing owns
-// this template — so render the viewer in place of the default download page. Folder
-// shares need nothing extra: the Viewer handler registered above already fires when a
-// model is opened from the listing.
+// On Nextcloud 31-35 there is no file list to click and no #threedviewer container —
+// files_sharing owns this template — so render the viewer in place of the default download
+// page. Nextcloud 36 opens the file in its own viewer, with the handler of
+// threedviewer-viewer-init, so nothing is mounted here. Folder shares need nothing extra:
+// the handler already fires when a model is opened from the listing.
 const publicShare = getPublicShareContext()
-if (publicShare?.isSingleFile && publicShare.fileId) {
+if (publicShare?.isSingleFile && publicShare.fileId && !serverViewerOpensModels()) {
 	const content = document.getElementById('content')
 	if (content) {
 		mountPublicViewer(content, publicShare)

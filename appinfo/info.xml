@@ -71,7 +71,7 @@ Built on Three.js. Free and open source (AGPL). If it helps you, a rating here h
 	<screenshot>https://raw.githubusercontent.com/maz1987in/3Dviewer-Nextcloud/main/img/screenshots/09-gcode-by-type.png</screenshot>
 	<donation title="Donate to the developers with PayPal" type="paypal">https://www.paypal.com/ncp/payment/KZCB3XTCHGKZC</donation>
 	<dependencies>
-		<nextcloud min-version="31" max-version="35"/>
+		<nextcloud min-version="31" max-version="36"/>
 	</dependencies>
 	<background-jobs>
 		<job>OCA\ThreeDViewer\Cron\CleanupTempFiles</job>

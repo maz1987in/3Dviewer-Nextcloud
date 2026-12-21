@@ -17,6 +17,7 @@ use OCA\ThreeDViewer\Listener\ModelStatsInvalidationListener;
 use OCA\ThreeDViewer\Listener\ReferenceInvalidationListener;
 use OCA\ThreeDViewer\Listener\RenderReferenceListener;
 use OCA\ThreeDViewer\Listener\ThumbnailInvalidationListener;
+use OCA\ThreeDViewer\Listener\ViewerInitListener;
 use OCA\ThreeDViewer\Notification\Notifier;
 use OCA\ThreeDViewer\Preview\ModelPreviewProvider;
 use OCA\ThreeDViewer\Reference\ModelReferenceProvider;
@@ -70,6 +71,9 @@ class Application extends App implements IBootstrap
         // Register listener to load our script on every page (Files app context)
         // This ensures our viewer handler is registered before Files app renders
         $context->registerEventListener(BeforeTemplateRenderedEvent::class, LoadFilesListener::class);
+
+        // Nextcloud 36 has no Viewer app: its own viewer reads the handler from an init script
+        $context->registerEventListener(BeforeTemplateRenderedEvent::class, ViewerInitListener::class);
 
         // Public share pages are a separate render path: LoadFilesListener skips them
         // (no logged-in user) and the Viewer app does not dispatch LoadViewer there.

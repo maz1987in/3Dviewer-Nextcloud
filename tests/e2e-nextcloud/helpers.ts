@@ -133,3 +133,17 @@ export async function expectStandaloneLoaded(page: Page) {
 	expect(state.error, 'the viewer reported no load error').toBeUndefined()
 	expect(state.complete, 'the viewer reported the model loaded').toBe(true)
 }
+
+/**
+ * Wait until a click on a model opens it in the viewer: the Viewer app's handler on
+ * Nextcloud 31-35, or the server viewer's on 36 and later, which has no Viewer app.
+ *
+ * @param page - A page of the Files app
+ */
+export async function waitForModelHandler(page: Page): Promise<void> {
+	await page.waitForFunction(() => {
+		const w = window as any
+		return w.OCA?.Viewer?.availableHandlers?.some((handler: { id: string }) => handler.id === 'threedviewer')
+			|| w._nc_viewer_scope?.handlers_v2?.handlers?.has('threedviewer') === true
+	})
+}
