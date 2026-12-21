@@ -8,7 +8,7 @@ import { translate as t } from '@nextcloud/l10n'
 import { ref, shallowRef, computed, markRaw, toRaw } from 'vue'
 import * as THREE from 'three'
 import { loadModelByExtension, isSupportedExtension } from '../loaders/registry.js'
-import { createErrorState, downloadError, isModelError } from '../utils/error-handler.js'
+import { createErrorState, downloadError, isModelError, outOfMemory } from '../utils/error-handler.js'
 import { loadModelWithDependencies } from '../loaders/multiFileHelpers.js'
 import { buildFileUrl } from './usePublicShare.js'
 import { isScanExtension } from '../pointclouds/scanExtensions.js'
@@ -225,11 +225,12 @@ export function useModelLoading() {
 					}
 				} catch (multiFileError) {
 					// The model's own download, or the model itself, says why: loaded on its own it
-					// would fail the same way. And a cancelled load is not started again
+					// would fail the same way, as would one the browser has no room for. And a
+					// cancelled load is not started again
 					if (signal.aborted) {
 						throw new DOMException('Aborted', 'AbortError')
 					}
-					if (isModelError(multiFileError)) {
+					if (isModelError(multiFileError) || outOfMemory(multiFileError)) {
 						throw multiFileError
 					}
 					logger.warn('useModelLoading', 'Multi-file loading failed, falling back to single-file', multiFileError)

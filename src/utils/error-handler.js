@@ -61,6 +61,58 @@ export function isModelError(error) {
 	return Object.values(ERROR_TYPES).includes(error?.type)
 }
 
+// What browsers throw when they cannot make room: Firefox and Safari ("allocation size
+// overflow", "out of memory"), Chromium ("Array buffer allocation failed", "Invalid string
+// length"), WebAssembly memory, an emscripten module's abort and a C++ library's bad_alloc.
+// Not "Invalid typed array length": a damaged header's huge or negative count throws that
+// too. Not a bare "OOM", which a file can be named
+const OUT_OF_MEMORY = /allocation size overflow|out of memory|array buffer allocation failed|invalid string length|could not allocate memory|aborted\(oom\)|cannot enlarge memory|bad_alloc/i
+
+/**
+ * @param {unknown} error - What was thrown: an Error, or Firefox's bare "out of memory"
+ * @return {string} Its words; web-ifc gives its message as a list
+ */
+function wordsOf(error) {
+	const message = typeof error === 'string' ? error : error?.message
+	return Array.isArray(message) ? message.join(' ') : (typeof message === 'string' ? message : '')
+}
+
+/**
+ * @param {unknown} error - What was thrown
+ * @return {boolean} Whether it, or what it was wrapped around, is the browser running out of room
+ */
+export function outOfMemory(error) {
+	for (let at = error, depth = 0; at && depth < 8; at = at.cause, depth++) {
+		if (OUT_OF_MEMORY.test(wordsOf(at))) {
+			return true
+		}
+	}
+	return false
+}
+
+/**
+ * The model is more than the browser can hold.
+ *
+ * @param {Error} cause - What the browser threw
+ * @return {Error}
+ */
+export function tooLarge(cause) {
+	return modelError(ERROR_TYPES.MEMORY, createUserFriendlyMessage({ type: ERROR_TYPES.MEMORY }), cause)
+}
+
+/**
+ * The type an error is worded by: its own, or MEMORY for a browser's out-of-room error.
+ *
+ * @param {unknown} error - What was thrown
+ * @return {string|undefined} One of ERROR_TYPES, or what the error carries
+ */
+function kindOf(error) {
+	if (isModelError(error)) {
+		return error.type
+	}
+	return outOfMemory(error) ? ERROR_TYPES.MEMORY : error?.type
+}
+
 // Kinds that the same file meets again however often it is tried, and a browser that can't
 // draw at all, which loading the model again does not change
 const NO_RETRY = new Set([ERROR_TYPES.EMPTY, ERROR_TYPES.NOT_FOUND, ERROR_TYPES.FORMAT, ERROR_TYPES.PARSING, ERROR_TYPES.PERMISSION, ERROR_TYPES.GRAPHICS])
@@ -73,6 +125,9 @@ const NO_RETRY = new Set([ERROR_TYPES.EMPTY, ERROR_TYPES.NOT_FOUND, ERROR_TYPES.
  * @return {Error}
  */
 export function noGeometry(format, cause) {
+	if (outOfMemory(cause)) {
+		return tooLarge(cause)
+	}
 	return modelError(ERROR_TYPES.EMPTY, t('threedviewer', 'No geometry was found in this {format} file.', { format }), cause)
 }
 
@@ -84,6 +139,9 @@ export function noGeometry(format, cause) {
  * @return {Error}
  */
 export function unreadable(format, cause) {
+	if (outOfMemory(cause)) {
+		return tooLarge(cause)
+	}
 	return modelError(ERROR_TYPES.PARSING, t('threedviewer', 'This {format} file couldn\'t be read. It may be damaged or incomplete.', { format }), cause)
 }
 
@@ -316,6 +374,9 @@ export function toastMessage(error) {
 	if (error?.type || typeof message !== 'string') {
 		return message
 	}
+	if (outOfMemory(error)) {
+		return createUserFriendlyMessage({ type: ERROR_TYPES.MEMORY })
+	}
 	if (message.includes('404') || message.includes('not found') || message.includes('File not found')) {
 		return t('threedviewer', 'File not found. The file may have been deleted, moved, or you may not have access to it.')
 	}
@@ -341,16 +402,17 @@ export function toastMessage(error) {
  * @return {object} Error state object
  */
 export function createErrorState(error, context = {}) {
-	const message = createUserFriendlyMessage(error)
-	const details = error?.message || 'Unknown error'
+	const type = kindOf(error)
+	const message = createUserFriendlyMessage({ type })
+	const details = wordsOf(error) || 'Unknown error'
 	return {
-		type: error?.type || ERROR_TYPES.UNKNOWN,
+		type: type || ERROR_TYPES.UNKNOWN,
 		message,
 		// Details that only repeat the headline say nothing more
 		details: details === message ? null : details,
-		suggestions: createErrorSuggestions(error),
+		suggestions: createErrorSuggestions({ type }),
 		severity: error?.severity || ERROR_SEVERITY.MEDIUM,
-		canRetry: !NO_RETRY.has(error?.type),
+		canRetry: !NO_RETRY.has(type),
 		timestamp: error?.timestamp || new Date().toISOString(),
 		context,
 	}

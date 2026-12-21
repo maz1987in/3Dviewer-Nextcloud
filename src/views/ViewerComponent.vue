@@ -278,7 +278,7 @@ import { useAnimation } from '../composables/useAnimation.js'
 import { awaitStatusBeforeDownload, scheduleCapture } from '../thumbnails/captureFromViewer.js'
 import { useScreenshot } from '../composables/useScreenshot.js'
 import { logger } from '../utils/logger.js'
-import { createErrorState, downloadError, graphicsError, isModelError } from '../utils/error-handler.js'
+import { createErrorState, downloadError, graphicsError, isModelError, outOfMemory } from '../utils/error-handler.js'
 import { computeCameraFit } from '../thumbnails/cameraFit.js'
 import { isFlatDrawing } from '../drawings/drawing.js'
 import { buildViewUrl, cameraFromScene, cameraToScene, isUsableCamera, takeViewFromUrl, viewerLinkBase } from '../utils/viewLink.js'
@@ -1481,8 +1481,9 @@ export default {
 
 					} catch (error) {
 						// The model's own download, or the model itself, says why: loaded on
-						// its own, it would fail the same way
-						if (isModelError(error) || this.loadController?.signal.aborted) {
+						// its own, it would fail the same way, as would one the browser has no
+						// room for
+						if (isModelError(error) || outOfMemory(error) || this.loadController?.signal.aborted) {
 							throw error
 						}
 						logger.warn('ViewerComponent', 'Multi-file loading failed, falling back to single-file', error)
