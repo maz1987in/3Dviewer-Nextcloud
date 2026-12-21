@@ -6,13 +6,15 @@
 /**
  * The file for a repaired model: the repaired meshes handed to the exporters Export uses
  * (three's STLExporter, and the 3MF writer), so the file is written the way Export writes
- * it and keeps the model's real size and unit. The repaired meshes are already in the world,
+ * it and keeps the model's real size: a 3MF records the unit, and an STL is written in
+ * millimetres with Z up, as a slicer reads it. The repaired meshes are already in the world,
  * where Export puts them, so they sit under a group that does not move them.
  *
  * Loaded when someone asks for the file, not with Print check.
  */
 
 import * as THREE from 'three'
+import { withMillimetres } from '../utils/ownDisplayState.js'
 
 /**
  * @param {Array<{positions: Float32Array, index: Uint32Array}>} parts - The repaired meshes, placed
@@ -36,8 +38,8 @@ function modelOf(parts) {
  * @param {Array<{positions: Float32Array, index: Uint32Array}>} parts - The repaired meshes
  * @param {string} format - 'stl' (binary) or '3mf'
  * @param {object} [options] - Options
- * @param {number} [options.millimetresPerUnit] - Millimetres per scene unit, which a 3MF
- *   records (an STL has no unit, and keeps the scene's)
+ * @param {number} [options.millimetresPerUnit] - Millimetres per scene unit: a 3MF records
+ *   it, and an STL, which has no unit, is written in millimetres
  * @param {function(number): void} [options.onProgress] - Called with 0 to 1 while a 3MF is written
  * @return {Promise<?{blob: Blob, extension: string}>} The file, or null when the repaired
  *   model has no triangle to write
@@ -55,7 +57,8 @@ export async function buildRepairedFile(parts, format, { millimetresPerUnit = 1,
 			return file ? { blob: new Blob([file], { type: 'model/3mf' }), extension: '3mf' } : null
 		}
 		const { STLExporter } = await import('three/examples/jsm/exporters/STLExporter.js')
-		return { blob: new Blob([new STLExporter().parse(model, { binary: true })], { type: 'model/stl' }), extension: 'stl' }
+		const bytes = withMillimetres(model, millimetresPerUnit, () => new STLExporter().parse(model, { binary: true }), { zUp: true })
+		return { blob: new Blob([bytes], { type: 'model/stl' }), extension: 'stl' }
 	} finally {
 		model.children.forEach((mesh) => mesh.geometry.dispose())
 	}

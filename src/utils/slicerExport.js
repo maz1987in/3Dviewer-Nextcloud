@@ -1,13 +1,14 @@
 /**
- * What Send to Slicer sends. A slicer reads an STL, OBJ or PLY as millimetres, so the copy
- * it gets is written in millimetres, whatever unit the model was drawn in, and a file goes
- * as it is only when that is what it holds.
+ * What Send to Slicer sends. A slicer reads an STL, OBJ or PLY as millimetres with Z up,
+ * so the copy it gets is written in millimetres, whatever unit the model was drawn in, and
+ * turned so that what is up in the viewer is up on the bed. A file goes as it is only when
+ * that is what it holds.
  */
 
 import { withExportState, withMillimetres } from './ownDisplayState.js'
 
 /**
- * Write the model with an exporter, as an export writes it, in millimetres.
+ * Write the model with an exporter, as an export writes it, in millimetres and with Z up.
  *
  * @param {THREE.Object3D} object - The model
  * @param {number} millimetresPerUnit - Millimetres per scene unit (utils/sourceUnits.js)
@@ -20,10 +21,10 @@ import { withExportState, withMillimetres } from './ownDisplayState.js'
  */
 export function parseInMillimetres(object, millimetresPerUnit, parse, { shown = null } = {}) {
 	if (!shown) {
-		return withExportState(object, () => withMillimetres(object, millimetresPerUnit, parse))
+		return withExportState(object, () => withMillimetres(object, millimetresPerUnit, parse, { zUp: true }))
 	}
 	const plan = shown.planShownOnly(object)
-	return withExportState(object, () => withMillimetres(object, millimetresPerUnit, () => shown.withPlan(plan, parse)))
+	return withExportState(object, () => withMillimetres(object, millimetresPerUnit, () => shown.withPlan(plan, parse), { zUp: true }))
 }
 
 /**

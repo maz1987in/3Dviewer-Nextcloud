@@ -13,7 +13,7 @@ import { strFromU8, unzipSync } from 'three/examples/jsm/libs/fflate.module.js'
 import { useExport } from '../../../src/composables/useExport.js'
 import { useExplodedView } from '../../../src/composables/useExplodedView.js'
 import { createPartsModel, createPartsVisibility } from '../../../src/utils/partsTree.js'
-import { withExportState } from '../../../src/utils/ownDisplayState.js'
+import { withExportState, withMillimetres } from '../../../src/utils/ownDisplayState.js'
 
 jest.mock('../../../src/utils/logger.js', () => ({
 	logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() },
@@ -170,7 +170,8 @@ describe('an STL of the parts showing while Exploded view is on', () => {
 	it('writes them together, as the assembled model without the hidden part', async () => {
 		const assembled = assembly()
 		assembled.root.remove(assembled.root.children[1])
-		const expected = withExportState(assembled.root, () => new STLExporter().parse(assembled.root, { binary: true }))
+		// Turned Z up, as an STL is written
+		const expected = withExportState(assembled.root, () => withMillimetres(assembled.root, 1, () => new STLExporter().parse(assembled.root, { binary: true }), { zUp: true }))
 
 		const { root, rows, visibility } = assembly()
 		const view = useExplodedView()

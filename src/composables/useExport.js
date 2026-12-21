@@ -8,7 +8,7 @@ import { ref, readonly } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
 import { NothingToExportError } from '../utils/exportErrors.js'
 import { buildUsdz, hasSurfaces, inMetres } from '../utils/usdz.js'
-import { withExportState } from '../utils/ownDisplayState.js'
+import { withExportState, withMillimetres } from '../utils/ownDisplayState.js'
 import { showsViewerValues, giveOwnMaterialCopies } from '../utils/viewerMaterialProps.js'
 import { logger } from '../utils/logger.js'
 
@@ -272,9 +272,13 @@ export function useExport() {
 	 * @param {?THREE.Object3D[]} [options.chosen] - Write only these parts, with all under them
 	 * @param {boolean} [options.paced] - Pause so the progress can be read (each part to its
 	 *   own file does not)
+	 * @param {number} [options.millimetresPerUnit] - Millimetres per scene unit, from the
+	 *   format the model was loaded from (utils/sourceUnits.js). An STL is read as
+	 *   millimetres with Z up, so it is written so: a glTF's metres as millimetres, and
+	 *   turned so that what is up in the viewer is up in the file.
 	 * @return {Promise<void>}
 	 */
-	const exportAsSTL = async (object, filename = 'model', { onFile, shownOnly = false, chosen = null, paced = true } = {}) => {
+	const exportAsSTL = async (object, filename = 'model', { onFile, shownOnly = false, chosen = null, paced = true, millimetresPerUnit = 1 } = {}) => {
 		if (!object) {
 			throw new Error('No object provided for export')
 		}
@@ -299,7 +303,8 @@ export function useExport() {
 			// render mode's stand-ins come off and exploded parts go back together, as
 			// placed with the gizmo and posed by its animation
 			const shown = await loadShown(shownOnly, chosen)
-			const result = writeSync(object, shown, 'STL', () => exporter.parse(object, { binary: true }))
+			// In millimetres with Z up, as a slicer reads it
+			const result = writeSync(object, shown, 'STL', () => withMillimetres(object, millimetresPerUnit, () => exporter.parse(object, { binary: true }), { zUp: true }))
 
 			exportProgress.value = { stage: t('threedviewer', 'Creating binary STL file…'), percentage: 70 }
 			await pause(100, paced)
@@ -459,9 +464,11 @@ export function useExport() {
 	 *   instead of it being downloaded
 	 * @param {boolean} [options.shownOnly] - Write only the parts showing
 	 * @param {?THREE.Object3D[]} [options.chosen] - Write only these parts, with all under them
+	 * @param {number} [options.millimetresPerUnit] - Millimetres per scene unit (utils/sourceUnits.js).
+	 *   A PLY is read as millimetres with Z up, by the viewer as by a slicer, so it is written so.
 	 * @return {Promise<void>}
 	 */
-	const exportAsPLY = (object, filename = 'model', { onFile, shownOnly = false, chosen = null } = {}) => runExport({
+	const exportAsPLY = (object, filename = 'model', { onFile, shownOnly = false, chosen = null, millimetresPerUnit = 1 } = {}) => runExport({
 		onFile,
 		shownOnly,
 		chosen,
@@ -486,7 +493,7 @@ export function useExport() {
 				collect()
 			}
 			const visibleOnly = { traverse: (callback) => drawn.forEach(callback) }
-			return withExportState(obj, () => new PLYExporter().parse(visibleOnly, null, { binary: true, littleEndian: true }))
+			return withExportState(obj, () => withMillimetres(obj, millimetresPerUnit, () => new PLYExporter().parse(visibleOnly, null, { binary: true, littleEndian: true }), { zUp: true }))
 		},
 	})
 

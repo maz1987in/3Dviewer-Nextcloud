@@ -587,9 +587,9 @@ test.describe('Inspection tools', () => {
 	}
 
 	/*
-	 * 3MF is written in millimetres and USDZ in metres. The cube above is an OBJ, taken as
-	 * millimetres; a glTF is in metres, so its 3MF is scaled up a thousandfold and its USDZ
-	 * goes out unscaled.
+	 * 3MF and STL are written in millimetres and USDZ in metres. The cube above is an OBJ,
+	 * taken as millimetres; a glTF is in metres, so its 3MF and STL are scaled up a
+	 * thousandfold and its USDZ goes out unscaled.
 	 */
 	test('a glTF, in metres, exports at its real size', async ({ page }) => {
 		const { errors } = await openLoadedViewer(page, server.url, 'gltf')
@@ -605,6 +605,16 @@ test.describe('Inspection tools', () => {
 		const model = strFromU8(unzipSync(new Uint8Array(await save('3mf')))['3D/3dmodel.model'])
 		const coordinates = [...model.matchAll(/ [xyz]="(-?[\d.e+-]+)"/g)].map((m) => Math.abs(Number(m[1])))
 		expect(Math.max(...coordinates)).toBeCloseTo(1000, 3)
+
+		// A binary STL: 84 bytes, then 50 a triangle, its three corners after the normal
+		const stl = await save('stl')
+		const corners: number[] = []
+		for (let t = 0; t < stl.readUInt32LE(80); t++) {
+			for (let k = 0; k < 9; k++) {
+				corners.push(Math.abs(stl.readFloatLE(84 + t * 50 + 12 + k * 4)))
+			}
+		}
+		expect(Math.max(...corners)).toBeCloseTo(1000, 3)
 
 		const usdz = unzipSync(new Uint8Array(await save('usdz')))
 		const layer = strFromU8(usdz[Object.keys(usdz)[0]])
