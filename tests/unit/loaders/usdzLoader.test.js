@@ -455,8 +455,9 @@ it('is a format the viewer opens, under IANA\'s type', async () => {
 
 /*
  * OpenUSD writes a vector of whole numbers from -128 to 127 into the value itself, a signed
- * byte each. three r187 read that for float and int vectors only; the fixture's translate
- * is a double3. The other four kinds three left unread are read the same way.
+ * byte each. three r187 read that for float and int vectors only, and the app read the
+ * other five kinds itself; the fixture's translate is a double3. three reads them all
+ * from r188 on.
  */
 it.each([
 	['double2', 19, [1, -2]],
@@ -470,5 +471,8 @@ it.each([
 	components.forEach((value, i) => bytes.setInt8(i, value))
 	const valueRep = { typeEnum, getInlinedValue: () => bytes.getUint32(0, true) }
 
-	expect(new USDCParser()._readInlinedValue(valueRep)).toEqual(components)
+	// parseData() sets up the scratch view the parser converts through
+	const parser = Object.assign(new USDCParser(), { _conversionView: new DataView(new ArrayBuffer(4)) })
+
+	expect(parser._readInlinedValue(valueRep)).toEqual(components)
 })

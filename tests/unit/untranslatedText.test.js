@@ -11,8 +11,12 @@ import path from 'path'
 
 const SRC = path.resolve(__dirname, '..', '..', 'src')
 
+// three.js's own loader, whose messages go to the console only
+const THREES_OWN = path.join(SRC, 'loaders', 'three')
+
 const files = (dir) => readdirSync(dir).flatMap((entry) => {
 	const p = path.join(dir, entry)
+	if (p === THREES_OWN) return []
 	if (statSync(p).isDirectory()) return files(p)
 	return /\.(js|vue)$/.test(entry) ? [p] : []
 })

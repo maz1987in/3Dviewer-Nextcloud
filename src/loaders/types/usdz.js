@@ -1,5 +1,4 @@
 import { USDLoader } from 'three/examples/jsm/loaders/USDLoader.js'
-import { USDCParser } from 'three/examples/jsm/loaders/usd/USDCParser.js'
 import { USDComposer } from 'three/examples/jsm/loaders/usd/USDComposer.js'
 import { BaseLoader, companionLoadingManager } from '../BaseLoader.js'
 import { noGeometry } from '../../utils/error-handler.js'
@@ -29,15 +28,6 @@ const INSTALLED = Symbol.for('threedviewer.usdPatches')
  * @type {?Array<Promise<void>[]>}
  */
 let textureDecodes = null
-
-/**
- * The vectors OpenUSD writes into a value itself when every component is a whole number
- * from -128 to 127, one signed byte each, and three r187's USDCParser does not read:
- * GfVec2d, GfVec3d, GfVec3h, GfVec4d and GfVec4h (crate type numbers to component counts).
- * Unread, a `translate (0, 0, 4)` reached the composer as a number, and the file failed to
- * open. The float and int vectors three already reads, the same way.
- */
-const INLINED_BYTE_VECTORS = new Map([[19, 2], [23, 3], [25, 3], [27, 4], [29, 4]])
 
 /**
  * The layers a parse is composing now, each with the prim it was referenced for ('' for the
@@ -148,16 +138,6 @@ function installUsdPatches() {
 		return foldPath(resolveFilePath.call(this, refPath))
 	}
 
-	const readInlinedValue = USDCParser.prototype._readInlinedValue
-	USDCParser.prototype._readInlinedValue = function(valueRep) {
-		const components = INLINED_BYTE_VECTORS.get(valueRep.typeEnum)
-		if (components === undefined) {
-			return readInlinedValue.call(this, valueRep)
-		}
-		const bytes = new DataView(new ArrayBuffer(4))
-		bytes.setUint32(0, valueRep.getInlinedValue(), true)
-		return Array.from({ length: components }, (_, i) => bytes.getInt8(i))
-	}
 }
 
 /**
