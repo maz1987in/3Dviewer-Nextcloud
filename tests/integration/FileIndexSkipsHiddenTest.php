@@ -181,6 +181,60 @@ class FileIndexSkipsHiddenTest extends TestCase
         $this->assertSame([], $this->everythingListed());
     }
 
+    public function testAMarkerRestoredFromTheTrashRemovesTheFoldersModels(): void
+    {
+        // The trash tells items apart by name and second, and other tests delete a .no3d
+        sleep(1);
+        $private = $this->home->newFolder('private');
+        $private->newFile('.no3d', '')->delete();
+        $private->newFile('gear.stl', 'solid');
+        $this->assertSame(['private/gear.stl'], $this->everythingListed());
+
+        $this->restore('private/.no3d');
+
+        $this->assertSame([], $this->everythingListed());
+    }
+
+    public function testAModelRenamedToAMarkerElsewhereIsNoLongerListed(): void
+    {
+        $this->home->newFolder('b')->newFile('axle.stl', 'solid');
+        $this->home->newFolder('c')->newFile('gear.stl', 'solid')->move($this->home->getPath() . '/b/.no3d');
+
+        $this->assertSame([], $this->everythingListed());
+    }
+
+    public function testAMarkerRenamedToAModelElsewhereListsBoth(): void
+    {
+        $b = $this->home->newFolder('b');
+        $b->newFile('.no3d', '');
+        $b->newFile('axle.stl', 'solid');
+        $this->home->newFolder('c');
+
+        $this->home->get('b/.no3d')->move($this->home->getPath() . '/c/gear.stl');
+
+        $this->assertSame(['b/axle.stl', 'c/gear.stl'], $this->everythingListed());
+    }
+
+    public function testAFolderMovedOutOfANo3dFolderIsListed(): void
+    {
+        $private = $this->home->newFolder('private');
+        $private->newFile('.no3d', '');
+        $private->newFolder('lib')->newFile('gear.stl', 'solid');
+
+        $this->home->get('private/lib')->move($this->home->getPath() . '/lib');
+
+        $this->assertSame(['lib/gear.stl'], $this->everythingListed());
+    }
+
+    public function testAFolderCopiedOutOfAHiddenFolderIsListed(): void
+    {
+        $this->home->newFolder('.drafts')->newFolder('lib')->newFile('gear.stl', 'solid');
+
+        $this->home->get('.drafts/lib')->copy($this->home->getPath() . '/lib');
+
+        $this->assertSame(['lib/gear.stl'], $this->everythingListed());
+    }
+
     /** What a re-index finds is what the events left */
     public function testAReindexListsTheSameAsTheEvents(): void
     {
@@ -196,6 +250,21 @@ class FileIndexSkipsHiddenTest extends TestCase
 
         $this->assertSame(['a/keep.stl'], $byEvents);
         $this->assertSame($byEvents, $this->everythingListed());
+    }
+
+    /** Take what this test deleted out of the trash, as the Deleted files view does */
+    private function restore(string $path): void
+    {
+        $this->assertNotNull(self::$user);
+        $trash = Server::get(\OCA\Files_Trashbin\Trash\ITrashManager::class);
+        foreach ($trash->listTrashRoot(self::$user) as $item) {
+            if ($item->getOriginalLocation() === $this->home->getName() . '/' . $path) {
+                $trash->restoreItem($item);
+
+                return;
+            }
+        }
+        $this->fail("$path is not in the trash");
     }
 
     /** @return list<string> Every indexed path within the test's folder, sorted */

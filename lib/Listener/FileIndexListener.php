@@ -84,7 +84,7 @@ class FileIndexListener implements IEventListener
             try {
                 $source = $event->getSource();
                 $target = $event->getTarget();
-                if ($target instanceof File && ($source->getName() === FileIndexService::NO_3D_MARKER || $target->getName() === FileIndexService::NO_3D_MARKER)) {
+                if ($target instanceof File) {
                     // A marker renamed or moved: out of its old folder, into its new one
                     if ($source->getName() === FileIndexService::NO_3D_MARKER) {
                         $this->fileIndexService->markerRemoved(dirname($source->getPath()), $userId);
@@ -92,7 +92,7 @@ class FileIndexListener implements IEventListener
                     if ($target->getName() === FileIndexService::NO_3D_MARKER) {
                         $this->fileIndexService->markerAdded(dirname($target->getPath()), $userId);
                     }
-                } elseif ($target instanceof File) {
+
                     if ($this->modelFileSupport->isSupported(strtolower($target->getExtension()))) {
                         $this->fileIndexService->indexFile($target, $userId);
                     } elseif ($this->modelFileSupport->isSupported(strtolower(pathinfo($source->getName(), PATHINFO_EXTENSION)))) {
@@ -106,12 +106,14 @@ class FileIndexListener implements IEventListener
                 $this->logger->warning('FileIndexListener: Could not follow a move in the index', ['exception' => $e]);
             }
         } elseif ($event instanceof AbstractNodesEvent) {
-            // (A copied or restored marker comes with its created event, or its folder's)
             // A copy, or something restored from the trash. For a folder it is the only event
             // sent; a copied file is indexed when its created event comes.
             try {
                 $target = $event->getTarget();
-                if (!$event instanceof NodeCopiedEvent || $target instanceof Folder) {
+                if (!$event instanceof NodeCopiedEvent && basename($target->getPath()) === FileIndexService::NO_3D_MARKER) {
+                    // A restored marker sends no created event; a copied one does
+                    $this->fileIndexService->markerAdded(dirname($target->getPath()), $userId);
+                } elseif (!$event instanceof NodeCopiedEvent || $target instanceof Folder) {
                     $this->fileIndexService->indexPath($target->getPath(), $userId);
                 }
             } catch (\Throwable $e) {

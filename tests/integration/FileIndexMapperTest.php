@@ -151,6 +151,31 @@ class FileIndexMapperTest extends TestCase
         }
     }
 
+    /**
+     * The upgrade takes out what the file events indexed in hidden folders before they
+     * followed a re-index's rules, such as the slicer's copies in .3dviewer_temp.
+     */
+    public function testTheUpgradeRemovesModelsIndexedInHiddenFolders(): void
+    {
+        $this->index('.3dviewer_temp', 'slice_1.stl');
+        $this->index('a/.cache/deep', 'gear.stl');
+        $this->index('a', '.hidden.stl');
+        $this->index('', 'top.stl');
+        $this->index('v1.2/parts', 'axle.stl');
+        $this->index('a/b.c', 'pin.stl');
+
+        (new \OCA\ThreeDViewer\Migration\Version032500Date20261221000000())
+            ->postSchemaChange($this->createMock(\OCP\Migration\IOutput::class), static fn () => null, []);
+
+        $left = array_map(
+            static fn (FileIndex $row): string => (string) $row->getPath(),
+            $this->mapper->getFilesBelowFolder($this->userId, ''),
+        );
+        sort($left);
+        $this->assertSame(['a/.hidden.stl', 'a/b.c/pin.stl', 'v1.2/parts/axle.stl'], $left);
+        $this->assertCount(1, $this->mapper->getFilesByFolder($this->userId, ''));
+    }
+
     private function index(string $folderPath, string $name, ?string $userId = null): void
     {
         $userId ??= $this->userId;

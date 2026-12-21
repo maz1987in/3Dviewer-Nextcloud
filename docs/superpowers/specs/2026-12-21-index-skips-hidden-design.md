@@ -16,7 +16,7 @@ those rules:
 
 ## What changes
 
-One rule, `FileIndexService::isSkipped(Node)`, decides whether a model belongs in the
+One rule, `FileIndexService::isSkippedFolder()`, decides whether a model belongs in the
 index: no folder on its path below the user's home starts with a dot, and none of them,
 nor the home itself, holds `.no3d`. Every event path uses it:
 
@@ -28,6 +28,10 @@ nor the home itself, holds `.no3d`. Every event path uses it:
 | Folder copied or restored | indexed from the folder down | the same, unless the folder itself is skipped |
 | `.no3d` created in a folder | nothing | that folder's models are removed |
 | `.no3d` deleted from a folder | nothing | that folder is indexed again, unless it is still skipped |
+| `.no3d` moved, renamed or restored from the trash | nothing | as deleted from the old folder and created in the new |
+
+Rows indexed in hidden folders before this change are removed by a migration on update.
+Rows below a `.no3d` marker cannot be found by their path; a re-index clears them.
 
 A re-index is unchanged.
 
@@ -43,11 +47,20 @@ A re-index is unchanged.
 
 ## Costs
 
-`isSkipped` walks the file's folders up to the home: one `nodeExists('.no3d')` per level,
-answered from the file cache. An upload three folders deep costs about three more queries.
+`isSkippedFolder` walks the file's folders below the home: one `nodeExists('.no3d')` per
+level. A missing marker is asked of the storage (a stat on local disk, a round trip on
+external storage), and an upload sends a created and a written event, so an upload three
+folders deep costs about eight more checks.
+
+A folder moved out of a skipped place, or whose marker went, is indexed from its files
+inside the user's request, as a copied or restored folder already is.
 
 ## Not changed
 
+- A folder named `.no3d` counts as a marker for a re-index and when it is created, but its
+  delete or rename is followed as a folder's.
+- File events reach only the user who acts: a share owner's marker or upload in a shared
+  folder does not change a recipient's index, as before.
 - Deletes made without a signed-in user (a background job) still leave their rows; this
   fix stops the slicer's copies from being indexed at all, which was the case that hit
   users.
