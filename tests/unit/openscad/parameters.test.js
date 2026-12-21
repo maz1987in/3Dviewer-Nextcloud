@@ -1,4 +1,4 @@
-import { changedSettings, readParameters } from '../../../src/openscad/parameters.js'
+import { changedSettings, changedValues, linkedValues, readParameters } from '../../../src/openscad/parameters.js'
 
 const listed = [
 	{ name: 'wall_width', caption: 'In mm', group: 'Parameters', type: 'number', initial: 2, min: 0, max: 5, step: 0.5 },
@@ -38,4 +38,38 @@ it('writes only what changed, as OpenSCAD reads it', () => {
 it('can\'t be made to write a setting that ends early', () => {
 	const [written] = changedSettings(readParameters(listed), { label: '"; cube(1); x="' })
 	expect(written).toBe('label="\\"; cube(1); x=\\""')
+})
+
+describe('the settings a view link carries', () => {
+	const parameters = readParameters(listed)
+
+	it('are those that differ from the file, by name', () => {
+		expect(changedValues(parameters, {})).toBeNull()
+		expect(changedValues(parameters, { wall_width: 2, label: 'Hi' })).toBeNull()
+		expect(changedValues(parameters, { wall_width: 3, lid: false, size: [1, 2.5, 4] })).toEqual({ wall_width: 3, size: [1, 2.5, 4] })
+	})
+
+	it('apply as the Customizer could have set them', () => {
+		expect(linkedValues(parameters, { wall_width: 4, label: 'Größe 3', style: 'b', lid: true, size: [3, 2, 1] }))
+			.toEqual({ wall_width: 4, label: 'Größe 3', style: 'b', lid: true, size: [3, 2, 1] })
+	})
+
+	it('are held to the limits the design gives', () => {
+		expect(linkedValues(parameters, { wall_width: 50 })).toEqual({ wall_width: 5 })
+		expect(linkedValues(parameters, { wall_width: -1 })).toEqual({ wall_width: 0 })
+	})
+
+	it.each([
+		['a setting the design no longer has', { width: 3 }],
+		['a number as text', { wall_width: '3' }],
+		['a text too long for the setting', { label: 'Much too long' }],
+		['a choice the design does not offer', { style: 'c' }],
+		['a switch as a number', { lid: 1 }],
+		['a vector of another length', { size: [1, 2] }],
+		['a vector with text in it', { size: [1, 'x', 3] }],
+		['a name from Object.prototype', JSON.parse('{"__proto__": {"wall_width": 3}, "constructor": 1}')],
+	])('leave out %s, and keep the rest', (_, linked) => {
+		expect(linkedValues(parameters, linked)).toBeNull()
+		expect(linkedValues(parameters, { ...linked, lid: true })).toEqual({ lid: true })
+	})
 })

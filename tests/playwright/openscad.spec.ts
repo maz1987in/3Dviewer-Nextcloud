@@ -164,3 +164,67 @@ test('an embed offers the settings, and the STL only where the link offers downl
 	await expect(page.getByRole('button', { name: 'Download STL' })).toHaveCount(0)
 	expect(errors).toEqual([])
 })
+
+/** A `view` value as the app writes it: version 1, base64url JSON of UTF-8 */
+const viewLink = (view: object) => `1.${Buffer.from(JSON.stringify(view)).toString('base64url')}`
+const linked = (value: string) => JSON.parse(Buffer.from(value.slice(2), 'base64url').toString())
+
+/** Wait until the design is drawn with a link's settings, which starts as it opens */
+async function drawnFromLink(page: Page) {
+	await expect(page.getByText('Drawing the design…')).toHaveCount(0, { timeout: 20000 })
+}
+
+test('a view link carries the settings changed, and opens the design with them', async ({ page, context, browser }) => {
+	// Two viewers, each drawing the design twice
+	test.slow()
+	await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+	await openViewer(page, server.url, BOX, { user: 'alice' })
+	const panel = page.locator('#panel-section-customize')
+	await panel.getByRole('spinbutton', { name: 'width' }).fill('60')
+	await panel.getByRole('spinbutton', { name: 'width' }).press('Enter')
+	await panel.getByRole('textbox', { name: 'label' }).fill('Größe')
+	await panel.getByRole('textbox', { name: 'label' }).press('Enter')
+	await drawn(page)
+	await page.locator('.slide-out-panel').getByRole('button', { name: /^Copy link to this view/ }).click()
+	const copied = new URL(await page.evaluate(() => navigator.clipboard.readText()))
+	expect(linked(copied.searchParams.get('view')!).d).toEqual({ width: 60, label: 'Größe' })
+
+	// Whoever the link is sent to, in a browser of their own
+	const other = await browser.newPage()
+	const { errors } = await openViewer(other, server.url, BOX, { user: 'alice', query: `view=${copied.searchParams.get('view')}` })
+	const opened = other.locator('#panel-section-customize')
+	await expect(opened).toBeVisible()
+	await expect(opened.getByRole('spinbutton', { name: 'width' })).toHaveValue('60')
+	await expect(opened.getByRole('textbox', { name: 'label' })).toHaveValue('Größe')
+	await drawnFromLink(other)
+	// The camera is where the sender's was, on the model as it is drawn with the settings
+	const camera = await other.evaluate(() => {
+		const viewer = (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer
+		const model = viewer.modelRoot
+		model.updateWorldMatrix(true, false)
+		return model.worldToLocal(viewer.camera.camera.value.position.clone()).toArray()
+	})
+	linked(copied.searchParams.get('view')!).c.p.forEach((n: number, i: number) => expect(camera[i]).toBeCloseTo(n, 2))
+	expect((await stl(other)).extent).toEqual([60, 10, 5])
+	await expect(opened.getByRole('button', { name: 'Reset' })).toBeEnabled()
+	expect(errors).toEqual([])
+	await other.close()
+})
+
+test('a visitor\'s link opens the design with its settings, as far as the design offers them', async ({ page, context }) => {
+	await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+	const view = viewLink({ c: { p: [40, 30, 60], t: [0, 0, 0], z: 1 }, d: { width: 30, lid: true, gone: 3, style: 'huge' } })
+	const { errors } = await openViewer(page, server.url, BOX, { ...VISITOR, query: `view=${view}` })
+	await drawnFromLink(page)
+	await page.getByRole('button', { name: 'Customize' }).click()
+	const panel = page.locator('#viewer-design-panel')
+	await expect(panel.getByRole('slider', { name: 'width' })).toHaveValue('30')
+	await expect(panel.getByRole('checkbox', { name: 'lid' })).toBeChecked()
+	// The lid stands 40 above the box
+	expect((await stl(page)).extent).toEqual([30, 10, 41])
+
+	await page.getByRole('button', { name: 'Copy link to this view' }).click()
+	const copied = new URL(await page.evaluate(() => navigator.clipboard.readText()))
+	expect(linked(copied.searchParams.get('view')!).d).toEqual({ width: 30, lid: true })
+	expect(errors).toEqual([])
+})

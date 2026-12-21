@@ -2076,6 +2076,9 @@ export default {
 						if (progressTotal > 1000) fileSize = progressTotal
 					}
 					scadDesign.describe(modelRoot.value)
+					if (linkedView?.design) {
+						applyLinkedDesign(linkedView).catch((error) => logger.warn('ThreeViewer', 'Could not draw the design with a view link\'s settings', error))
+					}
 					fileUnit.describe(filename, modelRoot.value)
 					applySourceUnits(filename, modelRoot.value)
 					statsFile = { filename, size: fileSize }
@@ -3090,6 +3093,7 @@ export default {
 			parts: partsApi.value?.captureParts?.() ?? null,
 			chosen: partsApi.value?.captureChosen?.() ?? null,
 			comparison: linkedComparisonNow(),
+			design: scadDesign.changes(),
 		})
 
 		/**
@@ -4376,6 +4380,27 @@ export default {
 
 		const scadDesign = useScadDesign({ onDrawn: showRedrawn })
 		watch(scadDesign.state, (state) => emit('design-changed', state))
+
+		/**
+		 * Draw an OpenSCAD design with the settings a view link gives it. The camera and the
+		 * hidden or chosen parts were for the model drawn with them, so they are put back
+		 * once it is: the link's camera may not even have framed the file's own.
+		 *
+		 * @param {object} view - a ViewState with `design`
+		 */
+		const applyLinkedDesign = async (view) => {
+			const root = modelRoot.value
+			const drawing = scadDesign.take(view.design)
+			if (!drawing || !(await drawing) || modelRoot.value === root) {
+				return
+			}
+			applyLinkedCamera(view, new THREE.Box3().setFromObject(modelRoot.value))
+			const hiding = view.parts ? applyLinkedParts(view.parts) : null
+			if (view.chosen) {
+				await hiding
+				await applyLinkedChoice(view.chosen)
+			}
+		}
 
 		/** Save the design, drawn as it is now, as an STL. */
 		const downloadDesign = async () => {
