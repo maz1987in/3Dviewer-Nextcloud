@@ -3,7 +3,7 @@
  * from the error's type, and the details from its message unless they only repeat the
  * headline.
  */
-import { ERROR_TYPES, createErrorState, downloadError, graphicsError, toastMessage } from '../../../src/utils/error-handler.js'
+import { ERROR_TYPES, createErrorState, downloadError, graphicsError, noGeometry, toastMessage, unreadable } from '../../../src/utils/error-handler.js'
 
 /**
  * An error as the loaders throw one.
@@ -109,5 +109,65 @@ describe('graphicsError', () => {
 
 	it('words its toast so it stands on its own', () => {
 		expect(toastMessage(graphicsError(new Error('x')))).toBe('3D graphics (WebGL) are turned off or not available in this browser.')
+	})
+})
+
+/**
+ * What a browser throws when it cannot make room for something.
+ *
+ * @param {string} name - The error's name
+ * @param {string} message - Its message
+ * @return {Error}
+ */
+function thrownByBrowser(name, message) {
+	return Object.assign(new Error(message), { name })
+}
+
+describe('a model too large for the browser', () => {
+	const MEMORY = 'Not enough memory to load this file. Please try a smaller file or close other applications.'
+
+	it.each([
+		['Firefox, a string or array past its limit', 'InternalError', 'allocation size overflow'],
+		['Firefox or Safari, out of memory', 'InternalError', 'out of memory'],
+		['Chromium, an ArrayBuffer it cannot make', 'RangeError', 'Array buffer allocation failed'],
+		['Chromium, a string past its limit', 'RangeError', 'Invalid string length'],
+		['WebAssembly memory', 'RangeError', 'WebAssembly.Memory.grow(): could not allocate memory'],
+		['an emscripten module', 'RuntimeError', 'Aborted(OOM)'],
+	])('is said to be too large, not an unexpected error: %s', (_browser, name, message) => {
+		const state = createErrorState(thrownByBrowser(name, message))
+
+		expect(state.type).toBe(ERROR_TYPES.MEMORY)
+		expect(state.message).toBe(MEMORY)
+		expect(state.details).toBe(message)
+		expect(state.suggestions).toEqual(['Close other browser tabs', 'Try a smaller file', 'Restart your browser'])
+		expect(state.canRetry).toBe(true)
+	})
+
+	it('is found under what a loader wrapped it in', () => {
+		const state = createErrorState(new Error('GLB conversion failed', { cause: thrownByBrowser('InternalError', 'allocation size overflow') }))
+
+		expect(state.type).toBe(ERROR_TYPES.MEMORY)
+	})
+
+	it('is not said to be a damaged file, or one with no geometry', () => {
+		const tooLarge = thrownByBrowser('RangeError', 'Invalid string length')
+
+		expect(unreadable('GLB', tooLarge)).toMatchObject({ type: ERROR_TYPES.MEMORY, message: MEMORY, cause: tooLarge })
+		expect(noGeometry('PLY', tooLarge)).toMatchObject({ type: ERROR_TYPES.MEMORY, message: MEMORY })
+	})
+
+	it('is said so in the standalone viewer\'s toast', () => {
+		expect(toastMessage(thrownByBrowser('InternalError', 'allocation size overflow'))).toBe(MEMORY)
+	})
+
+	it.each([
+		['a damaged header\'s count', 'RangeError', 'Invalid typed array length: 4294967295'],
+		['a negative count', 'RangeError', 'Invalid array length'],
+		['a model\'s own words', 'Error', 'Memory card material not found'],
+	])('leaves other errors as they were: %s', (_kind, name, message) => {
+		const state = createErrorState(thrownByBrowser(name, message))
+
+		expect(state.type).toBe(ERROR_TYPES.UNKNOWN)
+		expect(unreadable('STL', thrownByBrowser(name, message)).type).toBe(ERROR_TYPES.PARSING)
 	})
 })

@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- A model too large for the browser to hold is said to be so ("Not enough memory to load this file", with what to try) instead of "An unexpected error occurred", or that the file may be damaged. This covers what Firefox, Chromium and Safari throw when they run out of room, such as Firefox's "allocation size overflow".
+
 ## [3.24.1] - 2026-12-21
 
 STL exports that stand on the slicer's bed, in millimetres, and three.js 0.188.
