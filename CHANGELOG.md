@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.24.1] - 2026-12-21
+
+STL exports that stand on the slicer's bed, in millimetres, and three.js 0.188.
+
 ### Fixed
 - A large GLB file, such as a 160 MB model from OpenDroneMap, opens from Files in Firefox instead of failing with "allocation size overflow" (#466). The viewer there wrote the whole file out as text to load its embedded images; now only the images are, so it also opens with less memory in other browsers.
 - With three.js 0.188, models open closer to how they were made: AMF colours are no longer too light, 3DS textures have the right colours, VRML elevation grids, texture transforms, extrusions and shared textures are right, Collada files with several polygon lists, morph controllers or nodes without an id open, and USD lights point the right way, display colours reach primitives and rotations other than XYZ are applied. Metals reflect the viewer's ambient light as well as its grey room, so new thumbnails show them slightly lighter than before.
