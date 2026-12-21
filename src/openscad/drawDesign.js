@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * Draws an OpenSCAD design with OpenSCAD itself, built for the web (the app's `openscad/`
  * folder). It runs in a worker: scad.worker.js, or the thumbnail worker. A design is a
  * program, but one that can only make shapes: it sees the files given to it here, in

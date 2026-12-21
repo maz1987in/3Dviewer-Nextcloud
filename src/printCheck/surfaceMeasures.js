@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * Print check's per-vertex and per-triangle measurements, on plain arrays, so the
  * print-check worker can run them off the page's thread: the model's extent along the
  * bed's axes, its overhanging area, and its volume and surface area.

@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * Run print-check jobs off the page's thread.
  *
  * A thickness check or a repair runs in a worker of its own, started for the call and ended

@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * What happens when View in AR is pressed (useViewInAR holds its state). Loaded then, so
  * the viewer carries none of it until someone asks: the choice of way, the size guard, the
  * words for each outcome, and, from here, the Quick Look file or the WebXR session.

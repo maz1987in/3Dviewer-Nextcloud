@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * The printers, materials and defaults Print check offers. Build volumes are the makers'
  * published print areas in millimetres, width × depth × height.
  */

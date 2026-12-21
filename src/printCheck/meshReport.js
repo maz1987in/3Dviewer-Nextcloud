@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * Adding up what is known of a model's parts: the counts of meshAnalysis for the Print check
  * card, and the summaries of a repair. On their own, so the page's code takes them without
  * the analysis and repair that make them, which run in the worker.

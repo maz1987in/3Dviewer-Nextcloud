@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * The looks a model comes in, such as a shoe's colours, and which one is showing.
  *
  * A glTF file can name variants (KHR_materials_variants), each giving some of its meshes

@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * The points of the annotations JSON file, on the model rather than where the viewer drew
  * them. Each opening centres a model by moving its root, by an amount that depends on its
  * size, and the transform gizmo moves it too: a scene point written on one opening lands

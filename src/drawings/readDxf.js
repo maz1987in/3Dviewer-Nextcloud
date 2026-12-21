@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * A DXF file as lines and triangles, with the colour and layer of each: the drawing as
  * dxf-viewer lays it out (text, dimensions, hatches, blocks), or the model in space when
  * the file holds one (dxfSolidModel.js).

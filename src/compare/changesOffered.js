@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * When Compare offers Changes. Two models are measured where Overlay lays them on each other:
  * an earlier version shares the open file's coordinates, and another file does once it is
  * aligned. Two meshes are measured vertex to surface, two scans point to point, and a scan

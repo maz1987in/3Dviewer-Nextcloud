@@ -124,6 +124,9 @@ export default [
 			 */
 			'@stylistic/arrow-parens': 'off',
 			'@stylistic/exp-list-style': 'off',
+			// The same rule under the name 9.1 gives it, and raises to error: 228 findings,
+			// whose autofix joins arguments onto one long line
+			'@stylistic/list-style': 'off',
 			'@stylistic/function-call-argument-newline': 'off',
 			'@stylistic/function-paren-newline': 'off',
 			'@stylistic/implicit-arrow-linebreak': 'off',

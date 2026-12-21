@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * Joining vertices that are the same place: how close counts as the same, and a spatial
  * hash that finds them in one pass over typed arrays, with no object per vertex.
  *

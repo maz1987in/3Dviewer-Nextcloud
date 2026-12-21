@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * The "3D" tab as the Files sidebar of Nextcloud 33 and later takes a tab: a web component.
  * The sidebar renders `<tag :node.prop :folder.prop :view.prop :active.prop>` for the tab
  * that is showing, and the element hands them to the tab's component. No shadow root, as

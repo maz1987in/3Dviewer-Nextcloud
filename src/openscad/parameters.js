@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * The settings a design offers: the values at its top, as OpenSCAD's own Customizer reads
  * them, with the notes beside them saying what each may be.
  */

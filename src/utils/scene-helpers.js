@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2025 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * Scene utility helpers for Three.js scene management
  * Provides utilities for removing objects by userData properties
  */

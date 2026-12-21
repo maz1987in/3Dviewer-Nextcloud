@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * Which meshes are showing a stand-in material, and what their own material is.
  *
  * The viewer's render modes (Clay, Normals, X-ray) draw the live model with stand-ins

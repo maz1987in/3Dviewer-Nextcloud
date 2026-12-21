@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * Steering maths for the circular navigation controller's ring.
  *
  * The ring is one continuous control rather than a set of buttons: direction comes from

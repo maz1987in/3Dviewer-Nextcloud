@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * The design each model was drawn from, to draw it again with other settings. Kept beside
  * the model rather than on it, where an export would write it into the file. Small and free
  * of imports: the viewers load it with every model.

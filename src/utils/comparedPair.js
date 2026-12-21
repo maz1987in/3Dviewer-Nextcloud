@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * The pair compared, named once for what is kept per pair: a saved fit (alignmentsApi) and the
  * Changes sizes (changesSizes). A module of its own, so the viewer can name a pair without
  * loading the fit's API.

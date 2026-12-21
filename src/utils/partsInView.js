@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * Which parts a view link shows (utils/viewLink.js, its `parts`).
  *
  * Every mesh, line and points of a model has a number: its place in the order the file

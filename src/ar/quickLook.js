@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * View in AR on an iPhone or iPad: the model as a USDZ file, opened in AR Quick Look.
  * Loaded when the button is pressed, with the USDZ exporter after it.
  *

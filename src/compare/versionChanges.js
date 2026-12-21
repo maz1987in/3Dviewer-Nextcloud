@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * What changed between two versions of a model.
  *
  * For every vertex of the open version: the distance to the nearest point of the earlier

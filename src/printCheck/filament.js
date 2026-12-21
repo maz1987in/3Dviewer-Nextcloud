@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * Roughly how much filament a closed model takes to print.
  *
  * A slicer knows exactly; this does not slice, so it uses one simple rule and says it is

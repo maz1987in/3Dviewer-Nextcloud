@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * Prusa's binary G-code (`.bgcode`), which PrusaSlicer writes by default for the printers
  * that read it: a header, then blocks of metadata, thumbnails and G-code, each compressed
  * on its own.

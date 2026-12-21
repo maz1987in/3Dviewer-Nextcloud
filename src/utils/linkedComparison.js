@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * A comparison in a view link (utils/viewLink.js `v`): what the viewer is compared with, as a
  * link can name it, where a compared file is in the reader's own files, and the order a
  * link's comparison is put back in. The viewer supplies each step, so the order is the same

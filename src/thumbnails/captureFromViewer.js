@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2025 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * Thumbnail capture for the open viewer: once per file version, with the fixed look,
  * and only when the user can store the result.
  */

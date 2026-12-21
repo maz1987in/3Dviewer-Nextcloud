@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * Each chosen part written to a file of its own: the files' names, the set, and the set
  * zipped for one download (a browser stops a page that downloads many files at once).
  */

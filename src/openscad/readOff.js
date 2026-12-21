@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * The model OpenSCAD writes (OFF, with a colour on each face), as triangles by colour. The
  * viewer's own OFF loader reads other programs' files, whose face colours can't be told
  * from the next face; OpenSCAD writes one face to a line.

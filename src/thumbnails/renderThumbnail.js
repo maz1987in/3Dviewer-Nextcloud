@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2025 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * Fixed-look thumbnail renderer. Every thumbnail, whether made in the viewer or in a
  * background worker, goes through here so they all look the same: transparent
  * background, the default lighting preset and the viewer's default camera framing.

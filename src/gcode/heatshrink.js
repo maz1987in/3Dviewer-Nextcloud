@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * Heatshrink, the LZSS compression binary G-code uses for its moves: bits from the highest
  * down, where 1 is followed by a byte as it is, and 0 by how far back to copy from and how
  * much, each less one.

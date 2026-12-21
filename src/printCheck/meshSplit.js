@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * Separate the faces round an edge that more than two faces share, where solids meet along
  * an edge: two cubes corner to corner, two bones of a model touching at a crease, or two
  * surfaces crossing each other there.

@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * What the Parts panel shows about a chosen part of a model that is not IFC: a few facts
  * and groups of properties, as text, from what the file says about it.
  *

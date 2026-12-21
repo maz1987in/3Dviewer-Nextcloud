@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2025 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * Connects the background queue to the Files app: watches which folder is shown and which
  * of its rows are models, hands them to the queue, and puts each new thumbnail in its row
  * straight away rather than on the next reload.

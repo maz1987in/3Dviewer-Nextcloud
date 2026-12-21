@@ -1,12 +1,15 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * The tools that are off for a flat drawing, and why, in the order the tools panel shows
  * them. The panel lists these in the drawing's section (DrawingControls), and each gated
  * control is described by its line, `tdv-unavailable-{key}`; utils/offTools.js holds the
  * same keys.
  */
+
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import { translate as t } from '@nextcloud/l10n'
 

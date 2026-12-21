@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * Measures a model in the browser when nothing was measured yet, for the Files sidebar's
  * "3D" tab: the same loader and the same worker as a background thumbnail, within the same
  * per-user limits (largest file, time for one file, download allowance), and without

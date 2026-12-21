@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * A DXF file's lines and triangles (readDxf.js) as a three.js model: a group per layer,
  * which is what the Parts panel lists, holding one object per colour.
  *

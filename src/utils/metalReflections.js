@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * Something for metal to reflect. A metal has no colour of its own under a lamp beyond the
  * highlight: what it shows is its surroundings, and without any it is drawn all but black.
  * So metals get a plain grey room around them, three's RoomEnvironment, as strongly as they

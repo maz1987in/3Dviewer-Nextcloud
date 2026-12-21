@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * Mend a mesh for printing, and say what was done and what was not.
  *
  * In this order: join vertices within a tolerance that comes from the part's size and unit

@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * The Parts filter: rows whose name matches, then rows that match by what their file says
  * about them, each in the tree's order. Formats are the caller's: `propertiesOf` hands over
  * a row's properties, made searchable once by `searchable`.

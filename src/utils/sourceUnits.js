@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * What one scene unit is, in millimetres, for a model loaded from a given format. The
  * viewer works it out once per model, and everything that shows or writes a real size
  * uses it: distance measurements, the model statistics (bounding box, area by its

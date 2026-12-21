@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * View in AR: which way a phone can show the open model in the room, how big it is there,
  * and when a model is too heavy to try. The pure decisions are here; the files and
  * sessions they lead to are loaded only when someone presses the button (src/ar/).

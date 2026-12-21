@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * Colours of a drawing that can be seen on the background they are drawn on. CAD programs
  * draw on black or on white: "white" (colour 7) means whichever of the two the background
  * is not, and yellow is picked on the one and lost on the other. Here the background is the

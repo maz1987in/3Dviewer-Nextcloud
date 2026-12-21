@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * What a model's file says about one of its nodes, as its loader read it, for the Parts
  * panel to show when the part is chosen.
  *

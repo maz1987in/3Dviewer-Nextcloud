@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * A glTF node's `extras` and its mesh's, kept for the Parts panel.
  *
  * GLTFLoader copies `extras` into `userData` beside keys of its own, so once loaded they

@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * Where the model puts each object a viewer tool moves.
  *
  * Exploded view moves a model's parts apart, the transform gizmo moves, turns and

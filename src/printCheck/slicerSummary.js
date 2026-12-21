@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * The print time and filament a slicer wrote into a G-code file.
  *
  * A slicer knows these exactly, and most write them as comments: PrusaSlicer and

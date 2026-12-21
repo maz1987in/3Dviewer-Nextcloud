@@ -1,8 +1,10 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-FileCopyrightText: 2010-2026 three.js authors
  * SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
- *
+ */
+
+/**
  * Written by scripts/bake-metal-room.mjs: do not edit.
  */
 

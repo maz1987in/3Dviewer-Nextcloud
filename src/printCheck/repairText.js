@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * What Print check says about a mesh's problems and about a repair, in plain words: one
  * line for each thing, so each is translated whole and none is a sentence built from parts.
  */

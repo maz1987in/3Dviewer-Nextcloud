@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2025 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * Lighting presets and the light layout shared by the viewer and the thumbnail
  * renderer. Plain data with no imports, so a Web Worker can load it: the Vue
  * composable and the viewer config both reach for DOM globals the worker lacks.

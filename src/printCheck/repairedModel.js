@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * The file for a repaired model: the repaired meshes handed to the exporters Export uses
  * (three's STLExporter, and the 3MF writer), so the file is written the way Export writes
  * it and keeps the model's real size and unit. The repaired meshes are already in the world,

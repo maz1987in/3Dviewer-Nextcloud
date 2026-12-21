@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * MeatPack, the encoding binary G-code puts its lines in: the fifteen characters G-code is
  * mostly made of take four bits, two to a byte with the first in the lower half, and 15
  * says that the character follows in a byte of its own.
