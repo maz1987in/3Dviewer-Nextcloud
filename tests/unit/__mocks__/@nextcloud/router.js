@@ -10,6 +10,10 @@ export function generateRemoteUrl(service) {
 	return '/remote.php/' + service
 }
 
+export function getRootUrl() {
+	return ''
+}
+
 export function imagePath(app, p) {
 	return `/apps/${app}/img/${p}`
 }

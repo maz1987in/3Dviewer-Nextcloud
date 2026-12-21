@@ -5,26 +5,44 @@
 
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import { getCurrentUser } from '@nextcloud/auth'
-import { isPublicShare } from '../composables/usePublicShare.js'
+import { getPublicShareContext } from '../composables/usePublicShare.js'
 import { foldPath } from '../loaders/usdCompanions.js'
-import { userFilesUrl } from '../utils/davFiles.js'
+import { publicFilesUrl, userFilesUrl } from '../utils/davFiles.js'
 import { gatherScadCompanions } from './scadCompanions.js'
 
 /**
- * The files a design names, from the folders around it in the user's files. A design names
- * files of any kind, data tables among them, so they are read over WebDAV: the app's own
- * routes serve models and their textures only. On a public link nothing but the design is
- * shared, so nothing is asked for.
+ * Where the files around a design are read from: the user's files, or the folder a public
+ * link shares, which whoever has the link can open anyway. A link to the design alone
+ * shares nothing beside it, so there nothing is asked for; nor in an embed, which shows
+ * one file.
+ *
+ * @return {?function(string): string} The WebDAV URL of a path, from the user's root or
+ *   the link's folder; null where nothing is to be read
+ */
+function filesUrl() {
+	const share = getPublicShareContext()
+	if (share) {
+		return share.isSingleFile === false && !share.embed ? (path) => publicFilesUrl(share.token, path) : null
+	}
+	const userId = getCurrentUser()?.uid
+	return userId ? (path) => userFilesUrl(userId, path) : null
+}
+
+/**
+ * The files a design names, from the folders around it. A design names files of any kind,
+ * data tables among them, so they are read over WebDAV, with Nextcloud's own checks: the
+ * app's own routes serve models and their textures only.
  *
  * @param {string} text - The design
- * @param {string} dirPath - Its folder
+ * @param {string} dirPath - Its folder: from the user's root, or on a public link from the
+ *   folder it shares
  * @return {Promise<{found: File[], missing: string[], skipped: string[]}>} The files, each
  *   with its path from the design's folder; none is called missing here, which is
  *   OpenSCAD's to say; and those past the most that are fetched
  */
 export async function fetchScadDependencies(text, dirPath) {
-	const userId = isPublicShare() ? null : getCurrentUser()?.uid
-	if (!userId) {
+	const urlOf = filesUrl()
+	if (!urlOf) {
 		return { found: [], missing: [], skipped: [] }
 	}
 	const dir = String(dirPath ?? '').replace(/^\/+|\/+$/g, '')
@@ -33,7 +51,7 @@ export async function fetchScadDependencies(text, dirPath) {
 		if (path.startsWith('..')) {
 			return null
 		}
-		const response = await fetch(userFilesUrl(userId, path), { credentials: 'same-origin' })
+		const response = await fetch(urlOf(path), { credentials: 'same-origin' })
 		return response.ok ? new File([await response.blob()], where.split('/').pop()) : null
 	})
 	return {

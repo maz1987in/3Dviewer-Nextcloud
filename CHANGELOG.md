@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - Nextcloud 36. It has no Viewer app: the server shows files in a viewer of its own, which models now open in from Files, from a folder shared by link and from the "3D" tab of the sidebar, with the same controls as before. A single model shared by link opens in that viewer by itself, as Nextcloud 36 opens any shared file. Nextcloud 31 to 35 keep the Viewer app's way, from the same release. On a Nextcloud 36 page the app adds 14 KB (gzipped) of script for this, read once and cached; older servers load nothing more.
+- On a public link to a folder, an OpenSCAD design is drawn with the files it includes, uses or imports from that folder, as it is for its owner, also behind a password. Before, only the design itself was read there, so a design split over several files could not be drawn. They are read through Nextcloud's own public WebDAV, which checks the link and refuses a path outside the shared folder. A link to the design alone still shares nothing beside it, and an embed reads nothing else either.
 
 ### Fixed
 - Opening Print check no longer stops the page while the overhang shading's shader is compiled. It was compiled in advance only for the build plate and box, which three.js draws with another shader than a model with normals, so the shading's was compiled the first time it was drawn. Without a graphics card the page stopped for about half a second, and for seconds on a busy computer.
