@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.25.0] - 2026-12-21
+
+View links that open an OpenSCAD design with the settings changed.
+
 ### Added
 - Links to a view of an OpenSCAD design carry the settings changed in Customize, so whoever opens one sees the design drawn as it was when the link was copied, from the same angle. This works in Files, on public links, in embeds and with "Copy public link to this view". A setting the design no longer has, or a value its Customizer could not have set, is left out, and numbers are held to the design's limits. The file keeps its own values.
 
