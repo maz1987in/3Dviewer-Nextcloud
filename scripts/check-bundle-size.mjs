@@ -54,7 +54,10 @@ const BUDGETS = [
   // numbers yet is a chunk of its own, loaded only then. 12.3 KB raw / 4.0 KB gzip when added.
   // 15000 since drawings, whose size has no depth and a note of its own (+530 B raw).
   { pattern: /^ModelStatsTab-.*\.chunk\.mjs$/, name: 'files-sidebar-tab', maxRaw: 15000, maxGzip: 4600 },
-  { pattern: /^gltf-.*\.chunk\.mjs$/, name: 'gltf-loader', maxRaw: 22000, maxGzip: 6800 }, // GLTF loader chunk (includes decoder worker pool tuning via setWorkerLimit, and specular-glossiness materials)
+  // GLTF loader chunk (includes decoder worker pool tuning via setWorkerLimit, and specular-glossiness
+  // materials). 7100 gzip since the Files viewer rebuilds a GLB with only its images as data: URIs
+  // (#466): 21.7 KB raw / 6.8 KB gzip with it, which CI's gzip put just over 6800.
+  { pattern: /^gltf-.*\.chunk\.mjs$/, name: 'gltf-loader', maxRaw: 22000, maxGzip: 7100 },
   // Main app component. Bumped 360 KB → 370 KB in v3.3.0 for the 9 new viewer-config
   // entries, and unchanged by the redesign: replacing every emoji control with a Material
   // Design icon left this chunk at 354.0 KB raw / 97.8 KB gzip against 353.6 / 98.0
