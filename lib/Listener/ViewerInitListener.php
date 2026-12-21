@@ -31,7 +31,7 @@ class ViewerInitListener implements IEventListener
 
     public function handle(Event $event): void
     {
-        if (!$event instanceof BeforeTemplateRenderedEvent || $this->serverVersion->getMajorVersion() < 36) {
+        if (!$event instanceof BeforeTemplateRenderedEvent || $this->majorVersion() < 36) {
             return;
         }
 
@@ -41,6 +41,15 @@ class ViewerInitListener implements IEventListener
         }
 
         $this->addInitScript();
+    }
+
+    /**
+     * Seam for testing: ServerVersion is a readonly class from Nextcloud 33 on, which
+     * PHPUnit cannot double.
+     */
+    protected function majorVersion(): int
+    {
+        return $this->serverVersion->getMajorVersion();
     }
 
     /**

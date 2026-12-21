@@ -8,7 +8,6 @@ use OCA\ThreeDViewer\Listener\ViewerInitListener;
 use OCP\AppFramework\Http\Events\BeforeTemplateRenderedEvent;
 use OCP\AppFramework\Http\TemplateResponse;
 use OCP\EventDispatcher\Event;
-use OCP\ServerVersion;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -20,13 +19,16 @@ class ViewerInitListenerTest extends TestCase
 {
     private function listener(int $major, int &$loads): ViewerInitListener
     {
-        $version = $this->createMock(ServerVersion::class);
-        $version->method('getMajorVersion')->willReturn($major);
-
-        return new class ($version, $loads) extends ViewerInitListener {
-            public function __construct(ServerVersion $version, private int &$loads)
+        // ServerVersion is readonly from Nextcloud 33 on and cannot be doubled, so the
+        // version comes through the listener's seam and the constructor is not called
+        return new class ($major, $loads) extends ViewerInitListener {
+            public function __construct(private int $major, private int &$loads)
             {
-                parent::__construct($version);
+            }
+
+            protected function majorVersion(): int
+            {
+                return $this->major;
             }
 
             protected function addInitScript(): void
