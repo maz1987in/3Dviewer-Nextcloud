@@ -73,7 +73,9 @@ class FileIndexServiceTest extends TestCase
             $this->userSession,
             $this->modelFileSupport,
             $this->cacheFactory,
-            $this->logger
+            $this->logger,
+            $this->createMock(\OCP\IAppConfig::class),
+            $this->createMock(\OCP\BackgroundJob\IJobList::class),
         );
 
         $service->indexFile($file, 'testuser');
@@ -123,7 +125,9 @@ class FileIndexServiceTest extends TestCase
             $this->userSession,
             $this->modelFileSupport,
             $this->cacheFactory,
-            $this->logger
+            $this->logger,
+            $this->createMock(\OCP\IAppConfig::class),
+            $this->createMock(\OCP\BackgroundJob\IJobList::class),
         );
 
         $service->indexFile($file, $userId);
@@ -167,7 +171,9 @@ class FileIndexServiceTest extends TestCase
             $this->userSession,
             $this->modelFileSupport,
             $this->cacheFactory,
-            $this->logger
+            $this->logger,
+            $this->createMock(\OCP\IAppConfig::class),
+            $this->createMock(\OCP\BackgroundJob\IJobList::class),
         );
 
         $service->indexFile($file, $userId);
@@ -200,7 +206,9 @@ class FileIndexServiceTest extends TestCase
             $this->userSession,
             $this->modelFileSupport,
             $this->cacheFactory,
-            $this->logger
+            $this->logger,
+            $this->createMock(\OCP\IAppConfig::class),
+            $this->createMock(\OCP\BackgroundJob\IJobList::class),
         );
 
         $service->indexFile($file, 'testuser');
@@ -221,7 +229,9 @@ class FileIndexServiceTest extends TestCase
             $this->userSession,
             $this->modelFileSupport,
             $this->cacheFactory,
-            $this->logger
+            $this->logger,
+            $this->createMock(\OCP\IAppConfig::class),
+            $this->createMock(\OCP\BackgroundJob\IJobList::class),
         );
 
         $service->removeFile($fileId, $userId);
@@ -282,7 +292,9 @@ class FileIndexServiceTest extends TestCase
             $this->userSession,
             $this->modelFileSupport,
             $this->cacheFactory,
-            $this->logger
+            $this->logger,
+            $this->createMock(\OCP\IAppConfig::class),
+            $this->createMock(\OCP\BackgroundJob\IJobList::class),
         );
 
         $service->reindexUser($userId);

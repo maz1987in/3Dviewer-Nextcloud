@@ -31,7 +31,7 @@ nor the home itself, holds `.no3d`. Every event path uses it:
 | `.no3d` moved, renamed or restored from the trash | nothing | as deleted from the old folder and created in the new |
 
 Rows indexed in hidden folders before this change are removed by a migration on update.
-Rows below a `.no3d` marker cannot be found by their path; a re-index clears them.
+Rows below a `.no3d` marker cannot be found by their path; a job queued by the update clears them (see [the large folders spec](2026-12-21-index-large-folders-design.md)).
 
 A re-index is unchanged.
 

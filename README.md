@@ -207,6 +207,8 @@ The UI will also call `POST /apps/threedviewer/api/files/index` the first time i
 
 Models in hidden folders (a name starting with a dot) are left out of the index, and so is every model in a folder that holds a file named `.no3d`, and in the folders below it. Add an empty `.no3d` file to a folder to keep its models out of the app's views; delete it to bring them back.
 
+When a folder is copied, restored or moved out of a hidden folder, its models are listed while the request waits, up to 1000 files and folders; a bigger folder is finished by the next background job run. To change the limit: `php occ config:app:set threedviewer index_inline_limit --type=integer --value=5000`.
+
 ## 📦 Supported Formats
 
 ### 3D Model Formats

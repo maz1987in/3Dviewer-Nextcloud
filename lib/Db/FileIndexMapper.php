@@ -319,6 +319,20 @@ class FileIndexMapper extends QBMapper
      * @param string[] $folders
      */
     /**
+     * @return string[] Every user with a model in the index
+     */
+    public function getIndexedUserIds(): array
+    {
+        $qb = $this->db->getQueryBuilder();
+        $qb->selectDistinct('user_id')->from($this->getTableName());
+        $result = $qb->executeQuery();
+        $users = array_map(strval(...), $result->fetchAll(\PDO::FETCH_COLUMN));
+        $result->closeCursor();
+
+        return $users;
+    }
+
+    /**
      * Remove every model indexed in a hidden folder, at any depth, for every user: the
      * file events indexed them before they followed a re-index's rules.
      *

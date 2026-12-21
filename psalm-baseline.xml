@@ -1246,6 +1246,14 @@
       <code><![CDATA[FileControllerLookupTest]]></code>
     </UnusedClass>
   </file>
+  <file src="tests/integration/FileIndexBackgroundTest.php">
+    <UndefinedClass>
+      <code><![CDATA[TestCase]]></code>
+    </UndefinedClass>
+    <UnusedClass>
+      <code><![CDATA[FileIndexBackgroundTest]]></code>
+    </UnusedClass>
+  </file>
   <file src="tests/integration/FileIndexFollowsMovesTest.php">
     <UndefinedClass>
       <code><![CDATA[TestCase]]></code>
