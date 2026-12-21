@@ -318,6 +318,25 @@ class FileIndexMapper extends QBMapper
      *
      * @param string[] $folders
      */
+    /**
+     * Remove every model indexed in a hidden folder, at any depth, for every user: the
+     * file events indexed them before they followed a re-index's rules.
+     *
+     * @return int How many were removed
+     */
+    public function deleteInHiddenFolders(): int
+    {
+        $qb = $this->db->getQueryBuilder();
+        $qb->delete($this->getTableName())
+            ->where($qb->expr()->orX(
+                // A dot is not special in LIKE: the folder, or a folder above it, starts with one
+                $qb->expr()->like('folder_path', $qb->createNamedParameter('.%', IQueryBuilder::PARAM_STR)),
+                $qb->expr()->like('folder_path', $qb->createNamedParameter('%/.%', IQueryBuilder::PARAM_STR)),
+            ));
+
+        return $qb->executeStatement();
+    }
+
     public function deleteByFolders(string $userId, array $folders): void
     {
         // Oracle takes at most 1000 values in a list

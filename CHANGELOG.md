@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- The app's file browser no longer lists the copies Send to slicer leaves in the hidden `.3dviewer_temp` folder. They stayed listed after the nightly clean-up deleted them. More generally, a model that is uploaded to, moved to, copied to or restored to a hidden folder, or to a folder with a `.no3d` file in it or above it, is left out, as a re-index already did. Adding a `.no3d` file to a folder takes its models out of the browser, and removing it brings them back. The update removes the copies already listed; models listed from a `.no3d` folder before it stay until a re-index.
+
 ## [3.24.0] - 2026-12-20
 
 OpenSCAD designs, with their settings to change.
