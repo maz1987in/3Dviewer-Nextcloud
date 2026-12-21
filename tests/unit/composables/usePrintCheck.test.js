@@ -685,6 +685,15 @@ describe('mesh problems and repair', () => {
 		}
 		// A 20 mm cube resting on y = 0, centred: the real size, not a unit cube
 		expect(largest).toBeCloseTo(20, 4)
+		// Standing on the bed as a slicer has it: its height along z, from 0 to 20
+		const heights = []
+		for (let t = 0; t < 12; t++) {
+			for (let k = 0; k < 3; k++) {
+				heights.push(view.getFloat32(84 + t * 50 + 12 + k * 12 + 8, true))
+			}
+		}
+		expect(Math.min(...heights)).toBeCloseTo(0, 4)
+		expect(Math.max(...heights)).toBeCloseTo(20, 4)
 	})
 
 	test('the 3MF carries the unit', async () => {

@@ -9,6 +9,9 @@
  * browser where Three's ESM loads natively.
  */
 
+// Matrix4 alone, for the stand-ins' places: three itself loads under Jest
+const { Matrix4 } = require('three')
+
 // Fixed payloads returned by each mocked exporter. `mock*` names are the
 // only identifiers Jest allows factories to reference (hoisting exception).
 const mockStlBytes = new ArrayBuffer(84)
@@ -72,6 +75,8 @@ function fakeMesh({ positions, index, material }) {
 		isMesh: true,
 		geometry,
 		material,
+		// Where it is: an STL is written turned Z up from it
+		matrixWorld: new Matrix4(),
 		traverse(cb) { cb(this) },
 	}
 }
@@ -79,6 +84,7 @@ function fakeMesh({ positions, index, material }) {
 function fakeGroup(children) {
 	return {
 		isMesh: false,
+		matrixWorld: new Matrix4(),
 		traverse(cb) {
 			cb(this)
 			for (const c of children) c.traverse(cb)
@@ -300,7 +306,7 @@ describe('useExport — blob creation', () => {
 
 	it('exportAsPLY takes a point cloud, which PLY can hold', async () => {
 		const exp = useExport()
-		const cloud = { isPoints: true, geometry: { attributes: { position: { count: 1 } } }, traverse(cb) { cb(this) } }
+		const cloud = { isPoints: true, geometry: { attributes: { position: { count: 1 } } }, matrixWorld: new Matrix4(), traverse(cb) { cb(this) } }
 		await run(exp.exportAsPLY(cloud, 'scan'))
 		expect(mockPlyParse).toHaveBeenCalled()
 	})
