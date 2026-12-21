@@ -186,8 +186,10 @@ const BUDGETS = [
   // 180000 and 56500 for Align: its fit (src/compare/align.js, trimmed ICP from 170 starts
   // and Horn's method) runs here on the same k-d tree, 174.9 KB raw / 54.7 KB gzip with it.
   // 184000 raw once a scan's points left out as too far from a mesh are sent back to be drawn
-  // grey (src/compare/versionChanges.js), 180,130 B raw / 55.9 KB gzip with them.
-  { pattern: /^print-check-worker-[\w-]+\.mjs$/, name: 'print-check-worker', maxRaw: 184000, maxGzip: 56500 },
+  // grey (src/compare/versionChanges.js), 180,130 B raw / 55.9 KB gzip with them. 57000 gzip
+  // once the SPDX headers of its 15 files are legal comments (`/*!`, from eslint-config 9.1),
+  // which the minifier keeps: 1.6 KB raw, about 0.2 KB gzip, 56.6 KB gzip on CI.
+  { pattern: /^print-check-worker-[\w-]+\.mjs$/, name: 'print-check-worker', maxRaw: 184000, maxGzip: 57000 },
   // The point-cloud worker's entry: it picks a reader for the file and sends the points
   // back. Each reader is a chunk of its own, loaded for its format only.
   { pattern: /^point-cloud-worker-[\w-]+\.mjs$/, name: 'point-cloud-worker', maxRaw: 40000, maxGzip: 14000 },
