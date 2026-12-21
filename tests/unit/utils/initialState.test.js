@@ -30,3 +30,33 @@ test('is null on anything malformed', () => {
 	expect(readInitialState('broken')).toBeNull()
 	expect(readInitialState('empty')).toBeNull()
 })
+
+describe('on Nextcloud 36, where the page carries one JSON script the server copies into a map', () => {
+	afterEach(() => { delete window._nc_initial_state })
+
+	test('reads the value from the map', () => {
+		window._nc_initial_state = new Map([['#initial-state-threedviewer-embed', { enabled: true }]])
+
+		expect(readInitialState('embed')).toEqual({ enabled: true })
+	})
+
+	test('prefers the map to an input of the same key', () => {
+		window._nc_initial_state = new Map([['#initial-state-threedviewer-embed', { enabled: true }]])
+		provide('embed', btoa(JSON.stringify({ enabled: false })))
+
+		expect(readInitialState('embed')).toEqual({ enabled: true })
+	})
+
+	test('falls back to the input when the map lacks the key', () => {
+		window._nc_initial_state = new Map([['#initial-state-files-other', 1]])
+		provide('embed', btoa(JSON.stringify({ enabled: true })))
+
+		expect(readInitialState('embed')).toEqual({ enabled: true })
+	})
+
+	test('is null for a value of null in the map', () => {
+		window._nc_initial_state = new Map([['#initial-state-threedviewer-embed', null]])
+
+		expect(readInitialState('embed')).toBeNull()
+	})
+})

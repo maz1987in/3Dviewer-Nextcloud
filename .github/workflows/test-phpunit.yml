@@ -57,10 +57,14 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up php${{ matrix.php-min }}
+      # The newest PHP that server branch supports. The rows carry no php-min, which left
+      # setup-php on composer's platform PHP (8.1) for every branch, and OCP for 33 and
+      # later is written for newer PHP (readonly classes, typed constants on master).
+      # PHP lint still checks every version from the app's minimum up.
+      - name: Set up php${{ matrix.php-versions }}
         uses: shivammathur/setup-php@cf4cade2721270509d5b1c766ab3549210a39a2a # v2.33.0
         with:
-          php-version: ${{ matrix.php-min }}
+          php-version: ${{ matrix.php-versions }}
           extensions: bz2, ctype, curl, dom, fileinfo, gd, iconv, intl, json, libxml, mbstring, openssl, pcntl, posix, session, simplexml, xmlreader, xmlwriter, zip, zlib, sqlite, pdo_sqlite
           coverage: none
           ini-file: development

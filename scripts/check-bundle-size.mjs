@@ -29,7 +29,9 @@ const BUDGETS = [
   // 6000 raw since .bgcode: one more MIME type for the Files viewer (+23 B, to 5,905 B).
   // 6100 raw since .dxf: two more MIME types (+34 B, to 6,0xx B).
   // 6200 raw since .scad: one more MIME type, to 6,115 B.
-  { pattern: /^threedviewer-main\.mjs$/, name: 'main', maxRaw: 6200, maxGzip: 2100 },
+  // 6500 raw since Nextcloud 36's viewer: the MIME list and the Viewer app's registration
+  // became modules shared with the viewer-init entry, which main imports (6,278 B).
+  { pattern: /^threedviewer-main\.mjs$/, name: 'main', maxRaw: 6500, maxGzip: 2100 },
   // The embed page's entry: the token, one request, then the light viewer the share page
   // mounts. No more than main's, which does the same and more.
   { pattern: /^threedviewer-embed\.mjs$/, name: 'embed', maxRaw: 5800, maxGzip: 2100 },
@@ -48,7 +50,15 @@ const BUDGETS = [
   // logo) and the two ways Nextcloud 31 to 35 take a tab; the tab itself is the chunk below.
   // 5.8 KB raw / 2.6 KB gzip when added. Importing `@nextcloud/files` for its
   // `registerSidebarTab` made this 139 KB, hence stats/registerSidebarTab.js.
-  { pattern: /^threedviewer-files-sidebar\.mjs$/, name: 'files-sidebar', maxRaw: 6500, maxGzip: 3000 },
+  // 7500 raw since Nextcloud 36's viewer: no code of its own changed, but the list of chunk
+  // names it carries for preloading grew with the new entry's chunks (7,154 B).
+  { pattern: /^threedviewer-files-sidebar\.mjs$/, name: 'files-sidebar', maxRaw: 7500, maxGzip: 3000 },
+  // The model handler of Nextcloud 36's viewer, an init script on every page of a 36 server
+  // (ViewerInitListener; 31 to 35 never load it). Mostly @nextcloud/viewer/register itself,
+  // which the handler cannot do without; the element and the viewer load when a model is
+  // first opened. 24.1 KB raw / 6.6 KB gzip when added, and 14.3 KB gzip in all beyond
+  // what main already loads on those pages, most of it @nextcloud/files' action registry.
+  { pattern: /^threedviewer-viewer-init\.mjs$/, name: 'viewer-init', maxRaw: 26000, maxGzip: 7500 },
   // The tab itself (its component, the numbers' wording and the code that reads and stores
   // them), loaded when the sidebar first shows it. The code that measures a model that has no
   // numbers yet is a chunk of its own, loaded only then. 12.3 KB raw / 4.0 KB gzip when added.

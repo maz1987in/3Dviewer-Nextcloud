@@ -66,7 +66,20 @@ jobs:
     needs: matrix
     timeout-minutes: 30
 
-    name: e2e ${{ needs.matrix.outputs.branch-max }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - server: ${{ needs.matrix.outputs.branch-max }}
+            php: ${{ needs.matrix.outputs.php-max }}
+          # The last Nextcloud with the Viewer app, whose handler the app registers on 31 to
+          # 35; the newest server (36 and later) opens models in a viewer of its own. Named
+          # rather than derived: it stays the last one with that app until 35 is out of
+          # support, when this entry goes.
+          - server: stable35
+            php: '8.4'
+
+    name: e2e ${{ matrix.server }}
 
     env:
       E2E_PORT: 8080
@@ -80,18 +93,27 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           repository: nextcloud/server
-          ref: ${{ needs.matrix.outputs.branch-max }}
+          ref: ${{ matrix.server }}
           submodules: true
           persist-credentials: false
 
       # The Files app opens a model through the Viewer app, which is bundled with a Nextcloud
       # release but is a repository of its own, so a checkout of the server does not have it.
       # Its stable branches carry the built JavaScript.
+      # Nextcloud 36 has no Viewer app: its viewer is the server's own, and its server
+      # carries apps/viewer itself, which a checkout here would replace. Asked of the
+      # checkout rather than of the branch's name, which is master now and stable36 later.
+      - name: Does the server carry its own viewer?
+        id: server-viewer
+        run: |
+          if [ -f apps/viewer/appinfo/info.xml ]; then echo "bundled=true" >> "$GITHUB_OUTPUT"; else echo "bundled=false" >> "$GITHUB_OUTPUT"; fi
+
       - name: Checkout Viewer
+        if: steps.server-viewer.outputs.bundled != 'true'
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           repository: nextcloud/viewer
-          ref: ${{ needs.matrix.outputs.branch-max }}
+          ref: ${{ matrix.server }}
           path: apps/viewer
           persist-credentials: false
 
@@ -102,7 +124,7 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           repository: nextcloud/notifications
-          ref: ${{ needs.matrix.outputs.branch-max }}
+          ref: ${{ matrix.server }}
           path: apps/notifications
           persist-credentials: false
 
@@ -110,7 +132,8 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           repository: nextcloud/activity
-          ref: ${{ needs.matrix.outputs.branch-max }}
+          # Activity's development branch is main, not master
+          ref: ${{ matrix.server == 'master' && 'main' || matrix.server }}
           path: apps/activity
           persist-credentials: false
 
@@ -138,10 +161,10 @@ jobs:
       - name: Set up npm ${{ steps.versions.outputs.npmVersion }}
         run: npm i -g 'npm@${{ steps.versions.outputs.npmVersion }}'
 
-      - name: Set up php${{ needs.matrix.outputs.php-max }}
+      - name: Set up php${{ matrix.php }}
         uses: shivammathur/setup-php@cf4cade2721270509d5b1c766ab3549210a39a2a # v2.33.0
         with:
-          php-version: ${{ needs.matrix.outputs.php-max }}
+          php-version: ${{ matrix.php }}
           extensions: bz2, ctype, curl, dom, fileinfo, gd, iconv, intl, json, libxml, mbstring, openssl, pcntl, posix, session, simplexml, xmlreader, xmlwriter, zip, zlib, sqlite, pdo_sqlite
           coverage: none
           ini-file: development
@@ -277,7 +300,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: e2e-nextcloud-report
+          name: e2e-nextcloud-report-${{ matrix.server }}
           path: |
             threedviewer-src/playwright-report/e2e-nextcloud/
             threedviewer-src/test-results/e2e-nextcloud/

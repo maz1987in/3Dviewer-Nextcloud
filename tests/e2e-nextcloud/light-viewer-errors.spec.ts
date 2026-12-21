@@ -3,7 +3,7 @@
  * {name}". The light viewer keeps a model that did not open to itself, and says why.
  */
 import { BASE_URL, INDEX, PASSWORD, USER } from './env'
-import { expect, test } from './helpers'
+import { expect, test, waitForModelHandler } from './helpers'
 
 const DAV = `${BASE_URL}/remote.php/dav/files/${encodeURIComponent(USER)}`
 const AUTHORIZATION = 'Basic ' + Buffer.from(`${USER}:${PASSWORD}`).toString('base64')
@@ -31,7 +31,7 @@ test.afterAll(async () => {
 for (const file of FILES) {
 	test(`an empty ${file.format} file says why in Files, not "Error loading"`, async ({ page }) => {
 		await page.goto(`${INDEX}/apps/files/`)
-		await page.waitForFunction(() => (window as any).OCA?.Viewer?.availableHandlers?.some((handler: { id: string }) => handler.id === 'threedviewer'))
+		await waitForModelHandler(page)
 		await page.locator(`[data-cy-files-list-row-name="${file.name}"]`).locator('[data-cy-files-list-row-name-link]').click()
 
 		const alert = page.locator('.threedviewer-error[role="alert"]')

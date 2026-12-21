@@ -264,13 +264,15 @@ function restoreThumbnails(root) {
 
 /**
  * The viewer is open over the Files list. The Files app adds `openfile=true` to the URL
- * while it is, and the Viewer app mounts its modal as `#viewer`; either is enough.
+ * while it is, the Viewer app mounts its modal as `#viewer`, and Nextcloud 36's own viewer
+ * marks its modal with the handler showing the file; any of them is enough.
  *
  * @return {boolean} True while the viewer is open
  */
 function isViewerOpen() {
 	return new URLSearchParams(window.location.search).get('openfile') === 'true'
 		|| document.getElementById('viewer') !== null
+		|| document.querySelector('.modal-mask[data-handler]') !== null
 }
 
 /**

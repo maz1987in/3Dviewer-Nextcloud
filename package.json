@@ -50,6 +50,7 @@
     "@nextcloud/axios": "^2.6.0",
     "@nextcloud/dialogs": "^8.0.0",
     "@nextcloud/router": "^3.1.0",
+    "@nextcloud/viewer": "2.0.0-beta.22",
     "@nextcloud/vue": "^9.15.0",
     "@sparkjsdev/spark": "2.4.0",
     "@xmldom/xmldom": "^0.9.12",

@@ -475,6 +475,19 @@ describe('startFilesThumbnails', () => {
 			expect(env.isPaused()).toBe(false)
 		})
 
+		test('pauses while Nextcloud 36\'s viewer is open, which is a modal of the server\'s own', async () => {
+			const env = await startedEnv()
+			navigate('/index.php/apps/files/files/42?dir=/models')
+
+			const modal = document.createElement('div')
+			modal.className = 'modal-mask'
+			modal.dataset.handler = 'threedviewer'
+			document.body.appendChild(modal)
+			expect(env.isPaused()).toBe(true)
+			modal.remove()
+			expect(env.isPaused()).toBe(false)
+		})
+
 		test('onResume calls back once the viewer closes', async () => {
 			const env = await startedEnv()
 			navigate('/index.php/apps/files/files/42?dir=/models&openfile=true')

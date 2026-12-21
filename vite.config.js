@@ -29,6 +29,9 @@ const appConfig = createAppConfig(
     // The "3D" tab of the Files sidebar: its registration, loaded as an init script where the
     // Files app asks for sidebar scripts. The tab itself is a dynamic import (see the entry)
     'files-sidebar': 'src/files-sidebar.js',
+    // The model handler of Nextcloud 36's viewer, which replaced the Viewer app: an init
+    // script on every page (see ViewerInitListener). Nextcloud 31-35 register from main.
+    'viewer-init': 'src/viewer-init.js',
   },
   {
     createEmptyCSSEntryPoints: true,

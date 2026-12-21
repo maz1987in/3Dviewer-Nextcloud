@@ -10,7 +10,7 @@
  * for the app's own files.
  */
 import {
-	INDEX, MODELS, expect, expectModelShown, expectServed, expectStandaloneLoaded, readState, test,
+	INDEX, MODELS, expect, expectModelShown, expectServed, expectStandaloneLoaded, readState, test, waitForModelHandler,
 } from './helpers'
 
 for (const model of Object.values(MODELS)) {
@@ -20,7 +20,7 @@ for (const model of Object.values(MODELS)) {
 			// The app's script registers its handler with the Viewer app after the page has
 			// painted. A click before that opens an empty Viewer, which is a race in the test,
 			// not something a person who waits for the list to appear would meet.
-			await page.waitForFunction(() => (window as any).OCA?.Viewer?.availableHandlers?.some((handler: { id: string }) => handler.id === 'threedviewer'))
+			await waitForModelHandler(page)
 			const row = page.locator(`[data-cy-files-list-row-name="${model.remote}"]`)
 			await row.locator('[data-cy-files-list-row-name-link]').click()
 

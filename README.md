@@ -2,7 +2,7 @@
 
 [![Version](https://img.shields.io/badge/version-3.25.0-blue)](https://github.com/maz1987in/3Dviewer-Nextcloud/releases)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-orange)](LICENSE)
-[![Nextcloud](https://img.shields.io/badge/Nextcloud-31--35-0082c9)](https://nextcloud.com)
+[![Nextcloud](https://img.shields.io/badge/Nextcloud-31--36-0082c9)](https://nextcloud.com)
 [![Update nextcloud/ocp](https://github.com/maz1987in/3Dviewer-Nextcloud/actions/workflows/update-nextcloud-ocp-matrix.yml/badge.svg)](https://github.com/maz1987in/3Dviewer-Nextcloud/actions/workflows/update-nextcloud-ocp-matrix.yml)
 [![Release](https://github.com/maz1987in/3Dviewer-Nextcloud/actions/workflows/release.yml/badge.svg)](https://github.com/maz1987in/3Dviewer-Nextcloud/actions/workflows/release.yml)
 
@@ -292,7 +292,7 @@ This project is licensed under the **AGPL-3.0 License**. See [LICENSE](LICENSE) 
 
 **Current Version**: 3.25.0
 **Released**: December 21, 2026
-**Requires**: Nextcloud 31 -- 35
+**Requires**: Nextcloud 31 -- 36
 
 ### What's New in 3.25.0
 

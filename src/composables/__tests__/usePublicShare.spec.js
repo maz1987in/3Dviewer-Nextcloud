@@ -57,6 +57,27 @@ describe('usePublicShare', () => {
 		})
 	})
 
+	describe('on a Nextcloud 36 public share page, where initial state is in the server\'s map', () => {
+		const ctx = { token: 'Ed96SnZ8K4PW4dx', fileId: 42, isSingleFile: true }
+
+		afterEach(() => { delete window._nc_initial_state })
+
+		it('reads the share from the map', async () => {
+			const m = await withState(null)
+			window._nc_initial_state = new Map([['#initial-state-threedviewer-publicShare', ctx]])
+			m.__resetPublicShareContext()
+			expect(m.getPublicShareContext()).toEqual(ctx)
+			expect(m.isPublicShare()).toBe(true)
+		})
+
+		it('still ignores a share without a token', async () => {
+			const m = await withState(null)
+			window._nc_initial_state = new Map([['#initial-state-threedviewer-publicShare', { fileId: 42 }]])
+			m.__resetPublicShareContext()
+			expect(m.getPublicShareContext()).toBeNull()
+		})
+	})
+
 	describe('on a public share page', () => {
 		const ctx = { token: 'Ed96SnZ8K4PW4dx', fileId: 42, isSingleFile: true }
 

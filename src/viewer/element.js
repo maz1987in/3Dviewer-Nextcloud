@@ -1,0 +1,118 @@
+/**
+ * The element Nextcloud 36's viewer shows a model in.
+ *
+ * The server's viewer (@nextcloud/viewer 2) renders a handler as a custom element and
+ * hands it the file as a `@nextcloud/files` node. This one renders the same
+ * ViewerComponent the Viewer app showed, with the props that app used to pass.
+ *
+ * The viewer keeps an element hidden until it says `loaded`. It says so as soon as its view
+ * is up, not when the model is in: the view has its own progress, with a percentage and a
+ * Cancel, and its own message when a model cannot be opened, which say more than the
+ * viewer's spinner and one-line error. `errored` is only for a view that cannot be loaded.
+ */
+
+// eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
+import { translate, translatePlural } from '@nextcloud/l10n'
+import { defineCustomElement, h, markRaw, nextTick, onMounted, shallowRef, watch } from 'vue'
+import { showViewerToast } from '../utils/viewerToasts.js'
+
+/**
+ * @param {object} node - The file, as a `@nextcloud/files` node
+ * @return {object} The props the Viewer app gave ViewerComponent for it
+ */
+export function propsFromNode(node) {
+	return {
+		fileid: node.fileid,
+		filename: node.path,
+		basename: node.basename,
+		mime: node.mime,
+		davPath: node.encodedSource,
+	}
+}
+
+/**
+ * @param {() => Promise<object>} loadView - Imports the view's module
+ * @return {object} The element's component
+ */
+function viewerElement(loadView) {
+	return {
+	name: 'ThreeDViewerElement',
+	props: {
+		file: { type: Object, default: null },
+		files: { type: Array, default: () => [] },
+		maxWidth: { type: Number, default: 0 },
+		maxHeight: { type: Number, default: 0 },
+		shown: { type: Boolean, default: false },
+		embedded: { type: Boolean, default: false },
+		isSidebarShown: { type: Boolean, default: false },
+	},
+	emits: ['loaded', 'errored', 'update:canSwipe'],
+	setup(props, { emit }) {
+		const view = shallowRef(null)
+
+		// A drag across the model turns it: the viewer would take it for a swipe to the next
+		// file, as it would for a picture. The viewer listens from a tick after the element
+		// mounts, so this is said with `loaded` and again each time the file is shown.
+		const keepSwipes = () => emit('update:canSwipe', false)
+		watch(() => props.shown, (shown) => shown && keepSwipes())
+
+		onMounted(async () => {
+			try {
+				view.value = markRaw((await loadView()).default)
+			} catch (error) {
+				console.error('[ThreeDViewer] Could not load the viewer:', error)
+				emit('errored', error instanceof Error ? error : new Error(String(error)))
+				return
+			}
+			await nextTick()
+			keepSwipes()
+			emit('loaded')
+		})
+
+		return () => (view.value && props.file
+			? h('div', {
+				class: 'threedviewer-viewer-element',
+				// The room the viewer gives a file, which follows the window and the sidebar
+				style: {
+					width: props.maxWidth > 0 ? `${props.maxWidth}px` : '100%',
+					height: props.maxHeight > 0 ? `${props.maxHeight}px` : '100vh',
+				},
+			}, [
+				h(view.value, {
+					...propsFromNode(props.file),
+					active: true,
+					// The viewer listens to none of the view's warnings, so they are shown here
+					'onPush-toast': showViewerToast,
+				}),
+			])
+			: null)
+	},
+	}
+}
+
+/** @return {Promise<object>} The view's module, in a chunk of its own */
+const importView = () => import(/* webpackChunkName: "threedviewer-viewer" */ '../views/ViewerComponent.vue')
+
+/**
+ * Define the element under the name, once per page.
+ *
+ * @param {string} tagName - The custom element's name
+ * @param {() => Promise<object>} [loadView] - Imports the view's module
+ */
+export function defineViewerElement(tagName, loadView = importView) {
+	if (window.customElements.get(tagName)) {
+		return
+	}
+	// The view reads them from the page in places, which main.js sets where it runs; a page
+	// that opens a model in the server's viewer may not run it
+	window.t ??= translate
+	window.n ??= translatePlural
+	window.customElements.define(tagName, defineCustomElement(viewerElement(loadView), {
+		// In the page, where Nextcloud's variables and the viewer's own styles reach it
+		shadowRoot: false,
+		configureApp(app) {
+			app.config.globalProperties.t = translate
+			app.config.globalProperties.n = translatePlural
+		},
+	}))
+}
