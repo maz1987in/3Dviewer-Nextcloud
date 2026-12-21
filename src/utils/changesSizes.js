@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * The sizes typed in Compare's Changes key, kept per pair compared in this browser: the
  * smallest change coloured and, for a scan against a mesh, how far a point may be from the
  * mesh before it is left out. A pair is the open file and the file compared with it, or the

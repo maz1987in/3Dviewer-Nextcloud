@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * Which surfaces of a model overhang: those facing down more steeply than a chosen angle.
  *
  * The angle is measured from vertical, as slicers measure it: 0° is a vertical wall and

@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * The print-check worker: everything Print check does to every vertex or triangle, so the
  * page's thread only draws. The fit, overhangs, volume and area, and whether each part is
  * closed, are measured for one open Print check by a worker that keeps the model's

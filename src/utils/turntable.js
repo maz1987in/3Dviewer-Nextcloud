@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * The pure parts of a turntable video: one full turn of the camera around the model.
  * Vectors are three.js Vector3s, passed in; this module imports nothing.
  */

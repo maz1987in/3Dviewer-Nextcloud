@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * How a mesh's triangles meet, on typed arrays: which faces to leave out, the edges and who
  * shares them, which way each face points against its neighbours, whether a whole part is
  * inside out, and the loops round its holes. meshAnalysis.js reports on it and

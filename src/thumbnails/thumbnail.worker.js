@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2025 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * Background thumbnail worker: loads one model and renders it to a PNG on an
  * OffscreenCanvas, off the page's thread. Started per job by workerRenderer.js, which
  * terminates it when the job is over, so nothing here needs to clean up after itself.

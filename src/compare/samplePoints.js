@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * The points Compare's Align fits (compare/align.js): a mesh is sampled on its surface, each
  * triangle as often as its area says, so a CAD export's crowded fillets weigh no more than its
  * flat faces; a scan gives every n-th point. The points are in the model's root's own space,

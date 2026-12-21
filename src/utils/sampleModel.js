@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * A model to try the viewer on, for someone who has no 3D files yet. It is a toy rocket
  * made of named parts in a few materials, so the Parts list, exploded view, measuring
  * and export all have something to show. It is drawn here rather than shipped as a

@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2025 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * Errors a thumbnail render can end in. Kept apart from the renderer so the host side
  * of the background worker can tell them apart without loading three.js on the page.
  */

@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * What the Files sidebar's "3D" tab shows of a model, measured off the loaded model: its
  * size in the file's own unit, its triangles, vertices, parts, materials and textures, a
  * scan's points, a splat's splats, a toolpath's layers and print time, a drawing's layers.

@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * View in AR on Android Chrome and other WebXR browsers: a live `immersive-ar` session.
  * The camera shows through, a ring follows the floor (WebXR hit-test), a tap on the floor
  * puts the open model there at its real size, and a tap somewhere else moves it. A tap

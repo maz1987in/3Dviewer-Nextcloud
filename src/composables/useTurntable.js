@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * Record a turntable video: the camera makes one full turn around what it looks at, and
  * every frame of the turn is drawn once and handed to a MediaRecorder.
  *

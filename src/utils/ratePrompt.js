@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * When to ask an admin, once they have used the viewer a while, to rate it on the App
  * Store. Admins are asked because they are the ones who chose the app and who sign in
  * to the App Store; everyone else is never asked.

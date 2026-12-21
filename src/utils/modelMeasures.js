@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * What a loaded model is made of, counted off its scene graph: materials, textures,
  * vertices, faces, and a mesh's surface area, volume and watertightness. Shared by the
  * viewer's statistics panel (useModelStats) and by the measurement the Files sidebar's

@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2025 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * The heavy half of the Files page integration: the user, the settings, the server calls,
  * the model loader and the worker renderer, wired into a background queue. filesPage.js
  * imports this only once a folder shows a model, so other Files pages never load it.

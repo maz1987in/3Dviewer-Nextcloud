@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * Registers a tab with the Files sidebar of Nextcloud 33 and later, the way
  * `registerSidebarTab` of `@nextcloud/files` does.
  *

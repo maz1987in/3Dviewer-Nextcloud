@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * `measureModel` wired to the real loader, the real worker and the user's settings. On its
  * own so the Files sidebar's tab loads it only when a model has to be measured: it pulls in
  * the background loader and the worker's client, which a model with stored numbers never needs.

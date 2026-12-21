@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * View in AR's numbers: how big the model is in the room, and when it is too heavy for a
  * phone to try. Loaded when the button is pressed.
  */

@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * The tint on the part chosen in the Parts panel.
  *
  * Nothing on the model changes. For each mesh of the chosen part, a second mesh that

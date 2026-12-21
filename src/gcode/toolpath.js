@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * Reads G-code text into the moves it prints (or cuts), layer by layer.
  *
  * What decides whether a move is drawn is whether it lays down material, so extrusion has

@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * Measurements in the annotations JSON file.
  *
  * Distances go under `measurements`, as point1 / point2, which is the shape 3.6 and 3.7

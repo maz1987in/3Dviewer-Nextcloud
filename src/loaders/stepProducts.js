@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * What a STEP file says about its products: each one's id (its part number), description,
  * revision and the attributes a CAD user gave it, read from the file's text (ISO 10303-21)
  * and kept on the parts OCCT named after it, for the Parts panel. OCCT itself passes on

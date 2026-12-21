@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2025 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * Starts a thumbnail worker. On its own so the `new URL(..., import.meta.url)` form,
  * which Vite needs to see literally to emit the worker as its own chunk, stays out of
  * the modules Jest has to parse. The URL is relative to this chunk, so the worker loads

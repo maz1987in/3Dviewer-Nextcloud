@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * Compare's "Changes": the open model coloured where it differs from an earlier version of
  * the same file. Orange where material was added, purple where it was taken away, nothing
  * where the two agree to within a tolerance; the stronger the colour, the larger the change.

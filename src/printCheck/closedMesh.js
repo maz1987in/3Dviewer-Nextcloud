@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * Whether a part is closed: every edge shared by exactly two triangles, so it has an
  * inside a slicer can fill. `useModelStats` answers the same question for the stats panel,
  * but only on indexed meshes under 500,000 triangles; an STL is never indexed (every

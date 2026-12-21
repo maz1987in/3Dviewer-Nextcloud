@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * The cross-section's cut, for picking: what the cut takes away is not drawn, so a click
  * passes through it, as do the hover readings and the statistics' pick (utils/modelScaleUtils.js
  * `firstDrawn`, which `raycastHit` uses). The cross-section gives the

@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * View in AR: put the open model in the room at real size, on a phone.
  *
  * There are two ways, by device (utils/viewInAr.js decides which):

@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * Where the app lives outside Nextcloud: its App Store page, where admins rate it, and
  * its code, where anyone can star it or report a problem.
  */

@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2025 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * How a companion a model declares becomes a name to ask for.
  *
  * Mirrors normalise() in lib/Service/ModelDependencyResolver.php. The server serves a

@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2025 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * The file versions this browser gave up making a thumbnail for, so background work does
  * not retry them on every folder visit. Keyed by file id and etag, so a changed file is
  * tried again. Kept in localStorage, which can be missing or throw (private windows,

@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * What changed between two scans. A cloud has no surface to be inside or outside of, so it
  * is measured both ways: a point of the open scan with no point of the earlier one near it is
  * added (something is there now that was not), and a point of the earlier scan with no point

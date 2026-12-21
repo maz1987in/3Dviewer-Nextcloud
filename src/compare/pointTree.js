@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * A k-d tree of a point cloud, for the nearest point to a place: Compare's Changes between
  * two scans asks it once for every point of the other scan.
  *

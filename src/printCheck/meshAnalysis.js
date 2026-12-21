@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * What is wrong with a mesh for printing, counted: open edges and the holes they bound,
  * faces that point the wrong way, whole parts that are inside out, corners that are not
  * shared, zero-area and duplicate faces, and edges with more than two faces. The same

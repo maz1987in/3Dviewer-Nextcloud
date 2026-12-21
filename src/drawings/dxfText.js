@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * A DXF file's bytes as the text the parser reads: lines in pairs, a group code and its
  * value. Two things stand between them. The text is in UTF-8 since AutoCAD 2007 and in the
  * writer's own code page before that, which the header names; and a DXF can be written in

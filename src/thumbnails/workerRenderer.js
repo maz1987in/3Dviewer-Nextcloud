@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2025 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * Host side of the background thumbnail worker.
  *
  * Most loaders parse on the thread that calls them, and the OCCT and web-ifc ones parse

@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * What the viewer asks of a model that may be a drawing (buildDrawing.js). Small and free of
  * imports: the viewer loads it with every model.
  */

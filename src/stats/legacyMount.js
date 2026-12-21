@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * The "3D" tab as the Files sidebar of Nextcloud 31 and 32 takes a tab: the sidebar calls
  * `mount(element, fileInfo)` for each tab of the file, `update(fileInfo)` when it shows
  * another file, `setIsActive` as the tab is shown or hidden, and `destroy()`. Nextcloud 33

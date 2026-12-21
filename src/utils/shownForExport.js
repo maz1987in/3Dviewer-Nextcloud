@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * An export of only the parts showing: what is on screen, without the parts the Parts
  * panel or the file hides, and without the own geometry of a mesh the viewer draws
  * without it (the mesh above a part isolated inside it).

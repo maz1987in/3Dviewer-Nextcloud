@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * Writing a model as USDZ at its real size, for the USDZ download and for AR Quick Look
  * (View in AR on an iPhone or iPad).
  */

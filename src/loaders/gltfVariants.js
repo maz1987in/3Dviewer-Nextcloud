@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * Reads the variants of a glTF file (KHR_materials_variants): names, and for each mesh which
  * material it has in which variant. GLTFLoader loads only the materials a file opens with, so
  * the others are loaded here, all at once while the decoders their textures may need are

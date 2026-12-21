@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * The model as it is, whatever the viewer is showing of it.
  *
  * Viewer tools change the live model object: a render mode puts stand-in materials on

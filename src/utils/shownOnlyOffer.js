@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * When the tools panel offers an export of only the parts showing, or only the parts chosen. Kept apart from
  * shownForExport.js, which loads only for such an export, so the panel carries no more.
  */

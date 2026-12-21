@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2025 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * A DOMParser for the background thumbnail worker, which has none. The 3MF, AMF, COLLADA,
  * X3D and FreeCAD loaders parse their XML with `new DOMParser()`; this one is installed on
  * the worker's scope before such a loader runs. Only the worker imports this module, so

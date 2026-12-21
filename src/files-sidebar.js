@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * Registers the "3D" tab of the Files sidebar: what a model measures, its notes, and a
  * button that opens it. Its own entry, added by LoadSidebarListener where the Files app
  * asks for sidebar scripts, and kept to the registration: the tab itself (Vue, the

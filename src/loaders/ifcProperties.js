@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * What an IFC file says about its elements, read when the Parts panel asks.
  *
  * The loader reads geometry and nothing else, so opening a model costs what it always did.

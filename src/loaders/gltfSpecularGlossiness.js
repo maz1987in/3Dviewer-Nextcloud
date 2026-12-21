@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * glTF materials written as KHR_materials_pbrSpecularGlossiness: a diffuse colour, a
  * reflected colour and how glossy it is, rather than metalness and roughness. Khronos has
  * archived the extension and three no longer reads it, but most models downloaded from

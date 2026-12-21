@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * Turns what is stored of a model (stats/extractStats.js) and what is chosen for its file
  * (its unit and which way is up) into what the Files sidebar's "3D" tab shows. The numbers
  * stored are the file's own; the unit and the direction are read here, every time, so one

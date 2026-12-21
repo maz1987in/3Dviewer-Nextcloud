@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * What a move of a print is for: an outer wall, infill, support. Slicers say so in a
  * comment before the moves, each in its own words, and colour their previews by it.
  *

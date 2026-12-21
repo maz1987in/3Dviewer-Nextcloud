@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2025 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * The user's thumbnail settings as the background queue needs them: saved values over the
  * defaults, with anything unusable replaced by the default.
  */

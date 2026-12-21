@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2025 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * Works through the models of the folder the user is browsing, one at a time, making the
  * thumbnails that are missing. Each file is downloaded only within the user's size, time
  * and per-visit budget limits, rendered in a disposable worker and uploaded under the

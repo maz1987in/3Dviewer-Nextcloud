@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2025 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * Client for the two thumbnail endpoints: which files need a thumbnail, and storing one.
  * `@nextcloud/axios` attaches the request token the upload requires.
  */

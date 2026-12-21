@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * Whether a model fits a printer's build volume.
  *
  * The model is measured the way an export writes it: its parts together however Exploded

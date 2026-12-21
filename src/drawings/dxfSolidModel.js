@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * The 3D content of a DXF file. dxf-viewer draws a file as seen from above, which is what a
  * drawing is, and loses the height of one that holds a model: faces, polygon and polyface
  * meshes, or wires in space. This reads those with their heights, through the blocks they

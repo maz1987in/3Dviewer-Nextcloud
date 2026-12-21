@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2025 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * Camera framing shared by the viewer and the thumbnail renderer, so a thumbnail
  * shows the model the way the viewer first opens it.
  */

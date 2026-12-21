@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * The printer and settings Print check remembers between visits.
  *
  * A logged-in user's choice is kept in the viewer's own preferences

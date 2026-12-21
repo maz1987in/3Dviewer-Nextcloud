@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * How Compare's "Changes" between two scans is drawn: the points added (in the open scan, with
  * nothing near them in the earlier one) and the points removed (in the earlier scan, with
  * nothing near them now), as two small clouds over the open scan. Each point is the change's

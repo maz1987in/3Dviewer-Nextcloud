@@ -1,10 +1,13 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * Has a design drawn: in a worker of its own from the page, or in the calling thread when
  * that is already a worker (the thumbnailer).
  */
+
 import { generateFilePath } from '@nextcloud/router'
 
 // The compiled engine, fonts and libraries, kept for the page's next drawing

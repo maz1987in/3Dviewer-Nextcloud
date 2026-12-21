@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * Handing the repaired model over: downloaded, or written into the model's own folder
  * under a name nothing there has, the way Export's "Save next to the model" does, with the
  * same messages when it works and when the server refuses.

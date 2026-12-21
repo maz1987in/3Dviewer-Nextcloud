@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * Name and group an IFC model's elements, after it has been drawn.
  *
  * The loader draws one mesh per (element x geometry), flat, and knows each element only by

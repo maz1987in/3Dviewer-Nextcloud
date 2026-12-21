@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * Writing a file into the logged-in user's Nextcloud folders, through WebDAV, with
  * Nextcloud's own permission checks. Asking first whether a folder takes new files lets
  * the viewer offer "Save next to the model" only where it would work: a folder shared

@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * Where one model fits another best, by turning and moving it, never by resizing it: Compare's
  * Align. Both are given as points in millimetres (compare/samplePoints.js).
  *

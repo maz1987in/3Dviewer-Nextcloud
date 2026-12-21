@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * The files of the app's `openscad/` folder (its README.md says where each comes from).
  * Nextcloud's rules for Apache and nginx serve an app's file only when its extension is one
  * they list, and .zip is not: the archives are named .wasm, which is.

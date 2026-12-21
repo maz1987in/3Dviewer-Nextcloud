@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * What the Files sidebar's "3D" tab shows for a model, and how it gets there: the stored
  * numbers when this version of the file has them, otherwise a measurement in the browser
  * within the user's thumbnail limits, stored for the next person to open the tab when the

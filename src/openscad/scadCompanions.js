@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * The files an OpenSCAD design names: the designs it includes or uses, and theirs, and the
  * models, drawings and pictures it imports. What is missing is OpenSCAD's to say, when it
  * draws the design: a string that looks like a file name may be none.

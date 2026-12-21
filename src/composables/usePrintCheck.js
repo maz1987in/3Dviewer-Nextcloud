@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * Print check: whether the open model fits a printer, where it overhangs, roughly how much
  * filament it takes, the slicer's own numbers for a G-code file, on request how thick its
  * walls are, and what is wrong with the mesh for printing, which a repair can mend.

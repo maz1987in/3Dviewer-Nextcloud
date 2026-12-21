@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * Material properties a viewer tool has changed, and the values the model gave them.
  *
  * Some tools change a property on the model's own materials rather than swapping the

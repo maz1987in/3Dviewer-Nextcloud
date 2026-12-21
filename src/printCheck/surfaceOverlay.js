@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * Meshes that draw over a model's surface without being part of the model.
  *
  * Print check colours overhangs and thin walls. It does so with an overlay mesh per part,

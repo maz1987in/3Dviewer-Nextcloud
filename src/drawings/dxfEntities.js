@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * A DXF file's entities, parsed by dxf-viewer, with what it leaves out put into terms it
  * draws: the rows and columns of a polygon mesh, a block placed in rows and columns, a
  * spline given only by the points it passes through, and formatting in a dimension's text.

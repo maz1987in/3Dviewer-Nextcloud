@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * The side to lay a model on for printing: of its larger flat sides and the way it lies, the
  * one with the least overhanging area, by the rule Print check's share uses
  * (`surfaceMeasures.overhangAreas`), and of sides with about as little, the one resting on the

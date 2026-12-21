@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * The viewer's G-code colour setting, shown over the toolpath's own colouring.
  *
  * A toolpath is always loaded in its own colouring, a gradient from the first move to

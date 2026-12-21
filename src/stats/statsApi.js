@@ -1,7 +1,9 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- *
+ */
+
+/**
  * Client for the two statistics endpoints: what is known of a model (its stored
  * measurement, its notes, the unit and direction chosen for it) and storing a measurement.
  * `@nextcloud/axios` attaches the request token the upload requires.
