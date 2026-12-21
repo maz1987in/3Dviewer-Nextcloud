@@ -8,6 +8,7 @@ use DateTime;
 use OCA\ThreeDViewer\Db\FileIndex;
 use OCA\ThreeDViewer\Db\FileIndexMapper;
 use OCP\Files\File;
+use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
 use OCP\ICache;
 use OCP\ICacheFactory;
@@ -18,6 +19,9 @@ class FileIndexService
 {
     private const PROGRESS_CACHE_NS = 'threedviewer-index-progress';
     private const PROGRESS_TTL = 3600; // 1 hour
+
+    /** A file of this name keeps a folder's models, and those below it, out of the index */
+    public const NO_3D_MARKER = '.no3d';
 
     private ?ICache $progressCache = null;
 
@@ -83,9 +87,19 @@ class FileIndexService
     }
 
     /**
-     * Index a file.
+     * Index a model that was created, written or moved, or take it out of the index when
+     * it is now somewhere a re-index leaves out (see isSkippedFolder).
      */
     public function indexFile(File $file, string $userId): void
+    {
+        $this->indexModel($file, $userId, true);
+    }
+
+    /**
+     * @param bool $checkFolders Whether to apply the skip rules to the file's folders; a
+     *                           re-index applied them on its way down
+     */
+    private function indexModel(File $file, string $userId, bool $checkFolders): void
     {
         try {
             $extension = strtolower($file->getExtension());
@@ -93,13 +107,9 @@ class FileIndexService
                 return;
             }
 
-            // Check if already indexed
-            $existing = $this->fileIndexMapper->getByFileId($file->getId(), $userId);
-            $fileIndex = $existing ?? new FileIndex();
-
             // Extract folder path
             $path = $file->getPath();
-            $userFolder = $this->rootFolder->getUserFolder($userId);
+            $userFolder = $this->userFolder($userId);
             $userFolderPath = $userFolder->getPath();
 
             // Remove user folder path from file path to get relative path
@@ -118,6 +128,17 @@ class FileIndexService
             $pathParts = explode('/', $relativePath);
             array_pop($pathParts); // Remove filename
             $folderPath = !empty($pathParts) ? implode('/', $pathParts) : '';
+
+            if ($checkFolders && $this->isSkippedFolder($userFolder, $folderPath)) {
+                // Moved into such a folder, or written there: it was listed before the fix
+                $this->fileIndexMapper->deleteByFileId($file->getId(), $userId);
+
+                return;
+            }
+
+            // Check if already indexed
+            $existing = $this->fileIndexMapper->getByFileId($file->getId(), $userId);
+            $fileIndex = $existing ?? new FileIndex();
 
             // Extract year and month from mtime
             $mtime = $file->getMTime();
@@ -175,7 +196,7 @@ class FileIndexService
     public function moveFolder(string $oldPath, string $newPath, string $userId): void
     {
         try {
-            $userFolder = $this->rootFolder->getUserFolder($userId);
+            $userFolder = $this->userFolder($userId);
             $from = $userFolder->getRelativePath($oldPath);
             $to = $userFolder->getRelativePath($newPath);
             if ($from === null || $to === null) {
@@ -185,6 +206,22 @@ class FileIndexService
             $from = trim($from, '/');
             $to = trim($to, '/');
             if ($from === '' || $from === $to) {
+                return;
+            }
+
+            if ($this->isSkippedFolder($userFolder, $to)) {
+                // Moved into a hidden or .no3d folder, or renamed to a hidden name
+                $this->fileIndexMapper->deleteByFolders($userId, $this->fileIndexMapper->getFolderPathsAtOrBelow($userId, $from));
+
+                return;
+            }
+            if ($this->wasSkippedFolder($userFolder, $from)) {
+                // Nothing of it is in the index: list it from its files
+                $target = $userFolder->get($to);
+                if ($target instanceof Folder) {
+                    $this->indexFolder($target, $userId);
+                }
+
                 return;
             }
 
@@ -210,7 +247,7 @@ class FileIndexService
     public function removeFolder(string $path, string $userId): void
     {
         try {
-            $relativePath = $this->rootFolder->getUserFolder($userId)->getRelativePath($path);
+            $relativePath = $this->userFolder($userId)->getRelativePath($path);
             $folder = trim($relativePath ?? '', '/');
             if ($folder === '') {
                 // Not in this user's files, or all of them
@@ -238,18 +275,114 @@ class FileIndexService
      */
     public function indexPath(string $path, string $userId): void
     {
-        $userFolder = $this->rootFolder->getUserFolder($userId);
+        $userFolder = $this->userFolder($userId);
         $relativePath = $userFolder->getRelativePath($path);
         if ($relativePath === null) {
             return;
         }
 
-        $node = $userFolder->get($relativePath);
+        $relativePath = trim($relativePath, '/');
+        $node = $relativePath === '' ? $userFolder : $userFolder->get($relativePath);
         if ($node instanceof File) {
             $this->indexFile($node, $userId);
-        } elseif ($node instanceof \OCP\Files\Folder) {
-            $this->indexFolder($node, $userId);
+        } elseif ($node instanceof Folder) {
+            // indexFolder applies the rules from the folder down, this applies those above it
+            $parent = dirname($relativePath);
+            if ($relativePath === '' || !$this->isSkippedFolder($userFolder, $parent === '.' ? '' : $parent)) {
+                $this->indexFolder($node, $userId);
+            }
         }
+    }
+
+    /**
+     * A .no3d marker was put in a folder: a re-index leaves out everything in it and below.
+     *
+     * @param string $path The folder's absolute path
+     */
+    public function markerAdded(string $path, string $userId): void
+    {
+        try {
+            $relativePath = $this->userFolder($userId)->getRelativePath($path);
+            if ($relativePath === null) {
+                return;
+            }
+            if (trim($relativePath, '/') === '') {
+                $this->fileIndexMapper->deleteByUser($userId);
+
+                return;
+            }
+            $this->removeFolder($path, $userId);
+        } catch (\Throwable $e) {
+            $this->logger->error('Failed to follow a .no3d marker in the index: ' . $e->getMessage(), [
+                'path' => $path,
+                'user_id' => $userId,
+                'exception' => $e,
+            ]);
+        }
+    }
+
+    /**
+     * A .no3d marker was taken out of a folder: list its models, unless the folder is still
+     * left out for another reason.
+     *
+     * @param string $path The folder's absolute path
+     */
+    public function markerRemoved(string $path, string $userId): void
+    {
+        try {
+            $this->indexPath($path, $userId);
+        } catch (\Throwable $e) {
+            $this->logger->error('Failed to follow a .no3d marker in the index: ' . $e->getMessage(), [
+                'path' => $path,
+                'user_id' => $userId,
+                'exception' => $e,
+            ]);
+        }
+    }
+
+    /**
+     * Whether a re-index leaves out the models in a folder: it, or a folder above it below
+     * the user's home, is hidden (its name starts with a dot), or one of them, or the home
+     * itself, holds a .no3d marker. The same rules indexFolder applies on its way down.
+     *
+     * @param string $folder The folder's path below the user's home, '' for the home
+     */
+    private function isSkippedFolder(Folder $userFolder, string $folder): bool
+    {
+        $names = $folder === '' ? [] : explode('/', $folder);
+        foreach ($names as $name) {
+            if (str_starts_with($name, '.')) {
+                return true;
+            }
+        }
+
+        // One look-up per level, from the file cache
+        $path = '';
+        if ($userFolder->nodeExists(self::NO_3D_MARKER)) {
+            return true;
+        }
+        foreach ($names as $name) {
+            $path = $path === '' ? $name : $path . '/' . $name;
+            if ($userFolder->nodeExists($path . '/' . self::NO_3D_MARKER)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether a folder that has just been moved away from a place was left out there. Its
+     * own .no3d marker went with it, so only its name and the folders above are looked at.
+     *
+     * @param string $from The folder's old path below the user's home
+     */
+    private function wasSkippedFolder(Folder $userFolder, string $from): bool
+    {
+        $parent = dirname($from);
+
+        return str_starts_with(basename($from), '.')
+            || $this->isSkippedFolder($userFolder, $parent === '.' ? '' : $parent);
     }
 
     /**
@@ -281,7 +414,7 @@ class FileIndexService
             $this->fileIndexMapper->deleteByUser($userId);
 
             // Get user folder
-            $userFolder = $this->rootFolder->getUserFolder($userId);
+            $userFolder = $this->userFolder($userId);
 
             $this->logger->debug('Starting full re-index for user', [
                 'user_id' => $userId,
@@ -325,14 +458,14 @@ class FileIndexService
      * Count how many supported 3D files live under the folder, honoring the
      * same skip rules (hidden folders, .no3d markers) as indexFolder.
      */
-    private function countSupportedFiles(\OCP\Files\Folder $folder): int
+    private function countSupportedFiles(Folder $folder): int
     {
         try {
             $folderName = $folder->getName();
             if (str_starts_with($folderName, '.') && $folderName !== '') {
                 return 0;
             }
-            if ($folder->nodeExists('.no3d')) {
+            if ($folder->nodeExists(self::NO_3D_MARKER)) {
                 return 0;
             }
 
@@ -343,7 +476,7 @@ class FileIndexService
                     if ($this->modelFileSupport->isSupported($ext)) {
                         $count++;
                     }
-                } elseif ($node instanceof \OCP\Files\Folder) {
+                } elseif ($node instanceof Folder) {
                     $count += $this->countSupportedFiles($node);
                 }
             }
@@ -369,7 +502,7 @@ class FileIndexService
     /**
      * Recursively index files in a folder.
      */
-    private function indexFolder(\OCP\Files\Folder $folder, string $userId): void
+    private function indexFolder(Folder $folder, string $userId): void
     {
         try {
             $folderName = $folder->getName();
@@ -385,7 +518,7 @@ class FileIndexService
             }
 
             // 2. Check for .no3d marker file
-            if ($folder->nodeExists('.no3d')) {
+            if ($folder->nodeExists(self::NO_3D_MARKER)) {
                 $this->logger->debug('Skipping folder with .no3d marker', [
                     'folder' => $folder->getPath(),
                     'user_id' => $userId,
@@ -400,10 +533,10 @@ class FileIndexService
                 if ($node instanceof File) {
                     $ext = strtolower($node->getExtension());
                     if ($this->modelFileSupport->isSupported($ext)) {
-                        $this->indexFile($node, $userId);
+                        $this->indexModel($node, $userId, false);
                         $this->bumpProgress($userId);
                     }
-                } elseif ($node instanceof \OCP\Files\Folder) {
+                } elseif ($node instanceof Folder) {
                     $this->indexFolder($node, $userId);
                 }
             }
@@ -414,6 +547,18 @@ class FileIndexService
                 'exception' => $e,
             ]);
         }
+    }
+
+    /**
+     * The user's home. Typed here once: the API stubs of Nextcloud 31 to 34 leave
+     * getUserFolder() untyped.
+     */
+    private function userFolder(string $userId): Folder
+    {
+        /** @var Folder $folder */
+        $folder = $this->rootFolder->getUserFolder($userId);
+
+        return $folder;
     }
 
     private function hashFolderPath(string $folderPath): string

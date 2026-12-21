@@ -205,6 +205,8 @@ php occ threedviewer:index-files alice    # Reindex a single user
 
 The UI will also call `POST /apps/threedviewer/api/files/index` the first time it notices an empty index, so admins rarely need to run the command manually.
 
+Models in hidden folders (a name starting with a dot) are left out of the index, and so is every model in a folder that holds a file named `.no3d`, and in the folders below it. Add an empty `.no3d` file to a folder to keep its models out of the app's views; delete it to bring them back.
+
 ## 📦 Supported Formats
 
 ### 3D Model Formats

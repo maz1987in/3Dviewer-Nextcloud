@@ -83,7 +83,7 @@ The 3D Viewer is a Nextcloud application that provides 3D model viewing capabili
 - **`FileService`**: File operations and validation
 - **`ShareFileService`**: Public share file handling
 - **`ModelFileSupport`**: 3D format support wrapper (delegates to `SupportedFormats`)
-- **`FileIndexService`**: Database-backed file indexing for navigation
+- **`FileIndexService`**: Database-backed file indexing for navigation. `FileIndexListener` keeps it current from the file events: a created, written, moved, copied or restored model is indexed unless a folder on its path below the home is hidden or a folder on it, or the home, holds `.no3d` (`isSkippedFolder`, one file-cache look-up per level). A re-index applies the same rules on its way down and skips that check. A folder moved into such a place loses its rows; one moved out of one is indexed from its files. Putting a `.no3d` in a folder removes the rows at and below it; taking it out indexes the folder again. See [the spec](superpowers/specs/2026-12-21-index-skips-hidden-design.md).
 - **`ThumbnailService`**: One thumbnail per file version, stored in IAppData
 - **`ModelDrawingService`**: A simple STL, OBJ, PLY, GLB or 3MF drawn without a browser, with the readers and the renderer in `Service/Drawing/`
 - **`EmbeddedThumbnailService`**: The picture a G-code, 3MF or FreeCAD file carries of itself
