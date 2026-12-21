@@ -28,7 +28,7 @@ class FileIndexService
     public const NO_3D_MARKER = '.no3d';
 
     /**
-     * How many files and folders a file event may index while the user's request waits;
+     * How many folders and models a file event may index while the user's request waits;
      * the rest of a bigger folder is left to IndexFolderJob. About a second's work.
      */
     public const INLINE_LIMIT_KEY = 'index_inline_limit';
@@ -361,7 +361,7 @@ class FileIndexService
 
     /**
      * Remove what was indexed below the user's .no3d markers before the file events left
-     * such folders out. Run once, by ClearMarkedFoldersJob, after the update.
+     * such folders out. Run once for each user, by ClearMarkedFoldersJob, after the update.
      */
     public function clearMarkedFolders(string $userId): void
     {
@@ -533,22 +533,40 @@ class FileIndexService
     }
 
     /**
-     * Recursively index files in a folder.
-     */
-    /**
      * Index a folder for a file event, up to the inline limit; past it, stop and queue the
-     * whole folder for IndexFolderJob, which updates the rows already written.
+     * whole folder for IndexFolderJob, which updates the rows already written. The job is
+     * given the folder's id, so it finds the folder if it moves before the job runs.
      */
     private function indexFolderInRequest(Folder $folder, string $userId): void
     {
-        $budget = max(0, $this->appConfig->getValueInt(Application::APP_ID, self::INLINE_LIMIT_KEY, self::INLINE_LIMIT));
+        try {
+            $limit = $this->appConfig->getValueInt(Application::APP_ID, self::INLINE_LIMIT_KEY, self::INLINE_LIMIT);
+        } catch (\Throwable) {
+            // Stored as another type: the default rather than no indexing at all
+            $limit = self::INLINE_LIMIT;
+        }
+        $budget = max(0, $limit);
         if (!$this->indexFolder($folder, $userId, $budget)) {
-            $this->jobList->add(IndexFolderJob::class, ['user' => $userId, 'path' => $folder->getPath()]);
+            $this->jobList->add(IndexFolderJob::class, ['user' => $userId, 'folder' => $folder->getId()]);
         }
     }
 
     /**
-     * @param int|null $budget How many more files and folders may be indexed, counted down
+     * Index a folder a file event started, wherever it is now, without a limit. Nothing if
+     * it is gone, or now somewhere a re-index leaves out.
+     */
+    public function finishFolder(int $folderId, string $userId): void
+    {
+        $folder = $this->userFolder($userId)->getFirstNodeById($folderId);
+        if ($folder instanceof Folder) {
+            $this->indexPath($folder->getPath(), $userId, false);
+        }
+    }
+
+    /**
+     * Recursively index files in a folder.
+     *
+     * @param int|null $budget How many more folders and models may be indexed, counted down
      *                         across the whole walk; null for no limit
      * @return bool False when the budget ran out before the folder was done
      */

@@ -8,6 +8,7 @@ use Closure;
 use OCA\ThreeDViewer\BackgroundJob\ClearMarkedFoldersJob;
 use OCA\ThreeDViewer\Db\FileIndexMapper;
 use OCP\BackgroundJob\IJobList;
+use OCP\IUserManager;
 use OCP\Migration\IOutput;
 use OCP\Migration\SimpleMigrationStep;
 use OCP\Server;
@@ -29,6 +30,14 @@ class Version032500Date20261221000000 extends SimpleMigrationStep
         // Resolved here rather than injected: the runner may build a step with `new $class()`
         $removed = Server::get(FileIndexMapper::class)->deleteInHiddenFolders();
         $output->info("Removed $removed models in hidden folders from the 3D file index");
-        Server::get(IJobList::class)->add(ClearMarkedFoldersJob::class);
+
+        // One job a user, not one for everyone: see ClearMarkedFoldersJob
+        $jobs = Server::get(IJobList::class);
+        $users = Server::get(IUserManager::class);
+        foreach (Server::get(FileIndexMapper::class)->getIndexedUserIds() as $userId) {
+            if ($users->userExists($userId)) {
+                $jobs->add(ClearMarkedFoldersJob::class, ['user' => $userId]);
+            }
+        }
     }
 }

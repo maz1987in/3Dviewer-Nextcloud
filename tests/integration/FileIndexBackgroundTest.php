@@ -74,7 +74,9 @@ class FileIndexBackgroundTest extends TestCase
         foreach ($this->jobs->getJobsIterator(IndexFolderJob::class, null, 0) as $job) {
             $this->jobs->remove($job, $job->getArgument());
         }
-        $this->jobs->remove(ClearMarkedFoldersJob::class);
+        foreach ($this->jobs->getJobsIterator(ClearMarkedFoldersJob::class, null, 0) as $job) {
+            $this->jobs->remove($job, $job->getArgument());
+        }
     }
 
     /** See FileIndexFollowsMovesTest: the server's test bootstrap disconnects file events */
@@ -127,7 +129,22 @@ class FileIndexBackgroundTest extends TestCase
         $this->home->get('.drafts/lib')->move($this->home->getPath() . '/lib');
 
         $this->assertSame(['lib/gear.stl'], $this->everythingListed());
-        $this->assertSame([], $this->queuedPaths());
+        $this->assertSame([], $this->queuedFolders());
+    }
+
+    /** The job follows the folder, not the path it had */
+    public function testAFolderMovedAgainBeforeTheJobIsStillFinished(): void
+    {
+        $this->library($this->home->newFolder('.drafts'), 'lib');
+        $this->home->get('.drafts/lib')->move($this->home->getPath() . '/lib');
+
+        $this->home->get('lib')->move($this->home->getPath() . '/library');
+        $this->runQueuedJobs();
+
+        $this->assertSame(
+            array_map(static fn (string $p): string => 'library/' . substr($p, 4), self::LIBRARY),
+            $this->everythingListed(),
+        );
     }
 
     public function testTheJobForAFolderMovedAwayMeanwhileDoesNothing(): void
@@ -149,7 +166,7 @@ class FileIndexBackgroundTest extends TestCase
         Server::get(\OCA\ThreeDViewer\Service\FileIndexService::class)->reindexUser($this->uid());
 
         $this->assertSame(self::LIBRARY, $this->everythingListed());
-        $this->assertSame([], $this->queuedPaths());
+        $this->assertSame([], $this->queuedFolders());
     }
 
     public function testTheUpdateClearsModelsIndexedBelowANo3dMarker(): void
@@ -163,8 +180,12 @@ class FileIndexBackgroundTest extends TestCase
         $this->assertSame(['private/gear.stl', 'private/sub/axle.stl', 'public/keep.stl'], $this->everythingListed());
 
         (new Version032500Date20261221000000())->postSchemaChange($this->createMock(IOutput::class), static fn () => null, []);
-        $this->assertTrue($this->jobs->has(ClearMarkedFoldersJob::class, null), 'The update queued no clean-up');
+        // One job a user: a failure, or the time limit of a web cron, costs one user only
+        $argument = ['user' => $this->uid()];
+        $this->assertTrue($this->jobs->has(ClearMarkedFoldersJob::class, $argument), 'The update queued no clean-up');
+        $this->asCron();
         $job = Server::get(ClearMarkedFoldersJob::class);
+        $job->setArgument($argument);
         $job->start($this->jobs);
 
         $this->assertSame(['public/keep.stl'], $this->everythingListed());
@@ -185,25 +206,33 @@ class FileIndexBackgroundTest extends TestCase
         $b->newFolder('c')->newFile('m4.stl', 'solid');
     }
 
+    /** Background jobs run with no signed-in user and no one's files set up */
+    private function asCron(): void
+    {
+        Server::get(IUserSession::class)->setUser(null);
+        \OC_Util::tearDownFS();
+    }
+
     private function runQueuedJobs(): void
     {
+        $this->asCron();
         foreach ($this->jobs->getJobsIterator(IndexFolderJob::class, null, 0) as $job) {
             $job->start($this->jobs);
         }
     }
 
-    /** @return list<string> The folders queued for this test's user, within its folder */
-    private function queuedPaths(): array
+    /** @return list<mixed> The folders queued for this test's user */
+    private function queuedFolders(): array
     {
-        $paths = [];
+        $folders = [];
         foreach ($this->jobs->getJobsIterator(IndexFolderJob::class, null, 0) as $job) {
             $argument = $job->getArgument();
             if (is_array($argument) && ($argument['user'] ?? null) === $this->uid()) {
-                $paths[] = (string) ($argument['path'] ?? '');
+                $folders[] = $argument['folder'] ?? null;
             }
         }
 
-        return $paths;
+        return $folders;
     }
 
     private function row(string $folder, string $name): void

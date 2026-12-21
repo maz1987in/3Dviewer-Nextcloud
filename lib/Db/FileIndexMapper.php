@@ -314,11 +314,6 @@ class FileIndexMapper extends QBMapper
     }
 
     /**
-     * Delete the entries of every file indexed in the folders given (not of those below).
-     *
-     * @param string[] $folders
-     */
-    /**
      * @return string[] Every user with a model in the index
      */
     public function getIndexedUserIds(): array
@@ -351,6 +346,11 @@ class FileIndexMapper extends QBMapper
         return $qb->executeStatement();
     }
 
+    /**
+     * Delete the entries of every file indexed in the folders given (not of those below).
+     *
+     * @param string[] $folders
+     */
     public function deleteByFolders(string $userId, array $folders): void
     {
         // Oracle takes at most 1000 values in a list

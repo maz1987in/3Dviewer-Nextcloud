@@ -19,15 +19,19 @@ Follows [the hidden-folders fix](2026-12-21-index-skips-hidden-design.md), which
 
 ## What changes
 
-1. **A budget for indexing in a request.** An event's folder walk visits at most
-   `index_inline_limit` files and folders (app config, default 1000, about a second). When
-   it runs out, it stops and queues `IndexFolderJob` with the user and the folder's path.
-   The job indexes the whole folder again on the next cron run. Rows already written are
-   updated, not duplicated. A full re-index has no budget.
+1. **A budget for indexing in a request.** An event's folder walk lists at most
+   `index_inline_limit` folders and models (app config, default 1000, about a second; other
+   files cost nothing). When it runs out, it stops and queues `IndexFolderJob` with the
+   user and the folder's file id, so a folder moved or renamed before the job runs is still
+   found. The job indexes the whole folder again on the next cron run, unless it is gone or
+   now in a hidden or `.no3d` folder. Rows already written are updated, not duplicated. A
+   full re-index has no budget. A value stored with the wrong type falls back to 1000.
 2. **A one-time job on update.** Migration `Version032500Date20261221000000` (not yet
-   released) also queues `ClearMarkedFoldersJob`. For each user with indexed models, the job
-   searches the user's files for files named `.no3d` (one file-cache query) and treats each
-   as just added, which removes the rows at and below its folder.
+   released) also queues one `ClearMarkedFoldersJob` for each existing user with indexed
+   models. The job searches the user's files for files named `.no3d` (one file-cache query)
+   and treats each as just added, which removes the rows at and below its folder. One job
+   per user means a failure, or a web cron's time limit, costs that user only, and each
+   user's mounts are set up and torn down separately.
 
 ## Approaches
 
@@ -44,7 +48,13 @@ for every user. The job does the same work without holding up the upgrade.
 ## Behaviour to know
 
 - Between the request and the job, a big folder is partly listed.
-- If the folder is moved or deleted before the job runs, the job finds nothing at its path
-  and stops. A moved folder's rows then follow the move, and what was never indexed waits
-  for a re-index.
-- The job runs without a signed-in user. It uses the user it was given.
+- If the folder is deleted before the job runs, the job finds nothing and stops.
+- The jobs run without a signed-in user. They use the user they were given.
+- A web or AJAX cron runs a job under PHP's time limit for a request, and Nextcloud doesn't
+  retry a queued job it killed. A folder too big for one run (tens of thousands of models)
+  needs system cron, or a re-index. Before this change, the user's own request hit that
+  limit.
+- External storage that uses login credentials kept only in the session (common for SMB)
+  can't be read from cron. A job for a folder there finishes with the folder partly listed.
+- The marker search sees only what is in the file cache. A marker on external storage that
+  was never scanned is missed.
