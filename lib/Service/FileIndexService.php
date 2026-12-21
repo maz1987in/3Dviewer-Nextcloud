@@ -555,7 +555,10 @@ class FileIndexService
      */
     private function userFolder(string $userId): Folder
     {
-        /** @var Folder $folder */
+        /**
+         * @var Folder $folder
+         * @psalm-suppress UnnecessaryVarAnnotation Typed from Nextcloud 35's stubs on
+         */
         $folder = $this->rootFolder->getUserFolder($userId);
 
         return $folder;
