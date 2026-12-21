@@ -202,7 +202,7 @@ describe('glTF', () => {
 		view.setUint32(16, 0x4E4F534A, true)
 		bytes.set(new TextEncoder().encode('{nope :('), 20)
 
-		expect(() => new GltfLoader().convertGlbToDataUriGltf(bytes.buffer)).toThrow(expect.objectContaining({
+		expect(() => new GltfLoader().embedGlbImages(bytes.buffer)).toThrow(expect.objectContaining({
 			type: ERROR_TYPES.PARSING,
 			message: UNREADABLE('GLB'),
 		}))
