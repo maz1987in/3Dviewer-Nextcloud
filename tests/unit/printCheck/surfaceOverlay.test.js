@@ -4,7 +4,7 @@
  * render modes swap the model's materials, so none of them can see an overlay.
  */
 import * as THREE from 'three'
-import { createSurfaceOverlay, createOverlaySet } from '../../../src/printCheck/surfaceOverlay.js'
+import { compileQuietly, createSurfaceOverlay, createOverlaySet } from '../../../src/printCheck/surfaceOverlay.js'
 
 function model() {
 	const root = new THREE.Group()
@@ -105,4 +105,37 @@ test('the overlay takes its part\'s matrix as it is drawn, so it never lags a fr
 	root.updateMatrixWorld(true)
 	overlay.object.onBeforeRender()
 	expect(overlay.object.matrixWorld.equals(a.matrixWorld)).toBe(true)
+})
+
+describe('compiling overlays before they are drawn', () => {
+	const material = new THREE.ShaderMaterial({ vertexShader: 'void main() {}', fragmentShader: 'void main() {}' })
+	const mesh = (withNormals) => {
+		const geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0], 3))
+		if (withNormals) {
+			geometry.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1], 3))
+		}
+		return new THREE.Mesh(geometry, material)
+	}
+	const compiled = async (objects) => {
+		const renderer = { compile: jest.fn(), extensions: { has: () => false } }
+		jest.useFakeTimers()
+		const done = compileQuietly(renderer, new THREE.PerspectiveCamera(), new THREE.Scene(), objects)
+		jest.runAllTimers()
+		await done
+		jest.useRealTimers()
+		return renderer.compile.mock.calls.map(([object]) => object)
+	}
+
+	it('compiles a shader once for overlays that differ only in what they cover', async () => {
+		const parts = [mesh(true), mesh(true), mesh(true)]
+		expect(await compiled(parts)).toEqual([parts[0]])
+	})
+
+	it('compiles the shading of a mesh with normals apart from the bed, which has none', async () => {
+		// The bed and the build box share the shading's material, but not its shader: three.js
+		// writes HAS_NORMAL into the one for geometry with normals
+		const bed = mesh(false)
+		const part = mesh(true)
+		expect(await compiled([bed, part, mesh(true)])).toEqual([bed, part])
+	})
 })

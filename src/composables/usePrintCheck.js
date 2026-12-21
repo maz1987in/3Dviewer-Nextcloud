@@ -325,7 +325,8 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 		if (!target) {
 			return
 		}
-		// Drawn with the overhang shading's own shader (createFlatMaterial): one to compile, not three
+		// Drawn with the overhang shading's own material (createFlatMaterial): one shader for both,
+		// and one for the shading, whose geometry has normals; two to compile, not three
 		buildBox = new THREE.LineSegments(
 			new THREE.BufferGeometry().setFromPoints(Array.from({ length: 24 }, () => new THREE.Vector3())),
 			createFlatMaterial({ color: FIT_COLOUR, opacity: 1 }),

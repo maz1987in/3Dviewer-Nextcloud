@@ -442,8 +442,10 @@ describe('nothing per vertex on the page', () => {
 
 		expect(printCheck.fit.value).not.toBeNull()
 		expect(drawn(scene, root)).toEqual([false, false, false])
-		// The box, the bed and the overhang overlay share one shader, compiled once
-		expect(renderer.compile).toHaveBeenCalledTimes(1)
+		// The box, the bed and the overhang overlay share one material: the box and the bed one
+		// shader, compiled once, and the overlay another, as its geometry has normals
+		expect(renderer.compile).toHaveBeenCalledTimes(2)
+		expect(renderer.compile.mock.calls.map(([object]) => Boolean(object.geometry.attributes.normal))).toEqual([false, true])
 		printCheck.onFrame()
 		expect(drawn(scene, root)).toEqual([false, false, false])
 

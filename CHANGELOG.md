@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Opening Print check no longer stops the page while the overhang shading's shader is compiled. It was compiled in advance only for the build plate and box, which three.js draws with another shader than a model with normals, so the shading's was compiled the first time it was drawn. Without a graphics card the page stopped for about half a second, and for seconds on a busy computer.
+
 ## [3.25.0] - 2026-12-21
 
 View links that open an OpenSCAD design with the settings changed.
