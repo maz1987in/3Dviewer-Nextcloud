@@ -314,10 +314,19 @@ class FileIndexMapper extends QBMapper
     }
 
     /**
-     * Delete the entries of every file indexed in the folders given (not of those below).
-     *
-     * @param string[] $folders
+     * @return string[] Every user with a model in the index
      */
+    public function getIndexedUserIds(): array
+    {
+        $qb = $this->db->getQueryBuilder();
+        $qb->selectDistinct('user_id')->from($this->getTableName());
+        $result = $qb->executeQuery();
+        $users = array_map(strval(...), $result->fetchAll(\PDO::FETCH_COLUMN));
+        $result->closeCursor();
+
+        return $users;
+    }
+
     /**
      * Remove every model indexed in a hidden folder, at any depth, for every user: the
      * file events indexed them before they followed a re-index's rules.
@@ -337,6 +346,11 @@ class FileIndexMapper extends QBMapper
         return $qb->executeStatement();
     }
 
+    /**
+     * Delete the entries of every file indexed in the folders given (not of those below).
+     *
+     * @param string[] $folders
+     */
     public function deleteByFolders(string $userId, array $folders): void
     {
         // Oracle takes at most 1000 values in a list

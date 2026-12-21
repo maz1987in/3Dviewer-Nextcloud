@@ -5,11 +5,15 @@ declare(strict_types=1);
 namespace OCA\ThreeDViewer\Service;
 
 use DateTime;
+use OCA\ThreeDViewer\AppInfo\Application;
+use OCA\ThreeDViewer\BackgroundJob\IndexFolderJob;
 use OCA\ThreeDViewer\Db\FileIndex;
 use OCA\ThreeDViewer\Db\FileIndexMapper;
+use OCP\BackgroundJob\IJobList;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
+use OCP\IAppConfig;
 use OCP\ICache;
 use OCP\ICacheFactory;
 use OCP\IUserSession;
@@ -23,6 +27,13 @@ class FileIndexService
     /** A file of this name keeps a folder's models, and those below it, out of the index */
     public const NO_3D_MARKER = '.no3d';
 
+    /**
+     * How many folders and models a file event may index while the user's request waits;
+     * the rest of a bigger folder is left to IndexFolderJob. About a second's work.
+     */
+    public const INLINE_LIMIT_KEY = 'index_inline_limit';
+    private const INLINE_LIMIT = 1000;
+
     private ?ICache $progressCache = null;
 
     public function __construct(
@@ -32,6 +43,8 @@ class FileIndexService
         private readonly ModelFileSupport $modelFileSupport,
         private readonly ICacheFactory $cacheFactory,
         private readonly LoggerInterface $logger,
+        private readonly IAppConfig $appConfig,
+        private readonly IJobList $jobList,
     ) {
     }
 
@@ -219,7 +232,7 @@ class FileIndexService
                 // Nothing of it is in the index: list it from its files
                 $target = $userFolder->get($to);
                 if ($target instanceof Folder) {
-                    $this->indexFolder($target, $userId);
+                    $this->indexFolderInRequest($target, $userId);
                 }
 
                 return;
@@ -272,8 +285,10 @@ class FileIndexService
      * By path, as Nextcloud 31 sends what it restored as a node that doesn't exist.
      *
      * @param string $path The file's or folder's absolute path
+     * @param bool $limited Whether a request waits for this: a big folder is then finished
+     *                      by IndexFolderJob
      */
-    public function indexPath(string $path, string $userId): void
+    public function indexPath(string $path, string $userId, bool $limited = true): void
     {
         $userFolder = $this->userFolder($userId);
         $relativePath = $userFolder->getRelativePath($path);
@@ -289,7 +304,11 @@ class FileIndexService
             // indexFolder applies the rules from the folder down, this applies those above it
             $parent = dirname($relativePath);
             if ($relativePath === '' || !$this->isSkippedFolder($userFolder, $parent === '.' ? '' : $parent)) {
-                $this->indexFolder($node, $userId);
+                if ($limited) {
+                    $this->indexFolderInRequest($node, $userId);
+                } else {
+                    $this->indexFolder($node, $userId);
+                }
             }
         }
     }
@@ -337,6 +356,20 @@ class FileIndexService
                 'user_id' => $userId,
                 'exception' => $e,
             ]);
+        }
+    }
+
+    /**
+     * Remove what was indexed below the user's .no3d markers before the file events left
+     * such folders out. Run once for each user, by ClearMarkedFoldersJob, after the update.
+     */
+    public function clearMarkedFolders(string $userId): void
+    {
+        foreach ($this->userFolder($userId)->search(self::NO_3D_MARKER) as $node) {
+            // A search matches part of a name
+            if ($node->getName() === self::NO_3D_MARKER) {
+                $this->markerAdded(dirname($node->getPath()), $userId);
+            }
         }
     }
 
@@ -500,9 +533,44 @@ class FileIndexService
     }
 
     /**
-     * Recursively index files in a folder.
+     * Index a folder for a file event, up to the inline limit; past it, stop and queue the
+     * whole folder for IndexFolderJob, which updates the rows already written. The job is
+     * given the folder's id, so it finds the folder if it moves before the job runs.
      */
-    private function indexFolder(Folder $folder, string $userId): void
+    private function indexFolderInRequest(Folder $folder, string $userId): void
+    {
+        try {
+            $limit = $this->appConfig->getValueInt(Application::APP_ID, self::INLINE_LIMIT_KEY, self::INLINE_LIMIT);
+        } catch (\Throwable) {
+            // Stored as another type: the default rather than no indexing at all
+            $limit = self::INLINE_LIMIT;
+        }
+        $budget = max(0, $limit);
+        if (!$this->indexFolder($folder, $userId, $budget)) {
+            $this->jobList->add(IndexFolderJob::class, ['user' => $userId, 'folder' => $folder->getId()]);
+        }
+    }
+
+    /**
+     * Index a folder a file event started, wherever it is now, without a limit. Nothing if
+     * it is gone, or now somewhere a re-index leaves out.
+     */
+    public function finishFolder(int $folderId, string $userId): void
+    {
+        $folder = $this->userFolder($userId)->getFirstNodeById($folderId);
+        if ($folder instanceof Folder) {
+            $this->indexPath($folder->getPath(), $userId, false);
+        }
+    }
+
+    /**
+     * Recursively index files in a folder.
+     *
+     * @param int|null $budget How many more folders and models may be indexed, counted down
+     *                         across the whole walk; null for no limit
+     * @return bool False when the budget ran out before the folder was done
+     */
+    private function indexFolder(Folder $folder, string $userId, ?int &$budget = null): bool
     {
         try {
             $folderName = $folder->getName();
@@ -514,7 +582,7 @@ class FileIndexService
                     'user_id' => $userId,
                 ]);
 
-                return;
+                return true;
             }
 
             // 2. Check for .no3d marker file
@@ -524,20 +592,26 @@ class FileIndexService
                     'user_id' => $userId,
                 ]);
 
-                return;
+                return true;
             }
 
+            if ($budget !== null && --$budget < 0) {
+                return false;
+            }
             $children = $folder->getDirectoryListing();
 
             foreach ($children as $node) {
                 if ($node instanceof File) {
                     $ext = strtolower($node->getExtension());
                     if ($this->modelFileSupport->isSupported($ext)) {
+                        if ($budget !== null && --$budget < 0) {
+                            return false;
+                        }
                         $this->indexModel($node, $userId, false);
                         $this->bumpProgress($userId);
                     }
-                } elseif ($node instanceof Folder) {
-                    $this->indexFolder($node, $userId);
+                } elseif ($node instanceof Folder && !$this->indexFolder($node, $userId, $budget)) {
+                    return false;
                 }
             }
         } catch (\Throwable $e) {
@@ -547,6 +621,8 @@ class FileIndexService
                 'exception' => $e,
             ]);
         }
+
+        return true;
     }
 
     /**

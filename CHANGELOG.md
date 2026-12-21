@@ -8,7 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
-- The app's file browser no longer lists the copies Send to slicer leaves in the hidden `.3dviewer_temp` folder. They stayed listed after the nightly clean-up deleted them. More generally, a model that is uploaded to, moved to, copied to or restored to a hidden folder, or to a folder with a `.no3d` file in it or above it, is left out, as a re-index already did. Adding a `.no3d` file to a folder takes its models out of the browser, and removing it brings them back. The update removes the copies already listed; models listed from a `.no3d` folder before it stay until a re-index.
+- Copying, restoring or un-hiding a folder of thousands of models no longer keeps the move or copy waiting while the app's file browser lists them. Up to a thousand folders and models are listed at once, and the rest by the next background job run. Admins can change the number with `occ config:app:set threedviewer index_inline_limit --type=integer --value=<n>`.
+- The app's file browser no longer lists the copies Send to slicer leaves in the hidden `.3dviewer_temp` folder. They stayed listed after the nightly clean-up deleted them. More generally, a model that is uploaded to, moved to, copied to or restored to a hidden folder, or to a folder with a `.no3d` file in it or above it, is left out, as a re-index already did. Adding a `.no3d` file to a folder takes its models out of the browser, and removing it brings them back. The update removes the copies already listed, and a background job after it removes models listed from `.no3d` folders.
 
 ## [3.24.0] - 2026-12-20
 
