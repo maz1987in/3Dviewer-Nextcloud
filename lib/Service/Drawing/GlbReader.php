@@ -517,13 +517,14 @@ final class GlbReader implements IMeshReader
      */
     private static function hasAlphaColors(array $gltf, array $primitive): bool
     {
-        $colors = self::of($primitive, 'attributes')['COLOR_0'] ?? null;
-        if ($colors === null) {
+        $attributes = self::of($primitive, 'attributes');
+        if (!isset($attributes['COLOR_0'])) {
             return false;
         }
-        $accessor = is_int($colors) ? (self::listOf($gltf, 'accessors')[$colors] ?? null) : null;
+        $accessors = self::listOf($gltf, 'accessors');
+        $number = self::int($attributes, 'COLOR_0', -1);
 
-        return !is_array($accessor) || ($accessor['type'] ?? null) !== 'VEC3';
+        return !isset($accessors[$number]) || !is_array($accessors[$number]) || ($accessors[$number]['type'] ?? null) !== 'VEC3';
     }
 
     /**
@@ -540,17 +541,21 @@ final class GlbReader implements IMeshReader
      */
     private static function cutoff(array $material, array $metal): float|null|false
     {
-        $mode = $material['alphaMode'] ?? 'OPAQUE';
-        if ($mode === 'OPAQUE') {
+        if (!isset($material['alphaMode']) || $material['alphaMode'] === 'OPAQUE') {
             return null;
         }
-        $cutoff = $material['alphaCutoff'] ?? 0.5;
-        $factor = $metal['baseColorFactor'] ?? [1, 1, 1, 1];
-        $alpha = is_array($factor) ? ($factor[3] ?? 1) : null;
-        if ($mode !== 'MASK' || !(is_int($cutoff) || is_float($cutoff)) || $cutoff < 0 || !(is_int($alpha) || is_float($alpha))) {
+        $factor = self::listOf($metal, 'baseColorFactor');
+        if ($material['alphaMode'] !== 'MASK'
+            || (isset($material['alphaCutoff']) && !is_int($material['alphaCutoff']) && !is_float($material['alphaCutoff']))
+            || (isset($metal['baseColorFactor']) && !is_array($metal['baseColorFactor']))
+            || (isset($factor[3]) && !is_int($factor[3]) && !is_float($factor[3]))) {
             return false;
         }
-        $alpha = max(0.0, min(1.0, (float) $alpha));
+        $cutoff = self::number($material['alphaCutoff'] ?? 0.5);
+        $alpha = max(0.0, min(1.0, isset($factor[3]) ? self::number($factor[3]) : 1.0));
+        if ($cutoff < 0) {
+            return false;
+        }
         if ($cutoff <= 0) {
             return null;
         }

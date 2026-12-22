@@ -87,10 +87,8 @@ final class Texture
     public function at(float $u, float $v, array $steps, Sampler $sampler, array $values): array
     {
         $read = $this->read($u, $v, $steps, $sampler);
-        if (count($read) === 1) {
-            $color = $read[0];
-
-            return [$values[($color >> 16) & 0xFF], $values[($color >> 8) & 0xFF], $values[$color & 0xFF]];
+        if (is_int($read)) {
+            return [$values[($read >> 16) & 0xFF], $values[($read >> 8) & 0xFF], $values[$read & 0xFF]];
         }
         [$a, $b, $c, $d, $ofA, $ofB, $ofC, $ofD] = $read;
 
@@ -111,8 +109,8 @@ final class Texture
     {
         $read = $this->read($u, $v, $steps, $sampler);
         $clear = static fn (int $color): int => ($color >> 24) & 0x7F;
-        if (count($read) === 1) {
-            return 1 - $clear($read[0]) / 127;
+        if (is_int($read)) {
+            return 1 - $clear($read) / 127;
         }
         [$a, $b, $c, $d, $ofA, $ofB, $ofC, $ofD] = $read;
 
@@ -124,9 +122,9 @@ final class Texture
      * the place is each one's.
      *
      * @param array{float, float, float, float} $steps
-     * @return array{int}|array{int, int, int, int, float, float, float, float}
+     * @return int|array{int, int, int, int, float, float, float, float}
      */
-    private function read(float $u, float $v, array $steps, Sampler $sampler): array
+    private function read(float $u, float $v, array $steps, Sampler $sampler): int|array
     {
         $image = $this->levels[0];
         $width = imagesx($image);
@@ -159,7 +157,7 @@ final class Texture
         }
 
         if ($nearest) {
-            return [(int) imagecolorat($image, Sampler::within((int) floor($x), $width, $sampler->wrapU), Sampler::within((int) floor($y), $height, $sampler->wrapV))];
+            return (int) imagecolorat($image, Sampler::within((int) floor($x), $width, $sampler->wrapU), Sampler::within((int) floor($y), $height, $sampler->wrapV));
         }
 
         $left = (int) floor($x - 0.5);
