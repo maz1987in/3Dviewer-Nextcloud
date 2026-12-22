@@ -68,8 +68,12 @@ final class MeshRenderer
     private const BENT = 0.995;
     private const SHADED_EVERY = 8;
 
-    /** Samples to a pixel of the browser's thumbnail (renderThumbnail.js), by which textures are as sharp as there. */
-    private const SAMPLES_A_TEXEL = self::SIZE * self::SAMPLES / 512;
+    /**
+     * A pixel of the browser's thumbnail (renderThumbnail.js) next to one here. Textures are
+     * read for the pixels here, as detail only its smaller ones can hold would be moiré. A
+     * mask is cut out for its pixels: thin leaves and wires are gone from a smaller copy.
+     */
+    private const BROWSER_PIXEL = self::SIZE / 512;
 
     /** @var list<int> sRGB, 0 to 255, by linear light */
     private readonly array $shown;
@@ -361,7 +365,7 @@ final class MeshRenderer
                             $pixel = intdiv($y, self::SAMPLES) * self::SIZE + $across;
                             if (!isset($shows[$pixel])) {
                                 $facet ??= new Facet($part, $n, $zUp, $box, $view);
-                                $facet->look(($across + 0.5) * self::SAMPLES, (intdiv($y, self::SAMPLES) + 0.5) * self::SAMPLES, self::SAMPLES_A_TEXEL);
+                                $facet->look(($across + 0.5) * self::SAMPLES, (intdiv($y, self::SAMPLES) + 0.5) * self::SAMPLES, self::SAMPLES * self::BROWSER_PIXEL);
                                 $shows[$pixel] = $mask->alpha($facet->places[$mask->set]) >= (float) $surface->cutoff;
                             }
                             if (!$shows[$pixel]) {
@@ -489,7 +493,7 @@ final class MeshRenderer
     {
         /** @var Maps $maps */
         $maps = $surface->maps;
-        $facet->look($x, $y, self::SAMPLES_A_TEXEL);
+        $facet->look($x, $y, self::SAMPLES);
         $normal = $facet->normal;
         $color = $facet->color;
         if ($maps->color !== null) {
@@ -517,8 +521,8 @@ final class MeshRenderer
         if ($maps->open !== null) {
             $open = 1 + ($maps->open->at($facet->places[$maps->open->set], $this->number)[0] - 1) * $maps->openStrength;
         }
-        // Where it curves within a pixel, a highlight is spread as if it were rougher
-        $roughness = min(1.0, max(self::MIN_ROUGHNESS, $roughness) + $facet->curve);
+        // Where it curves within a pixel of the browser's, a highlight is spread as if it were rougher
+        $roughness = min(1.0, max(self::MIN_ROUGHNESS, $roughness) + $facet->curve * self::BROWSER_PIXEL);
         if ($maps->normal !== null) {
             $texel = $maps->normal->at($facet->places[$maps->normal->set], $this->number);
             $normal = $facet->tilted($maps->normal, ($texel[0] * 2 - 1) * $maps->normalStrength, ($texel[1] * 2 - 1) * $maps->normalStrength, $texel[2] * 2 - 1);
