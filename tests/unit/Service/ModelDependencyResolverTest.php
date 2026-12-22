@@ -1950,6 +1950,127 @@ class ModelDependencyResolverTest extends TestCase
     }
 
     /**
+     * The model chair.obj and its library, on Alice's storage, with these files at these
+     * paths from the model's folder.
+     *
+     * @param array<string, File> $files
+     * @return array{File, File} The model and the library
+     */
+    private function textured(string $libraryPath, array $files): array
+    {
+        $library = $this->onStorage($this->fileNamed($libraryPath), 'home::alice');
+        $library->method('getPath')->willReturn('/alice/files/' . $libraryPath);
+        $folder = $this->folderWith([$libraryPath => $library] + $files);
+        $folder->method('getPath')->willReturn('/alice/files');
+        $folder->method('getRelativePath')->willReturnCallback(
+            static fn (string $path): ?string => str_starts_with($path, '/alice/files/') ? substr($path, strlen('/alice/files')) : null,
+        );
+        $model = $this->onStorage($this->fileNamed('chair.obj'), 'home::alice');
+        $model->method('getParent')->willReturn($folder);
+
+        return [$model, $library];
+    }
+
+    private function picture(string $path, string $storage = 'home::alice', string $mountedAt = '/alice/files/'): File
+    {
+        return $this->onStorage($this->fileNamed($path), $storage, $mountedAt);
+    }
+
+    /**
+     * A library's texture is where the browser finds it first: relative to the library's
+     * folder, as /dep/ serves it and the signed-in client asks for it (parseMtlTexturePaths).
+     */
+    public function testFindsATextureBesideTheLibrary(): void
+    {
+        $wood = $this->picture('wood.png');
+        [$model, $library] = $this->textured('chair.mtl', ['wood.png' => $wood]);
+
+        $this->assertSame($wood, $this->resolver->libraryTexture($model, $library, 'wood.png'));
+    }
+
+    public function testFindsATextureRelativeToALibraryInAFolder(): void
+    {
+        $wood = $this->picture('textures/wood.jpg');
+        [$model, $library] = $this->textured('materials/chair.mtl', ['textures/wood.jpg' => $wood]);
+
+        $this->assertSame($wood, $this->resolver->libraryTexture($model, $library, '../textures/wood.jpg'));
+        $this->assertSame($wood, $this->resolver->libraryTexture($model, $library, '..\\textures\\wood.jpg'));
+    }
+
+    public function testFindsATextureBesideALibraryInAFolderNamed0(): void
+    {
+        $wood = $this->picture('0/wood.png');
+        [$model, $library] = $this->textured('0/chair.mtl', ['0/wood.png' => $wood, 'wood.png' => $this->picture('wood.png')]);
+
+        $this->assertSame($wood, $this->resolver->libraryTexture($model, $library, 'wood.png'));
+    }
+
+    public function testFindsATextureInAFolderBesideTheLibrary(): void
+    {
+        $wood = $this->picture('textures/wood.webp');
+        [$model, $library] = $this->textured('chair.mtl', ['textures/wood.webp' => $wood]);
+
+        $this->assertSame($wood, $this->resolver->libraryTexture($model, $library, 'textures/wood.webp'));
+    }
+
+    /**
+     * Signed in, the browser takes the first name of the folder's listing that matches in
+     * any case, and the server can't tell which that is.
+     */
+    public function testFindsNoTextureAmongNamesThatDifferOnlyInCase(): void
+    {
+        [$model, $library] = $this->textured('chair.mtl', [
+            'wood.png' => $this->picture('wood.png'),
+            'Wood.png' => $this->picture('Wood.png'),
+        ]);
+
+        $this->assertNull($this->resolver->libraryTexture($model, $library, 'wood.png'));
+    }
+
+    public function testFindsATextureNamedInAnotherCase(): void
+    {
+        $wood = $this->picture('Wood.PNG');
+        [$model, $library] = $this->textured('chair.mtl', ['Wood.PNG' => $wood]);
+
+        $this->assertSame($wood, $this->resolver->libraryTexture($model, $library, 'wood.png'));
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function noTexture(): array
+    {
+        return [
+            'not there' => ['oak.png'],
+            // The browser skips these, and GD reads none of the others
+            'a Targa picture' => ['wood.tga'],
+            'a TIFF picture' => ['wood.tif'],
+            'a bitmap' => ['wood.bmp'],
+            'a GIF' => ['wood.gif'],
+            'too large' => ['big.png'],
+            'on another storage' => ['bob.png'],
+            'on another mount' => ['private.png'],
+            'on the web' => ['https://example.com/wood.png'],
+        ];
+    }
+
+    #[DataProvider('noTexture')]
+    public function testFindsNoTextureWhereThereIsNone(string $reference): void
+    {
+        $big = $this->picture('big.png');
+        $big->method('getSize')->willReturn(ModelDependencyResolver::MAX_TEXTURE_BYTES + 1);
+        $files = ['big.png' => $big,
+            'bob.png' => $this->picture('bob.png', 'home::bob'),
+            'private.png' => $this->picture('private.png', 'home::alice', '/alice/files/Private/')];
+        foreach (['tga', 'tif', 'bmp', 'gif'] as $extension) {
+            $files["wood.{$extension}"] = $this->picture("wood.{$extension}");
+        }
+        [$model, $library] = $this->textured('chair.mtl', $files);
+
+        $this->assertNull($this->resolver->libraryTexture($model, $library, $reference));
+    }
+
+    /**
      * @template T of File
      * @param T $file
      * @return T

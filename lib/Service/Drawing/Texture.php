@@ -14,7 +14,7 @@ use GdImage;
 final class Texture
 {
     /** The longest side kept. A thumbnail shows no more of a larger one. */
-    private const MOST_KEPT = 2048;
+    public const MOST_KEPT = 2048;
 
     /** The most pixels opened, 8192 x 8192. */
     private const MOST_PIXELS = 67108864;

@@ -51,9 +51,9 @@ final class Surface
      * @param array{float, float, float} $color
      * @param array{float, float, float} $specular
      */
-    public static function phong(array $color, bool $doubleSided, array $specular = self::PHONG_SPECULAR, float $shininess = self::PHONG_SHININESS): self
+    public static function phong(array $color, bool $doubleSided, array $specular = self::PHONG_SPECULAR, float $shininess = self::PHONG_SHININESS, ?Maps $maps = null): self
     {
-        return new self(true, $color, $doubleSided, 0.0, 1.0, specular: $specular, shininess: $shininess);
+        return new self(true, $color, $doubleSided, 0.0, 1.0, maps: $maps, specular: $specular, shininess: $shininess);
     }
 
     /**

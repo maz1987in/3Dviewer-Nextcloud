@@ -9,15 +9,10 @@ namespace OCA\ThreeDViewer\Service\Drawing;
  */
 final class GlbTextures
 {
-    /** How much of the time left opening pictures may take. */
-    private const SHARE = 0.6;
-
     /** @var array<int, Texture> By the number of the picture */
     private array $opened = [];
 
-    /** Pixels opened and the seconds that took. */
-    private int $pixels = 0;
-    private float $spent = 0.0;
+    private readonly TexturePace $pace;
 
     /**
      * @param array<array-key, mixed> $gltf
@@ -29,8 +24,9 @@ final class GlbTextures
         private readonly string $bytes,
         private readonly int $start,
         private readonly int $size,
-        private readonly Deadline $deadline,
+        Deadline $deadline,
     ) {
+        $this->pace = new TexturePace($deadline);
     }
 
     /**
@@ -82,16 +78,7 @@ final class GlbTextures
         if ($view === null || $view[0] < 0 || $view[1] < 1 || $view[1] > $this->size || $view[0] > $this->size - $view[1]) {
             return null;
         }
-        $picture = substr($this->bytes, $this->start + $view[0], $view[1]);
-        $pixels = Texture::pixels($picture);
-        // At the pace of those before it, is there time for this one?
-        if ($pixels === null || ($this->pixels > 0 && $this->spent / $this->pixels * $pixels > $this->deadline->left() * self::SHARE) || $this->deadline->passed()) {
-            return null;
-        }
-        $began = microtime(true);
-        $texture = Texture::open($picture);
-        $this->spent += microtime(true) - $began;
-        $this->pixels += $pixels;
+        $texture = $this->pace->open(substr($this->bytes, $this->start + $view[0], $view[1]));
         if ($texture !== null) {
             $this->opened[$number] = $texture;
         }

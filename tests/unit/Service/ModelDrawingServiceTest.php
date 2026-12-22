@@ -12,6 +12,7 @@ use OCP\Files\Folder;
 use OCP\Files\Mount\IMountPoint;
 use OCP\Files\NotFoundException;
 use OCP\Files\Storage\IStorage;
+use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -53,21 +54,43 @@ class ModelDrawingServiceTest extends TestCase
     }
 
     /**
-     * An OBJ beside the library it names.
+     * An OBJ beside the library it names, and these pictures.
+     *
+     * @param array<string, string> $pictures By name
+     * @param array<string, int> $opened How often each picture was opened
      */
-    private function withLibrary(string $obj, string $mtl): File
+    private function withLibrary(string $obj, string $mtl, array $pictures = [], array &$opened = [], ?int $size = null): File
     {
         $storage = $this->createMock(IStorage::class);
         $storage->method('getId')->willReturn('home::alice');
-        $library = $this->file('part.mtl', $mtl);
-        $library->method('getExtension')->willReturn('mtl');
-        $library->method('getStorage')->willReturn($storage);
         $mount = $this->createMock(IMountPoint::class);
         $mount->method('getMountPoint')->willReturn('/alice/files/');
-        $library->method('getMountPoint')->willReturn($mount);
+        $files = ['part.mtl' => $this->file('part.mtl', $mtl)];
+        foreach ($pictures as $name => $bytes) {
+            $picture = $this->createMock(File::class);
+            $picture->method('getName')->willReturn($name);
+            $picture->method('getSize')->willReturn(strlen($bytes));
+            $picture->method('fopen')->willReturnCallback(static function () use ($bytes, $name, &$opened) {
+                $opened[$name] = ($opened[$name] ?? 0) + 1;
+                $stream = fopen('php://memory', 'r+b');
+                fwrite($stream, $bytes);
+                rewind($stream);
+
+                return $stream;
+            });
+            $files[$name] = $picture;
+        }
+        foreach ($files as $name => $file) {
+            $file->method('getExtension')->willReturn(pathinfo($name, PATHINFO_EXTENSION));
+            $file->method('getStorage')->willReturn($storage);
+            $file->method('getMountPoint')->willReturn($mount);
+            $file->method('getPath')->willReturn('/alice/files/' . $name);
+        }
         $folder = $this->createMock(Folder::class);
-        $folder->method('get')->willReturnCallback(static fn (string $path): File => $path === 'part.mtl' ? $library : throw new NotFoundException($path));
-        $model = $this->file('part.obj', $obj);
+        $folder->method('get')->willReturnCallback(static fn (string $path): File => $files[$path] ?? throw new NotFoundException($path));
+        $folder->method('getDirectoryListing')->willReturn(array_values($files));
+        $folder->method('getRelativePath')->willReturnCallback(static fn (string $path): string => substr($path, strlen('/alice/files')));
+        $model = $this->file('part.obj', $obj, $size);
         $model->method('getParent')->willReturn($folder);
         $model->method('getStorage')->willReturn($storage);
         $model->method('getMountPoint')->willReturn($mount);
@@ -89,9 +112,49 @@ class ModelDrawingServiceTest extends TestCase
         $this->assertNull(self::service()->draw($this->withLibrary("\u{FEFF}mtllib part.mtl\nusemtl red\n" . self::OBJ, "newmtl red\nKd 0.8 0 0\n")));
     }
 
-    public function testLeavesAnObjToTheBrowserWhenItsLibraryHasATexture(): void
+    private const TEXTURED = "mtllib part.mtl\nusemtl wood\nv 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\nvt 1 0\nvt 0 1\nf 1/1 2/2 3/3\n";
+
+    /** A picture of one red pixel. */
+    private static function red(): string
     {
-        $this->assertNull(self::service()->draw($this->withLibrary("mtllib part.mtl\n" . self::OBJ, "newmtl wood\nmap_Kd wood.png\n")));
+        $chunk = static fn (string $type, string $data): string => pack('N', strlen($data)) . $type . $data . pack('N', crc32($type . $data));
+
+        return "\x89PNG\r\n\x1a\n" . $chunk('IHDR', pack('N2C5', 1, 1, 8, 2, 0, 0, 0)) . $chunk('IDAT', (string) gzcompress("\0\xFF\0\0")) . $chunk('IEND', '');
+    }
+
+    #[RequiresPhpExtension('gd')]
+    public function testDrawsAnObjWithTheTextureOfItsLibrary(): void
+    {
+        $opened = [];
+        $textured = self::service()->draw($this->withLibrary(self::TEXTURED, "newmtl wood\nmap_Kd wood.png\nnewmtl oak\nmap_Kd oak.png\n", ['wood.png' => self::red(), 'oak.png' => self::red()], $opened));
+
+        $this->assertStringStartsWith("\x89PNG", (string) $textured);
+        $this->assertNotSame(self::service()->draw($this->withLibrary(self::TEXTURED, "newmtl wood\n")), $textured);
+        $this->assertSame(['wood.png' => 1, 'oak.png' => 1], $opened);
+    }
+
+    /**
+     * Its textures are opened after the memory the model needs was looked at, and are kept
+     * while it is drawn: what is left must still be enough.
+     */
+    #[RequiresPhpExtension('gd')]
+    public function testLeavesAnObjToTheBrowserWithoutTheMemoryForItAndItsTextures(): void
+    {
+        $model = $this->withLibrary(self::TEXTURED, "newmtl wood\nmap_Kd wood.png\n", ['wood.png' => self::red()], size: 1048576);
+        // Enough for the model alone, four times its size, and not for its textures' share as well
+        ini_set('memory_limit', (string) (memory_get_usage() + 64 * 1048576 + 4 * 1048576 + 8 * 1048576));
+
+        $this->assertNull(self::service()->draw($model));
+    }
+
+    public function testLeavesAnObjToTheBrowserWhenItsTextureIsNotFound(): void
+    {
+        $this->assertNull(self::service()->draw($this->withLibrary(self::TEXTURED, "newmtl wood\nmap_Kd wood.png\n")));
+    }
+
+    public function testLeavesAnObjToTheBrowserWhenItsTextureIsNoPicture(): void
+    {
+        $this->assertNull(self::service()->draw($this->withLibrary(self::TEXTURED, "newmtl wood\nmap_Kd wood.png\n", ['wood.png' => 'not a picture'])));
     }
 
     public function testWhichFilesItMayDraw(): void
