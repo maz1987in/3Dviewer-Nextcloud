@@ -493,7 +493,7 @@ final class MeshRenderer
         $normal = $facet->normal;
         $color = $facet->color;
         if ($maps->color !== null) {
-            $texel = $maps->color->at($facet->places[$maps->color->set], $this->light);
+            $texel = $maps->color->at($facet->places[$maps->color->set], $this->light, true);
             $color = [$color[0] * $texel[0], $color[1] * $texel[1], $color[2] * $texel[2]];
         }
         $color = [$color[0] * $surface->color[0], $color[1] * $surface->color[1], $color[2] * $surface->color[2]];
@@ -510,7 +510,7 @@ final class MeshRenderer
         }
         $emissive = $surface->emissive;
         if ($maps->emissive !== null) {
-            $texel = $maps->emissive->at($facet->places[$maps->emissive->set], $this->light);
+            $texel = $maps->emissive->at($facet->places[$maps->emissive->set], $this->light, true);
             $emissive = [$emissive[0] * $texel[0], $emissive[1] * $texel[1], $emissive[2] * $texel[2]];
         }
         $open = 1.0;

@@ -26,9 +26,10 @@ final class TextureMap
      * @param array{float, float, float, float, float, float} $place u and v, and how much each
      *   grows from one pixel of the thumbnail to the next across it, then down it
      * @param list<float> $values What each value from 0 to 255 stands for
+     * @param bool $light Whether it is a colour, whose smaller copies mix light, not numbers
      * @return array{float, float, float}
      */
-    public function at(array $place, array $values): array
+    public function at(array $place, array $values, bool $light = false): array
     {
         [$u, $v, $uAcross, $vAcross, $uDown, $vDown] = $place;
         [$a, $b, $c, $d, $e, $f] = $this->transform;
@@ -39,6 +40,7 @@ final class TextureMap
             [...$this->turn($uAcross, $vAcross), ...$this->turn($uDown, $vDown)],
             $this->sampler,
             $values,
+            $light,
         );
     }
 
