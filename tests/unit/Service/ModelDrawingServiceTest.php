@@ -9,6 +9,7 @@ use OCA\ThreeDViewer\Service\ModelDrawingService;
 use OCA\ThreeDViewer\Service\PathLocator;
 use OCP\Files\File;
 use OCP\Files\Folder;
+use OCP\Files\Mount\IMountPoint;
 use OCP\Files\NotFoundException;
 use OCP\Files\Storage\IStorage;
 use PHPUnit\Framework\TestCase;
@@ -61,11 +62,15 @@ class ModelDrawingServiceTest extends TestCase
         $library = $this->file('part.mtl', $mtl);
         $library->method('getExtension')->willReturn('mtl');
         $library->method('getStorage')->willReturn($storage);
+        $mount = $this->createMock(IMountPoint::class);
+        $mount->method('getMountPoint')->willReturn('/alice/files/');
+        $library->method('getMountPoint')->willReturn($mount);
         $folder = $this->createMock(Folder::class);
         $folder->method('get')->willReturnCallback(static fn (string $path): File => $path === 'part.mtl' ? $library : throw new NotFoundException($path));
         $model = $this->file('part.obj', $obj);
         $model->method('getParent')->willReturn($folder);
         $model->method('getStorage')->willReturn($storage);
+        $model->method('getMountPoint')->willReturn($mount);
 
         return $model;
     }
@@ -76,6 +81,12 @@ class ModelDrawingServiceTest extends TestCase
 
         $this->assertStringStartsWith("\x89PNG", (string) $red);
         $this->assertNotSame(self::service()->draw($this->file('part.obj', self::OBJ)), $red);
+    }
+
+    // The browser reads past the mark to the library; drawn white, it would not look so
+    public function testLeavesAnObjToTheBrowserWhenItsLibraryComesAfterAByteOrderMark(): void
+    {
+        $this->assertNull(self::service()->draw($this->withLibrary("\u{FEFF}mtllib part.mtl\nusemtl red\n" . self::OBJ, "newmtl red\nKd 0.8 0 0\n")));
     }
 
     public function testLeavesAnObjToTheBrowserWhenItsLibraryHasATexture(): void

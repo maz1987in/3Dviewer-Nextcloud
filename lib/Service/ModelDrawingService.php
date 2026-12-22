@@ -57,7 +57,7 @@ class ModelDrawingService
     private const PACKAGE_MEMORY = 356515840;
 
     /** An OBJ that names a material library, as ObjReader finds one. */
-    private const MTLLIB = '/^[ \t]*mtllib\s/mi';
+    private const MTLLIB = '/^[\s\x80-\xFF]*mtllib\s/mi';
 
     /** @psalm-suppress PossiblyUnusedMethod Constructed by the DI container */
     public function __construct(

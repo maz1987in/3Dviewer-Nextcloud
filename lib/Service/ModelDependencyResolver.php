@@ -129,9 +129,14 @@ class ModelDependencyResolver
      * first `mtllib` and a space name, the rest of the line (findMtlReference in
      * src/loaders/types/obj.js), beside the model as resolve() finds it.
      *
+     * The browser takes that name in any case, but fetches only what a lowercase `mtllib`
+     * names (parseObjMaterialFiles in src/loaders/multiFileHelpers.js), and JavaScript trims
+     * spaces outside ASCII and a byte-order mark. An OBJ where the two might differ, with
+     * the keyword in capitals or beside bytes outside ASCII, gets none.
+     *
      * A thumbnail is kept for the file, for everyone who sees it, so the library must be on
-     * the model's own storage: a model shared on its own sits, for whoever it is shared
-     * with, beside files of theirs.
+     * the model's own storage and mount: a model shared on its own sits, for whoever it is
+     * shared with, beside files of theirs.
      *
      * @param string $head The start of the model, where `mtllib` is
      * @return File|null null when there is none, or none the server may draw with
@@ -140,13 +145,22 @@ class ModelDependencyResolver
     {
         $name = null;
         foreach (preg_split('/\r?\n/', $head) ?: [] as $line) {
+            if (stripos($line, 'mtllib') === false) {
+                continue;
+            }
+            if (preg_match('/[\x80-\xFF]/', $line) === 1) {
+                return null;
+            }
             $line = trim($line, self::BLANKS);
-            if (strncasecmp($line, 'mtllib ', 7) === 0) {
-                $name = trim(substr($line, 7), self::BLANKS);
-                if ($name !== '') {
-                    break;
-                }
-                $name = null;
+            if (strncasecmp($line, 'mtllib', 6) !== 0) {
+                continue;
+            }
+            if (!str_starts_with($line, 'mtllib')) {
+                return null;
+            }
+            if ($name === null && ($line[6] ?? '') === ' ') {
+                $value = trim(substr($line, 7), self::BLANKS);
+                $name = $value === '' ? null : $value;
             }
         }
         $path = $name === null ? null : $this->normalise($name);
@@ -163,7 +177,9 @@ class ModelDependencyResolver
             $library = $this->readableSibling($parent, $path, 'mtl');
             if ($library === null
                 || $library->getSize() > MtlReader::MAX_BYTES
-                || $library->getStorage()->getId() !== $model->getStorage()->getId()) {
+                || $library->getStorage()->getId() !== $model->getStorage()->getId()
+                // A mount may wrap another's storage, and report its id
+                || $library->getMountPoint()->getMountPoint() !== $model->getMountPoint()->getMountPoint()) {
                 return null;
             }
         } catch (NotFoundException|NotPermittedException) {

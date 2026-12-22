@@ -9,6 +9,7 @@ use OCA\ThreeDViewer\Service\ModelDependencyResolver;
 use OCA\ThreeDViewer\Service\PathLocator;
 use OCP\Files\File;
 use OCP\Files\Folder;
+use OCP\Files\Mount\IMountPoint;
 use OCP\Files\NotFoundException;
 use OCP\Files\Storage\IStorage;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -1843,12 +1844,12 @@ class ModelDependencyResolverTest extends TestCase
     public function testFindsTheLibraryTheFirstMtllibNames(): void
     {
         $mtl = $this->onStorage($this->fileNamed('chair.mtl'), 'home::alice');
-        $model = $this->onStorage($this->objModel("# made by hand\n  MTLLIB chair.mtl \r\nmtllib other.mtl\n", [
+        $model = $this->onStorage($this->objModel("# made by hand\n  mtllib chair.mtl \r\nmtllib other.mtl\n", [
             'chair.mtl' => $mtl,
             'other.mtl' => $this->onStorage($this->fileNamed('other.mtl'), 'home::alice'),
         ]), 'home::alice');
 
-        $this->assertSame($mtl, $this->resolver->materialLibrary($model, "# made by hand\n  MTLLIB chair.mtl \r\nmtllib other.mtl\n"));
+        $this->assertSame($mtl, $this->resolver->materialLibrary($model, "# made by hand\n  mtllib chair.mtl \r\nmtllib other.mtl\n"));
     }
 
     public function testALibraryIsNamedByTheWholeRestOfItsLine(): void
@@ -1895,6 +1896,13 @@ class ModelDependencyResolverTest extends TestCase
             'not a library' => ["mtllib chair.txt\n"],
             'on the web' => ["mtllib https://example.com/chair.mtl\n"],
             'too large' => ["mtllib big.mtl\n"],
+            // The browser fetches only what a lowercase `mtllib` names (parseObjMaterialFiles),
+            // but takes the first in any case (findMtlReference): it draws these white
+            'named in capitals' => ["MTLLIB chair.mtl\n"],
+            'named in capitals before another' => ["MTLLIB chair.mtl\nmtllib other.mtl\n"],
+            // JavaScript trims these, and the server can't tell which line the browser takes
+            'after a no-break space' => ["\u{00A0}mtllib other.mtl\nmtllib chair.mtl\n"],
+            'after a byte-order mark' => ["\u{FEFF}mtllib chair.mtl\n"],
         ];
     }
 
@@ -1905,11 +1913,32 @@ class ModelDependencyResolverTest extends TestCase
         $big->method('getSize')->willReturn(MtlReader::MAX_BYTES + 1);
         $model = $this->onStorage($this->objModel('', [
             'chair.mtl' => $this->onStorage($this->fileNamed('chair.mtl'), 'home::alice'),
+            'other.mtl' => $this->onStorage($this->fileNamed('other.mtl'), 'home::alice'),
             'chair.txt' => $this->onStorage($this->fileNamed('chair.txt'), 'home::alice'),
             'big.mtl' => $big,
         ]), 'home::alice');
 
         $this->assertNull($this->resolver->materialLibrary($model, $head));
+    }
+
+    public function testALibraryAfterAFormFeedIsFound(): void
+    {
+        $mtl = $this->onStorage($this->fileNamed('chair.mtl'), 'home::alice');
+        $model = $this->onStorage($this->objModel('', ['chair.mtl' => $mtl]), 'home::alice');
+
+        $this->assertSame($mtl, $this->resolver->materialLibrary($model, "\fmtllib chair.mtl\n"));
+    }
+
+    /**
+     * Some mounts wrap one storage, and report its id: a folder mounted inside another
+     * that not everyone who sees the model can see.
+     */
+    public function testTakesNoLibraryFromAnotherMountOfTheSameStorage(): void
+    {
+        $mtl = $this->onStorage($this->fileNamed('chair.mtl'), 'local::/srv/groups', '/alice/files/Team/Private/');
+        $model = $this->onStorage($this->objModel('', ['chair.mtl' => $mtl]), 'local::/srv/groups', '/alice/files/Team/');
+
+        $this->assertNull($this->resolver->materialLibrary($model, "mtllib chair.mtl\n"));
     }
 
     public function testFindsNoneWhenTheFolderCannotBeRead(): void
@@ -1925,11 +1954,14 @@ class ModelDependencyResolverTest extends TestCase
      * @param T $file
      * @return T
      */
-    private function onStorage(File $file, string $id): File
+    private function onStorage(File $file, string $id, string $mountedAt = '/alice/files/'): File
     {
         $storage = $this->createMock(IStorage::class);
         $storage->method('getId')->willReturn($id);
         $file->method('getStorage')->willReturn($storage);
+        $mount = $this->createMock(IMountPoint::class);
+        $mount->method('getMountPoint')->willReturn($mountedAt);
+        $file->method('getMountPoint')->willReturn($mount);
 
         return $file;
     }

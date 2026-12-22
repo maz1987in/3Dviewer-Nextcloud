@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\ThreeDViewer\Tests\Unit\Service\Drawing;
 
+use OCA\ThreeDViewer\Service\Drawing\Deadline;
 use OCA\ThreeDViewer\Service\Drawing\Mesh;
 use OCA\ThreeDViewer\Service\Drawing\MtlReader;
 use OCA\ThreeDViewer\Service\Drawing\ObjReader;
@@ -192,6 +193,17 @@ class ObjMaterialsTest extends DrawingTestCase
         $png = self::drawn(self::cube("usemtl constructor\n"), "newmtl m\nnewmtl constructor\nKd 0.8 0 0\n");
 
         self::assertLooks([[159, 0, 0], [206, 0, 0], [206, 0, 0]], $png);
+    }
+
+    // Each moves its faces to the first material; done in place, many of them take no longer
+    public function testManyObjectsThatNameNoMaterialAreReadInTime(): void
+    {
+        $obj = "mtllib m.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\n" . str_repeat("g part\nf 1 2 3\n", 120000);
+        $started = microtime(true);
+        $mesh = (new ObjReader(MtlReader::read("newmtl m\n")))->read($obj, new Deadline(4.0));
+
+        self::assertNotNull($mesh);
+        self::assertLessThan(2.0, microtime(true) - $started);
     }
 
     public function testItIsAcceptedWithMaterials(): void

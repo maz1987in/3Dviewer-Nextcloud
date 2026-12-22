@@ -20,8 +20,11 @@ final class ObjReader implements IMeshReader
     /** Lines between looks at the clock. */
     private const CLOCK_EVERY = 4096;
 
-    /** The browser finds a library whatever the case of the keyword (findMtlReference). */
-    private const MTLLIB = '/^[ \t]*mtllib\s/mi';
+    /**
+     * The browser finds a library whatever the case of the keyword (findMtlReference), and
+     * after spaces outside ASCII and a byte-order mark, which JavaScript trims.
+     */
+    private const MTLLIB = '/^[\s\x80-\xFF]*mtllib\s/mi';
 
     /** Where faces wait that are in the first material their object names. */
     private const PENDING = 'pending';
@@ -260,9 +263,14 @@ final class ObjReader implements IMeshReader
             return;
         }
         $waiting = $heaps[self::PENDING];
-        $faces = $heaps[$to] ?? ['', '', '', '', ''];
-        $heaps[$to] = [$faces[0] . $waiting[0], $faces[1] . $waiting[1], $faces[2] . $waiting[2], $faces[3] . $waiting[3], $faces[4] . $waiting[4]];
         unset($heaps[self::PENDING]);
+        // Added to in place: built anew, many objects would copy the heap each time
+        $heaps[$to] ??= ['', '', '', '', ''];
+        $heaps[$to][0] .= $waiting[0];
+        $heaps[$to][1] .= $waiting[1];
+        $heaps[$to][2] .= $waiting[2];
+        $heaps[$to][3] .= $waiting[3];
+        $heaps[$to][4] .= $waiting[4];
     }
 
     /**

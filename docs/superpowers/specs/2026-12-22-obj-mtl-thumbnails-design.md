@@ -53,7 +53,8 @@ The parts:
   - there is none;
   - it isn't an `.mtl` file;
   - it is larger than 1 MB;
-  - it is on another storage than the OBJ. A thumbnail is stored for the file and every user sees it, and an OBJ shared on its own sits, for the person it was shared with, beside files of theirs.
+  - the OBJ's keyword is in capitals, or a line with it has bytes outside ASCII. The browser takes the first `mtllib` in any case but fetches only lowercase ones, and JavaScript trims a byte-order mark and spaces outside ASCII;
+  - it is on another storage or mount than the OBJ. Some mounts wrap another's storage and report its id. A thumbnail is stored for the file and every user sees it, and an OBJ shared on its own sits, for the person it was shared with, beside files of theirs.
 - **`MtlReader`:** parses an MTL as `parseMtlManually` does, into `Surface::phong` materials with a colour, a specular colour and a shininess, drawn from both sides, ordered as JavaScript lists them. It refuses (null) an MTL:
   - with no material;
   - with a transparent material;
