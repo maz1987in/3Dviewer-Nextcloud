@@ -7,6 +7,25 @@ import { decodeTextFromBuffer } from '../../utils/fileHelpers.js'
 import { getBoundingInfo } from '../../utils/three-utils.js'
 
 /**
+ * A colour as an MTL line gives it: `Kd r g b`. Each channel is the number written, 0
+ * included. As the format has it, green and blue that are not given are the red, so `Kd 0.5`
+ * is a grey; a red that is not given is the default. A decimal comma, which some exporters
+ * write in locales that use one, is read as a point.
+ *
+ * @param {string[]} parts - The line's words, the keyword first
+ * @param {number} fallback - What the colour is when the line gives no number
+ * @return {number[]} Red, green and blue
+ */
+function mtlColor(parts, fallback) {
+	const number = (word) => {
+		const value = parseFloat(String(word).replace(',', '.'))
+		return Number.isFinite(value) ? value : null
+	}
+	const r = number(parts[1]) ?? fallback
+	return [r, number(parts[2]) ?? r, number(parts[3]) ?? r]
+}
+
+/**
  * OBJ loader class with MTL material support
  */
 class ObjLoader extends BaseLoader {
@@ -163,15 +182,9 @@ class ObjLoader extends BaseLoader {
 				currentMaterial._specularMapPath = restOfLine
 				currentMaterial.specularMap = null
 			} else if (currentMaterial && command === 'Kd') {
-				const r = parseFloat(parts[1]) || 1.0
-				const g = parseFloat(parts[2]) || 1.0
-				const b = parseFloat(parts[3]) || 1.0
-				currentMaterial.color.setRGB(r, g, b)
+				currentMaterial.color.setRGB(...mtlColor(parts, 1.0))
 			} else if (currentMaterial && command === 'Ks') {
-				const r = parseFloat(parts[1]) || 0.0
-				const g = parseFloat(parts[2]) || 0.0
-				const b = parseFloat(parts[3]) || 0.0
-				currentMaterial.specular.setRGB(r, g, b)
+				currentMaterial.specular.setRGB(...mtlColor(parts, 0.0))
 			} else if (currentMaterial && command === 'Ns') {
 				currentMaterial.shininess = parseFloat(parts[1]) || 30
 			} else if (currentMaterial && command === 'd') {
@@ -192,11 +205,13 @@ class ObjLoader extends BaseLoader {
 		// When a diffuse texture exists, the Kd color multiplies with the texture.
 		// Dark Kd values make textured surfaces appear too dim. Override to white
 		// so the texture shows at full brightness, unless the material is
-		// intentionally black (Kd near 0) which indicates a design choice.
+		// intentionally black (Kd near 0) which indicates a design choice. A Kd of
+		// exactly 0 0 0 is what some exporters write beside a texture, and was read
+		// as white before zeros were read as zeros, so it shows the texture too.
 		for (const mat of Object.values(materials)) {
 			if (mat._mapPath) {
 				const lum = mat.color.r * 0.299 + mat.color.g * 0.587 + mat.color.b * 0.114
-				if (lum > 0.05) {
+				if (lum > 0.05 || lum === 0) {
 					mat.color.setRGB(1, 1, 1)
 				}
 			}
@@ -396,8 +411,9 @@ class ObjLoader extends BaseLoader {
 								if (progressive) {
 									// Progressive mode: Set placeholders, textures will load in background
 									for (const [materialName, material] of Object.entries(materials.materials)) {
-										// Set placeholder color if texture paths exist
-										if (material._mapPath || material._normalMapPath || material._specularMapPath) {
+										// Set a placeholder color while a colour texture loads. A material
+										// with only a bump or specular map keeps its colour, black included
+										if (material._mapPath) {
 											// Keep color or use default gray
 											if (!material.color || material.color.getHex() === 0x000000) {
 												material.color.setHex(0xcccccc)
