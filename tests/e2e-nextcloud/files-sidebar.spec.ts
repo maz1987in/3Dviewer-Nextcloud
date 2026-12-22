@@ -192,6 +192,28 @@ test.describe('the 3D tab', () => {
 		await expectModelShown(page)
 	})
 
+	test('opens the model as the Files list does, without the viewer API Nextcloud 36 keeps for old apps', async ({ page }) => {
+		const { fileIds } = readState()
+		const warnings: string[] = []
+		page.on('console', (message) => {
+			if (message.type() === 'warning') {
+				warnings.push(message.text())
+			}
+		})
+		const tab = await openTab(page, fileIds.stl)
+
+		await tab.getByRole('link', { name: 'Open in 3D Viewer' }).click()
+		await expectModelShown(page)
+
+		expect(warnings.filter((text) => /OCA\.Viewer\.\S+ is deprecated/.test(text))).toEqual([])
+		// Nextcloud 36's viewer keeps the address in step, so a reload or Back works as
+		// they do for a file opened from the list; the Viewer app of 35 has no such link
+		const serverViewer = await page.evaluate(() => (window as any)._nc_viewer_scope?.handlers_v2?.handlers?.has?.('threedviewer') === true)
+		if (serverViewer) {
+			await expect(page).toHaveURL(new RegExp(`/apps/files/files/${fileIds.stl}\\?.*openfile=true`))
+		}
+	})
+
 	test('can be chosen from the keyboard', async ({ page }) => {
 		const { fileIds } = readState()
 		const sidebar = await openDetails(page, fileIds.stl)

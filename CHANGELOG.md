@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- On Nextcloud 36, "Open in 3D Viewer" in the "3D" tab of the sidebar opens a model as a click on it in the Files list does, so a reload or Back works the same way, and no longer goes through the viewer API Nextcloud keeps for older apps until version 39. On Nextcloud 31 to 35, a model the Viewer app fails to open goes to its page in 3D Viewer instead of the click doing nothing.
+
 ## [3.26.0] - 2026-12-22
 
 Nextcloud 36, and OpenSCAD designs drawn with their included files on public folder links.
