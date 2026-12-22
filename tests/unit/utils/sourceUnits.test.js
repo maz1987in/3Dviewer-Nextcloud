@@ -116,6 +116,18 @@ describe('a unit chosen for the file', () => {
 		expect(isUnitChangeable('a.dxf', inches)).toBe(false)
 	})
 
+	it('treats a DWG as the DXF it is drawn from', () => {
+		const bare = new THREE.Group()
+		const inches = new THREE.Group()
+		bare.userData.tdvDrawing = { unit: null }
+		inches.userData.tdvDrawing = { unit: 25.4 }
+		expect(millimetresPerFileUnit('a.dwg', bare)).toBe(1)
+		expect(millimetresPerFileUnit('a.dwg', bare, 'in')).toBe(25.4)
+		expect(isUnitChangeable('a.dwg', bare)).toBe(true)
+		expect(millimetresPerFileUnit('a.dwg', inches, 'm')).toBe(25.4)
+		expect(isUnitChangeable('a.dwg', inches)).toBe(false)
+	})
+
 	it('ignores a chosen unit for a format that records its own', () => {
 		expect(millimetresPerFileUnit('a.glb', null, 'in')).toBe(1000)
 		expect(millimetresPerFileUnit('a.3mf', null, 'in')).toBe(1)

@@ -518,6 +518,8 @@ const SAMPLES: Sample[] = [
   { name: 'dxf model', extension: 'dxf', files: [`${FIXTURES}drawings/solids.dxf`] },
   // Kanji have it fetch slices of the font for Chinese, Japanese and Korean too
   { name: 'dxf in japanese', extension: 'dxf', files: [`${FIXTURES}drawings/japanese.dxf`] },
+  // It fetches LibreDWG, which turns it into DXF, and the font for its text
+  { name: 'dwg', extension: 'dwg', files: [`${FIXTURES}drawings/sample_2018.dwg`] },
   // It fetches OpenSCAD, and the fonts for its text
   { name: 'scad', extension: 'scad', files: [`${GENERATED}box.scad`] },
   { name: 'ifc', extension: 'ifc', files: [`${GENERATED}box.ifc`] },

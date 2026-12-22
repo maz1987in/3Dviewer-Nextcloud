@@ -120,7 +120,10 @@ export function startServer(): Promise<{ url: string, close: () => Promise<void>
 				return
 			}
 			const ext = path.extname(filePath)
-			const type = ext === '.css' ? 'text/css' : (ext === '.mjs' || ext === '.js') ? 'application/javascript' : 'application/octet-stream'
+			// WebAssembly as Nextcloud serves it (its .htaccess, and the nginx configuration it
+			// documents), which lets the browser compile it as it downloads; under any other type
+			// emscripten's glue downloads it a second time to compile it
+			const type = ext === '.css' ? 'text/css' : (ext === '.mjs' || ext === '.js') ? 'application/javascript' : ext === '.wasm' ? 'application/wasm' : 'application/octet-stream'
 			res.writeHead(200, { 'Content-Type': type })
 			fs.createReadStream(filePath).pipe(res)
 		})

@@ -61,7 +61,7 @@
  *                    file's numbers; the app's loader records the unit in the root's
  *                    userData.threeMFUnit; see `threeMFUnit`.
  *
- *   dxf              the header's $INSUNITS, which the app's loader records in the root's
+ *   dxf, dwg         the header's $INSUNITS (a DWG is drawn from the DXF LibreDWG writes), which the app's loader records in the root's
  *                    userData.tdvDrawing.unit; millimetres when it names none, and one can
  *                    then be chosen; see `dxfUnit`.
  *
@@ -121,6 +121,7 @@ export const SOURCE_UNITS = Object.freeze({
 	spz: METRE,
 	fbx: CENTIMETRE,
 	dxf: MILLIMETRE,
+	dwg: MILLIMETRE,
 	scad: MILLIMETRE,
 	gcode: MILLIMETRE,
 })
@@ -278,6 +279,9 @@ export function viewerScale(root) {
 
 // Formats whose files never record a unit, so one can be chosen for them (and FBX, when
 // the file has no UnitScaleFactor, a DXF whose header names none, and a scan whose coordinate system names none)
+/** Drawings, whose unit is their header's when it names one: a DXF, and a DWG drawn as one. */
+const DRAWINGS = new Set(['dxf', 'dwg'])
+
 const CHANGEABLE_FORMATS = new Set(['stl', 'obj', 'ply', 'off', '3ds', 'las', 'laz', 'pcd', 'xyz', 'splat', 'spz'])
 
 /**
@@ -341,7 +345,7 @@ export function isUnitChangeable(filename, root = null) {
 	}
 	return CHANGEABLE_FORMATS.has(extension)
 		|| (extension === 'fbx' && fbxUnit(root) === null)
-		|| (extension === 'dxf' && dxfUnit(root) === null)
+		|| (DRAWINGS.has(extension) && dxfUnit(root) === null)
 }
 
 /**
@@ -415,7 +419,7 @@ export function millimetresPerFileUnit(filename, root = null, chosenUnit = null)
 	if (extension === 'fbx') {
 		return fbxUnit(root) ?? CENTIMETRE
 	}
-	if (extension === 'dxf') {
+	if (DRAWINGS.has(extension)) {
 		return dxfUnit(root) ?? MILLIMETRE
 	}
 	if (['usdz', 'usd', 'usda', 'usdc'].includes(extension)) {

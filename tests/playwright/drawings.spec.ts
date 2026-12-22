@@ -1,7 +1,8 @@
 /**
  * DXF drawings through the whole viewer: seen from the front, measured corner to corner in
- * the file's unit, their layers in Parts, and the tools that need a surface off. What is
- * read from a file is pinned in `tests/unit/drawings/`.
+ * the file's unit, their layers in Parts, and the tools that need a surface off; and DWG
+ * drawings, turned into DXF by LibreDWG under the page's CSP. What is read from a file is
+ * pinned in `tests/unit/drawings/`.
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -204,4 +205,37 @@ test('a damaged file says so', async ({ page }) => {
 	await openViewer(page, server.url, { id: 8806, name: 'broken.dxf', body: '<<<<<<< HEAD\n0\nSECTION\n' }, { user: 'alice', loads: false })
 
 	await expect(page.locator('body')).toContainText('This DXF file couldn\'t be read. It may be damaged or incomplete.', { timeout: 30000 })
+})
+
+test('a DWG opens as the drawing it is, with LibreDWG fetched under the CSP, and its layers in Parts', async ({ page }) => {
+	const wasm: number[] = []
+	page.on('response', (response) => {
+		if (response.url().endsWith('/libredwg/libredwg-web.wasm')) {
+			wasm.push(response.status())
+		}
+	})
+	const violations: string[] = []
+	page.on('console', (message) => {
+		if (/Content Security Policy|EvalError/.test(message.text())) {
+			violations.push(message.text())
+		}
+	})
+
+	const { errors } = await open(page, { id: 8807, name: 'sample_2018.dwg', body: fixture('sample_2018.dwg') })
+
+	expect(wasm).toEqual([200])
+	await panel(page).getByRole('button', { name: 'Parts', exact: true }).click()
+	const parts = panel(page).getByRole('tree', { name: 'Parts' })
+	await expect(parts).toContainText('Tavolo 1')
+	await panel(page).getByRole('button', { name: /^Model Statistics/ }).click()
+	await expect(page.locator('.model-stats-overlay')).toContainText('Layers')
+	expect(errors).toEqual([])
+	expect(violations).toEqual([])
+})
+
+test('a file that is no DWG says it can\'t be read as one', async ({ page }) => {
+	await page.route('**/apps/threedviewer/settings', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ settings: {} }) }))
+	await openViewer(page, server.url, { id: 8808, name: 'broken.dwg', body: 'AC1032 but nothing more' }, { user: 'alice', loads: false })
+
+	await expect(page.locator('body')).toContainText('This DWG file couldn\'t be read. It may be damaged or incomplete.', { timeout: 30000 })
 })

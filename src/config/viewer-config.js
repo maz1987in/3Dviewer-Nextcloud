@@ -791,6 +791,15 @@ export const SUPPORTED_FORMATS = {
 		displayOrder: 45,
 		icon: imagePath('threedviewer', 'filetypes/dxf.svg'),
 	},
+	dwg: {
+		name: 'DWG',
+		description: 'AutoCAD drawing, turned into DXF by LibreDWG as it opens',
+		mimeType: 'application/acad',
+		features: ['cad', 'layers', 'drawing'],
+		multiFile: false,
+		displayOrder: 45,
+		icon: imagePath('threedviewer', 'filetypes/dwg.svg'),
+	},
 	scad: {
 		name: 'OpenSCAD',
 		description: 'OpenSCAD design, drawn from its source, with its settings to change',

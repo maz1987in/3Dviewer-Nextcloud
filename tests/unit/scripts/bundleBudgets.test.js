@@ -20,3 +20,10 @@ test('the print-check worker budget matches any hash rollup writes, dashes and u
 	expect(pattern.test('print-check-worker-a-b9_Z.mjs')).toBe(true)
 	expect(pattern.test('print-check-worker-gcode-Ab12.chunk.mjs')).toBe(false)
 })
+
+test('the LibreDWG budgets match its chunk on the page and in the thumbnail worker, and only those', () => {
+	expect(patternOf('libredwg').test('libredwg-D4Gh6P0M.chunk.mjs')).toBe(true)
+	expect(patternOf('libredwg').test('libredwg-a_b-9.chunk.mjs')).toBe(true)
+	expect(patternOf('libredwg').test('thumbnail-worker-libredwg-C0_FMvT3.chunk.mjs')).toBe(false)
+	expect(patternOf('thumbnail-worker-libredwg').test('thumbnail-worker-libredwg-C0_FMvT3.chunk.mjs')).toBe(true)
+})

@@ -300,6 +300,16 @@ class SupportedFormatsTest extends TestCase
         $this->assertSame(1024 ** 3, SupportedFormats::SPLAT_MAX_BYTES);
     }
 
+    /** DWG drawings, under the type AutoCAD gives them; the registered image/vnd.dwg is taken too, but not given, as picture apps would claim it. */
+    public function testDwgIsSupported(): void
+    {
+        $this->assertSame('application/acad', SupportedFormats::EXT_MIME_MAP['dwg'][0]);
+        $this->assertContains('image/vnd.dwg', SupportedFormats::EXT_MIME_MAP['dwg']);
+        $this->assertSame('application/acad', SupportedFormats::CONTENT_TYPE_MAP['dwg']);
+        $this->assertTrue(SupportedFormats::isSupported('dwg'));
+        $this->assertMatchesRegularExpression(SupportedFormats::getPreviewMimeRegex(), 'application/acad');
+    }
+
     /** OpenSCAD designs, under the type they are known by; none is registered (src/openscad/). */
     public function testOpenScadIsSupported(): void
     {

@@ -1,5 +1,10 @@
+import { fileURLToPath } from "node:url";
 import { createAppConfig } from "@nextcloud/vite-config";
 import { occtNoEval } from "./scripts/occt-no-eval.mjs";
+import { libredwgNoEval } from "./scripts/libredwg-no-eval.mjs";
+
+// The workers that bundle no loader with emscripten glue to rewrite: print check, point clouds, OpenSCAD
+const NO_GLUE_WORKERS = /[\\/]src[\\/](printCheck[\\/]printCheck|pointclouds[\\/]pointCloud|openscad[\\/]scad)\.worker\.js$/;
 
 // Every file of a worker's bundle (see `worker` below): the background thumbnail worker's,
 // the print-check worker's, the point-cloud worker's and OpenSCAD's
@@ -48,9 +53,17 @@ const appConfig = createAppConfig(
     },
     // Decoder assets are now copied by scripts/copy-decoders.mjs via prebuild script
     config: {
+      resolve: {
+        alias: {
+          // LibreDWG's bare emscripten glue (src/drawings/libredwg.js). The package exports only
+          // its own wrapper, which turns a drawing into objects the app would not use.
+          "@mlightcad/libredwg-web/wasm/libredwg-web.js": fileURLToPath(new URL("./node_modules/@mlightcad/libredwg-web/wasm/libredwg-web.js", import.meta.url)),
+        },
+      },
       // The OCCT glue compiles its bindings with `new Function`, which Nextcloud's CSP
       // blocks; rewrite it to closures as it is bundled (#169).
-      plugins: [occtNoEval()],
+      // LibreDWG's glue (DWG drawings) is the same kind of build, and gets the same repair.
+      plugins: [occtNoEval(), libredwgNoEval()],
       // The background thumbnail worker (src/thumbnails/thumbnail.worker.js), the
       // print-check worker (src/printCheck/printCheck.worker.js), the point-cloud worker
       // (src/pointclouds/pointCloud.worker.js) and OpenSCAD's (src/openscad/scad.worker.js) are each bundled on their own, with none of the main build's plugins or output names. It is a module
@@ -58,8 +71,8 @@ const appConfig = createAppConfig(
       // every other chunk. The OCCT glue it bundles needs the same rewrite as above.
       worker: {
         format: 'es',
-        // Only the thumbnail worker bundles the OCCT loader, so the others have no glue to rewrite
-        plugins: () => [occtNoEval({ exemptEntry: /[\\/]src[\\/](printCheck[\\/]printCheck|pointclouds[\\/]pointCloud|openscad[\\/]scad)\.worker\.js$/ })],
+        // Only the thumbnail worker bundles the OCCT and DWG loaders, so the others have no glue to rewrite
+        plugins: () => [occtNoEval({ exemptEntry: NO_GLUE_WORKERS }), libredwgNoEval({ exemptEntry: NO_GLUE_WORKERS })],
         rollupOptions: {
           output: {
             entryFileNames: (chunk) => `js/${workerPrefix(chunk)}-[hash].mjs`,
