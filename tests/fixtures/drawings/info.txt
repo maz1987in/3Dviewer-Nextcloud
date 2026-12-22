@@ -21,8 +21,11 @@ sample_2018.dwg   AutoCAD 2018 DWG: three lines, a circle, a polyline and a text
 sample_2000.dwg   The same drawing as an AutoCAD 2000 DWG.
 sample_2018.dxf   The same drawing as LibreDWG's project saved it in DXF: what the two DWGs
                   must read as once converted.
+example_2007.dwg  An AutoCAD 2007 DWG (AC1021) of 456 KB, with layers "Tavolo 2" and "Tavolo 3":
+                  large enough that LibreDWG's memory has to grow to convert it.
 
 SHA-256:
 4b8d9b1396a6d0decaa328dfc7cf17a09f2afa716ff8f40e9ca62ad1f1504ffa  sample_2000.dwg
 cbbac87415e5fc90ab8b0fad2df7cdbf6dda55907c7bf58694a7606d008ad4ef  sample_2018.dwg
 9618b5cef57867bee4c5b23898e653f0c5f2ba04c0ec729eb3dec73bb7175410  sample_2018.dxf
+fe2d27229f67ae801b64cc01b50d4f7cdf53770de3e23640be9c24a14de5bc12  example_2007.dwg

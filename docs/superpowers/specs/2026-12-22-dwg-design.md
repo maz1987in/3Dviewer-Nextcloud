@@ -42,7 +42,9 @@ DWG is AutoCAD's own format and the one CAD drawings are most often kept and sen
 - **`src/drawings/dwgConverter.js`**: `dwgConverter(create)` returns the converter. It imports nothing, so a test can run it with the real module in Node.
   - It writes the file to the module's in-memory file system, converts, reads the DXF and removes both files.
   - A critical error code (128 or more in LibreDWG), or no output, throws. Lesser codes, which LibreDWG returns for objects it skipped, don't. 8192 says it ran out of memory, in words the viewer reports as "too large".
-  - After a conversion throws inside the module (an Emscripten abort), or the module fails to load, it is made again for the next file.
+  - Every file gets a module of its own, made from the WASM compiled once, so a module LibreDWG aborted in, or grew to a large heap for, goes with its file (found in review: a kept module held the most memory any file took for as long as the page was open).
+  - A module that couldn't be made, as when its WASM can't be fetched, is thrown as it was, not as a damaged file, so the thumbnail worker tries the file again later.
+- **`scripts/libredwg-memory.mjs`**: the published WASM starts with 1 GB of memory, which a phone or a 32-bit browser may fail to reserve (found in review). `copy-decoders.mjs` lowers the minimum to 16 MB; its data and stack end below 7.4 MB and the heap still grows to 4 GB.
 - **`src/loaders/types/dwg.js`**: a `DxfLoader` for `dwg` that converts first and names the format "DWG" in its errors. `DxfLoader` takes the format's name from the subclass.
 - **Registration**, wherever DXF is registered:
   - `SupportedFormats.php`: `dwg` → `application/acad`, also accepting `image/vnd.dwg`, `image/x-dwg` and `application/x-acad`. The IANA type is `image/vnd.dwg`, which picture apps would claim, so the primary type follows DXF's `application/dxf`.

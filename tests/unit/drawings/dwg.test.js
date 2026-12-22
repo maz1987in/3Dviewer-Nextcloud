@@ -4,8 +4,9 @@
 /**
  * DWG drawings through LibreDWG's WebAssembly, as the app ships it: the glue rewritten so it
  * needs no `unsafe-eval`, run where code generation from strings is forbidden, as it is under
- * Nextcloud's Content Security Policy. The two DWGs are LibreDWG's own sample drawing in two
- * versions; its DXF copy of the same drawing says what they must read as.
+ * Nextcloud's Content Security Policy, and the WASM made to start with 16 MB of memory rather
+ * than 1 GB. The two samples are LibreDWG's own drawing in two versions; its DXF copy of the
+ * same drawing says what they must read as.
  */
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -15,29 +16,33 @@ import url from 'node:url'
 import opentype from 'opentype.js'
 import { readDxf } from '../../../src/drawings/readDxf.js'
 import { libredwgNoEval, stripDynamicExecution } from '../../../scripts/libredwg-no-eval.mjs'
+import { lowerInitialMemory, memoryOf } from '../../../scripts/libredwg-memory.mjs'
 
 const ROOT = process.cwd()
 const WASM = path.join(ROOT, 'node_modules/@mlightcad/libredwg-web/wasm')
 const FIXTURES = path.join(ROOT, 'tests/fixtures/drawings')
 const glue = () => fs.readFileSync(path.join(WASM, 'libredwg-web.js'), 'utf8')
+const published = () => fs.readFileSync(path.join(WASM, 'libredwg-web.wasm'))
 
 /**
- * Convert files in a child process, through the app's converter, one module for them all.
+ * Convert files in a child process, through the app's converter.
  *
  * @param {string} source - The glue to run
  * @param {boolean} banEval - Forbid compiling code from strings, as the CSP does
  * @param {string[]} inputs - Paths of the files, converted in this order
+ * @param {Buffer} [wasm] - The WebAssembly, as the app serves it unless said
  * @return {{status: number, output: string, results: ?Array<{error?: string, dxf?: Buffer}>}}
  */
-function convert(source, banEval, inputs) {
+function convert(source, banEval, inputs, wasm = lowerInitialMemory(published())) {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'libredwg-'))
 	try {
 		fs.writeFileSync(path.join(dir, 'glue.mjs'), source)
+		fs.writeFileSync(path.join(dir, 'libredwg-web.wasm'), wasm)
 		fs.writeFileSync(path.join(dir, 'run.mjs'), `
 			import fs from 'node:fs'
 			import createModule from './glue.mjs'
 			import { dwgConverter } from ${JSON.stringify(url.pathToFileURL(path.join(ROOT, 'src/drawings/dwgConverter.js')).href)}
-			const convert = dwgConverter(() => createModule({ wasmBinary: fs.readFileSync(${JSON.stringify(path.join(WASM, 'libredwg-web.wasm'))}) }))
+			const convert = dwgConverter(() => createModule({ wasmBinary: fs.readFileSync(${JSON.stringify(path.join(dir, 'libredwg-web.wasm'))}) }))
 			const results = []
 			for (const [i, input] of ${JSON.stringify(inputs)}.entries()) {
 				const bytes = fs.readFileSync(input)
@@ -106,6 +111,17 @@ test('an AutoCAD 2018 and an AutoCAD 2000 DWG read as their drawing\'s DXF copy,
 	expect(output).not.toMatch(/EvalError/)
 }, 120000)
 
+test('an AutoCAD 2007 DWG large enough that the memory has to grow converts, the samples before and after it too', async () => {
+	const names = ['sample_2018.dwg', 'example_2007.dwg', 'sample_2000.dwg']
+	const { status, results } = convert(stripDynamicExecution(glue()), true, names.map((name) => path.join(FIXTURES, name)))
+
+	expect([status, results?.map((r) => r.error ?? 'ok')]).toEqual([0, ['ok', 'ok', 'ok']])
+	const { layers, flat } = await drawn(results[1].dxf)
+	expect(flat).toBe(true)
+	expect(layers.map(([name]) => name)).toEqual(expect.arrayContaining(['Tavolo 2', 'Tavolo 3']))
+	expect(results[2].dxf.equals(results[0].dxf)).toBe(false)
+}, 120000)
+
 test('a file that isn\'t a DWG is refused, and the next one still converts', () => {
 	const notDwg = path.join(FIXTURES, 'info.txt')
 	const { results } = convert(stripDynamicExecution(glue()), true, [notDwg, path.join(FIXTURES, 'sample_2018.dwg')])
@@ -142,5 +158,29 @@ describe('libredwgNoEval, the build\'s plugin', () => {
 		plugin.buildStart()
 
 		expect(() => plugin.transform('var x = new Function("a", "return a")', GLUE_ID)).toThrow(/libredwg-no-eval/)
+	})
+})
+
+describe('lowerInitialMemory, applied as the WASM is copied', () => {
+	test('LibreDWG as published asks for 1 GB before it reads a byte, which is why', () => {
+		expect(memoryOf(published())).toEqual({ initial: 16384, maximum: 65536 })
+	})
+
+	test('starts it at 16 MB, may still grow to 4 GB, and changes nothing else', () => {
+		const before = published()
+		const after = lowerInitialMemory(before)
+
+		expect(memoryOf(after)).toEqual({ initial: 256, maximum: 65536 })
+		expect(after.length).toBe(before.length)
+		const changed = [...after.keys()].filter((i) => after[i] !== before[i])
+		expect(changed.length).toBeGreaterThan(0)
+		expect(changed.length).toBeLessThanOrEqual(3)
+		expect(before).toEqual(published())
+	})
+
+	test('refuses to start it below what its data and stack take, and a file that is no WebAssembly', () => {
+		// Its stack ends at 7.4 MB, 113 pages
+		expect(() => lowerInitialMemory(published(), 64)).toThrow(/libredwg-memory/)
+		expect(() => lowerInitialMemory(Buffer.from('not a module'))).toThrow(/libredwg-memory/)
 	})
 })

@@ -22,14 +22,21 @@ class DwgLoader extends DxfLoader {
 	 * @return {Promise<object>} Load result
 	 */
 	async loadModel(arrayBuffer, context) {
+		// LibreDWG's chunk, or its WebAssembly, that can't be fetched is thrown as it is: a
+		// network failure, not the file's, which the thumbnailer tries again later
+		const { dwgToDxf } = await import('../../drawings/libredwg.js')
 		let dxf
 		try {
-			const { dwgToDxf } = await import('../../drawings/libredwg.js')
 			dxf = await dwgToDxf(arrayBuffer)
 		} catch (error) {
+			if (!/^LibreDWG /.test(error?.message ?? '')) {
+				throw error
+			}
 			throw unreadable(this.format, error)
 		}
-		return super.loadModel(dxf.buffer.slice(dxf.byteOffset, dxf.byteOffset + dxf.byteLength), context)
+		// A buffer of its own, which FS.readFile makes, is handed on without a copy
+		const whole = dxf.byteOffset === 0 && dxf.byteLength === dxf.buffer.byteLength
+		return super.loadModel(whole ? dxf.buffer : dxf.buffer.slice(dxf.byteOffset, dxf.byteOffset + dxf.byteLength), context)
 	}
 
 }

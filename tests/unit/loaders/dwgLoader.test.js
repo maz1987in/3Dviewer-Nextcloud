@@ -68,3 +68,24 @@ test('a file too large for LibreDWG\'s memory says the model is too large', asyn
 
 	expect(error.type ?? error.errorType).toBe(ERROR_TYPES.MEMORY)
 })
+
+test('LibreDWG that can\'t be fetched is passed on as it is, so it isn\'t taken for a damaged file', async () => {
+	const failed = new TypeError('Failed to fetch /apps/threedviewer/libredwg/libredwg-web.wasm (404)')
+	dwgToDxf.mockRejectedValueOnce(failed)
+
+	const error = await new DwgLoader().loadModel(new ArrayBuffer(8), {}).catch((e) => e)
+
+	expect(error).toBe(failed)
+})
+
+test('a chunk that can\'t be imported is passed on as it is', async () => {
+	jest.resetModules()
+	jest.doMock('../../../src/drawings/libredwg.js', () => {
+		throw new TypeError('Failed to fetch dynamically imported module: libredwg-x.chunk.mjs')
+	})
+	const { default: Fresh } = await import('../../../src/loaders/types/dwg.js')
+
+	const error = await new Fresh().loadModel(new ArrayBuffer(8), {}).catch((e) => e)
+
+	expect(error.message).toMatch(/dynamically imported module/)
+})

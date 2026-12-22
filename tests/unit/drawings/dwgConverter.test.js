@@ -3,8 +3,9 @@
  */
 /**
  * Turning a DWG into DXF with LibreDWG: what counts as a failure, what is cleaned up, and
- * that a module LibreDWG aborted in is not used again. The module here is a stand-in with
- * the calls the real one has; dwg.test.js runs the real one.
+ * that every file gets a module of its own, so none LibreDWG aborted in or grew large for is
+ * used again. The module here is a stand-in with the calls the real one has; dwg.test.js
+ * runs the real one.
  */
 import { dwgConverter } from '../../../src/drawings/dwgConverter.js'
 
@@ -65,28 +66,47 @@ test('refuses a file LibreDWG wrote nothing for', async () => {
 	await expect(convert(new ArrayBuffer(4))).rejects.toThrow(/no DXF/)
 })
 
-test('makes a new module after LibreDWG aborts in one, and keeps one that works', async () => {
-	let aborts = 1
-	const create = jest.fn(async () => fakeModule((files, input, output) => {
-		if (aborts-- > 0) {
+test('makes a module for every file, so one LibreDWG aborted in is not used again', async () => {
+	const modules = [
+		fakeModule(() => {
 			throw new Error('Aborted(RuntimeError: unreachable)')
-		}
-		return writes(0)(files, input, output)
-	}))
+		}),
+		fakeModule(writes(0)),
+		fakeModule(writes(0)),
+	]
+	const create = jest.fn(async () => modules.shift())
 	const convert = dwgConverter(create)
 
-	await expect(convert(new ArrayBuffer(4))).rejects.toThrow(/Aborted/)
+	const aborted = await convert(new ArrayBuffer(4)).catch((error) => error)
 	await expect(convert(new ArrayBuffer(4))).resolves.toBeInstanceOf(Uint8Array)
 	await expect(convert(new ArrayBuffer(4))).resolves.toBeInstanceOf(Uint8Array)
-	expect(create).toHaveBeenCalledTimes(2)
+	expect(create).toHaveBeenCalledTimes(3)
+	// The file's doing, so it is named as LibreDWG's verdict on it
+	expect(aborted.message).toMatch(/^LibreDWG .*Aborted\(RuntimeError: unreachable\)/)
+	expect(aborted.cause.message).toBe('Aborted(RuntimeError: unreachable)')
 })
 
-test('tries again to make the module after it failed to load', async () => {
+test('two files at once each get their own module', async () => {
+	const made = []
+	const convert = dwgConverter(async () => {
+		const module = fakeModule(writes(0))
+		made.push(module)
+		return module
+	})
+
+	await Promise.all([convert(new ArrayBuffer(4)), convert(new ArrayBuffer(4))])
+
+	expect(made).toHaveLength(2)
+	expect(made[0]).not.toBe(made[1])
+})
+
+test('passes on a module that failed to load as it is, not as LibreDWG\'s verdict, and tries again', async () => {
 	const create = jest.fn()
-		.mockRejectedValueOnce(new Error('libredwg-web.wasm: 404'))
+		.mockRejectedValueOnce(new TypeError('Failed to fetch libredwg-web.wasm (404)'))
 		.mockResolvedValue(fakeModule(writes(0)))
 	const convert = dwgConverter(create)
 
-	await expect(convert(new ArrayBuffer(4))).rejects.toThrow(/404/)
+	const error = await convert(new ArrayBuffer(4)).catch((e) => e)
+	expect(error.message).toBe('Failed to fetch libredwg-web.wasm (404)')
 	await expect(convert(new ArrayBuffer(4))).resolves.toBeInstanceOf(Uint8Array)
 })

@@ -13,6 +13,7 @@ import path from 'node:path'
 import url from 'node:url'
 import { stripDynamicExecution as rhino3dmNoEval } from './rhino3dm-no-eval.mjs'
 import { stripDynamicExecution as occtNoEval } from './occt-no-eval.mjs'
+import { lowerInitialMemory } from './libredwg-memory.mjs'
 
 const root = path.resolve(path.dirname(url.fileURLToPath(import.meta.url)), '..')
 
@@ -87,6 +88,8 @@ const fileGlobs = {
 const transforms = {
   'basis/basis_transcoder.js': (code) => occtNoEval(code, 'basis_transcoder'),
   'rhino3dm/rhino3dm.js': rhino3dmNoEval,
+  // Starts with 16 MB of memory rather than 1 GB, which a phone may not be able to reserve
+  'libredwg/libredwg-web.wasm': { binary: true, apply: lowerInitialMemory },
 }
 
 // Files the build must not finish without. A missing decoder elsewhere degrades one
@@ -94,6 +97,8 @@ const transforms = {
 const required = [
   'rhino3dm/rhino3dm.js',
   'rhino3dm/rhino3dm.wasm',
+  // Its glue is bundled, so without the WASM every DWG would fail only in the browser
+  'libredwg/libredwg-web.wasm',
 ]
 
 /** An error that must fail the build rather than be warned about. */
@@ -112,7 +117,9 @@ async function copyIfExists(src, dest, transform) {
   if (transform) {
     let code
     try {
-      code = transform(await fs.readFile(src, 'utf8'))
+      code = transform.binary
+        ? transform.apply(await fs.readFile(src))
+        : transform(await fs.readFile(src, 'utf8'))
     } catch (err) {
       throw new FatalError(`${path.relative(root, src)}: ${err.message}`)
     }
