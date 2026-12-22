@@ -96,6 +96,37 @@ class TextureTest extends DrawingTestCase
     }
 
     #[RequiresPhpExtension('gd')]
+    public function testHowOpaqueItIs(): void
+    {
+        $alpha = static function (string $picture, float $u, Sampler $sampler = new Sampler()): float {
+            $texture = Texture::open($picture);
+            self::assertNotNull($texture);
+
+            return $texture->alpha($u, 0.5, self::CLOSE, $sampler);
+        };
+        $halves = self::picture([[[200, 50, 20, 0], [200, 50, 20, 255]]]);
+        $nearest = new Sampler(large: Sampler::NEAREST);
+
+        $this->assertEqualsWithDelta(0.0, $alpha($halves, 0.25, $nearest), 0.001);
+        $this->assertEqualsWithDelta(1.0, $alpha($halves, 0.75, $nearest), 0.001);
+        // Between its pixels, as its colour is
+        $this->assertEqualsWithDelta(0.5, $alpha($halves, 0.5), 0.01);
+        // A picture with no alpha is solid
+        $this->assertEqualsWithDelta(1.0, $alpha(self::picture([[[200, 50, 20]]]), 0.5), 0.001);
+
+        // The see-through colour of a picture of few colours is clear
+        $palette = imagecreate(2, 1);
+        $orange = imagecolorallocate($palette, 250, 120, 10);
+        imagesetpixel($palette, 1, 0, imagecolorallocate($palette, 10, 20, 30));
+        imagecolortransparent($palette, $orange);
+        ob_start();
+        imagepng($palette);
+        $few = (string) ob_get_clean();
+        $this->assertEqualsWithDelta(0.0, $alpha($few, 0.25, $nearest), 0.001);
+        $this->assertEqualsWithDelta(1.0, $alpha($few, 0.75, $nearest), 0.001);
+    }
+
+    #[RequiresPhpExtension('gd')]
     public function testAPhotoToBeTurnedIsLeftToTheBrowser(): void
     {
         ob_start();

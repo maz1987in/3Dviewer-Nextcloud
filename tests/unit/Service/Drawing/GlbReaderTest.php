@@ -93,6 +93,15 @@ class GlbReaderTest extends DrawingTestCase
         return self::picture([[[220, 30, 30], [30, 180, 40]], [[40, 60, 210], [230, 210, 40]]]);
     }
 
+    /**
+     * @param int $blue How opaque the blue is, which the cube's front shows
+     * @return string fourColors(), with an alpha
+     */
+    private static function fourColorsWith(int $blue): string
+    {
+        return self::picture([[[220, 30, 30, 255], [30, 180, 40, 255]], [[40, 60, 210, $blue], [230, 210, 40, 255]]]);
+    }
+
     private static function drawn(string $glb): string
     {
         return self::draw((new GlbReader())->read($glb, self::deadline()));
@@ -143,6 +152,49 @@ class GlbReaderTest extends DrawingTestCase
         self::assertColor($colors[0], $png, self::FRONT, 3);
         self::assertColor($colors[1], $png, self::TOP, 3);
         self::assertColor($colors[2], $png, self::RIGHT, 3);
+    }
+
+    /** @return array<string, array{string, bool, array{int, int, int}}> Whether the front shows its blue, and the top's green */
+    public static function masks(): array
+    {
+        $mask = static fn (array $more = []): array => $more + ['alphaMode' => 'MASK'];
+        $factor = static fn (float $alpha): array => ['pbrMetallicRoughness' => ['baseColorTexture' => ['index' => 0], 'baseColorFactor' => [1, 1, 1, $alpha], 'metallicFactor' => 0, 'roughnessFactor' => 0.5]];
+
+        $green = [32, 157, 39];
+
+        return [
+            'clear' => [self::textured([self::fourColorsWith(0)], $mask()), false, $green],
+            'opaque enough' => [self::textured([self::fourColorsWith(153)], $mask()), true, $green],
+            'not opaque enough for its cutoff' => [self::textured([self::fourColorsWith(153)], $mask(['alphaCutoff' => 0.7])), false, $green],
+            'made clearer by its factor' => [self::textured([self::fourColorsWith(153)], $mask($factor(0.8))), false, $green],
+            'a cutoff of none' => [self::textured([self::fourColorsWith(0)], $mask(['alphaCutoff' => 0])), true, $green],
+            'clear, in a material that is not a mask' => [self::textured([self::fourColorsWith(0)]), true, $green],
+            'clear, unlit' => [self::textured([self::fourColorsWith(0)], $mask(['extensions' => ['KHR_materials_unlit' => new \stdClass()]]), ['extensionsUsed' => ['KHR_materials_unlit']]), false, [30, 180, 40]],
+        ];
+    }
+
+    /** A material whose alpha is a mask is cut out where it is clear, as three's alphaTest does */
+    #[DataProvider('masks')]
+    #[RequiresPhpExtension('gd')]
+    /** @param array{int, int, int} $green */
+    public function testIsCutOutWhereItsMaskIsClear(string $glb, bool $shown, array $green): void
+    {
+        $this->assertTrue((new GlbReader())->accepts($glb));
+        $png = self::drawn($glb);
+
+        if ($shown) {
+            $this->assertSame(255, self::pixel($png, self::FRONT)[3]);
+        } else {
+            // The inside of the cube faces away, so nothing is seen through it
+            $this->assertSame(0, self::pixel($png, self::FRONT)[3]);
+        }
+        // The green, which is opaque, is drawn where the blue is not
+        self::assertColor($green, $png, self::TOP, 3);
+    }
+
+    public function testAMaskOfItsFactorAloneDrawsItWhole(): void
+    {
+        $this->assertSame(self::drawn(self::glb()), self::drawn(self::glb(['materials.0.alphaMode' => 'MASK', 'materials.0.alphaCutoff' => 0.4, 'materials.0.pbrMetallicRoughness.baseColorFactor' => [1, 0.25, 0, 0.5]])));
     }
 
     public function testIsAsLargeAsTheBrowserTakesItToBe(): void
@@ -215,6 +267,10 @@ class GlbReaderTest extends DrawingTestCase
             'gloss by a texture' => [['materials.0.extensions' => ['KHR_materials_specular' => ['specularTexture' => ['index' => 0]]]]],
             'one that reflects its colour whole' => [['materials.0.extensions' => ['KHR_materials_ior' => ['ior' => 0]]]],
             'see-through' => [['materials.0.alphaMode' => 'BLEND']],
+            'a mask its factor makes clear' => [['materials.0.alphaMode' => 'MASK', 'materials.0.pbrMetallicRoughness.baseColorFactor' => [1, 1, 1, 0.3]]],
+            'a mask with a cutoff in words' => [['materials.0.alphaMode' => 'MASK', 'materials.0.alphaCutoff' => 'half']],
+            'a mask with alpha in its corners\' colours' => [['materials.0.alphaMode' => 'MASK', $primitive . 'attributes.COLOR_0' => 2, 'accessors.2' => ['bufferView' => 0, 'componentType' => 5126, 'count' => 8, 'type' => 'VEC4']]],
+            'an alpha mode it does not know' => [['materials.0.alphaMode' => 'DITHER']],
             'compressed' => [['extensionsUsed' => ['KHR_draco_mesh_compression']]],
             'bones' => [['nodes.0.skin' => 0]],
             'shapes it changes to' => [[$primitive . 'targets' => [['POSITION' => 0]]]],

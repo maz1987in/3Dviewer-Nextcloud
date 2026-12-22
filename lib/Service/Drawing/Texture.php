@@ -86,6 +86,48 @@ final class Texture
      */
     public function at(float $u, float $v, array $steps, Sampler $sampler, array $values): array
     {
+        $read = $this->read($u, $v, $steps, $sampler);
+        if (count($read) === 1) {
+            $color = $read[0];
+
+            return [$values[($color >> 16) & 0xFF], $values[($color >> 8) & 0xFF], $values[$color & 0xFF]];
+        }
+        [$a, $b, $c, $d, $ofA, $ofB, $ofC, $ofD] = $read;
+
+        return [
+            $values[($a >> 16) & 0xFF] * $ofA + $values[($b >> 16) & 0xFF] * $ofB + $values[($c >> 16) & 0xFF] * $ofC + $values[($d >> 16) & 0xFF] * $ofD,
+            $values[($a >> 8) & 0xFF] * $ofA + $values[($b >> 8) & 0xFF] * $ofB + $values[($c >> 8) & 0xFF] * $ofC + $values[($d >> 8) & 0xFF] * $ofD,
+            $values[$a & 0xFF] * $ofA + $values[$b & 0xFF] * $ofB + $values[$c & 0xFF] * $ofC + $values[$d & 0xFF] * $ofD,
+        ];
+    }
+
+    /**
+     * How opaque it is at a place, read as at() reads its colour: 1 where it is solid, 0 where
+     * it is clear. GD keeps seven bits of it, 127 for clear.
+     *
+     * @param array{float, float, float, float} $steps As at() takes them
+     */
+    public function alpha(float $u, float $v, array $steps, Sampler $sampler): float
+    {
+        $read = $this->read($u, $v, $steps, $sampler);
+        $clear = static fn (int $color): int => ($color >> 24) & 0x7F;
+        if (count($read) === 1) {
+            return 1 - $clear($read[0]) / 127;
+        }
+        [$a, $b, $c, $d, $ofA, $ofB, $ofC, $ofD] = $read;
+
+        return 1 - ($clear($a) * $ofA + $clear($b) * $ofB + $clear($c) * $ofC + $clear($d) * $ofD) / 127;
+    }
+
+    /**
+     * The pixels a place is read from: the nearest, or the four around it and how much of
+     * the place is each one's.
+     *
+     * @param array{float, float, float, float} $steps
+     * @return array{int}|array{int, int, int, int, float, float, float, float}
+     */
+    private function read(float $u, float $v, array $steps, Sampler $sampler): array
+    {
         $image = $this->levels[0];
         $width = imagesx($image);
         $height = imagesy($image);
@@ -117,9 +159,7 @@ final class Texture
         }
 
         if ($nearest) {
-            $color = (int) imagecolorat($image, Sampler::within((int) floor($x), $width, $sampler->wrapU), Sampler::within((int) floor($y), $height, $sampler->wrapV));
-
-            return [$values[($color >> 16) & 0xFF], $values[($color >> 8) & 0xFF], $values[$color & 0xFF]];
+            return [(int) imagecolorat($image, Sampler::within((int) floor($x), $width, $sampler->wrapU), Sampler::within((int) floor($y), $height, $sampler->wrapV))];
         }
 
         $left = (int) floor($x - 0.5);
@@ -139,11 +179,7 @@ final class Texture
         $ofD = $toRight * $toBottom;
         $ofA = 1 - $ofB - $ofC - $ofD;
 
-        return [
-            $values[($a >> 16) & 0xFF] * $ofA + $values[($b >> 16) & 0xFF] * $ofB + $values[($c >> 16) & 0xFF] * $ofC + $values[($d >> 16) & 0xFF] * $ofD,
-            $values[($a >> 8) & 0xFF] * $ofA + $values[($b >> 8) & 0xFF] * $ofB + $values[($c >> 8) & 0xFF] * $ofC + $values[($d >> 8) & 0xFF] * $ofD,
-            $values[$a & 0xFF] * $ofA + $values[$b & 0xFF] * $ofB + $values[$c & 0xFF] * $ofC + $values[$d & 0xFF] * $ofD,
-        ];
+        return [$a, $b, $c, $d, $ofA, $ofB, $ofC, $ofD];
     }
 
     /**
@@ -172,7 +208,7 @@ final class Texture
         if ($clear < 0 || $clear >= imagecolorstotal($image)) {
             return imagepalettetotruecolor($image) ? $image : null;
         }
-        // GD would make its see-through colour black. A browser shows it as it is
+        // GD would make its see-through colour black. A browser keeps it as it is, and clear
         /** @var array{red: int, green: int, blue: int} $color */
         $color = imagecolorsforindex($image, $clear);
         $whole = imagecreatetruecolor(imagesx($image), imagesy($image));
@@ -180,7 +216,7 @@ final class Texture
             return null;
         }
         imagealphablending($whole, false);
-        imagefill($whole, 0, 0, ($color['red'] << 16) | ($color['green'] << 8) | $color['blue']);
+        imagefill($whole, 0, 0, (127 << 24) | ($color['red'] << 16) | ($color['green'] << 8) | $color['blue']);
         imagecopy($whole, $image, 0, 0, 0, 0, imagesx($image), imagesy($image));
 
         return $whole;
