@@ -16,16 +16,36 @@ const drawing = (entities, blocks = {}) => ({ entities, blocks })
 const chars = (dxf) => [...textChars(dxf)].sort()
 
 describe('textChars', () => {
-	test('reads TEXT, ATTRIB, ATTDEF and DIMENSION text, and nothing of other entities', () => {
+	test('reads TEXT, ATTRIB and ATTDEF text, and nothing of other entities', () => {
 		const dxf = drawing([
 			{ type: 'TEXT', text: 'ab' },
 			{ type: 'ATTRIB', text: 'c' },
 			{ type: 'ATTDEF', text: 'd' },
-			{ type: 'DIMENSION', text: 'e' },
 			{ type: 'LINE', layer: 'f' },
 		])
 
-		expect(chars(dxf)).toEqual(['a', 'b', 'c', 'd', 'e'])
+		expect(chars(dxf)).toEqual(['a', 'b', 'c', 'd'])
+	})
+
+	test('reads a dimension\'s measured value, which is no text of the file, and its own text', () => {
+		expect(chars(drawing([{ type: 'DIMENSION' }]))).toEqual(expect.arrayContaining([...'0123456789.']))
+		expect(chars(drawing([{ type: 'DIMENSION', text: '<> 寸' }]))).toEqual(expect.arrayContaining(['寸']))
+	})
+
+	test('reads the suffix a dimension style or the file gives measured values', () => {
+		const dxf = {
+			...drawing([{ type: 'DIMENSION', xdata: { ACAD: { DSTYLE: { values: [{ code: 1070, value: 3 }, { code: 1000, value: '<> 公尺' }] } } } }]),
+			header: { $DIMPOST: '<> 毫米' },
+			tables: { dimstyle: { dimStyles: { ISO: { name: 'ISO', DIMPOST: 'mm' }, KS: { name: 'KS', DIMPOST: '<> 밀리' } } } },
+		}
+
+		expect(chars(dxf)).toEqual(expect.arrayContaining(['毫', '米', '公', '尺', 'm', '밀', '리']))
+	})
+
+	test('reads no dimension suffix when the drawing has no dimension', () => {
+		const dxf = { ...drawing([{ type: 'LINE' }]), header: { $DIMPOST: '毫米' }, tables: { dimstyle: { dimStyles: { KS: { name: 'KS', DIMPOST: '밀리' } } } } }
+
+		expect(chars(dxf)).toEqual([])
 	})
 
 	test('reads MTEXT without its formatting codes', () => {

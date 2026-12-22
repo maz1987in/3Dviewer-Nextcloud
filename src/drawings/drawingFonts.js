@@ -16,17 +16,34 @@ import { logger } from '../utils/logger.js'
 /** The entities whose text dxf-viewer draws. */
 const TEXT_ENTITIES = new Set(['TEXT', 'MTEXT', 'ATTRIB', 'ATTDEF', 'DIMENSION'])
 
+/** What dxf-viewer writes a measured value with: digits, and either decimal separator. */
+const MEASURED = '0123456789.,'
+
+/**
+ * The suffixes a dimension's value may be given (DIMPOST, as in `<> mm`): the file's, each
+ * dimension style's, and a dimension's own overrides. All of them, whichever applies.
+ *
+ * @param {object} dxf - The parsed file
+ * @param {object[]} dimensions - Its DIMENSION entities
+ * @return {string[]} The suffixes
+ */
+function dimensionSuffixes(dxf, dimensions) {
+	const styles = Object.values(dxf.tables?.dimstyle?.dimStyles ?? {}).map((style) => style.DIMPOST)
+	const overrides = dimensions.flatMap((entity) => (entity.xdata?.ACAD?.DSTYLE?.values ?? []).map(({ value }) => value))
+	return [dxf.header?.$DIMPOST, ...styles, ...overrides].filter((value) => typeof value === 'string')
+}
+
 /**
  * @param {object} entity - A text entity
- * @return {string[]} Its text as dxf-viewer draws it, `\U+4E2D` read as 中
+ * @return {string[]} Its text as dxf-viewer reads it, before `\U+4E2D` is read as 中
  */
 function textsOf(entity) {
 	if (entity.type !== 'MTEXT') {
-		return [ParseSpecialChars(entity.text)]
+		return [entity.text]
 	}
 	const parser = new MTextFormatParser()
 	parser.Parse(entity.text)
-	return Array.from(parser.GetText(), (text) => ParseSpecialChars(text))
+	return Array.from(parser.GetText())
 }
 
 /**
@@ -38,26 +55,29 @@ function textsOf(entity) {
  */
 export function textChars(dxf) {
 	const chars = new Set()
-	const entities = [dxf.entities ?? [], ...Object.values(dxf.blocks ?? {}).map((block) => block.entities ?? [])]
-	for (const list of entities) {
-		for (const entity of list) {
-			if (!TEXT_ENTITIES.has(entity.type) || typeof entity.text !== 'string') {
-				continue
-			}
-			let texts
-			try {
-				texts = textsOf(entity)
-			} catch {
-				continue // dxf-viewer leaves it out too
-			}
-			for (const text of texts) {
-				for (const char of text) {
-					if (char.codePointAt(0) >= 0x20) {
-						chars.add(char)
-					}
-				}
+	const add = (text) => {
+		for (const char of ParseSpecialChars(text)) {
+			if (char.codePointAt(0) >= 0x20) {
+				chars.add(char)
 			}
 		}
+	}
+	const entities = [dxf.entities ?? [], ...Object.values(dxf.blocks ?? {}).map((block) => block.entities ?? [])].flat()
+	for (const entity of entities) {
+		if (!TEXT_ENTITIES.has(entity.type) || typeof entity.text !== 'string') {
+			continue
+		}
+		try {
+			textsOf(entity).forEach(add)
+		} catch {
+			// dxf-viewer leaves it out too
+		}
+	}
+	// A dimension drawn from its points has no text in the file: dxf-viewer writes its value
+	const dimensions = entities.filter((entity) => entity.type === 'DIMENSION')
+	if (dimensions.length > 0) {
+		add(MEASURED)
+		dimensionSuffixes(dxf, dimensions).forEach(add)
 	}
 	return chars
 }

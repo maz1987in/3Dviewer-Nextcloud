@@ -17,8 +17,17 @@ describe('slicesFor', () => {
 		}
 	})
 
-	test('takes Han from the Chinese font, and Hangul from the Korean one', () => {
+	test('finds what the Chinese font lacks in the Japanese and Korean ones', () => {
+		// Half-width katakana (ﾅｯﾄ, a nut), kanji such as 楕 (楕円, an ellipse), Korean Hanja
+		// as EUC-KR decodes them, and unit symbols
+		for (const char of ['ﾅ', 'ﾈ', '楕', '罫', '糎', '豈', '㎥', '㎾', 'ヸ']) {
+			expect([char, slicesFor([char]).length]).toEqual([char, 1])
+		}
+	})
+
+	test('takes each character from the first font that has it: Chinese, Japanese, Korean', () => {
 		expect(slicesFor(['語'])[0]).toMatch(/^sc-\d+$/)
+		expect(slicesFor(['ﾅ'])[0]).toMatch(/^jp-\d+$/)
 		expect(slicesFor(['글'])[0]).toMatch(/^kr-\d+$/)
 	})
 

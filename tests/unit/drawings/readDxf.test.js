@@ -129,6 +129,18 @@ describe('a drawing', () => {
 		expect(found.unit).toBe(unit)
 	})
 
+	test('a dimension drawn from its points alone, with no other text, shows its value', async () => {
+		// No block of its own and no text: dxf-viewer lays out the value itself
+		const dimension = [0, 'DIMENSION', 8, 'DIM', 10, 0, 20, 10, 30, 0, 11, 5, 21, 10, 31, 0, 70, 1, 13, 0, 23, 0, 33, 0, 14, 10, 24, 0, 34, 0]
+		const loadFont = jest.fn(font)
+
+		const { primitives } = await readDxf(dxf([line([0, 0], [10, 0]), dimension]), loadFont)
+
+		expect(loadFont).toHaveBeenCalled()
+		// "10.00" is many triangles; the arrowheads alone are two
+		expect(primitives.filter(({ type }) => type === 'TRIANGLE').length).toBeGreaterThan(20)
+	})
+
 	test('the font is loaded only for text', async () => {
 		const loadFont = jest.fn(font)
 
