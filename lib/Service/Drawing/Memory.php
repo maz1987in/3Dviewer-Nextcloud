@@ -11,12 +11,16 @@ namespace OCA\ThreeDViewer\Service\Drawing;
 final class Memory
 {
     /** What drawing takes whatever the model, measured and rounded up. */
-    private const BASE = 67108864;
+    public const BASE = 67108864;
+
+    /** What is left of that once what is seen of a model is known and only its colours aren't. */
+    public const TO_COLOR = 25165824;
 
     /**
-     * @param int|float $bytes What the step takes, on top of BASE
+     * @param int|float $bytes What the step takes
+     * @param int $base What drawing takes on top of it
      */
-    public static function has(int|float $bytes): bool
+    public static function has(int|float $bytes, int $base = self::BASE): bool
     {
         // 512M or 1G, or a number of bytes
         $setting = trim((string) ini_get('memory_limit'));
@@ -27,6 +31,6 @@ final class Memory
             default => 1,
         };
 
-        return $limit <= 0 || $bytes + self::BASE < $limit - memory_get_usage();
+        return $limit <= 0 || $bytes + $base < $limit - memory_get_usage();
     }
 }

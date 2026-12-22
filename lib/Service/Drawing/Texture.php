@@ -8,8 +8,8 @@ use GdImage;
 
 /**
  * A picture that lies on a surface, and smaller and smaller copies of it, as a graphics card
- * keeps them: each place of it is read from the copy whose pixels are about as large as those
- * of the thumbnail.
+ * keeps them: each place of it is read from the two copies whose pixels are the closest in
+ * size to those of the thumbnail, some of each.
  */
 final class Texture
 {
@@ -117,17 +117,22 @@ final class Texture
      */
     public function at(float $u, float $v, array $steps, Sampler $sampler, array $values, bool $light = false): array
     {
-        $read = $this->read($u, $v, $steps, $sampler, $light);
-        if (is_int($read)) {
-            return [$values[($read >> 16) & 0xFF], $values[($read >> 8) & 0xFF], $values[$read & 0xFF]];
+        $red = $green = $blue = 0.0;
+        foreach ($this->copies($steps, $sampler, $light, Memory::TO_COLOR) as [$image, $nearest, $share]) {
+            $read = self::read($image, $nearest, $u, $v, $sampler);
+            if (is_int($read)) {
+                $red += $values[($read >> 16) & 0xFF] * $share;
+                $green += $values[($read >> 8) & 0xFF] * $share;
+                $blue += $values[$read & 0xFF] * $share;
+                continue;
+            }
+            [$a, $b, $c, $d, $ofA, $ofB, $ofC, $ofD] = $read;
+            $red += ($values[($a >> 16) & 0xFF] * $ofA + $values[($b >> 16) & 0xFF] * $ofB + $values[($c >> 16) & 0xFF] * $ofC + $values[($d >> 16) & 0xFF] * $ofD) * $share;
+            $green += ($values[($a >> 8) & 0xFF] * $ofA + $values[($b >> 8) & 0xFF] * $ofB + $values[($c >> 8) & 0xFF] * $ofC + $values[($d >> 8) & 0xFF] * $ofD) * $share;
+            $blue += ($values[$a & 0xFF] * $ofA + $values[$b & 0xFF] * $ofB + $values[$c & 0xFF] * $ofC + $values[$d & 0xFF] * $ofD) * $share;
         }
-        [$a, $b, $c, $d, $ofA, $ofB, $ofC, $ofD] = $read;
 
-        return [
-            $values[($a >> 16) & 0xFF] * $ofA + $values[($b >> 16) & 0xFF] * $ofB + $values[($c >> 16) & 0xFF] * $ofC + $values[($d >> 16) & 0xFF] * $ofD,
-            $values[($a >> 8) & 0xFF] * $ofA + $values[($b >> 8) & 0xFF] * $ofB + $values[($c >> 8) & 0xFF] * $ofC + $values[($d >> 8) & 0xFF] * $ofD,
-            $values[$a & 0xFF] * $ofA + $values[$b & 0xFF] * $ofB + $values[$c & 0xFF] * $ofC + $values[$d & 0xFF] * $ofD,
-        ];
+        return [$red, $green, $blue];
     }
 
     /**
@@ -140,43 +145,70 @@ final class Texture
     {
         // From the copies a colour is read from, whose alpha is mixed as a number, as WebGL
         // mixes an sRGB texture's: a mask is its colour texture's
-        $read = $this->read($u, $v, $steps, $sampler, true);
-        $clear = static fn (int $color): int => ($color >> 24) & 0x7F;
-        if (is_int($read)) {
-            return 1 - $clear($read) / 127;
+        $clear = 0.0;
+        foreach ($this->copies($steps, $sampler, true, Memory::BASE) as [$image, $nearest, $share]) {
+            $read = self::read($image, $nearest, $u, $v, $sampler);
+            if (is_int($read)) {
+                $clear += (($read >> 24) & 0x7F) * $share;
+                continue;
+            }
+            [$a, $b, $c, $d, $ofA, $ofB, $ofC, $ofD] = $read;
+            $clear += ((($a >> 24) & 0x7F) * $ofA + (($b >> 24) & 0x7F) * $ofB + (($c >> 24) & 0x7F) * $ofC + (($d >> 24) & 0x7F) * $ofD) * $share;
         }
-        [$a, $b, $c, $d, $ofA, $ofB, $ofC, $ofD] = $read;
 
-        return 1 - ($clear($a) * $ofA + $clear($b) * $ofB + $clear($c) * $ofC + $clear($d) * $ofD) / 127;
+        return 1 - $clear / 127;
+    }
+
+    /**
+     * The copies a place is read from: the two whose pixels are the closest in size to the
+     * thumbnail's, or the one that is, as the sampler has it.
+     *
+     * @param array{float, float, float, float} $steps
+     * @param int $base The memory left for the rest of the drawing (Memory::has())
+     * @return non-empty-list<array{GdImage, bool, float}> Each copy, whether its nearest pixel
+     *   is read, and how much of the place it is
+     */
+    private function copies(array $steps, Sampler $sampler, bool $light, int $base): array
+    {
+        $whole = $this->levels[0];
+        $width = imagesx($whole);
+        $height = imagesy($whole);
+        $pixels = sqrt(max(
+            ($steps[0] * $width) ** 2 + ($steps[1] * $height) ** 2,
+            ($steps[2] * $width) ** 2 + ($steps[3] * $height) ** 2,
+        ));
+        if (!($pixels > 1)) {
+            return [[$whole, $sampler->nearestWhenLarge, 1.0]];
+        }
+        $nearest = $sampler->nearestWhenSmall;
+        if (!$sampler->smaller || !is_finite($pixels)) {
+            return [[$whole, $nearest, 1.0]];
+        }
+        $halvings = log($pixels, 2);
+        if (!$sampler->blendsSmaller) {
+            return [[$this->level((int) round($halvings), $light, $base), $nearest, 1.0]];
+        }
+        $larger = (int) $halvings;
+        $image = $this->level($larger, $light, $base);
+        $smaller = $this->level($larger + 1, $light, $base);
+        // Past the smallest, or with no memory for another, there is none to blend it with
+        if ($smaller === $image) {
+            return [[$image, $nearest, 1.0]];
+        }
+
+        return [[$image, $nearest, 1 - $halvings + $larger], [$smaller, $nearest, $halvings - $larger]];
     }
 
     /**
      * The pixels a place is read from: the nearest, or the four around it and how much of
      * the place is each one's.
      *
-     * @param array{float, float, float, float} $steps
      * @return int|array{int, int, int, int, float, float, float, float}
      */
-    private function read(float $u, float $v, array $steps, Sampler $sampler, bool $light = false): int|array
+    private static function read(GdImage $image, bool $nearest, float $u, float $v, Sampler $sampler): int|array
     {
-        $image = $this->levels[0];
         $width = imagesx($image);
         $height = imagesy($image);
-        $pixels = sqrt(max(
-            ($steps[0] * $width) ** 2 + ($steps[1] * $height) ** 2,
-            ($steps[2] * $width) ** 2 + ($steps[3] * $height) ** 2,
-        ));
-        $nearest = $sampler->nearestWhenLarge;
-        if ($pixels > 1) {
-            $nearest = $sampler->nearestWhenSmall;
-            // The one whose pixels are closest in size to the thumbnail's
-            $level = $sampler->smaller && is_finite($pixels) ? (int) round(log($pixels, 2)) : 0;
-            if ($level > 0) {
-                $image = $this->level($level, $light);
-                $width = imagesx($image);
-                $height = imagesy($image);
-            }
-        }
         if (!is_finite($u) || !is_finite($v)) {
             $u = $v = 0.0;
         }
@@ -214,16 +246,20 @@ final class Texture
     }
 
     /**
-     * The picture halved so many times, made when it is first asked for.
+     * The picture halved so many times, made when it is first asked for: fewer when it is one
+     * pixel before that, or when there isn't the memory, as running out of it can't be caught.
      *
      * @param bool $light Whether its light is mixed, for a colour, or its numbers
+     * @param int $base The memory left for the rest of the drawing
      */
-    private function level(int $number, bool $light): GdImage
+    private function level(int $number, bool $light, int $base): GdImage
     {
         $levels = $light ? $this->lightLevels : $this->levels;
         $image = $levels[min($number, count($levels) - 1)];
         while (count($levels) <= $number) {
-            $half = max(imagesx($image), imagesy($image)) > 1 ? ($light ? $this->halvedInLightPaced($image) : self::shrunk($image, 2)) : null;
+            $width = imagesx($image);
+            $height = imagesy($image);
+            $half = max($width, $height) > 1 && Memory::has($width * $height / 4 * self::BYTES_A_PIXEL, $base) ? ($light ? $this->halvedInLightPaced($image) : self::shrunk($image, 2)) : null;
             if ($half === null) {
                 break;
             }

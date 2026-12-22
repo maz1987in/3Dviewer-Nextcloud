@@ -179,6 +179,54 @@ class ObjTexturesTest extends DrawingTestCase
         self::assertColor([167, 167, 167], $png, self::TOP, 4);
     }
 
+    /**
+     * How much the pixels of the front differ: the standard deviation of their green, once
+     * the shading of the face, which a white texture shows, is divided out.
+     *
+     * @param int $wide How wide each black or white stripe of a texture of 512 is
+     */
+    private static function contrast(int $wide, float $turned): float
+    {
+        $places = array_map(static fn (array $at): array => [
+            $at[0] * cos(deg2rad($turned)) - $at[1] * sin(deg2rad($turned)),
+            $at[0] * sin(deg2rad($turned)) + $at[1] * cos(deg2rad($turned)),
+        ], self::PLACES);
+        $row = array_map(static fn (int $x): array => intdiv($x, $wide) % 2 === 0 ? [255, 255, 255] : [0, 0, 0], range(0, 511));
+        $striped = self::drawn(self::cube($places), "newmtl m\nmap_Kd t.png\n", self::picture(array_fill(0, 512, $row)));
+        $white = self::drawn(self::cube($places), "newmtl m\nmap_Kd t.png\n", self::picture([[[255, 255, 255]]]));
+        $striped = imagecreatefromstring($striped);
+        $white = imagecreatefromstring($white);
+        self::assertNotFalse($striped);
+        self::assertNotFalse($white);
+        $seen = [];
+        for ($y = 126; $y < 196; $y++) {
+            for ($x = 62; $x < 132; $x++) {
+                $seen[] = 255 * ((imagecolorat($striped, $x, $y) >> 8) & 0xFF) / max(1, (imagecolorat($white, $x, $y) >> 8) & 0xFF);
+            }
+        }
+        $mean = array_sum($seen) / count($seen);
+
+        return sqrt(array_sum(array_map(static fn (float $value): float => ($value - $mean) ** 2, $seen)) / count($seen));
+    }
+
+    /**
+     * Stripes about as fine as the thumbnail's pixels come out grey, not as moiré: with less
+     * contrast than in the browser's thumbnail, which has 32, and 31 and 20 where they are
+     * turned. Read from one copy, chosen for the browser's smaller pixels, they had 59.
+     */
+    public function testAPatternAsFineAsThePixelsIsNoMoire(): void
+    {
+        foreach ([0.0, 45.0, 135.0] as $turned) {
+            self::assertLessThan(25.0, self::contrast(2, $turned), "Turned by {$turned}");
+        }
+    }
+
+    /** The browser's has 94. */
+    public function testAPatternAFewPixelsWideIsStillSeen(): void
+    {
+        self::assertGreaterThan(65.0, self::contrast(6, 0.0));
+    }
+
     public function testAMaterialWithoutATextureNeedsNoPlaces(): void
     {
         $obj = self::cube() . "usemtl plain\nv 0 0 40\nv 1 0 40\nv 0 1 40\nf 9 10 11\n";

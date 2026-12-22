@@ -19,12 +19,16 @@ final class Sampler
     public const LINEAR_OF_SMALLER = 9987;
 
     private const NEAREST_OF_SMALLER = [9728, 9984, 9986];
+    private const BLENDS_SMALLER = [9986, 9987];
 
     public readonly bool $nearestWhenLarge;
     public readonly bool $nearestWhenSmall;
 
     /** Whether smaller copies are used when the texture is seen small. */
     public readonly bool $smaller;
+
+    /** Whether the two of them closest in size are blended, or the closest is taken. */
+    public readonly bool $blendsSmaller;
 
     public function __construct(
         public readonly int $wrapU = self::REPEAT,
@@ -35,6 +39,7 @@ final class Sampler
         $this->nearestWhenLarge = $large === self::NEAREST;
         $this->nearestWhenSmall = in_array($small, self::NEAREST_OF_SMALLER, true);
         $this->smaller = $small !== self::NEAREST && $small !== self::LINEAR;
+        $this->blendsSmaller = in_array($small, self::BLENDS_SMALLER, true);
     }
 
     /**

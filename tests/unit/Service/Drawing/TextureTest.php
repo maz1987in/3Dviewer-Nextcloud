@@ -77,6 +77,39 @@ class TextureTest extends DrawingTestCase
         $this->assertCount(3, self::at($stripes, NAN, INF, steps: [NAN, 0.0, 0.0, INF]));
     }
 
+    /**
+     * Between the sizes of two copies a place is some of each, as a graphics card's filter
+     * blends its mipmaps, so that no edge shows where the closest copy changes.
+     */
+    #[RequiresPhpExtension('gd')]
+    public function testBetweenTwoCopiesItIsSomeOfEach(): void
+    {
+        // Columns of 0 and 200: 200 at the middle of the second, and 100 in every smaller copy
+        $stripes = self::picture(array_fill(0, 16, array_merge(...array_fill(0, 8, [[0, 0, 0], [200, 200, 200]]))));
+        $seen = static fn (float $pixels, Sampler $sampler = new Sampler()): float => self::at($stripes, 1.5 / 16, 0.4, $sampler, [$pixels / 16, 0.0, 0.0, $pixels / 16])[0];
+
+        $this->assertEqualsWithDelta(200.0, $seen(1.0), 0.5);
+        $this->assertEqualsWithDelta(175.0, $seen(2 ** 0.25), 0.5);
+        $this->assertEqualsWithDelta(150.0, $seen(2 ** 0.5), 0.5);
+        $this->assertEqualsWithDelta(125.0, $seen(2 ** 0.75), 0.5);
+        $this->assertEqualsWithDelta(100.0, $seen(2.0), 0.5);
+        // A filter that takes the closest copy takes it whole: LINEAR_MIPMAP_NEAREST
+        $this->assertEqualsWithDelta(200.0, $seen(2 ** 0.25, new Sampler(small: 9985)), 0.5);
+        $this->assertEqualsWithDelta(100.0, $seen(2 ** 0.75, new Sampler(small: 9985)), 0.5);
+        // The nearest pixel of each of two copies: NEAREST_MIPMAP_LINEAR
+        $this->assertEqualsWithDelta(150.0, $seen(2 ** 0.5, new Sampler(small: 9986)), 0.5);
+    }
+
+    #[RequiresPhpExtension('gd')]
+    public function testBetweenTwoCopiesItIsAsOpaqueAsSomeOfEach(): void
+    {
+        $texture = Texture::open(self::picture(array_fill(0, 16, array_merge(...array_fill(0, 8, [[9, 9, 9, 0], [9, 9, 9, 255]])))));
+        self::assertNotNull($texture);
+        $step = 2 ** 0.5 / 16;
+
+        $this->assertEqualsWithDelta(0.75, $texture->alpha(1.5 / 16, 0.4, [$step, 0.0, 0.0, $step], new Sampler()), 0.01);
+    }
+
     /** @return list<float> What each value of an sRGB colour stands for, as light */
     private static function light(): array
     {
@@ -216,6 +249,32 @@ class TextureTest extends DrawingTestCase
         $this->assertNull(Texture::pixels('no picture'));
         // One that says it is 30000 x 30000
         $this->assertNull(Texture::pixels(substr_replace(self::picture([[[1, 2, 3]]]), pack('N2', 30000, 30000), 16, 8)));
+    }
+
+    /**
+     * Running out of memory can't be caught, and a model may have many large textures: with
+     * little left, a place is read from the copies there are.
+     */
+    #[RequiresPhpExtension('gd')]
+    public function testIsNotHalvedWithoutTheMemoryForIt(): void
+    {
+        $limit = (string) ini_get('memory_limit');
+        $picture = self::picture(array_fill(0, 1024, array_merge(...array_fill(0, 512, [[0, 0, 0], [200, 200, 200]]))));
+        $steps = [2 / 1024, 0.0, 0.0, 2 / 1024];
+
+        try {
+            foreach ([[24, 200.0], [40, 100.0]] as [$megabytes, $expected]) {
+                $texture = Texture::open($picture);
+                self::assertNotNull($texture);
+                ini_set('memory_limit', (string) (memory_get_usage() + $megabytes * 1048576));
+                $read = $texture->at(1.5 / 1024, 0.4, $steps, new Sampler(), self::asTheyAre());
+                ini_set('memory_limit', $limit);
+
+                $this->assertEqualsWithDelta($expected, $read[0], 1.0, "With {$megabytes} MB left");
+            }
+        } finally {
+            ini_set('memory_limit', $limit);
+        }
     }
 
     #[RequiresPhpExtension('gd')]
