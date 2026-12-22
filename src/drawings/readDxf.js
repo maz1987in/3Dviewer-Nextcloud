@@ -9,11 +9,10 @@
  * the file holds one (dxfSolidModel.js).
  */
 
-import { DxfScene } from 'dxf-viewer/src/DxfScene.js'
-import { SceneReader } from 'dxf-viewer/src/SceneReader.js'
 import { parseDxf } from './dxfEntities.js'
 import { isModel, readModel } from './dxfSolidModel.js'
 import { drawingFonts } from './drawingFonts.js'
+import { LineTypeScene, readLineTypedPrimitives } from './lineTypes.js'
 import { readDxfText } from './dxfText.js'
 
 /** `$INSUNITS`, in millimetres per unit; a file that names none has 0, or no value. */
@@ -43,18 +42,32 @@ const CURVES = Object.freeze({ arcTessellationAngle: 5 * Math.PI / 180, minArcTe
  * @param {boolean} modelOnly - Leave out what is on the printed sheets (paper space)
  * @param {?object[]} fonts - The opentype.js fonts its text is drawn in, in the order a
  *   character is looked for in them; null to draw it without its text
- * @return {Promise<object[]>} Its points, lines and triangles
+ * @return {Promise<{primitives: object[], lineTypes: Map<string, number[]>}>} Its points,
+ *   lines and triangles, and the pattern of each line type they are drawn in
  */
 async function layOut(dxf, modelOnly, fonts) {
-	const scene = new DxfScene({ sceneOptions: { ...CURVES, suppressPaperSpace: modelOnly } })
+	const scene = new LineTypeScene({ sceneOptions: { ...CURVES, suppressPaperSpace: modelOnly } })
 	await scene.Build(dxf, fonts && fonts.map((font) => async () => font))
-	return [...new SceneReader(scene.scene).ReadPrimitives()]
+	const primitives = [...readLineTypedPrimitives(scene)]
+	const lineTypes = new Map()
+	for (const primitive of primitives) {
+		const pattern = primitive.lineType && (lineTypes.get(primitive.lineType) ?? scene.tdvPattern(primitive.lineType))
+		if (pattern) {
+			lineTypes.set(primitive.lineType, pattern)
+		} else {
+			primitive.lineType = null
+		}
+	}
+	return { primitives, lineTypes }
 }
 
 /**
  * @typedef {object} DxfContent
- * @property {{type: string, layer: string, color: number, vertices: number[][]}[]} primitives
- *   Points, lines and triangles; vertices of two coordinates in a drawing, three in a model
+ * @property {{type: string, layer: string, color: number, vertices: number[][], lineType: ?string}[]} primitives
+ *   Points, lines and triangles; vertices of two coordinates in a drawing, three in a model.
+ *   A line's `lineType` is null when it is continuous
+ * @property {Map<string, number[]>} lineTypes - The pattern of each line type, in the
+ *   drawing's units: a dash for each length above zero, a gap below, a dot at zero
  * @property {boolean} flat - True for a drawing, false for a model in space
  * @property {Map<string, boolean>} layers - Every layer of the file, and whether it is on
  * @property {?number} unit - Millimetres per unit, or null when the file names none
@@ -78,13 +91,13 @@ export async function readDxf(buffer, loadFont, loadFallback = null) {
 
 	const model = [...readModel(dxf)]
 	if (isModel(dxf, model)) {
-		return { primitives: model, flat: false, layers, unit, solids }
+		return { primitives: model, lineTypes: new Map(), flat: false, layers, unit, solids }
 	}
 	const fonts = await drawingFonts(dxf, loadFont, loadFallback)
-	let primitives = await layOut(dxf, true, fonts)
-	if (primitives.length === 0) {
+	let drawn = await layOut(dxf, true, fonts)
+	if (drawn.primitives.length === 0) {
 		// A file can have everything on its sheets
-		primitives = await layOut(dxf, false, fonts)
+		drawn = await layOut(dxf, false, fonts)
 	}
-	return { primitives, flat: true, layers, unit, solids }
+	return { ...drawn, flat: true, layers, unit, solids }
 }

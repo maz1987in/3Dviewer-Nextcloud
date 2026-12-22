@@ -65,6 +65,65 @@ test('Chinese, Japanese and Korean text fetches only the slices of the font it n
 	expect(errors).toEqual([])
 })
 
+/** Two red lines 200 long, 40 apart: the lower one DASHED (10 on, 10 off), the upper one continuous. */
+function dashedAndSolid() {
+	const groups = [
+		'0', 'SECTION', '2', 'TABLES',
+		'0', 'TABLE', '2', 'LTYPE', '70', '2',
+		'0', 'LTYPE', '2', 'CONTINUOUS', '70', '0', '3', 'Solid', '72', '65', '73', '0', '40', '0',
+		'0', 'LTYPE', '2', 'DASHED', '70', '0', '3', 'Dashed', '72', '65', '73', '2', '40', '20', '49', '10', '74', '0', '49', '-10', '74', '0',
+		'0', 'ENDTAB', '0', 'ENDSEC',
+		'0', 'SECTION', '2', 'ENTITIES',
+		'0', 'LINE', '8', '0', '6', 'DASHED', '62', '1', '10', '0', '20', '0', '30', '0', '11', '200', '21', '0', '31', '0',
+		'0', 'LINE', '8', '0', '62', '1', '10', '0', '20', '40', '30', '0', '11', '200', '21', '40', '31', '0',
+		'0', 'ENDSEC', '0', 'EOF', '',
+	]
+	return groups.join('\n')
+}
+
+/** For each row of the canvas with red in it, how many separate runs of red it has. */
+const redRuns = (page: Page) => page.evaluate(() => {
+	const viewer = (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer
+	const canvas = viewer.renderer.domElement as HTMLCanvasElement
+	const copy = document.createElement('canvas')
+	copy.width = canvas.width
+	copy.height = canvas.height
+	const ctx = copy.getContext('2d')!
+	ctx.drawImage(canvas, 0, 0)
+	const { data } = ctx.getImageData(0, 0, copy.width, copy.height)
+	const rows: number[] = []
+	for (let y = 0; y < copy.height; y++) {
+		let runs = 0
+		let inRun = false
+		let gap = 0
+		for (let x = 0; x < copy.width; x++) {
+			const i = (y * copy.width + x) * 4
+			const red = data[i] > 120 && data[i + 1] < data[i] * 0.5 && data[i + 2] < data[i] * 0.5
+			if (red) {
+				if (!inRun) runs++
+				inRun = true
+				gap = 0
+			} else if (inRun && ++gap > 2) {
+				inRun = false
+			}
+		}
+		if (runs > 0) rows.push(runs)
+	}
+	return rows
+})
+
+test('a line is drawn in its line type\'s dashes, and a continuous one solid', async ({ page }) => {
+	const { errors } = await open(page, { id: 8806, name: 'dashed.dxf', body: dashedAndSolid() })
+
+	await expect.poll(async () => (await redRuns(page)).length).toBeGreaterThan(0)
+	const rows = await redRuns(page)
+	// The dashed line is ten dashes; the solid one, one run
+	expect(Math.max(...rows)).toBeGreaterThanOrEqual(9)
+	expect(Math.max(...rows)).toBeLessThanOrEqual(11)
+	expect(rows.filter((runs) => runs === 1).length).toBeGreaterThan(0)
+	expect(errors).toEqual([])
+})
+
 test('a file that names no unit can be given one', async ({ page }) => {
 	const { unitPuts } = await open(page, { id: 8802, name: 'bare.dxf', body: rectangle(0) })
 	await panel(page).getByRole('button', { name: /^Model Statistics/ }).click()
