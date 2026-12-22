@@ -35,6 +35,9 @@ const sources = {
   // laz-perf's WASM for LAZ scans; its glue is bundled (src/pointclouds/lazPerf.js), so
   // only the binary is served, from lazperf/.
   lazperf: path.join(root, 'node_modules/laz-perf/lib/worker'),
+  // LibreDWG's WASM for DWG drawings; its glue is bundled (src/drawings/libredwg.js), so only
+  // the binary is served, from libredwg/. Its README and licence there are committed.
+  libredwg: path.join(root, 'node_modules/@mlightcad/libredwg-web/wasm'),
   // The font a DXF drawing's text is drawn in (src/loaders/types/dxf.js), with the licence
   // it must be passed on with.
   fonts: path.join(root, 'node_modules/dejavu-fonts-ttf'),
@@ -68,6 +71,9 @@ const fileGlobs = {
   ],
   lazperf: [
     'laz-perf.wasm',
+  ],
+  libredwg: [
+    'libredwg-web.wasm',
   ],
   fonts: [
     'ttf/DejaVuSansCondensed.ttf',

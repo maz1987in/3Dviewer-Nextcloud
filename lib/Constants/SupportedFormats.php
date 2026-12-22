@@ -68,6 +68,7 @@ class SupportedFormats
         'e57' => ['model/e57'], // ASTM E57 laser scan
         'splat' => ['model/x-gaussian-splat'], // Gaussian splat, antimatter15's layout
         'spz' => ['model/x-spz'], // Gaussian splat, Niantic's compressed SPZ
+        'dwg' => ['application/acad', 'image/vnd.dwg', 'image/x-dwg', 'application/x-acad'], // AutoCAD drawing, as AutoCAD names its type; image/vnd.dwg is registered, but apps for pictures would take it for one
         'dxf' => ['application/dxf', 'image/vnd.dxf', 'image/x-dxf'], // CAD drawing; the registered type is image/vnd.dxf, which apps for pictures would take for one
         'scad' => ['application/x-openscad'], // OpenSCAD design, a program that makes a model
         'usdz' => ['model/vnd.usdz+zip'], // Universal Scene Description package (ZIP of USDA/USDC and textures)
@@ -128,6 +129,7 @@ class SupportedFormats
         'e57' => 'model/e57',
         'splat' => 'model/x-gaussian-splat',
         'spz' => 'model/x-spz',
+        'dwg' => 'application/acad',
         'dxf' => 'application/dxf',
         'scad' => 'application/x-openscad',
         'usdz' => 'model/vnd.usdz+zip',

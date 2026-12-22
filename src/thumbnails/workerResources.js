@@ -22,7 +22,7 @@
  */
 
 /** The directories of the app's decoders and fonts; see appAssetPath.js, scripts/copy-decoders.mjs and fonts-cjk/README.md. */
-export const DECODER_DIRS = Object.freeze(['draco', 'basis', 'rhino3dm', 'occt', 'web-ifc', 'lazperf', 'fonts', 'fonts-cjk', 'openscad'])
+export const DECODER_DIRS = Object.freeze(['draco', 'basis', 'rhino3dm', 'occt', 'web-ifc', 'lazperf', 'libredwg', 'fonts', 'fonts-cjk', 'openscad'])
 
 /** Longest stretch of a refused URL kept in a message. */
 const MAX_URL_IN_MESSAGE = 120

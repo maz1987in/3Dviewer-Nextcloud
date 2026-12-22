@@ -17,10 +17,16 @@ const FONT = 'DejaVuSansCondensed.ttf'
 /**
  * DXF drawings (src/drawings/).
  */
-class DxfLoader extends BaseLoader {
+export class DxfLoader extends BaseLoader {
 
-	constructor() {
-		super('DxfLoader', ['dxf'])
+	/**
+	 * @param {string} [name] - The loader's name
+	 * @param {string[]} [extensions] - What it opens
+	 * @param {string} [format] - The format's name in what it says of a file
+	 */
+	constructor(name = 'DxfLoader', extensions = ['dxf'], format = 'DXF') {
+		super(name, extensions)
+		this.format = format
 	}
 
 	/**
@@ -70,10 +76,10 @@ class DxfLoader extends BaseLoader {
 		try {
 			content = await readDxf(arrayBuffer, () => this.loadFont(), (chars) => this.loadFallback(chars))
 		} catch (error) {
-			throw unreadable('DXF', error.message)
+			throw unreadable(this.format, error.message)
 		}
 		if (content.primitives.length === 0) {
-			throw noGeometry('DXF', content.solids ? 'Only ACIS solids, which can\'t be read' : 'No entities to draw')
+			throw noGeometry(this.format, content.solids ? 'Only ACIS solids, which can\'t be read' : 'No entities to draw')
 		}
 		return this.processModel(buildDrawing(content), context)
 	}

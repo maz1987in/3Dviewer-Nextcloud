@@ -167,6 +167,8 @@ class FileSettingsServiceTest extends TestCase
     {
         $this->assertContains('dxf', FileSettingsService::UNITLESS_FORMATS);
         $this->assertNotContains('dxf', FileSettingsService::UP_FORMATS);
+        $this->assertContains('dwg', FileSettingsService::UNITLESS_FORMATS);
+        $this->assertNotContains('dwg', FileSettingsService::UP_FORMATS);
     }
 
     /** @return array<string, array{mixed}> */

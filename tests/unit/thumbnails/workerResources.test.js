@@ -224,6 +224,8 @@ describe('createWorkerResources', () => {
 			`${APP_ROOT}occt/occt-import-js.wasm`,
 			`${APP_ROOT}web-ifc/web-ifc.wasm`,
 			`${APP_ROOT}lazperf/laz-perf.wasm`,
+			// LibreDWG, which turns a DWG into the DXF that is drawn
+			`${APP_ROOT}libredwg/libredwg-web.wasm`,
 			`${APP_ROOT}openscad/BOSL2.zip.wasm`,
 			`${APP_ROOT}fonts/DejaVuSansCondensed.ttf`,
 			// The fonts DXF text falls back to for Chinese, Japanese and Korean

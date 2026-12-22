@@ -22,11 +22,11 @@ class FileSettingsService
 
     /**
      * Formats whose files record no unit. An FBX may record one, and so may a LAS or LAZ
-     * whose coordinate system names it, and a DXF in its header; the viewer reads that from the file and ignores a
+     * whose coordinate system names it, and a DXF or DWG in its header; the viewer reads that from the file and ignores a
      * unit stored here, so they are accepted. E57 always stores metres. A splat records
      * none; the viewer takes it as metres.
      */
-    public const UNITLESS_FORMATS = ['stl', 'obj', 'ply', 'off', '3ds', 'fbx', 'las', 'laz', 'pcd', 'xyz', 'splat', 'spz', 'dxf'];
+    public const UNITLESS_FORMATS = ['stl', 'obj', 'ply', 'off', '3ds', 'fbx', 'las', 'laz', 'pcd', 'xyz', 'splat', 'spz', 'dxf', 'dwg'];
 
     /** Which way is up; the viewer's UPS (pointclouds/upAxis.js). */
     public const UPS = ['+y', '-y', '+z', '-z'];
