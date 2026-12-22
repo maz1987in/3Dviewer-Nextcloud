@@ -1,0 +1,192 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OCA\ThreeDViewer\Tests\Unit\Service\Drawing;
+
+use OCA\ThreeDViewer\Service\Drawing\MtlReader;
+use OCA\ThreeDViewer\Service\Drawing\Surface;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * An OBJ's material library, read as the browser's OBJ loader reads it
+ * (parseMtlManually in src/loaders/types/obj.js): Phong materials drawn from both sides, in
+ * the colours written, and nothing for a library the browser would draw otherwise.
+ */
+class MtlReaderTest extends TestCase
+{
+    /** three's MeshPhongMaterial: specular 0x111111, as linear light. */
+    private const SPECULAR = 0.0056;
+
+    /**
+     * @return array<string, Surface>
+     */
+    private static function read(string $mtl): array
+    {
+        $materials = MtlReader::read($mtl);
+        self::assertNotNull($materials, 'Refused');
+
+        return $materials;
+    }
+
+    private static function assertRgb(array $expected, array $actual, float $delta = 1e-4): void
+    {
+        foreach ($expected as $channel => $value) {
+            self::assertEqualsWithDelta($value, $actual[$channel], $delta, implode(', ', $actual));
+        }
+    }
+
+    public function testAMaterialIsTheColoursWrittenFromBothSides(): void
+    {
+        $red = self::read("newmtl red\nKd 0.8 0 0\nKs 0.5 0.25 0\nNs 250\n")['red'];
+
+        self::assertTrue($red->phong);
+        self::assertTrue($red->doubleSided);
+        self::assertRgb([0.8, 0.0, 0.0], $red->color);
+        self::assertRgb([0.5, 0.25, 0.0], $red->specular);
+        self::assertSame(250.0, $red->shininess);
+    }
+
+    public function testWhatAMaterialDoesNotSayIsThreesDefault(): void
+    {
+        $plain = self::read("newmtl plain\n")['plain'];
+
+        self::assertRgb([1.0, 1.0, 1.0], $plain->color);
+        self::assertRgb([self::SPECULAR, self::SPECULAR, self::SPECULAR], $plain->specular);
+        self::assertSame(30.0, $plain->shininess);
+    }
+
+    /**
+     * @return array<string, array{string, list<float>}>
+     */
+    public static function colours(): array
+    {
+        return [
+            'black' => ['Kd 0.000000 0.000000 0.000000', [0.0, 0.0, 0.0]],
+            'a grey given once' => ['Kd 0.5', [0.5, 0.5, 0.5]],
+            'no number is white' => ['Kd x', [1.0, 1.0, 1.0]],
+            // As the format has it, green and blue that are not given are the red
+            'green and blue not given' => ['Kd 0.2 x', [0.2, 0.2, 0.2]],
+            'given twice' => ['Kd 0.2 0.4', [0.2, 0.4, 0.2]],
+            'with a comment after it' => ['Kd 0.5 # grey', [0.5, 0.5, 0.5]],
+            'decimal commas' => ['Kd 0,8 0,8 0,8', [0.8, 0.8, 0.8]],
+            'numbers run into words, as parseFloat reads them' => ['Kd 0.5abc .25 1e-1', [0.5, 0.25, 0.1]],
+            'not a finite number' => ['Kd Infinity 0 0', [1.0, 0.0, 0.0]],
+            'tabs between' => ["Kd\t0.1\t0.2\t0.3", [0.1, 0.2, 0.3]],
+            'brighter than white' => ['Kd 2 0 0', [2.0, 0.0, 0.0]],
+            'the last one written' => ["Kd 0 0 1\nKd 0 1 0", [0.0, 1.0, 0.0]],
+        ];
+    }
+
+    #[DataProvider('colours')]
+    public function testAColourIsReadAsTheBrowserReadsIt(string $line, array $expected): void
+    {
+        self::assertRgb($expected, self::read("newmtl m\n$line\n")['m']->color);
+    }
+
+    public function testASpecularColourWithNoNumberIsBlack(): void
+    {
+        self::assertRgb([0.0, 0.0, 0.0], self::read("newmtl m\nKs x\n")['m']->specular);
+        self::assertRgb([0.3, 0.3, 0.3], self::read("newmtl m\nKs 0.3 x x\n")['m']->specular);
+        self::assertRgb([0.5, 0.0, 0.25], self::read("newmtl m\nKs 0.5 0 0.25\n")['m']->specular);
+    }
+
+    public function testAShininessOfNothingIsThirty(): void
+    {
+        self::assertSame(30.0, self::read("newmtl m\nNs 0\n")['m']->shininess);
+        self::assertSame(30.0, self::read("newmtl m\nNs x\n")['m']->shininess);
+        self::assertSame(5.5, self::read("newmtl m\nNs 5.5\n")['m']->shininess);
+        // parseFloat stops at the comma
+        self::assertSame(96.0, self::read("newmtl m\nNs 96,078431\n")['m']->shininess);
+    }
+
+    public function testWhatTheBrowserIgnoresChangesNothing(): void
+    {
+        $plain = self::read("newmtl m\nKd 0.5 0.5 0.5\n")['m'];
+        $more = self::read("# Blender MTL File\n\nnewmtl m\nKa 1 1 1\nKd 0.5 0.5 0.5\nKe 1 0 0\nNi 1.45\nd 1.000000\nTr 0\nillum 2\nmap_d alpha.png\nrefl env.png\nkd 0 0 0\n")['m'];
+
+        self::assertEquals($plain, $more);
+    }
+
+    public function testNamesAreTheirWordsAndTheFirstComesFirst(): void
+    {
+        $materials = self::read("\u{FEFF}newmtl wood  dark\nKd 0.1 0.1 0.1\r\n  newmtl light\t\nKd 0.9 0.9 0.9\nnewmtl\n");
+
+        self::assertSame(['wood dark', 'light', ''], self::names($materials));
+    }
+
+    // In the order a JavaScript object lists its keys, which the browser takes the first of
+    public function testNamesThatAreNumbersComeFirstInOrder(): void
+    {
+        $materials = self::read("newmtl b\nnewmtl 10\nnewmtl 02\nnewmtl 2\nnewmtl -1\nnewmtl 0\n");
+
+        self::assertSame(['0', '2', '10', 'b', '02', '-1'], self::names($materials));
+    }
+
+    public function testAMaterialNamedTwiceIsTheLaterOneWhereTheFirstWas(): void
+    {
+        $materials = self::read("newmtl a\nKd 1 0 0\nnewmtl b\nnewmtl a\nKd 0 1 0\n");
+
+        self::assertSame(['a', 'b'], self::names($materials));
+        self::assertRgb([0.0, 1.0, 0.0], $materials['a']->color);
+    }
+
+    public function testAnEmptyMapDoesNothing(): void
+    {
+        self::assertRgb([0.5, 0.5, 0.5], self::read("newmtl m\nKd 0.5 0.5 0.5\nmap_Kd\nbump  \n")['m']->color);
+    }
+
+    /**
+     * @param array<array-key, Surface> $materials
+     * @return list<string>
+     */
+    private static function names(array $materials): array
+    {
+        return array_map('strval', array_keys($materials));
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function refused(): array
+    {
+        return [
+            'no material' => ["# nothing\nKd 1 0 0\n"],
+            'see-through' => ["newmtl glass\nd 0.5\n"],
+            'see-through, the other way' => ["newmtl glass\nTr 0.2\n"],
+            'a texture' => ["newmtl wood\nmap_Kd wood.png\n"],
+            'a bump map' => ["newmtl wood\nbump wood.png\n"],
+            'a bump map, as map_Bump' => ["newmtl wood\nmap_Bump wood.png\n"],
+            'a bump map, as map_bump' => ["newmtl wood\nmap_bump wood.png\n"],
+            'a specular map' => ["newmtl wood\nmap_Ks shine.png\n"],
+            'a shininess map' => ["newmtl wood\nmap_Ns shine.png\n"],
+            'a negative shininess' => ["newmtl wood\nNs -2\n"],
+            'a second material see-through' => ["newmtl a\nKd 1 0 0\nnewmtl b\nd 0.2\n"],
+            'see-through, as d 0,5' => ["newmtl glass\nd 0,5\n"],
+            'an endless shininess' => ["newmtl wood\nNs Infinity\n"],
+            // Read differently where JavaScript's text and spaces are not PHP's
+            'a name not in ASCII' => ["newmtl b\u{00E4}r\n"],
+            'a space not in ASCII' => ["newmtl m\nKd 0.5\u{00A0}0 0\n"],
+            'text in UTF-16' => ["\xFF\xFEn\0e\0w\0m\0t\0l\0 \0m\0\n\0"],
+            // A property of every JavaScript object
+            'a material named __proto__' => ["newmtl __proto__\n"],
+        ];
+    }
+
+    #[DataProvider('refused')]
+    public function testALibraryTheBrowserDrawsOtherwiseIsRefused(string $mtl): void
+    {
+        self::assertNull(MtlReader::read($mtl));
+    }
+
+    public function testTextOutsideASCIIInACommentIsFine(): void
+    {
+        self::assertArrayHasKey('m', self::read("# Exporté par \u{4E2D}\nnewmtl m\n"));
+    }
+
+    public function testAPropertyBeforeAnyMaterialIsIgnored(): void
+    {
+        self::assertRgb([1.0, 1.0, 1.0], self::read("map_Kd wood.png\nd 0.1\nnewmtl m\n")['m']->color);
+    }
+}

@@ -4,8 +4,13 @@ declare(strict_types=1);
 
 namespace OCA\ThreeDViewer\Tests\Unit\Service;
 
+use OCA\ThreeDViewer\Service\ModelDependencyResolver;
 use OCA\ThreeDViewer\Service\ModelDrawingService;
+use OCA\ThreeDViewer\Service\PathLocator;
 use OCP\Files\File;
+use OCP\Files\Folder;
+use OCP\Files\NotFoundException;
+use OCP\Files\Storage\IStorage;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -41,9 +46,46 @@ class ModelDrawingServiceTest extends TestCase
 
     private const OBJ = "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n";
 
+    private static function service(): ModelDrawingService
+    {
+        return new ModelDrawingService(new ModelDependencyResolver(new PathLocator()));
+    }
+
+    /**
+     * An OBJ beside the library it names.
+     */
+    private function withLibrary(string $obj, string $mtl): File
+    {
+        $storage = $this->createMock(IStorage::class);
+        $storage->method('getId')->willReturn('home::alice');
+        $library = $this->file('part.mtl', $mtl);
+        $library->method('getExtension')->willReturn('mtl');
+        $library->method('getStorage')->willReturn($storage);
+        $folder = $this->createMock(Folder::class);
+        $folder->method('get')->willReturnCallback(static fn (string $path): File => $path === 'part.mtl' ? $library : throw new NotFoundException($path));
+        $model = $this->file('part.obj', $obj);
+        $model->method('getParent')->willReturn($folder);
+        $model->method('getStorage')->willReturn($storage);
+
+        return $model;
+    }
+
+    public function testDrawsAnObjInTheColoursOfItsLibrary(): void
+    {
+        $red = self::service()->draw($this->withLibrary("mtllib part.mtl\nusemtl red\n" . self::OBJ, "newmtl red\nKd 0.8 0 0\n"));
+
+        $this->assertStringStartsWith("\x89PNG", (string) $red);
+        $this->assertNotSame(self::service()->draw($this->file('part.obj', self::OBJ)), $red);
+    }
+
+    public function testLeavesAnObjToTheBrowserWhenItsLibraryHasATexture(): void
+    {
+        $this->assertNull(self::service()->draw($this->withLibrary("mtllib part.mtl\n" . self::OBJ, "newmtl wood\nmap_Kd wood.png\n")));
+    }
+
     public function testWhichFilesItMayDraw(): void
     {
-        $service = new ModelDrawingService();
+        $service = self::service();
 
         foreach (['a.stl', 'a.OBJ', 'a.ply', 'a.glb', 'a.3mf'] as $name) {
             $this->assertTrue($service->mayDraw($name, 100), $name);
@@ -57,14 +99,14 @@ class ModelDrawingServiceTest extends TestCase
 
     public function testDrawsAFile(): void
     {
-        $this->assertStringStartsWith("\x89PNG", (string) (new ModelDrawingService())->draw($this->file('part.obj', self::OBJ)));
+        $this->assertStringStartsWith("\x89PNG", (string) self::service()->draw($this->file('part.obj', self::OBJ)));
     }
 
     public function testAFileLongerThanItsBeginningIsReadWhole(): void
     {
         $long = str_repeat("# a comment that goes on\n", 20000) . self::OBJ;
 
-        $this->assertNotNull((new ModelDrawingService())->draw($this->file('part.obj', $long)));
+        $this->assertNotNull(self::service()->draw($this->file('part.obj', $long)));
     }
 
     public function testOneLeftToTheBrowserIsNotReadWhole(): void
@@ -83,7 +125,7 @@ class ModelDrawingServiceTest extends TestCase
         });
         CountingFilter::$read = 0;
 
-        $this->assertNull((new ModelDrawingService())->draw($file));
+        $this->assertNull(self::service()->draw($file));
         $this->assertLessThan(400000, CountingFilter::$read);
     }
 
@@ -93,7 +135,7 @@ class ModelDrawingServiceTest extends TestCase
         $file = $this->file('part.ply', 'ply', 20 * 1048576);
         $file->expects($this->never())->method('fopen');
 
-        $this->assertNull((new ModelDrawingService())->draw($file));
+        $this->assertNull(self::service()->draw($file));
     }
 }
 

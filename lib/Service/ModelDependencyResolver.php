@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace OCA\ThreeDViewer\Service;
 
 use OCA\ThreeDViewer\Constants\SupportedFormats;
+use OCA\ThreeDViewer\Service\Drawing\MtlReader;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\NotFoundException;
+use OCP\Files\NotPermittedException;
 
 /**
  * Resolve a model's companion files by name, limited to what the model itself declares.
@@ -120,6 +122,55 @@ class ModelDependencyResolver
         }
 
         return $node;
+    }
+
+    /**
+     * The material library the browser draws an OBJ with, for its thumbnail: the one the
+     * first `mtllib` and a space name, the rest of the line (findMtlReference in
+     * src/loaders/types/obj.js), beside the model as resolve() finds it.
+     *
+     * A thumbnail is kept for the file, for everyone who sees it, so the library must be on
+     * the model's own storage: a model shared on its own sits, for whoever it is shared
+     * with, beside files of theirs.
+     *
+     * @param string $head The start of the model, where `mtllib` is
+     * @return File|null null when there is none, or none the server may draw with
+     */
+    public function materialLibrary(File $model, string $head): ?File
+    {
+        $name = null;
+        foreach (preg_split('/\r?\n/', $head) ?: [] as $line) {
+            $line = trim($line, self::BLANKS);
+            if (strncasecmp($line, 'mtllib ', 7) === 0) {
+                $name = trim(substr($line, 7), self::BLANKS);
+                if ($name !== '') {
+                    break;
+                }
+                $name = null;
+            }
+        }
+        $path = $name === null ? null : $this->normalise($name);
+        if ($path === null) {
+            return null;
+        }
+
+        try {
+            $parent = $model->getParent();
+            /* @psalm-suppress DocblockTypeContradiction Node::getParent() is nullable at runtime */
+            if (!$parent instanceof Folder) {
+                return null;
+            }
+            $library = $this->readableSibling($parent, $path, 'mtl');
+            if ($library === null
+                || $library->getSize() > MtlReader::MAX_BYTES
+                || $library->getStorage()->getId() !== $model->getStorage()->getId()) {
+                return null;
+            }
+        } catch (NotFoundException|NotPermittedException) {
+            return null;
+        }
+
+        return $library;
     }
 
     /**

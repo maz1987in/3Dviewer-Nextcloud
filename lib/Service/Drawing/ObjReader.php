@@ -5,26 +5,57 @@ declare(strict_types=1);
 namespace OCA\ThreeDViewer\Service\Drawing;
 
 /**
- * Wavefront OBJ without materials, which the browser draws white, or in the colours some
- * programs write after each vertex.
+ * Wavefront OBJ, which the browser draws white, or in the colours some programs write after
+ * each vertex; or, given the materials of the library it names (MtlReader), in those.
  *
- * One that names a material library is left to the browser. The library is a file beside
- * it, which whoever the preview is made for may not be able to read.
+ * With materials, each face is in the one its `usemtl` names, as three's OBJLoader assigns
+ * them and the browser's loader looks them up (`create` in parseMtlManually): a name the
+ * library lacks is its first material. A material from a library takes no vertex colours,
+ * and `s off` does not flatten it.
+ *
+ * One that names a library is left to the browser unless it comes with its materials.
  */
 final class ObjReader implements IMeshReader
 {
     /** Lines between looks at the clock. */
     private const CLOCK_EVERY = 4096;
 
+    /** The browser finds a library whatever the case of the keyword (findMtlReference). */
+    private const MTLLIB = '/^[ \t]*mtllib\s/mi';
+
+    /** Where faces wait that are in the first material their object names. */
+    private const PENDING = 'pending';
+
+    /** Where faces are without materials. */
+    private const WHITE = 'white';
+
+    /**
+     * What every JavaScript object has. A `usemtl` of one of these names that the library
+     * lacks finds it in the browser, and that is not a material.
+     */
+    private const OBJECT_PROPERTIES = [
+        'constructor', '__defineGetter__', '__defineSetter__', 'hasOwnProperty', '__lookupGetter__',
+        '__lookupSetter__', 'isPrototypeOf', 'propertyIsEnumerable', 'toString', 'valueOf', '__proto__',
+        'toLocaleString',
+    ];
+
+    /**
+     * @param ?array<array-key, Surface> $materials Its library's, the one the browser takes first first
+     */
+    public function __construct(private readonly ?array $materials = null)
+    {
+    }
+
     public function accepts(string $head): bool
     {
-        return preg_match('/^[ \t]*mtllib\s/m', $head) !== 1;
+        return $this->materials !== null || preg_match(self::MTLLIB, $head) !== 1;
     }
 
     public function read(string $bytes, Deadline $deadline): ?Mesh
     {
         $length = strlen($bytes);
-        if (!$this->accepts($bytes)) {
+        $materials = $this->materials;
+        if ($materials === [] || !$this->accepts($bytes)) {
             return null;
         }
         // A line may go on over the next
@@ -37,10 +68,18 @@ final class ObjReader implements IMeshReader
         $vertexCount = $normalCount = 0;
         $coloured = 0;
         $smooth = true;
-        // Corners with a normal of their own, and those that face as their triangle does
-        $round = $roundNormals = $roundColors = '';
-        $flat = $flatColors = '';
+        // In a heap by where they go, a material or PENDING or WHITE: the corners with a
+        // normal of their own, those normals and their colours, and the corners that face as
+        // their triangle does and their colours
+        /** @var array<string, array{string, string, string, string, string}> $heaps */
+        $heaps = [];
         $white = pack('g3', 1, 1, 1);
+        $first = $materials === null ? self::WHITE : self::heap(array_key_first($materials));
+        // The heap faces go to now; whether the object has a material, its own or the last of
+        // the one before; whether that has a name, which it must to go on; and whether the
+        // object is one an `o` or `g` began, which the first of those does not
+        $heap = $materials === null ? self::WHITE : self::PENDING;
+        $named = $inherits = $declared = false;
 
         $lines = 0;
         $read = 0;
@@ -49,6 +88,7 @@ final class ObjReader implements IMeshReader
             if (++$lines % self::CLOCK_EVERY === 0 && !$deadline->keepsUp($read / $length, 0.6)) {
                 return null;
             }
+            $start = ltrim($line, " \t\v\f");
             $line = trim($line);
             $kind = substr($line, 0, 2);
             if ($kind === 'v ' || $kind === "v\t") {
@@ -58,7 +98,7 @@ final class ObjReader implements IMeshReader
                 }
                 $vertices .= pack('g3', (float) $numbers[1], (float) $numbers[2], (float) $numbers[3]);
                 $vertexCount++;
-                if (isset($numbers[6])) {
+                if (isset($numbers[6]) && $materials === null) {
                     // Filled up to here if the vertices before had none
                     if (strlen($colors) < ($vertexCount - 1) * 12) {
                         $colors = str_pad($colors, ($vertexCount - 1) * 12, $white);
@@ -113,34 +153,116 @@ final class ObjReader implements IMeshReader
                             $shades .= strlen($shade) === 12 ? $shade : $white;
                         }
                     }
+                    $heaps[$heap] ??= ['', '', '', '', ''];
                     if ($hasNormals) {
-                        $round .= $corners;
-                        $roundNormals .= substr($normals, $facing[0], 12) . substr($normals, $facing[$n - 1], 12) . substr($normals, $facing[$n], 12);
-                        $roundColors .= $shades;
+                        $heaps[$heap][0] .= $corners;
+                        $heaps[$heap][1] .= substr($normals, $facing[0], 12) . substr($normals, $facing[$n - 1], 12) . substr($normals, $facing[$n], 12);
+                        $heaps[$heap][2] .= $shades;
                     } else {
-                        $flat .= $corners;
-                        $flatColors .= $shades;
+                        $heaps[$heap][3] .= $corners;
+                        $heaps[$heap][4] .= $shades;
                     }
                 }
             } elseif ($kind === 's ' || $kind === 's') {
-                $smooth = !in_array(strtolower(trim(substr($line, 1))), ['0', 'off'], true);
+                // A material from a library is not drawn flat
+                $smooth = $materials !== null || !in_array(strtolower(trim(substr($line, 1))), ['0', 'off'], true);
+            } elseif ($materials === null) {
+                continue;
+            } elseif ($start !== '' && ($start[0] === 'o' || $start[0] === 'g')) {
+                if (!$declared) {
+                    // The first `o` or `g` names the object begun already
+                    $declared = true;
+                } else {
+                    if (!$named) {
+                        // The object before named no material, so it is in the first
+                        self::move($heaps, $first);
+                    }
+                    $named = $named && $inherits;
+                    if (!$named) {
+                        $heap = self::PENDING;
+                    }
+                }
+            } elseif (str_starts_with($start, 'usemtl ')) {
+                $name = trim(substr($start, 7), " \t\n\r\v\f");
+                $found = self::materialFor($materials, $name);
+                if ($found === null) {
+                    return null;
+                }
+                $heap = self::heap($found);
+                if (!$named) {
+                    // The faces before it are in the first material the object names
+                    self::move($heaps, $heap);
+                }
+                $named = true;
+                $inherits = $name !== '';
             }
         }
+        self::move($heaps, $first);
 
-        $surface = Surface::phong([1.0, 1.0, 1.0], false);
         $parts = [];
-        foreach ([[$round, $roundNormals, $roundColors], [$flat, null, $flatColors]] as [$triangles, $facing, $shades]) {
-            if ($triangles === '') {
-                continue;
+        foreach ([0, 3] as $kind) {
+            foreach ($heaps as $heap => $faces) {
+                $corners = $faces[$kind];
+                $shades = $faces[$kind === 0 ? 2 : 4];
+                if ($corners === '') {
+                    continue;
+                }
+                // Faces from before the first colour have none, so the colours no longer line up
+                if ($shades !== '' && strlen($shades) !== strlen($corners)) {
+                    return null;
+                }
+                $surface = $materials === null ? Surface::phong([1.0, 1.0, 1.0], false) : $materials[substr($heap, 1)];
+                $parts[] = new Part($corners, intdiv(strlen($corners), Part::TRIANGLE_SIZE), $surface, $kind === 0 ? $faces[1] : null, $shades === '' ? null : $shades);
             }
-            // Faces from before the first colour have none, so the colours no longer line up
-            if ($shades !== '' && strlen($shades) !== strlen($triangles)) {
-                return null;
-            }
-            $parts[] = new Part($triangles, intdiv(strlen($triangles), Part::TRIANGLE_SIZE), $surface, $facing, $shades === '' ? null : $shades);
         }
 
         return $parts === [] ? null : new Mesh($parts, false);
+    }
+
+    /**
+     * The heap of a material's faces, apart from PENDING and WHITE whatever its name.
+     */
+    private static function heap(int|string $material): string
+    {
+        return 'm' . $material;
+    }
+
+    /**
+     * Which of the library's materials a `usemtl` names, as the browser's loader finds it;
+     * null where the browser finds what is not a material.
+     *
+     * @param array<array-key, Surface> $materials
+     */
+    private static function materialFor(array $materials, string $name): int|string|null
+    {
+        // JavaScript reads and trims it otherwise
+        if (preg_match('/[\x80-\xFF]/', $name) === 1) {
+            return null;
+        }
+        if ($name !== '' && array_key_exists($name, $materials)) {
+            return $name;
+        }
+        if (in_array($name, self::OBJECT_PROPERTIES, true)) {
+            return null;
+        }
+
+        return array_key_first($materials);
+    }
+
+    /**
+     * The faces that wait for a material, to the heap of the one they are in.
+     *
+     * @param array<string, array{string, string, string, string, string}> $heaps
+     */
+    private static function move(array &$heaps, string $to): void
+    {
+        if (!isset($heaps[self::PENDING])) {
+            return;
+        }
+        $waiting = $heaps[self::PENDING];
+        $faces = $heaps[$to] ?? ['', '', '', '', ''];
+        $heaps[$to] = [$faces[0] . $waiting[0], $faces[1] . $waiting[1], $faces[2] . $waiting[2], $faces[3] . $waiting[3], $faces[4] . $waiting[4]];
+        unset($heaps[self::PENDING]);
     }
 
     /**
