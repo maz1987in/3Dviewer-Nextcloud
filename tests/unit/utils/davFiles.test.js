@@ -3,7 +3,7 @@
  * they may: a folder shared read-only has no `C` in its permissions.
  */
 import axios from '@nextcloud/axios'
-import { userFilesUrl, canCreateIn, canShare, freeName, listNames, putFile, saveNewFile } from '../../../src/utils/davFiles.js'
+import { publicFilesUrl, userFilesUrl, canCreateIn, canShare, freeName, listNames, putFile, saveNewFile } from '../../../src/utils/davFiles.js'
 
 jest.mock('@nextcloud/axios')
 jest.mock('@nextcloud/router')
@@ -15,6 +15,11 @@ beforeEach(() => jest.clearAllMocks())
 test('userFilesUrl encodes each segment of the path', () => {
 	expect(userFilesUrl('alice', '/My models/a#1')).toBe('/remote.php/dav/files/alice/My%20models/a%231')
 	expect(userFilesUrl('a b', '/')).toBe('/remote.php/dav/files/a%20b/')
+})
+
+test('publicFilesUrl is a path in the link\'s folder, each segment encoded', () => {
+	expect(publicFilesUrl('Ab12', '/lib/my pin#2.scad')).toBe(`${window.location.origin}/public.php/dav/files/Ab12/lib/my%20pin%232.scad`)
+	expect(publicFilesUrl('Ab12', 'a.scad')).toBe(`${window.location.origin}/public.php/dav/files/Ab12/a.scad`)
 })
 
 test('permissions with C mean create', async () => {

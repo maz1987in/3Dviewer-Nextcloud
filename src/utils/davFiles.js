@@ -11,7 +11,7 @@
  */
 
 import axios from '@nextcloud/axios'
-import { generateRemoteUrl } from '@nextcloud/router'
+import { generateRemoteUrl, getRootUrl } from '@nextcloud/router'
 
 const DAV = 'DAV:'
 const OC = 'http://owncloud.org/ns'
@@ -26,6 +26,20 @@ const OC = 'http://owncloud.org/ns'
 export function userFilesUrl(userId, path) {
 	const encoded = String(path || '/').split('/').map((segment) => encodeURIComponent(segment)).join('/')
 	return `${generateRemoteUrl('dav')}/files/${encodeURIComponent(userId)}${encoded.startsWith('/') ? '' : '/'}${encoded}`
+}
+
+/**
+ * A path in a public link's folder, as a WebDAV URL. Nextcloud checks the link itself: a
+ * password asked for once on the share page holds for the session, and a path out of the
+ * folder is refused.
+ *
+ * @param {string} token - The link's token
+ * @param {string} path - A path from the folder the link shares, e.g. `/lib/pin.scad`
+ * @return {string} The URL, every segment encoded
+ */
+export function publicFilesUrl(token, path) {
+	const encoded = String(path || '/').split('/').map((segment) => encodeURIComponent(segment)).join('/')
+	return `${window.location.origin}${getRootUrl()}/public.php/dav/files/${encodeURIComponent(token)}${encoded.startsWith('/') ? '' : '/'}${encoded}`
 }
 
 /**
