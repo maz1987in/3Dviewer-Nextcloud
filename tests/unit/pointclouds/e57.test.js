@@ -48,9 +48,19 @@ test('a real spherical scan: its points with a range, each that far from the sca
 
 	expect(sink.count).toBe(180)
 	near(world(sink, 0), [1, 0, 0])
+	// Record 2: azimuth and elevation both 2 × 3.14 / 360 (the crate's generator)
+	const angle = 2 * (3.14 / 360)
+	near(world(sink, 1), [Math.cos(angle) * Math.cos(angle), Math.cos(angle) * Math.sin(angle), Math.sin(angle)])
 	for (let i = 0; i < sink.count; i++) {
 		expect(Math.hypot(...world(sink, i))).toBeCloseTo(1, 4)
 	}
+})
+
+test.each([[180, 180], [100, 100]])('records with no position don\'t take from the budget: %i asked, %i kept of 180', async (budget, kept) => {
+	const { sink } = await read(fixture('tiny_spherical.e57'), { budget })
+
+	expect(sink.count).toBe(kept)
+	expect(sink.total).toBe(180)
 })
 
 const SPHERICAL = [
@@ -93,7 +103,7 @@ test('a file of a Cartesian and a spherical scan holds the points of both; a sca
 	const file = e57File({
 		scans: [
 			{ fields: CARTESIAN, records: [[1, 2, 3]] },
-			{ fields: SPHERICAL, records: [[5, 0, 0]] },
+			{ fields: SPHERICAL, records: [[5, 90 * DEGREE, 0]] },
 			{ fields: both, records: [[7, 8, 9, 100, 0, 0]] },
 		],
 	})
@@ -102,7 +112,7 @@ test('a file of a Cartesian and a spherical scan holds the points of both; a sca
 
 	expect(sink.count).toBe(3)
 	near(world(sink, 0), [1, 2, 3])
-	near(world(sink, 1), [5, 0, 0])
+	near(world(sink, 1), [0, 5, 0])
 	near(world(sink, 2), [7, 8, 9])
 })
 

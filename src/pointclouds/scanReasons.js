@@ -57,7 +57,6 @@ const REASONS = {
 	"its vertices aren't its first element": () => t('threedviewer', 'its vertices aren\'t its first element'),
 	'its vertices have no x, y and z': () => t('threedviewer', 'its vertices have no x, y and z'),
 	'its vertices hold lists': () => t('threedviewer', 'its vertices hold lists'),
-	"spherical E57 scans aren't supported yet": () => t('threedviewer', 'spherical E57 scans aren\'t supported yet'),
 	'there is no reader for .{ext}': (vars) => t('threedviewer', 'there is no reader for .{ext}', vars),
 }
 

@@ -32,3 +32,13 @@ There is only one sensible way. `read()` takes each scan's kind from its field n
 - Written scans (`e57Writer`) with known values: azimuth 90° goes to +y, elevation 90° to +z, a negative elevation goes below, and a pose moves and turns them.
 - A file with a Cartesian and a spherical scan has the points of both.
 - The point-cloud Playwright test opens the spherical fixture where before it showed the refusal.
+
+## After review
+
+A fresh review found no critical or important fault: the conversion and the pose match ASTM E2807 and the e57 crate. These were fixed:
+
+- **Budget.** The sink thinned by the record count, so records with no position (direction only, often half of a terrestrial scan) took a share of the budget: `tiny_spherical.e57` at a budget of 180 kept 90 of its 180 points and said it was thinned. When a scan has an invalid-state field, the record count is now only an upper bound (`PointSink`'s `atMost`): no more is allocated, and the sink's reservoir fills the budget from the points that come. This also fixes Cartesian scans with invalid points.
+- **Dead reason.** "spherical E57 scans aren't supported yet" is no longer listed for translation.
+- **Tests.** The real-scan test checks the second point's position, and the mixed-file test uses an angle that only a conversion gets right.
+
+Left as it is: a scan holding both kinds, with an invalid Cartesian value but a valid spherical one, leaves the point out; the crate would place it from the spherical value. No exporter is known to write such files.

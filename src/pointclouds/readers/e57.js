@@ -90,7 +90,11 @@ export async function read(blob, { budget, onProgress = () => {}, signal }) {
 	const has = (name) => scans.every((scan) => scan.fields.some((f) => f.name === name))
 	const attributes = { color: has('colorRed') && has('colorGreen') && has('colorBlue'), intensity: has('intensity') }
 	const total = scans.reduce((n, scan) => n + scan.recordCount, 0)
-	const sink = new PointSink({ total, budget, attributes })
+	// Records a scan marks invalid (a direction with no range: the sky, often half a scan)
+	// hold no point, so the record count is only an upper bound, and thinning by it would
+	// keep a share of the budget for points that never come
+	const maybeEmpty = scans.some((scan) => scan.fields.some((f) => f.name === scan.kind.invalid))
+	const sink = new PointSink({ ...(maybeEmpty ? { atMost: total } : { total }), budget, attributes })
 
 	let done = 0
 	for (const scan of scans) {

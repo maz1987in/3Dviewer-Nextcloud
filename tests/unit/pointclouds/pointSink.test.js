@@ -82,6 +82,18 @@ test('reservoir keeps exactly the budget for an unknown total, the same way each
 	expect(Math.max(...xs(first))).toBeGreaterThan(5000)
 })
 
+test('a count that is only an upper bound allocates no more than it, and fills the budget from the points that come', () => {
+	const sink = new PointSink({ atMost: 1000, budget: 50 })
+	expect(sink.capacity).toBe(50)
+	// Half the records have no position, so only 400 points come of the 1000
+	for (let i = 0; i < 400; i++) sink.add(i, 0, 0)
+	const result = sink.finish()
+
+	expect(result.count).toBe(50)
+	expect(result.total).toBe(400)
+	expect(new PointSink({ atMost: 20, budget: 50 }).capacity).toBe(20)
+})
+
 test('attributes are kept beside their points', () => {
 	const sink = new PointSink({ total: 2, budget: 2, attributes: { color: true, intensity: true, classification: true } })
 	sink.add(0, 0, 0, 255, 128, 0, 1000, 2)
