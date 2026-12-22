@@ -43,12 +43,16 @@ class TexturePaceTest extends DrawingTestCase
         $this->assertNull((new TexturePace(new Deadline(0.0)))->open(self::picture([[[200, 100, 50]]])));
     }
 
-    /** Black and white stripes a pixel wide, so many pixels across and down. */
-    private static function stripes(int $size): string
+    /**
+     * Stripes a pixel wide, of black and another colour, so many pixels across and down.
+     */
+    private static function stripes(int $size, ?int $down = null, int $dark = 0, int $light = 0xFFFFFF): string
     {
-        $image = imagecreatetruecolor($size, $size);
+        $down ??= $size;
+        $image = imagecreatetruecolor($size, $down);
+        imagefill($image, 0, 0, $dark);
         for ($x = 1; $x < $size; $x += 2) {
-            imageline($image, $x, 0, $x, $size - 1, 0xFFFFFF);
+            imageline($image, $x, 0, $x, $down - 1, $light);
         }
         ob_start();
         imagepng($image);
@@ -108,5 +112,48 @@ class TexturePaceTest extends DrawingTestCase
 
         $this->assertEqualsWithDelta(Surface::linear(0.5), $read, 0.01);
         $this->assertLessThan(0.45, microtime(true) - $began);
+    }
+
+    /** How a picture reads up close, where it is as it was opened, as light. */
+    private static function asOpened(TexturePace $pace, string $picture, bool $light): float
+    {
+        $texture = $pace->open($picture, $light);
+        self::assertNotNull($texture);
+        $values = array_map(static fn (int $value): float => Surface::linear($value / 255), range(0, 255));
+
+        return $texture->at(0.4, 0.4, [0.0, 0.0, 0.0, 0.0], new Sampler(), $values, $light)[0];
+    }
+
+    /**
+     * One too large to keep is shrunk as it is opened: a colour in light, data as numbers.
+     */
+    public function testALargeColourIsShrunkInLight(): void
+    {
+        $stripes = self::stripes(2050, 64);
+
+        $this->assertEqualsWithDelta(0.5, self::asOpened(new TexturePace(self::deadline()), $stripes, true), 0.01);
+        $this->assertEqualsWithDelta(Surface::linear(0.5), self::asOpened(new TexturePace(self::deadline()), $stripes, false), 0.01);
+    }
+
+    public function testALargeColourIsShrunkAsNumbersWhenThereIsNoTime(): void
+    {
+        $stripes = self::stripes(2050, 1024);
+
+        $this->assertEqualsWithDelta(Surface::linear(0.5), self::asOpened(new TexturePace(new Deadline(0.1)), $stripes, true), 0.01);
+    }
+
+    /**
+     * Neighbouring pixels nearly alike, as in a photograph, mix the same either way, so it
+     * is left to GD, which is faster.
+     */
+    public function testALargeColourWithoutFineDetailIsNotShrunkInLight(): void
+    {
+        $halved = new \ReflectionProperty(TexturePace::class, 'lightPixels');
+        foreach ([[self::stripes(2050, 64, 0x6E6E6E, 0x828282), 0], [self::stripes(2050, 64), 2050 * 64]] as [$picture, $pixels]) {
+            $pace = new TexturePace(self::deadline());
+            self::asOpened($pace, $picture, true);
+
+            $this->assertSame($pixels, $halved->getValue($pace));
+        }
     }
 }

@@ -9,7 +9,7 @@ namespace OCA\ThreeDViewer\Service\Drawing;
  */
 final class GlbTextures
 {
-    /** @var array<int, Texture> By the number of the picture */
+    /** @var array<string, Texture> By the number of the picture, and whether it is a colour */
     private array $opened = [];
 
     private readonly TexturePace $pace;
@@ -42,13 +42,14 @@ final class GlbTextures
 
     /**
      * @param array<array-key, mixed> $use The material's mention of a texture
+     * @param bool $light Whether it is a colour, not numbers
      * @return ?TextureMap Null when its picture can't be opened, or not in time
      */
-    public function map(array $use): ?TextureMap
+    public function map(array $use, bool $light): ?TextureMap
     {
         $number = self::picture($this->gltf, $use);
         $transform = self::transform($use);
-        $texture = $number === null || $transform === null ? null : $this->open($number);
+        $texture = $number === null || $transform === null ? null : $this->open($number, $light);
         if ($texture === null || $transform === null) {
             return null;
         }
@@ -69,18 +70,19 @@ final class GlbTextures
         );
     }
 
-    private function open(int $number): ?Texture
+    private function open(int $number, bool $light): ?Texture
     {
-        if (isset($this->opened[$number])) {
-            return $this->opened[$number];
+        $key = $number . ($light ? ' in light' : '');
+        if (isset($this->opened[$key])) {
+            return $this->opened[$key];
         }
         $view = self::view($this->gltf, $number);
         if ($view === null || $view[0] < 0 || $view[1] < 1 || $view[1] > $this->size || $view[0] > $this->size - $view[1]) {
             return null;
         }
-        $texture = $this->pace->open(substr($this->bytes, $this->start + $view[0], $view[1]));
+        $texture = $this->pace->open(substr($this->bytes, $this->start + $view[0], $view[1]), $light);
         if ($texture !== null) {
-            $this->opened[$number] = $texture;
+            $this->opened[$key] = $texture;
         }
 
         return $texture;

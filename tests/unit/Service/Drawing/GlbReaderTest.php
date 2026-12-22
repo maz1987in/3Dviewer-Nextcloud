@@ -219,6 +219,22 @@ class GlbReaderTest extends DrawingTestCase
         $this->assertEqualsWithDelta(118.0, array_sum($green) / count($green), 4.0);
     }
 
+    /** One too large to keep is shrunk as it is opened, a colour in light, whatever else it is used for */
+    #[RequiresPhpExtension('gd')]
+    public function testALargeTextureLooksAsLightAsItIs(): void
+    {
+        $row = array_map(static fn (int $x): array => $x % 2 === 0 ? [255, 255, 255] : [0, 0, 0], range(0, 2049));
+        $stripes = self::picture(array_fill(0, 64, $row));
+        $grey = self::picture([[[188, 188, 188]]]);
+        $glow = ['emissiveTexture' => ['index' => 0], 'emissiveFactor' => [1, 1, 1], 'pbrMetallicRoughness' => ['baseColorFactor' => [0, 0, 0, 1], 'metallicFactor' => 0]];
+        $both = ['occlusionTexture' => ['index' => 0], 'pbrMetallicRoughness' => ['baseColorTexture' => ['index' => 0], 'metallicFactor' => 0]];
+
+        foreach ([[], $glow, $both] as $material) {
+            $expected = self::pixel(self::drawn(self::textured([$grey], $material)), self::FRONT);
+            self::assertColor(array_slice($expected, 0, 3), self::drawn(self::textured([$stripes], $material)), self::FRONT, 3);
+        }
+    }
+
     public function testAMaskOfItsFactorAloneDrawsItWhole(): void
     {
         $this->assertSame(self::drawn(self::glb()), self::drawn(self::glb(['materials.0.alphaMode' => 'MASK', 'materials.0.alphaCutoff' => 0.4, 'materials.0.pbrMetallicRoughness.baseColorFactor' => [1, 0.25, 0, 0.5]])));

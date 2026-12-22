@@ -474,7 +474,7 @@ final class GlbReader implements IMeshReader
                 return null;
             }
             if ($textures !== null) {
-                $maps[$name] = $textures->map($texture);
+                $maps[$name] = $textures->map($texture, $name === 'color' || $name === 'emissive');
                 if ($maps[$name] === null) {
                     return null;
                 }

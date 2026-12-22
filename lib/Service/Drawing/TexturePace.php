@@ -20,6 +20,9 @@ final class TexturePace
      */
     private const LIGHT_SHARE = 0.3;
 
+    /** How much of the time left halving one in light as it is opened may take: others may be to open. */
+    private const LARGE_SHARE = 0.15;
+
     /**
      * Seconds a pixel is taken to need to be halved in light, until one is timed: about
      * four times a desktop's without PHP's JIT.
@@ -51,9 +54,10 @@ final class TexturePace
     }
 
     /**
+     * @param bool $light Whether it is a colour, not numbers
      * @return ?Texture Null when it can't be opened, or not in time
      */
-    public function open(string $picture): ?Texture
+    public function open(string $picture, bool $light = false): ?Texture
     {
         $pixels = Texture::pixels($picture);
         if ($pixels === null || ($this->pixels > 0 && $this->spent / $this->pixels * $pixels > $this->deadline->left() * self::SHARE) || $this->deadline->passed()) {
@@ -64,8 +68,10 @@ final class TexturePace
             return null;
         }
         $began = microtime(true);
-        $texture = Texture::open($picture, $this);
-        $this->spent += microtime(true) - $began;
+        $inLight = $this->lightSpent;
+        $texture = Texture::open($picture, $this, $light);
+        // Halving it in light has a pace of its own
+        $this->spent += microtime(true) - $began - ($this->lightSpent - $inLight);
         $this->pixels += $pixels;
         if ($texture !== null) {
             $this->kept += $kept;
@@ -89,7 +95,17 @@ final class TexturePace
     }
 
     /**
-     * Notes a picture of so many pixels was halved in light, or begun, in so many seconds.
+     * The seconds one too large to keep may take to be halved in light as it is opened. Not
+     * by the pace of others: it is given up early when it won't be done.
+     */
+    public function timeToHalveLargeInLight(): float
+    {
+        return min($this->lightTime - $this->lightSpent, $this->deadline->left() * self::LARGE_SHARE);
+    }
+
+    /**
+     * Notes a picture of so many pixels was halved in light in so many seconds, or none was in
+     * them, when it was given up.
      */
     public function halvedInLight(int $pixels, float $seconds): void
     {
