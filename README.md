@@ -1,6 +1,6 @@
 # 3D Viewer for Nextcloud
 
-[![Version](https://img.shields.io/badge/version-3.25.0-blue)](https://github.com/maz1987in/3Dviewer-Nextcloud/releases)
+[![Version](https://img.shields.io/badge/version-3.26.0-blue)](https://github.com/maz1987in/3Dviewer-Nextcloud/releases)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-orange)](LICENSE)
 [![Nextcloud](https://img.shields.io/badge/Nextcloud-31--36-0082c9)](https://nextcloud.com)
 [![Update nextcloud/ocp](https://github.com/maz1987in/3Dviewer-Nextcloud/actions/workflows/update-nextcloud-ocp-matrix.yml/badge.svg)](https://github.com/maz1987in/3Dviewer-Nextcloud/actions/workflows/update-nextcloud-ocp-matrix.yml)
@@ -290,9 +290,15 @@ This project is licensed under the **AGPL-3.0 License**. See [LICENSE](LICENSE) 
 
 ## 📊 Version
 
-**Current Version**: 3.25.0
-**Released**: December 21, 2026
+**Current Version**: 3.26.0
+**Released**: December 22, 2026
 **Requires**: Nextcloud 31 -- 36
+
+### What's New in 3.26.0
+
+- Nextcloud 36: models open in the server's own viewer, which replaced the Viewer app, from Files, folders shared by link and the 3D tab, with the same controls
+- On a public link to a folder, an OpenSCAD design is drawn with the files it includes or imports from that folder, also behind a password
+- Opening Print check no longer stops the page while its overhang shading is prepared
 
 ### What's New in 3.25.0
 
