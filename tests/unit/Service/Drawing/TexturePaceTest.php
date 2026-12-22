@@ -143,6 +143,25 @@ class TexturePaceTest extends DrawingTestCase
     }
 
     /**
+     * Halving large ones leaves half the time for the smaller copies of all, and once one is
+     * given up the next, which would be too, isn't begun.
+     */
+    public function testLargeColoursLeaveTimeForTheSmallerCopies(): void
+    {
+        $pace = new TexturePace(new Deadline(100.0));
+        $this->assertEqualsWithDelta(15.0, $pace->timeToHalveLargeInLight(1000000), 0.1);
+        $pace->halvedLargeInLight(4000000, 10.0);
+        $this->assertEqualsWithDelta(5.0, $pace->timeToHalveLargeInLight(1000000), 0.1);
+        // At that pace there is no time for as large a one
+        $this->assertSame(0.0, $pace->timeToHalveLargeInLight(4000000));
+        $this->assertEqualsWithDelta(20.0, (float) $pace->timeToHalveInLight(4), 0.1);
+
+        $pace->halvedLargeInLight(0, 1.0);
+        $this->assertSame(0.0, $pace->timeToHalveLargeInLight(1000000));
+        $this->assertEqualsWithDelta(19.0, (float) $pace->timeToHalveInLight(4), 0.1);
+    }
+
+    /**
      * Neighbouring pixels nearly alike, as in a photograph, mix the same either way, so it
      * is left to GD, which is faster.
      */

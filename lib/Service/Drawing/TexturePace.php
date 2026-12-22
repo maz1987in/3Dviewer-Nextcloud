@@ -20,8 +20,11 @@ final class TexturePace
      */
     private const LIGHT_SHARE = 0.3;
 
-    /** How much of the time left halving one in light as it is opened may take: others may be to open. */
-    private const LARGE_SHARE = 0.15;
+    /**
+     * How much of that halving those too large to keep may take as they are opened, in all and
+     * each time: the smaller copies of every texture need the rest.
+     */
+    private const LARGE_SHARE = 0.5;
 
     /**
      * Seconds a pixel is taken to need to be halved in light, until one is timed: about
@@ -39,6 +42,9 @@ final class TexturePace
     private int $lightPixels = 0;
     private float $lightSpent = 0.0;
 
+    /** What is left for those too large to keep: none once one was given up. */
+    private float $largeTime;
+
     /**
      * @param ?int $mostPixels The most pixels kept of all of them, as each is kept: no
      *   larger than Texture::MOST_KEPT across
@@ -51,6 +57,7 @@ final class TexturePace
         private readonly float $firstLightPace = self::FIRST_LIGHT_PACE,
     ) {
         $this->lightTime = $deadline->left() * self::LIGHT_SHARE;
+        $this->largeTime = $this->lightTime * self::LARGE_SHARE;
     }
 
     /**
@@ -95,12 +102,26 @@ final class TexturePace
     }
 
     /**
-     * The seconds one too large to keep may take to be halved in light as it is opened. Not
-     * by the pace of others: it is given up early when it won't be done.
+     * The seconds one too large to keep, of so many pixels, may take to be halved in light as
+     * it is opened, or 0 when, at the pace of those before it, that isn't enough. The first
+     * is begun whatever its pace, and given up early when it won't be done.
      */
-    public function timeToHalveLargeInLight(): float
+    public function timeToHalveLargeInLight(int $pixels): float
     {
-        return min($this->lightTime - $this->lightSpent, $this->deadline->left() * self::LARGE_SHARE);
+        $time = min($this->largeTime, $this->deadline->left() * self::LIGHT_SHARE * self::LARGE_SHARE);
+        $needed = $this->lightPixels > 0 ? $this->lightSpent / $this->lightPixels * $pixels : 0.0;
+
+        return $needed <= $time ? max(0.0, $time) : 0.0;
+    }
+
+    /**
+     * Notes one too large to keep, of so many pixels, was halved in light in so many seconds,
+     * or with 0 pixels that it was given up after them. The next would be too.
+     */
+    public function halvedLargeInLight(int $pixels, float $seconds): void
+    {
+        $this->halvedInLight($pixels, $seconds);
+        $this->largeTime = $pixels > 0 ? $this->largeTime - $seconds : 0.0;
     }
 
     /**

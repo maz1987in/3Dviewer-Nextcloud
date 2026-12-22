@@ -36,9 +36,13 @@ A thumbnail has 4 seconds in all, and a GLB may have several such pictures.
 - One of 2049 to 4096 across, halved to fit, is halved in light when at least 0.3% of the blocks
   differ by 3 levels or more. Larger ones, shrunk by 3 or more, still go by GD: at 8192 even the
   JIT takes over a second.
-- It may take 15% of the time left, within the 30% all halving in light may take. Once 128 rows
-  are done, one that won't be ready in time is given up, so a server without the JIT loses about
-  a tenth of a second, and shrinks it as numbers, as before.
+- All of them may take half the 30% of the time that halving in light may take, and each half
+  of 30% of the time left. Given all of it, three large pictures of print left no time for the
+  smaller copies of any, and came out as dark as before for half a second more.
+- Once 128 rows are done, one that won't be ready in time is given up, and no other is begun. So
+  a server without the JIT loses about a tenth of a second, and shrinks it as numbers, as before.
+- After the first, one is begun only when at the pace so far there is time for it. With the
+  JIT that is one large picture of print a thumbnail, sometimes two.
 - The time it takes is not counted in the pace at which pictures are opened, or the next ones
   would be refused.
 - Four pixels alike are copied, not mixed: a third faster on print.

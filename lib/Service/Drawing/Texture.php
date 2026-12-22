@@ -295,12 +295,14 @@ final class Texture
      */
     private static function largeHalvedInLight(GdImage $image, ?TexturePace $pace): ?GdImage
     {
-        if (!self::hasFineDetail($image)) {
+        $pixels = imagesx($image) * imagesy($image);
+        $time = $pace?->timeToHalveLargeInLight($pixels) ?? INF;
+        if ($time <= 0 || !self::hasFineDetail($image)) {
             return null;
         }
         $began = microtime(true);
-        $half = self::halvedInLight($image, $pace === null ? INF : $began + $pace->timeToHalveLargeInLight());
-        $pace?->halvedInLight($half === false ? 0 : imagesx($image) * imagesy($image), microtime(true) - $began);
+        $half = self::halvedInLight($image, $began + $time);
+        $pace?->halvedLargeInLight($half === false ? 0 : $pixels, microtime(true) - $began);
 
         return $half === false ? null : $half;
     }
