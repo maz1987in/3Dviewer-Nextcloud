@@ -133,11 +133,6 @@ class ModelDrawingServiceTest extends TestCase
         $this->assertSame(['wood.png' => 1, 'oak.png' => 1], $opened);
     }
 
-    /**
-     * Its textures are opened after the memory the model needs was looked at, and are kept
-     * while it is drawn: what is left must still be enough.
-     */
-    #[RequiresPhpExtension('gd')]
     /** One too large to keep is shrunk as it is opened, in light: stripes of black and white to their grey */
     #[RequiresPhpExtension('gd')]
     public function testDrawsALargeTextureAsLightAsItIs(): void
@@ -159,6 +154,11 @@ class ModelDrawingServiceTest extends TestCase
         $this->assertSame($drawn($grey), $drawn($stripes));
     }
 
+    /**
+     * Its textures are opened after the memory the model needs was looked at, and are kept
+     * while it is drawn: what is left must still be enough.
+     */
+    #[RequiresPhpExtension('gd')]
     public function testLeavesAnObjToTheBrowserWithoutTheMemoryForItAndItsTextures(): void
     {
         $model = $this->withLibrary(self::TEXTURED, "newmtl wood\nmap_Kd wood.png\n", ['wood.png' => self::red()], size: 1048576);

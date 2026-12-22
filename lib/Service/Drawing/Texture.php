@@ -33,12 +33,11 @@ final class Texture
 
     /**
      * Where a picture is looked at for fine detail: this many blocks of 2 x 2 each way. It has
-     * some when in at least so many of them mixing light gives a colour this many levels, of
-     * 255, from mixing numbers.
+     * some when mixing their light gives colours so many levels lighter, of 255, on average,
+     * than mixing numbers. Print gains about 15, and most photographs less than 1.
      */
     private const LOOKS = 64;
-    private const FINE_LOOKS = 12;
-    private const FINE_LEVELS = 3;
+    private const FINE_LEVELS = 2;
 
     /**
      * The smaller copies of a data texture, and of alpha: their numbers mixed.
@@ -64,10 +63,13 @@ final class Texture
     /**
      * @param ?TexturePace $pace What says whether there is time to halve it in light; with
      *   none, it always is
+     * @param bool $openedInLight Whether it was too large to keep and halved in light, so that
+     *   it is no good as data
      */
     private function __construct(
         GdImage $image,
         private readonly ?TexturePace $pace = null,
+        public readonly bool $openedInLight = false,
     ) {
         $this->levels = $this->lightLevels = [$image];
     }
@@ -109,14 +111,16 @@ final class Texture
         if ($image === null) {
             return null;
         }
+        $inLight = null;
         $longest = max(imagesx($image), imagesy($image));
         if ($longest > self::MOST_KEPT) {
             $times = (int) ceil($longest / self::MOST_KEPT);
             // One yet larger would take too long in light
-            $image = ($light && $times === 2 ? self::largeHalvedInLight($image, $pace) : null) ?? self::shrunk($image, $times);
+            $inLight = $light && $times === 2 ? self::largeHalvedInLight($image, $pace) : null;
+            $image = $inLight ?? self::shrunk($image, $times);
         }
 
-        return $image === null ? null : new self($image, $pace);
+        return $image === null ? null : new self($image, $pace, $inLight !== null);
     }
 
     /**
@@ -316,7 +320,7 @@ final class Texture
         [$toLight, $toSrgb] = self::tables();
         $across = intdiv(imagesx($image), 2);
         $down = intdiv(imagesy($image), 2);
-        $fine = 0;
+        $gained = 0.0;
         for ($row = 0; $row < self::LOOKS; $row++) {
             for ($column = 0; $column < self::LOOKS; $column++) {
                 // Each row and column a little further on, so as not to keep step with a pattern
@@ -325,6 +329,7 @@ final class Texture
                 $right = min($x + 1, imagesx($image) - 1);
                 $below = min($y + 1, imagesy($image) - 1);
                 $colors = [imagecolorat($image, $x, $y), imagecolorat($image, $right, $y), imagecolorat($image, $x, $below), imagecolorat($image, $right, $below)];
+                $most = 0.0;
                 foreach ([16, 8, 0] as $channel) {
                     $light = $number = 0;
                     foreach ($colors as $color) {
@@ -332,17 +337,13 @@ final class Texture
                         $light += $toLight[$value];
                         $number += $value;
                     }
-                    if ($toSrgb[(int) ($light / 4 * self::LIGHT_STEPS + 0.5)] - $number / 4 >= self::FINE_LEVELS) {
-                        if (++$fine >= self::FINE_LOOKS) {
-                            return true;
-                        }
-                        break;
-                    }
+                    $most = max($most, $toSrgb[(int) ($light / 4 * self::LIGHT_STEPS + 0.5)] - $number / 4);
                 }
+                $gained += $most;
             }
         }
 
-        return false;
+        return $gained >= self::FINE_LEVELS * self::LOOKS ** 2;
     }
 
     /**
@@ -395,7 +396,7 @@ final class Texture
         for ($y = 0; $y < $halfHeight; $y++) {
             if ($y % 32 === 31) {
                 $now = microtime(true);
-                if ($now > $until || ($y >= self::FIRST_ROWS && ($now - $began) * $halfHeight / $y > $until - $began)) {
+                if ($now > $until || ($y >= self::FIRST_ROWS - 1 && ($now - $began) * $halfHeight / ($y + 1) > $until - $began)) {
                     return false;
                 }
             }

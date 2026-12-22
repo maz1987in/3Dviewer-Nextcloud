@@ -5,12 +5,16 @@ declare(strict_types=1);
 namespace OCA\ThreeDViewer\Service\Drawing;
 
 /**
- * The textures of a GLB, each picture opened once, when a material first asks for it.
+ * The textures of a GLB, each picture opened once, when a material first asks for it: twice
+ * only when it was halved in light as it was opened, and is also used as data.
  */
 final class GlbTextures
 {
-    /** @var array<string, Texture> By the number of the picture, and whether it is a colour */
+    /** @var array<int, Texture> By the number of the picture, as each was first opened */
     private array $opened = [];
+
+    /** @var array<int, Texture> Those opened again as data */
+    private array $asData = [];
 
     private readonly TexturePace $pace;
 
@@ -72,9 +76,12 @@ final class GlbTextures
 
     private function open(int $number, bool $light): ?Texture
     {
-        $key = $number . ($light ? ' in light' : '');
-        if (isset($this->opened[$key])) {
-            return $this->opened[$key];
+        $opened = $this->opened[$number] ?? null;
+        if ($opened?->openedInLight === true && !$light) {
+            $opened = $this->asData[$number] ?? null;
+        }
+        if ($opened !== null) {
+            return $opened;
         }
         $view = self::view($this->gltf, $number);
         if ($view === null || $view[0] < 0 || $view[1] < 1 || $view[1] > $this->size || $view[0] > $this->size - $view[1]) {
@@ -82,7 +89,11 @@ final class GlbTextures
         }
         $texture = $this->pace->open(substr($this->bytes, $this->start + $view[0], $view[1]), $light);
         if ($texture !== null) {
-            $this->opened[$key] = $texture;
+            if (isset($this->opened[$number])) {
+                $this->asData[$number] = $texture;
+            } else {
+                $this->opened[$number] = $texture;
+            }
         }
 
         return $texture;

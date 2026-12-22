@@ -168,7 +168,16 @@ class TexturePaceTest extends DrawingTestCase
     public function testALargeColourWithoutFineDetailIsNotShrunkInLight(): void
     {
         $halved = new \ReflectionProperty(TexturePace::class, 'lightPixels');
-        foreach ([[self::stripes(2050, 64, 0x6E6E6E, 0x828282), 0], [self::stripes(2050, 64), 2050 * 64]] as [$picture, $pixels]) {
+        // One with a few sharp edges, as most have, and else plain; it is every pixel that counts
+        $edges = imagecreatetruecolor(2050, 512);
+        imagefill($edges, 0, 0, 0x808080);
+        for ($x = 1; $x < 2050; $x += 32) {
+            imageline($edges, $x, 0, $x, 511, 0xFFFFFF);
+        }
+        ob_start();
+        imagepng($edges);
+        $edges = (string) ob_get_clean();
+        foreach ([[self::stripes(2050, 64, 0x6E6E6E, 0x828282), 0], [$edges, 0], [self::stripes(2050, 64), 2050 * 64]] as [$picture, $pixels]) {
             $pace = new TexturePace(self::deadline());
             self::asOpened($pace, $picture, true);
 
