@@ -272,11 +272,11 @@ final class Texture
     {
         if (self::$toLight === []) {
             self::$toLight = array_map(static fn (int $value): float => Surface::linear($value / 255), range(0, 255));
-            for ($step = 0; $step <= self::LIGHT_STEPS; $step++) {
+            self::$toSrgb = array_map(static function (int $step): int {
                 $light = $step / self::LIGHT_STEPS;
-                $srgb = $light <= 0.0031308 ? 12.92 * $light : 1.055 * $light ** (1 / 2.4) - 0.055;
-                self::$toSrgb[$step] = (int) round(255 * $srgb);
-            }
+
+                return (int) round(255 * ($light <= 0.0031308 ? 12.92 * $light : 1.055 * $light ** (1 / 2.4) - 0.055));
+            }, range(0, self::LIGHT_STEPS));
         }
         $toLight = self::$toLight;
         $toSrgb = self::$toSrgb;
