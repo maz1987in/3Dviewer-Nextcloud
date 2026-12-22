@@ -445,11 +445,15 @@ final class GlbReader implements IMeshReader
             return Surface::standard([1.0, 1.0, 1.0], false, 1.0, 1.0);
         }
         $material = self::listOf($gltf, 'materials')[self::int($primitive, 'material', -1)] ?? null;
-        if (!is_array($material) || ($material['alphaMode'] ?? 'OPAQUE') !== 'OPAQUE') {
+        if (!is_array($material)) {
             return null;
         }
         $metal = $material['pbrMetallicRoughness'] ?? [];
         if (!is_array($metal)) {
+            return null;
+        }
+        $cutoff = self::cutoff($material, $metal);
+        if ($cutoff === false || (($material['alphaMode'] ?? 'OPAQUE') !== 'OPAQUE' && self::hasAlphaColors($gltf, $primitive))) {
             return null;
         }
         $extensions = self::of($material, 'extensions');
@@ -489,7 +493,7 @@ final class GlbReader implements IMeshReader
             openStrength: self::unit($used['open']['strength'] ?? 1),
         );
         if ($unlit) {
-            return Surface::unlit($color, $doubleSided, $maps);
+            return Surface::unlit($color, $doubleSided, $maps, $cutoff);
         }
         $strength = max(0.0, self::number(self::of($extensions, 'KHR_materials_emissive_strength')['emissiveStrength'] ?? 1));
 
@@ -501,7 +505,65 @@ final class GlbReader implements IMeshReader
             [$emissive[0] * $strength, $emissive[1] * $strength, $emissive[2] * $strength],
             $gloss,
             $maps,
+            $cutoff,
         );
+    }
+
+    /**
+     * Whether its corners' colours have an alpha, which the colours read here leave out.
+     *
+     * @param array<array-key, mixed> $gltf
+     * @param array<array-key, mixed> $primitive
+     */
+    private static function hasAlphaColors(array $gltf, array $primitive): bool
+    {
+        $attributes = self::of($primitive, 'attributes');
+        if (!isset($attributes['COLOR_0'])) {
+            return false;
+        }
+        $accessors = self::listOf($gltf, 'accessors');
+        $number = self::int($attributes, 'COLOR_0', -1);
+
+        return !isset($accessors[$number]) || !is_array($accessors[$number]) || ($accessors[$number]['type'] ?? null) !== 'VEC3';
+    }
+
+    /**
+     * Where a material whose alpha is a mask is cut out, as three's alphaTest: a point is
+     * drawn where its colour's alpha, the factor's times the texture's, is the cutoff or more.
+     * Blending is left to the browser, and so is a mask that only a texture could make: one
+     * the factor alone decides draws all of the part or none of it, and none would still
+     * count in the box three frames.
+     *
+     * @param array<array-key, mixed> $material
+     * @param array<array-key, mixed> $metal Its pbrMetallicRoughness
+     * @return float|null|false What the colour texture's alpha has to reach; null where nothing
+     *   is cut out, false where it is left to the browser
+     */
+    private static function cutoff(array $material, array $metal): float|null|false
+    {
+        if (!isset($material['alphaMode']) || $material['alphaMode'] === 'OPAQUE') {
+            return null;
+        }
+        $factor = self::listOf($metal, 'baseColorFactor');
+        if ($material['alphaMode'] !== 'MASK'
+            || (isset($material['alphaCutoff']) && !is_int($material['alphaCutoff']) && !is_float($material['alphaCutoff']))
+            || (isset($metal['baseColorFactor']) && !is_array($metal['baseColorFactor']))
+            || (isset($factor[3]) && !is_int($factor[3]) && !is_float($factor[3]))) {
+            return false;
+        }
+        $cutoff = self::number($material['alphaCutoff'] ?? 0.5);
+        $alpha = max(0.0, min(1.0, isset($factor[3]) ? self::number($factor[3]) : 1.0));
+        if ($cutoff < 0) {
+            return false;
+        }
+        if ($cutoff <= 0) {
+            return null;
+        }
+        if (!isset($metal['baseColorTexture'])) {
+            return $alpha >= $cutoff ? null : false;
+        }
+
+        return $alpha > 0 ? $cutoff / $alpha : false;
     }
 
     /**

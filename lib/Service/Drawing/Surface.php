@@ -30,6 +30,12 @@ final class Surface
         public readonly ?Maps $maps = null,
         /** How strongly it mirrors the room: as strongly as it is a metal, before any texture */
         public readonly float $mirrors = 0.0,
+        /**
+         * Where it is cut out, as three's alphaTest does for a glTF material whose alpha is a
+         * mask: a point is not drawn where its colour texture's alpha is below this. Null
+         * where none is cut out.
+         */
+        public readonly ?float $cutoff = null,
     ) {
     }
 
@@ -46,9 +52,9 @@ final class Surface
      * @param array{float, float, float} $emissive
      * @param array{float, float, float} $gloss
      */
-    public static function standard(array $color, bool $doubleSided, float $metalness, float $roughness, array $emissive = [0.0, 0.0, 0.0], array $gloss = self::GLOSS, ?Maps $maps = null): self
+    public static function standard(array $color, bool $doubleSided, float $metalness, float $roughness, array $emissive = [0.0, 0.0, 0.0], array $gloss = self::GLOSS, ?Maps $maps = null, ?float $cutoff = null): self
     {
-        return new self(false, $color, $doubleSided, $metalness, $roughness, $emissive, gloss: $gloss, maps: $maps, mirrors: $metalness);
+        return new self(false, $color, $doubleSided, $metalness, $roughness, $emissive, gloss: $gloss, maps: $maps, mirrors: $metalness, cutoff: $cutoff);
     }
 
     /**
@@ -56,9 +62,9 @@ final class Surface
      *
      * @param array{float, float, float} $color
      */
-    public static function unlit(array $color, bool $doubleSided, ?Maps $maps = null): self
+    public static function unlit(array $color, bool $doubleSided, ?Maps $maps = null, ?float $cutoff = null): self
     {
-        return new self(false, $color, $doubleSided, 0.0, 1.0, lit: false, maps: $maps);
+        return new self(false, $color, $doubleSided, 0.0, 1.0, lit: false, maps: $maps, cutoff: $cutoff);
     }
 
     /**

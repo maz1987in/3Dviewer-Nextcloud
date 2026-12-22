@@ -241,6 +241,8 @@ final class MeshRenderer
             // One colour a face, unless its corners differ
             $plain = $part->normals === null && $part->colors === null;
             $textured = $surface->maps !== null;
+            // Cut out where its colour texture is clear enough
+            $mask = $surface->cutoff !== null ? $surface->maps?->color : null;
 
             for ($n = 0, $at = $part->offset; $n < $part->count; $n++, $at += $stride) {
                 if ($done++ % self::CLOCK_EVERY === 0 && $deadline->passed()) {
@@ -308,6 +310,9 @@ final class MeshRenderer
 
                 // One with textures leaves its number, below 0, until what is seen of it is known
                 $color = $textured ? -$done : null;
+                // Whether each pixel shows it, where it is cut out
+                $facet = null;
+                $shows = [];
                 $blend = null;
                 $bend = !$plain && !$textured && $large
                     ? $this->bend($part, $n, [[$ax, $ay, $az], [$bx, $by, $bz], [$cx, $cy, $cz]], [$ax2, $ay2, $aw, $bx2, $by2, $bw, $cx2, $cy2, $cw], $area, $zUp)
@@ -350,6 +355,20 @@ final class MeshRenderer
                     for ($place = $y * $width + $left, $end = $y * $width + $right; $place < $end; $place++, $w += $stepX) {
                         if ($w <= $depth[$place]) {
                             continue;
+                        }
+                        if ($mask !== null) {
+                            // Once a pixel, at its middle, as a graphics card runs a fragment
+                            // once for the samples of a pixel a triangle covers
+                            $across = intdiv($place - $y * $width, self::SAMPLES);
+                            $pixel = intdiv($y, self::SAMPLES) * self::SIZE + $across;
+                            if (!isset($shows[$pixel])) {
+                                $facet ??= new Facet($part, $n, $zUp, $box, $view);
+                                $facet->look(($across + 0.5) * self::SAMPLES, (intdiv($y, self::SAMPLES) + 0.5) * self::SAMPLES, self::SAMPLES_A_TEXEL);
+                                $shows[$pixel] = $mask->alpha($facet->places[$mask->set]) >= (float) $surface->cutoff;
+                            }
+                            if (!$shows[$pixel]) {
+                                continue;
+                            }
                         }
                         if ($color === null) {
                             // Worked out only for a triangle that is seen

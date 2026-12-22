@@ -43,6 +43,24 @@ final class TextureMap
     }
 
     /**
+     * How opaque it is at a place, 0 to 1.
+     *
+     * @param array{float, float, float, float, float, float} $place As at() takes it
+     */
+    public function alpha(array $place): float
+    {
+        [$u, $v, $uAcross, $vAcross, $uDown, $vDown] = $place;
+        [$a, $b, $c, $d, $e, $f] = $this->transform;
+
+        return $this->texture->alpha(
+            $a * $u + $b * $v + $c,
+            $d * $u + $e * $v + $f,
+            [...$this->turn($uAcross, $vAcross), ...$this->turn($uDown, $vDown)],
+            $this->sampler,
+        );
+    }
+
+    /**
      * How a step of u and v runs on the texture.
      *
      * @return array{float, float}

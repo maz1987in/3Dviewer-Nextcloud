@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- The server draws thumbnails of GLB models whose materials are cut out by their texture's alpha (glTF's `MASK` mode), such as leaves, fences, hair or decals, cut out as the viewer draws them. Before, any such material left the model to the browser, so it had no thumbnail until someone opened its folder in Files in a browser, and none in the mobile apps before that. Models with see-through (blended) materials are still left to the browser.
+
 ### Fixed
 - On Nextcloud 36, "Open in 3D Viewer" in the "3D" tab of the sidebar opens a model as a click on it in the Files list does, so a reload or Back works the same way, and no longer goes through the viewer API Nextcloud keeps for older apps until version 39. On Nextcloud 31 to 35, a model the Viewer app fails to open goes to its page in 3D Viewer instead of the click doing nothing.
 
