@@ -9,33 +9,20 @@
  * when it flattens a block. LineTypeScene resolves it as CAD programs do, and
  * readLineTypedPrimitives reads the scene batch by batch, so that each line carries its own.
  *
- * A line type is a key: the name the LTYPE table gives it, after the scale the entity gives
- * it (`2:DASHED`). Null is continuous. In a block definition, BYLAYER for a line whose layer
- * comes from the INSERT, and BYBLOCK, stay keys of their own until the block is placed.
+ * A line type is a key: a whole number standing for a name in the LTYPE table and the scale
+ * it is drawn at. 0 is continuous, as dxf-viewer gives what it draws itself (dimensions,
+ * hatches), and keys are numbers because its batches compare them with < and >. In a block
+ * definition, BYBLOCK, and BYLAYER for a line on layer 0 or on none, stay keys of their own
+ * until the block is placed: they take the INSERT's line type, and its layer's.
  */
 
 import { BatchingKey } from 'dxf-viewer/src/BatchingKey.js'
 import { DxfScene } from 'dxf-viewer/src/DxfScene.js'
 import { SceneReader } from 'dxf-viewer/src/SceneReader.js'
+import { isPattern } from './dashedLines.js'
 
 const BY_LAYER = 'BYLAYER'
 const BY_BLOCK = 'BYBLOCK'
-
-/**
- * @param {string} name - A line type, or BYLAYER or BYBLOCK
- * @param {number} scale - The entity's line type scale
- * @return {string} Its key
- */
-const keyOf = (name, scale) => `${scale}:${name}`
-
-/**
- * @param {string} key - A line type's key
- * @return {{scale: number, name: string}} What it is made of
- */
-function parseKey(key) {
-	const at = key.indexOf(':')
-	return { scale: Number(key.slice(0, at)), name: key.slice(at + 1) }
-}
 
 /**
  * @param {object} dxf - The parsed file
@@ -45,13 +32,31 @@ function parseKey(key) {
 function patternsOf(dxf) {
 	const found = new Map()
 	for (const { name, pattern } of Object.values(dxf.tables?.lineType?.lineTypes ?? {})) {
-		if (typeof name === 'string' && Array.isArray(pattern) && pattern.some((length) => Number.isFinite(length) && length !== 0)
-			&& pattern.every(Number.isFinite)) {
+		if (typeof name === 'string' && isPattern(pattern)) {
 			found.set(name.toUpperCase(), { name, pattern })
 		}
 	}
 	return found
 }
+
+/**
+ * @param {number} a - The transform's x axis, x
+ * @param {number} b - Its y axis, x
+ * @param {number} c - Its x axis, y
+ * @param {number} d - Its y axis, y
+ * @return {number} How much it scales lengths: the square root of how much it scales areas,
+ *   or 1 when it squashes them flat
+ */
+function scaleOf(a, b, c, d) {
+	const scale = Math.sqrt(Math.abs(a * d - b * c))
+	return Number.isFinite(scale) && scale > 0 ? scale : 1
+}
+
+/**
+ * @param {?{elements: number[]}} matrix - A three.js Matrix3, column by column
+ * @return {number} How much it scales lengths
+ */
+const scaleOfMatrix = (matrix) => (matrix ? scaleOf(matrix.elements[0], matrix.elements[3], matrix.elements[1], matrix.elements[4]) : 1)
 
 /**
  * dxf-viewer's scene, with line types.
@@ -67,23 +72,49 @@ export class LineTypeScene extends DxfScene {
 		this.tdvPatterns = patternsOf(dxf)
 		this.tdvLayers = new Map(Object.values(dxf.tables?.layer?.layers ?? {}).map((layer) => [layer.name, layer.lineType]))
 		this.tdvScale = Number.isFinite(dxf.header?.$LTSCALE) && dxf.header.$LTSCALE > 0 ? dxf.header.$LTSCALE : 1
+		this.tdvKeys = [null]
+		this.tdvIndex = new Map()
 		return super.Build(dxf, fontFetchers)
 	}
 
 	/**
+	 * @param {string} name - A line type in the LTYPE table, or BYLAYER or BYBLOCK
+	 * @param {number} scale - What its pattern is scaled by
+	 * @return {number} Its key
+	 */
+	tdvKey(name, scale) {
+		const id = `${scale}:${name}`
+		let key = this.tdvIndex.get(id)
+		if (key === undefined) {
+			key = this.tdvKeys.length
+			this.tdvKeys.push({ name, scale })
+			this.tdvIndex.set(id, key)
+		}
+		return key
+	}
+
+	/**
+	 * @param {*} key - A batch's line type
+	 * @return {?{name: string, scale: number}} What the key stands for, or null for continuous
+	 */
+	tdvParts(key) {
+		return Number.isInteger(key) && key > 0 ? (this.tdvKeys[key] ?? null) : null
+	}
+
+	/**
 	 * @param {?string} name - A line type as an entity or a layer names it
-	 * @param {number} scale - The entity's line type scale
-	 * @return {?string} Its key, or null when it is continuous or not in the file
+	 * @param {number} scale - What its pattern is scaled by
+	 * @return {number} Its key, or 0 when it is continuous or not in the file
 	 */
 	tdvNamed(name, scale) {
 		const found = typeof name === 'string' ? this.tdvPatterns.get(name.toUpperCase()) : null
-		return found ? keyOf(found.name, scale) : null
+		return found ? this.tdvKey(found.name, scale) : 0
 	}
 
 	/**
 	 * @param {?string} layer - A layer
-	 * @param {number} scale - The entity's line type scale
-	 * @return {?string} The key of the layer's line type
+	 * @param {number} scale - What its pattern is scaled by
+	 * @return {number} The key of the layer's line type
 	 */
 	tdvOfLayer(layer, scale) {
 		return this.tdvNamed(this.tdvLayers.get(layer), scale)
@@ -93,18 +124,21 @@ export class LineTypeScene extends DxfScene {
 	 * @param {object} entity - A raw DXF entity
 	 * @param {?object} vertex - A polyline vertex, which has no line type of its own here
 	 * @param {?object} blockCtx - The block it is in
-	 * @return {?string} Its line type's key
+	 * @return {number} Its line type's key
 	 */
 	_GetLineType(entity, vertex = null, blockCtx = null) {
-		const scale = Number.isFinite(entity.lineTypeScale) && entity.lineTypeScale > 0 ? entity.lineTypeScale : 1
+		const own = Number.isFinite(entity.lineTypeScale) && entity.lineTypeScale > 0 ? entity.lineTypeScale : 1
+		// A block placed inside a block is flattened into it, scaled
+		const scale = own * scaleOfMatrix(blockCtx?.transform)
 		const name = typeof entity.lineType === 'string' ? entity.lineType.toUpperCase() : BY_LAYER
 		if (name === BY_BLOCK) {
 			// Outside a block, CAD draws it continuous
-			return blockCtx ? keyOf(BY_BLOCK, scale) : null
+			return blockCtx ? this.tdvKey(BY_BLOCK, scale) : 0
 		}
 		if (name === BY_LAYER) {
 			const layer = this._GetEntityLayer(entity, blockCtx)
-			return layer === null ? keyOf(BY_LAYER, scale) : this.tdvOfLayer(layer, scale)
+			// What is on layer 0 in a block is drawn as the layer the block is placed on
+			return blockCtx && (layer === null || layer === '0') ? this.tdvKey(BY_LAYER, scale) : this.tdvOfLayer(layer, scale)
 		}
 		return this.tdvNamed(name, scale)
 	}
@@ -112,28 +146,25 @@ export class LineTypeScene extends DxfScene {
 	/**
 	 * A key from a block definition, placed by an INSERT.
 	 *
-	 * @param {?string} key - The key in the definition
-	 * @param {?string} placed - The INSERT's key
-	 * @param {?string} layer - The layer the line is drawn on
-	 * @return {?string} The key it is drawn in
+	 * @param {*} key - The key in the definition
+	 * @param {*} placed - The INSERT's key
+	 * @param {?string} layer - The INSERT's layer
+	 * @param {number} scale - How much the INSERT scales the block
+	 * @return {number} The key it is drawn in
 	 */
-	tdvPlaced(key, placed, layer) {
-		// dxf-viewer gives what it makes itself (point shapes, hatches) 0 or null
-		if (typeof key !== 'string') {
-			return null
+	tdvPlaced(key, placed, layer, scale) {
+		const parts = this.tdvParts(key)
+		if (!parts) {
+			return 0
 		}
-		const { name, scale } = parseKey(key)
-		if (name === BY_BLOCK) {
-			if (typeof placed !== 'string') {
-				return null
-			}
-			const insert = parseKey(placed)
-			return keyOf(insert.name, insert.scale * scale)
+		if (parts.name === BY_BLOCK) {
+			const insert = this.tdvParts(placed)
+			return insert ? this.tdvKey(insert.name, insert.scale * parts.scale * scale) : 0
 		}
-		if (name === BY_LAYER) {
-			return this.tdvOfLayer(layer, scale)
+		if (parts.name === BY_LAYER) {
+			return this.tdvOfLayer(layer, parts.scale * scale)
 		}
-		return key
+		return scale === 1 ? key : this.tdvKey(parts.name, parts.scale * scale)
 	}
 
 	/**
@@ -143,11 +174,11 @@ export class LineTypeScene extends DxfScene {
 	 * @param {object} blockBatch - The block definition's batch
 	 * @param {?string} layerName - The INSERT's layer
 	 * @param {number} blockColor - The INSERT's colour
-	 * @param {?string} blockLineType - The INSERT's line type
-	 * @param {object} transform - Where it places the block
+	 * @param {number} blockLineType - The INSERT's line type
+	 * @param {object} transform - Where it places the block, a three.js Matrix3
 	 */
 	_FlattenBatch(blockBatch, layerName, blockColor, blockLineType, transform) {
-		this.tdvFlattening = this.tdvPlaced(blockBatch.key.lineType, blockLineType, layerName ?? blockBatch.key.layerName)
+		this.tdvFlattening = this.tdvPlaced(blockBatch.key.lineType, blockLineType, layerName ?? blockBatch.key.layerName, scaleOfMatrix(transform))
 		try {
 			super._FlattenBatch(blockBatch, layerName, blockColor, blockLineType, transform)
 		} finally {
@@ -167,73 +198,84 @@ export class LineTypeScene extends DxfScene {
 	}
 
 	/**
-	 * @param {?string} key - A line type's key, placed
+	 * @param {*} key - A line type's key, placed
 	 * @return {?number[]} Its pattern in the drawing's units: a dash for each length above
 	 *   zero, a gap for each below, a dot for each zero
 	 */
 	tdvPattern(key) {
-		if (typeof key !== 'string') {
-			return null
-		}
-		const { name, scale } = parseKey(key)
-		const found = this.tdvPatterns.get(name.toUpperCase())
-		return found ? found.pattern.map((length) => length * scale * this.tdvScale) : null
+		const parts = this.tdvParts(key)
+		const found = parts && this.tdvPatterns.get(parts.name.toUpperCase())
+		return found ? found.pattern.map((length) => length * parts.scale * this.tdvScale) : null
 	}
 
 }
 
 /**
  * @param {BatchingKey} key - A batch's key
- * @return {boolean} Whether it is a batch of a block's definition, which is drawn only where an INSERT places it
+ * @return {boolean} Whether it is a batch of a block's definition, which is drawn only where
+ *   an INSERT places it
  */
 function isDefinition(key) {
 	return key.blockName !== null && !key.IsInstanced()
 }
 
 /**
- * @param {Iterable<object>} primitives - What SceneReader yields
- * @param {?string} lineType - The key they are drawn in
- * @yields {object} Each, with its line type
- */
-function* tagged(primitives, lineType) {
-	for (const primitive of primitives) {
-		yield { ...primitive, lineType: lineType ?? null }
-	}
-}
-
-/**
  * The scene's points, lines and triangles, as SceneReader reads them, each with the key of
- * its line type: SceneReader is given one batch at a time, and a block's instances one
- * definition batch at a time, so that each comes with its own.
+ * its line type. One SceneReader is given one batch at a time, and a block's instances one
+ * definition batch at a time, and one instance at a time when the definition batch has a
+ * line type, so that each comes with its own.
  *
  * @param {LineTypeScene} scene - A built scene
- * @yields {{type: string, layer: ?string, color: number, vertices: number[][], lineType: ?string}}
+ * @yields {{type: string, layer: ?string, color: number, vertices: number[][], lineType: number}}
  *   In the order SceneReader gives them
  */
 export function* readLineTypedPrimitives(scene) {
 	const data = scene.scene
-	const definitions = new Map()
-	for (const batch of data.batches) {
-		if (isDefinition(batch.key)) {
-			definitions.set(batch.key.blockName, [...(definitions.get(batch.key.blockName) ?? []), batch])
+	const reader = new SceneReader(data)
+	const blocks = reader.blocks
+
+	/**
+	 * @param {object} batch - A batch of the scene, as it is stored
+	 * @param {Map<string, object[]>} definitions - The block definitions it may place
+	 * @param {number} lineType - The key its primitives are drawn in
+	 * @param {object} [options] - What to change in the scene for it
+	 * @yields {object} Its primitives
+	 */
+	function* read(batch, definitions, lineType, options = {}) {
+		reader.scene = { ...data, ...options, batches: [batch] }
+		reader.blocks = definitions
+		for (const primitive of reader.ReadPrimitives()) {
+			primitive.lineType = lineType
+			yield primitive
 		}
 	}
-	const read = (batches, options = {}) => new SceneReader({ ...data, ...options, batches }).ReadPrimitives()
+
 	for (const batch of data.batches) {
 		if (isDefinition(batch.key)) {
 			continue
 		}
 		if (!batch.key.IsInstanced()) {
-			yield* tagged(read([batch]), scene.tdvPlaced(batch.key.lineType, null, batch.key.layerName))
+			yield* read(batch, blocks, scene.tdvParts(batch.key.lineType) ? batch.key.lineType : 0)
 			continue
 		}
-		for (const definition of definitions.get(batch.key.blockName) ?? []) {
-			const layer = definition.key.layerName ?? batch.key.layerName
+		const isBlock = batch.key.geometryType === BatchingKey.GeometryType.BLOCK_INSTANCE
+		for (const definition of blocks.get(batch.key.blockName) ?? []) {
+			const only = new Map([[batch.key.blockName, [definition]]])
 			// The dots of a point shape are the instance batch's own, read once below
-			yield* tagged(read([definition, batch], { pointShapeHasDot: false }), scene.tdvPlaced(definition.key.lineType, batch.key.lineType, layer))
+			const options = { pointShapeHasDot: false }
+			const placed = (scale) => scene.tdvPlaced(definition.key.lineType, batch.key.lineType, batch.key.layerName ?? definition.key.layerName, scale)
+			if (!isBlock || !scene.tdvParts(definition.key.lineType)) {
+				yield* read(batch, only, placed(1), options)
+				continue
+			}
+			// Each INSERT scales the pattern by its own scale
+			for (let at = 0; at < batch.transformsSize; at += 6) {
+				const [a, b, , c, d] = new Float32Array(data.transforms, (batch.transformsOffset + at) * Float32Array.BYTES_PER_ELEMENT, 6)
+				yield* read({ ...batch, transformsOffset: batch.transformsOffset + at, transformsSize: 6 }, only, placed(scaleOf(a, b, c, d)), options)
+			}
 		}
 		if (batch.key.geometryType === BatchingKey.GeometryType.POINT_INSTANCE && data.pointShapeHasDot) {
-			yield* tagged(read([batch]), null)
+			yield* read(batch, new Map(), 0)
 		}
 	}
 }

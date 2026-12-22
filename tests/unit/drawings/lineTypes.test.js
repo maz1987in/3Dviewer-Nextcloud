@@ -21,7 +21,9 @@ function zigzag(points, { layer: on = null, type = null } = {}) {
 	const vertices = Array.from({ length: points }, (_, i) => [10, 100 + i, 20, i % 2])
 	return [0, 'LWPOLYLINE', ...(on === null ? [] : [8, on]), ...(type ? [6, type] : []), 90, points, 70, 0, ...vertices.flat()]
 }
-const insert = (name, at, { layer: on = '0', type = null } = {}) => [0, 'INSERT', 8, on, ...(type ? [6, type] : []), 2, name, 10, at[0], 20, at[1], 30, 0]
+const insert = (name, at, { layer: on = '0', type = null, scale = 1 } = {}) => [0, 'INSERT', 8, on, ...(type ? [6, type] : []), 2, name, 10, at[0], 20, at[1], 30, 0, 41, scale, 42, scale]
+/** A linear DIMENSION, whose lines dxf-viewer draws itself. */
+const dimension = (on) => [0, 'DIMENSION', 8, on, 10, 0, 20, 10, 30, 0, 11, 5, 21, 10, 31, 0, 70, 1, 13, 0, 23, 0, 33, 0, 14, 10, 24, 0, 34, 0]
 const block = (name, entities) => [0, 'BLOCK', 8, '0', 2, name, 70, 0, 10, 0, 20, 0, 30, 0, 3, name, ...entities.flat(), 0, 'ENDBLK', 8, '0']
 
 /** A DXF file of these parts. */
@@ -81,18 +83,34 @@ describe('a line', () => {
 		expect(found.get(40)).toBeNull()
 	})
 
-	test('is solid when its line type is CONTINUOUS, not in the file, has no pattern, or is BYBLOCK outside a block', async () => {
+	test('is solid when its line type is CONTINUOUS, not in the file, has no pattern or only gaps, or is BYBLOCK outside a block', async () => {
 		const found = await patterns({
-			ltypes: [ltype('EMPTY', [])],
+			ltypes: [ltype('EMPTY', []), ltype('GAPS', [-1])],
 			entities: [
 				line([0, 0], [10, 0], { type: 'CONTINUOUS' }),
 				line([20, 0], [30, 0], { type: 'NOWHERE' }),
 				line([40, 0], [50, 0], { type: 'EMPTY' }),
 				line([60, 0], [70, 0], { type: 'BYBLOCK' }),
+				line([80, 0], [90, 0], { type: 'GAPS' }),
 			],
 		})
 
-		expect([...found.values()]).toEqual([null, null, null, null])
+		expect([...found.values()]).toEqual([null, null, null, null, null])
+	})
+
+	test.each([['before', true], ['after', false]])('keeps its line type with a dimension of its layer and colour %s it, which stays solid', async (_, first) => {
+		const dashed = line([0, -50], [100, -50], { layer: 'DIM', type: 'DASHED' })
+		const { primitives, lineTypes } = await readDxf(file({
+			ltypes: [DASHED],
+			layers: [layer('DIM')],
+			entities: first ? [dashed, dimension('DIM')] : [dimension('DIM'), dashed],
+		}), async () => null)
+		const lines = primitives.filter(({ type }) => type === 'POLYLINE')
+		const isDashed = ({ vertices }) => vertices.every(([, y]) => Math.abs(y + 50) < 1e-6)
+
+		expect(lines.filter(isDashed).map(({ lineType }) => lineTypes.get(lineType))).toEqual([[0.5, -0.25]])
+		expect(lines.filter((primitive) => !isDashed(primitive)).length).toBeGreaterThan(0)
+		expect(lines.filter((primitive) => !isDashed(primitive)).map(({ lineType }) => lineType)).toEqual(lines.filter((primitive) => !isDashed(primitive)).map(() => null))
 	})
 
 	test('keeps its line type in a drawing\'s own case, whatever case the entity writes it in', async () => {
@@ -133,6 +151,31 @@ describe.each([
 		for (const [x] of places) {
 			expect(found.get(x)).toEqual([0.5, -0.25])
 		}
+	})
+
+	test('a line on layer 0 is drawn in the line type of the INSERT\'s layer, as CAD draws it', async () => {
+		const found = await patterns({
+			ltypes: [DASHED],
+			layers: [layer('HIDDEN', 'DASHED')],
+			blocks: [block('B', [line([0, 0], [10, 0], { layer: '0', type: 'BYLAYER' }), heavy])],
+			entities: places.map((at) => insert('B', at, { layer: 'HIDDEN' })),
+		})
+
+		for (const [x] of places) {
+			expect(found.get(x)).toEqual([0.5, -0.25])
+		}
+	})
+
+	test('its pattern is scaled with the block, each INSERT by its own scale', async () => {
+		const found = await patterns({
+			ltypes: [DASHED],
+			blocks: [block('B', [line([0, 0], [10, 0], { type: 'DASHED' }), heavy])],
+			entities: places.map((at, i) => insert('B', at, { scale: i + 2 })),
+		})
+
+		places.forEach(([x], i) => {
+			expect(found.get(x)).toEqual([0.5 * (i + 2), -0.25 * (i + 2)])
+		})
 	})
 
 	test('a line type the block\'s line names is kept, whatever the INSERT\'s', async () => {

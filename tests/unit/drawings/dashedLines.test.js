@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three'
 import { buildDrawing } from '../../../src/drawings/buildDrawing.js'
-import { MAX_ELEMENTS, isDrawn } from '../../../src/drawings/dashedLines.js'
+import { MAX_ELEMENTS, canDash, dashedMaterial, isDrawn } from '../../../src/drawings/dashedLines.js'
 
 const FINE = 0.01 // drawing units a pixel covers, zoomed in
 
@@ -33,6 +33,27 @@ describe('isDrawn', () => {
 	test('draws the line solid when a repeat of the pattern is under three pixels long', () => {
 		expect(isDrawn(0.75, [0.5, -0.5], 0.4)).toBe(true)
 		expect(isDrawn(0.75, [0.5, -0.5], 0.3)).toBe(false)
+	})
+})
+
+describe('dashedMaterial', () => {
+	test('puts its pattern in place of three.js\'s own dashes', () => {
+		const material = dashedMaterial({ color: 0xffffff }, [1, -0.5, 0, -0.5])
+		const shader = { uniforms: THREE.UniformsUtils.clone(THREE.ShaderLib.dashed.uniforms), vertexShader: THREE.ShaderLib.dashed.vertexShader, fragmentShader: THREE.ShaderLib.dashed.fragmentShader }
+
+		material.onBeforeCompile(shader)
+
+		expect(shader.fragmentShader).not.toMatch(/mod\( vLineDistance, totalSize \) > dashSize/)
+		expect(shader.fragmentShader).toMatch(/uniform float tdvPattern\[ 16 \];/)
+		expect(shader.fragmentShader).toMatch(/tdvPattern\[ i \]/)
+		expect([...shader.uniforms.tdvPattern.value.slice(0, 4)]).toEqual([1, -0.5, 0, -0.5])
+		expect(shader.uniforms.tdvCount.value).toBe(4)
+		expect(shader.uniforms.tdvPeriod.value).toBe(2)
+	})
+
+	test('draws a pattern of gaps only solid, rather than not at all', () => {
+		expect(canDash([-1])).toBe(false)
+		expect(canDash([0, -1])).toBe(true)
 	})
 })
 

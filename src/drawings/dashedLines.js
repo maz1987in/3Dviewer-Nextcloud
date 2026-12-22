@@ -14,6 +14,16 @@ import { BufferAttribute, LineDashedMaterial } from 'three'
 /** The most elements of a pattern the shader follows; a longer one is drawn solid. */
 export const MAX_ELEMENTS = 16
 
+/**
+ * @param {*} pattern - A line type's pattern as the file gives it
+ * @return {boolean} Whether a line drawn in it shows anything other than solid: lengths, at
+ *   least one of them a dash or a dot (zero or above) and one not zero
+ */
+export function isPattern(pattern) {
+	return Array.isArray(pattern) && pattern.every(Number.isFinite)
+		&& pattern.some((length) => length !== 0) && pattern.some((length) => length >= 0)
+}
+
 /** Below this many pixels for a repeat, the line is drawn solid rather than shimmer. */
 const SOLID_BELOW = 3
 
@@ -63,7 +73,7 @@ const DASH_TEST = `
  * @return {boolean} Whether the shader draws it; a line in any other is drawn solid
  */
 export function canDash(pattern) {
-	return Array.isArray(pattern) && pattern.length > 0 && pattern.length <= MAX_ELEMENTS && pattern.some((length) => length !== 0)
+	return isPattern(pattern) && pattern.length <= MAX_ELEMENTS
 }
 
 /**

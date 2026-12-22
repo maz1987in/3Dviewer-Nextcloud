@@ -43,3 +43,14 @@ A DXF line can have a line type: dashed for hidden edges, long and short dashes 
 - `buildDrawing`: a dashed group's distances run along each polyline; a continuous group is unchanged.
 - The pattern test, as JavaScript the shader mirrors.
 - Playwright: a dashed line in the viewer has gaps where the pattern puts them, and a continuous one has none.
+
+## After review
+
+A fresh review found one critical fault and three important ones, all fixed with tests that failed first:
+
+- **Keys are numbers.** String keys compared equal to the 0 dxf-viewer gives its own dimension, hatch and face-edge lines, so batches merged: dimension lines came out dashed, or a dashed line solid, by the order of the file. Keys are now whole numbers interned per scene.
+- **Layer 0 in blocks.** A block's BYLAYER line on layer 0 takes the line type of the layer the INSERT is on, as CAD draws it, not layer 0's.
+- **One reader.** A SceneReader per batch indexed every layer each time (3000 layers: 361 ms against 4 ms); one reader is now handed each batch.
+- **INSERT scale.** A placed block's patterns scale with the INSERT, per instance.
+
+Also fixed: a pattern of gaps only is drawn solid instead of vanishing, and a test pins the shader patch. Deferred: a nested INSERT's own line type for BYBLOCK content (the outermost INSERT's is used, as for colours) and the inner INSERT's layer for its layer-0 content; patterns restarting at each vertex of short polylines but running through the corners of long ones (AutoCAD restarts at each vertex unless PLINEGEN is set) and at 64K-vertex chunk boundaries.
