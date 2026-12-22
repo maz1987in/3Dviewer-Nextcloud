@@ -310,6 +310,15 @@ test('an E57 laser scan opens in metres, from the file', async ({ page }) => {
 	expect(errors).toEqual([])
 })
 
+test('an E57 scan in spherical coordinates opens, each point placed from its range and angles', async ({ page }) => {
+	const e57 = { id: 7609, name: 'station.e57', body: fs.readFileSync(path.join(FIXTURES, 'tiny_spherical.e57')) }
+	const { errors } = await openViewer(page, server.url, e57)
+
+	// 360 records, half of them a direction with no range
+	expect(await scene(page)).toEqual({ points: true, count: 180 })
+	expect(errors).toEqual([])
+})
+
 test('closing the light viewer stops a scan\'s download', async ({ page }) => {
 	let release: () => void = () => {}
 	const held = new Promise<void>((resolve) => { release = resolve })

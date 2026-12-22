@@ -30,14 +30,18 @@ export class PointSink {
 	/**
 	 * @param {object} options - What the reader knows before the first point
 	 * @param {?number} [options.total] - The file's point count, when its header gives one
+	 * @param {?number} [options.atMost] - When the header gives only an upper bound (records
+	 *   some of which may hold no point): no more is allocated than it, and the points are
+	 *   thinned as an unknown total is, so the budget fills from those that come
 	 * @param {number} options.budget - Points kept at most
 	 * @param {{color?: boolean, intensity?: boolean, classification?: boolean}} [options.attributes] - What the file records
 	 * @param {?number[]} [options.origin] - Where to re-centre; the first point when not given
 	 * @param {number} [options.seed] - For the reservoir
 	 */
-	constructor({ total = null, budget, attributes = {}, origin = null, seed = 1 }) {
+	constructor({ total = null, atMost = null, budget, attributes = {}, origin = null, seed = 1 }) {
 		this.total = total
-		this.capacity = Math.max(0, Math.floor(total === null ? budget : Math.min(total, budget)))
+		const bound = total ?? atMost
+		this.capacity = Math.max(0, Math.floor(bound === null ? budget : Math.min(bound, budget)))
 		this.positions = new Float32Array(this.capacity * 3)
 		this.colors = attributes.color ? new Uint8Array(this.capacity * 3) : undefined
 		this.intensity = attributes.intensity ? new Uint16Array(this.capacity) : undefined
