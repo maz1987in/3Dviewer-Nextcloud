@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OCA\ThreeDViewer\Tests\Unit\Service\Drawing;
 
 use OCA\ThreeDViewer\Service\Drawing\Sampler;
+use OCA\ThreeDViewer\Service\Drawing\Surface;
 use OCA\ThreeDViewer\Service\Drawing\Texture;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
@@ -74,6 +75,60 @@ class TextureTest extends DrawingTestCase
         // However small, and at no place at all
         $this->assertEqualsWithDelta([100, 50, 25], self::at($stripes, 0.4, 0.4, steps: [90.0, 0.0, 0.0, 90.0]), 1.0);
         $this->assertCount(3, self::at($stripes, NAN, INF, steps: [NAN, 0.0, 0.0, INF]));
+    }
+
+    /** @return list<float> What each value of an sRGB colour stands for, as light */
+    private static function light(): array
+    {
+        return array_map(static fn (int $value): float => Surface::linear($value / 255), range(0, 255));
+    }
+
+    /**
+     * A colour texture's smaller copies are mixed in light, as WebGL mixes an sRGB texture's
+     * mipmaps; a data texture's, as numbers.
+     */
+    #[RequiresPhpExtension('gd')]
+    public function testAColourSeenSmallIsItsPixelsMixedInLight(): void
+    {
+        $row = array_merge(...array_fill(0, 8, [[0, 0, 0], [255, 255, 255]]));
+        $texture = Texture::open(self::picture(array_fill(0, 16, $row)));
+        self::assertNotNull($texture);
+        $small = [0.25, 0.0, 0.0, 0.25];
+
+        $this->assertEqualsWithDelta([0.5, 0.5, 0.5], $texture->at(0.4, 0.4, $small, new Sampler(), self::light(), true), 0.01);
+        $this->assertEqualsWithDelta([127.5, 127.5, 127.5], $texture->at(0.4, 0.4, $small, new Sampler(), self::asTheyAre()), 1.0);
+        // Close, it is its pixels
+        $this->assertEqualsWithDelta([1.0, 1.0, 1.0], $texture->at(0.09, 0.5, self::CLOSE, new Sampler(large: Sampler::NEAREST), self::light(), true), 0.001);
+    }
+
+    /**
+     * Mixed in light and kept in sRGB, a dark colour keeps its steps.
+     */
+    #[RequiresPhpExtension('gd')]
+    public function testADarkColourSeenSmallIsStillThatColour(): void
+    {
+        foreach ([3, 20, 60, 200] as $value) {
+            $texture = Texture::open(self::picture(array_fill(0, 16, array_fill(0, 16, [$value, $value, 255 - $value]))));
+            self::assertNotNull($texture);
+
+            $this->assertEqualsWithDelta(
+                [Surface::linear($value / 255), Surface::linear($value / 255), Surface::linear((255 - $value) / 255)],
+                $texture->at(0.4, 0.4, [0.5, 0.0, 0.0, 0.5], new Sampler(), self::light(), true),
+                0.0005,
+                "At {$value}",
+            );
+        }
+    }
+
+    #[RequiresPhpExtension('gd')]
+    public function testAnOddSizeIsHalvedWithinIt(): void
+    {
+        $texture = Texture::open(self::picture(array_fill(0, 3, array_fill(0, 5, [255, 255, 255]))));
+        self::assertNotNull($texture);
+
+        foreach ([1.0, 2.0, 4.0, 100.0] as $step) {
+            $this->assertEqualsWithDelta([1.0, 1.0, 1.0], $texture->at(0.99, 0.99, [$step, 0.0, 0.0, $step], new Sampler(), self::light(), true), 0.001);
+        }
     }
 
     #[RequiresPhpExtension('gd')]

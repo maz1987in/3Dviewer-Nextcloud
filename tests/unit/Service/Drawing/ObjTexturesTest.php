@@ -169,6 +169,16 @@ class ObjTexturesTest extends DrawingTestCase
         self::assertColor([178, 106, 34], $png, self::TOP);
     }
 
+    public function testAFineTextureIsSeenAsItsLightMixed(): void
+    {
+        // Stripes two pixels wide, far finer than a pixel of the thumbnail on the top, seen
+        // edge on, where the browser draws 167 (and the server drew 113, mixing them as numbers)
+        $rows = array_fill(0, 512, array_map(static fn (int $x): array => intdiv($x, 2) % 2 === 0 ? [255, 255, 255] : [0, 0, 0], range(0, 511)));
+        $png = self::drawn(self::cube(), "newmtl m\nmap_Kd t.png\n", self::picture($rows));
+
+        self::assertColor([167, 167, 167], $png, self::TOP, 4);
+    }
+
     public function testAMaterialWithoutATextureNeedsNoPlaces(): void
     {
         $obj = self::cube() . "usemtl plain\nv 0 0 40\nv 1 0 40\nv 0 1 40\nf 9 10 11\n";

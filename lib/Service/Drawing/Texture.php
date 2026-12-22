@@ -25,12 +25,39 @@ final class Texture
     /** What a JPEG says when it is to be turned (Exif), which browsers do and GD does not, in both orders of bytes. */
     private const TURNED = '/\\x01\\x12\\x00\\x03\\x00{3}\\x01\\x00[\\x02-\\x08]|\\x12\\x01\\x03\\x00\\x01\\x00{3}[\\x02-\\x08]\\x00/';
 
-    /** @var non-empty-list<GdImage> */
+    /** The steps of light a mixed colour is kept in, before it is sRGB again. */
+    private const LIGHT_STEPS = 4095;
+
+    /**
+     * The smaller copies of a data texture, and of alpha: their numbers mixed.
+     *
+     * @var non-empty-list<GdImage>
+     */
     private array $levels;
 
-    private function __construct(GdImage $image)
-    {
-        $this->levels = [$image];
+    /**
+     * The smaller copies of a colour texture: their light mixed, as WebGL mixes an sRGB
+     * texture's, and kept in sRGB.
+     *
+     * @var non-empty-list<GdImage>
+     */
+    private array $lightLevels;
+
+    /** @var list<float> Each sRGB value as light */
+    private static array $toLight = [];
+
+    /** @var list<int> Each of LIGHT_STEPS + 1 steps of light as sRGB */
+    private static array $toSrgb = [];
+
+    /**
+     * @param ?TexturePace $pace What says whether there is time to halve it in light; with
+     *   none, it always is
+     */
+    private function __construct(
+        GdImage $image,
+        private readonly ?TexturePace $pace = null,
+    ) {
+        $this->levels = $this->lightLevels = [$image];
     }
 
     /**
@@ -55,7 +82,10 @@ final class Texture
         return $pixels <= self::MOST_PIXELS ? $pixels : null;
     }
 
-    public static function open(string $bytes): ?self
+    /**
+     * @param ?TexturePace $pace What says whether there is time to halve it in light
+     */
+    public static function open(string $bytes, ?TexturePace $pace = null): ?self
     {
         $pixels = self::pixels($bytes);
         if ($pixels === null || !Memory::has($pixels * self::BYTES_A_PIXEL)) {
@@ -71,7 +101,7 @@ final class Texture
             $image = self::shrunk($image, (int) ceil($longest / self::MOST_KEPT));
         }
 
-        return $image === null ? null : new self($image);
+        return $image === null ? null : new self($image, $pace);
     }
 
     /**
@@ -82,11 +112,12 @@ final class Texture
      * @param array{float, float, float, float} $steps How much u and v grow from one pixel of
      *   the thumbnail to the next across it, then down it
      * @param list<float> $values What each value from 0 to 255 stands for
+     * @param bool $light Whether it is a colour, whose smaller copies mix light, not numbers
      * @return array{float, float, float}
      */
-    public function at(float $u, float $v, array $steps, Sampler $sampler, array $values): array
+    public function at(float $u, float $v, array $steps, Sampler $sampler, array $values, bool $light = false): array
     {
-        $read = $this->read($u, $v, $steps, $sampler);
+        $read = $this->read($u, $v, $steps, $sampler, $light);
         if (is_int($read)) {
             return [$values[($read >> 16) & 0xFF], $values[($read >> 8) & 0xFF], $values[$read & 0xFF]];
         }
@@ -124,7 +155,7 @@ final class Texture
      * @param array{float, float, float, float} $steps
      * @return int|array{int, int, int, int, float, float, float, float}
      */
-    private function read(float $u, float $v, array $steps, Sampler $sampler): int|array
+    private function read(float $u, float $v, array $steps, Sampler $sampler, bool $light = false): int|array
     {
         $image = $this->levels[0];
         $width = imagesx($image);
@@ -139,7 +170,7 @@ final class Texture
             // The one whose pixels are closest in size to the thumbnail's
             $level = $sampler->smaller && is_finite($pixels) ? (int) round(log($pixels, 2)) : 0;
             if ($level > 0) {
-                $image = $this->level($level);
+                $image = $this->level($level, $light);
                 $width = imagesx($image);
                 $height = imagesy($image);
             }
@@ -182,19 +213,97 @@ final class Texture
 
     /**
      * The picture halved so many times, made when it is first asked for.
+     *
+     * @param bool $light Whether its light is mixed, for a colour, or its numbers
      */
-    private function level(int $number): GdImage
+    private function level(int $number, bool $light): GdImage
     {
-        $image = $this->levels[min($number, count($this->levels) - 1)];
-        while (count($this->levels) <= $number) {
-            $half = max(imagesx($image), imagesy($image)) > 1 ? self::shrunk($image, 2) : null;
+        $levels = $light ? $this->lightLevels : $this->levels;
+        $image = $levels[min($number, count($levels) - 1)];
+        while (count($levels) <= $number) {
+            $half = max(imagesx($image), imagesy($image)) > 1 ? ($light ? $this->halvedInLightPaced($image) : self::shrunk($image, 2)) : null;
             if ($half === null) {
-                return $image;
+                break;
             }
-            $this->levels[] = $image = $half;
+            $levels[] = $image = $half;
+        }
+        if ($light) {
+            $this->lightLevels = $levels;
+        } else {
+            $this->levels = $levels;
         }
 
         return $image;
+    }
+
+    /**
+     * The picture halved in light, or as numbers when there isn't the time.
+     */
+    private function halvedInLightPaced(GdImage $image): ?GdImage
+    {
+        $pixels = imagesx($image) * imagesy($image);
+        if ($this->pace === null) {
+            return self::halvedInLight($image);
+        }
+        if (!$this->pace->mayHalveInLight($pixels)) {
+            return self::shrunk($image, 2);
+        }
+        $began = microtime(true);
+        $half = self::halvedInLight($image);
+        $this->pace->halvedInLight($pixels, microtime(true) - $began);
+
+        return $half;
+    }
+
+    /**
+     * The picture at half its size, each pixel the light of the four under it mixed, as
+     * WebGL makes an sRGB texture's mipmaps, and kept in sRGB, which keeps the steps of a
+     * dark colour that eight bits of light would not. Alpha is mixed as a number. Of an odd
+     * size, the last row or column is left out, as imagescale() leaves it out.
+     */
+    private static function halvedInLight(GdImage $image): ?GdImage
+    {
+        if (self::$toLight === []) {
+            self::$toLight = array_map(static fn (int $value): float => Surface::linear($value / 255), range(0, 255));
+            for ($step = 0; $step <= self::LIGHT_STEPS; $step++) {
+                $light = $step / self::LIGHT_STEPS;
+                $srgb = $light <= 0.0031308 ? 12.92 * $light : 1.055 * $light ** (1 / 2.4) - 0.055;
+                self::$toSrgb[$step] = (int) round(255 * $srgb);
+            }
+        }
+        $toLight = self::$toLight;
+        $toSrgb = self::$toSrgb;
+        $width = imagesx($image);
+        $height = imagesy($image);
+        $halfWidth = max(1, intdiv($width, 2));
+        $halfHeight = max(1, intdiv($height, 2));
+        $half = imagecreatetruecolor($halfWidth, $halfHeight);
+        if ($half === false) {
+            return null;
+        }
+        imagealphablending($half, false);
+        imagesavealpha($half, true);
+        // A quarter of each of four, in steps
+        $share = self::LIGHT_STEPS / 4;
+        for ($y = 0; $y < $halfHeight; $y++) {
+            $top = 2 * $y;
+            $bottom = min($top + 1, $height - 1);
+            for ($x = 0; $x < $halfWidth; $x++) {
+                $left = 2 * $x;
+                $right = min($left + 1, $width - 1);
+                $a = imagecolorat($image, $left, $top);
+                $b = imagecolorat($image, $right, $top);
+                $c = imagecolorat($image, $left, $bottom);
+                $d = imagecolorat($image, $right, $bottom);
+                $red = $toSrgb[(int) (($toLight[($a >> 16) & 0xFF] + $toLight[($b >> 16) & 0xFF] + $toLight[($c >> 16) & 0xFF] + $toLight[($d >> 16) & 0xFF]) * $share + 0.5)];
+                $green = $toSrgb[(int) (($toLight[($a >> 8) & 0xFF] + $toLight[($b >> 8) & 0xFF] + $toLight[($c >> 8) & 0xFF] + $toLight[($d >> 8) & 0xFF]) * $share + 0.5)];
+                $blue = $toSrgb[(int) (($toLight[$a & 0xFF] + $toLight[$b & 0xFF] + $toLight[$c & 0xFF] + $toLight[$d & 0xFF]) * $share + 0.5)];
+                $clear = ((($a >> 24) & 0x7F) + (($b >> 24) & 0x7F) + (($c >> 24) & 0x7F) + (($d >> 24) & 0x7F) + 2) >> 2;
+                imagesetpixel($half, $x, $y, ($clear << 24) | ($red << 16) | ($green << 8) | $blue);
+            }
+        }
+
+        return $half;
     }
 
     private static function trueColor(GdImage $image): ?GdImage
