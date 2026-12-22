@@ -3,7 +3,7 @@
  * they may: a folder shared read-only has no `C` in its permissions.
  */
 import axios from '@nextcloud/axios'
-import { publicFilesUrl, userFilesUrl, canCreateIn, canShare, freeName, listNames, putFile, saveNewFile } from '../../../src/utils/davFiles.js'
+import { publicFilesUrl, userFilesUrl, canCreateIn, canShare, canWrite, freeName, listNames, putFile, saveNewFile } from '../../../src/utils/davFiles.js'
 
 jest.mock('@nextcloud/axios')
 jest.mock('@nextcloud/router')
@@ -29,6 +29,16 @@ test('permissions with C mean create', async () => {
 	expect(config.method).toBe('PROPFIND')
 	expect(config.headers.Depth).toBe('0')
 	expect(config.url).toBe('/remote.php/dav/files/alice/models')
+})
+
+test('permissions with W mean the file may be changed', async () => {
+	axios.request.mockResolvedValue({ data: propfind([{ href: '/remote.php/dav/files/alice/models/a.json', permissions: 'RGDNVW' }]) })
+	await expect(canWrite('alice', '/models/a.json')).resolves.toBe(true)
+	expect(axios.request.mock.calls[0][0].url).toBe('/remote.php/dav/files/alice/models/a.json')
+	axios.request.mockResolvedValue({ data: propfind([{ href: '/remote.php/dav/files/alice/shared/a.json', permissions: 'SRG' }]) })
+	await expect(canWrite('alice', '/shared/a.json')).resolves.toBe(false)
+	axios.request.mockRejectedValue(new Error('nope'))
+	await expect(canWrite('alice', '/models/a.json')).resolves.toBe(false)
 })
 
 test('no C in permissions means no create', async () => {

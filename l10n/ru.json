@@ -1449,7 +1449,17 @@
     "OpenSCAD could not draw this design: {reason}": "OpenSCAD не смог построить эту модель: {reason}",
     "Parameters": "Параметры",
     "This design calls itself too many times to be drawn in a browser.": "Эта модель вызывает саму себя слишком много раз, чтобы её можно было построить в браузере.",
-    "This design has settings you can change. Open Tools to try them.": "У этой модели есть параметры, которые можно изменить. Откройте «Инструменты», чтобы попробовать."
+    "This design has settings you can change. Open Tools to try them.": "У этой модели есть параметры, которые можно изменить. Откройте «Инструменты», чтобы попробовать.",
+    "Parameter set": "Набор параметров",
+    "Changed here": "Изменено здесь",
+    "Values in the file": "Значения из файла",
+    "Name of the set": "Название набора",
+    "This replaces the set of the same name.": "Набор с таким же названием будет заменён.",
+    "Save as a set": "Сохранить как набор",
+    "Saving the set…": "Сохранение набора…",
+    "Saved as the set “{name}”.": "Сохранено как набор «{name}».",
+    "The JSON file beside the design holds something else, so the set was not saved in it.": "JSON-файл рядом с моделью содержит другие данные, поэтому набор в нём не сохранён.",
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again.": "Не удалось сохранить набор. Проверьте, есть ли свободное место и можете ли вы изменять файлы в этой папке, затем повторите попытку."
   },
   "pluralForm": "nplurals=4; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : n%10==0 || (n%10>=5 && n%10<=9) || (n%100>=11 && n%100<=14)? 2 : 3);"
 }

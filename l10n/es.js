@@ -1255,6 +1255,16 @@ OC.L10N.register(
     "OpenSCAD could not draw this design: {reason}" : "OpenSCAD no pudo dibujar este diseño: {reason}",
     "Parameters" : "Parámetros",
     "This design calls itself too many times to be drawn in a browser." : "Este diseño se llama a sí mismo demasiadas veces para dibujarse en un navegador.",
-    "This design has settings you can change. Open Tools to try them." : "Este diseño tiene ajustes que puedes cambiar. Abre Herramientas para probarlos."
+    "This design has settings you can change. Open Tools to try them." : "Este diseño tiene ajustes que puedes cambiar. Abre Herramientas para probarlos.",
+    "Parameter set" : "Conjunto de parámetros",
+    "Changed here" : "Cambiado aquí",
+    "Values in the file" : "Valores del archivo",
+    "Name of the set" : "Nombre del conjunto",
+    "This replaces the set of the same name." : "Esto sustituye al conjunto del mismo nombre.",
+    "Save as a set" : "Guardar como conjunto",
+    "Saving the set…" : "Guardando el conjunto…",
+    "Saved as the set “{name}”." : "Guardado como el conjunto «{name}».",
+    "The JSON file beside the design holds something else, so the set was not saved in it." : "El archivo JSON junto al diseño contiene otra cosa, así que el conjunto no se guardó en él.",
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "No se pudo guardar el conjunto. Compruebe que tiene espacio y puede cambiar archivos en esta carpeta, y vuelva a intentarlo."
 },
 "nplurals=2; plural=(n != 1);");

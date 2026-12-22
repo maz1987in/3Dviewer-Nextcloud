@@ -124,6 +124,74 @@ test('the files a design names are read, and one that is not there is named', as
 	await expect(page.getByText('units.scad')).toHaveCount(0)
 })
 
+test('a design\'s parameter sets are offered, and the settings saved as one beside it', async ({ page }) => {
+	let saved: { body: string, headers: Record<string, string> } | null = null
+	const sets = { parameterSets: { Wide: { width: '80', size: '[10, 5]', lid: 'false' }, Tall: { style: 'tall' } }, fileFormatVersion: '1', note: 'kept' }
+	await page.route('**/remote.php/dav/files/alice/**', (route) => {
+		const request = route.request()
+		const path = new URL(request.url()).pathname.split('/files/alice/')[1]
+		if (path !== 'models/box.json') {
+			return route.fulfill({ status: 404, body: '' })
+		}
+		if (request.method() === 'PROPFIND') {
+			return route.fulfill({ status: 207, contentType: 'application/xml', body: '<?xml version="1.0"?><d:multistatus xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns"><d:response><d:href>/remote.php/dav/files/alice/models/box.json</d:href><d:propstat><d:prop><oc:permissions>RGDNVW</oc:permissions></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>' })
+		}
+		if (request.method() === 'PUT') {
+			saved = { body: request.postData() ?? '', headers: request.headers() }
+			return route.fulfill({ status: 204, body: '' })
+		}
+		return route.fulfill({ status: 200, headers: { ETag: '"one"' }, contentType: 'application/json', body: JSON.stringify(sets) })
+	})
+	const { errors } = await openViewer(page, server.url, BOX, { user: 'alice' })
+	const panel = page.locator('#panel-section-customize')
+	const choice = panel.getByRole('combobox', { name: 'Parameter set' })
+	await expect(choice).toHaveValue('')
+
+	await choice.selectOption('Wide')
+	await drawn(page)
+	expect((await stl(page)).extent).toEqual([80, 10, 5])
+	await choice.selectOption('Tall')
+	await drawn(page)
+	expect((await stl(page)).extent).toEqual([20, 10, 30])
+
+	// Changed by hand, the list no longer names a set
+	await panel.getByRole('spinbutton', { name: 'width' }).fill('33')
+	await panel.getByRole('spinbutton', { name: 'width' }).press('Enter')
+	await drawn(page)
+	await expect(choice.locator('option:checked')).toHaveText('Changed here')
+
+	await panel.getByRole('button', { name: 'Save as a set' }).click()
+	const name = panel.getByRole('textbox', { name: 'Name of the set' })
+	await expect(name).toBeFocused()
+	await name.fill('Wide')
+	await expect(panel.getByText('This replaces the set of the same name.')).toBeVisible()
+	await name.fill('Mine')
+	await name.press('Enter')
+	await expect(panel.getByText('Saved as the set “Mine”.')).toBeVisible()
+	await expect(choice).toHaveValue('Mine')
+	expect(saved!.headers['if-match']).toBe('"one"')
+	expect(JSON.parse(saved!.body)).toEqual({
+		...sets,
+		parameterSets: { ...sets.parameterSets, Mine: { width: '33', style: 'tall', lid: 'false', size: '[10, 5]', label: 'Hi' } },
+	})
+	expect(errors).toEqual([])
+})
+
+test('a design with no sets offers to save the first, and a visitor never saves', async ({ page }) => {
+	await page.route('**/remote.php/dav/files/alice/**', (route) => route.request().method() === 'PROPFIND'
+		? route.fulfill({ status: 207, contentType: 'application/xml', body: '<?xml version="1.0"?><d:multistatus xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns"><d:response><d:href>/remote.php/dav/files/alice/models/</d:href><d:propstat><d:prop><oc:permissions>RGDNVCK</oc:permissions></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>' })
+		: route.fulfill({ status: 404, body: '' }))
+	await openViewer(page, server.url, BOX, { user: 'alice' })
+	const panel = page.locator('#panel-section-customize')
+	await expect(panel.getByRole('button', { name: 'Save as a set' })).toBeVisible()
+	await expect(panel.getByRole('combobox', { name: 'Parameter set' })).toHaveCount(0)
+
+	await openViewer(page, server.url, BOX, VISITOR)
+	await page.getByRole('button', { name: 'Customize' }).click()
+	await expect(page.locator('#viewer-design-panel').getByRole('checkbox', { name: 'lid' })).toBeVisible()
+	await expect(page.getByRole('button', { name: 'Save as a set' })).toHaveCount(0)
+})
+
 test('a flat design is a drawing, with its settings and no STL', async ({ page }) => {
 	const { errors } = await openViewer(page, server.url, FLAT, { user: 'alice' })
 	const panel = page.locator('#panel-section-customize')

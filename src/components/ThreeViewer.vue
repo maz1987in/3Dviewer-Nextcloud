@@ -2075,7 +2075,7 @@ export default {
 						const progressTotal = modelLoading.progress.value.total || 0
 						if (progressTotal > 1000) fileSize = progressTotal
 					}
-					scadDesign.describe(modelRoot.value)
+					scadDesign.describe(modelRoot.value, { dir: dirPath, name: filename })
 					if (linkedView?.design) {
 						applyLinkedDesign(linkedView).catch((error) => logger.warn('ThreeViewer', 'Could not draw the design with a view link\'s settings', error))
 					}
@@ -6304,6 +6304,8 @@ export default {
 			getModelObject,
 			setDesignValue: scadDesign.set,
 			resetDesign: scadDesign.reset,
+			useDesignSet: scadDesign.useSet,
+			saveDesignSet: scadDesign.saveSet,
 			downloadDesign,
 			holdModelForSlicer,
 			// Expose G-code recolor method to parent

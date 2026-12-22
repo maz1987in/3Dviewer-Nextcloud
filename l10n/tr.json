@@ -1371,7 +1371,17 @@
     "OpenSCAD could not draw this design: {reason}": "OpenSCAD bu tasarımı çizemedi: {reason}",
     "Parameters": "Parametreler",
     "This design calls itself too many times to be drawn in a browser.": "Bu tasarım kendini bir tarayıcıda çizilemeyecek kadar çok çağırıyor.",
-    "This design has settings you can change. Open Tools to try them.": "Bu tasarımın değiştirebileceğiniz ayarları var. Denemek için Araçlar’ı açın."
+    "This design has settings you can change. Open Tools to try them.": "Bu tasarımın değiştirebileceğiniz ayarları var. Denemek için Araçlar’ı açın.",
+    "Parameter set": "Parametre kümesi",
+    "Changed here": "Burada değiştirildi",
+    "Values in the file": "Dosyadaki değerler",
+    "Name of the set": "Kümenin adı",
+    "This replaces the set of the same name.": "Bu, aynı adlı kümenin yerini alır.",
+    "Save as a set": "Küme olarak kaydet",
+    "Saving the set…": "Küme kaydediliyor…",
+    "Saved as the set “{name}”.": "“{name}” kümesi olarak kaydedildi.",
+    "The JSON file beside the design holds something else, so the set was not saved in it.": "Tasarımın yanındaki JSON dosyası başka bir şey içeriyor, bu yüzden küme ona kaydedilmedi.",
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again.": "Küme kaydedilemedi. Boş alanınız olduğunu ve bu klasördeki dosyaları değiştirebildiğinizi denetleyip yeniden deneyin."
   },
   "pluralForm": "nplurals=2; plural=(n > 1);"
 }

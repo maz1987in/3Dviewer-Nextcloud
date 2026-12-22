@@ -1255,6 +1255,16 @@ OC.L10N.register(
     "OpenSCAD could not draw this design: {reason}" : "OpenSCAD kon dit ontwerp niet tekenen: {reason}",
     "Parameters" : "Parameters",
     "This design calls itself too many times to be drawn in a browser." : "Dit ontwerp roept zichzelf te vaak aan om in een browser te worden getekend.",
-    "This design has settings you can change. Open Tools to try them." : "Dit ontwerp heeft instellingen die je kunt wijzigen. Open Gereedschap om ze te proberen."
+    "This design has settings you can change. Open Tools to try them." : "Dit ontwerp heeft instellingen die je kunt wijzigen. Open Gereedschap om ze te proberen.",
+    "Parameter set" : "Parameterset",
+    "Changed here" : "Hier gewijzigd",
+    "Values in the file" : "Waarden uit het bestand",
+    "Name of the set" : "Naam van de set",
+    "This replaces the set of the same name." : "Dit vervangt de set met dezelfde naam.",
+    "Save as a set" : "Opslaan als set",
+    "Saving the set…" : "Set wordt opgeslagen…",
+    "Saved as the set “{name}”." : "Opgeslagen als set ‘{name}’.",
+    "The JSON file beside the design holds something else, so the set was not saved in it." : "Het JSON-bestand naast het ontwerp bevat iets anders, dus de set is er niet in opgeslagen.",
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "De set kon niet worden opgeslagen. Controleer of je genoeg ruimte hebt en bestanden in deze map kunt wijzigen, en probeer het dan opnieuw."
 },
 "nplurals=2; plural=(n != 1);");

@@ -53,6 +53,8 @@
 									:can-download="!drawing"
 									@set="(name, value) => emit('set-design-value', { name, value })"
 									@reset="emit('reset-design')"
+									@use-set="(name) => emit('use-design-set', name)"
+									@save-set="(name) => emit('save-design-set', name)"
 									@download="emit('download-design')" />
 							</div>
 						</section>
@@ -1148,6 +1150,8 @@ export default {
 		'select-variant',
 		'set-design-value',
 		'reset-design',
+		'use-design-set',
+		'save-design-set',
 		'download-design',
 		'set-gcode-layer',
 		'toggle-gcode-single-layer',

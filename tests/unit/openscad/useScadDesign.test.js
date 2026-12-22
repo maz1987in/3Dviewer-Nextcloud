@@ -1,5 +1,12 @@
 const mockRedraw = jest.fn()
 jest.mock('../../../src/loaders/types/scad.js', () => ({ redrawDesign: (...args) => mockRedraw(...args) }))
+const mockReadSets = jest.fn(async () => ({ sets: [], canSave: false }))
+const mockSaveSet = jest.fn()
+jest.mock('../../../src/openscad/parameterSets.js', () => ({
+	...jest.requireActual('../../../src/openscad/parameterSets.js'),
+	readParameterSets: (...args) => mockReadSets(...args),
+	saveParameterSet: (...args) => mockSaveSet(...args),
+}))
 
 import { Object3D } from 'three'
 import { recordDesign } from '../../../src/openscad/designs.js'
@@ -110,4 +117,96 @@ it('says a link\'s drawing was not shown when a newer change took over', async (
 	await settle()
 	expect(onDrawn).toHaveBeenCalledTimes(1)
 	expect(custom.changes()).toEqual({ n: 5 })
+})
+
+describe('parameter sets', () => {
+	const place = { dir: '/models', name: 'a.scad' }
+	const sets = [{ name: 'Big', values: { n: '9', v: '[3, 4]' } }, { name: 'Odd', values: { gone: '1' } }]
+	const opened = async () => {
+		mockReadSets.mockResolvedValueOnce({ sets, canSave: true })
+		custom.describe(model(), place)
+		await settle(0)
+	}
+
+	beforeEach(() => {
+		mockReadSets.mockClear()
+		mockSaveSet.mockReset()
+	})
+
+	it('reads none without the design\'s place, nor for a model with no settings', async () => {
+		custom.describe(model())
+		custom.describe(model({ ...design, parameters: [] }), place)
+		await settle(0)
+		expect(mockReadSets).not.toHaveBeenCalled()
+	})
+
+	it('reads the sets of the design opened, and offers saving where it may be', async () => {
+		await opened()
+		expect(mockReadSets).toHaveBeenCalledWith(place)
+		expect(custom.state.value).toMatchObject({ sets, canSave: true, set: '' })
+	})
+
+	it('keeps no sets read for a design closed since', async () => {
+		let finish
+		mockReadSets.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
+		custom.describe(model(), place)
+		await settle(0)
+		custom.describe(model())
+		finish({ sets, canSave: true })
+		await settle(0)
+		expect(custom.state.value).toMatchObject({ sets: [], canSave: false })
+	})
+
+	it('draws with a set\'s settings, and says which set until one is changed by hand', async () => {
+		await opened()
+		await custom.useSet('Big')
+		expect(custom.state.value).toMatchObject({ set: 'Big', values: { n: 9, v: [3, 4] }, changed: true })
+		await settle()
+		expect(mockRedraw.mock.calls[0][1]).toEqual({ n: 9, v: [3, 4] })
+		custom.set('n', 2)
+		expect(custom.state.value.set).toBeNull()
+		custom.reset()
+		expect(custom.state.value).toMatchObject({ set: '', values: {} })
+	})
+
+	it('draws the file\'s own values for a set with none of the design\'s settings, or none of that name', async () => {
+		await opened()
+		await custom.useSet('Odd')
+		expect(custom.state.value).toMatchObject({ set: 'Odd', values: {}, changed: false })
+		custom.set('n', 2)
+		await custom.useSet('')
+		expect(custom.state.value).toMatchObject({ set: '', values: {} })
+	})
+
+	it('saves every setting as a set, and shows it chosen', async () => {
+		await opened()
+		custom.set('n', 5)
+		mockSaveSet.mockResolvedValueOnce([...sets, { name: 'Mine', values: { n: '5', v: '[1, 2]' } }])
+		await expect(custom.saveSet('  Mine ')).resolves.toBe(true)
+		expect(mockSaveSet).toHaveBeenCalledWith(place, 'Mine', { n: '5', v: '[1, 2]' })
+		expect(custom.state.value).toMatchObject({ set: 'Mine', saved: 'Mine', saving: false, saveError: '' })
+		expect(custom.state.value.sets.map(({ name }) => name)).toEqual(['Big', 'Odd', 'Mine'])
+		custom.set('n', 6)
+		expect(custom.state.value.saved).toBe('')
+	})
+
+	it('says why a set was not saved', async () => {
+		await opened()
+		mockSaveSet.mockRejectedValueOnce(Object.assign(new Error('nope'), { response: { status: 403 } }))
+		await expect(custom.saveSet('Mine')).resolves.toBe(false)
+		expect(custom.state.value).toMatchObject({ saving: false, set: '' })
+		expect(custom.state.value.saveError).toMatch(/could not be saved/)
+		const { NotSetsFile } = jest.requireActual('../../../src/openscad/parameterSets.js')
+		mockSaveSet.mockRejectedValueOnce(new NotSetsFile('/models/a.json'))
+		await custom.saveSet('Mine')
+		expect(custom.state.value.saveError).toMatch(/holds something else/)
+	})
+
+	it('saves nothing without a name or a place', async () => {
+		await opened()
+		await expect(custom.saveSet('   ')).resolves.toBe(false)
+		custom.describe(model())
+		await expect(custom.saveSet('Mine')).resolves.toBe(false)
+		expect(mockSaveSet).not.toHaveBeenCalled()
+	})
 })

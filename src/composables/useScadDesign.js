@@ -1,10 +1,13 @@
 /**
  * The settings of the open OpenSCAD design, as the viewer draws it with them. A change is
  * drawn a moment after the last one, in a worker; a newer change ends the drawing under way,
- * and one that fails leaves the model as it was and says why. Nothing is saved: the file
- * keeps its own values, and a view link carries those chosen (utils/viewLink.js).
+ * and one that fails leaves the model as it was and says why. The design keeps its own
+ * values: a view link carries those chosen (utils/viewLink.js), and they can be saved as a
+ * parameter set in the JSON file beside it, as OpenSCAD keeps them (openscad/parameterSets.js).
  */
 
+// eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
+import { translate as t } from '@nextcloud/l10n'
 import { shallowRef } from 'vue'
 import { designOf } from '../openscad/designs.js'
 import { changedValues, linkedValues } from '../openscad/parameters.js'
@@ -15,16 +18,32 @@ import { logger } from '../utils/logger.js'
 const DRAW_AFTER = 250
 
 /**
+ * @param {Error} error - Why a parameter set was not saved
+ * @return {string} Why, in the viewer's words
+ */
+function saveProblem(error) {
+	if (error?.name === 'NotSetsFile') {
+		return t('threedviewer', 'The JSON file beside the design holds something else, so the set was not saved in it.')
+	}
+	return t('threedviewer', 'The set could not be saved. Check that you have space and can change files in this folder, then try again.')
+}
+
+/**
  * @param {object} options - Options
  * @param {function(THREE.Object3D): void} options.onDrawn - Given the model drawn with the
  *   new settings, to show in place of the last
  * @return {object} The settings' state and the calls that change them
  */
 export function useScadDesign({ onDrawn }) {
-	// { parameters, values, changed, busy, error }, or null while no design with settings is open
+	// { parameters, values, changed, busy, error, sets, set, canSave, saving, saveError, saved },
+	// or null while no design with settings is open. `set` is the name of the parameter set
+	// chosen, '' for the file's own values, and null once a setting is changed by hand
 	const state = shallowRef(null)
 
 	let design = null
+	let place = null
+	// Counts the designs opened, so what is read or saved for one is not shown for the next
+	let opening = 0
 	let timer = null
 	let running = null
 
@@ -34,15 +53,45 @@ export function useScadDesign({ onDrawn }) {
 		running = null
 	}
 
+	const update = (changes) => {
+		state.value = { ...state.value, ...changes }
+	}
+
+	/**
+	 * Read the design's parameter sets, for the design still open.
+	 *
+	 * @param {number} opened - Which opening of a design they are for
+	 */
+	const readSets = async (opened) => {
+		try {
+			const { readParameterSets } = await import('../openscad/parameterSets.js')
+			const { sets, canSave } = await readParameterSets(place)
+			if (opened === opening && state.value) {
+				update({ sets, canSave })
+			}
+		} catch (error) {
+			logger.warn('useScadDesign', 'The parameter sets were not read', error)
+		}
+	}
+
 	/**
 	 * Start over for the model just opened.
 	 *
 	 * @param {?THREE.Object3D} object - The model, or null for none
+	 * @param {?import('../openscad/parameterSets.js').DesignPlace} [where] - Where the design
+	 *   is, for its parameter sets; none are read or saved without it
 	 */
-	const describe = (object) => {
+	const describe = (object, where = null) => {
 		stop()
+		opening++
 		design = designOf(object)
-		state.value = design?.parameters?.length ? { parameters: design.parameters, values: {}, changed: false, busy: false, error: '' } : null
+		place = where?.name ? where : null
+		state.value = design?.parameters?.length
+			? { parameters: design.parameters, values: {}, changed: false, busy: false, error: '', sets: [], set: '', canSave: false, saving: false, saveError: '', saved: '' }
+			: null
+		if (state.value && place) {
+			readSets(opening)
+		}
 	}
 
 	/**
@@ -73,14 +122,14 @@ export function useScadDesign({ onDrawn }) {
 		}
 	}
 
-	const choose = (values) => {
+	const choose = (values, set = null) => {
 		stop()
 		const changed = state.value.parameters.some(({ name, initial }) => name in values && String(values[name]) !== String(initial))
-		state.value = { ...state.value, values, changed, busy: true }
+		state.value = { ...state.value, values, changed, busy: true, set, saved: '' }
 	}
 
-	const drawWith = (values) => {
-		choose(values)
+	const drawWith = (values, set = null) => {
+		choose(values, set)
 		timer = setTimeout(draw, DRAW_AFTER)
 	}
 
@@ -97,7 +146,55 @@ export function useScadDesign({ onDrawn }) {
 	/** Back to the values in the file. */
 	const reset = () => {
 		if (state.value) {
-			drawWith({})
+			drawWith({}, '')
+		}
+	}
+
+	/**
+	 * Draw the design with a parameter set's settings; those it doesn't give stay as the
+	 * file has them.
+	 *
+	 * @param {string} name - The set, or '' for the file's own values
+	 */
+	const useSet = async (name) => {
+		if (!state.value) {
+			return
+		}
+		const set = state.value.sets.find((one) => one.name === name)
+		if (!set) {
+			reset()
+			return
+		}
+		const { setValues } = await import('../openscad/parameterSets.js')
+		drawWith(setValues(state.value.parameters, set.values), name)
+	}
+
+	/**
+	 * Save the settings as they are as a parameter set, replacing one of the same name.
+	 *
+	 * @param {string} name - What to call it
+	 * @return {Promise<boolean>} Whether it was saved
+	 */
+	const saveSet = async (name) => {
+		const named = String(name ?? '').trim()
+		if (!state.value || !place || !named || state.value.saving) {
+			return false
+		}
+		const opened = opening
+		update({ saving: true, saveError: '', saved: '' })
+		try {
+			const { encodeSet, saveParameterSet } = await import('../openscad/parameterSets.js')
+			const sets = await saveParameterSet(place, named, encodeSet(state.value.parameters, state.value.values))
+			if (opened === opening) {
+				update({ sets, set: named, saving: false, saved: named })
+			}
+			return true
+		} catch (error) {
+			logger.warn('useScadDesign', 'The parameter set was not saved', error)
+			if (opened === opening) {
+				update({ saving: false, saveError: saveProblem(error) })
+			}
+			return false
 		}
 	}
 
@@ -120,5 +217,5 @@ export function useScadDesign({ onDrawn }) {
 	/** @return {?object} The settings chosen that differ from the file, for a view link; null for none */
 	const changes = () => (state.value ? changedValues(state.value.parameters, state.value.values) : null)
 
-	return { state, describe, set, reset, take, changes, dispose: stop }
+	return { state, describe, set, reset, useSet, saveSet, take, changes, dispose: stop }
 }

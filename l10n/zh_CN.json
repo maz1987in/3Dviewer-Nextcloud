@@ -1332,7 +1332,17 @@
     "OpenSCAD could not draw this design: {reason}": "OpenSCAD 无法绘制此设计：{reason}",
     "Parameters": "参数",
     "This design calls itself too many times to be drawn in a browser.": "此设计调用自身的次数过多，无法在浏览器中绘制。",
-    "This design has settings you can change. Open Tools to try them.": "此设计有可更改的设置。打开“工具”即可试用。"
+    "This design has settings you can change. Open Tools to try them.": "此设计有可更改的设置。打开“工具”即可试用。",
+    "Parameter set": "参数集",
+    "Changed here": "已在此处更改",
+    "Values in the file": "文件中的值",
+    "Name of the set": "参数集名称",
+    "This replaces the set of the same name.": "这会替换同名的参数集。",
+    "Save as a set": "另存为参数集",
+    "Saving the set…": "正在保存参数集…",
+    "Saved as the set “{name}”.": "已另存为参数集“{name}”。",
+    "The JSON file beside the design holds something else, so the set was not saved in it.": "设计旁边的 JSON 文件包含其他内容，因此未将参数集保存到其中。",
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again.": "无法保存参数集。请检查是否有足够空间以及是否可以更改此文件夹中的文件，然后重试。"
   },
   "pluralForm": "nplurals=1; plural=0;"
 }
