@@ -17,8 +17,9 @@ button would stop opening the viewer. Follow-up of
 
 ## Non-goals
 
-- Paging to the folder's other files from a model opened in the sidebar. The sidebar
-  knows the file, not the list it is in. The list opens it with its neighbours.
+- Handing the viewer the folder's other files. The sidebar knows the file, not the list it
+  is in. (In the Files app the address the action sets makes the list open the file again
+  with its folder, which the viewer takes as the file it already shows.)
 
 ## Approaches
 
@@ -45,6 +46,13 @@ button would stop opening the viewer. Follow-up of
     with either.
   - Otherwise `OCA.Viewer.open({ path })` when there is one (31 to 35), as before.
 - `ModelStatsTab` takes optional `node`, `folder` and `view` props, which the tab element
-  (33 and later) passes on. A promise that rejects sends the browser to the link, the
-  app's page, so a viewer that fails to open still leaves a way to the model.
+  (33 and later) passes on. When the Viewer app's `open` throws (31 to 35), the browser goes
+  to the link, the app's page. On 36 the action never rejects: a viewer that fails to load
+  says so itself, as it does for a click in the list.
+
+## After review
+
+- The 36 fallback to the app's page was dead code against the real action, and its test
+  mocked an action that rejects. The test now covers the case that happens: the Viewer
+  app's `open` throwing.
 - The legacy tab (31, 32) passes none of them and keeps `OCA.Viewer.open`.

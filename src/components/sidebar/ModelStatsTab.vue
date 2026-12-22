@@ -309,8 +309,9 @@ export default {
 
 		/**
 		 * Open the model in the viewer over the Files list when there is one, and on its own
-		 * page when there is not (or when the link was meant for a new tab). A viewer that
-		 * fails to open leaves the page for the model's own.
+		 * page when there is not (or when the link was meant for a new tab). When the Viewer
+		 * app (31 to 35) fails to open it, the page goes to the model's own. Nextcloud 36's
+		 * viewer says itself that it could not load, as it does for a click in the list.
 		 *
 		 * @param {MouseEvent} event - The click
 		 * @param {string} url - Where the link goes

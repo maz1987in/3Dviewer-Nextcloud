@@ -42,7 +42,9 @@ function run(open) {
  * @param {object} [file.view] - The Files app's current view
  * @param {string} file.path - Its path in the user's files, for the Viewer app
  * @return {Promise<unknown>|null} The opening when the viewer takes the model over, or
- *   null when the link to the app's page should be followed
+ *   null when the link to the app's page should be followed. On 36 the promise always
+ *   resolves: the action reports a viewer that fails to load itself, as it does for a
+ *   click in the list. The Viewer app's `open` can throw, which rejects it.
  */
 export function openFromSidebar({ node = null, folder = null, view = null, path }) {
 	if (serverViewerOpensModels()) {
@@ -50,7 +52,9 @@ export function openFromSidebar({ node = null, folder = null, view = null, path 
 		if (!node || typeof action?.exec !== 'function') {
 			return null
 		}
-		// The sidebar knows the file, not the list it is in: the viewer gets the one model
+		// The sidebar knows the file, not the list it is in. In the Files app the address
+		// the action sets makes the list open the same file again with its folder, which
+		// the viewer takes as the file it is showing, so the folder's models can be paged
 		const context = { nodes: [node], contents: [node], folder, view }
 		if (typeof action.enabled === 'function' && !action.enabled(context)) {
 			return null

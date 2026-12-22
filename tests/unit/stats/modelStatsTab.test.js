@@ -323,6 +323,19 @@ describe('Open in 3D Viewer', () => {
 		expect(open).not.toHaveBeenCalled()
 	})
 
+	it('goes to the viewer page when the Viewer app fails to open the model', async () => {
+		window.OCA = { Viewer: { open: () => { throw new Error('No handler for model/stl') } } }
+		const navigate = jest.fn()
+		const tab = mount()
+		tab.deps.navigate = navigate
+		await settle()
+
+		expect(clickTookOver(document.querySelector('.tdv-model-tab__open'))).toBe(true)
+		await settle()
+
+		expect(navigate).toHaveBeenCalledWith('/index.php/apps/threedviewer/f/7')
+	})
+
 	it('follows the link when there is no Viewer app', async () => {
 		mount()
 		await settle()
@@ -409,19 +422,6 @@ describe('Open in 3D Viewer on Nextcloud 36, which has its own viewer', () => {
 		await settle()
 
 		expect(clickTookOver(document.querySelector('.tdv-model-tab__open'))).toBe(false)
-	})
-
-	it('goes to the viewer page when the viewer fails to open', async () => {
-		serverViewer({ exec: jest.fn(async () => { throw new Error('No viewer implementation is available on this page') }) })
-		const navigate = jest.fn()
-		const tab = mount(info(), { props: { node, folder, view } })
-		tab.deps.navigate = navigate
-		await settle()
-
-		clickTookOver(document.querySelector('.tdv-model-tab__open'))
-		await settle()
-
-		expect(navigate).toHaveBeenCalledWith('/index.php/apps/threedviewer/f/7')
 	})
 
 	it.each([['ctrlKey'], ['metaKey'], ['shiftKey']])('follows the link when %s is held', async (modifier) => {
