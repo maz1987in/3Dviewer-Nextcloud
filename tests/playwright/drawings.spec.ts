@@ -11,14 +11,14 @@ import { PROJECT_ROOT, startServer, openViewer } from './helpers/viewerServer'
 const fixture = (name: string) => fs.readFileSync(path.join(PROJECT_ROOT, 'tests/fixtures/drawings', name))
 const PLATE = { id: 8801, name: 'plate.dxf', body: fixture('plate.dxf') }
 
-/** A rectangle, 100 high, naming this unit (4 is mm, 0 none). */
-function rectangle(unit: number) {
+/** A rectangle, 100 high, naming this unit (4 is mm, 0 none), and these entities in it. */
+function rectangle(unit: number, inside: string[] = []) {
 	const corners = [[0, 0], [40, 0], [40, 100], [0, 100]]
 	const lines = corners.map(([x, y], i) => {
 		const [x2, y2] = corners[(i + 1) % 4]
 		return ['0', 'LINE', '8', 'CUT', '10', x, '20', y, '11', x2, '21', y2].join('\n')
 	})
-	return ['0', 'SECTION', '2', 'HEADER', '9', '$INSUNITS', '70', unit, '0', 'ENDSEC', '0', 'SECTION', '2', 'ENTITIES', ...lines, '0', 'ENDSEC', '0', 'EOF', ''].join('\n')
+	return ['0', 'SECTION', '2', 'HEADER', '9', '$INSUNITS', '70', unit, '0', 'ENDSEC', '0', 'SECTION', '2', 'ENTITIES', ...lines, ...inside, '0', 'ENDSEC', '0', 'EOF', ''].join('\n')
 }
 
 let server: { url: string, close: () => Promise<void> }
@@ -103,6 +103,32 @@ test('it is seen from the front, and measuring snaps to its corners', async ({ p
 	await page.mouse.click(...corner(20, -50, -4))
 
 	await expect(page.locator('body')).toContainText('40.000 mm')
+})
+
+test('measuring snaps to the centres of holes and arcs', async ({ page }) => {
+	const circle = (x: number, y: number, r: number) => ['0', 'CIRCLE', '8', 'HOLES', '10', x, '20', y, '40', r].join('\n')
+	// A quarter arc about (30, 80), from 0° to 90°
+	const arc = ['0', 'ARC', '8', 'HOLES', '10', 30, '20', 80, '40', 6, '50', 0, '51', 90].join('\n')
+	await open(page, { id: 8806, name: 'holes.dxf', body: rectangle(4, [circle(10, 30, 6), circle(30, 30, 3), arc]) })
+	await page.keyboard.press('t')
+	const box = await page.evaluate(() => {
+		const { x, y, width, height } = (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer.renderer.domElement.getBoundingClientRect()
+		return { x, y, width, height }
+	})
+	const px = box.height / (100 * 1.22)
+	// From the drawing's middle, (20, 50)
+	const at = (x: number, y: number, off: number) => [box.x + box.width / 2 + (x - 20) * px + off, box.y + box.height / 2 - (y - 50) * px + off] as const
+
+	await page.keyboard.press('m')
+	// Near each hole's middle, where no line is
+	await page.mouse.click(...at(10, 30, 4))
+	await page.mouse.click(...at(30, 30, -4))
+	await expect(page.locator('body')).toContainText('20.000 mm')
+
+	// From that hole to the arc's centre
+	await page.mouse.click(...at(30, 30, 3))
+	await page.mouse.click(...at(30, 80, 3))
+	await expect(page.locator('body')).toContainText('50.000 mm')
 })
 
 test('a DXF that holds a model opens as one', async ({ page }) => {

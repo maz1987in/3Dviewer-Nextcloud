@@ -7,6 +7,7 @@ import * as THREE from 'three'
 import { logError } from './error-handler.js'
 import { MARKER_COLORS } from '../config/viewer-config.js'
 import { cutPlanes, keptByCut } from './cutPlanes.js'
+import { curvesOf } from '../drawings/curveCentres.js'
 
 /**
  * True if an object is viewer furniture — a gizmo, a picker, a helper, or one of the
@@ -540,7 +541,10 @@ export function updateTextMesh(mesh, text, options = {}) {
 /** How near a click must land to a scan's point to pick it, in CSS px. */
 const POINT_PICK_PX = 5
 
-/** The same for a drawing's line, and for the end of one, which a click near it means. */
+/**
+ * The same for a drawing's line, and for the end of one or the centre of a circle or arc,
+ * which a click near it means.
+ */
 const LINE_PICK_PX = 6
 const LINE_END_PICK_PX = 10
 
@@ -583,19 +587,53 @@ function pixelAt(lines, camera, heightPx) {
 }
 
 /**
+ * The centre of a circle or arc nearest a click, within a few pixels of it: a hole's middle
+ * has no line on it for a ray to meet. drawings/curveCentres.js found them.
+ *
+ * @param {THREE.Object3D[]} drawn - A drawing's lines, those drawn
+ * @param {THREE.Ray} ray - The click's ray
+ * @param {number} pixel - The size of a pixel at the drawing
+ * @param {THREE.Plane[]} planes - The cross-section's, which may cut a centre away
+ * @param {?object} surface - What the ray meets first that is no line, which hides a centre behind it
+ * @return {?{hit: object, away: number, point: THREE.Vector3}} The centre, as a hit on its
+ *   lines; null when none is near
+ */
+function nearestCentre(drawn, ray, pixel, planes, surface) {
+	let nearest = null
+	const centre = new THREE.Vector3()
+	for (const object of drawn) {
+		const centres = curvesOf(object)?.centres
+		for (let i = 0; centres && i < centres.length; i += 3) {
+			centre.fromArray(centres, i).applyMatrix4(object.matrixWorld)
+			const away = ray.distanceToPoint(centre)
+			if (away > LINE_END_PICK_PX * pixel || (nearest && away >= nearest.away)) {
+				continue
+			}
+			const distance = ray.origin.distanceTo(centre)
+			if ((planes.length && !keptByCut(centre, planes)) || (surface && distance > surface.distance + LINE_END_PICK_PX * pixel)) {
+				continue
+			}
+			nearest = { hit: { object, distance, point: centre.clone() }, away, point: centre.clone() }
+		}
+	}
+	return nearest
+}
+
+/**
  * The point of a drawing that a click means. Its lines lie in one plane, all as near to the
  * camera, so the first one a ray meets is any of them; and what is measured is mostly from
- * corner to corner. So: the nearest end of a line within a few pixels of the click, or else
- * the nearest line.
+ * corner to corner, or from the middle of a hole. So: the nearest end of a line or centre
+ * of a curve within a few pixels of the click, or else the nearest line.
  *
  * @param {object[]} hits - A raycaster's hits on lines, which are drawn
  * @param {THREE.Ray} ray - The click's ray
  * @param {number} pixel - The size of a pixel at the drawing
+ * @param {?object} [centre] - The nearest centre of a curve (nearestCentre)
  * @return {?object} The hit, its `point` moved to the end it means; null when the click is
  *   not near enough to any
  */
-function nearestOnLines(hits, ray, pixel) {
-	let end = null
+function nearestOnLines(hits, ray, pixel, centre = null) {
+	let end = centre
 	let line = null
 	const vertex = new THREE.Vector3()
 	for (const hit of hits) {
@@ -604,7 +642,12 @@ function nearestOnLines(hits, ray, pixel) {
 			line = { hit, away, point: hit.point }
 		}
 		const positions = hit.object.geometry.getAttribute('position')
+		// A point along a curve is where it was drawn from, and no end of anything
+		const inner = curvesOf(hit.object)?.inner
 		for (const index of [hit.index, hit.index + 1]) {
+			if (inner?.[index]) {
+				continue
+			}
 			vertex.fromBufferAttribute(positions, index).applyMatrix4(hit.object.matrixWorld)
 			const distance = ray.distanceToPoint(vertex)
 			if (distance <= LINE_END_PICK_PX * pixel && (!end || distance < end.away)) {
@@ -698,7 +741,9 @@ export function raycastHit(event, camera, scene, options = {}) {
 			&& isDrawn(hit.object)
 			&& (!planes.length || keptByCut(hit.point, planes))
 			&& (!surface || hit.distance <= surface.distance + LINE_END_PICK_PX * pixel))
-		return nearestOnLines(onLines, raycaster.ray, pixel) ?? surface
+		const drawn = intersectableObjects.filter((object) => isDrawingLine(object) && isDrawn(object))
+		const centre = nearestCentre(drawn, raycaster.ray, pixel, planes, surface)
+		return nearestOnLines(onLines, raycaster.ray, pixel, centre) ?? surface
 
 	} catch (error) {
 		logError('modelScaleUtils', 'Failed to perform raycasting', error)

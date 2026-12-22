@@ -27,6 +27,7 @@ import {
 	Points,
 	PointsMaterial,
 } from 'three'
+import { drawingCurves, recordCurves } from './curveCentres.js'
 import { legibleColor, luminanceOf } from './legibleColor.js'
 
 const WHITE = 0xffffff
@@ -120,9 +121,10 @@ function coordinates(runs, type, origin) {
 
 /**
  * @param {object[]} primitives - Points, lines and triangles
- * @return {number[]} The middle of what they cover
+ * @return {{middle: number[], size: number}} The middle of what they cover, and its
+ *   longest side
  */
-function middleOf(primitives) {
+function extentOf(primitives) {
 	const low = [Infinity, Infinity, Infinity]
 	const high = [-Infinity, -Infinity, -Infinity]
 	for (const { vertices } of primitives) {
@@ -134,15 +136,24 @@ function middleOf(primitives) {
 			}
 		}
 	}
-	return low.map((value, axis) => (value + high[axis]) / 2)
+	return {
+		middle: low.map((value, axis) => (value + high[axis]) / 2),
+		size: Math.max(...high.map((value, axis) => value - low[axis])),
+	}
 }
+
+/**
+ * How far a vertex dxf-viewer gives may be from where the file has it: they come as 32-bit
+ * numbers, good to 7 digits of the drawing's size.
+ */
+const VERTEX_PRECISION = 1e-6
 
 /**
  * @param {import('./readDxf.js').DxfContent} content - What the file holds, not empty
  * @return {THREE.Group} The model, its account of itself in `userData.tdvDrawing`
  */
 export function buildDrawing({ primitives, flat, layers, unit }) {
-	const origin = middleOf(primitives)
+	const { middle: origin, size } = extentOf(primitives)
 	const byLayer = new Map()
 	let segments = 0
 	for (const { type, layer, color, vertices } of primitives) {
@@ -184,6 +195,14 @@ export function buildDrawing({ primitives, flat, layers, unit }) {
 				followBackground(object, color)
 			}
 			object.userData.tdvDrawn = type
+			if (type === 'POLYLINE') {
+				// What a click near the middle of a hole or an arc picks, and the points along a
+				// curve that it never snaps to (utils/modelScaleUtils.js)
+				const { centres, inner } = drawingCurves(runs, size * VERTEX_PRECISION)
+				if (centres.length > 0) {
+					recordCurves(object, { centres: coordinates(centres.map((centre) => [centre]), 'POINT', origin), inner })
+				}
+			}
 			group.add(object)
 		}
 		root.add(group)
