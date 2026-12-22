@@ -1813,9 +1813,9 @@
     </UnusedClass>
   </file>
   <file src="tests/unit/Service/Drawing/MtlReaderTest.php">
-    <UndefinedClass>
-      <code><![CDATA[TestCase]]></code>
-    </UndefinedClass>
+    <MissingDependency>
+      <code><![CDATA[DrawingTestCase]]></code>
+    </MissingDependency>
     <UnusedClass>
       <code><![CDATA[MtlReaderTest]]></code>
     </UnusedClass>
@@ -1834,6 +1834,14 @@
     </MissingDependency>
     <UnusedClass>
       <code><![CDATA[ObjReaderTest]]></code>
+    </UnusedClass>
+  </file>
+  <file src="tests/unit/Service/Drawing/ObjTexturesTest.php">
+    <MissingDependency>
+      <code><![CDATA[DrawingTestCase]]></code>
+    </MissingDependency>
+    <UnusedClass>
+      <code><![CDATA[ObjTexturesTest]]></code>
     </UnusedClass>
   </file>
   <file src="tests/unit/Service/Drawing/PlyReaderTest.php">
@@ -1858,6 +1866,14 @@
     </MissingDependency>
     <UnusedClass>
       <code><![CDATA[StlReaderTest]]></code>
+    </UnusedClass>
+  </file>
+  <file src="tests/unit/Service/Drawing/TexturePaceTest.php">
+    <MissingDependency>
+      <code><![CDATA[DrawingTestCase]]></code>
+    </MissingDependency>
+    <UnusedClass>
+      <code><![CDATA[TexturePaceTest]]></code>
     </UnusedClass>
   </file>
   <file src="tests/unit/Service/Drawing/TextureTest.php">

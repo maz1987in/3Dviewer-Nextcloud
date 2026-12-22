@@ -13,6 +13,10 @@ namespace OCA\ThreeDViewer\Service\Drawing;
  * library lacks is its first material. A material from a library takes no vertex colours,
  * and `s off` does not flatten it.
  *
+ * A face in a material with a texture lies on it where its corners' places (`vt`) say. One
+ * with a corner whose place three's OBJLoader would not find, and puts at 0, 0 or makes
+ * NaN of, is left to the browser.
+ *
  * One that names a library is left to the browser unless it comes with its materials.
  */
 final class ObjReader implements IMeshReader
@@ -31,6 +35,9 @@ final class ObjReader implements IMeshReader
 
     /** Where faces are without materials. */
     private const WHITE = 'white';
+
+    /** The farthest place on a texture read; past it, a graphics card's floats may not. */
+    private const FARTHEST_PLACE = 1e6;
 
     /**
      * What every JavaScript object has. A `usemtl` of one of these names that the library
@@ -66,15 +73,23 @@ final class ObjReader implements IMeshReader
             $bytes = str_replace(["\\\r\n", "\\\n"], '', $bytes);
         }
 
-        // Each vertex, normal and colour as 12 bytes, so that a corner is copied, not packed
-        $vertices = $normals = $colors = '';
-        $vertexCount = $normalCount = 0;
+        // Each vertex, normal and colour as 12 bytes, so that a corner is copied, not packed,
+        // and each place on a texture as 8, with those that are not two numbers apart
+        $vertices = $normals = $colors = $places = '';
+        $vertexCount = $normalCount = $placeCount = 0;
+        $badPlaces = [];
+        $textured = false;
+        foreach ($materials ?? [] as $material) {
+            $textured = $textured || $material->maps !== null;
+        }
+        $nowhere = pack('g6', 0, 0, 0, 0, 0, 0);
         $coloured = 0;
         $smooth = true;
         // In a heap by where they go, a material or PENDING or WHITE: the corners with a
-        // normal of their own, those normals and their colours, and the corners that face as
-        // their triangle does and their colours
-        /** @var array<string, array{string, string, string, string, string}> $heaps */
+        // normal of their own, those normals and their colours, the corners that face as
+        // their triangle does and their colours, the places on a texture of each kind of
+        // corner, and whether a corner had none
+        /** @var array<string, array{string, string, string, string, string, string, string, bool}> $heaps */
         $heaps = [];
         $white = pack('g3', 1, 1, 1);
         $first = $materials === null ? self::WHITE : self::heap(array_key_first($materials));
@@ -114,6 +129,18 @@ final class ObjReader implements IMeshReader
                     );
                     $coloured++;
                 }
+            } elseif ($kind === 'vt' && $textured) {
+                $numbers = self::words($line);
+                if ($numbers[0] === 'vt') {
+                    $u = MtlReader::parseFloat($numbers[1] ?? '');
+                    $v = MtlReader::parseFloat($numbers[2] ?? '');
+                    // JavaScript splits it otherwise outside ASCII
+                    if (!(abs($u) <= self::FARTHEST_PLACE && abs($v) <= self::FARTHEST_PLACE) || preg_match('/[\x80-\xFF]/', $line) === 1) {
+                        $badPlaces[$placeCount] = true;
+                    }
+                    $places .= pack('g2', $u, $v);
+                    $placeCount++;
+                }
             } elseif ($kind === 'vn') {
                 $numbers = self::words($line);
                 if (!isset($numbers[3])) {
@@ -123,8 +150,9 @@ final class ObjReader implements IMeshReader
                 $normalCount++;
             } elseif ($kind === 'f ' || $kind === "f\t") {
                 $corners = self::words($line);
-                $places = [];
+                $at = [];
                 $facing = [];
+                $on = [];
                 for ($n = 1, $last = count($corners); $n < $last; $n++) {
                     $corner = $corners[$n];
                     // Counted from 1, or back from the latest
@@ -133,7 +161,13 @@ final class ObjReader implements IMeshReader
                     if ($vertex < 0 || $vertex >= $vertexCount) {
                         return null;
                     }
-                    $places[] = $vertex * 12;
+                    $at[] = $vertex * 12;
+                    if ($textured) {
+                        $place = self::place($corner, $placeCount);
+                        if ($place !== null && !isset($badPlaces[$place])) {
+                            $on[] = $place * 8;
+                        }
+                    }
                     $slash = $smooth ? strpos($corner, '/') : false;
                     $slash = $slash === false ? false : strpos($corner, '/', $slash + 1);
                     if ($slash !== false) {
@@ -144,26 +178,35 @@ final class ObjReader implements IMeshReader
                         }
                     }
                 }
-                $sides = count($places);
+                $sides = count($at);
                 $hasNormals = $sides > 0 && count($facing) === $sides;
+                $placed = count($on) === $sides;
                 // A fan from the first corner
+                $hub = $at[0] ?? 0;
                 for ($n = 2; $n < $sides; $n++) {
-                    $corners = substr($vertices, $places[0], 12) . substr($vertices, $places[$n - 1], 12) . substr($vertices, $places[$n], 12);
+                    $corners = substr($vertices, $hub, 12) . substr($vertices, $at[$n - 1], 12) . substr($vertices, $at[$n], 12);
                     $shades = '';
                     if ($coloured > 0) {
                         foreach ([0, $n - 1, $n] as $corner) {
-                            $shade = substr($colors, $places[$corner], 12);
+                            $shade = substr($colors, $at[$corner], 12);
                             $shades .= strlen($shade) === 12 ? $shade : $white;
                         }
                     }
-                    $heaps[$heap] ??= ['', '', '', '', ''];
+                    $heaps[$heap] ??= ['', '', '', '', '', '', '', false];
+                    $lies = '';
+                    if ($textured) {
+                        $lies = $placed ? substr($places, $on[0], 8) . substr($places, $on[$n - 1], 8) . substr($places, $on[$n], 8) : $nowhere;
+                        $heaps[$heap][7] = $heaps[$heap][7] || !$placed;
+                    }
                     if ($hasNormals) {
                         $heaps[$heap][0] .= $corners;
                         $heaps[$heap][1] .= substr($normals, $facing[0], 12) . substr($normals, $facing[$n - 1], 12) . substr($normals, $facing[$n], 12);
                         $heaps[$heap][2] .= $shades;
+                        $heaps[$heap][5] .= $lies;
                     } else {
                         $heaps[$heap][3] .= $corners;
                         $heaps[$heap][4] .= $shades;
+                        $heaps[$heap][6] .= $lies;
                     }
                 }
             } elseif ($kind === 's ' || $kind === 's') {
@@ -215,7 +258,15 @@ final class ObjReader implements IMeshReader
                     return null;
                 }
                 $surface = $materials === null ? Surface::phong([1.0, 1.0, 1.0], false) : $materials[substr($heap, 1)];
-                $parts[] = new Part($corners, intdiv(strlen($corners), Part::TRIANGLE_SIZE), $surface, $kind === 0 ? $faces[1] : null, $shades === '' ? null : $shades);
+                $lies = null;
+                if ($surface->maps !== null) {
+                    // Some face of it is not on its texture
+                    if ($faces[7]) {
+                        return null;
+                    }
+                    $lies = $faces[$kind === 0 ? 5 : 6];
+                }
+                $parts[] = new Part($corners, intdiv(strlen($corners), Part::TRIANGLE_SIZE), $surface, $kind === 0 ? $faces[1] : null, $shades === '' ? null : $shades, places: [$lies, null]);
             }
         }
 
@@ -253,9 +304,27 @@ final class ObjReader implements IMeshReader
     }
 
     /**
+     * Which place on a texture a face's corner has, `vertex/place/normal`, counted from 0, as
+     * OBJLoader's parseUVIndex() reads it with parseInt(); null where it has none.
+     *
+     * @param int $count The places before the face
+     */
+    private static function place(string $corner, int $count): ?int
+    {
+        $slash = strpos($corner, '/');
+        if ($slash === false || preg_match('/^[+-]?\d+/', substr($corner, $slash + 1), $number) !== 1) {
+            return null;
+        }
+        $place = (int) $number[0];
+        $place = $place >= 0 ? $place - 1 : $count + $place;
+
+        return $place >= 0 && $place < $count ? $place : null;
+    }
+
+    /**
      * The faces that wait for a material, to the heap of the one they are in.
      *
-     * @param array<string, array{string, string, string, string, string}> $heaps
+     * @param array<string, array{string, string, string, string, string, string, string, bool}> $heaps
      */
     private static function move(array &$heaps, string $to): void
     {
@@ -265,12 +334,15 @@ final class ObjReader implements IMeshReader
         $waiting = $heaps[self::PENDING];
         unset($heaps[self::PENDING]);
         // Added to in place: built anew, many objects would copy the heap each time
-        $heaps[$to] ??= ['', '', '', '', ''];
+        $heaps[$to] ??= ['', '', '', '', '', '', '', false];
         $heaps[$to][0] .= $waiting[0];
         $heaps[$to][1] .= $waiting[1];
         $heaps[$to][2] .= $waiting[2];
         $heaps[$to][3] .= $waiting[3];
         $heaps[$to][4] .= $waiting[4];
+        $heaps[$to][5] .= $waiting[5];
+        $heaps[$to][6] .= $waiting[6];
+        $heaps[$to][7] = $heaps[$to][7] || $waiting[7];
     }
 
     /**

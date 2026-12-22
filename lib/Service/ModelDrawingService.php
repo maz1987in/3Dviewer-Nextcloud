@@ -13,6 +13,8 @@ use OCA\ThreeDViewer\Service\Drawing\MtlReader;
 use OCA\ThreeDViewer\Service\Drawing\ObjReader;
 use OCA\ThreeDViewer\Service\Drawing\PlyReader;
 use OCA\ThreeDViewer\Service\Drawing\StlReader;
+use OCA\ThreeDViewer\Service\Drawing\Texture;
+use OCA\ThreeDViewer\Service\Drawing\TexturePace;
 use OCA\ThreeDViewer\Service\Drawing\ThreeMfReader;
 use OCP\Files\File;
 
@@ -100,7 +102,7 @@ class ModelDrawingService
                 $mesh = ThreeMfReader::read(new ZipEntryReader($stream), $deadline);
             } else {
                 $bytes = (string) stream_get_contents($stream, IMeshReader::HEAD_BYTES);
-                $reader = $extension === 'obj' ? $this->objReader($file, $bytes) : new (self::READERS[$extension])();
+                $reader = $extension === 'obj' ? $this->objReader($file, $bytes, $deadline) : new (self::READERS[$extension])();
                 if ($reader === null || !$reader->accepts($bytes)) {
                     return null;
                 }
@@ -116,19 +118,41 @@ class ModelDrawingService
     }
 
     /**
-     * An OBJ's reader, with the materials of the library it names; null when the library
-     * is not found, or is one the browser draws otherwise (MtlReader).
+     * An OBJ's reader, with the materials of the library it names and their textures; null
+     * when the library or a texture is not found, or is one the browser draws otherwise
+     * (MtlReader).
      */
-    private function objReader(File $file, string $head): ?ObjReader
+    private function objReader(File $file, string $head, Deadline $deadline): ?ObjReader
     {
         if (preg_match(self::MTLLIB, $head) !== 1) {
             return new ObjReader();
         }
 
+        $library = $this->dependencies->materialLibrary($file, $head);
+        $text = $library === null ? null : self::contents($library, MtlReader::MAX_BYTES + 1);
+        if ($library === null || $text === null) {
+            return null;
+        }
+        $pace = new TexturePace($deadline);
+        $materials = MtlReader::read($text, function (string $reference) use ($file, $library, $pace): ?Texture {
+            $picture = $this->dependencies->libraryTexture($file, $library, $reference);
+            $bytes = $picture === null ? null : self::contents($picture, ModelDependencyResolver::MAX_TEXTURE_BYTES);
+
+            return $bytes === null ? null : $pace->open($bytes);
+        });
+
+        return $materials === null ? null : new ObjReader($materials);
+    }
+
+    /**
+     * A companion's bytes, up to so many; null when it can't be read. Locked, say: the
+     * browser draws the model with it when it can read it.
+     */
+    private static function contents(File $file, int $most): ?string
+    {
         try {
-            $stream = $this->dependencies->materialLibrary($file, $head)?->fopen('rb');
+            $stream = $file->fopen('rb');
         } catch (\Exception) {
-            // Locked, say: the browser draws it with the library when it can read it
             return null;
         }
         if (!is_resource($stream)) {
@@ -136,12 +160,12 @@ class ModelDrawingService
         }
 
         try {
-            $materials = MtlReader::read((string) stream_get_contents($stream, MtlReader::MAX_BYTES + 1));
+            $bytes = stream_get_contents($stream, $most);
         } finally {
             fclose($stream);
         }
 
-        return $materials === null ? null : new ObjReader($materials);
+        return $bytes === false ? null : $bytes;
     }
 
     /**

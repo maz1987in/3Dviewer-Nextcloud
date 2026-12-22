@@ -8,6 +8,7 @@ use OCA\ThreeDViewer\Constants\SupportedFormats;
 use OCA\ThreeDViewer\Service\Drawing\MtlReader;
 use OCP\Files\File;
 use OCP\Files\Folder;
+use OCP\Files\Node;
 use OCP\Files\NotFoundException;
 use OCP\Files\NotPermittedException;
 
@@ -58,6 +59,12 @@ class ModelDependencyResolver
      * Real exporters emit one `mtllib`; a handful is already unusual.
      */
     public const MAX_MATERIALS = 16;
+
+    /** The largest picture a thumbnail opens as a texture. */
+    public const MAX_TEXTURE_BYTES = 32 * 1024 * 1024;
+
+    /** The pictures the browser draws as an OBJ's texture that GD opens too. */
+    private const TEXTURE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp'];
 
     /**
      * What a reference is trimmed of: the ASCII blanks, and nothing else. PHP's default
@@ -187,6 +194,53 @@ class ModelDependencyResolver
         }
 
         return $library;
+    }
+
+    /**
+     * The picture a library's texture names, for the model's thumbnail: relative to the
+     * library's folder, as /dep/ serves it and the signed-in client asks for it
+     * (parseMtlTexturePaths in src/loaders/multiFileHelpers.js), on the model's own storage
+     * and mount, as materialLibrary() takes the library.
+     *
+     * Signed in, the browser finds a bare name as the first in the folder's listing to match
+     * it in any case, so a folder with two such names gives none. One the browser finds only
+     * in a subfolder or a texture folder, it is left to find.
+     *
+     * @param File $library The model's, from materialLibrary()
+     * @param string $reference As its `map_Kd` has it
+     * @return File|null null when there is none the server may draw with
+     */
+    public function libraryTexture(File $model, File $library, string $reference): ?File
+    {
+        try {
+            $parent = $model->getParent();
+            /* @psalm-suppress DocblockTypeContradiction Node::getParent() is nullable at runtime */
+            if (!$parent instanceof Folder) {
+                return null;
+            }
+            $at = $parent->getRelativePath($library->getPath());
+            $path = $at === null ? null : $this->normalise($reference, trim(dirname($at), '/') ?: '.');
+            if ($path === null || !in_array(strtolower(pathinfo($path, PATHINFO_EXTENSION)), self::TEXTURE_EXTENSIONS, true)) {
+                return null;
+            }
+            if (!str_contains($path, '/')) {
+                $alike = array_filter($parent->getDirectoryListing(), static fn (Node $node): bool => mb_strtolower($node->getName()) === mb_strtolower($path));
+                if (count($alike) > 1) {
+                    return null;
+                }
+            }
+            $picture = $this->pathLocator->locate($parent, $path);
+            if (!$picture instanceof File
+                || $picture->getSize() > self::MAX_TEXTURE_BYTES
+                || $picture->getStorage()->getId() !== $model->getStorage()->getId()
+                || $picture->getMountPoint()->getMountPoint() !== $model->getMountPoint()->getMountPoint()) {
+                return null;
+            }
+        } catch (NotFoundException|NotPermittedException) {
+            return null;
+        }
+
+        return $picture;
     }
 
     /**
