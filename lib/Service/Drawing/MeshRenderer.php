@@ -493,7 +493,8 @@ final class MeshRenderer
     {
         /** @var Maps $maps */
         $maps = $surface->maps;
-        $facet->look($x, $y, self::SAMPLES);
+        // A mask's colour goes with what is cut out: a smaller copy mixes in more of what is clear
+        $facet->look($x, $y, $surface->cutoff === null ? self::SAMPLES : self::SAMPLES * self::BROWSER_PIXEL);
         $normal = $facet->normal;
         $color = $facet->color;
         if ($maps->color !== null) {
@@ -522,7 +523,7 @@ final class MeshRenderer
             $open = 1 + ($maps->open->at($facet->places[$maps->open->set], $this->number)[0] - 1) * $maps->openStrength;
         }
         // Where it curves within a pixel of the browser's, a highlight is spread as if it were rougher
-        $roughness = min(1.0, max(self::MIN_ROUGHNESS, $roughness) + $facet->curve * self::BROWSER_PIXEL);
+        $roughness = min(1.0, max(self::MIN_ROUGHNESS, $roughness) + $facet->curve * ($surface->cutoff === null ? self::BROWSER_PIXEL : 1));
         if ($maps->normal !== null) {
             $texel = $maps->normal->at($facet->places[$maps->normal->set], $this->number);
             $normal = $facet->tilted($maps->normal, ($texel[0] * 2 - 1) * $maps->normalStrength, ($texel[1] * 2 - 1) * $maps->normalStrength, $texel[2] * 2 - 1);

@@ -251,6 +251,32 @@ class TextureTest extends DrawingTestCase
         $this->assertNull(Texture::pixels(substr_replace(self::picture([[[1, 2, 3]]]), pack('N2', 30000, 30000), 16, 8)));
     }
 
+    /**
+     * Running out of memory can't be caught, and a model may have many large textures: with
+     * little left, a place is read from the copies there are.
+     */
+    #[RequiresPhpExtension('gd')]
+    public function testIsNotHalvedWithoutTheMemoryForIt(): void
+    {
+        $limit = (string) ini_get('memory_limit');
+        $picture = self::picture(array_fill(0, 1024, array_merge(...array_fill(0, 512, [[0, 0, 0], [200, 200, 200]]))));
+        $steps = [2 / 1024, 0.0, 0.0, 2 / 1024];
+
+        try {
+            foreach ([[24, 200.0], [40, 100.0]] as [$megabytes, $expected]) {
+                $texture = Texture::open($picture);
+                self::assertNotNull($texture);
+                ini_set('memory_limit', (string) (memory_get_usage() + $megabytes * 1048576));
+                $read = $texture->at(1.5 / 1024, 0.4, $steps, new Sampler(), self::asTheyAre());
+                ini_set('memory_limit', $limit);
+
+                $this->assertEqualsWithDelta($expected, $read[0], 1.0, "With {$megabytes} MB left");
+            }
+        } finally {
+            ini_set('memory_limit', $limit);
+        }
+    }
+
     #[RequiresPhpExtension('gd')]
     public function testIsNotOpenedWithoutTheMemoryForIt(): void
     {

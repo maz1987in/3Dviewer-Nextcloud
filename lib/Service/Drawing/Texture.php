@@ -118,7 +118,7 @@ final class Texture
     public function at(float $u, float $v, array $steps, Sampler $sampler, array $values, bool $light = false): array
     {
         $red = $green = $blue = 0.0;
-        foreach ($this->copies($steps, $sampler, $light) as [$image, $nearest, $share]) {
+        foreach ($this->copies($steps, $sampler, $light, Memory::TO_COLOR) as [$image, $nearest, $share]) {
             $read = self::read($image, $nearest, $u, $v, $sampler);
             if (is_int($read)) {
                 $red += $values[($read >> 16) & 0xFF] * $share;
@@ -146,7 +146,7 @@ final class Texture
         // From the copies a colour is read from, whose alpha is mixed as a number, as WebGL
         // mixes an sRGB texture's: a mask is its colour texture's
         $clear = 0.0;
-        foreach ($this->copies($steps, $sampler, true) as [$image, $nearest, $share]) {
+        foreach ($this->copies($steps, $sampler, true, Memory::BASE) as [$image, $nearest, $share]) {
             $read = self::read($image, $nearest, $u, $v, $sampler);
             if (is_int($read)) {
                 $clear += (($read >> 24) & 0x7F) * $share;
@@ -164,10 +164,11 @@ final class Texture
      * thumbnail's, or the one that is, as the sampler has it.
      *
      * @param array{float, float, float, float} $steps
+     * @param int $base The memory left for the rest of the drawing (Memory::has())
      * @return non-empty-list<array{GdImage, bool, float}> Each copy, whether its nearest pixel
      *   is read, and how much of the place it is
      */
-    private function copies(array $steps, Sampler $sampler, bool $light): array
+    private function copies(array $steps, Sampler $sampler, bool $light, int $base): array
     {
         $whole = $this->levels[0];
         $width = imagesx($whole);
@@ -185,12 +186,12 @@ final class Texture
         }
         $halvings = log($pixels, 2);
         if (!$sampler->blendsSmaller) {
-            return [[$this->level((int) round($halvings), $light), $nearest, 1.0]];
+            return [[$this->level((int) round($halvings), $light, $base), $nearest, 1.0]];
         }
         $larger = (int) $halvings;
-        $image = $this->level($larger, $light);
-        $smaller = $this->level($larger + 1, $light);
-        // Past the smallest there is none to blend it with
+        $image = $this->level($larger, $light, $base);
+        $smaller = $this->level($larger + 1, $light, $base);
+        // Past the smallest, or with no memory for another, there is none to blend it with
         if ($smaller === $image) {
             return [[$image, $nearest, 1.0]];
         }
@@ -245,16 +246,20 @@ final class Texture
     }
 
     /**
-     * The picture halved so many times, made when it is first asked for.
+     * The picture halved so many times, made when it is first asked for: fewer when it is one
+     * pixel before that, or when there isn't the memory, as running out of it can't be caught.
      *
      * @param bool $light Whether its light is mixed, for a colour, or its numbers
+     * @param int $base The memory left for the rest of the drawing
      */
-    private function level(int $number, bool $light): GdImage
+    private function level(int $number, bool $light, int $base): GdImage
     {
         $levels = $light ? $this->lightLevels : $this->levels;
         $image = $levels[min($number, count($levels) - 1)];
         while (count($levels) <= $number) {
-            $half = max(imagesx($image), imagesy($image)) > 1 ? ($light ? $this->halvedInLightPaced($image) : self::shrunk($image, 2)) : null;
+            $width = imagesx($image);
+            $height = imagesy($image);
+            $half = max($width, $height) > 1 && Memory::has($width * $height / 4 * self::BYTES_A_PIXEL, $base) ? ($light ? $this->halvedInLightPaced($image) : self::shrunk($image, 2)) : null;
             if ($half === null) {
                 break;
             }

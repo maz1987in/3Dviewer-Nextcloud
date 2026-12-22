@@ -6,6 +6,7 @@ namespace OCA\ThreeDViewer\Tests\Unit\Service\Drawing;
 
 use OCA\ThreeDViewer\Service\Drawing\GlbReader;
 use OCA\ThreeDViewer\Service\Drawing\MeshRenderer;
+use OCA\ThreeDViewer\Service\Drawing\Sampler;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 
@@ -190,6 +191,32 @@ class GlbReaderTest extends DrawingTestCase
         }
         // The green, which is opaque, is drawn where the blue is not
         self::assertColor($green, $png, self::TOP, 3);
+    }
+
+    /**
+     * Wires two pixels wide on clear black are as many and as light as in the browser's
+     * thumbnail: they are cut out, and coloured, for the pixels it has.
+     */
+    #[RequiresPhpExtension('gd')]
+    public function testThinWiresOfAMaskKeepTheirLight(): void
+    {
+        $wire = static fn (int $x, int $y): array => $x % 32 < 2 || $y % 32 < 2 ? [200, 200, 200, 255] : [0, 0, 0, 0];
+        $rows = array_map(static fn (int $y): array => array_map(static fn (int $x): array => $wire($x, $y), range(0, 511)), range(0, 511));
+        $glb = self::textured([self::picture($rows)], ['alphaMode' => 'MASK'], ['samplers' => [['magFilter' => Sampler::LINEAR, 'minFilter' => Sampler::LINEAR_OF_SMALLER]]]);
+        $image = imagecreatefromstring(self::drawn($glb));
+        self::assertNotFalse($image);
+        $green = [];
+        for ($y = 126; $y < 196; $y++) {
+            for ($x = 62; $x < 132; $x++) {
+                $color = (int) imagecolorat($image, $x, $y);
+                if ($color >> 24 === 0) {
+                    $green[] = ($color >> 8) & 0xFF;
+                }
+            }
+        }
+        // The browser's: 11.2% of these 4900 pixels, 118 on average
+        $this->assertEqualsWithDelta(549, count($green), 12);
+        $this->assertEqualsWithDelta(118.0, array_sum($green) / count($green), 4.0);
     }
 
     public function testAMaskOfItsFactorAloneDrawsItWhole(): void
