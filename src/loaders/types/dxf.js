@@ -9,6 +9,7 @@ import { BaseLoader } from '../BaseLoader.js'
 import { buildDrawing } from '../../drawings/buildDrawing.js'
 import { readDxf } from '../../drawings/readDxf.js'
 import { noGeometry, unreadable } from '../../utils/error-handler.js'
+import { logger } from '../../utils/logger.js'
 
 /** The font text is drawn in: narrow, as CAD's own are, with Latin, Greek and Cyrillic. */
 const FONT = 'DejaVuSansCondensed.ttf'
@@ -34,6 +35,32 @@ class DxfLoader extends BaseLoader {
 	}
 
 	/**
+	 * The fonts for characters DejaVu lacks: the slices of Noto Sans SC and KR in fonts-cjk/
+	 * that hold them, fetched together. A slice that fails is left out, and its characters
+	 * show as question marks.
+	 *
+	 * @param {string[]} chars - Characters, one code point each
+	 * @return {Promise<object[]>} opentype.js fonts, in the order they are looked in
+	 */
+	async loadFallback(chars) {
+		const { slicesFor } = await import('../../drawings/cjkSlices.js')
+		const slices = slicesFor(chars)
+		const loaded = await Promise.allSettled(slices.map(async (slice) => {
+			const response = await fetch(appAssetPath('fonts-cjk', `${slice}.woff`))
+			if (!response.ok) {
+				throw new Error(`${slice}.woff: ${response.status}`)
+			}
+			return opentype.parse(await response.arrayBuffer())
+		}))
+		for (const { status, reason } of loaded) {
+			if (status === 'rejected') {
+				logger.warn('DxfLoader', 'A slice of the font for Chinese, Japanese and Korean could not be loaded', reason)
+			}
+		}
+		return loaded.filter(({ status }) => status === 'fulfilled').map(({ value }) => value)
+	}
+
+	/**
 	 * @param {ArrayBuffer} arrayBuffer - The file
 	 * @param {object} context - Loading context
 	 * @return {Promise<object>} Load result
@@ -41,7 +68,7 @@ class DxfLoader extends BaseLoader {
 	async loadModel(arrayBuffer, context) {
 		let content
 		try {
-			content = await readDxf(arrayBuffer, () => this.loadFont())
+			content = await readDxf(arrayBuffer, () => this.loadFont(), (chars) => this.loadFallback(chars))
 		} catch (error) {
 			throw unreadable('DXF', error.message)
 		}

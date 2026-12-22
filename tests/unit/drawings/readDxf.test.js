@@ -7,15 +7,19 @@ import path from 'node:path'
 import opentype from 'opentype.js'
 import { readDxf } from '../../../src/drawings/readDxf.js'
 import { readDxfText } from '../../../src/drawings/dxfText.js'
+import { slicesFor } from '../../../src/drawings/cjkSlices.js'
 import { logger } from '../../../src/utils/logger.js'
 
 const FIXTURES = path.resolve(__dirname, '../../fixtures/drawings')
 const FONT = path.resolve(__dirname, '../../../node_modules/dejavu-fonts-ttf/ttf/DejaVuSansCondensed.ttf')
+const CJK = path.resolve(__dirname, '../../../fonts-cjk')
 
 const bytes = (file) => new Uint8Array(fs.readFileSync(file)).buffer
 const fixture = (name) => bytes(path.join(FIXTURES, name))
 const font = async () => opentype.parse(bytes(FONT))
 const read = (name, loadFont = font) => readDxf(fixture(name), loadFont)
+/** The fallback the DXF loader gives: the slices of fonts-cjk/ that hold the characters. */
+const cjk = async (chars) => slicesFor(chars).map((name) => opentype.parse(bytes(path.join(CJK, `${name}.woff`))))
 
 /** A DXF of entities, each a list of group code and value pairs. */
 function dxf(entities, header = []) {
@@ -131,6 +135,48 @@ describe('a drawing', () => {
 		await readDxf(dxf([line([0, 0], [1, 1])]), loadFont)
 
 		expect(loadFont).not.toHaveBeenCalled()
+	})
+})
+
+describe('text in Chinese, Japanese and Korean', () => {
+	const letters = ({ primitives }) => primitives.filter(({ type }) => type === 'TRIANGLE')
+
+	test('is drawn in its own letters, not as question marks', async () => {
+		// 一 is one stroke across, so wide and flat; the question mark is tall
+		const one = dxf([[0, 'TEXT', 8, '0', 10, 0, 20, 0, 30, 0, 40, 10, 1, '一']])
+		const [[, , markHeight]] = [extent(letters(await readDxf(one, font)))].map(([x, y]) => [x, y, y[1] - y[0]])
+		const [x, y] = extent(letters(await readDxf(one, font, cjk)))
+
+		expect(x[1] - x[0]).toBeGreaterThan(5 * (y[1] - y[0]))
+		expect(y[1] - y[0]).toBeLessThan(markHeight / 3)
+	})
+
+	test('asks the fallback for the characters DejaVu lacks, and nothing else', async () => {
+		const fallback = jest.fn(cjk)
+
+		await readDxf(fixture('japanese.dxf'), font, fallback)
+
+		expect(fallback).toHaveBeenCalledTimes(1)
+		expect([...fallback.mock.calls[0][0]].sort()).toEqual(['日', '本', '語'].sort())
+	})
+
+	test('is not looked for in a drawing in Latin and Greek', async () => {
+		const fallback = jest.fn(cjk)
+
+		await readDxf(fixture('plate.dxf'), font, fallback)
+
+		expect(fallback).not.toHaveBeenCalled()
+	})
+
+	test('stays question marks when the fallback fails, and the rest of the text is drawn', async () => {
+		const warn = jest.spyOn(logger, 'warn').mockImplementation(() => {})
+		const marks = await readDxf(fixture('japanese.dxf'), font)
+
+		const failed = await readDxf(fixture('japanese.dxf'), font, async () => { throw new Error('404') })
+
+		expect(letters(failed).length).toBe(letters(marks).length)
+		expect(warn).toHaveBeenCalled()
+		warn.mockRestore()
 	})
 })
 

@@ -236,7 +236,7 @@ When a folder is copied, restored or moved out of a hidden folder, its models ar
 | IGES   | `.iges`, `.igs` | No | Legacy CAD NURBS (shared OCCT WASM) |
 | BREP   | `.brep`, `.brp` | No | OpenCascade native B-Rep (shared OCCT WASM) |
 | FCSTD  | `.fcstd`  | No | FreeCAD document (ZIP containing BREP bodies, shared OCCT WASM); draws the objects FreeCAD shows |
-| DXF    | `.dxf`    | No | 2D drawings and 3D faces and meshes, as text or binary, from R12 on. Line types are drawn solid, Chinese, Japanese and Korean text shows as question marks, and solids (ACIS) can't be read: save those as STEP. DWG is not supported |
+| DXF    | `.dxf`    | No | 2D drawings and 3D faces and meshes, as text or binary, from R12 on. Line types are drawn solid, and solids (ACIS) can't be read: save those as STEP. DWG is not supported |
 | OpenSCAD | `.scad` | Yes | Designs written as programs, drawn by OpenSCAD itself (WASM ~11 MB, lazy-loaded), with the settings they offer to change. The designs, models and pictures they name are read from your folders, and on a public link to a folder from that folder; BOSL2 and MCAD come with the app. A link to the design alone shares only the design |
 | G-code | `.gcode`, `.bgcode`, `.gco`, `.nc`, `.acode`, `.g`, `.gx`, `.g3drem`, `.makerbot`, `.thing` | No | 3D printer and CNC toolpaths, with a layer slider; Prusa's binary G-code, and the sliced `.gcode.3mf` of Bambu Studio and OrcaSlicer, plate by plate |
 | LAS    | `.las`    | No | LiDAR and survey point clouds, 1.0–1.4, point formats 0–10; the unit comes from the coordinate system |
