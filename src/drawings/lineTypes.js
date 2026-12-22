@@ -21,10 +21,17 @@ import { SceneReader } from 'dxf-viewer/src/SceneReader.js'
 const BY_LAYER = 'BYLAYER'
 const BY_BLOCK = 'BYBLOCK'
 
-/** @param {string} name - A line type, or BYLAYER or BYBLOCK @param {number} scale @return {string} Its key */
+/**
+ * @param {string} name - A line type, or BYLAYER or BYBLOCK
+ * @param {number} scale - The entity's line type scale
+ * @return {string} Its key
+ */
 const keyOf = (name, scale) => `${scale}:${name}`
 
-/** @param {string} key - A line type's key @return {{scale: number, name: string}} What it is made of */
+/**
+ * @param {string} key - A line type's key
+ * @return {{scale: number, name: string}} What it is made of
+ */
 function parseKey(key) {
 	const at = key.indexOf(':')
 	return { scale: Number(key.slice(0, at)), name: key.slice(at + 1) }
@@ -175,7 +182,10 @@ export class LineTypeScene extends DxfScene {
 
 }
 
-/** A batch of a block's definition, which is drawn only where an INSERT places it. */
+/**
+ * @param {BatchingKey} key - A batch's key
+ * @return {boolean} Whether it is a batch of a block's definition, which is drawn only where an INSERT places it
+ */
 function isDefinition(key) {
 	return key.blockName !== null && !key.IsInstanced()
 }
@@ -183,7 +193,7 @@ function isDefinition(key) {
 /**
  * @param {Iterable<object>} primitives - What SceneReader yields
  * @param {?string} lineType - The key they are drawn in
- * @yield {object} Each, with its line type
+ * @yields {object} Each, with its line type
  */
 function* tagged(primitives, lineType) {
 	for (const primitive of primitives) {
@@ -197,7 +207,7 @@ function* tagged(primitives, lineType) {
  * definition batch at a time, so that each comes with its own.
  *
  * @param {LineTypeScene} scene - A built scene
- * @yield {{type: string, layer: ?string, color: number, vertices: number[][], lineType: ?string}}
+ * @yields {{type: string, layer: ?string, color: number, vertices: number[][], lineType: ?string}}
  *   In the order SceneReader gives them
  */
 export function* readLineTypedPrimitives(scene) {
