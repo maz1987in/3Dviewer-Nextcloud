@@ -223,6 +223,8 @@
 				:can-download="designDownload"
 				@set="designControls.set"
 				@reset="designControls.reset"
+				@use-set="designControls.useSet"
+				@save-set="designControls.saveSet"
 				@download="downloadDesign" />
 		</div>
 
@@ -690,6 +692,21 @@ export default {
 	},
 
 	methods: {
+		/**
+		 * Where the open design is, for its parameter sets: its folder as the loader reads
+		 * the files around it, and its name, which a single-file link gives only in the
+		 * share's state.
+		 *
+		 * @return {import('../openscad/parameterSets.js').DesignPlace}
+		 */
+		designPlace() {
+			const own = this.filename || ''
+			return {
+				dir: own.substring(0, own.lastIndexOf('/')),
+				name: this.effectiveFilename.split('/').pop(),
+			}
+		},
+
 		toggleFullscreen() {
 			const request = document.fullscreenElement ? document.exitFullscreen() : this.$el.requestFullscreen()
 			request?.catch((error) => logger.warn('ViewerComponent', 'Full screen was refused', error))
@@ -1729,7 +1746,7 @@ export default {
 				}
 				this.linkModel = markRaw(object)
 				this.variants = variantsOf(object)
-				this.designControls.describe(object)
+				this.designControls.describe(object, this.designPlace())
 				this.designModel.show = (drawn) => this.showRedrawn(drawn, THREE)
 				this.designDownload = mayDownload() && !isFlatDrawing(object)
 				this.applyLinkedView(box)

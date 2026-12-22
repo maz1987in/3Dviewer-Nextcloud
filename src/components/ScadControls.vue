@@ -4,6 +4,26 @@
 		<p class="scad-note">
 			{{ t('threedviewer', 'Changes show here only. The file keeps its own values.') }}
 		</p>
+		<!-- The design's parameter sets, from the JSON file beside it, as OpenSCAD keeps them -->
+		<div v-if="design.sets.length > 0" class="scad-row">
+			<label for="tdv-scad-set" class="scad-label">
+				{{ t('threedviewer', 'Parameter set') }}
+			</label>
+			<select id="tdv-scad-set"
+				class="scad-field"
+				:value="setChoice"
+				@change="$emit('use-set', $event.target.value)">
+				<option v-if="setChoice === CHANGED" :value="CHANGED" disabled>
+					{{ t('threedviewer', 'Changed here') }}
+				</option>
+				<option value="">
+					{{ t('threedviewer', 'Values in the file') }}
+				</option>
+				<option v-for="set in design.sets" :key="set.name" :value="set.name">
+					{{ set.name }}
+				</option>
+			</select>
+		</div>
 		<fieldset v-for="group in groups" :key="group.name" class="scad-group">
 			<legend class="scad-legend">
 				{{ group.title }}
@@ -82,11 +102,43 @@
 		</fieldset>
 		<!-- Always there, so a screen reader hears each change -->
 		<p role="status" class="scad-status">
-			{{ design.busy ? t('threedviewer', 'Drawing the design…') : '' }}
+			{{ status }}
 		</p>
 		<p role="alert" class="scad-error">
 			{{ design.error }}
 		</p>
+		<form v-if="naming"
+			class="scad-naming"
+			@submit.prevent="save"
+			@keydown.escape.stop="naming = false">
+			<label for="tdv-scad-set-name" class="scad-label">
+				{{ t('threedviewer', 'Name of the set') }}
+			</label>
+			<input id="tdv-scad-set-name"
+				ref="setName"
+				v-model="setName"
+				class="scad-field"
+				type="text"
+				:maxlength="MAX_SET_NAME"
+				:aria-describedby="replacing ? 'tdv-scad-set-replaces' : null">
+			<p v-if="replacing" id="tdv-scad-set-replaces" class="scad-caption">
+				{{ t('threedviewer', 'This replaces the set of the same name.') }}
+			</p>
+			<!-- Its own, in the form: the panel's alert is the design's -->
+			<p role="alert" class="scad-error">
+				{{ design.saveError }}
+			</p>
+			<div class="scad-actions">
+				<button type="button" class="scad-btn" @click="naming = false">
+					{{ t('threedviewer', 'Cancel') }}
+				</button>
+				<button type="submit"
+					class="scad-btn scad-btn--primary"
+					:disabled="!setName.trim() || design.saving">
+					{{ t('threedviewer', 'Save') }}
+				</button>
+			</div>
+		</form>
 		<div class="scad-actions">
 			<button type="button"
 				class="scad-btn"
@@ -101,14 +153,27 @@
 				@click="$emit('download')">
 				{{ t('threedviewer', 'Download STL') }}
 			</button>
+			<button v-if="design.canSave && !naming"
+				type="button"
+				class="scad-btn scad-btn--row"
+				:disabled="design.saving"
+				@click="startNaming">
+				{{ t('threedviewer', 'Save as a set') }}
+			</button>
 		</div>
 	</div>
 </template>
 
 <script>
+import { MAX_SET_NAME } from '../openscad/parameterSets.js'
+
+// The list's place for settings changed by hand, which no name of a set can be
+const CHANGED = '\u0000changed'
+
 /**
  * The settings an OpenSCAD design offers (composables/useScadDesign.js), in the groups and
- * with the limits it gives them. Its own chunk, loaded with the first design that has any.
+ * with the limits it gives them, and the parameter sets saved for it. Its own chunk, loaded
+ * with the first design that has any.
  */
 export default {
 	name: 'ScadControls',
@@ -120,9 +185,38 @@ export default {
 		canDownload: { type: Boolean, default: false },
 	},
 
-	emits: ['set', 'reset', 'download'],
+	emits: ['set', 'reset', 'download', 'use-set', 'save-set'],
+
+	data() {
+		return {
+			CHANGED,
+			MAX_SET_NAME,
+			// Whether a name is being typed for a new set
+			naming: false,
+			setName: '',
+		}
+	},
 
 	computed: {
+		setChoice() {
+			return this.design.set ?? (this.design.changed ? CHANGED : '')
+		},
+
+		replacing() {
+			const name = this.setName.trim()
+			return this.design.sets.some((set) => set.name === name)
+		},
+
+		status() {
+			if (this.design.busy) {
+				return this.t('threedviewer', 'Drawing the design…')
+			}
+			if (this.design.saving) {
+				return this.t('threedviewer', 'Saving the set…')
+			}
+			return this.design.saved ? this.t('threedviewer', 'Saved as the set “{name}”.', { name: this.design.saved }, undefined, { escape: false, sanitize: false }) : ''
+		},
+
 		groups() {
 			const groups = new Map()
 			for (const [i, parameter] of this.design.parameters.entries()) {
@@ -141,7 +235,28 @@ export default {
 		},
 	},
 
+	watch: {
+		'design.saved'(saved) {
+			if (saved) {
+				this.naming = false
+			}
+		},
+	},
+
 	methods: {
+		startNaming() {
+			this.setName = this.design.set || ''
+			this.naming = true
+			this.$nextTick(() => this.$refs.setName?.focus())
+		},
+
+		save() {
+			const name = this.setName.trim()
+			if (name && !this.design.saving) {
+				this.$emit('save-set', name)
+			}
+		},
+
 		valueOf({ name, initial }) {
 			return name in this.design.values ? this.design.values[name] : initial
 		},
@@ -294,6 +409,10 @@ select.scad-field.scad-field {
 	width: 84px;
 }
 
+.scad-naming {
+	margin-top: 12px;
+}
+
 .scad-status:empty,
 .scad-error:empty {
 	margin: 0;
@@ -330,6 +449,11 @@ select.scad-field.scad-field {
 	font-size: var(--tdv-font-size-secondary);
 	font-weight: var(--tdv-font-weight-medium);
 	cursor: pointer;
+}
+
+/* A row of its own: beside two others its words would break in a narrow panel */
+.scad-btn.scad-btn--row {
+	flex-basis: 100%;
 }
 
 .scad-btn.scad-btn:hover:not(:disabled) {

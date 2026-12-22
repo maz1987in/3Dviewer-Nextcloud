@@ -1255,6 +1255,16 @@ OC.L10N.register(
     "OpenSCAD could not draw this design: {reason}" : "OpenSCAD 無法繪製此設計：{reason}",
     "Parameters" : "參數",
     "This design calls itself too many times to be drawn in a browser." : "此設計呼叫自身的次數過多，無法在瀏覽器中繪製。",
-    "This design has settings you can change. Open Tools to try them." : "此設計有可變更的設定。開啟「工具」即可試用。"
+    "This design has settings you can change. Open Tools to try them." : "此設計有可變更的設定。開啟「工具」即可試用。",
+    "Parameter set" : "參數集",
+    "Changed here" : "已在此處變更",
+    "Values in the file" : "檔案中的值",
+    "Name of the set" : "參數集名稱",
+    "This replaces the set of the same name." : "這會取代同名的參數集。",
+    "Save as a set" : "另存為參數集",
+    "Saving the set…" : "正在儲存參數集…",
+    "Saved as the set “{name}”." : "已另存為參數集「{name}」。",
+    "The JSON file beside the design holds something else, so the set was not saved in it." : "設計旁的 JSON 檔案包含其他內容，因此未將參數集儲存到其中。",
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "無法儲存參數集。請確認您有足夠的空間且可以變更此資料夾中的檔案，然後再試一次。"
 },
 "nplurals=1; plural=0;");

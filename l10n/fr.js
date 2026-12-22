@@ -1255,6 +1255,16 @@ OC.L10N.register(
     "OpenSCAD could not draw this design: {reason}" : "OpenSCAD n’a pas pu dessiner ce modèle : {reason}",
     "Parameters" : "Paramètres",
     "This design calls itself too many times to be drawn in a browser." : "Ce modèle s’appelle lui-même trop de fois pour être dessiné dans un navigateur.",
-    "This design has settings you can change. Open Tools to try them." : "Ce modèle a des réglages modifiables. Ouvrez Outils pour les essayer."
+    "This design has settings you can change. Open Tools to try them." : "Ce modèle a des réglages modifiables. Ouvrez Outils pour les essayer.",
+    "Parameter set" : "Jeu de paramètres",
+    "Changed here" : "Modifié ici",
+    "Values in the file" : "Valeurs du fichier",
+    "Name of the set" : "Nom du jeu",
+    "This replaces the set of the same name." : "Cela remplace le jeu du même nom.",
+    "Save as a set" : "Enregistrer comme jeu",
+    "Saving the set…" : "Enregistrement du jeu…",
+    "Saved as the set “{name}”." : "Enregistré comme jeu « {name} ».",
+    "The JSON file beside the design holds something else, so the set was not saved in it." : "Le fichier JSON à côté du modèle contient autre chose, le jeu n’y a donc pas été enregistré.",
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "Le jeu n’a pas pu être enregistré. Vérifiez que vous disposez d’espace et pouvez modifier des fichiers dans ce dossier, puis réessayez."
 },
 "nplurals=3; plural=(n == 0 || n == 1) ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;");

@@ -99,6 +99,17 @@ export async function canCreateIn(userId, dirPath) {
 }
 
 /**
+ * Whether the user may change a file.
+ *
+ * @param {string} userId - The logged-in user
+ * @param {string} path - The file
+ * @return {Promise<boolean>} True only when its permissions include write (W); false on any error
+ */
+export async function canWrite(userId, path) {
+	return (await permissionsOf(userId, path)).includes('W')
+}
+
+/**
  * The names of what is in a folder.
  *
  * @param {string} userId - The logged-in user

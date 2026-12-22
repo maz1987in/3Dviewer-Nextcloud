@@ -19,7 +19,7 @@ import { gatherScadCompanions } from './scadCompanions.js'
  * @return {?function(string): string} The WebDAV URL of a path, from the user's root or
  *   the link's folder; null where nothing is to be read
  */
-function filesUrl() {
+export function filesUrl() {
 	const share = getPublicShareContext()
 	if (share) {
 		return share.isSingleFile === false && !share.embed ? (path) => publicFilesUrl(share.token, path) : null

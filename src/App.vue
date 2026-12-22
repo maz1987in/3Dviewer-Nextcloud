@@ -165,6 +165,8 @@
 					:scad-design="scadDesign"
 					@set-design-value="$refs.viewer?.setDesignValue($event.name, $event.value)"
 					@reset-design="$refs.viewer?.resetDesign()"
+					@use-design-set="$refs.viewer?.useDesignSet($event)"
+					@save-design-set="$refs.viewer?.saveDesignSet($event)"
 					@download-design="$refs.viewer?.downloadDesign()"
 					:gcode-color-mode="shownGcodeColorMode"
 					:gcode-layer-count="gcodeLayerCount"

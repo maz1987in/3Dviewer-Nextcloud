@@ -1255,6 +1255,16 @@ OC.L10N.register(
     "OpenSCAD could not draw this design: {reason}" : "تعذّر على OpenSCAD رسم هذا التصميم: {reason}",
     "Parameters" : "المعاملات",
     "This design calls itself too many times to be drawn in a browser." : "يستدعي هذا التصميم نفسه مرات أكثر مما يمكن رسمه في المتصفح.",
-    "This design has settings you can change. Open Tools to try them." : "لهذا التصميم إعدادات يمكنك تغييرها. افتح «الأدوات» لتجربتها."
+    "This design has settings you can change. Open Tools to try them." : "لهذا التصميم إعدادات يمكنك تغييرها. افتح «الأدوات» لتجربتها.",
+    "Parameter set" : "مجموعة المعاملات",
+    "Changed here" : "تم تغييرها هنا",
+    "Values in the file" : "القيم الموجودة في الملف",
+    "Name of the set" : "اسم المجموعة",
+    "This replaces the set of the same name." : "سيحل هذا محل المجموعة التي تحمل الاسم نفسه.",
+    "Save as a set" : "حفظ كمجموعة",
+    "Saving the set…" : "جارٍ حفظ المجموعة…",
+    "Saved as the set “{name}”." : "حُفظت كمجموعة «{name}».",
+    "The JSON file beside the design holds something else, so the set was not saved in it." : "يحتوي ملف JSON المجاور للتصميم على محتوى آخر، لذلك لم تُحفظ المجموعة فيه.",
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "تعذّر حفظ المجموعة. تأكد من توفر مساحة كافية ومن أنه يمكنك تغيير الملفات في هذا المجلد، ثم حاول مرة أخرى."
 },
 "nplurals=6; plural=n==0?0:n==1?1:n==2?2:n%100>=3 && n%100<=10?3:n%100>=11 && n%100<=99?4:5;");
