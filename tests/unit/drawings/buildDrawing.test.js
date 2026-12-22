@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three'
 import { buildDrawing } from '../../../src/drawings/buildDrawing.js'
+import { curvesOf } from '../../../src/drawings/curveCentres.js'
 import { drawingOf, isFlatDrawing } from '../../../src/drawings/drawing.js'
 import { legibleColor, luminanceOf } from '../../../src/drawings/legibleColor.js'
 
@@ -108,4 +109,26 @@ describe('legibleColor', () => {
 test('no other model is a drawing', () => {
 	expect(drawingOf(new THREE.Group())).toBeNull()
 	expect(drawingOf(null)).toBeNull()
+})
+
+test('the centres of its circles and arcs are kept beside their lines, where the lines are', () => {
+	const ring = (cx, cy, r) => Array.from({ length: 73 }, (_, i) => [cx + r * Math.cos(i * Math.PI / 36), cy + r * Math.sin(i * Math.PI / 36)])
+	const root = buildDrawing(content({
+		primitives: [
+			{ type: 'POLYLINE', layer: 'CUT', color: 0xffffff, vertices: square },
+			{ type: 'POLYLINE', layer: 'HOLES', color: 0xffffff, vertices: ring(2, 3, 1) },
+			{ type: 'POLYLINE', layer: 'HOLES', color: 0xffffff, vertices: ring(8, 3, 1) },
+		],
+		layers: new Map(),
+	}))
+	const [cut, holes] = root.children.map((layer) => layer.children[0])
+	expect(curvesOf(cut)).toBeNull()
+	// Centred on the middle of the square, as the lines are
+	const { centres, inner } = curvesOf(holes)
+	expect([...centres].map((value) => Math.round(value * 1e4) / 1e4)).toEqual([-3, -2, 0, 3, -2, 0])
+	// Two closed circles: every vertex of theirs is inside a curve
+	expect(inner).toHaveLength(holes.geometry.attributes.position.count)
+	expect(inner.every((flag) => flag === 1)).toBe(true)
+	// Not in userData, which an export writes and a clone copies as JSON
+	expect(JSON.stringify(holes.userData)).not.toMatch(/entres/)
 })
