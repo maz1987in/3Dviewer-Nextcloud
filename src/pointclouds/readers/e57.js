@@ -5,8 +5,11 @@
  * scan is placed by its pose and all of them go into one cloud. E57 coordinates are in
  * metres by the standard.
  *
- * Cartesian scans only: one that stores only spherical coordinates is refused, saying so.
- * Points without a valid position (cartesianInvalidState other than 0) are left out.
+ * A scan stores its points in Cartesian coordinates or in spherical ones (a range, an
+ * azimuth from x towards y and an elevation up from the xy-plane, in radians), which are
+ * turned into the scanner's x, y and z before the pose places them; a scan with both is read
+ * as Cartesian. Points without a valid position (an invalid state other than 0: a direction
+ * with no range, or nothing measured) are left out.
  * The e57 Rust crate (MIT) was the reference for reading the sections and packets.
  */
 import { FieldReader } from '../e57/bitpack.js'
@@ -40,6 +43,23 @@ function place([w, x, y, z], [px, py, pz], [tx, ty, tz]) {
 	]
 }
 
+/**
+ * @param {number} range - How far from the scanner
+ * @param {number} azimuth - From x towards y, in radians
+ * @param {number} elevation - Up from the xy-plane, in radians
+ * @return {number[]} The scanner's x, y and z
+ */
+function cartesianOf(range, azimuth, elevation) {
+	const across = range * Math.cos(elevation)
+	return [across * Math.cos(azimuth), across * Math.sin(azimuth), range * Math.sin(elevation)]
+}
+
+/** The ways a scan stores its points: their fields, its invalid state, and how to read them. */
+const KINDS = [
+	{ position: ['cartesianX', 'cartesianY', 'cartesianZ'], invalid: 'cartesianInvalidState', toCartesian: (x, y, z) => [x, y, z] },
+	{ position: ['sphericalRange', 'sphericalAzimuth', 'sphericalElevation'], invalid: 'sphericalInvalidState', toCartesian: cartesianOf },
+]
+
 const unit = (v, { min, max }) => (max > min ? Math.min(1, Math.max(0, (v - min) / (max - min))) : 0)
 
 /**
@@ -62,8 +82,9 @@ export async function read(blob, { budget, onProgress = () => {}, signal }) {
 	}
 	for (const scan of scans) {
 		const names = new Set(scan.fields.map((f) => f.name))
-		if (!['cartesianX', 'cartesianY', 'cartesianZ'].every((n) => names.has(n))) {
-			throw names.has('sphericalRange') ? new ScanError('spherical E57 scans aren\'t supported yet') : new ScanError('a scan has no x, y and z')
+		scan.kind = KINDS.find(({ position }) => position.every((n) => names.has(n)))
+		if (!scan.kind) {
+			throw new ScanError('a scan has no x, y and z')
 		}
 	}
 	const has = (name) => scans.every((scan) => scan.fields.some((f) => f.name === name))
@@ -112,10 +133,11 @@ async function readScan(blob, header, scan, sink, attributes, signal) {
 		throw new ScanError('a scan claims more points than it holds')
 	}
 	const at = (name) => scan.fields.findIndex((f) => f.name === name)
-	const xyz = ['cartesianX', 'cartesianY', 'cartesianZ'].map(at)
+	const { position, toCartesian } = scan.kind
+	const [first, second, third] = position.map(at)
 	const rgb = ['colorRed', 'colorGreen', 'colorBlue'].map(at)
 	const intensity = at('intensity')
-	const invalid = at('cartesianInvalidState')
+	const invalid = at(scan.kind.invalid)
 
 	let emitted = 0
 	while (emitted < scan.recordCount && data.consumed < packetsLength) {
@@ -160,7 +182,7 @@ async function readScan(blob, header, scan, sink, attributes, signal) {
 			if (invalid >= 0 && values[invalid] !== 0) {
 				continue
 			}
-			const [x, y, z] = place(scan.rotation, xyz.map((i) => values[i]), scan.translation)
+			const [x, y, z] = place(scan.rotation, toCartesian(values[first], values[second], values[third]), scan.translation)
 			const [r, g, b] = attributes.color ? rgb.map((i, c) => Math.round(unit(values[i], scan.color[c]) * 255)) : [0, 0, 0]
 			sink.add(x, y, z, r, g, b, attributes.intensity ? Math.round(unit(values[intensity], scan.intensity) * 65535) : 0)
 		}

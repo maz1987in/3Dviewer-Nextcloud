@@ -42,8 +42,68 @@ test('points without a valid position are left out', async () => {
 	near(world(sink, 0), [-1, -2, -3])
 })
 
-test('a spherical scan is refused, saying so', async () => {
-	await expect(read(fixture('tiny_spherical.e57'), { budget: 10 })).rejects.toThrow('spherical E57 scans aren\'t supported yet')
+test('a real spherical scan: its points with a range, each that far from the scanner', async () => {
+	// The e57 crate's test: 360 records, the even ones valid, the odd ones a direction only
+	const { sink } = await read(fixture('tiny_spherical.e57'), { budget: 1000 })
+
+	expect(sink.count).toBe(180)
+	near(world(sink, 0), [1, 0, 0])
+	for (let i = 0; i < sink.count; i++) {
+		expect(Math.hypot(...world(sink, i))).toBeCloseTo(1, 4)
+	}
+})
+
+const SPHERICAL = [
+	{ name: 'sphericalRange', type: 'Float' },
+	{ name: 'sphericalAzimuth', type: 'Float' },
+	{ name: 'sphericalElevation', type: 'Float' },
+]
+const DEGREE = Math.PI / 180
+
+test('a spherical scan: azimuth from x towards y, elevation up from the xy-plane, in radians', async () => {
+	const records = [[2, 0, 0], [2, 90 * DEGREE, 0], [2, 0, 90 * DEGREE], [2, 180 * DEGREE, -30 * DEGREE], [4, 45 * DEGREE, 45 * DEGREE]]
+	const file = e57File({ scans: [{ fields: SPHERICAL, records }] })
+
+	const { sink } = await read(new Blob([file]), { budget: 10 })
+
+	expect(sink.count).toBe(5)
+	near(world(sink, 0), [2, 0, 0])
+	near(world(sink, 1), [0, 2, 0])
+	near(world(sink, 2), [0, 0, 2])
+	near(world(sink, 3), [-Math.sqrt(3), 0, -1])
+	near(world(sink, 4), [2, 2, 2 * Math.SQRT2])
+})
+
+test('a spherical scan leaves out what has no range or no measurement, and is placed by its pose', async () => {
+	const fields = [...SPHERICAL, { name: 'sphericalInvalidState', type: 'Integer', min: 0, max: 2 }]
+	const records = [[1, 0, 0, 0], [1, 0, 0, 1], [1, 0, 0, 2], [3, 90 * DEGREE, 0, 0]]
+	// Turned 90° about Z and moved 10 along X
+	const turn = Math.SQRT1_2
+	const file = e57File({ scans: [{ fields, records, pose: { rotation: [turn, 0, 0, turn], translation: [10, 0, 0] } }] })
+
+	const { sink } = await read(new Blob([file]), { budget: 10 })
+
+	expect(sink.count).toBe(2)
+	near(world(sink, 0), [10, 1, 0])
+	near(world(sink, 1), [7, 0, 0])
+})
+
+test('a file of a Cartesian and a spherical scan holds the points of both; a scan with both kinds is read as Cartesian', async () => {
+	const both = [...CARTESIAN, ...SPHERICAL]
+	const file = e57File({
+		scans: [
+			{ fields: CARTESIAN, records: [[1, 2, 3]] },
+			{ fields: SPHERICAL, records: [[5, 0, 0]] },
+			{ fields: both, records: [[7, 8, 9, 100, 0, 0]] },
+		],
+	})
+
+	const { sink } = await read(new Blob([file]), { budget: 10 })
+
+	expect(sink.count).toBe(3)
+	near(world(sink, 0), [1, 2, 3])
+	near(world(sink, 1), [5, 0, 0])
+	near(world(sink, 2), [7, 8, 9])
 })
 
 test('scaled integers, and records that straddle packets', async () => {

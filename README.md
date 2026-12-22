@@ -241,7 +241,7 @@ When a folder is copied, restored or moved out of a hidden folder, its models ar
 | G-code | `.gcode`, `.bgcode`, `.gco`, `.nc`, `.acode`, `.g`, `.gx`, `.g3drem`, `.makerbot`, `.thing` | No | 3D printer and CNC toolpaths, with a layer slider; Prusa's binary G-code, and the sliced `.gcode.3mf` of Bambu Studio and OrcaSlicer, plate by plate |
 | LAS    | `.las`    | No | LiDAR and survey point clouds, 1.0–1.4, point formats 0–10; the unit comes from the coordinate system |
 | LAZ    | `.laz`    | No | Compressed LAS (laz-perf WASM ~210 KB lazy-loaded), point formats 0–3 and 6–8 |
-| E57    | `.e57`    | No | Laser scans (ASTM E57), several scans placed by their poses; Cartesian scans |
+| E57    | `.e57`    | No | Laser scans (ASTM E57), several scans placed by their poses, in Cartesian or spherical coordinates |
 | PCD    | `.pcd`    | No | Point Cloud Library point clouds: ASCII, binary and binary_compressed |
 | XYZ    | `.xyz`    | No | Point clouds as text, with colours or an intensity; chemistry `.xyz` files are left alone |
 | SPLAT  | `.splat`  | No | Gaussian splats in antimatter15's layout (Spark ~2.7 MB lazy-loaded) |
