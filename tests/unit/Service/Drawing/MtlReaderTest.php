@@ -289,6 +289,16 @@ class MtlReaderTest extends DrawingTestCase
         self::assertSame(['t.png'], $asked);
     }
 
+    #[RequiresPhpExtension('gd')]
+    public function testOtherMapsOfOtherNamesOrAfterItChangeNothing(): void
+    {
+        $asked = [];
+        $materials = self::textured("newmtl a\nmap_Ka ao/wood.png\nmap_Kd t.png\nmap_d t.png\nmap_Ka x/t.png\n", $asked);
+
+        self::assertNotNull($materials);
+        self::assertSame(['t.png'], $asked);
+    }
+
     public function testAnEmptyTextureAfterOneLeavesNone(): void
     {
         $asked = [];
@@ -345,6 +355,14 @@ class MtlReaderTest extends DrawingTestCase
             'a bump map beside an empty texture line' => ["newmtl m\nmap_Kd\nbump n.png\n"],
             // Its name after the folder is found
             'a bump map with options and a folder' => ["newmtl m\nmap_Kd t.png\nmap_Bump -bm 1 maps/n.png\n"],
+            // The thumbnail fetches every map's picture in turn, and takes the first of a name
+            'another map of the name before it' => ["newmtl a\nmap_Ka ao/t.png\nnewmtl b\nmap_Kd t.png\n"],
+            'another map of the name in another case' => ["newmtl a\nmap_d maps/T.png\nnewmtl b\nmap_Kd maps/t.png\n"],
+            'a bump map of the name, with options' => ["newmtl a\nbump -bm 1 x/t.png\nnewmtl b\nmap_Kd t.png\n"],
+            'a reflection of the name' => ["newmtl a\nrefl -type sphere x/t.png\nnewmtl b\nmap_Kd t.png\n"],
+            'a map of the name before any material' => ["map_Ka x/t.png\nnewmtl b\nmap_Kd t.png\n"],
+            'a map of the name in a material named again' => ["newmtl b\nmap_Ka x/t.png\nnewmtl b\nmap_Kd t.png\n"],
+            'a map of the name after an old Mac line end' => ["newmtl b\nKd 1 1 1\rmap_Ka x/t.png\nmap_Kd t.png\n"],
         ];
     }
 

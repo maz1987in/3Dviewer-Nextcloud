@@ -56,7 +56,7 @@ OBJLoader:
 - **MtlReader::read($text, ?Closure $texture = null)**
   - `$texture(string $reference): ?TextureMap`.
   - Without a closure, a `map_Kd` is refused, as now.
-  - With one, each material's last non-empty `map_Kd` is passed. Null from the closure
+  - With one, each material's last `map_Kd`, if not empty, is passed. Null from the closure
     refuses the library.
   - The textured-`Kd` rule turns the colour white.
   - The surface is `Surface::phong(..., maps: new Maps($map))`.
@@ -87,6 +87,16 @@ OBJLoader:
   MtlReader opens each reference once, and two references can't name one file, as they
   would share the name after their folder, so no cache is needed.
 - Anything not found or not opened leaves the thumbnail to the browser.
+
+## After review
+
+- The thumbnail fetches every map line's picture in file order, and takes the first of a
+  name. A `map_Kd` is refused unless the first map line naming its file name is its own.
+- OBJ textures keep at most 16,777,216 pixels in all, and the memory check is repeated
+  after they are opened, with room for their smaller copies.
+- A textured OBJ with a lone CR, NUL, form feed, or a space or line end outside ASCII is
+  refused: JavaScript and PHP would count its `vt` lines differently.
+- A library in a folder named `0` is looked up there, not beside the model.
 
 ## Not in scope
 

@@ -196,8 +196,34 @@ class ObjTexturesTest extends DrawingTestCase
             'a place that is not a number' => [self::cube([[0, 0], [1, 0], [1, 1], ['a', 'b']])],
             'a place without end' => [self::cube([[0, 0], [1, 0], [1, 1], ['Infinity', 0]])],
             'a place too far' => [self::cube([[0, 0], [1, 0], [1, 1], [1e30, 0]])],
-            'a place in text outside ASCII' => [self::cube([[0, 0], [1, 0], [1, 1], ["0\u{00A0}1"]])],
+            // Places PHP reads, and the browser reads otherwise
+            'a place in text outside ASCII' => [self::cube([[0, 0], [1, 0], [1, 1], ['0', "1\u{00A0}"]])],
         ];
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function placesReadOtherwise(): array
+    {
+        // Each a line the browser counts as a place and PHP does not, or the other way, so
+        // that every place after it would be another
+        return [
+            'after a no-break space' => ["vt\u{00A0}0.5 1\n"],
+            'after one at the start' => ["\u{00A0}vt 0.5 1\n"],
+            'after a form feed' => ["\fvt 0.5 1\n"],
+            'after a NUL' => ["\0vt 0.5 1\n"],
+            'after an old Mac line end' => ["# made by hand\rvt 0.5 1\n"],
+            'after a line separator' => ["# made by hand\u{2028}vt 0.5 1\n"],
+        ];
+    }
+
+    #[DataProvider('placesReadOtherwise')]
+    public function testAnObjWhoseLinesJavaScriptReadsOtherwiseIsLeftToTheBrowser(string $line): void
+    {
+        $obj = self::cube(head: $line) . "vt 0 0\n";
+
+        self::assertNull(self::read($obj, "newmtl m\nmap_Kd t.png\n", self::quarters()));
     }
 
     #[DataProvider('withoutPlaces')]

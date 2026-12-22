@@ -26,6 +26,16 @@ class TexturePaceTest extends DrawingTestCase
         $this->assertNull((new TexturePace(self::deadline()))->open('not a picture'));
     }
 
+    public function testOpensNoneBeyondItsPixels(): void
+    {
+        $pace = new TexturePace(self::deadline(), 6);
+        $two = self::picture([[[1, 2, 3], [1, 2, 3]], [[1, 2, 3], [1, 2, 3]]]);
+
+        $this->assertNotNull($pace->open($two));
+        $this->assertNull($pace->open($two));
+        $this->assertNotNull($pace->open(self::picture([[[1, 2, 3]], [[1, 2, 3]]])));
+    }
+
     public function testOpensNoneOnceTheTimeIsUp(): void
     {
         $this->assertNull((new TexturePace(new Deadline(0.0)))->open(self::picture([[[200, 100, 50]]])));

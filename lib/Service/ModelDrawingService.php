@@ -58,6 +58,12 @@ class ModelDrawingService
     /** No 3MF takes more: ThreeMfReader limits what it unpacks and how much of it is placed. */
     private const PACKAGE_MEMORY = 356515840;
 
+    /** The most pixels of an OBJ's textures kept, four of 2048 by 2048; one with more is left to the browser. */
+    private const TEXTURE_PIXELS = 16777216;
+
+    /** The smaller copies of those, made as it is drawn: a third of their four bytes a pixel. */
+    private const TEXTURE_COPIES_MEMORY = 25165824;
+
     /** An OBJ that names a material library, as ObjReader finds one. */
     private const MTLLIB = '/^[\s\x80-\xFF]*mtllib\s/mi';
 
@@ -102,8 +108,10 @@ class ModelDrawingService
                 $mesh = ThreeMfReader::read(new ZipEntryReader($stream), $deadline);
             } else {
                 $bytes = (string) stream_get_contents($stream, IMeshReader::HEAD_BYTES);
-                $reader = $extension === 'obj' ? $this->objReader($file, $bytes, $deadline) : new (self::READERS[$extension])();
-                if ($reader === null || !$reader->accepts($bytes)) {
+                $textured = false;
+                $reader = $extension === 'obj' ? $this->objReader($file, $bytes, $deadline, $textured) : new (self::READERS[$extension])();
+                // Its textures are kept while it is read and drawn
+                if ($reader === null || !$reader->accepts($bytes) || ($textured && !self::hasMemoryFor($extension, $size, self::TEXTURE_COPIES_MEMORY))) {
                     return null;
                 }
                 $bytes .= (string) stream_get_contents($stream, self::MAX_BYTES);
@@ -121,8 +129,10 @@ class ModelDrawingService
      * An OBJ's reader, with the materials of the library it names and their textures; null
      * when the library or a texture is not found, or is one the browser draws otherwise
      * (MtlReader).
+     *
+     * @param bool $textured Set to whether a texture was opened
      */
-    private function objReader(File $file, string $head, Deadline $deadline): ?ObjReader
+    private function objReader(File $file, string $head, Deadline $deadline, bool &$textured): ?ObjReader
     {
         if (preg_match(self::MTLLIB, $head) !== 1) {
             return new ObjReader();
@@ -133,10 +143,11 @@ class ModelDrawingService
         if ($library === null || $text === null) {
             return null;
         }
-        $pace = new TexturePace($deadline);
-        $materials = MtlReader::read($text, function (string $reference) use ($file, $library, $pace): ?Texture {
+        $pace = new TexturePace($deadline, self::TEXTURE_PIXELS);
+        $materials = MtlReader::read($text, function (string $reference) use ($file, $library, $pace, &$textured): ?Texture {
             $picture = $this->dependencies->libraryTexture($file, $library, $reference);
             $bytes = $picture === null ? null : self::contents($picture, ModelDependencyResolver::MAX_TEXTURE_BYTES);
+            $textured = true;
 
             return $bytes === null ? null : $pace->open($bytes);
         });
@@ -171,9 +182,9 @@ class ModelDrawingService
     /**
      * Running out of memory can't be caught, so a model that might is not begun.
      */
-    private static function hasMemoryFor(string $extension, int $size): bool
+    private static function hasMemoryFor(string $extension, int $size, int $more = 0): bool
     {
-        $needed = $size * self::MEMORY_FACTORS[$extension];
+        $needed = $size * self::MEMORY_FACTORS[$extension] + $more;
         if ($extension === self::PACKAGE) {
             $needed = min($needed, self::PACKAGE_MEMORY);
         }

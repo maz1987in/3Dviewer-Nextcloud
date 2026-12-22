@@ -59,7 +59,7 @@ class ModelDrawingServiceTest extends TestCase
      * @param array<string, string> $pictures By name
      * @param array<string, int> $opened How often each picture was opened
      */
-    private function withLibrary(string $obj, string $mtl, array $pictures = [], array &$opened = []): File
+    private function withLibrary(string $obj, string $mtl, array $pictures = [], array &$opened = [], ?int $size = null): File
     {
         $storage = $this->createMock(IStorage::class);
         $storage->method('getId')->willReturn('home::alice');
@@ -90,7 +90,7 @@ class ModelDrawingServiceTest extends TestCase
         $folder->method('get')->willReturnCallback(static fn (string $path): File => $files[$path] ?? throw new NotFoundException($path));
         $folder->method('getDirectoryListing')->willReturn(array_values($files));
         $folder->method('getRelativePath')->willReturnCallback(static fn (string $path): string => substr($path, strlen('/alice/files')));
-        $model = $this->file('part.obj', $obj);
+        $model = $this->file('part.obj', $obj, $size);
         $model->method('getParent')->willReturn($folder);
         $model->method('getStorage')->willReturn($storage);
         $model->method('getMountPoint')->willReturn($mount);
@@ -131,6 +131,20 @@ class ModelDrawingServiceTest extends TestCase
         $this->assertStringStartsWith("\x89PNG", (string) $textured);
         $this->assertNotSame(self::service()->draw($this->withLibrary(self::TEXTURED, "newmtl wood\n")), $textured);
         $this->assertSame(['wood.png' => 1, 'oak.png' => 1], $opened);
+    }
+
+    /**
+     * Its textures are opened after the memory the model needs was looked at, and are kept
+     * while it is drawn: what is left must still be enough.
+     */
+    #[RequiresPhpExtension('gd')]
+    public function testLeavesAnObjToTheBrowserWithoutTheMemoryForItAndItsTextures(): void
+    {
+        $model = $this->withLibrary(self::TEXTURED, "newmtl wood\nmap_Kd wood.png\n", ['wood.png' => self::red()], size: 1048576);
+        // Enough for the model alone, four times its size, and not for its textures' share as well
+        ini_set('memory_limit', (string) (memory_get_usage() + 64 * 1048576 + 4 * 1048576 + 8 * 1048576));
+
+        $this->assertNull(self::service()->draw($model));
     }
 
     public function testLeavesAnObjToTheBrowserWhenItsTextureIsNotFound(): void

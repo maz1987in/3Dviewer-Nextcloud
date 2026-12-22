@@ -36,6 +36,13 @@ final class ObjReader implements IMeshReader
     /** Where faces are without materials. */
     private const WHITE = 'white';
 
+    /**
+     * Where JavaScript ends or trims a line otherwise than PHP does: a lone carriage return,
+     * NUL, a form feed, and the spaces and line ends outside ASCII. A line counted as a place
+     * on one side and not on the other would move every place after it.
+     */
+    private const READ_OTHERWISE = '/\r(?!\n)|\0|\f|\xC2\xA0|\xE1\x9A\x80|\xE2\x80[\x80-\x8A\xA8\xA9\xAF]|\xE2\x81\x9F|\xE3\x80\x80|\xEF\xBB\xBF/';
+
     /** The farthest place on a texture read; past it, a graphics card's floats may not. */
     private const FARTHEST_PLACE = 1e6;
 
@@ -83,6 +90,9 @@ final class ObjReader implements IMeshReader
             $textured = $textured || $material->maps !== null;
         }
         $nowhere = pack('g6', 0, 0, 0, 0, 0, 0);
+        if ($textured && preg_match(self::READ_OTHERWISE, $bytes) === 1) {
+            return null;
+        }
         $coloured = 0;
         $smooth = true;
         // In a heap by where they go, a material or PENDING or WHITE: the corners with a

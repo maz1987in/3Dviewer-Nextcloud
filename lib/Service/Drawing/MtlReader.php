@@ -121,7 +121,7 @@ final class MtlReader
         if ($materials === []) {
             return null;
         }
-        $maps = self::textures($materials, $texture);
+        $maps = self::textures($materials, $texture, $text);
         if ($maps === null) {
             return null;
         }
@@ -160,9 +160,10 @@ final class MtlReader
      *
      * @param array<array-key, array{texture: ?string, written: string, bump: string, shine: string, ...}> $materials
      * @param ?\Closure(string): ?Texture $open
+     * @param string $text The library, for the pictures the browser fetches with it
      * @return ?array<string, TextureMap>
      */
-    private static function textures(array $materials, ?\Closure $open): ?array
+    private static function textures(array $materials, ?\Closure $open, string $text): ?array
     {
         // By the name the browser finds it by, which is after the last folder, in any case
         /** @var array<string, string> $named */
@@ -198,6 +199,10 @@ final class MtlReader
             }
         }
 
+        if ($named !== [] && !self::foundFirst($named, $text)) {
+            return null;
+        }
+
         $maps = [];
         foreach ($named as $reference) {
             $picture = $open === null ? null : $open($reference);
@@ -208,6 +213,46 @@ final class MtlReader
         }
 
         return $maps;
+    }
+
+    /**
+     * Whether each texture is the first picture of its name the browser fetches with the
+     * library, as it takes the first (createTextureLoader in src/loaders/types/obj.js): it
+     * fetches every map's picture, in turn, whatever the map and wherever it is
+     * (parseMtlTexturePaths and mtlMapPath in src/loaders/multiFileHelpers.js), its name the
+     * last part of its path.
+     *
+     * @param array<string, string> $named The textures, by their lowercase names
+     */
+    private static function foundFirst(array $named, string $text): bool
+    {
+        // JavaScript ends a line at these too
+        if (preg_match('/\xE2\x80[\xA8\xA9]/', $text) === 1) {
+            return false;
+        }
+        $first = [];
+        foreach (preg_split('/[\r\n]/', $text) ?: [] as $line) {
+            if (preg_match('/^[ \t\v\f]*(?:map_[A-Za-z0-9_]+|bump|refl)[ \t\v\f]+(.*)$/', $line, $map) !== 1) {
+                // A map after a space outside ASCII, in a comment, which JavaScript takes for one
+                if (preg_match('/[\x80-\xFF]/', $line) === 1 && preg_match('/map_|bump|refl/', $line) === 1) {
+                    return false;
+                }
+                continue;
+            }
+            $value = trim($map[1], self::BLANKS);
+            if (str_starts_with($value, '-')) {
+                $words = preg_split('/[ \t\n\r\v\f]+/', $value) ?: [];
+                $value = (string) end($words);
+            }
+            $first[strtolower((string) preg_replace('#^.*[/\\\\]#', '', $value))] ??= $value;
+        }
+        foreach ($named as $name => $reference) {
+            if (($first[$name] ?? null) !== $reference) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

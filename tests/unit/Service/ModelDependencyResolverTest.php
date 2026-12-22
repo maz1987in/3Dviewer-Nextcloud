@@ -1997,6 +1997,14 @@ class ModelDependencyResolverTest extends TestCase
         $this->assertSame($wood, $this->resolver->libraryTexture($model, $library, '..\\textures\\wood.jpg'));
     }
 
+    public function testFindsATextureBesideALibraryInAFolderNamed0(): void
+    {
+        $wood = $this->picture('0/wood.png');
+        [$model, $library] = $this->textured('0/chair.mtl', ['0/wood.png' => $wood, 'wood.png' => $this->picture('wood.png')]);
+
+        $this->assertSame($wood, $this->resolver->libraryTexture($model, $library, 'wood.png'));
+    }
+
     public function testFindsATextureInAFolderBesideTheLibrary(): void
     {
         $wood = $this->picture('textures/wood.webp');

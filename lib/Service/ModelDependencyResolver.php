@@ -219,7 +219,8 @@ class ModelDependencyResolver
                 return null;
             }
             $at = $parent->getRelativePath($library->getPath());
-            $path = $at === null ? null : $this->normalise($reference, trim(dirname($at), '/') ?: '.');
+            $folder = $at === null ? '' : trim(dirname($at), '/');
+            $path = $at === null ? null : $this->normalise($reference, $folder === '' ? '.' : $folder);
             if ($path === null || !in_array(strtolower(pathinfo($path, PATHINFO_EXTENSION)), self::TEXTURE_EXTENSIONS, true)) {
                 return null;
             }
