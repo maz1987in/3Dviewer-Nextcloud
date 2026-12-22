@@ -14,7 +14,10 @@ final class TexturePace
     /** How much of the time left opening pictures may take. */
     private const SHARE = 0.6;
 
-    /** How much of the time left at first halving colours in light may take, in all. */
+    /**
+     * How much of the time left halving colours in light may take: in all, of that left when
+     * the pace began, and each time, of that left then.
+     */
     private const LIGHT_SHARE = 0.3;
 
     /**
@@ -36,10 +39,13 @@ final class TexturePace
     /**
      * @param ?int $mostPixels The most pixels kept of all of them, as each is kept: no
      *   larger than Texture::MOST_KEPT across
+     * @param float $firstLightPace Seconds a pixel is taken to need to be halved in light,
+     *   until one is timed
      */
     public function __construct(
         private readonly Deadline $deadline,
         private readonly ?int $mostPixels = null,
+        private readonly float $firstLightPace = self::FIRST_LIGHT_PACE,
     ) {
         $this->lightTime = $deadline->left() * self::LIGHT_SHARE;
     }
@@ -69,19 +75,21 @@ final class TexturePace
     }
 
     /**
-     * Whether a picture of so many pixels may be halved in light: slower than GD's halving
-     * as numbers, which a colour is halved by when there isn't the time, a little darker
-     * where its pattern is finer than the thumbnail's pixels.
+     * The seconds a picture of so many pixels may take to be halved in light, or null when,
+     * at the pace of those before it, that isn't enough. Halving in light is slower than
+     * GD's halving as numbers, which a colour is halved by when there isn't the time: a
+     * little darker where its pattern is finer than the thumbnail's pixels.
      */
-    public function mayHalveInLight(int $pixels): bool
+    public function timeToHalveInLight(int $pixels): ?float
     {
-        $pace = $this->lightPixels > 0 ? $this->lightSpent / $this->lightPixels : self::FIRST_LIGHT_PACE;
+        $pace = $this->lightPixels > 0 ? $this->lightSpent / $this->lightPixels : $this->firstLightPace;
+        $time = min($this->lightTime - $this->lightSpent, $this->deadline->left() * self::LIGHT_SHARE);
 
-        return $this->lightSpent + $pace * $pixels <= $this->lightTime && !$this->deadline->passed();
+        return $pace * $pixels <= $time ? $time : null;
     }
 
     /**
-     * Notes a picture of so many pixels was halved in light in so many seconds.
+     * Notes a picture of so many pixels was halved in light, or begun, in so many seconds.
      */
     public function halvedInLight(int $pixels, float $seconds): void
     {

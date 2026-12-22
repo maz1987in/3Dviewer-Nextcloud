@@ -114,7 +114,7 @@ class TextureTest extends DrawingTestCase
             $this->assertEqualsWithDelta(
                 [Surface::linear($value / 255), Surface::linear($value / 255), Surface::linear((255 - $value) / 255)],
                 $texture->at(0.4, 0.4, [0.5, 0.0, 0.0, 0.5], new Sampler(), self::light(), true),
-                0.0005,
+                1.0E-9,
                 "At {$value}",
             );
         }
@@ -123,11 +123,14 @@ class TextureTest extends DrawingTestCase
     #[RequiresPhpExtension('gd')]
     public function testAnOddSizeIsHalvedWithinIt(): void
     {
-        $texture = Texture::open(self::picture(array_fill(0, 3, array_fill(0, 5, [255, 255, 255]))));
-        self::assertNotNull($texture);
+        // Wide, then tall: each comes to a row or column of one while the other is longer
+        foreach ([[5, 3], [3, 5]] as [$across, $down]) {
+            $texture = Texture::open(self::picture(array_fill(0, $down, array_fill(0, $across, [255, 255, 255]))));
+            self::assertNotNull($texture);
 
-        foreach ([1.0, 2.0, 4.0, 100.0] as $step) {
-            $this->assertEqualsWithDelta([1.0, 1.0, 1.0], $texture->at(0.99, 0.99, [$step, 0.0, 0.0, $step], new Sampler(), self::light(), true), 0.001);
+            foreach ([1.0, 2.0, 4.0, 100.0] as $step) {
+                $this->assertEqualsWithDelta([1.0, 1.0, 1.0], $texture->at(0.99, 0.99, [$step, 0.0, 0.0, $step], new Sampler(), self::light(), true), 0.001);
+            }
         }
     }
 

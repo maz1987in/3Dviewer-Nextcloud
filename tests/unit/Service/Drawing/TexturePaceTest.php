@@ -43,11 +43,23 @@ class TexturePaceTest extends DrawingTestCase
         $this->assertNull((new TexturePace(new Deadline(0.0)))->open(self::picture([[[200, 100, 50]]])));
     }
 
-    /** How a texture of fine stripes reads, seen at a quarter of its size, as a colour. */
-    private static function stripesSeenSmall(TexturePace $pace): float
+    /** Black and white stripes a pixel wide, so many pixels across and down. */
+    private static function stripes(int $size): string
     {
-        $row = array_merge(...array_fill(0, 512, [[0, 0, 0], [255, 255, 255]]));
-        $texture = $pace->open(self::picture(array_fill(0, 1024, $row)));
+        $image = imagecreatetruecolor($size, $size);
+        for ($x = 1; $x < $size; $x += 2) {
+            imageline($image, $x, 0, $x, $size - 1, 0xFFFFFF);
+        }
+        ob_start();
+        imagepng($image);
+
+        return (string) ob_get_clean();
+    }
+
+    /** How a picture of fine stripes reads, seen at a quarter of its size, as a colour. */
+    private static function stripesSeenSmall(TexturePace $pace, string $stripes): float
+    {
+        $texture = $pace->open($stripes);
         self::assertNotNull($texture);
         $light = array_map(static fn (int $value): float => Surface::linear($value / 255), range(0, 255));
 
@@ -56,7 +68,7 @@ class TexturePaceTest extends DrawingTestCase
 
     public function testMixesAColourInLightWhileThereIsTime(): void
     {
-        $this->assertEqualsWithDelta(0.5, self::stripesSeenSmall(new TexturePace(new Deadline(60.0))), 0.01);
+        $this->assertEqualsWithDelta(0.5, self::stripesSeenSmall(new TexturePace(new Deadline(60.0)), self::stripes(1024)), 0.01);
     }
 
     /**
@@ -66,6 +78,35 @@ class TexturePaceTest extends DrawingTestCase
      */
     public function testMixesAColourAsNumbersWhenTimeIsShort(): void
     {
-        $this->assertEqualsWithDelta(Surface::linear(0.5), self::stripesSeenSmall(new TexturePace(new Deadline(0.5))), 0.01);
+        $stripes = self::stripes(1024);
+
+        $this->assertEqualsWithDelta(Surface::linear(0.5), self::stripesSeenSmall(new TexturePace(new Deadline(0.5)), $stripes), 0.01);
+    }
+
+    /**
+     * The time is what is left when a picture is halved, not when the thumbnail began: one
+     * that took most of its time to read has little left for halving in light.
+     */
+    public function testMixesAColourAsNumbersWhenLittleTimeIsLeft(): void
+    {
+        $stripes = self::stripes(1024);
+        $pace = new TexturePace(new Deadline(1.0));
+        usleep(800000);
+
+        $this->assertEqualsWithDelta(Surface::linear(0.5), self::stripesSeenSmall($pace, $stripes), 0.01);
+    }
+
+    /**
+     * Halving that takes longer than it was thought to is stopped, and the picture halved
+     * as numbers: here it is thought to take no time at all.
+     */
+    public function testStopsHalvingInLightThatRunsOver(): void
+    {
+        $stripes = self::stripes(2048);
+        $began = microtime(true);
+        $read = self::stripesSeenSmall(new TexturePace(new Deadline(0.3), firstLightPace: 1.0E-12), $stripes);
+
+        $this->assertEqualsWithDelta(Surface::linear(0.5), $read, 0.01);
+        $this->assertLessThan(0.45, microtime(true) - $began);
     }
 }

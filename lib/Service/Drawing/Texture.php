@@ -138,7 +138,9 @@ final class Texture
      */
     public function alpha(float $u, float $v, array $steps, Sampler $sampler): float
     {
-        $read = $this->read($u, $v, $steps, $sampler);
+        // From the copies a colour is read from, whose alpha is mixed as a number, as WebGL
+        // mixes an sRGB texture's: a mask is its colour texture's
+        $read = $this->read($u, $v, $steps, $sampler, true);
         $clear = static fn (int $color): int => ($color >> 24) & 0x7F;
         if (is_int($read)) {
             return 1 - $clear($read) / 127;
@@ -243,16 +245,19 @@ final class Texture
     {
         $pixels = imagesx($image) * imagesy($image);
         if ($this->pace === null) {
-            return self::halvedInLight($image);
+            $half = self::halvedInLight($image);
+
+            return $half === false ? null : $half;
         }
-        if (!$this->pace->mayHalveInLight($pixels)) {
+        $time = $this->pace->timeToHalveInLight($pixels);
+        if ($time === null) {
             return self::shrunk($image, 2);
         }
         $began = microtime(true);
-        $half = self::halvedInLight($image);
+        $half = self::halvedInLight($image, $began + $time);
         $this->pace->halvedInLight($pixels, microtime(true) - $began);
 
-        return $half;
+        return $half === false ? self::shrunk($image, 2) : $half;
     }
 
     /**
@@ -260,8 +265,10 @@ final class Texture
      * WebGL makes an sRGB texture's mipmaps, and kept in sRGB, which keeps the steps of a
      * dark colour that eight bits of light would not. Alpha is mixed as a number. Of an odd
      * size, the last row or column is left out, as imagescale() leaves it out.
+     *
+     * @param float $until When to stop, by microtime(): false if it isn't done by then
      */
-    private static function halvedInLight(GdImage $image): ?GdImage
+    private static function halvedInLight(GdImage $image, float $until = INF): GdImage|false|null
     {
         if (self::$toLight === []) {
             self::$toLight = array_map(static fn (int $value): float => Surface::linear($value / 255), range(0, 255));
@@ -286,6 +293,9 @@ final class Texture
         // A quarter of each of four, in steps
         $share = self::LIGHT_STEPS / 4;
         for ($y = 0; $y < $halfHeight; $y++) {
+            if ($y % 32 === 31 && microtime(true) > $until) {
+                return false;
+            }
             $top = 2 * $y;
             $bottom = min($top + 1, $height - 1);
             for ($x = 0; $x < $halfWidth; $x++) {

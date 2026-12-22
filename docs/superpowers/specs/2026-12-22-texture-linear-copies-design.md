@@ -47,9 +47,12 @@ their pixels, so fine detail is common: text on labels, fabric, grilles, wood gr
   the drawing from 0.3 to 1.3 seconds of its 4. A GLB has no cap on its textures, and a
   thumbnail that runs out of time is left to the browser. So `TexturePace` paces it: the
   copies of a thumbnail's textures may be halved in light in at most 30% of the time left
-  when it begins, at the pace of those halved before, or at first 2e-7 seconds a pixel,
-  about four times this Mac's without the JIT. Beyond that, they are halved by GD as
-  numbers, as before: a little darker, but drawn.
+  when it begins, and each in at most 30% of the time left when it is halved, at the pace
+  of those halved before, or at first 2e-7 seconds a pixel, about four times this Mac's
+  without the JIT. A halving still going past its time is stopped. Beyond that, they are
+  halved by GD as numbers, as before: a little darker, but drawn.
+- A mask reads the light copies of its colour texture: their alpha is mixed as a number, as
+  WebGL mixes an sRGB texture's, so a masked texture keeps one set of copies, not two.
 - Unchanged: a picture larger than 2048 across is still shrunk to fit by GD, once, for both
   sets. That copy is shared with data textures, which must not be mixed in light. Fine
   detail in such a picture still comes out a little darker.
@@ -62,7 +65,9 @@ their pixels, so fine detail is common: text on labels, fabric, grilles, wood gr
   - a smooth dark picture reads the same, seen small or not;
   - an odd-sized picture halves without reading past its edge.
 - `TexturePaceTest`: with a minute left, stripes seen small read as half the light; with
-  half a second, a picture of a million pixels is halved as numbers.
+  half a second, a picture of a million pixels is halved as numbers; so it is with 0.2
+  seconds left of a second; and a halving thought to take no time is stopped when it runs
+  over.
 - `ObjTexturesTest`: the stripes cube's top matches the browser's 167.
 
 ## Not in scope
