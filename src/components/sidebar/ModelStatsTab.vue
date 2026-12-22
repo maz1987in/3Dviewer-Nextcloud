@@ -132,6 +132,8 @@ import { describeStats } from '../../stats/describeStats.js'
 import { loadTabState } from '../../stats/loadTabState.js'
 import { formatDuration } from '../../printCheck/formatDuration.js'
 import { formatLength } from '../../utils/sourceUnits.js'
+import { logger } from '../../utils/logger.js'
+import { openFromSidebar } from '../../viewer/sidebarOpen.js'
 
 /**
  * The "3D" tab of the Files sidebar: what a model measures, from the numbers stored for the
@@ -154,6 +156,12 @@ export default {
 		dir: { type: String, default: '/' },
 		/** Whether this tab is the one showing; nothing is fetched or measured before */
 		active: { type: Boolean, default: true },
+		/** The file, an INode of `@nextcloud/files`, from the sidebar of 33 and later */
+		node: { type: Object, default: null },
+		/** The folder the Files app has open (33 and later) */
+		folder: { type: Object, default: null },
+		/** The Files app's current view (33 and later) */
+		view: { type: Object, default: null },
 		/** What the tab talks to; tests hand in their own */
 		deps: { type: Object, default: null },
 	},
@@ -300,20 +308,33 @@ export default {
 		},
 
 		/**
-		 * Open the model in the Viewer over the Files list when the Viewer app is there, and
-		 * on its own page when it is not (or when the link was meant for a new tab).
+		 * Open the model in the viewer over the Files list when there is one, and on its own
+		 * page when there is not (or when the link was meant for a new tab). A viewer that
+		 * fails to open leaves the page for the model's own.
 		 *
 		 * @param {MouseEvent} event - The click
 		 * @param {string} url - Where the link goes
 		 */
 		openViewer(event, url) {
-			const viewer = window.OCA?.Viewer
 			const plain = event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button > 0
-			if (plain || url !== this.viewerUrl || typeof viewer?.open !== 'function') {
+			if (plain || url !== this.viewerUrl) {
+				return
+			}
+			const opening = openFromSidebar({
+				node: this.node,
+				folder: this.folder,
+				view: this.view,
+				path: `${this.dir === '/' ? '' : this.dir}/${this.name}`,
+			})
+			if (opening === null) {
 				return
 			}
 			event.preventDefault()
-			viewer.open({ path: `${this.dir === '/' ? '' : this.dir}/${this.name}` })
+			opening.catch((error) => {
+				logger.warn('[ThreeDViewer] The viewer did not open; going to the model\'s page', error)
+				const navigate = this.deps?.navigate ?? ((to) => window.location.assign(to))
+				navigate(url)
+			})
 		},
 
 		/**

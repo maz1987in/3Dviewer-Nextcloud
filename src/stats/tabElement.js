@@ -23,9 +23,9 @@ const TabElement = defineComponent({
 	props: {
 		/** The file the sidebar is open for, an INode of `@nextcloud/files` */
 		node: { type: Object, default: null },
-		/** The folder the Files app has open; not used */
+		/** The folder the Files app has open, for opening the model in Nextcloud 36's viewer */
 		folder: { type: Object, default: null },
-		/** The Files app's current view; not used */
+		/** The Files app's current view, for the same */
 		view: { type: Object, default: null },
 		/** Whether this is the tab that is showing */
 		active: { type: Boolean, default: false },
@@ -42,6 +42,9 @@ const TabElement = defineComponent({
 			name: this.node.basename,
 			dir: this.node.dirname || '/',
 			active: this.active,
+			node: this.node,
+			folder: this.folder,
+			view: this.view,
 		})
 	},
 })

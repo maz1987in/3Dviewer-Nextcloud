@@ -40,6 +40,8 @@ const MODULES = {
 	'../../stats/loadTabState.js': loadTabState,
 	'../../printCheck/formatDuration.js': { formatDuration: (seconds) => `${Math.round(seconds / 60)} min` },
 	'../../utils/sourceUnits.js': sourceUnits,
+	'../../viewer/sidebarOpen.js': require('../../../src/viewer/sidebarOpen.js'),
+	'../../utils/logger.js': require('../../../src/utils/logger.js'),
 }
 
 function stats(overrides = {}) {
@@ -336,6 +338,99 @@ describe('Open in 3D Viewer', () => {
 
 		expect(clickTookOver(row('Notes').querySelector('a'))).toBe(false)
 		expect(open).not.toHaveBeenCalled()
+	})
+})
+
+describe('Open in 3D Viewer on Nextcloud 36, which has its own viewer', () => {
+	const node = { fileid: 7, basename: 'bracket.stl', type: 'file', mime: 'model/stl' }
+	const folder = { path: '/models' }
+	const view = { id: 'files' }
+
+	/** The server's viewer with the model handler, and the Files action it registered for it. */
+	function serverViewer({ enabled = () => true, exec = jest.fn(async () => null) } = {}) {
+		window._nc_viewer_scope = { handlers_v2: { handlers: new Map([['threedviewer', {}]]) } }
+		window._nc_files_scope = { v4_0: { fileActions: new Map([['viewer-open-with-threedviewer', { id: 'viewer-open-with-threedviewer', enabled, exec }]]) } }
+		return exec
+	}
+
+	afterEach(() => {
+		delete window._nc_viewer_scope
+		delete window._nc_files_scope
+	})
+
+	it('opens the model as a click on it in the Files list does, with what the sidebar knows', async () => {
+		const exec = serverViewer()
+		const legacyOpen = jest.fn()
+		window.OCA = { Viewer: { open: legacyOpen } }
+		mount(info(), { props: { node, folder, view } })
+		await settle()
+
+		expect(clickTookOver(document.querySelector('.tdv-model-tab__open'))).toBe(true)
+		expect(exec).toHaveBeenCalledWith({ nodes: [node], contents: [node], folder, view })
+		expect(legacyOpen).not.toHaveBeenCalled()
+	})
+
+	it('asks the action whether it takes the file, with the same context', async () => {
+		const enabled = jest.fn(() => true)
+		serverViewer({ enabled })
+		mount(info(), { props: { node, folder, view } })
+		await settle()
+
+		clickTookOver(document.querySelector('.tdv-model-tab__open'))
+
+		expect(enabled).toHaveBeenCalledWith({ nodes: [node], contents: [node], folder, view })
+	})
+
+	it('follows the link when the action does not take the file', async () => {
+		const exec = serverViewer({ enabled: () => false })
+		mount(info(), { props: { node, folder, view } })
+		await settle()
+
+		expect(clickTookOver(document.querySelector('.tdv-model-tab__open'))).toBe(false)
+		expect(exec).not.toHaveBeenCalled()
+	})
+
+	it('follows the link, and leaves the old API alone, when the sidebar gave no file', async () => {
+		const exec = serverViewer()
+		const legacyOpen = jest.fn()
+		window.OCA = { Viewer: { open: legacyOpen } }
+		mount()
+		await settle()
+
+		expect(clickTookOver(document.querySelector('.tdv-model-tab__open'))).toBe(false)
+		expect(exec).not.toHaveBeenCalled()
+		expect(legacyOpen).not.toHaveBeenCalled()
+	})
+
+	it('follows the link when the viewer registered no action for the handler', async () => {
+		serverViewer()
+		window._nc_files_scope.v4_0.fileActions.clear()
+		mount(info(), { props: { node, folder, view } })
+		await settle()
+
+		expect(clickTookOver(document.querySelector('.tdv-model-tab__open'))).toBe(false)
+	})
+
+	it('goes to the viewer page when the viewer fails to open', async () => {
+		serverViewer({ exec: jest.fn(async () => { throw new Error('No viewer implementation is available on this page') }) })
+		const navigate = jest.fn()
+		const tab = mount(info(), { props: { node, folder, view } })
+		tab.deps.navigate = navigate
+		await settle()
+
+		clickTookOver(document.querySelector('.tdv-model-tab__open'))
+		await settle()
+
+		expect(navigate).toHaveBeenCalledWith('/index.php/apps/threedviewer/f/7')
+	})
+
+	it.each([['ctrlKey'], ['metaKey'], ['shiftKey']])('follows the link when %s is held', async (modifier) => {
+		const exec = serverViewer()
+		mount(info(), { props: { node, folder, view } })
+		await settle()
+
+		expect(clickTookOver(document.querySelector('.tdv-model-tab__open'), { [modifier]: true })).toBe(false)
+		expect(exec).not.toHaveBeenCalled()
 	})
 })
 
