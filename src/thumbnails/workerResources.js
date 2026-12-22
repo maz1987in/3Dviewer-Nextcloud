@@ -15,14 +15,14 @@
  * - data: URLs, and blob: URLs the worker itself made (loaders make them for embedded
  *   images, and decoders for their own workers)
  * - the decoder assets the app ships, under its own web root (draco/, basis/,
- *   rhino3dm/, occt/, web-ifc/, lazperf/, fonts/, openscad/), on the worker's own origin
+ *   rhino3dm/, occt/, web-ifc/, lazperf/, fonts/, fonts-cjk/, openscad/), on the worker's own origin
  *
  * Anything else is refused before any request is made, and recorded, so the job fails
  * as a load error even when the loader would have shrugged off a missing texture.
  */
 
-/** The directories of the app's decoders and fonts; see appAssetPath.js and scripts/copy-decoders.mjs. */
-export const DECODER_DIRS = Object.freeze(['draco', 'basis', 'rhino3dm', 'occt', 'web-ifc', 'lazperf', 'fonts', 'openscad'])
+/** The directories of the app's decoders and fonts; see appAssetPath.js, scripts/copy-decoders.mjs and fonts-cjk/README.md. */
+export const DECODER_DIRS = Object.freeze(['draco', 'basis', 'rhino3dm', 'occt', 'web-ifc', 'lazperf', 'fonts', 'fonts-cjk', 'openscad'])
 
 /** Longest stretch of a refused URL kept in a message. */
 const MAX_URL_IN_MESSAGE = 120

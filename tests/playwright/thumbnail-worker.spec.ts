@@ -516,6 +516,8 @@ const SAMPLES: Sample[] = [
   // Text in the drawing has the worker fetch the app's font
   { name: 'dxf', extension: 'dxf', files: [`${FIXTURES}drawings/plate.dxf`] },
   { name: 'dxf model', extension: 'dxf', files: [`${FIXTURES}drawings/solids.dxf`] },
+  // Kanji have it fetch slices of the font for Chinese, Japanese and Korean too
+  { name: 'dxf in japanese', extension: 'dxf', files: [`${FIXTURES}drawings/japanese.dxf`] },
   // It fetches OpenSCAD, and the fonts for its text
   { name: 'scad', extension: 'scad', files: [`${GENERATED}box.scad`] },
   { name: 'ifc', extension: 'ifc', files: [`${GENERATED}box.ifc`] },

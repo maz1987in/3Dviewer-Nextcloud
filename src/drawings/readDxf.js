@@ -13,8 +13,8 @@ import { DxfScene } from 'dxf-viewer/src/DxfScene.js'
 import { SceneReader } from 'dxf-viewer/src/SceneReader.js'
 import { parseDxf } from './dxfEntities.js'
 import { isModel, readModel } from './dxfSolidModel.js'
+import { drawingFonts } from './drawingFonts.js'
 import { readDxfText } from './dxfText.js'
-import { logger } from '../utils/logger.js'
 
 /** `$INSUNITS`, in millimetres per unit; a file that names none has 0, or no value. */
 const INSERT_UNITS = Object.freeze({
@@ -37,29 +37,17 @@ const INSERT_UNITS = Object.freeze({
 const CURVES = Object.freeze({ arcTessellationAngle: 5 * Math.PI / 180, minArcTessellationSubdivisions: 16 })
 
 /**
- * The content of one of a drawing's spaces. Without the font it is drawn without its text.
+ * The content of one of a drawing's spaces.
  *
  * @param {object} dxf - The parsed file
  * @param {boolean} modelOnly - Leave out what is on the printed sheets (paper space)
- * @param {?function(): Promise<object>} loadFont - Loads the font its text is drawn with
+ * @param {?object[]} fonts - The opentype.js fonts its text is drawn in, in the order a
+ *   character is looked for in them; null to draw it without its text
  * @return {Promise<object[]>} Its points, lines and triangles
  */
-async function layOut(dxf, modelOnly, loadFont) {
-	let withoutFont = false
-	const fonts = loadFont && [() => loadFont().catch((error) => {
-		withoutFont = true
-		throw error
-	})]
+async function layOut(dxf, modelOnly, fonts) {
 	const scene = new DxfScene({ sceneOptions: { ...CURVES, suppressPaperSpace: modelOnly } })
-	try {
-		await scene.Build(dxf, fonts)
-	} catch (error) {
-		if (withoutFont) {
-			logger.warn('readDxf', 'The font could not be loaded; text is left out', error)
-			return layOut(dxf, modelOnly, null)
-		}
-		throw error
-	}
+	await scene.Build(dxf, fonts && fonts.map((font) => async () => font))
 	return [...new SceneReader(scene.scene).ReadPrimitives()]
 }
 
@@ -76,11 +64,14 @@ async function layOut(dxf, modelOnly, loadFont) {
 /**
  * @param {ArrayBuffer} buffer - The file
  * @param {function(): Promise<object>} loadFont - Loads the font its text is drawn with, an
- *   opentype.js one; called only when there is text
+ *   opentype.js one; called only when there is text. Without it the text is left out
+ * @param {?function(string[]): Promise<object[]>} [loadFallback] - Loads fonts for the
+ *   characters that font lacks; called only when there are some. Without them they are
+ *   drawn as question marks
  * @return {Promise<DxfContent>} What it holds
  * @throws {Error} When it is not a DXF, or is damaged
  */
-export async function readDxf(buffer, loadFont) {
+export async function readDxf(buffer, loadFont, loadFallback = null) {
 	const { dxf, solids } = parseDxf(readDxfText(buffer))
 	const layers = new Map(Object.values(dxf.tables?.layer?.layers ?? {}).map((layer) => [layer.name, layer.visible !== false]))
 	const unit = INSERT_UNITS[dxf.header?.$INSUNITS] ?? null
@@ -89,10 +80,11 @@ export async function readDxf(buffer, loadFont) {
 	if (isModel(dxf, model)) {
 		return { primitives: model, flat: false, layers, unit, solids }
 	}
-	let primitives = await layOut(dxf, true, loadFont)
+	const fonts = await drawingFonts(dxf, loadFont, loadFallback)
+	let primitives = await layOut(dxf, true, fonts)
 	if (primitives.length === 0) {
 		// A file can have everything on its sheets
-		primitives = await layOut(dxf, false, loadFont)
+		primitives = await layOut(dxf, false, fonts)
 	}
 	return { primitives, flat: true, layers, unit, solids }
 }

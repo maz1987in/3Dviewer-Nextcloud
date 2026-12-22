@@ -48,6 +48,23 @@ test('a drawing shows its size and layers, and no tool that needs a surface', as
 	expect(errors).toEqual([])
 })
 
+test('Chinese, Japanese and Korean text fetches only the slices of the font it needs', async ({ page }) => {
+	const slices: { url: string, status: number }[] = []
+	page.on('response', (response) => {
+		if (response.url().includes('/fonts-cjk/')) {
+			slices.push({ url: response.url(), status: response.status() })
+		}
+	})
+
+	const { errors } = await open(page, { id: 8805, name: 'japanese.dxf', body: fixture('japanese.dxf') })
+
+	// 日本語 is in a few of the 180 slices
+	expect(slices.length).toBeGreaterThan(0)
+	expect(slices.length).toBeLessThanOrEqual(3)
+	expect(slices.map(({ status }) => status)).toEqual(slices.map(() => 200))
+	expect(errors).toEqual([])
+})
+
 test('a file that names no unit can be given one', async ({ page }) => {
 	const { unitPuts } = await open(page, { id: 8802, name: 'bare.dxf', body: rectangle(0) })
 	await panel(page).getByRole('button', { name: /^Model Statistics/ }).click()

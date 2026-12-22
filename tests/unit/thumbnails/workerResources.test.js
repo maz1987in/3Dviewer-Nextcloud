@@ -225,6 +225,9 @@ describe('createWorkerResources', () => {
 			`${APP_ROOT}web-ifc/web-ifc.wasm`,
 			`${APP_ROOT}lazperf/laz-perf.wasm`,
 			`${APP_ROOT}openscad/BOSL2.zip.wasm`,
+			`${APP_ROOT}fonts/DejaVuSansCondensed.ttf`,
+			// The fonts DXF text falls back to for Chinese, Japanese and Korean
+			`${APP_ROOT}fonts-cjk/sc-109.woff`,
 			`${APP_ROOT}basis/basis_transcoder.js`,
 			// Relative to the worker script, as a loader with no path resolves it
 			'../draco/draco_decoder.wasm',
