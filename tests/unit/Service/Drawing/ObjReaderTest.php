@@ -86,6 +86,12 @@ class ObjReaderTest extends DrawingTestCase
     public function testOneWithMaterialsIsLeftToTheBrowser(): void
     {
         $this->assertFalse((new ObjReader())->accepts("# Blender\nmtllib chair.mtl\nv 0 0 0\n"));
+        // The browser finds the library whatever the case of the keyword
+        $this->assertFalse((new ObjReader())->accepts("MTLLIB chair.mtl\nv 0 0 0\n"));
+        // The browser reads past these to the keyword
+        $this->assertFalse((new ObjReader())->accepts("\u{FEFF}mtllib chair.mtl\nv 0 0 0\n"));
+        $this->assertFalse((new ObjReader())->accepts("\u{00A0}mtllib chair.mtl\nv 0 0 0\n"));
+        $this->assertFalse((new ObjReader())->accepts("\fmtllib chair.mtl\nv 0 0 0\n"));
         $this->assertTrue((new ObjReader())->accepts("# mtllib is only spoken of\nv 0 0 0\n"));
         $this->assertNull((new ObjReader())->read(self::cube() . "mtllib late.mtl\n", self::deadline()));
     }

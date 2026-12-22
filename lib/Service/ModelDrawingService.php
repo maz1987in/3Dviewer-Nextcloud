@@ -9,6 +9,7 @@ use OCA\ThreeDViewer\Service\Drawing\GlbReader;
 use OCA\ThreeDViewer\Service\Drawing\IMeshReader;
 use OCA\ThreeDViewer\Service\Drawing\Memory;
 use OCA\ThreeDViewer\Service\Drawing\MeshRenderer;
+use OCA\ThreeDViewer\Service\Drawing\MtlReader;
 use OCA\ThreeDViewer\Service\Drawing\ObjReader;
 use OCA\ThreeDViewer\Service\Drawing\PlyReader;
 use OCA\ThreeDViewer\Service\Drawing\StlReader;
@@ -55,6 +56,15 @@ class ModelDrawingService
     /** No 3MF takes more: ThreeMfReader limits what it unpacks and how much of it is placed. */
     private const PACKAGE_MEMORY = 356515840;
 
+    /** An OBJ that names a material library, as ObjReader finds one. */
+    private const MTLLIB = '/^[\s\x80-\xFF]*mtllib\s/mi';
+
+    /** @psalm-suppress PossiblyUnusedMethod Constructed by the DI container */
+    public function __construct(
+        private readonly ModelDependencyResolver $dependencies,
+    ) {
+    }
+
     /**
      * Whether a file is of a kind and a size the server may draw. Whether it does is only
      * known once the file is read.
@@ -89,9 +99,9 @@ class ModelDrawingService
             if ($extension === self::PACKAGE) {
                 $mesh = ThreeMfReader::read(new ZipEntryReader($stream), $deadline);
             } else {
-                $reader = new (self::READERS[$extension])();
                 $bytes = (string) stream_get_contents($stream, IMeshReader::HEAD_BYTES);
-                if (!$reader->accepts($bytes)) {
+                $reader = $extension === 'obj' ? $this->objReader($file, $bytes) : new (self::READERS[$extension])();
+                if ($reader === null || !$reader->accepts($bytes)) {
                     return null;
                 }
                 $bytes .= (string) stream_get_contents($stream, self::MAX_BYTES);
@@ -103,6 +113,35 @@ class ModelDrawingService
         }
 
         return $mesh === null ? null : (new MeshRenderer())->render($mesh, $deadline);
+    }
+
+    /**
+     * An OBJ's reader, with the materials of the library it names; null when the library
+     * is not found, or is one the browser draws otherwise (MtlReader).
+     */
+    private function objReader(File $file, string $head): ?ObjReader
+    {
+        if (preg_match(self::MTLLIB, $head) !== 1) {
+            return new ObjReader();
+        }
+
+        try {
+            $stream = $this->dependencies->materialLibrary($file, $head)?->fopen('rb');
+        } catch (\Exception) {
+            // Locked, say: the browser draws it with the library when it can read it
+            return null;
+        }
+        if (!is_resource($stream)) {
+            return null;
+        }
+
+        try {
+            $materials = MtlReader::read((string) stream_get_contents($stream, MtlReader::MAX_BYTES + 1));
+        } finally {
+            fclose($stream);
+        }
+
+        return $materials === null ? null : new ObjReader($materials);
     }
 
     /**

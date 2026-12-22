@@ -1812,6 +1812,22 @@
       <code><![CDATA[GlbReaderTest]]></code>
     </UnusedClass>
   </file>
+  <file src="tests/unit/Service/Drawing/MtlReaderTest.php">
+    <UndefinedClass>
+      <code><![CDATA[TestCase]]></code>
+    </UndefinedClass>
+    <UnusedClass>
+      <code><![CDATA[MtlReaderTest]]></code>
+    </UnusedClass>
+  </file>
+  <file src="tests/unit/Service/Drawing/ObjMaterialsTest.php">
+    <MissingDependency>
+      <code><![CDATA[DrawingTestCase]]></code>
+    </MissingDependency>
+    <UnusedClass>
+      <code><![CDATA[ObjMaterialsTest]]></code>
+    </UnusedClass>
+  </file>
   <file src="tests/unit/Service/Drawing/ObjReaderTest.php">
     <MissingDependency>
       <code><![CDATA[DrawingTestCase]]></code>

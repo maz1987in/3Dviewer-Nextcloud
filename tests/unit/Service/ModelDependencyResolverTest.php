@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace OCA\ThreeDViewer\Tests\Unit\Service;
 
+use OCA\ThreeDViewer\Service\Drawing\MtlReader;
 use OCA\ThreeDViewer\Service\ModelDependencyResolver;
 use OCA\ThreeDViewer\Service\PathLocator;
 use OCP\Files\File;
 use OCP\Files\Folder;
+use OCP\Files\Mount\IMountPoint;
 use OCP\Files\NotFoundException;
+use OCP\Files\Storage\IStorage;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -1832,6 +1835,135 @@ class ModelDependencyResolverTest extends TestCase
         $toc = pack('P', 1) . str_pad('TOKENS', 16, "\0") . pack('P', 88) . pack('P', strlen($section));
 
         return $header . pack('P', $tocOffset) . str_repeat("\0", 88 - 24) . $section . $toc;
+    }
+
+    /**
+     * The library the server draws an OBJ's thumbnail with is the one the browser would:
+     * the first `mtllib`'s, beside the model as /dep/ serves it.
+     */
+    public function testFindsTheLibraryTheFirstMtllibNames(): void
+    {
+        $mtl = $this->onStorage($this->fileNamed('chair.mtl'), 'home::alice');
+        $model = $this->onStorage($this->objModel("# made by hand\n  mtllib chair.mtl \r\nmtllib other.mtl\n", [
+            'chair.mtl' => $mtl,
+            'other.mtl' => $this->onStorage($this->fileNamed('other.mtl'), 'home::alice'),
+        ]), 'home::alice');
+
+        $this->assertSame($mtl, $this->resolver->materialLibrary($model, "# made by hand\n  mtllib chair.mtl \r\nmtllib other.mtl\n"));
+    }
+
+    public function testALibraryIsNamedByTheWholeRestOfItsLine(): void
+    {
+        $mtl = $this->onStorage($this->fileNamed('my chair.mtl'), 'home::alice');
+        $model = $this->onStorage($this->objModel('', ['my chair.mtl' => $mtl]), 'home::alice');
+
+        $this->assertSame($mtl, $this->resolver->materialLibrary($model, "mtllib my chair.mtl\n"));
+    }
+
+    public function testALibraryNamedByAPathOnTheAuthorsMachineIsFoundBesideTheModel(): void
+    {
+        $mtl = $this->onStorage($this->fileNamed('chair.mtl'), 'home::alice');
+        $model = $this->onStorage($this->objModel('', ['chair.mtl' => $mtl]), 'home::alice');
+
+        $this->assertSame($mtl, $this->resolver->materialLibrary($model, "mtllib D:\\exports\\chair.mtl\n"));
+        $this->assertSame($mtl, $this->resolver->materialLibrary($model, "mtllib ../../chair.mtl\n"));
+    }
+
+    /**
+     * A thumbnail is kept for the file, for everyone who sees it. A model shared on its own
+     * sits, for whoever it is shared with, beside files of theirs, and a library of theirs
+     * must not colour it.
+     */
+    public function testTakesNoLibraryFromAnotherStorage(): void
+    {
+        $mtl = $this->onStorage($this->fileNamed('chair.mtl'), 'home::bob');
+        $model = $this->onStorage($this->objModel('', ['chair.mtl' => $mtl]), 'shared::alice/chair.obj');
+
+        $this->assertNull($this->resolver->materialLibrary($model, "mtllib chair.mtl\n"));
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function noLibrary(): array
+    {
+        return [
+            'none named' => ["v 0 0 0\n"],
+            // The browser looks for the keyword and a space (findMtlReference)
+            'named after a tab' => ["mtllib\tchair.mtl\n"],
+            'named by nothing' => ["mtllib   \n"],
+            'not there' => ["mtllib table.mtl\n"],
+            'not a library' => ["mtllib chair.txt\n"],
+            'on the web' => ["mtllib https://example.com/chair.mtl\n"],
+            'too large' => ["mtllib big.mtl\n"],
+            // The browser fetches only what a lowercase `mtllib` names (parseObjMaterialFiles),
+            // but takes the first in any case (findMtlReference): it draws these white
+            'named in capitals' => ["MTLLIB chair.mtl\n"],
+            'named in capitals before another' => ["MTLLIB chair.mtl\nmtllib other.mtl\n"],
+            // JavaScript trims these, and the server can't tell which line the browser takes
+            'after a no-break space' => ["\u{00A0}mtllib other.mtl\nmtllib chair.mtl\n"],
+            'after a byte-order mark' => ["\u{FEFF}mtllib chair.mtl\n"],
+        ];
+    }
+
+    #[DataProvider('noLibrary')]
+    public function testFindsNoneWhereThereIsNone(string $head): void
+    {
+        $big = $this->onStorage($this->fileNamed('big.mtl'), 'home::alice');
+        $big->method('getSize')->willReturn(MtlReader::MAX_BYTES + 1);
+        $model = $this->onStorage($this->objModel('', [
+            'chair.mtl' => $this->onStorage($this->fileNamed('chair.mtl'), 'home::alice'),
+            'other.mtl' => $this->onStorage($this->fileNamed('other.mtl'), 'home::alice'),
+            'chair.txt' => $this->onStorage($this->fileNamed('chair.txt'), 'home::alice'),
+            'big.mtl' => $big,
+        ]), 'home::alice');
+
+        $this->assertNull($this->resolver->materialLibrary($model, $head));
+    }
+
+    public function testALibraryAfterAFormFeedIsFound(): void
+    {
+        $mtl = $this->onStorage($this->fileNamed('chair.mtl'), 'home::alice');
+        $model = $this->onStorage($this->objModel('', ['chair.mtl' => $mtl]), 'home::alice');
+
+        $this->assertSame($mtl, $this->resolver->materialLibrary($model, "\fmtllib chair.mtl\n"));
+    }
+
+    /**
+     * Some mounts wrap one storage, and report its id: a folder mounted inside another
+     * that not everyone who sees the model can see.
+     */
+    public function testTakesNoLibraryFromAnotherMountOfTheSameStorage(): void
+    {
+        $mtl = $this->onStorage($this->fileNamed('chair.mtl'), 'local::/srv/groups', '/alice/files/Team/Private/');
+        $model = $this->onStorage($this->objModel('', ['chair.mtl' => $mtl]), 'local::/srv/groups', '/alice/files/Team/');
+
+        $this->assertNull($this->resolver->materialLibrary($model, "mtllib chair.mtl\n"));
+    }
+
+    public function testFindsNoneWhenTheFolderCannotBeRead(): void
+    {
+        $model = $this->fileNamed('chair.obj');
+        $model->method('getParent')->willThrowException(new NotFoundException('gone'));
+
+        $this->assertNull($this->resolver->materialLibrary($model, "mtllib chair.mtl\n"));
+    }
+
+    /**
+     * @template T of File
+     * @param T $file
+     * @return T
+     */
+    private function onStorage(File $file, string $id, string $mountedAt = '/alice/files/'): File
+    {
+        $storage = $this->createMock(IStorage::class);
+        $storage->method('getId')->willReturn($id);
+        $file->method('getStorage')->willReturn($storage);
+        $mount = $this->createMock(IMountPoint::class);
+        $mount->method('getMountPoint')->willReturn($mountedAt);
+        $file->method('getMountPoint')->willReturn($mount);
+
+        return $file;
     }
 
     private function fileNamed(string $path, string $content = ''): File

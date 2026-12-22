@@ -14,6 +14,10 @@ final class Surface
     /** What a non-metal reflects straight on, unless its file says otherwise. */
     private const GLOSS = [0.04, 0.04, 0.04];
 
+    /** three's MeshPhongMaterial: a specular colour of 0x111111, as linear light, and a shininess of 30. */
+    public const PHONG_SPECULAR = [0.0056, 0.0056, 0.0056];
+    public const PHONG_SHININESS = 30.0;
+
     /** three's MeshPhongMaterial, or its MeshStandardMaterial. */
     private function __construct(
         public readonly bool $phong,
@@ -36,15 +40,20 @@ final class Surface
          * where none is cut out.
          */
         public readonly ?float $cutoff = null,
+        /** @var array{float, float, float} A Phong material's highlight colour */
+        public readonly array $specular = self::PHONG_SPECULAR,
+        /** How tight a Phong material's highlight is */
+        public readonly float $shininess = self::PHONG_SHININESS,
     ) {
     }
 
     /**
      * @param array{float, float, float} $color
+     * @param array{float, float, float} $specular
      */
-    public static function phong(array $color, bool $doubleSided): self
+    public static function phong(array $color, bool $doubleSided, array $specular = self::PHONG_SPECULAR, float $shininess = self::PHONG_SHININESS): self
     {
-        return new self(true, $color, $doubleSided, 0.0, 1.0);
+        return new self(true, $color, $doubleSided, 0.0, 1.0, specular: $specular, shininess: $shininess);
     }
 
     /**
@@ -75,7 +84,7 @@ final class Surface
      */
     public function at(array $color, float $metalness, float $roughness, array $emissive): self
     {
-        return new self($this->phong, $color, $this->doubleSided, $metalness, $roughness, $emissive, $this->lit, $this->gloss, null, $this->mirrors);
+        return new self($this->phong, $color, $this->doubleSided, $metalness, $roughness, $emissive, $this->lit, $this->gloss, null, $this->mirrors, specular: $this->specular, shininess: $this->shininess);
     }
 
     /**

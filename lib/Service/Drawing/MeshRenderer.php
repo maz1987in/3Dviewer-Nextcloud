@@ -33,8 +33,6 @@ final class MeshRenderer
     private const AMBIENT = 0.1025;
 
     /** What three's MeshPhongMaterial reflects straight on: 0x111111. */
-    private const PHONG_SPECULAR = 0.0056;
-    private const PHONG_SHININESS = 30;
     private const MIN_ROUGHNESS = 0.045;
 
     /** The light a non-metal's gloss takes from the colour under it, about what three works out for it, by how much it reflects. */
@@ -768,7 +766,8 @@ final class MeshRenderer
             $hz = self::LIGHT[2] + $ez / $away;
             $half = ($normal[0] * $hx + $normal[1] * $hy + $normal[2] * $hz) / sqrt($hx * $hx + $hy * $hy + $hz * $hz);
             if ($surface->phong) {
-                $shine = $half > 0 ? $lit * 0.25 * (self::PHONG_SHININESS / 2 + 1) * $half ** self::PHONG_SHININESS : 0.0;
+                $shininess = $surface->shininess;
+                $shine = $half > 0 ? $lit * 0.25 * ($shininess / 2 + 1) * $half ** $shininess : 0.0;
             } else {
                 // GGX
                 $rough = max(self::MIN_ROUGHNESS, $surface->roughness);
@@ -791,7 +790,7 @@ final class MeshRenderer
             if (!$surface->lit) {
                 $shade = $color;
             } elseif ($surface->phong) {
-                $shade = $color * ($diffuse + self::AMBIENT) + $shine * self::PHONG_SPECULAR;
+                $shade = $color * ($diffuse + self::AMBIENT) + $shine * $surface->specular[$channel];
             } else {
                 // A metal reflects in its own colour and scatters nothing
                 $gloss = $surface->gloss[$channel];
