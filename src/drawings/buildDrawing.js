@@ -5,7 +5,8 @@
 
 /**
  * A DXF file's lines and triangles (readDxf.js) as a three.js model: a group per layer,
- * which is what the Parts panel lists, holding one object per colour.
+ * which is what the Parts panel lists, holding one object per colour, and for lines per
+ * colour and line type (dashedLines.js).
  *
  * A drawing stands upright, as it would on a screen. Everything in it is in one plane, so
  * depth says nothing about what covers what: it is drawn in the file's order, areas first
@@ -28,6 +29,7 @@ import {
 	PointsMaterial,
 } from 'three'
 import { drawingCurves, recordCurves } from './curveCentres.js'
+import { canDash, dashedMaterial, lineDistances } from './dashedLines.js'
 import { legibleColor, luminanceOf } from './legibleColor.js'
 
 const WHITE = 0xffffff
@@ -59,9 +61,10 @@ function followBackground(object, rgb) {
  * @param {string} type - POINT, POLYLINE or TRIANGLE
  * @param {number} rgb - The colour in the file
  * @param {boolean} flat - Whether it is in a drawing
+ * @param {?number[]} [pattern] - A line's line type pattern, when it is not continuous
  * @return {THREE.Material} Its material
  */
-function materialFor(type, rgb, flat) {
+function materialFor(type, rgb, flat, pattern = null) {
 	if (type === 'TRIANGLE' && !flat) {
 		return new MeshStandardMaterial({
 			color: rgb === WHITE ? SURFACE_GREY : rgb,
@@ -83,9 +86,10 @@ function materialFor(type, rgb, flat) {
 	if (type === 'TRIANGLE') {
 		return new MeshBasicMaterial({ ...options, side: DoubleSide })
 	}
-	return type === 'POINT'
-		? new PointsMaterial({ ...options, size: 4, sizeAttenuation: false })
-		: new LineBasicMaterial(options)
+	if (type === 'POINT') {
+		return new PointsMaterial({ ...options, size: 4, sizeAttenuation: false })
+	}
+	return dashedMaterial(options, pattern) ?? new LineBasicMaterial(options)
 }
 
 /**
@@ -152,19 +156,22 @@ const VERTEX_PRECISION = 1e-6
  * @param {import('./readDxf.js').DxfContent} content - What the file holds, not empty
  * @return {THREE.Group} The model, its account of itself in `userData.tdvDrawing`
  */
-export function buildDrawing({ primitives, flat, layers, unit }) {
+export function buildDrawing({ primitives, lineTypes = new Map(), flat, layers, unit }) {
 	const { middle: origin, size } = extentOf(primitives)
 	const byLayer = new Map()
 	let segments = 0
-	for (const { type, layer, color, vertices } of primitives) {
+	for (const { type, layer, color, vertices, lineType = null } of primitives) {
 		const name = layer ?? '0'
 		if (!byLayer.has(name)) {
 			byLayer.set(name, new Map())
 		}
 		const kinds = byLayer.get(name)
-		const key = `${type}:${color}`
+		// Only a line has a line type
+		const found = type === 'POLYLINE' && lineType !== null ? lineTypes.get(lineType) : null
+		const pattern = canDash(found) ? found : null
+		const key = `${type}:${color}:${pattern ? lineType : ''}`
 		if (!kinds.has(key)) {
-			kinds.set(key, { type, color, runs: [] })
+			kinds.set(key, { type, color, pattern, runs: [] })
 		}
 		kinds.get(key).runs.push(vertices)
 		segments += type === 'POLYLINE' ? vertices.length - 1 : 0
@@ -177,10 +184,13 @@ export function buildDrawing({ primitives, flat, layers, unit }) {
 		group.name = name
 		// Switched off in the file; the Parts panel switches it on
 		group.visible = layers.get(name) ?? true
-		for (const { type, color, runs } of kinds.values()) {
+		for (const { type, color, pattern, runs } of kinds.values()) {
 			const geometry = new BufferGeometry()
 			geometry.setAttribute('position', new BufferAttribute(coordinates(runs, type, origin), 3))
-			const material = materialFor(type, color, flat)
+			const material = materialFor(type, color, flat, pattern)
+			if (material.isLineDashedMaterial) {
+				geometry.setAttribute('lineDistance', lineDistances(runs))
+			}
 			let object
 			if (type === 'TRIANGLE') {
 				geometry.computeVertexNormals()
