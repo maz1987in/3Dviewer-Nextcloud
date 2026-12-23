@@ -1500,8 +1500,10 @@ export default {
 		 * @param {PopStateEvent} event - With what was kept for the place
 		 */
 		onHistoryMove({ state }) {
-			// A place made by something else, such as a link within the page
+			// A place just made by a link within the page, such as Nextcloud's "Skip to main
+			// content", holds nothing: Back to it later has to find the file open now
 			if (!state || !('fileId' in state)) {
+				window.history.replaceState({ ...state, ...this.openFile() }, '')
 				return
 			}
 			if (this.showFileBrowser || String(state.fileId) !== String(this.currentFileId)) {

@@ -58,6 +58,26 @@ test('the bar names the file open, and Back and Forward go between the files', a
 	expect(errors).toEqual([])
 })
 
+test('Back to a place made by "Skip to main content" shows the file it was made on', async ({ page }) => {
+	const { errors } = await openViewer(page, server.url, FIRST, { user: 'alice', openPanel: false })
+	const skip = page.locator('.vue-skip-actions a[href="#app-content-vue"]')
+	// Twice: the second time takes the place of the first in the history
+	for (let i = 0; i < 2; i++) {
+		await skip.focus()
+		await page.keyboard.press('Enter')
+		await expect.poll(() => page.url()).toContain('#app-content-vue')
+	}
+	const skipped = page.url()
+
+	await pick(page, SECOND)
+	await expect.poll(() => shown(page)).toEqual({ id: SECOND.id, model: true, loading: false })
+	await page.goBack()
+	expect(page.url()).toBe(skipped)
+	await expect(page.locator('.model-name')).toHaveText('cube.stl')
+	await expect.poll(() => shown(page)).toEqual({ id: FIRST.id, model: true, loading: false })
+	expect(errors).toEqual([])
+})
+
 test('Back while a model is still on its way shows the one before it', async ({ page }) => {
 	const { errors } = await openViewer(page, server.url, FIRST, { user: 'alice', openPanel: false })
 	let answer = () => {}
