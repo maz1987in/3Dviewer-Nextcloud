@@ -1,6 +1,6 @@
 # 3D Viewer for Nextcloud
 
-[![Version](https://img.shields.io/badge/version-3.27.0-blue)](https://github.com/maz1987in/3Dviewer-Nextcloud/releases)
+[![Version](https://img.shields.io/badge/version-3.27.1-blue)](https://github.com/maz1987in/3Dviewer-Nextcloud/releases)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-orange)](LICENSE)
 [![Nextcloud](https://img.shields.io/badge/Nextcloud-31--36-0082c9)](https://nextcloud.com)
 [![Update nextcloud/ocp](https://github.com/maz1987in/3Dviewer-Nextcloud/actions/workflows/update-nextcloud-ocp-matrix.yml/badge.svg)](https://github.com/maz1987in/3Dviewer-Nextcloud/actions/workflows/update-nextcloud-ocp-matrix.yml)
@@ -296,9 +296,15 @@ This project is licensed under the **AGPL-3.0 License**. See [LICENSE](LICENSE) 
 
 ## 📊 Version
 
-**Current Version**: 3.27.0
+**Current Version**: 3.27.1
 **Released**: December 23, 2026
 **Requires**: Nextcloud 31 -- 36
+
+### What's New in 3.27.1
+
+- A drawing opened from Files is shown whole, where the preview cut off its edges on Nextcloud 31 to 35
+- The preview follows its size when a window is resized, a phone is turned or the sidebar opens
+- The progress of a model loading on a public link can be read
 
 ### What's New in 3.27.0
 
