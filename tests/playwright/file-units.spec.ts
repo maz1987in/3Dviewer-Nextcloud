@@ -3,6 +3,7 @@
  * the model everywhere, people who can edit the file choose it, everyone else reads it.
  * The unit table itself is pinned in `tests/unit/utils/sourceUnits.test.js`.
  */
+import { readFileSync } from 'node:fs'
 import { test, expect, type Page } from '@playwright/test'
 import { startServer, openViewer, stlCube, type Viewer } from './helpers/viewerServer'
 
@@ -171,4 +172,23 @@ test('Send to Slicer writes the model in millimetres, with a unit that arrives w
 	await expect.poll(() => uploads.length).toBe(1)
 	// A 10-inch cube: 254 mm across
 	expect(stlWidth(uploads[0])).toBeCloseTo(254, 3)
+})
+
+test('light viewer gives width, depth and height in the order the sidebar does, and says so', async ({ page }) => {
+	// 10 wide and tall; an STL is turned to stand on its z, so the third number is the height
+	const tall = stlCube(10).replace(/^vertex (\S+) (\S+) (\S+)$/gm, (_, x, y, z) => `vertex ${x * 4} ${y * 6} ${z * 12}`)
+	await openViewer(page, server.url, { id: 7899, name: 'vase.stl', body: tall }, { user: null, publicToken: 'unitstall', lite: true })
+	await page.locator('[aria-controls="viewer-stats-panel"]').click()
+
+	await expect(page.locator('#viewer-stats-panel')).toContainText('40.00 × 60.00 × 120.00 mm')
+	await expect(page.locator('#viewer-stats-panel')).toContainText('Width × depth × height')
+})
+
+test('light viewer gives a drawing no depth', async ({ page }) => {
+	await openViewer(page, server.url, { id: 7898, name: 'plate.dxf', body: readFileSync(new URL('../fixtures/drawings/plate.dxf', import.meta.url)) }, { user: null, publicToken: 'unitsflat', lite: true })
+	await page.locator('[aria-controls="viewer-stats-panel"]').click()
+
+	const panel = page.locator('#viewer-stats-panel')
+	await expect(panel).toContainText('Width × height, in the unit the file records')
+	await expect(panel).toContainText(/Size\s*[\d.]+ × [\d.]+ \w+/)
 })

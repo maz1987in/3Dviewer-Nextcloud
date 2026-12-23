@@ -257,6 +257,9 @@
 				<span class="stats-label">{{ t('threedviewer', 'Size') }}</span>
 				<span class="stats-value">{{ sizeText }}</span>
 			</div>
+			<p class="stats-note">
+				{{ sizeNote }}
+			</p>
 		</div>
 	</div>
 </template>
@@ -295,6 +298,7 @@ import { isScanExtension } from '../pointclouds/scanExtensions.js'
 import { isSplatExtension } from '../splats/splatExtensions.js'
 import { disposeObject } from '../utils/three-utils.js'
 import { disposeSplat } from '../splats/disposeSplat.js'
+import { sidesOf, sizeNote } from '../utils/sizeOrder.js'
 import { defaultDisplayUnit, displayLengthFactor, isUnitChangeable, millimetresPerFileUnit, millimetresPerUnit } from '../utils/sourceUnits.js'
 import { MULTI_FILE_FORMATS, VIEWER_CONFIG } from '../config/viewer-config.js'
 import { useViewInAR } from '../composables/useViewInAR.js'
@@ -478,8 +482,16 @@ export default {
 			const display = VIEWER_CONFIG.measurement.unitScales[defaultDisplayUnit(name, root, this.chosenUnit)]
 			const factor = displayLengthFactor(display, millimetresPerUnit(name, root, this.chosenUnit), millimetresPerFileUnit(name, root, this.chosenUnit))
 			const fmt = (v) => v < 0.01 ? v.toExponential(1) : v.toFixed(2)
-			const { x, y, z } = this.modelSize
-			return `${fmt(x * factor)} × ${fmt(y * factor)} × ${fmt(z * factor)} ${display.suffix}`
+			return `${sidesOf(this.modelSize, isFlatDrawing(root)).map((side) => fmt(side * factor)).join(' × ')} ${display.suffix}`
+		},
+
+		/** Which number is which, and where the unit comes from */
+		sizeNote() {
+			const name = this.effectiveFilename
+			const root = this.linkModel
+			const display = VIEWER_CONFIG.measurement.unitScales[defaultDisplayUnit(name, root, this.chosenUnit)]
+			const assumed = this.chosenUnit ? 'chosen' : 'default'
+			return sizeNote(isUnitChangeable(name, root) ? assumed : 'file', isFlatDrawing(root), display.suffix)
 		},
 
 		/**
@@ -2810,5 +2822,15 @@ a.viewer-action-btn.viewer-action-btn {
 .stats-value {
 	font-weight: 600;
 	font-variant-numeric: tabular-nums;
+}
+
+.stats-note {
+	/* Wraps under the numbers instead of widening the panel */
+	width: 0;
+	min-width: 100%;
+	margin: 0;
+	font-size: 12px;
+	line-height: 1.4;
+	opacity: 0.75;
 }
 </style>
