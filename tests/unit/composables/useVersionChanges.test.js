@@ -129,7 +129,9 @@ test('the change under the pointer, in millimetres, blended across the face', as
 	answerAll(-2)
 	await changes.run(openModel, earlier)
 	const mesh = openModel.children[0]
-	const raycaster = new THREE.Raycaster(new THREE.Vector3(0.5, 0.5, 50), new THREE.Vector3(0, 0, -1))
+	// Onto its front face, off the edge between the face's two triangles
+	const { x, y } = new THREE.Box3().setFromObject(mesh).getCenter(new THREE.Vector3())
+	const raycaster = new THREE.Raycaster(new THREE.Vector3(x + 1, y + 2, 50), new THREE.Vector3(0, 0, -1))
 	const [hit] = raycaster.intersectObject(mesh)
 
 	expect(changes.changeAt(hit)).toBeCloseTo(-2, 6)

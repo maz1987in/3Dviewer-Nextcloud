@@ -905,13 +905,6 @@ export function useComparison() {
 			const existingWrapper = given.userData?.comparisonWrapper ? given : null
 			const rawModel2 = existingWrapper ? existingWrapper.children[0] : given
 
-			// Store model2's current local position before wrapping
-			const model2LocalOffset = new THREE.Vector3(
-				rawModel2.position.x,
-				rawModel2.position.y,
-				rawModel2.position.z,
-			)
-
 			// Create a new Group to wrap model2
 			// Don't pre-position it - we'll calculate the final position after getting the bounding box
 			const originalParent = rawModel2.parent
@@ -1004,9 +997,7 @@ export function useComparison() {
 			const model2Positionable = model2Wrapper
 
 			logger.info('useComparison', 'Model2 wrapped in Group', {
-				model2LocalOffset: { x: model2LocalOffset.x, y: model2LocalOffset.y, z: model2LocalOffset.z },
 				wrapperInitialPosition: { x: model2Wrapper.position.x, y: model2Wrapper.position.y, z: model2Wrapper.position.z },
-				note: 'Wrapper at (0,0,0), model2 has baked offset, will position wrapper to compensate',
 			})
 
 			// Reset model1 to origin
@@ -1016,7 +1007,9 @@ export function useComparison() {
 			model1.updateMatrix()
 			model1.updateMatrixWorld(true)
 
-			// Update wrapper matrices
+			// Laid out before (Fit Both), the wrapper still holds where that put it: measured from
+			// there, the model would be moved by the same amount again
+			model2Wrapper.position.set(0, 0, 0)
 			model2Wrapper.updateMatrix()
 			model2Wrapper.updateMatrixWorld(true)
 
@@ -1139,37 +1132,15 @@ export function useComparison() {
 			const model1YOffset = -bottom1Local // Model 1's Y position to place its bottom at Y=0
 			const model2YOffset = -bottom2Local // Model 2's Y position to place its bottom at Y=0
 
-			// Position model1 (original) to the left of center
-			// Model center should be at -separation/2 so origin is exactly between them
-			model1.position.x = -separation / 2
-			model1.position.y = model1YOffset
-			model1.position.z = 0
+			// Position model1 (original) to the left of center and model2's WRAPPER (comparison) to
+			// the right. The boxes were measured with both at the origin, so a file's own
+			// coordinates, however far off, are taken away with its center
+			model1.position.set(-separation / 2 - center1.x, model1YOffset, -center1.z)
 			model1.updateMatrix()
 
-			// Position model2's WRAPPER (comparison) to the right of center
-			// Model center should be at +separation/2 so origin is exactly between them
-			// For Y: model2YOffset already accounts for the local offset (calculated from world bbox)
-			// For X/Z: we need to compensate for the local offset to position correctly
-			const targetWrapperX = separation / 2 - model2LocalOffset.x
-			const targetWrapperY = model2YOffset // DON'T subtract local offset here!
-			const targetWrapperZ = 0 - model2LocalOffset.z
-
-			model2Positionable.position.x = targetWrapperX
-			model2Positionable.position.y = targetWrapperY
-			model2Positionable.position.z = targetWrapperZ
+			model2Positionable.position.set(separation / 2 - center2.x, model2YOffset, -center2.z)
 			model2Positionable.updateMatrix()
 			model2Positionable.updateMatrixWorld(true)
-
-			// Calculate expected model2 world position
-			const expectedModel2WorldY = targetWrapperY + model2LocalOffset.y
-
-			logger.info('useComparison', 'Wrapper positioning calculation', {
-				model2LocalOffsetY: model2LocalOffset.y,
-				model2YOffset,
-				targetWrapperY,
-				expectedModel2WorldY,
-				shouldBeZero: 'expectedModel2WorldY should be close to 0!',
-			})
 
 			logger.info('useComparison', 'Target positions set', {
 				model1: { x: model1.position.x, y: model1.position.y, z: model1.position.z },
@@ -1181,7 +1152,6 @@ export function useComparison() {
 			logger.info('useComparison', 'Positions IMMEDIATELY after position.set()', {
 				model1Pos: { x: model1.position.x, y: model1.position.y, z: model1.position.z },
 				model2WrapperPos: { x: model2Positionable.position.x, y: model2Positionable.position.y, z: model2Positionable.position.z },
-				expectedModel2WrapperPos: { x: separation / 2, y: model2YOffset, z: 0 },
 			})
 
 			// Reset validation cache
