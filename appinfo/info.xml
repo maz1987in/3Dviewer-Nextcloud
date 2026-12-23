@@ -20,7 +20,7 @@
 - **Meshes:** GLB, glTF (with .bin and textures), OBJ + MTL, STL, PLY, FBX, 3MF, 3DS, DAE, X3D, VRML, OFF, AMF, USDZ, USD (.usd, .usda, .usdc)
 - **CAD:** STEP (.step, .stp), IGES (.iges, .igs), BREP, FreeCAD (.fcstd)
 - **OpenSCAD:** `.scad` designs drawn in the browser, with sliders and lists for their settings, and an STL to download
-- **Drawings:** DXF and DWG, with its layers, text, dimensions and hatches; measuring snaps to corners
+- **Drawings:** DXF and DWG, with their layers, text, dimensions and hatches; measuring snaps to corners and the centres of circles
 - **BIM and architecture:** IFC, dotbim (.bim), Rhino (.3dm)
 - **Scans:** LAS, LAZ, E57, PCD, XYZ and PLY point clouds, coloured by colour, height, intensity or classification
 - **Gaussian splats:** .splat, .spz and splat .ply, the photo-real captures phone apps make
@@ -48,10 +48,10 @@
 
 Coming from 3D Model Viewer or files_3d? Disable the old app, then install this one. On install, 3D Viewer only adds its own file types to `config/mimetypemapping.json`: any type you already mapped is kept, and `config.php` is never touched. Uninstalling removes only what it added.
 
-**Works where you work:** light and dark themes, right-to-left languages, keyboard navigation and screen readers, phones and tablets, Nextcloud 31 to 35.
+**Works where you work:** light and dark themes, right-to-left languages, keyboard navigation and screen readers, phones and tablets, Nextcloud 31 to 36.
 
 Built on Three.js. Free and open source (AGPL). If it helps you, a rating here helps others find it. ⭐]]></description>
-	<version>3.26.0</version>
+	<version>3.27.0</version>
 	<licence>agpl</licence>
 	<author mail="maz1987in@gmail.com" homepage="https://github.com/maz1987in">Mazin Al Saadi</author>
 	<namespace>ThreeDViewer</namespace>

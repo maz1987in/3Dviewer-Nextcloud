@@ -1,6 +1,6 @@
 # 3D Viewer for Nextcloud
 
-[![Version](https://img.shields.io/badge/version-3.26.0-blue)](https://github.com/maz1987in/3Dviewer-Nextcloud/releases)
+[![Version](https://img.shields.io/badge/version-3.27.0-blue)](https://github.com/maz1987in/3Dviewer-Nextcloud/releases)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-orange)](LICENSE)
 [![Nextcloud](https://img.shields.io/badge/Nextcloud-31--36-0082c9)](https://nextcloud.com)
 [![Update nextcloud/ocp](https://github.com/maz1987in/3Dviewer-Nextcloud/actions/workflows/update-nextcloud-ocp-matrix.yml/badge.svg)](https://github.com/maz1987in/3Dviewer-Nextcloud/actions/workflows/update-nextcloud-ocp-matrix.yml)
@@ -291,9 +291,18 @@ This project is licensed under the **AGPL-3.0 License**. See [LICENSE](LICENSE) 
 
 ## 📊 Version
 
-**Current Version**: 3.26.0
-**Released**: December 22, 2026
+**Current Version**: 3.27.0
+**Released**: December 23, 2026
 **Requires**: Nextcloud 31 -- 36
+
+### What's New in 3.27.0
+
+- AutoCAD DWG drawings open in the viewer and get a thumbnail in Files, with their layers, text, dimensions and hatches
+- DXF drawings show dashed, centre and dotted lines as drawn, and Chinese, Japanese and Korean text in its own letters; measuring snaps to the centres of circles and arcs
+- An OpenSCAD design's saved parameter sets can be chosen from a list, and its settings saved as a new set
+- E57 laser scans stored in spherical coordinates open
+- OBJ models with their MTL colours and textures, and GLB models with cut-out materials such as leaves and fences, get their thumbnail from the server, so the mobile apps show them too
+- Server thumbnails of finely patterned textures are as light as in the browser, with much less moiré, and black or pure-coloured OBJ parts are no longer drawn white
 
 ### What's New in 3.26.0
 
