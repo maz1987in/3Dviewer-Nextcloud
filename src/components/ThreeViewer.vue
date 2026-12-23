@@ -6,21 +6,21 @@
 		<!-- Loading state -->
 		<div v-if="isLoading"
 			class="loading"
-			aria-live="polite"
 			:class="{ 'mobile': isMobile }">
 			<div class="loading-content">
-				<div class="loading-text">
+				<!-- Announced step by step: the bar below says how far, and each percent read out would drown it all -->
+				<div class="loading-text" aria-live="polite">
 					<div class="loading-stage">
 						{{ getStageText(progress.stage) }}
 					</div>
 					<div class="loading-details">
 						<span v-if="progress.message">{{ progress.message }}</span>
-						<span v-else-if="progress.total > 0">{{ formatFileSize(progress.loaded) }} / {{ formatFileSize(progress.total) }}</span>
-						<span v-else-if="progress.loaded > 0">{{ formatFileSize(progress.loaded) }}</span>
+						<span v-else-if="progress.total > 0" aria-hidden="true">{{ formatFileSize(progress.loaded) }} / {{ formatFileSize(progress.total) }}</span>
+						<span v-else-if="progress.loaded > 0" aria-hidden="true">{{ formatFileSize(progress.loaded) }}</span>
 						<span v-else>{{ t('threedviewer', 'Loading 3D scene…') }}</span>
 					</div>
 					<!-- Show percentage when available -->
-					<div v-if="progressPercentage > 0" class="loading-percentage">
+					<div v-if="progressPercentage > 0" class="loading-percentage" aria-hidden="true">
 						{{ progressPercentage }}%
 					</div>
 				</div>
@@ -279,7 +279,10 @@
 		</div>
 
 		<!-- Error display -->
-		<div v-if="hasError && errorState" class="error-display" :class="{ 'mobile': isMobile, 'is-offset': toolsPanelOpen && !isMobile }">
+		<div v-if="hasError && errorState"
+			role="alert"
+			class="error-display"
+			:class="{ 'mobile': isMobile, 'is-offset': toolsPanelOpen && !isMobile }">
 			<div class="error-content">
 				<div class="error-icon">
 					<ViewerIcon name="alert" :size="32" />
@@ -1451,10 +1454,10 @@ export default {
 					try {
 						await loadModel(props.fileId)
 					} catch (error) {
-						// Only show demo if initialization failed and it's not an abort
+						// Reported by loadModel, and the error box says why. The demo scene behind it
+						// would pass for the file
 						if (error.name !== 'AbortError') {
-							logger.warn('ThreeViewer', 'Failed to load initial model, showing demo scene', error)
-							await createDemoScene()
+							logger.warn('ThreeViewer', 'Failed to load initial model', error)
 						}
 					}
 				} else {
