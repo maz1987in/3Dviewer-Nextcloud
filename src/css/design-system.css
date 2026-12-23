@@ -690,6 +690,27 @@ body.theme--dark {
 	color: var(--tdv-color-on-primary);
 }
 
+/* On the HUD's surface, which is dark in the light theme: the accent as a label is chosen
+   for a light one, and Nextcloud's own blue measured 1.8:1 here. The fill is named with the
+   text, as Nextcloud's rules for every button paint a pale one, on hover above all. */
+.tdv-panel--hud .tdv-segmented {
+	border-color: var(--tdv-hud-text-secondary);
+}
+
+.tdv-panel--hud .tdv-segmented button[aria-pressed="false"] {
+	background: transparent;
+	color: var(--tdv-hud-text);
+}
+
+.tdv-panel--hud .tdv-segmented button[aria-pressed="false"]:hover {
+	background: var(--tdv-hud-hover-bg);
+}
+
+.tdv-panel--hud .tdv-segmented button[aria-pressed="true"] {
+	background: var(--tdv-color-primary);
+	color: var(--tdv-color-on-primary);
+}
+
 .tdv-select {
 	display: flex;
 	align-items: center;
