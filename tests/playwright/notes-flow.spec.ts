@@ -153,6 +153,35 @@ test.describe('the list and the model', () => {
 		await card(page, 20).getByRole('button', { name: 'Show on the model: Measurement 1' }).click()
 		await expect(card(page, 20)).toHaveClass(/is-highlighted/)
 	})
+
+	test('coming near a note shows the model there, not a label as large as it', async ({ page }) => {
+		await openWithNotes(page, server.url, [annotation(5, 'Hole')])
+		// The label's height in px, as it is drawn
+		const height = () => page.evaluate((key) => {
+			const viewer = (window as any)[key].$.subTree.component.proxy.$refs.viewer
+			const camera = viewer.camera.camera?.value ?? viewer.camera.camera
+			const { textMesh: label, point } = viewer.annotation.annotations.value[0]
+			const canvas = [...document.querySelectorAll('canvas')].sort((a, b) => b.width * b.height - a.width * a.height)[0]
+			const seen = 2 * camera.position.distanceTo(point) * Math.tan(camera.fov * Math.PI / 360)
+			return label.geometry.parameters.height * label.scale.y / seen * canvas.clientHeight
+		}, viewerOf)
+		await turnOn(page, /^Annotation/)
+		await card(page, 5).getByRole('button', { name: /^Show on the model/ }).click()
+		const { x, y } = await middle(page)
+		await expect.poll(async () => Math.hypot((await onPage(page, 5)).x - x, (await onPage(page, 5)).y - y)).toBeLessThan(2)
+		await page.mouse.move(x, y)
+		await expect.poll(async () => {
+			await page.mouse.wheel(0, -200)
+			return page.evaluate((key) => {
+				const viewer = (window as any)[key].$.subTree.component.proxy.$refs.viewer
+				const camera = viewer.camera.camera?.value ?? viewer.camera.camera
+				return camera.position.distanceTo(viewer.annotation.annotations.value[0].point)
+			}, viewerOf)
+		}, { timeout: 30_000 }).toBeLessThan(3)
+		// Sized to the model alone it would be over 50 px here
+		await expect.poll(height).toBeLessThan(34)
+		expect(await height()).toBeGreaterThan(30)
+	})
 })
 
 test.describe('what was written', () => {

@@ -1071,6 +1071,7 @@ import { countByState, expandMentions, isResolved, matchesFilter } from '../util
 import { createNotesApi } from '../utils/notesApi.js'
 import { guardUnsavedNotes } from '../utils/unsavedNotesGuard.js'
 import { createCanvasPress } from '../utils/canvasPress.js'
+import { fitToScreen } from '../utils/markerScale.js'
 import { deletionQuestion } from '../utils/noteDeletion.js'
 import { createFileSettingsApi } from '../utils/fileSettingsApi.js'
 import { useFileUnit } from '../composables/useFileUnit.js'
@@ -2599,13 +2600,25 @@ export default {
 
 		/**
 		 * Update billboard text labels to always face the camera
-		 * This ensures text remains readable from any viewing angle
+		 * This ensures text remains readable from any viewing angle. Markers and labels
+		 * are sized to the screen here too.
 		 */
 		const updateBillboards = () => {
 			if (!scene.value || !camera.camera.value) return
 
+			// The canvas as it is on the page: a video or a picture taken larger shows the
+			// markers as large in it as they are here
+			const presenting = renderer.value?.xr?.isPresenting
+			if (!presenting) camera.camera.value.updateMatrixWorld()
+			const view = {
+				camera: camera.camera.value,
+				height: presenting ? 0 : renderer.value?.domElement?.clientHeight ?? 0,
+				target: camera.controls.value?.target ?? camera.camera.value.position,
+			}
+
 			// Traverse scene and update all billboard-marked meshes
 			scene.value.traverse((object) => {
+				fitToScreen(object, view)
 				if (object.userData && object.userData.isBillboard === true) {
 					// Make the text mesh face the camera
 					object.lookAt(camera.camera.value.position)

@@ -338,7 +338,8 @@ export const THUMBNAIL_SETTINGS = {
 
 /**
  * Visual sizing settings for measurements and annotations.
- * Values are expressed as percentages of the model's maximum dimension.
+ * Values are expressed as percentages of the model's maximum dimension. Near a detail they
+ * are held to a size on the screen, in proportion to these (utils/markerScale.js).
  * These act as defaults and can be overridden by per-user preferences.
  */
 export const VISUAL_SIZING_SETTINGS = {
