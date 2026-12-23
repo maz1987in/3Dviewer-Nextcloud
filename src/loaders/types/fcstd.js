@@ -4,9 +4,9 @@ import { BaseLoader } from '../BaseLoader.js'
 import { noGeometry } from '../../utils/error-handler.js'
 import { getOcct, buildGroupFromOccResult } from '../occt-runtime.js'
 import { setFileProperties } from '../../utils/fileProperties.js'
-import { pushAll } from '../../utils/arrayHelpers.js'
+import { paintResult, shapeLooks } from '../freecadColours.js'
 import { containerPlacements } from '../freecadPlacement.js'
-import { CONTAINER_TYPES, childElements, firstElement, numbers, propertyValue, readPlacement } from '../freecadXml.js'
+import { CONTAINER_TYPES, childElements, documentObjects, firstElement, membersOf, numbers, propertyValue, readPlacement, viewProvidersOf } from '../freecadXml.js'
 
 // FreeCAD writes `.brp`; `.brep` is the same format under its longer name
 const BREP_ENTRY = /\.(brep|brp)$/i
@@ -65,26 +65,16 @@ export function visibleShapeEntries(entries) {
  *
  * @param {?Document} doc - Document.xml
  * @param {?Document} gui - GuiDocument.xml
+ * @param {ReturnType<typeof documentObjects>} [document] - Document.xml's objects
  * @return {?Set<string>} As visibleShapeEntries
  */
-function shownShapeFiles(doc, gui) {
+function shownShapeFiles(doc, gui, document = documentObjects(doc)) {
 	if (!doc || !gui) {
 		return null
 	}
 
-	const types = new Map()
-	for (const list of doc.getElementsByTagName('Objects')) {
-		for (const object of childElements(list, 'Object')) {
-			types.set(object.getAttribute('name'), object.getAttribute('type'))
-		}
-	}
-
-	const viewProviders = new Map()
-	for (const data of gui.getElementsByTagName('ViewProviderData')) {
-		for (const viewProvider of childElements(data, 'ViewProvider')) {
-			viewProviders.set(viewProvider.getAttribute('name'), viewProvider)
-		}
-	}
+	const { types, objects } = document
+	const viewProviders = viewProvidersOf(gui)
 	// Shown unless FreeCAD saved it hidden, as a view provider is by default
 	const isFlaggedShown = (name) => {
 		const visibility = viewProviders.has(name) ? propertyValue(viewProviders.get(name), 'Visibility') : null
@@ -98,22 +88,14 @@ function shownShapeFiles(doc, gui) {
 		return mode?.getAttribute('value') === BODY_MODE_TIP
 	}
 
-	const objects = []
-	for (const data of doc.getElementsByTagName('ObjectData')) {
-		pushAll(objects, childElements(data, 'Object'))
-	}
-
 	// Each member's container, from the Group links of each Body and App::Part
 	const containerOf = new Map()
-	for (const object of objects) {
-		const name = object.getAttribute('name')
+	for (const [name, object] of objects) {
 		if (!CONTAINER_TYPES.has(types.get(name))) {
 			continue
 		}
-		const links = propertyValue(object, 'Group')
-		for (const link of links ? childElements(links, 'Link') : []) {
-			const member = link.getAttribute('value')
-			if (member && member !== name && !containerOf.has(member)) {
+		for (const member of membersOf(object)) {
+			if (member !== name && !containerOf.has(member)) {
 				containerOf.set(member, name)
 			}
 		}
@@ -137,8 +119,7 @@ function shownShapeFiles(doc, gui) {
 	}
 
 	const shown = new Set()
-	for (const object of objects) {
-		const name = object.getAttribute('name')
+	for (const [name, object] of objects) {
 		const part = propertyValue(object, 'Shape')
 		const file = part?.nodeName === 'Part' ? part.getAttribute('file') : null
 		if (!file || !isDrawn(name)) {
@@ -364,7 +345,8 @@ export function describeShapeFiles(doc) {
  * the object it is, and keeps that object's properties for the Parts panel
  * (describeShapeFiles). A B-Rep entry holds its shape where the object's
  * own Placement puts it; the Placements of the App::Part, Body or assembly
- * it is in are applied here (containerPlacements).
+ * it is in are applied here (containerPlacements). Its colours are in
+ * `GuiDocument.xml` and the files that names (shapeLooks).
  *
  * Compressed entries (most FCSTD bodies are deflate-compressed) are
  * handled transparently by fflate's `unzip`.
@@ -384,7 +366,9 @@ class FcstdLoader extends BaseLoader {
 		}
 
 		const doc = parseXml(entries['Document.xml'])
-		const shown = shownShapeFiles(doc, parseXml(entries['GuiDocument.xml']))
+		const gui = parseXml(entries['GuiDocument.xml'])
+		const document = documentObjects(doc)
+		const shown = shownShapeFiles(doc, gui, document)
 		// Names and properties are extras: a document they cannot be read from still draws
 		let describeFile = () => null
 		try {
@@ -400,7 +384,8 @@ class FcstdLoader extends BaseLoader {
 				return null
 			}
 		}
-		const placements = containerPlacements(doc)
+		const placements = containerPlacements(document)
+		const lookOf = shapeLooks(document, viewProvidersOf(gui), entries)
 		const visibleNames = shown ? brepNames.filter(name => shown.has(name)) : []
 
 		const occt = await getOcct()
@@ -410,7 +395,7 @@ class FcstdLoader extends BaseLoader {
 		let totalMeshes = 0
 		const draw = (names) => {
 			for (const name of names) {
-				totalMeshes += this.addBody(occt, entries, name, root, about(name), placements.ofFile(name))
+				totalMeshes += this.addBody(occt, entries, name, root, { about: about(name), placement: placements.ofFile(name), look: lookOf(name) })
 			}
 		}
 		draw(visibleNames.length > 0 ? visibleNames : brepNames)
@@ -441,18 +426,29 @@ class FcstdLoader extends BaseLoader {
 	 * @param {Record<string, Uint8Array>} entries - The archive
 	 * @param {string} name - Entry to read
 	 * @param {THREE.Group} root - Where to add it
-	 * @param {{label: string, data: object}} [about] - What Document.xml says about it
-	 * @param {THREE.Matrix4} [placement] - Where the containers it is in put it
+	 * @param {object} [known] - What the document says of the shape
+	 * @param {{label: string, data: object}} [known.about] - What object it is
+	 * @param {THREE.Matrix4} [known.placement] - Where the containers it is in put it
+	 * @param {object} [known.look] - What it is drawn in (shapeLooks)
 	 * @return {number} Meshes added
 	 */
-	addBody(occt, entries, name, root, about, placement) {
+	addBody(occt, entries, name, root, { about, placement, look } = {}) {
 		try {
 			const result = occt.ReadBrepFile(entries[name], null)
 			if (!result?.success || !Array.isArray(result.meshes) || result.meshes.length === 0) {
 				this.logWarning('FCSTD: skipped body with no tessellation', { name })
 				return 0
 			}
+			if (look) {
+				paintResult(result, look)
+			}
 			const group = buildGroupFromOccResult(result, this.loaderName, 'FCStd')
+			if (look?.opacity < 1) {
+				group.traverse((node) => [node.material ?? []].flat().forEach((material) => {
+					material.transparent = true
+					material.opacity = look.opacity
+				}))
+			}
 			group.name = about?.label || name.replace(BREP_ENTRY, '')
 			if (about) {
 				setFileProperties(group, about.data)

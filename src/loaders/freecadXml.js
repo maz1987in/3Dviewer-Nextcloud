@@ -97,3 +97,59 @@ export function readPlacement(value) {
 	const s = Math.sin(angle / 2)
 	return { placement: { position, angle, axis: s > 1e-12 ? [q[0] / s, q[1] / s, q[2] / s] : [0, 0, 1] } }
 }
+
+/**
+ * @param {?Document} doc - Document.xml
+ * @return {{types: Map<string, string>, objects: Map<string, Element>, ownerOf: Map<string, string>}}
+ *   Each object's type and its `<Object>` of properties, by name; and the object each shape
+ *   file belongs to
+ */
+export function documentObjects(doc) {
+	const types = new Map()
+	for (const list of doc?.getElementsByTagName('Objects') ?? []) {
+		for (const object of childElements(list, 'Object')) {
+			types.set(object.getAttribute('name'), object.getAttribute('type'))
+		}
+	}
+	const objects = new Map()
+	const ownerOf = new Map()
+	for (const data of doc?.getElementsByTagName('ObjectData') ?? []) {
+		for (const object of childElements(data, 'Object')) {
+			const name = object.getAttribute('name')
+			objects.set(name, object)
+			for (const properties of childElements(object, 'Properties')) {
+				for (const property of childElements(properties, 'Property')) {
+					const part = firstElement(property)
+					const file = part?.nodeName === 'Part' ? part.getAttribute('file') : null
+					if (file && !ownerOf.has(file)) {
+						ownerOf.set(file, name)
+					}
+				}
+			}
+		}
+	}
+	return { types, objects, ownerOf }
+}
+
+/**
+ * @param {Element} object - An `<Object>`
+ * @return {string[]} The names of its members: a container's or a group's `Group`
+ */
+export function membersOf(object) {
+	const links = propertyValue(object, 'Group')
+	return (links ? childElements(links, 'Link') : []).map((link) => link.getAttribute('value')).filter(Boolean)
+}
+
+/**
+ * @param {?Document} gui - GuiDocument.xml
+ * @return {Map<string, Element>} The `<ViewProvider>` of each object, by the object's name
+ */
+export function viewProvidersOf(gui) {
+	const viewProviders = new Map()
+	for (const data of gui?.getElementsByTagName('ViewProviderData') ?? []) {
+		for (const viewProvider of childElements(data, 'ViewProvider')) {
+			viewProviders.set(viewProvider.getAttribute('name'), viewProvider)
+		}
+	}
+	return viewProviders
+}

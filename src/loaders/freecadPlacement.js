@@ -1,5 +1,5 @@
 import { Matrix4, Quaternion, Vector3 } from 'three'
-import { CONTAINER_TYPES, childElements, firstElement, propertyValue, readPlacement } from './freecadXml.js'
+import { CONTAINER_TYPES, membersOf, propertyValue, readPlacement } from './freecadXml.js'
 
 /**
  * @param {Element} object - An `<Object>` of Document.xml
@@ -29,42 +29,19 @@ export function placementMatrix(object, name = 'Placement') {
  * the Placements of every container above an object, the outermost first, place its shape.
  * A plain group places nothing of its own and passes on what holds it.
  *
- * @param {?Document} doc - Document.xml
+ * @param {ReturnType<import('./freecadXml.js').documentObjects>} document - Document.xml's objects
  * @return {{above: (name: string) => Matrix4, ofFile: (file: string) => ?Matrix4}} The
  *   placement of the containers above an object; and the same for the object a shape file
  *   belongs to, null when no object names the file
  */
-export function containerPlacements(doc) {
-	const types = new Map()
-	for (const list of doc?.getElementsByTagName('Objects') ?? []) {
-		for (const object of childElements(list, 'Object')) {
-			types.set(object.getAttribute('name'), object.getAttribute('type'))
-		}
-	}
-	const objects = new Map()
+export function containerPlacements({ types, objects, ownerOf }) {
 	const containerOf = new Map()
 	const groupOf = new Map()
-	const ownerOf = new Map()
-	for (const data of doc?.getElementsByTagName('ObjectData') ?? []) {
-		for (const object of childElements(data, 'Object')) {
-			const name = object.getAttribute('name')
-			objects.set(name, object)
-			const holds = CONTAINER_TYPES.has(types.get(name)) ? containerOf : groupOf
-			const links = propertyValue(object, 'Group')
-			for (const link of links ? childElements(links, 'Link') : []) {
-				const member = link.getAttribute('value')
-				if (member && member !== name && !holds.has(member)) {
-					holds.set(member, name)
-				}
-			}
-			for (const properties of childElements(object, 'Properties')) {
-				for (const property of childElements(properties, 'Property')) {
-					const part = firstElement(property)
-					const file = part?.nodeName === 'Part' ? part.getAttribute('file') : null
-					if (file && !ownerOf.has(file)) {
-						ownerOf.set(file, name)
-					}
-				}
+	for (const [name, object] of objects) {
+		const holds = CONTAINER_TYPES.has(types.get(name)) ? containerOf : groupOf
+		for (const member of membersOf(object)) {
+			if (member !== name && !holds.has(member)) {
+				holds.set(member, name)
 			}
 		}
 	}
@@ -81,7 +58,7 @@ export function containerPlacements(doc) {
 				return matrix
 			}
 			seen.add(at)
-			if (container !== undefined && objects.has(container)) {
+			if (container !== undefined) {
 				matrix.premultiply(placementMatrix(objects.get(container)))
 			}
 		}
