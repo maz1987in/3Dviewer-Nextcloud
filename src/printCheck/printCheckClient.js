@@ -28,15 +28,21 @@ function aborted() {
 }
 
 /**
- * Copies of the parts' arrays, and the buffers to transfer them in.
+ * Copies of the parts' arrays, and the buffers to transfer them in. A part listed more than
+ * once is copied once.
  *
  * @param {Array<object>} parts - Geometry per part
  * @return {{parts: Array<object>, transfer: ArrayBuffer[]}} What to post
  */
 function copyParts(parts) {
 	const transfer = []
+	const made = new Map()
 	const copies = parts.map((part) => {
+		if (made.has(part)) {
+			return made.get(part)
+		}
 		const copy = {}
+		made.set(part, copy)
 		for (const key of ['positions', 'index', 'normals']) {
 			if (part[key]) {
 				copy[key] = part[key].slice()

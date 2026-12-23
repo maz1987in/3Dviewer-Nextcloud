@@ -137,6 +137,59 @@ export function copiesOf(object) {
 }
 
 /**
+ * One thing an object draws, for code that measures the model and draws over it: which
+ * geometry, and where. Its place is worked out anew each time (`placeOf`), as the model moves.
+ *
+ * @typedef {object} DrawnPart
+ * @property {THREE.Object3D} object - The mesh, or any other object
+ * @property {THREE.BufferGeometry} geometry - What it draws: a mesh's in its pose, shared by
+ *   its copies
+ * @property {?THREE.Matrix4} copy - The copy's transform within the mesh; null for one drawn once
+ * @property {number} copyIndex - Which copy, 0 for one drawn once
+ */
+
+/**
+ * What an object draws: one part, or one for each copy of an InstancedMesh.
+ *
+ * @param {THREE.Object3D} object - The object, world matrices up to date
+ * @return {DrawnPart[]} Its parts
+ */
+export function drawnParts(object) {
+	const geometry = object.isMesh ? posedGeometry(object) : object.geometry
+	return copiesOf(object).map((copy, copyIndex) => ({ object, geometry, copy, copyIndex }))
+}
+
+/**
+ * Where a part is now.
+ *
+ * @param {DrawnPart} part - The part, its object's world matrix up to date
+ * @return {THREE.Matrix4} A world matrix of its own
+ */
+export function placeOf({ object, copy }) {
+	return copy ? new Matrix4().multiplyMatrices(object.matrixWorld, copy) : object.matrixWorld.clone()
+}
+
+/**
+ * A part's geometry as plain arrays, its vertices moved by a matrix, its faces pointing out
+ * where that leaves them.
+ *
+ * @param {DrawnPart} part - A mesh's part
+ * @param {THREE.Matrix4} matrix - Where its vertices go
+ * @return {{positions: Float32Array, index: ?(Uint16Array|Uint32Array)}} Arrays of its own; no
+ *   index for one triangle per three vertices
+ */
+export function placedSurface({ geometry }, matrix) {
+	const attribute = geometry.attributes.position
+	const positions = new Float32Array(attribute.count * 3)
+	const vertex = new Vector3()
+	for (let i = 0; i < attribute.count; i++) {
+		vertex.fromBufferAttribute(attribute, i).applyMatrix4(matrix).toArray(positions, i * 3)
+	}
+	const index = matrix.determinant() < 0 ? turnedIndex(geometry.index, attribute.count) : (geometry.index?.array.slice() ?? null)
+	return { positions, index }
+}
+
+/**
  * A copy's own colour, on its own copies of the materials.
  *
  * @param {THREE.InstancedMesh} mesh - The mesh

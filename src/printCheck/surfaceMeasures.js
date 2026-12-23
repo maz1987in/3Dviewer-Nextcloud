@@ -93,6 +93,17 @@ function worldPoint(positions, v, e, out, at) {
 }
 
 /**
+ * Whether a matrix mirrors, which leaves every triangle it moves facing the other way: the
+ * viewer draws such a part from its other side, and so it is measured.
+ *
+ * @param {ArrayLike<number>} e - A Matrix4's 16 elements, column-major
+ * @return {boolean} It does
+ */
+export function mirrors(e) {
+	return e[0] * (e[5] * e[10] - e[9] * e[6]) - e[4] * (e[1] * e[10] - e[9] * e[2]) + e[8] * (e[1] * e[6] - e[5] * e[2]) < 0
+}
+
+/**
  * @param {Float64Array} p - A point at offset `at`
  * @param {number} at - Its offset
  * @param {number[]} axis - A direction, xyz
@@ -157,6 +168,7 @@ export function overhangAreas(parts, matrices, up, thresholdDeg, bedHeight, bedE
 			return
 		}
 		const e = matrices[i]
+		const outward = mirrors(e) ? -1 : 1
 		const { positions, index } = part
 		const triangles = (index ? index.length : positions.length / 3) / 3
 		for (let t = 0; t < triangles; t++) {
@@ -181,7 +193,7 @@ export function overhangAreas(parts, matrices, up, thresholdDeg, bedHeight, bedE
 			const area = twiceArea / 2
 			totalArea += area
 
-			const inverse = 1 / twiceArea
+			const inverse = outward / twiceArea
 			nx *= inverse
 			ny *= inverse
 			nz *= inverse

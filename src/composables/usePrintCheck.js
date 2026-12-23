@@ -41,6 +41,7 @@ import { loadPrintCheckSettings, savePrintCheckSettings, flushPrintCheckSettings
 import { PRINTERS, MATERIALS, NEAR_THIN_FACTOR, BED_EPSILON_MM } from '../printCheck/printers.js'
 import { MOVED_BY, rememberOwnTransform, withPartsTogether } from '../utils/viewerTransforms.js'
 import { isHelperMesh, raycastHit } from '../utils/modelScaleUtils.js'
+import { copiesOf, drawnParts, placedSurface, placeOf } from '../utils/drawnMeshes.js'
 import { layOnFace } from '../printCheck/layOnFace.js'
 import { logger } from '../utils/logger.js'
 
@@ -81,51 +82,55 @@ function partsOf(root) {
 }
 
 /**
- * A mesh's positions as a plain array, in the world when `matrix` is given.
+ * What the worker is sent of some parts. A geometry drawn in many places is the same part
+ * each time, so the model is held once whichever the number of its copies.
  *
- * @param {THREE.Mesh} mesh - The mesh
- * @param {?THREE.Matrix4} [matrix] - Transform to apply
- * @return {Float32Array} xyz per vertex
+ * @param {object[]} parts - From drawnMeshes.drawnParts
+ * @return {object[]} A surfaceMeasures.surfacePart for each
  */
-function positionsOf(mesh, matrix = null) {
-	const attribute = mesh.geometry.attributes.position
-	const out = new Float32Array(attribute.count * 3)
-	const vertex = new THREE.Vector3()
-	for (let i = 0; i < attribute.count; i++) {
-		vertex.fromBufferAttribute(attribute, i)
-		if (matrix) {
-			vertex.applyMatrix4(matrix)
-		}
-		out[i * 3] = vertex.x
-		out[i * 3 + 1] = vertex.y
-		out[i * 3 + 2] = vertex.z
-	}
-	return out
+function surfacesOf(parts) {
+	const made = new Map()
+	return parts.map(({ object, geometry }) => {
+		const kind = object.isMesh ? 'surface' : 'other'
+		const known = made.get(geometry) ?? {}
+		known[kind] ??= surfacePart({ isMesh: object.isMesh, geometry })
+		made.set(geometry, known)
+		return known[kind]
+	})
 }
 
 /**
  * Each triangle's area in the world.
  *
- * @param {THREE.Mesh} mesh - The mesh, world matrix up to date
+ * @param {object} part - From drawnMeshes.drawnParts, its mesh's world matrix up to date
  * @return {Float64Array} One area per triangle
  */
-function triangleAreas(mesh) {
-	const position = mesh.geometry.attributes.position
-	const index = mesh.geometry.index
+function triangleAreas(part) {
+	const { position } = part.geometry.attributes
+	const { index } = part.geometry
+	const place = placeOf(part)
 	const count = (index ? index.count : position.count) / 3
 	const areas = new Float64Array(count)
 	const a = new THREE.Vector3()
 	const b = new THREE.Vector3()
 	const c = new THREE.Vector3()
 	for (let t = 0; t < count; t++) {
-		a.fromBufferAttribute(position, index ? index.getX(t * 3) : t * 3).applyMatrix4(mesh.matrixWorld)
-		b.fromBufferAttribute(position, index ? index.getX(t * 3 + 1) : t * 3 + 1).applyMatrix4(mesh.matrixWorld)
-		c.fromBufferAttribute(position, index ? index.getX(t * 3 + 2) : t * 3 + 2).applyMatrix4(mesh.matrixWorld)
+		a.fromBufferAttribute(position, index ? index.getX(t * 3) : t * 3).applyMatrix4(place)
+		b.fromBufferAttribute(position, index ? index.getX(t * 3 + 1) : t * 3 + 1).applyMatrix4(place)
+		c.fromBufferAttribute(position, index ? index.getX(t * 3 + 2) : t * 3 + 2).applyMatrix4(place)
 		const area = b.sub(a).cross(c.sub(a)).length() / 2
 		areas[t] = Number.isFinite(area) ? area : 0
 	}
 	return areas
 }
+
+/**
+ * @param {object[]} parts - From drawnMeshes.drawnParts
+ * @param {THREE.Object3D} mesh - A mesh
+ * @param {number} [copy] - Which copy of it, as a raycast hit's `instanceId` has it
+ * @return {number} Where its part is in the list, or -1
+ */
+const partAt = (parts, mesh, copy = 0) => parts.findIndex((part) => part.object === mesh && part.copyIndex === copy)
 
 // Stands for "no wall met" in the colour data: the GPU interpolates between vertices, and
 // Infinity there turns into NaN along edges, which the shader would draw as near-thin
@@ -239,7 +244,7 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 	let overhangSet = null
 	// The worker holding the model, what was measured on it last, and which request that is
 	let session = null
-	let sessionObjects = []
+	let sessionParts = []
 	let measured = null
 	let measureRequest = 0
 	// The build volume and shading are drawn once their shaders are compiled
@@ -459,7 +464,7 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 		const unit = read(mmPerUnit) || 1
 		const matrices = withPartsTogether(root, () => {
 			root.updateMatrixWorld(true)
-			return sessionObjects.map((object) => Float64Array.from(object.matrixWorld.elements))
+			return sessionParts.map((part) => Float64Array.from(placeOf(part).elements))
 		})
 		lastPlacement.copy(root.matrixWorld)
 		alreadyBest.value = false
@@ -562,7 +567,7 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 		forgetRepair()
 		session?.close()
 		session = null
-		sessionObjects = []
+		sessionParts = []
 		measured = null
 		shadersReady = false
 		clearTimeout(recomputeTimer)
@@ -604,12 +609,12 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 		}
 		const opened = generation
 		problems.value = { state: 'checking', report: null }
-		const surfaces = sessionObjects.filter((object) => object.isMesh)
+		const surfaces = sessionParts.filter((part) => part.object.isMesh)
 		// Each part's own unit, in millimetres
 		const unit = read(mmPerUnit) || 1
 		analysisController = new AbortController()
-		analyzeParts(surfaces.map(surfacePart), {
-			scales: surfaces.map((object) => unit * object.matrixWorld.getMaxScaleOnAxis()),
+		analyzeParts(surfacesOf(surfaces), {
+			scales: surfaces.map((part) => unit * placeOf(part).getMaxScaleOnAxis()),
 			signal: analysisController.signal,
 		})
 			.then((reports) => {
@@ -678,8 +683,11 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 		})
 
 		// The worker gets a copy of the model once, and measures it for every request after
-		sessionObjects = measuredObjects(root)
-		session = openSurfaceSession(sessionObjects.map(surfacePart))
+		sessionParts = withPartsTogether(root, () => {
+			root.updateMatrixWorld(true)
+			return measuredObjects(root).flatMap(drawnParts)
+		})
+		session = openSurfaceSession(surfacesOf(sessionParts))
 		recompute()
 
 		if (kind.value === 'mesh') {
@@ -834,11 +842,11 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 		thicknessSet = null
 		thicknessController = new AbortController()
 		thickness.value = { state: 'running', progress: 0, share: 0, sampled: false, warnOpen: false }
-		const meshes = partsOf(root)
-		const parts = withPartsTogether(root, () => {
+		const { drawn, parts } = withPartsTogether(root, () => {
 			root.updateMatrixWorld(true)
 			// In the world, so a scaled model's walls are measured at the size it is shown
-			return meshes.map((mesh) => ({ positions: positionsOf(mesh, mesh.matrixWorld), index: mesh.geometry.index?.array ?? null }))
+			const all = partsOf(root).flatMap(drawnParts)
+			return { drawn: all, parts: all.map((part) => placedSurface(part, placeOf(part))) }
 		})
 		try {
 			const results = await measureThickness(parts, {
@@ -853,13 +861,12 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 				return
 			}
 			thicknessResults = results
-			thicknessParts = meshes
+			thicknessParts = drawn
 			const unit = read(mmPerUnit) || 1
 			const minimum = settings.value.minThickness / unit
-			const byMesh = new Map(meshes.map((mesh, i) => [mesh, results[i]]))
 			const colours = createOverlaySet(read(scene), root,
 				(mesh) => createThicknessMaterial(minimum, (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material)?.clippingPlanes ?? null),
-				(mesh) => ({ thickness: new THREE.BufferAttribute(colourData(byMesh.get(mesh)?.thickness, mesh.geometry.attributes.position.count), 1) }),
+				(mesh, copy) => ({ thickness: new THREE.BufferAttribute(colourData(results[partAt(drawn, mesh, copy)]?.thickness, mesh.geometry.attributes.position.count), 1) }),
 				{ held: true })
 			thicknessSet = colours
 			// Shown once its shader is compiled, as the overhang shading is
@@ -904,7 +911,7 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 		if (!thicknessResults || !hit || hit.faceIndex == null) {
 			return null
 		}
-		const part = thicknessParts.indexOf(hit.object)
+		const part = partAt(thicknessParts, hit.object, hit.instanceId)
 		const value = part >= 0 ? thicknessResults[part].triangleThickness[hit.faceIndex] : undefined
 		return Number.isFinite(value) ? value * (read(mmPerUnit) || 1) : null
 	}
@@ -984,11 +991,10 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 		const started = generation
 		repairController = new AbortController()
 		repairState.value = { ...IDLE_REPAIR, state: 'running' }
-		const meshes = partsOf(root)
 		// As an export writes the model: in the world, parts together, placed as the user placed it
 		const parts = withPartsTogether(root, () => {
 			root.updateMatrixWorld(true)
-			return meshes.map((mesh) => ({ positions: positionsOf(mesh, mesh.matrixWorld), index: mesh.geometry.index?.array.slice() ?? null }))
+			return partsOf(root).flatMap(drawnParts).map((part) => placedSurface(part, placeOf(part)))
 		})
 		lastPlacement.copy(root.matrixWorld)
 		const placed = root.matrixWorld.clone()
@@ -1172,7 +1178,8 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 			return true
 		}
 		// The face's direction as it is drawn: a scaled or exploded part's own
-		const normal = hit.face.normal.clone().applyMatrix3(new THREE.Matrix3().getNormalMatrix(hit.object.matrixWorld)).normalize()
+		const place = placeOf({ object: hit.object, copy: copiesOf(hit.object)[hit.instanceId ?? 0] })
+		const normal = hit.face.normal.clone().applyMatrix3(new THREE.Matrix3().getNormalMatrix(place)).normalize()
 		// Toward the side that was clicked: a face wound the wrong way, drawn from both sides,
 		// has its normal on the side behind it. Not a face seen through an open cut: that is the
 		// inside of a wall, whose own normal points the way the wall would be laid
@@ -1205,7 +1212,7 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 		const unit = read(mmPerUnit) || 1
 		const matrices = withPartsTogether(root, () => {
 			root.updateMatrixWorld(true)
-			return sessionObjects.map((object) => Float64Array.from(object.matrixWorld.elements))
+			return sessionParts.map((part) => Float64Array.from(placeOf(part).elements))
 		})
 		const placement = root.matrixWorld.clone()
 		const opened = generation

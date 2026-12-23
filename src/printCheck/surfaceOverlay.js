@@ -19,6 +19,7 @@
  */
 
 import * as THREE from 'three'
+import { drawnParts, placeOf } from '../utils/drawnMeshes.js'
 
 /**
  * Whether an object and every ancestor are visible.
@@ -36,7 +37,8 @@ function visibleInWorld(object) {
 }
 
 /**
- * Draw `material` over one mesh.
+ * Draw `material` over one mesh, or one copy of an InstancedMesh: in the pose it has now,
+ * where it is each frame.
  *
  * @param {THREE.Scene} scene - Where the overlay goes
  * @param {THREE.Mesh} source - The part it covers
@@ -44,17 +46,18 @@ function visibleInWorld(object) {
  * @param {Object<string, THREE.BufferAttribute>} [extraAttributes] - Per-vertex data the
  *   material reads, kept on the overlay's geometry so the model's stays as it is
  * @param {boolean} [held] - Kept out of sight until `hold(false)`
+ * @param {object} [part] - Which of what it draws, from drawnMeshes.drawnParts
  * @return {{object: THREE.Mesh, sync: function(): void, hold: function(boolean): void, dispose: function(): void}} The overlay
  */
-export function createSurfaceOverlay(scene, source, material, extraAttributes = {}, held = false) {
+export function createSurfaceOverlay(scene, source, material, extraAttributes = {}, held = false, part = drawnParts(source)[0]) {
 	const geometry = new THREE.BufferGeometry()
 	for (const name of ['position', 'normal']) {
-		if (source.geometry.attributes[name]) {
-			geometry.setAttribute(name, source.geometry.attributes[name])
+		if (part.geometry.attributes[name]) {
+			geometry.setAttribute(name, part.geometry.attributes[name])
 		}
 	}
-	if (source.geometry.index) {
-		geometry.setIndex(source.geometry.index)
+	if (part.geometry.index) {
+		geometry.setIndex(part.geometry.index)
 	}
 	for (const [name, attribute] of Object.entries(extraAttributes)) {
 		geometry.setAttribute(name, attribute)
@@ -74,8 +77,8 @@ export function createSurfaceOverlay(scene, source, material, extraAttributes = 
 	object.name = `${source.name || 'part'} (print check)`
 
 	const follow = () => {
-		object.matrix.copy(source.matrixWorld)
-		object.matrixWorld.copy(source.matrixWorld)
+		object.matrix.copy(placeOf(part))
+		object.matrixWorld.copy(object.matrix)
 	}
 	const sync = () => {
 		follow()
@@ -95,8 +98,8 @@ export function createSurfaceOverlay(scene, source, material, extraAttributes = 
 		object.removeFromParent()
 		// Disposing frees the GPU buffer of every attribute still attached, so the model's
 		// own come off first: only what the overlay made is freed
-		for (const name of Object.keys(geometry.attributes)) {
-			if (!(name in extraAttributes)) {
+		for (const [name, attribute] of Object.entries(geometry.attributes)) {
+			if (source.geometry.attributes[name] === attribute) {
 				geometry.deleteAttribute(name)
 			}
 		}
@@ -107,13 +110,13 @@ export function createSurfaceOverlay(scene, source, material, extraAttributes = 
 }
 
 /**
- * Overlays for every visible mesh of a model.
+ * Overlays for every visible mesh of a model, one for each copy of a repeated one.
  *
  * @param {THREE.Scene} scene - Where the overlays go
  * @param {THREE.Object3D} root - The model
  * @param {function(THREE.Mesh): THREE.Material} makeMaterial - The material for one part
- * @param {function(THREE.Mesh): Object<string, THREE.BufferAttribute>} [attributesFor] -
- *   Per-vertex data for one part
+ * @param {function(THREE.Mesh, number): Object<string, THREE.BufferAttribute>} [attributesFor] -
+ *   Per-vertex data for one part, and which copy of it
  * @param {object} [options] - Options
  * @param {boolean} [options.held] - Every overlay kept out of sight until `hold(false)`
  * @return {{overlays: Array, sync: function(): void, hold: function(boolean): void, dispose: function(): void}} The set
@@ -125,7 +128,11 @@ export function createOverlaySet(scene, root, makeMaterial, attributesFor = () =
 			meshes.push(child)
 		}
 	})
-	const overlays = meshes.map((mesh) => createSurfaceOverlay(scene, mesh, makeMaterial(mesh), attributesFor(mesh), held))
+	const overlays = meshes.flatMap((mesh) => {
+		const parts = drawnParts(mesh)
+		const material = parts.length ? makeMaterial(mesh) : null
+		return parts.map((part) => createSurfaceOverlay(scene, mesh, material, attributesFor(mesh, part.copyIndex), held, part))
+	})
 	return {
 		overlays,
 		sync: () => overlays.forEach((overlay) => overlay.sync()),

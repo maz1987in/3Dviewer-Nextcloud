@@ -97,7 +97,10 @@ self.onmessage = (event) => {
 			return
 		}
 		if (type === 'closed') {
-			self.postMessage({ id, type: 'result', result: held.filter((part) => part.surface).map((part) => edgeReport(part)) })
+			// A part drawn many times is sent as the same part each time, and gone through once
+			const reports = new Map()
+			held.forEach((part) => part.surface && !reports.has(part) && reports.set(part, edgeReport(part)))
+			self.postMessage({ id, type: 'result', result: held.filter((part) => part.surface).map((part) => reports.get(part)) })
 			return
 		}
 		if (type === 'analyze') {

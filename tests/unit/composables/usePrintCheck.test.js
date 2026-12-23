@@ -1446,3 +1446,113 @@ describe('laying the model on a face', () => {
 		expect(printCheck.laying.value).toBe(false)
 	})
 })
+
+describe('a model drawn otherwise than its geometry has it', () => {
+	/** Signed volume of a part as the worker is sent it: positive when its faces point out. */
+	const volumeOf = ({ positions, index }) => {
+		const at = (i) => new THREE.Vector3().fromArray(positions, (index ? index[i] : i) * 3)
+		let volume = 0
+		for (let i = 0; i < (index ? index.length : positions.length / 3); i += 3) {
+			volume += at(i).dot(at(i + 1).cross(at(i + 2))) / 6
+		}
+		return volume
+	}
+
+	/** The test cube, drawn three times along x instead: 10 mm wide, at 0, 20 and 50. */
+	function setupCopies(options) {
+		const result = setup(options)
+		const copies = new THREE.InstancedMesh(result.mesh.geometry, result.mesh.material, 3)
+		;[0, 20, 50].forEach((x, i) => copies.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x, 0, 0)))
+		result.root.remove(result.mesh)
+		result.root.add(copies)
+		return { ...result, copies }
+	}
+
+	test('every copy of a repeated part is measured and shaded', async () => {
+		const { scene, root, printCheck } = setupCopies()
+		const without = setup()
+		without.printCheck.open()
+		printCheck.open()
+		await flush()
+
+		expect(printCheck.fit.value.size.width).toBeCloseTo(60, 6)
+		// One copy of the geometry for the worker, whichever the number of its places
+		const [parts] = openSurfaceSession.mock.calls.at(-1)
+		expect(parts).toHaveLength(3)
+		expect(new Set(parts.map((part) => part.positions)).size).toBe(1)
+		expect(printCheck.estimate.value.grams).toBeCloseTo(without.printCheck.estimate.value.grams * 3, 6)
+		expect(analyze.mock.calls.at(-1)[0]).toHaveLength(3)
+		expect(overlays(scene, root).length).toBe(overlays(without.scene, without.root).length + 2)
+	})
+
+	test('the walls of a mirrored part are measured inward, and those of every copy', async () => {
+		measureThickness.mockImplementation((parts) => Promise.resolve(parts.map((part, i) => ({
+			thickness: new Float32Array(24).fill(i + 1), triangleThickness: new Float32Array(12).fill(i + 1), sampled: false,
+		}))))
+		const mirrored = setup()
+		mirrored.mesh.scale.x = -1
+		mirrored.printCheck.open()
+		await mirrored.printCheck.runThickness()
+		expect(volumeOf(measureThickness.mock.calls[0][0][0])).toBeCloseTo(1000, 3)
+
+		const { copies, printCheck } = setupCopies()
+		printCheck.open()
+		await printCheck.runThickness()
+		expect(measureThickness.mock.calls[1][0]).toHaveLength(3)
+		expect(printCheck.thicknessAt({ object: copies, instanceId: 2, faceIndex: 0 })).toBe(3)
+		printCheck.setMinThickness(1.5)
+		expect(printCheck.thickness.value.share).toBeCloseTo(1 / 3, 9)
+	})
+
+	test('a repair is given the mirrored part facing out, and every copy', async () => {
+		analyze.mockResolvedValue([{ ...CLEAN, fixable: true }])
+		repairParts.mockReturnValue(new Promise(() => {}))
+		const mirrored = setup()
+		mirrored.mesh.scale.x = -1
+		mirrored.printCheck.open()
+		await flush()
+		mirrored.printCheck.runRepair()
+		expect(volumeOf(repairParts.mock.calls[0][0][0])).toBeCloseTo(1000, 3)
+
+		const { printCheck } = setupCopies()
+		printCheck.open()
+		await flush()
+		printCheck.runRepair()
+		expect(repairParts.mock.calls[1][0].map((part) => Math.min(...part.positions.filter((value, i) => i % 3 === 0)))).toEqual([-5, 15, 45])
+	})
+
+	test('a part a morph target stretches is measured stretched', async () => {
+		const { mesh, printCheck } = setup()
+		const long = mesh.geometry.attributes.position.clone()
+		long.array.forEach((value, i) => { long.array[i] = i % 3 === 0 ? value * 3 : value })
+		mesh.geometry.morphAttributes.position = [long]
+		mesh.updateMorphTargets()
+		mesh.morphTargetInfluences[0] = 1
+		printCheck.open()
+		await flush()
+
+		expect(printCheck.fit.value.size.width).toBeCloseTo(30, 6)
+	})
+
+	test('a repeated part is laid on the face clicked of the copy clicked', async () => {
+		const { root, copies, printCheck, camera } = setupCopies({ fileId: 900 })
+		// The copy at 20 lies on its side: its own +y points along -x
+		copies.setMatrixAt(1, new THREE.Matrix4().makeRotationZ(Math.PI / 2).setPosition(20, 5, 0))
+		copies.computeBoundingSphere()
+		root.updateMatrixWorld(true)
+		printCheck.open()
+		await flush()
+		printCheck.setLaying(true)
+		camera.position.set(12.5, 60, 0)
+		camera.lookAt(12.5, 0, 0)
+		camera.updateMatrixWorld(true)
+		const target = { getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }) }
+
+		printCheck.layAt({ target, clientX: 50, clientY: 50 }, camera)
+
+		// Clicked from above, so what was the top is the bottom now: the model is upside down
+		expect(new THREE.Vector3(0, 1, 0).applyQuaternion(root.quaternion).y).toBeCloseTo(-1, 6)
+		// Every copy is above the floor the first stood on
+		expect(new THREE.Box3().setFromObject(root).min.y).toBeCloseTo(0, 6)
+	})
+})

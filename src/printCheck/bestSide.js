@@ -10,6 +10,8 @@
  * most area. Run in the print-check worker on the session's parts.
  */
 
+import { mirrors } from './surfaceMeasures.js'
+
 const DEGREES = 180 / Math.PI
 
 // Triangle directions are binned by this step of both spherical angles
@@ -84,6 +86,7 @@ function trianglesOf(parts, matrices) {
 
 	parts.forEach((part, i) => {
 		const e = matrices[i]
+		const outward = mirrors(e) ? -1 : 1
 		const { positions, index } = part
 		const partVertices = Math.floor(positions.length / 3)
 		// Each vertex's number among the finite ones, or -1
@@ -127,7 +130,7 @@ function trianglesOf(parts, matrices) {
 			corners[count * 3] = numbers[a]
 			corners[count * 3 + 1] = numbers[b]
 			corners[count * 3 + 2] = numbers[c]
-			const inverse = 1 / twiceArea
+			const inverse = outward / twiceArea
 			normals[count * 3] = nx * inverse
 			normals[count * 3 + 1] = ny * inverse
 			normals[count * 3 + 2] = nz * inverse

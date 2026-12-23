@@ -233,3 +233,12 @@ test('measuredObjects leaves Print check\'s own overlays out', () => {
 	root.add(mesh, overlay, new THREE.Group())
 	expect(measuredObjects(root)).toEqual([mesh])
 })
+
+test('a part mirrored by its transform overhangs where it is drawn to: under its bar', () => {
+	const root = new THREE.Group()
+	tee().forEach((geometry) => root.add(new THREE.Mesh(geometry, MATERIAL)))
+	root.scale.x = -1
+
+	expect(inTheWorker(root, 'y', 45, 1, 0.05).overhangArea).toBeCloseTo(20, 9)
+	expect(onThePage(root, 'y', 45, 1, 0.05).overhangArea).toBeCloseTo(20, 9)
+})
