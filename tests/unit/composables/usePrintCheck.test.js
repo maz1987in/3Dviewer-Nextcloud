@@ -1611,3 +1611,47 @@ describe('a solid whose sides are meshes of their own', () => {
 		expect(options.millimetresPerUnit).toBe(1)
 	})
 })
+
+describe('wall thickness, and the model scaled', () => {
+	const measuredAt = (value) => ({ thickness: new Float32Array(24).fill(value), triangleThickness: new Float32Array(12).fill(value), sampled: false })
+
+	test('a result measured at another scale goes, and is offered again; moving and turning keep it', async () => {
+		measureThickness.mockResolvedValue([measuredAt(2)])
+		const { scene, root, printCheck } = setup()
+		printCheck.open()
+		await flush()
+		const before = overlays(scene, root).length
+		await printCheck.runThickness()
+		expect(overlays(scene, root).length).toBe(before + 1)
+
+		root.position.set(3, 4, 5)
+		root.rotation.set(0.3, 1.2, -0.4)
+		root.updateMatrixWorld(true)
+		printCheck.onFrame()
+		expect(printCheck.thickness.value.state).toBe('done')
+
+		root.scale.setScalar(0.25)
+		root.updateMatrixWorld(true)
+		printCheck.onFrame()
+		expect(printCheck.thickness.value).toMatchObject({ state: 'idle', share: 0 })
+		expect(printCheck.thicknessAt({ object: root.children[0], faceIndex: 0 })).toBeNull()
+		expect(overlays(scene, root).length).toBe(before)
+	})
+
+	test('a check still running when the model is scaled is ended', async () => {
+		measureThickness.mockImplementation((parts, { signal }) => new Promise((resolve, reject) => {
+			signal.addEventListener('abort', () => reject(new DOMException('cancelled', 'AbortError')))
+		}))
+		const { root, printCheck } = setup()
+		printCheck.open()
+		await flush()
+		const running = printCheck.runThickness()
+		root.scale.x = 2
+		root.updateMatrixWorld(true)
+		printCheck.onFrame()
+		await running
+
+		expect(measureThickness.mock.calls[0][1].signal.aborted).toBe(true)
+		expect(printCheck.thickness.value.state).toBe('idle')
+	})
+})

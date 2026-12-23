@@ -53,6 +53,7 @@ const RECOMPUTE_DELAY_MS = 200
 // A press and release further apart than this turned the view: it is not a click on a face
 const CLICK_SLOP_PX = 5
 
+const IDLE_THICKNESS = Object.freeze({ state: 'idle', progress: 0, share: 0, sampled: false, warnOpen: false })
 const IDLE_REPAIR = Object.freeze({ state: 'idle', progress: 0, summary: null, after: null, highlight: true, holeLimit: MAX_HOLE_EDGES })
 
 // The up axis chosen for each file, for this session only
@@ -226,7 +227,7 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 	const slicerSummary = shallowRef(null)
 	// The worker could not measure the model: the fit and overhangs will not come
 	const measureFailed = ref(false)
-	const thickness = ref({ state: 'idle', progress: 0, share: 0, sampled: false, warnOpen: false })
+	const thickness = ref(IDLE_THICKNESS)
 	// What is wrong with the mesh (meshAnalysis), and what a repair did about it
 	const problems = ref({ state: 'idle', report: null })
 	const repairState = ref(IDLE_REPAIR)
@@ -256,6 +257,8 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 	let thicknessResults = null
 	let thicknessParts = []
 	let thicknessController = null
+	// The model's scale when its walls were measured
+	const thicknessScale = new THREE.Vector3()
 	// Cancels the mesh analysis, which runs in a worker of its own
 	let analysisController = null
 	// The repair in its worker, and its result: the repaired meshes (in the world, as an export
@@ -605,7 +608,7 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 		estimate.value = null
 		slicerSummary.value = null
 		measureFailed.value = false
-		thickness.value = { state: 'idle', progress: 0, share: 0, sampled: false, warnOpen: false }
+		thickness.value = IDLE_THICKNESS
 		problems.value = { state: 'idle', report: null }
 	}
 
@@ -861,7 +864,9 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 		const started = generation
 		thicknessSet?.dispose()
 		thicknessSet = null
-		thicknessController = new AbortController()
+		const controller = new AbortController()
+		thicknessController = controller
+		root.getWorldScale(thicknessScale)
 		thickness.value = { state: 'running', progress: 0, share: 0, sampled: false, warnOpen: false }
 		const { drawn, parts } = withPartsTogether(root, () => {
 			root.updateMatrixWorld(true)
@@ -871,14 +876,14 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 		})
 		try {
 			const results = await measureThickness(parts, {
-				signal: thicknessController.signal,
+				signal: controller.signal,
 				onProgress: (done, total) => {
 					if (started === generation) {
 						thickness.value = { ...thickness.value, progress: total > 0 ? done / total : 0 }
 					}
 				},
 			})
-			if (started !== generation) {
+			if (started !== generation || thicknessController !== controller) {
 				return
 			}
 			thicknessResults = results
@@ -905,7 +910,8 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 			}
 			updateThinShare()
 		} catch (error) {
-			if (started !== generation) {
+			// Let go of meanwhile: closed, or scaled
+			if (started !== generation || thicknessController !== controller) {
 				return
 			}
 			if (error?.name === 'AbortError') {
@@ -915,13 +921,36 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 				thickness.value = { ...thickness.value, state: 'error' }
 			}
 		} finally {
-			if (started === generation) {
+			if (thicknessController === controller) {
 				thicknessController = null
 			}
 		}
 	}
 
 	const cancelThickness = () => thicknessController?.abort()
+
+	/**
+	 * A scaled model's walls are not as thick as they were measured, and the ones measured on
+	 * one axis may have been scaled on another: the result goes, and the check is offered again.
+	 * @param {THREE.Object3D} root - The model
+	 */
+	const forgetThicknessIfScaled = (root) => {
+		if (!thicknessResults && !thicknessController) {
+			return
+		}
+		const scale = root.getWorldScale(new THREE.Vector3())
+		if (scale.distanceTo(thicknessScale) <= thicknessScale.length() * 1e-6) {
+			return
+		}
+		const running = thicknessController
+		thicknessController = null
+		running?.abort()
+		thicknessSet?.dispose()
+		thicknessSet = null
+		thicknessResults = null
+		thicknessParts = []
+		thickness.value = IDLE_THICKNESS
+	}
 
 	/**
 	 * The wall thickness where the pointer is.
@@ -1305,6 +1334,7 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 				canUndoLay.value = false
 			}
 			recomputeSoon()
+			forgetThicknessIfScaled(root)
 			// The repaired meshes are where the model was, and the model has moved
 			if (repairState.value.state === 'done') {
 				undoRepair()
