@@ -9,7 +9,8 @@
  * imports, so the names are written here.
  */
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
-import { getCanonicalLocale, translate as t } from '@nextcloud/l10n'
+import { translate as t } from '@nextcloud/l10n'
+import { displayDate } from './displayNumber.js'
 
 /**
  * @param {string} key - A key of LIGHTING_PRESETS
@@ -65,5 +66,5 @@ export function monthTitle(name) {
 	if (Number.isNaN(first.getTime())) {
 		return name
 	}
-	return new Intl.DateTimeFormat(getCanonicalLocale(), { month: 'long', year: 'numeric', calendar: 'gregory' }).format(first)
+	return displayDate(first.getTime(), { month: 'long', year: 'numeric', calendar: 'gregory' })
 }

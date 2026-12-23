@@ -671,7 +671,7 @@
 										</button>
 									</div>
 									<div class="timeline-time">
-										{{ animationCurrentTime.toFixed(2) }}s / {{ animationDuration.toFixed(2) }}s
+										{{ displayNumber(animationCurrentTime.toFixed(2)) }}s / {{ displayNumber(animationDuration.toFixed(2)) }}s
 									</div>
 								</div>
 							</div>
@@ -889,7 +889,7 @@
 									<div class="cache-info">
 										<div class="cache-stat-row">
 											<span class="cache-stat-label">{{ t('threedviewer', 'Size') }}:</span>
-											<span class="cache-stat-value">{{ cacheStats.sizeMB.toFixed(1) }} MB</span>
+											<span class="cache-stat-value">{{ displayNumber(cacheStats.sizeMB.toFixed(1)) }} MB</span>
 										</div>
 										<div class="cache-stat-row">
 											<span class="cache-stat-label">{{ t('threedviewer', 'Files') }}:</span>
@@ -898,7 +898,7 @@
 										<div v-if="cacheStats.hits + cacheStats.misses > 0" class="cache-stat-row">
 											<span class="cache-stat-label">{{ t('threedviewer', 'Hit Rate') }}:</span>
 											<span class="cache-stat-value" :class="{ 'good': cacheStats.hitRate >= 70, 'warning': cacheStats.hitRate >= 50 && cacheStats.hitRate < 70, 'poor': cacheStats.hitRate < 50 }">
-												{{ cacheStats.hitRate.toFixed(1) }}%
+												{{ displayNumber(cacheStats.hitRate.toFixed(1)) }}%
 											</span>
 										</div>
 									</div>
@@ -937,6 +937,7 @@ import ToggleSwitchRow from './ToggleSwitchRow.vue'
 import VariantSelect from './VariantSelect.vue'
 import { isShortcutBlocked, shortcutFor, shortcutKey, hasOpenModal } from '../utils/toolShortcuts.js'
 import { VIEWER_CONFIG } from '../config/viewer-config.js'
+import { displayDate, displayNumber } from '../utils/displayNumber.js'
 import { arButtonLabel, isArBusy } from '../utils/viewInAr.js'
 import { offersChosenOnly, offersEachFile, offersShownOnly } from '../utils/shownOnlyOffer.js'
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
@@ -1405,7 +1406,7 @@ export default {
 
 		const gcodeLayerHeight = computed(() => (props.gcodeLayerZ === null
 			? ''
-			: t('threedviewer', 'Height {height} mm', { height: Number(props.gcodeLayerZ).toFixed(2) })))
+			: t('threedviewer', 'Height {height} mm', { height: displayNumber(Number(props.gcodeLayerZ).toFixed(2)) })))
 
 		// What a screen reader says for the slider: the layer and its height, not "3"
 		const gcodeLayerValueText = computed(() => {
@@ -1443,9 +1444,10 @@ export default {
 			emit('copy-public-view-link', id)
 		}
 
-		const formatShareDate = (seconds) => new Date(seconds * 1000).toLocaleDateString()
+		const formatShareDate = (seconds) => displayDate(seconds * 1000)
 
 		return {
+			displayNumber,
 			t,
 			unavailable,
 			off,

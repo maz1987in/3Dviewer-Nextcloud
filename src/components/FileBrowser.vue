@@ -447,6 +447,7 @@ import FolderHierarchy from './FileBrowser/FolderHierarchy.vue'
 import axios from '@nextcloud/axios'
 import { generateUrl } from '@nextcloud/router'
 import { pushAll } from '../utils/arrayHelpers.js'
+import { displayDate, displayNumber } from '../utils/displayNumber.js'
 import { monthTitle } from '../utils/shownNames.js'
 
 export default {
@@ -1116,7 +1117,7 @@ export default {
 			const sizes = ['B', 'KB', 'MB', 'GB']
 			if (bytes === 0) return '0 B'
 			const i = Math.floor(Math.log(bytes) / Math.log(1024))
-			return Math.round(bytes / Math.pow(1024, i) * 100) / 100 + ' ' + sizes[i]
+			return displayNumber(Math.round(bytes / Math.pow(1024, i) * 100) / 100) + ' ' + sizes[i]
 		},
 
 		/**
@@ -1156,8 +1157,7 @@ export default {
 		},
 		formatDate(timestamp) {
 			if (!timestamp) return ''
-			const date = new Date(timestamp * 1000)
-			return date.toLocaleDateString()
+			return displayDate(timestamp * 1000)
 		},
 		handleBreadcrumbClick(index, item, event) {
 			// Don't navigate if it's the last (current) item

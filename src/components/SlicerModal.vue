@@ -168,6 +168,7 @@ import { showWarning } from '@nextcloud/dialogs'
 import { useSlicerIntegration } from '../composables/useSlicerIntegration.js'
 import { useFocusTrap } from '../composables/useFocusTrap.js'
 import { logger } from '../utils/logger.js'
+import { displayNumber } from '../utils/displayNumber.js'
 import { uploadTempFile, deleteTempFile } from '../utils/slicerApi.js'
 import { parseInMillimetres, sendsFileAsIs, sendFormat, hasSurface, sentName } from '../utils/slicerExport.js'
 
@@ -550,13 +551,13 @@ export default {
 				// Check size before uploading
 				const sizeMB = blob.size / 1024 / 1024
 				if (sizeMB > 50) {
-					errorMessage.value = t('threedviewer', 'File too large ({size}MB). Maximum is 50MB.', { size: sizeMB.toFixed(1) })
+					errorMessage.value = t('threedviewer', 'File too large ({size}MB). Maximum is 50MB.', { size: displayNumber(sizeMB.toFixed(1)) })
 					exporting.value = false
 					return
 				}
 
 				exportMessage.value = sizeMB > 5
-					? t('threedviewer', 'Uploading {size}MB...', { size: sizeMB.toFixed(1) })
+					? t('threedviewer', 'Uploading {size}MB...', { size: displayNumber(sizeMB.toFixed(1)) })
 					: t('threedviewer', 'Creating temporary share link...')
 
 				try {

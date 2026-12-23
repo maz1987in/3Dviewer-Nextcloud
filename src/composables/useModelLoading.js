@@ -14,6 +14,7 @@ import { buildFileUrl } from './usePublicShare.js'
 import { isScanExtension } from '../pointclouds/scanExtensions.js'
 import { isSplatExtension } from '../splats/splatExtensions.js'
 import { logger } from '../utils/logger.js'
+import { displayNumber } from '../utils/displayNumber.js'
 import { MULTI_FILE_FORMATS, VIEWER_CONFIG } from '../config/viewer-config.js'
 import { LOADING_STAGES } from '../constants/index.js'
 import { disposeObject } from '../utils/three-utils.js'
@@ -690,7 +691,7 @@ export function useModelLoading() {
 			unitIndex++
 		}
 
-		return `${Math.round(size * 100) / 100} ${units[unitIndex]}`
+		return `${displayNumber(Math.round(size * 100) / 100)} ${units[unitIndex]}`
 	}
 
 	/**
@@ -749,7 +750,7 @@ export function useModelLoading() {
 			unitIndex++
 		}
 
-		return `${Math.round(size * 100) / 100} ${units[unitIndex]}`
+		return `${displayNumber(Math.round(size * 100) / 100)} ${units[unitIndex]}`
 	}
 
 	/**

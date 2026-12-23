@@ -59,6 +59,7 @@
 import { ref, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import ViewerIcon from './ViewerIcon.vue'
 import { useFocusTrap } from '../composables/useFocusTrap.js'
+import { displayNumber } from '../utils/displayNumber.js'
 import { formatVersionDate } from '../utils/fileVersions.js'
 
 const SIZE_UNITS = ['B', 'KB', 'MB', 'GB']
@@ -98,7 +99,7 @@ export default {
 				size /= 1024
 				unit++
 			}
-			return `${Math.round(size * 10) / 10} ${SIZE_UNITS[unit]}`
+			return `${displayNumber(Math.round(size * 10) / 10)} ${SIZE_UNITS[unit]}`
 		}
 
 		/**

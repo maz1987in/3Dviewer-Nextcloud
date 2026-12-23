@@ -12,6 +12,7 @@
 import { AR_PATH } from '../utils/viewInAr.js'
 import { arSizeVerdict, metresPerUnit } from './limits.js'
 import { logger } from '../utils/logger.js'
+import { displayCount } from '../utils/displayNumber.js'
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import { translate as t } from '@nextcloud/l10n'
 
@@ -88,8 +89,8 @@ export async function runViewInAR(view, { object, millimetresPerUnit, triangles,
 	const { verdict, limit } = arSizeVerdict(triangles, path.value)
 	if (verdict === 'refuse') {
 		notify('error', t('threedviewer', '{count} triangles is too many to show in AR on a phone (the limit is {limit}). Try a lighter version of the model.', {
-			count: triangles.toLocaleString(),
-			limit: limit.toLocaleString(),
+			count: displayCount(triangles),
+			limit: displayCount(limit),
 		}))
 		return { status: 'too-large', triangles, limit }
 	}

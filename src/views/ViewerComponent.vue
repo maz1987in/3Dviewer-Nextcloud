@@ -293,6 +293,7 @@ import { isSplatExtension } from '../splats/splatExtensions.js'
 import { disposeObject } from '../utils/three-utils.js'
 import { disposeSplat } from '../splats/disposeSplat.js'
 import { defaultDisplayUnit, displayLengthFactor, isUnitChangeable, millimetresPerFileUnit, millimetresPerUnit } from '../utils/sourceUnits.js'
+import { displayCount, displayNumber } from '../utils/displayNumber.js'
 import { MULTI_FILE_FORMATS, VIEWER_CONFIG } from '../config/viewer-config.js'
 import { useViewInAR } from '../composables/useViewInAR.js'
 import { AR_PATH, arButtonLabel, isArBusy, lightViewerOffersAr } from '../utils/viewInAr.js'
@@ -467,7 +468,7 @@ export default {
 			const root = this.linkModel
 			const display = VIEWER_CONFIG.measurement.unitScales[defaultDisplayUnit(name, root, this.chosenUnit)]
 			const factor = displayLengthFactor(display, millimetresPerUnit(name, root, this.chosenUnit), millimetresPerFileUnit(name, root, this.chosenUnit))
-			const fmt = (v) => v < 0.01 ? v.toExponential(1) : v.toFixed(2)
+			const fmt = (v) => displayNumber(v < 0.01 ? v.toExponential(1) : v.toFixed(2))
 			const { x, y, z } = this.modelSize
 			return `${fmt(x * factor)} × ${fmt(y * factor)} × ${fmt(z * factor)} ${display.suffix}`
 		},
@@ -1105,7 +1106,7 @@ export default {
 		},
 
 		formatNumber(n) {
-			return typeof n === 'number' ? n.toLocaleString() : n
+			return typeof n === 'number' ? displayCount(n) : n
 		},
 
 		/**

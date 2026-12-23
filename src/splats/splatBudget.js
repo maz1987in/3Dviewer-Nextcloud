@@ -5,6 +5,7 @@
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import { translate as t } from '@nextcloud/l10n'
 import { currentDeviceClass } from '../pointclouds/budget.js'
+import { displayCount } from '../utils/displayNumber.js'
 import { SPLAT_BUDGET, SPLAT_CEILING } from './limits.js'
 
 /**
@@ -49,5 +50,5 @@ export function splatThinningNote(kept, total) {
 	const n = Math.round(total / kept)
 	return n >= 2
 		? t('threedviewer', 'Showing 1 in {n} splats', { n })
-		: t('threedviewer', 'Showing {kept} of {total} splats', { kept: kept.toLocaleString(), total: total.toLocaleString() })
+		: t('threedviewer', 'Showing {kept} of {total} splats', { kept: displayCount(kept), total: displayCount(total) })
 }

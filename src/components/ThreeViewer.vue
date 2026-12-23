@@ -97,11 +97,11 @@
 					<template v-else>
 						<div class="stat-row">
 							<span>{{ t('threedviewer', 'Vertices') }}:</span>
-							<span class="tdv-value stat-value">{{ modelStats.vertices.toLocaleString() }}</span>
+							<span class="tdv-value stat-value">{{ displayCount(modelStats.vertices) }}</span>
 						</div>
 						<div class="stat-row">
 							<span>{{ t('threedviewer', 'Faces') }}:</span>
-							<span class="tdv-value stat-value">{{ modelStats.faces.toLocaleString() }}</span>
+							<span class="tdv-value stat-value">{{ displayCount(modelStats.faces) }}</span>
 						</div>
 						<div class="stat-row">
 							<span>{{ t('threedviewer', 'Meshes') }}:</span>
@@ -140,7 +140,7 @@
 								{{ t('threedviewer', 'loading…') }}
 							</template>
 							<template v-else>
-								{{ modelStats.textureMemoryMB.toFixed(2) }} MB<template v-if="modelStats.texturePendingCount > 0 || modelStats.textureMissingCount > 0">
+								{{ displayNumber(modelStats.textureMemoryMB.toFixed(2)) }} MB<template v-if="modelStats.texturePendingCount > 0 || modelStats.textureMissingCount > 0">
 									<span class="stat-hint">
 										(<template v-if="modelStats.texturePendingCount > 0">+{{ modelStats.texturePendingCount }} {{ t('threedviewer', 'loading') }}<template v-if="modelStats.textureMissingCount > 0">, </template></template><template v-if="modelStats.textureMissingCount > 0">{{ modelStats.textureMissingCount }} {{ t('threedviewer', 'missing') }}</template>)
 									</span>
@@ -268,7 +268,7 @@
 					<h4>{{ t('threedviewer', 'File') }}</h4>
 					<div class="stat-row">
 						<span>{{ t('threedviewer', 'Size') }}:</span>
-						<span class="tdv-value stat-value">{{ modelStats.fileSizeMB.toFixed(2) }} MB</span>
+						<span class="tdv-value stat-value">{{ displayNumber(modelStats.fileSizeMB.toFixed(2)) }} MB</span>
 					</div>
 					<div class="stat-row">
 						<span>{{ t('threedviewer', 'Format') }}:</span>
@@ -465,10 +465,10 @@
 					<tr v-if="diffStats.original.points || diffStats.comparison.points">
 						<td>{{ t('threedviewer', 'Points') }}</td>
 						<td class="diff-col-orig">
-							{{ diffStats.original.points.toLocaleString() }}
+							{{ displayCount(diffStats.original.points) }}
 						</td>
 						<td class="diff-col-comp">
-							{{ diffStats.comparison.points.toLocaleString() }}
+							{{ displayCount(diffStats.comparison.points) }}
 						</td>
 						<td class="diff-col-delta" :class="diffDeltaClass(diffStats.delta.points)">
 							{{ formatDeltaInt(diffStats.delta.points) }}
@@ -478,10 +478,10 @@
 						<tr>
 							<td>{{ t('threedviewer', 'Vertices') }}</td>
 							<td class="diff-col-orig">
-								{{ diffStats.original.vertices.toLocaleString() }}
+								{{ displayCount(diffStats.original.vertices) }}
 							</td>
 							<td class="diff-col-comp">
-								{{ diffStats.comparison.vertices.toLocaleString() }}
+								{{ displayCount(diffStats.comparison.vertices) }}
 							</td>
 							<td class="diff-col-delta" :class="diffDeltaClass(diffStats.delta.vertices)">
 								{{ formatDeltaInt(diffStats.delta.vertices) }}
@@ -490,10 +490,10 @@
 						<tr>
 							<td>{{ t('threedviewer', 'Faces') }}</td>
 							<td class="diff-col-orig">
-								{{ diffStats.original.faces.toLocaleString() }}
+								{{ displayCount(diffStats.original.faces) }}
 							</td>
 							<td class="diff-col-comp">
-								{{ diffStats.comparison.faces.toLocaleString() }}
+								{{ displayCount(diffStats.comparison.faces) }}
 							</td>
 							<td class="diff-col-delta" :class="diffDeltaClass(diffStats.delta.faces)">
 								{{ formatDeltaInt(diffStats.delta.faces) }}
@@ -515,10 +515,10 @@
 					<tr>
 						<td>{{ t('threedviewer', 'BBox X') }}</td>
 						<td class="diff-col-orig">
-							{{ diffLength(diffStats.original.bbox.x).toFixed(2) }} {{ statsUnitSuffix }}
+							{{ displayNumber(diffLength(diffStats.original.bbox.x).toFixed(2)) }} {{ statsUnitSuffix }}
 						</td>
 						<td class="diff-col-comp">
-							{{ diffLength(diffStats.comparison.bbox.x).toFixed(2) }} {{ statsUnitSuffix }}
+							{{ displayNumber(diffLength(diffStats.comparison.bbox.x).toFixed(2)) }} {{ statsUnitSuffix }}
 						</td>
 						<td class="diff-col-delta" :class="diffDeltaClass(diffStats.delta.bbox.x)">
 							{{ formatDeltaFloat(diffLength(diffStats.delta.bbox.x)) }} {{ statsUnitSuffix }}
@@ -527,10 +527,10 @@
 					<tr>
 						<td>{{ t('threedviewer', 'BBox Y') }}</td>
 						<td class="diff-col-orig">
-							{{ diffLength(diffStats.original.bbox.y).toFixed(2) }} {{ statsUnitSuffix }}
+							{{ displayNumber(diffLength(diffStats.original.bbox.y).toFixed(2)) }} {{ statsUnitSuffix }}
 						</td>
 						<td class="diff-col-comp">
-							{{ diffLength(diffStats.comparison.bbox.y).toFixed(2) }} {{ statsUnitSuffix }}
+							{{ displayNumber(diffLength(diffStats.comparison.bbox.y).toFixed(2)) }} {{ statsUnitSuffix }}
 						</td>
 						<td class="diff-col-delta" :class="diffDeltaClass(diffStats.delta.bbox.y)">
 							{{ formatDeltaFloat(diffLength(diffStats.delta.bbox.y)) }} {{ statsUnitSuffix }}
@@ -539,10 +539,10 @@
 					<tr>
 						<td>{{ t('threedviewer', 'BBox Z') }}</td>
 						<td class="diff-col-orig">
-							{{ diffLength(diffStats.original.bbox.z).toFixed(2) }} {{ statsUnitSuffix }}
+							{{ displayNumber(diffLength(diffStats.original.bbox.z).toFixed(2)) }} {{ statsUnitSuffix }}
 						</td>
 						<td class="diff-col-comp">
-							{{ diffLength(diffStats.comparison.bbox.z).toFixed(2) }} {{ statsUnitSuffix }}
+							{{ displayNumber(diffLength(diffStats.comparison.bbox.z).toFixed(2)) }} {{ statsUnitSuffix }}
 						</td>
 						<td class="diff-col-delta" :class="diffDeltaClass(diffStats.delta.bbox.z)">
 							{{ formatDeltaFloat(diffLength(diffStats.delta.bbox.z)) }} {{ statsUnitSuffix }}
@@ -551,10 +551,10 @@
 					<tr>
 						<td>{{ t('threedviewer', 'Diagonal') }}</td>
 						<td class="diff-col-orig">
-							{{ diffLength(diffStats.original.bboxDiagonal).toFixed(2) }} {{ statsUnitSuffix }}
+							{{ displayNumber(diffLength(diffStats.original.bboxDiagonal).toFixed(2)) }} {{ statsUnitSuffix }}
 						</td>
 						<td class="diff-col-comp">
-							{{ diffLength(diffStats.comparison.bboxDiagonal).toFixed(2) }} {{ statsUnitSuffix }}
+							{{ displayNumber(diffLength(diffStats.comparison.bboxDiagonal).toFixed(2)) }} {{ statsUnitSuffix }}
 						</td>
 						<td class="diff-col-delta" :class="diffDeltaClass(diffStats.delta.bboxDiagonal)">
 							{{ formatDeltaFloat(diffLength(diffStats.delta.bboxDiagonal)) }} {{ statsUnitSuffix }}
@@ -627,16 +627,16 @@
 				<div class="tdv-hud-row stat-item">
 					<!-- TRANSLATORS: Time taken to draw one frame of the 3D view, in milliseconds -->
 					<span class="tdv-hud-label">{{ t('threedviewer', 'Frame time') }}</span>
-					<span class="tdv-hud-value stat-value">{{ currentFrameTime?.toFixed(1) }}ms</span>
+					<span class="tdv-hud-value stat-value">{{ displayNumber(currentFrameTime?.toFixed(1) ?? '') }}ms</span>
 				</div>
 				<div class="tdv-hud-row stat-item">
 					<span class="tdv-hud-label">{{ t('threedviewer', 'Memory') }}</span>
-					<span class="tdv-hud-value stat-value">{{ currentMemoryUsage?.toFixed(1) }}MB</span>
+					<span class="tdv-hud-value stat-value">{{ displayNumber(currentMemoryUsage?.toFixed(1) ?? '') }}MB</span>
 				</div>
 				<div class="tdv-hud-row stat-item">
 					<!-- TRANSLATORS: Render resolution, shown as a multiple of the screen's pixels such as 1.50x -->
 					<span class="tdv-hud-label">{{ t('threedviewer', 'Quality') }}</span>
-					<span class="tdv-hud-value stat-value">{{ currentPixelRatio?.toFixed(2) }}x</span>
+					<span class="tdv-hud-value stat-value">{{ displayNumber(currentPixelRatio?.toFixed(2) ?? '') }}x</span>
 				</div>
 				<div class="tdv-hud-row stat-item">
 					<!-- TRANSLATORS: Number of draw calls the graphics card makes per frame -->
@@ -645,11 +645,11 @@
 				</div>
 				<div class="tdv-hud-row stat-item">
 					<span class="tdv-hud-label">{{ t('threedviewer', 'Triangles') }}</span>
-					<span class="tdv-hud-value stat-value">{{ (currentTriangles / 1000).toFixed(1) }}K</span>
+					<span class="tdv-hud-value stat-value">{{ displayNumber((currentTriangles / 1000).toFixed(1)) }}K</span>
 				</div>
 				<div v-if="cacheStats.enabled" class="tdv-hud-row stat-item cache-stats">
 					<span class="tdv-hud-label">{{ t('threedviewer', 'Cache') }}</span>
-					<span class="tdv-hud-value stat-value">{{ cacheStats.sizeMB.toFixed(1) }}MB</span>
+					<span class="tdv-hud-value stat-value">{{ displayNumber(cacheStats.sizeMB.toFixed(1)) }}MB</span>
 				</div>
 				<div v-if="cacheStats.enabled && cacheStats.hits + cacheStats.misses > 0" class="tdv-hud-row stat-item cache-stats">
 					<!-- TRANSLATORS: Models loaded from the browser cache -->
@@ -664,7 +664,7 @@
 				<div v-if="cacheStats.enabled && cacheStats.hits + cacheStats.misses > 0" class="tdv-hud-row stat-item cache-stats">
 					<span class="tdv-hud-label">{{ t('threedviewer', 'Hit Rate') }}</span>
 					<span class="tdv-hud-value stat-value" :class="{ 'good': cacheStats.hitRate >= 70, 'warning': cacheStats.hitRate >= 50 && cacheStats.hitRate < 70, 'poor': cacheStats.hitRate < 50 }">
-						{{ cacheStats.hitRate.toFixed(1) }}%
+						{{ displayNumber(cacheStats.hitRate.toFixed(1)) }}%
 					</span>
 				</div>
 			</div>
@@ -796,15 +796,15 @@
 						</div>
 						<div class="canvas-panel-row">
 							<span>{{ t('threedviewer', 'Point 1') }}</span>
-							<span class="point-coords">({{ m.point1.x.toFixed(2) }}, {{ m.point1.y.toFixed(2) }}, {{ m.point1.z.toFixed(2) }})</span>
+							<span class="point-coords">{{ displayPoint(m.point1) }}</span>
 						</div>
 						<div v-if="m.vertex" class="canvas-panel-row">
 							<span>{{ t('threedviewer', 'Corner') }}</span>
-							<span class="point-coords">({{ m.vertex.x.toFixed(2) }}, {{ m.vertex.y.toFixed(2) }}, {{ m.vertex.z.toFixed(2) }})</span>
+							<span class="point-coords">{{ displayPoint(m.vertex) }}</span>
 						</div>
 						<div class="canvas-panel-row">
 							<span>{{ t('threedviewer', 'Point 2') }}</span>
-							<span class="point-coords">({{ m.point2.x.toFixed(2) }}, {{ m.point2.y.toFixed(2) }}, {{ m.point2.z.toFixed(2) }})</span>
+							<span class="point-coords">{{ displayPoint(m.point2) }}</span>
 						</div>
 						<NoteThread v-if="hasThread(m)"
 							:item="m"
@@ -967,7 +967,7 @@
 							@input="updateAnnotationText(annotation.id, $event.target.value)">
 						<div class="canvas-panel-row">
 							<span>{{ t('threedviewer', 'Position') }}</span>
-							<span class="point-coords">({{ annotation.point.x.toFixed(2) }}, {{ annotation.point.y.toFixed(2) }}, {{ annotation.point.z.toFixed(2) }})</span>
+							<span class="point-coords">{{ displayPoint(annotation.point) }}</span>
 						</div>
 						<NoteThread v-if="hasThread(annotation)"
 							:item="annotation"
@@ -1038,8 +1038,9 @@ import { changesPairName, changesSizesKey, readChangesSizes, writeChangesSizes }
 import { awaitStatusBeforeDownload, scheduleCapture } from '../thumbnails/captureFromViewer.js'
 import { measurementsFromJson, measurementsToJson } from '../utils/measurementJson.js'
 import { notesFileInModelSpace, notesFileInSceneSpace } from '../utils/notesFileSpace.js'
-import { millimetresPerUnit, millimetresPerFileUnit, defaultDisplayUnit, formatLength, changeDigits } from '../utils/sourceUnits.js'
+import { millimetresPerUnit, millimetresPerFileUnit, defaultDisplayUnit, changeDigits } from '../utils/sourceUnits.js'
 import { unitText } from '../utils/shownNames.js'
+import { displayCount, displayLength, displayNumber, displayPoint } from '../utils/displayNumber.js'
 import { usePerformance } from '../composables/usePerformance.js'
 import { useExport, getGeometryStats } from '../composables/useExport.js'
 import { useModelStats } from '../composables/useModelStats.js'
@@ -1712,7 +1713,7 @@ export default {
 						type: 'warning',
 						title: t('threedviewer', 'Performance mode enabled'),
 						message: t('threedviewer', 'Model is heavy (~{faces} faces). Performance mode ({mode}) applied automatically. You can switch back from the toolbar.', {
-							faces: faces.toLocaleString(),
+							faces: displayCount(faces),
 							mode,
 						}),
 						timeout: 6000,
@@ -1730,7 +1731,7 @@ export default {
 					type: 'info',
 					title: t('threedviewer', 'Heavy model detected'),
 					message: t('threedviewer', 'Model has ~{faces} faces. Enable Performance mode to improve FPS.', {
-						faces: faces.toLocaleString(),
+						faces: displayCount(faces),
 					}),
 					timeout: 7000,
 				})
@@ -3861,12 +3862,12 @@ export default {
 		const formatStatNumber = (value) => {
 			if (value == null || !isFinite(value)) return '0'
 			const abs = Math.abs(value)
-			if (abs === 0) return '0.00'
-			if (abs >= 1e6) return value.toExponential(2)
-			if (abs >= 1000) return value.toLocaleString(undefined, { maximumFractionDigits: 1 })
+			if (abs === 0) return displayNumber('0.00')
+			if (abs >= 1e6) return displayNumber(value.toExponential(2))
+			if (abs >= 1000) return displayCount(value, 1)
 			// Two decimals, or as many as three significant figures need: 0.05 m is
 			// 0.0500, not 0.05, and 0.0004 m is 0.000400
-			return formatLength(value, 2)
+			return displayLength(value, 2)
 		}
 
 		/**
@@ -3878,7 +3879,7 @@ export default {
 			if (value == null || !isFinite(value)) return '—'
 			if (value === 0) return '0'
 			const sign = value > 0 ? '+' : ''
-			return `${sign}${value.toLocaleString()}`
+			return `${sign}${displayCount(value)}`
 		}
 
 		/**
@@ -3888,9 +3889,9 @@ export default {
 		 */
 		const formatDeltaFloat = (value) => {
 			if (value == null || !isFinite(value)) return '—'
-			if (Math.abs(value) < 0.005) return '0.00'
+			if (Math.abs(value) < 0.005) return displayNumber('0.00')
 			const sign = value > 0 ? '+' : ''
-			return `${sign}${value.toFixed(2)}`
+			return `${sign}${displayNumber(value.toFixed(2))}`
 		}
 
 		const statsUnitSuffix = computed(() => unitText(modelStatsComposable.unitConfig.value))
@@ -3920,7 +3921,7 @@ export default {
 			const value = diffLength(millimetres)
 			const size = Math.abs(value)
 			const sign = signed && size > 0 ? (value > 0 ? '+' : '−') : ''
-			return `${sign}${changeDigits(size)} ${statsUnitSuffix.value}`
+			return `${sign}${displayNumber(changeDigits(size))} ${statsUnitSuffix.value}`
 		}
 
 		// The key's size field reads and writes the panel's unit
@@ -4194,7 +4195,7 @@ export default {
 					emit('push-toast', {
 						type: 'warning',
 						title: t('threedviewer', 'Large Model'),
-						message: t('threedviewer', '{count}M triangles — export may take a while', { count: (stats.triangles / 1_000_000).toFixed(1) }),
+						message: t('threedviewer', '{count}M triangles — export may take a while', { count: displayNumber((stats.triangles / 1_000_000).toFixed(1)) }),
 					})
 				} else if (stats.triangles > 500_000) {
 					emit('push-toast', {
@@ -6308,6 +6309,9 @@ export default {
 			toggleStatsMeshPick,
 			copyMeasurementReport,
 			formatStatNumber,
+			displayCount,
+			displayNumber,
+			displayPoint,
 			formatDeltaInt,
 			formatDeltaFloat,
 			diffLength,

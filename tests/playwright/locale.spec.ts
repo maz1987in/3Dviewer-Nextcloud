@@ -15,6 +15,10 @@ const GERMAN = JSON.parse(fs.readFileSync(path.join(PROJECT_ROOT, 'l10n/de.json'
 const MODEL = { id: 7801, name: 'cube.stl', body: stlCube(1250) }
 const POINT = { x: 0, y: 0, z: 0 }
 
+/** An STL of a box, whose three sides are different lengths */
+const stlBox = (x: number, y: number, z: number) => stlCube(1)
+	.replace(/vertex (\d) (\d) (\d)/g, (_, a, b, c) => `vertex ${a * x} ${b * y} ${c * z}`)
+
 /** The page as Nextcloud serves it in German: its locale, and the app's translations */
 async function inGerman(page: Page) {
 	await page.addInitScript((german) => {
@@ -68,5 +72,29 @@ test('presets, units, months and a saved view are named in German', async ({ pag
 	await expect(page.locator('.file-list-item, .file-card').first()).toBeVisible()
 	await expect(page.locator('.file-browser')).toContainText('Dezember 2026')
 	await expect(page.locator('.file-browser')).not.toContainText('December')
+	expect(errors).toEqual([])
+})
+
+test('sizes, counts, measurements and dates are written the German way', async ({ page }) => {
+	await inGerman(page)
+	const measured = { id: 42, type: 'measurement', author: { uid: 'bob', displayName: 'Bob' }, createdAt: 1766000000, updatedAt: 1766000000, payload: { space: 'model', points: [POINT, { x: 250, y: 0, z: 0 }] } }
+	const file = { id: 7802, name: 'teil.stl', path: 'teil.stl', folder_path: '', extension: 'stl', size: 1572864, mtime: 1766000000 }
+	await page.route('**/apps/threedviewer/api/files/list*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ type: 'list', files: [file] }) }))
+	const { errors } = await openViewer(page, server.url, { id: 7803, name: 'box.stl', body: stlBox(1235.5, 0.8, 250) }, { user: 'alice', notes: [measured], openPanel: false })
+
+	await page.keyboard.press('s')
+	const stats = page.locator('.model-stats-overlay')
+	await expect(stats).toContainText('1.235,5 mm')
+	await expect(stats).toContainText('0,800 mm')
+	await expect(stats).toContainText('250,00 mm')
+	expect((await stats.innerText()).match(/\d\.\d{1,2}(?!\d)/g)).toBeNull()
+
+	await page.keyboard.press('m')
+	await expect(page.locator('.measurement-distance')).toHaveText('250,000 mm')
+	await expect(page.locator('.measurement-item .point-coords').first()).toContainText(';')
+
+	await page.locator('.app-navigation').getByRole('link', { name: GERMAN['Favorites'] }).click()
+	await expect(page.locator('.file-browser')).toContainText('1,5 MB')
+	await expect(page.locator('.file-browser')).toContainText('17.12.2025')
 	expect(errors).toEqual([])
 })
