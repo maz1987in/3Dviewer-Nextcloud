@@ -22,12 +22,14 @@ export function getGeometryStats(object) {
 	let triangles = 0
 	object.traverse((child) => {
 		if (child.isMesh && child.geometry) {
+			// Every copy an InstancedMesh draws is written
+			const copies = child.isInstancedMesh ? child.count : 1
 			const pos = child.geometry.attributes.position
-			if (pos) vertices += pos.count
+			if (pos) vertices += pos.count * copies
 			if (child.geometry.index) {
-				triangles += child.geometry.index.count / 3
+				triangles += child.geometry.index.count / 3 * copies
 			} else if (pos) {
-				triangles += pos.count / 3
+				triangles += pos.count / 3 * copies
 			}
 		}
 	})

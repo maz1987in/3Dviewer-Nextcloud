@@ -12,6 +12,9 @@
  */
 
 import * as THREE from 'three'
+import { edgeReport } from '../printCheck/closedMesh.js'
+import { surfacePart } from '../printCheck/surfaceMeasures.js'
+import { copiesOf, posedGeometry } from './drawnMeshes.js'
 
 // Skip watertightness detection above this triangle count per mesh (edge map is O(n))
 export const WATERTIGHT_MAX_TRIANGLES = 500000
@@ -141,16 +144,19 @@ export const getGeometryStats = (object3D) => {
 		} else if (child.isMesh) {
 			meshes++
 			if (child.geometry) {
+				// Every copy drawn counts, as it does in the bounding box
+				const copies = child.isInstancedMesh ? child.count : 1
+
 				// Count vertices
 				if (child.geometry.attributes.position) {
-					vertices += child.geometry.attributes.position.count
+					vertices += child.geometry.attributes.position.count * copies
 				}
 
 				// Count faces
 				if (child.geometry.index) {
-					faces += child.geometry.index.count / 3
+					faces += child.geometry.index.count / 3 * copies
 				} else if (child.geometry.attributes.position) {
-					faces += child.geometry.attributes.position.count / 3
+					faces += child.geometry.attributes.position.count / 3 * copies
 				}
 			}
 		} else if (child.isLine) {
@@ -170,9 +176,11 @@ export const getGeometryStats = (object3D) => {
 }
 
 /**
- * Compute surface area, volume, and watertightness for a single mesh.
+ * Compute surface area, volume, and watertightness for a single mesh, as it is drawn: in
+ * its pose, and every copy an InstancedMesh draws.
  * Volume uses the signed tetrahedra method (divergence theorem);
- * watertightness uses edge-pair counting on indexed geometry.
+ * watertightness counts the faces at each edge of indexed geometry, as Print check does:
+ * corners in the same place are one, however many times the file stores them.
  * @param {THREE.Mesh} mesh - Mesh to analyze
  * @return {object} { surfaceArea, volume, watertight, boundaryEdges, nonManifoldEdges }
  */
@@ -185,13 +193,11 @@ export const computeMeshStats = (mesh) => {
 		nonManifoldEdges: 0,
 	}
 
-	const geo = mesh.geometry
-	const pos = geo?.attributes?.position
-	if (!pos) return result
+	if (!mesh.geometry?.attributes?.position) return result
 
 	mesh.updateWorldMatrix(true, false)
-	const matrix = mesh.matrixWorld
-
+	const geo = posedGeometry(mesh)
+	const pos = geo.attributes.position
 	const index = geo.index
 	const triCount = index ? index.count / 3 : pos.count / 3
 
@@ -202,64 +208,45 @@ export const computeMeshStats = (mesh) => {
 	const ac = new THREE.Vector3()
 	const cross = new THREE.Vector3()
 
-	let area = 0
-	let signedVolume = 0
+	for (const copy of copiesOf(mesh)) {
+		const matrix = copy ? copy.premultiply(mesh.matrixWorld) : mesh.matrixWorld
+		let signedVolume = 0
+		for (let i = 0; i < triCount; i++) {
+			let iA, iB, iC
+			if (index) {
+				iA = index.getX(i * 3)
+				iB = index.getX(i * 3 + 1)
+				iC = index.getX(i * 3 + 2)
+			} else {
+				iA = i * 3
+				iB = i * 3 + 1
+				iC = i * 3 + 2
+			}
 
-	// Edge map for watertightness — only meaningful for indexed geometry
-	// and only built when mesh is below the size cap.
-	const canCheckWatertight = !!index && triCount <= WATERTIGHT_MAX_TRIANGLES
-	const edgeMap = canCheckWatertight ? new Map() : null
-	const addEdge = (u, v) => {
-		const key = u < v ? `${u}|${v}` : `${v}|${u}`
-		edgeMap.set(key, (edgeMap.get(key) || 0) + 1)
+			vA.fromBufferAttribute(pos, iA)
+			vB.fromBufferAttribute(pos, iB)
+			vC.fromBufferAttribute(pos, iC)
+			vA.applyMatrix4(matrix)
+			vB.applyMatrix4(matrix)
+			vC.applyMatrix4(matrix)
+
+			ab.subVectors(vB, vA)
+			ac.subVectors(vC, vA)
+			result.surfaceArea += ab.cross(ac).length() * 0.5
+
+			cross.crossVectors(vB, vC)
+			signedVolume += vA.dot(cross) / 6
+		}
+		// A mirrored copy's comes out negative
+		result.volume += Math.abs(signedVolume)
 	}
 
-	for (let i = 0; i < triCount; i++) {
-		let iA, iB, iC
-		if (index) {
-			iA = index.getX(i * 3)
-			iB = index.getX(i * 3 + 1)
-			iC = index.getX(i * 3 + 2)
-		} else {
-			iA = i * 3
-			iB = i * 3 + 1
-			iC = i * 3 + 2
-		}
-
-		vA.fromBufferAttribute(pos, iA)
-		vB.fromBufferAttribute(pos, iB)
-		vC.fromBufferAttribute(pos, iC)
-		vA.applyMatrix4(matrix)
-		vB.applyMatrix4(matrix)
-		vC.applyMatrix4(matrix)
-
-		ab.subVectors(vB, vA)
-		ac.subVectors(vC, vA)
-		area += ab.cross(ac).length() * 0.5
-
-		cross.crossVectors(vB, vC)
-		signedVolume += vA.dot(cross) / 6
-
-		if (edgeMap) {
-			addEdge(iA, iB)
-			addEdge(iB, iC)
-			addEdge(iC, iA)
-		}
-	}
-
-	result.surfaceArea = area
-	result.volume = Math.abs(signedVolume)
-
-	if (edgeMap) {
-		let boundary = 0
-		let nonManifold = 0
-		for (const count of edgeMap.values()) {
-			if (count === 1) boundary++
-			else if (count > 2) nonManifold++
-		}
-		result.boundaryEdges = boundary
-		result.nonManifoldEdges = nonManifold
-		result.watertight = boundary === 0 && nonManifold === 0
+	// Only meaningful for indexed geometry, and only counted below the size cap
+	if (index && triCount <= WATERTIGHT_MAX_TRIANGLES) {
+		const { boundaryEdges, nonManifoldEdges, closed } = edgeReport(surfacePart({ isMesh: true, geometry: geo }))
+		result.boundaryEdges = boundaryEdges
+		result.nonManifoldEdges = nonManifoldEdges
+		result.watertight = closed
 	}
 
 	return result

@@ -7,6 +7,7 @@ namespace OCA\ThreeDViewer\Tests\Http;
 require_once __DIR__ . '/HttpTestCase.php';
 
 use OCA\ThreeDViewer\Db\ModelStatMapper;
+use OCA\ThreeDViewer\Service\ModelStatsService;
 use OCP\Constants;
 use OCP\Files\File;
 use OCP\Server;
@@ -26,7 +27,7 @@ class ModelStatsHttpTest extends HttpTestCase
     private static function stats(int $triangles = 12): array
     {
         return [
-            'v' => 1,
+            'v' => ModelStatsService::VERSION,
             'kind' => 'mesh',
             'size' => [120.5, 45.0, 80.0],
             'unit' => ['mm' => 1, 'changeable' => true],

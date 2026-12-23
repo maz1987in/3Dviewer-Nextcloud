@@ -56,9 +56,10 @@ export function useModelStats() {
 			const pos = child.geometry.attributes.position
 			if (!pos) return
 
-			const vertices = pos.count
+			const copies = child.isInstancedMesh ? child.count : 1
+			const vertices = pos.count * copies
 			const idx = child.geometry.index
-			const faces = Math.floor(idx ? idx.count / 3 : pos.count / 3)
+			const faces = Math.floor(idx ? idx.count / 3 : pos.count / 3) * copies
 
 			const stats = computeMeshStats(child)
 
