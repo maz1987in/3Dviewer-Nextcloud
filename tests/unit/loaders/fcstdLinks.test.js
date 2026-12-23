@@ -187,6 +187,25 @@ test('a link group moves what it holds, which is not drawn again outside it', as
 	expect(placed(object3D.children[0])).toEqual([['Plate', [0, 0, 60]], ['Bolt', [20, 0, 60]]])
 })
 
+test('what is in a part, a Body or a plain group in a link group is not drawn again outside it', async () => {
+	const { object3D } = await load(
+		[
+			{ name: 'Part', type: 'App::Part', group: ['Bolt', 'Link'] }, BOLT,
+			{ name: 'Link', type: 'App::Link', properties: link('Bolt', { placement: { at: [40, 0, 0] } }) },
+			{ name: 'Body', type: 'PartDesign::Body', shape: 'Body.brp', group: ['Pad'] },
+			{ name: 'Pad', type: 'PartDesign::Pad', shape: 'Pad.brp' },
+			{ name: 'Folder', type: 'App::DocumentObjectGroup', group: ['Inner'] },
+			{ name: 'Inner', type: 'App::DocumentObjectGroup', group: ['Plate', 'Folder'] }, PLATE,
+			{ name: 'Group', type: 'App::LinkGroup', properties: linkList('ElementList', ['Part', 'Body', 'Folder']), placement: { at: [0, 0, 60] } },
+		],
+		{ Body: { bodyMode: 0 } },
+		{ 'Plate.brp': '0', 'Bolt.brp': '20', 'Body.brp': '80', 'Pad.brp': '80' },
+	)
+
+	expect(object3D.children.map((body) => body.name)).toEqual(['Group'])
+	expect(placed(object3D.children[0]).map(([, corner]) => corner)).toEqual([[20, 0, 60], [60, 0, 60], [80, 0, 60], [0, 0, 60]])
+})
+
 test('a scaled link is drawn at its scale', async () => {
 	const more = '<Property name="ScaleVector" type="App::PropertyVector"><PropertyVector valueX="2" valueY="1" valueZ="3"/></Property>'
 	const { object3D } = await load([BOLT, { name: 'Link', type: 'App::Link', properties: link('Bolt', { more }) }], { Bolt: { visible: false } }, { 'Bolt.brp': '0' })

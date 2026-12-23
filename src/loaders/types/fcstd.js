@@ -7,7 +7,7 @@ import { ERROR_TYPES, modelError, noGeometry } from '../../utils/error-handler.j
 import { getOcct, buildGroupFromOccResult } from '../occt-runtime.js'
 import { setFileProperties } from '../../utils/fileProperties.js'
 import { paintResult, shapeLooks } from '../freecadColours.js'
-import { heldByLinks, linkedParts } from '../freecadLinks.js'
+import { drawnByLinks, linkedParts } from '../freecadLinks.js'
 import { containerPlacements } from '../freecadPlacement.js'
 import { CONTAINER_TYPES, childElements, documentObjects, firstElement, membersOf, numbers, propertyValue, readPlacement, viewProvidersOf } from '../freecadXml.js'
 
@@ -134,12 +134,12 @@ function shownShapeFiles(doc, gui, document = documentObjects(doc), { isDrawn, i
 	}
 
 	const { types, objects } = document
-	const held = heldByLinks(document)
+	const linked = drawnByLinks(document)
 	const shown = new Set()
 	for (const [name, object] of objects) {
 		const part = propertyValue(object, 'Shape')
 		const file = part?.nodeName === 'Part' ? part.getAttribute('file') : null
-		if (!file || held.has(name) || !isDrawn(name)) {
+		if (!file || linked.has(name) || !isDrawn(name)) {
 			continue
 		}
 		if (types.get(name) === 'PartDesign::Body' && !isTipModeBody(name)) {

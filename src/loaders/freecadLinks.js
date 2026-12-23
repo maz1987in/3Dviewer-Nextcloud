@@ -62,12 +62,12 @@ function savedList(object, name, size, entries) {
 
 /**
  * The objects something else draws: a link group its members, and an array of links its
- * elements. They are not drawn on their own as well.
+ * elements.
  *
  * @param {ReturnType<import('./freecadXml.js').documentObjects>} document - Document.xml's objects
  * @return {Set<string>} Their names
  */
-export function heldByLinks({ types, objects }) {
+function heldByLinks({ types, objects }) {
 	const held = new Set()
 	for (const [name, object] of objects) {
 		if (LINK.test(types.get(name) ?? '')) {
@@ -75,6 +75,21 @@ export function heldByLinks({ types, objects }) {
 		}
 	}
 	return held
+}
+
+/**
+ * What is not to be drawn on its own as well: what links hold, and all that is in it.
+ *
+ * @param {ReturnType<import('./freecadXml.js').documentObjects>} document - Document.xml's objects
+ * @return {Set<string>} The objects' names
+ */
+export function drawnByLinks(document) {
+	const drawn = heldByLinks(document)
+	// A set gives what is added to it on the way too, each once
+	for (const name of drawn) {
+		membersOf(document.objects.get(name)).forEach((member) => drawn.add(member))
+	}
+	return drawn
 }
 
 /**
@@ -100,6 +115,7 @@ export function heldByLinks({ types, objects }) {
  */
 export function linkedParts({ types, objects }, { isDrawn, isFlaggedShown, isTipModeBody }, above, entries) {
 	const held = heldByLinks({ types, objects })
+	const drawn = drawnByLinks({ types, objects })
 	const isContainer = (name) => CONTAINER_TYPES.has(types.get(name))
 	let steps = 0
 	let inOtherFiles = 0
@@ -201,7 +217,7 @@ export function linkedParts({ types, objects }, { isDrawn, isFlaggedShown, isTip
 
 	const links = []
 	for (const [name, object] of objects) {
-		if (!LINK.test(types.get(name) ?? '') || /Element/.test(types.get(name)) || held.has(name) || !isDrawn(name)) {
+		if (!LINK.test(types.get(name) ?? '') || /Element/.test(types.get(name)) || drawn.has(name) || !isDrawn(name)) {
 			continue
 		}
 		const parts = []
