@@ -53,6 +53,9 @@ class DotBimLoader extends BaseLoader {
 			throw noGeometry('dotbim', 'dotbim file contains no renderable elements')
 		}
 
+		// A building's Z is up, as in IFC; three.js has Y up
+		group.rotation.x = -Math.PI / 2
+
 		this.logInfo('dotbim model loaded successfully', {
 			schemaVersion: doc.schema_version,
 			meshCount,
