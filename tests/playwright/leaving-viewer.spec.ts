@@ -74,6 +74,71 @@ for (const [name, body] of [['cube.stl', stlCube(10)], ['tri.obj', OBJ]]) {
 	})
 }
 
+const TEXTURES = Array.from({ length: 12 }, (_, i) => `t${i}.png`)
+const TEXTURED: [string, string, string][] = [
+	// The textures are known once the material is in; the glTF names them all itself
+	['chair.obj', `mtllib chair.mtl\n${OBJ}`, 'chair.mtl'],
+	['chair.gltf', JSON.stringify({ asset: { version: '2.0' }, images: TEXTURES.map((uri) => ({ uri })) }), 't11.png'],
+]
+const MTL = TEXTURES.map((name) => `newmtl ${name}\nmap_Kd ${name}`).join('\n')
+
+/** Answers for the files a model names only once `gate` resolves, keeping each one asked for. */
+async function holdCompanions(page: Page, gate: Promise<void>) {
+	const names = ['chair.mtl', ...TEXTURES]
+	const asked: string[] = []
+	const stopped: string[] = []
+	const nameIn = (url: string) => names.find((name, i) => url.endsWith(`/api/file/${8400 + i}`) || url.endsWith(`/dep/${name}`))
+	page.on('request', (request) => { const name = nameIn(request.url()); if (name) asked.push(name) })
+	page.on('requestfailed', (request) => { const name = nameIn(request.url()); if (name) stopped.push(name) })
+	await page.route(/\/api\/files\/find/, (route) => {
+		const name = new URL(route.request().url()).searchParams.get('path')!.split('/').pop()!
+		return route.fulfill(names.includes(name) ? { json: { id: 8400 + names.indexOf(name) } } : { status: 404, json: {} })
+	})
+	await page.route(/\/api\/files\/list/, (route) => route.fulfill({ json: { files: names.map((name, i) => ({ id: 8400 + i, name })), folders: [] } }))
+	await page.route((url) => nameIn(url.href) !== undefined, async (route) => {
+		await gate
+		await route.fulfill({ status: 200, contentType: 'application/octet-stream', body: nameIn(route.request().url()) === 'chair.mtl' ? MTL : 'png' }).catch(() => {})
+	})
+	return { asked, stopped }
+}
+
+for (const [name, body, last] of TEXTURED) {
+	test(`leaving while the files ${name} names download stops them, and asks for no more`, async ({ page }) => {
+		let release = () => {}
+		const gate = new Promise<void>((resolve) => { release = resolve })
+		const { asked, stopped } = await holdCompanions(page, gate)
+		const { errors } = await openViewer(page, server.url, { id: 8304, name, body }, { user: 'alice', loads: false })
+		await expect.poll(() => asked).toContain(last)
+		const before = [...asked]
+
+		await toFileBrowser(page)
+		await expect.poll(() => [...stopped].sort()).toEqual([...before].sort())
+		release()
+		await page.waitForTimeout(1500)
+
+		expect(asked).toEqual(before)
+		await expect(page.locator('.toast')).toHaveCount(0)
+		expect(errors).toEqual([])
+	})
+}
+
+test('closing the light viewer while the files an OBJ names download stops them', async ({ page }) => {
+	let release = () => {}
+	const gate = new Promise<void>((resolve) => { release = resolve })
+	const { asked, stopped } = await holdCompanions(page, gate)
+	const [name, body, last] = TEXTURED[0]
+	const { errors } = await openViewer(page, server.url, { id: 8305, name, body }, { user: null, publicToken: 'leaving', lite: true, loads: false })
+	await expect.poll(() => asked).toContain(last)
+
+	await page.evaluate(() => (document.querySelector('#threedviewer-public') as any).__vue_app__.unmount())
+	await expect.poll(() => stopped).toEqual([last])
+	release()
+	await page.waitForTimeout(1500)
+
+	expect(asked).toEqual([last])
+	expect(errors).toEqual([])
+})
+
 test('leaving while the viewer gets ready starts nothing', async ({ page }) => {
 	await watchPage(page)
 	const { errors } = await openViewer(page, server.url, { id: 8302, name: 'cube.stl', body: stlCube(10) }, { user: 'alice', loads: false })

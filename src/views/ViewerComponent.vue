@@ -1495,11 +1495,14 @@ export default {
 						// is passed here, and on a single-file public share the raw prop is
 						// '/' — which leaves the loader with no extension to dispatch on and
 						// silently drops every dependency it just fetched.
+						// Closing the viewer stops these downloads (beforeUnmount)
+						this.loadController = new AbortController()
 						const result = await loadModelWithDependencies(
 							fileId,
 							this.effectiveFilename,
 							extension,
 							dirPath,
+							{ signal: this.loadController.signal },
 						)
 
 						logger.info('ViewerComponent', 'Multi-file loading successful', { mainFile: result.mainFile?.name })
