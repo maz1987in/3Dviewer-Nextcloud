@@ -20,6 +20,8 @@ export function useTransformGizmo() {
 	let scene = null
 	let orbitControls = null
 	let attachedObject = null
+	// Told whenever the object is moved, by the handles or back by Reset
+	let onMoved = null
 	/**
 	 * Remember an object's transform as the one Reset returns it to: the loader's own
 	 * rotation (3MF is turned Z-up to Y-up) and rescale (FBX and OBJ shrink a large model
@@ -52,6 +54,8 @@ export function useTransformGizmo() {
 			controls = new TransformControls(rawCamera, rawRenderer.domElement)
 			controls.setMode(mode.value)
 			controls.setSize(0.8)
+
+			controls.addEventListener('objectChange', () => onMoved?.())
 
 			// The visual gizmo is a separate Object3D obtained via getHelper()
 			helper = controls.getHelper()
@@ -137,6 +141,7 @@ export function useTransformGizmo() {
 			attachedObject.scale.set(1, 1, 1)
 		}
 		attachedObject.updateMatrixWorld?.(true)
+		onMoved?.()
 		logger.info('useTransformGizmo', 'Transform reset')
 	}
 
@@ -168,6 +173,7 @@ export function useTransformGizmo() {
 		setCamera,
 		rememberTransform,
 		resetTransform,
+		onMove: (callback) => { onMoved = callback },
 		dispose,
 	}
 }

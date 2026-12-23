@@ -2019,13 +2019,14 @@ export default {
 					explodedView.init(modelRoot.value)
 					// The camera was fitted to the parts together, and spread they can leave
 					// the view: fit it again to what is shown, unless a shared link chose the
-					// view. Grid, cut bounds and statistics stay those of the assembled model,
-					// as when Exploded view is switched on by hand, and a thumbnail makes a fit
-					// of its own.
+					// view. Grid and statistics stay those of the assembled model, as when
+					// Exploded view is switched on by hand, and a thumbnail makes a fit of its
+					// own.
 					if (!cameraFromUrl && explodedView.isActive.value && explodedView.factor.value > 0) {
 						modelRoot.value.updateMatrixWorld(true)
 						camera.fitCameraToObject(modelRoot.value)
 					}
+					measureCut()
 
 					// Collect G-code layers for the layer slider (none for other formats)
 					gcodeLayers.init(modelRoot.value)
@@ -3413,6 +3414,7 @@ export default {
 						filename: () => props.filename,
 						fileId: () => props.fileId,
 						renderer: () => renderer.value,
+						onLaid: () => measureCut(),
 						// What a repaired file needs to be saved next to the model, or downloaded
 						// as Export does: saved only where Export's save is offered
 						repairExport: () => ({
@@ -3678,6 +3680,31 @@ export default {
 			}
 			transformGizmo.toggle(toRaw(modelRoot.value))
 		}
+
+		/**
+		 * Spread Cross-Section's sliders over everything shown, as it is placed now: the parts
+		 * moved or taken apart, and a model compared. Measured as the model was opened, a cut at
+		 * zero took away what had left that box.
+		 */
+		function measureCut() {
+			const root = toRaw(modelRoot.value)
+			if (!root || !clippingPlane.isActive.value) {
+				return
+			}
+			const shown = new THREE.Box3().setFromObject(root)
+			const compared = toRaw(comparison.comparisonModel.value)
+			if (compared) {
+				// Over a model that moved, it follows with the next frame
+				comparison.syncOverlay(root)
+				shown.union(new THREE.Box3().setFromObject(compared))
+			}
+			if (!shown.isEmpty()) {
+				clippingPlane.updateBounds(shown)
+			}
+		}
+		// The comparison's own moves measure it as they place the models (fitCameraToModels)
+		watch(() => [clippingPlane.isActive.value, clippingPlane.mode.value, explodedView.factor.value, comparison.comparisonModel.value], measureCut)
+		transformGizmo.onMove(measureCut)
 
 		const setTransformMode = (newMode) => {
 			transformGizmo.setMode(newMode)
@@ -4348,11 +4375,11 @@ export default {
 				camera.fitCameraToObject(object, placed.getCenter(new THREE.Vector3()))
 			}
 			updateGridSize(object)
-			clippingPlane.updateBounds(placed)
 			if (props.showFaceLabels) {
 				faceLabels.addFaceLabels(object, scene.value)
 			}
 			explodedView.init(object)
+			measureCut()
 			clippingPlane.aroundMaterialSwap(() => renderMode.init(object))
 			syncParts()
 			if (props.wireframe) {
@@ -4865,6 +4892,7 @@ export default {
 					}
 
 					camera.frameBox(combinedBox, 1.45)
+					measureCut()
 
 					// Reset flag after positioning is complete
 					if (camera.isPositioningCamera !== undefined) {
@@ -4896,6 +4924,7 @@ export default {
 			versionChanges.value?.clear()
 			if (comparison.comparisonSource.value === 'version') {
 				comparison.syncOverlay(root)
+				measureCut()
 			} else {
 				comparison.setOverlay(false, root, fitCameraToModels, scene.value)
 			}
