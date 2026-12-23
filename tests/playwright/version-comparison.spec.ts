@@ -76,6 +76,51 @@ test('overlay toggles and reports its state', async ({ page }) => {
 	await expect(overlay).toHaveAttribute('aria-pressed', 'false')
 })
 
+test('each button shows whether it is on: Overlay looks different, and a hidden model says so', async ({ page }) => {
+	await mockVersions(page, fixture('owner-two-versions.xml'))
+	await openViewer(page, server.url, MODEL)
+	await versionButton(page).click()
+	await page.locator('.version-row').first().click()
+
+	const button = (name: string) => page.locator('.comparison-controls').getByRole('button', { name, exact: true })
+	/** How a button looks with the pointer and the focus elsewhere, once its colours have settled */
+	const look = async (name: string) => {
+		await page.mouse.move(600, 600)
+		await button(name).evaluate(async (el: HTMLElement) => {
+			el.blur()
+			await Promise.all(el.getAnimations().map((animation) => animation.finished.catch(() => null)))
+		})
+		return button(name).evaluate((el) => `${getComputedStyle(el).backgroundColor} ${getComputedStyle(el).borderColor}`)
+	}
+	await expect(button('Overlay')).toBeVisible()
+	const off = await look('Overlay')
+	await button('Overlay').click()
+	expect(await look('Overlay')).not.toBe(off)
+	await button('Overlay').click()
+	expect(await look('Overlay')).toBe(off)
+
+	for (const name of ['Original', 'Comparison']) {
+		await expect(button(name)).toHaveAttribute('aria-pressed', 'true')
+		const eye = await button(name).locator('path').getAttribute('d')
+		const shown = await look(name)
+		await button(name).click()
+		await expect(button(name)).toHaveAttribute('aria-pressed', 'false')
+		expect(await button(name).locator('path').getAttribute('d')).not.toBe(eye)
+		expect(await look(name)).not.toBe(shown)
+	}
+
+	// Leaving with the open model hidden brings it back: nothing else on the page could
+	const openModelDrawn = () => page.evaluate(() => (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer.modelRoot.visible)
+	expect(await openModelDrawn()).toBe(false)
+	await page.locator('.slide-out-panel').getByRole('button', { name: /^Comparison/ }).click()
+	await expect(page.locator('.comparison-controls')).toHaveCount(0)
+	expect(await openModelDrawn()).toBe(true)
+	await versionButton(page).click()
+	await page.locator('.version-row').first().click()
+	await expect(button('Original')).toHaveAttribute('aria-pressed', 'true')
+	await expect(button('Comparison')).toHaveAttribute('aria-pressed', 'true')
+})
+
 test('Fit Both with Overlay on keeps the overlay and only moves the camera', async ({ page }) => {
 	await mockVersions(page, fixture('owner-two-versions.xml'))
 	await openViewer(page, server.url, MODEL)

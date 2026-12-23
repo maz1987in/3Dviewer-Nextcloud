@@ -319,14 +319,22 @@
 		</div>
 
 		<!-- Comparison controls -->
-		<div v-if="isComparisonMode && hasComparisonModel" class="comparison-controls" :class="{ 'mobile': isMobile }">
+		<div v-if="isComparisonMode && hasComparisonModel" class="comparison-controls tdv-panel--hud" :class="{ 'mobile': isMobile }">
 			<div class="comparison-buttons">
-				<button class="comparison-btn" :title="t('threedviewer', 'Toggle original model')" @click="toggleOriginalModel">
-					<ViewerIcon class="btn-icon" name="visibility" :size="18" />
+				<button type="button"
+					class="comparison-btn"
+					:aria-pressed="originalShown ? 'true' : 'false'"
+					:title="t('threedviewer', 'Toggle original model')"
+					@click="toggleOriginalModel">
+					<ViewerIcon class="btn-icon" :name="originalShown ? 'visibility' : 'visibilityOff'" :size="18" />
 					<span class="btn-text">{{ t('threedviewer', 'Original') }}</span>
 				</button>
-				<button class="comparison-btn" :title="t('threedviewer', 'Toggle comparison model')" @click="toggleComparisonModel">
-					<ViewerIcon class="btn-icon" name="visibility" :size="18" />
+				<button type="button"
+					class="comparison-btn"
+					:aria-pressed="comparisonShown ? 'true' : 'false'"
+					:title="t('threedviewer', 'Toggle comparison model')"
+					@click="toggleComparisonModel">
+					<ViewerIcon class="btn-icon" :name="comparisonShown ? 'visibility' : 'visibilityOff'" :size="18" />
 					<span class="btn-text">{{ t('threedviewer', 'Comparison') }}</span>
 				</button>
 				<!-- Only once Compare has laid the two out: diffStats is filled in after that. Align
@@ -6133,6 +6141,8 @@ export default {
 			onTurntableSaveFailed,
 			onTurntableRecordFailed,
 			overlayActive: comparison.overlayActive,
+			originalShown: comparison.originalShown,
+			comparisonShown: comparison.comparisonShown,
 			versionPicker,
 			startVersionComparison,
 			onVersionPicked,
@@ -7101,8 +7111,6 @@ export default {
 	top: 60px; /* Position below main toolbar */
 	inset-inline-end: 8px;
 	z-index: 10;
-	background: rgb(0 0 0 / 45%);
-	backdrop-filter: blur(8px);
 	padding: 6px 8px;
 	border-radius: 8px;
 	display: flex;
@@ -7110,7 +7118,7 @@ export default {
 	gap: 6px;
 	align-items: center;
 	transition: all 0.3s ease;
-	border: 1px solid rgb(255 255 255 / 10%);
+	border: 1px solid var(--tdv-hud-border);
 	box-shadow: 0 4px 12px rgb(0 0 0 / 15%);
 }
 
@@ -7280,13 +7288,14 @@ export default {
 	max-width: none;
 }
 
+/* Outlined, and filled while what it turns on is on */
 .comparison-btn.comparison-btn {
 	font-size: 11px;
 	line-height: 1;
 	padding: 6px 8px;
-	background: var(--tdv-color-primary);
-	color: #fff;
-	border: none;
+	background: transparent;
+	color: var(--tdv-hud-text);
+	border: 1px solid var(--tdv-hud-text-secondary);
 	border-radius: 6px;
 	cursor: pointer;
 	display: flex;
@@ -7296,9 +7305,14 @@ export default {
 	touch-action: manipulation;
 	min-height: 32px;
 	font-weight: 500;
-	box-shadow: 0 2px 4px rgb(0 0 0 / 10%);
 	position: relative;
 	overflow: hidden;
+}
+
+.comparison-btn.comparison-btn[aria-pressed="true"] {
+	background: var(--tdv-color-primary);
+	color: var(--tdv-color-on-primary);
+	border-color: var(--tdv-color-primary);
 }
 
 .comparison-btn.comparison-btn::before {
@@ -7316,14 +7330,30 @@ export default {
 	inset-inline-start: 100%;
 }
 
-.comparison-btn.comparison-btn:hover {
+.comparison-btn.comparison-btn:hover,
+.comparison-btn.comparison-btn:focus {
+	background: var(--tdv-hud-hover-bg);
+	color: var(--tdv-hud-text);
+}
+
+.comparison-btn.comparison-btn[aria-pressed="true"]:hover,
+.comparison-btn.comparison-btn[aria-pressed="true"]:focus {
 	background: var(--tdv-color-primary-hover);
+	color: var(--tdv-color-on-primary);
+}
+
+.comparison-btn.comparison-btn:hover {
 	transform: translateY(-1px);
 }
 
-.comparison-btn.comparison-btn:focus-visible {
-	outline: 2px solid var(--tdv-color-on-primary);
-	outline-offset: 2px;
+.comparison-btn.comparison-btn:active {
+	background: var(--tdv-hud-hover-bg) !important;
+	color: var(--tdv-hud-text) !important;
+}
+
+.comparison-btn.comparison-btn[aria-pressed="true"]:active {
+	background: var(--tdv-color-primary-hover) !important;
+	color: var(--tdv-color-on-primary) !important;
 }
 
 .btn-icon {
@@ -7393,22 +7423,6 @@ export default {
 	}
 }
 
-/* Dark theme support for comparison controls */
-.theme--dark .comparison-controls {
-	background: rgb(30 30 30 / 80%);
-	border-color: rgb(255 255 255 / 20%);
-	box-shadow: 0 4px 12px rgb(0 0 0 / 30%);
-}
-
-.theme--dark .comparison-btn {
-	background: var(--tdv-color-primary);
-	color: var(--tdv-color-on-primary);
-}
-
-.theme--dark .comparison-btn:hover {
-	background: var(--tdv-color-primary-hover);
-}
-
 /* Accessibility improvements for comparison controls */
 .comparison-btn.comparison-btn:focus-visible {
 	outline: 2px solid var(--tdv-color-primary);
@@ -7423,7 +7437,7 @@ export default {
 	}
 
 	.comparison-controls {
-		border: 2px solid rgb(255 255 255 / 50%);
+		border: 2px solid var(--tdv-hud-text-secondary);
 	}
 }
 
