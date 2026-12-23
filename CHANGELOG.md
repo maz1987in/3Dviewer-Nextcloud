@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.27.0] - 2026-12-23
+
+AutoCAD DWG drawings, OpenSCAD parameter sets, and server thumbnails of textured OBJ models.
+
 ### Added
 - The server draws thumbnails of OBJ models whose MTL file gives them textures, with the textures, so the mobile apps and folders nobody has opened in a browser show them too. A texture is found beside the MTL file or in a folder it names, as a PNG, JPEG or WebP picture of up to 32 MB. A model whose texture is only in a subfolder the MTL file doesn't name, whose materials have bump or specular maps the browser shows, or whose textures are larger together than four pictures of 2048 by 2048 pixels, is still drawn by the browser.
 - OBJ models with an MTL file get their thumbnail from the server, in the colours their materials give, so the mobile apps and folders nobody has opened in a browser show them too. One whose materials are see-through is still drawn by the browser, as is one shared on its own, without its MTL file.
