@@ -355,6 +355,16 @@ export function usePerformance() {
 	}
 
 	/**
+	 * Start counting frames from now: a viewer standing still draws few of them on purpose
+	 * (utils/idleDrawing.js), which says nothing about how fast it can draw. The last count
+	 * stays shown meanwhile.
+	 */
+	const restartFrameCount = () => {
+		lastTime.value = performance.now()
+		frameCount.value = 0
+	}
+
+	/**
 	 * Update performance metrics
 	 * @param {THREE.WebGLRenderer} renderer - WebGL renderer
 	 * @param {THREE.Scene} scene - Three.js scene
@@ -741,6 +751,7 @@ export function usePerformance() {
 		applyPerformanceSettings,
 		startPerformanceMonitoring,
 		updatePerformanceMetrics,
+		restartFrameCount,
 		optimizeLOD,
 		simplifyGeometry,
 		calculatePerformanceScore,

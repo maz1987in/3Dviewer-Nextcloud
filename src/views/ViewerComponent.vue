@@ -287,6 +287,7 @@ import { buildViewUrl, cameraFromScene, cameraToScene, isUsableCamera, takeViewF
 import { copyText } from '../utils/clipboard.js'
 import { showVariant, variantMaterials, variantsOf } from '../utils/materialVariants.js'
 import { createMetalReflections } from '../utils/metalReflections.js'
+import { createIdleDrawing } from '../utils/idleDrawing.js'
 import { createFileSettingsApi } from '../utils/fileSettingsApi.js'
 import { isScanExtension } from '../pointclouds/scanExtensions.js'
 import { isSplatExtension } from '../splats/splatExtensions.js'
@@ -650,6 +651,8 @@ export default {
 			cancelAnimationFrame(this.animationFrameId)
 			this.animationFrameId = null
 		}
+
+		this.idleDrawing?.dispose()
 
 		// Cancel any ongoing loading
 		this.loadingCancelled = true
@@ -1191,7 +1194,9 @@ export default {
 				}
 				this.metalReflections = markRaw(createMetalReflections())
 				this.renderer.setSize(this.$refs.canvas.clientWidth, this.$refs.canvas.clientHeight)
-				this.renderer.setPixelRatio(window.devicePixelRatio)
+				// Many phones have 3 pixels to a CSS pixel: past 2 nobody sees the difference, and
+				// each frame costs more than twice as much
+				this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
 				this.renderer.shadowMap.enabled = false
 				this.renderer.outputColorSpace = THREE.SRGBColorSpace
 
@@ -2000,7 +2005,15 @@ export default {
 			}
 
 			this.animationFrameId = requestAnimationFrame(this.animate)
+			// A picture standing still is drawn a few times a second
+			this.idleDrawing ??= markRaw(createIdleDrawing())
+			const now = performance.now()
+			const moving = (this.animationComposable.mixer.value && this.animationComposable.isPlaying.value) || this.loadingProgress.show || Boolean(this.splatHost?.busy)
+			if (this.idleDrawing.skips(now, moving)) {
+				return
+			}
 			this.drawFrame()
+			this.idleDrawing.drew(now, this.camera)
 		},
 
 		/**

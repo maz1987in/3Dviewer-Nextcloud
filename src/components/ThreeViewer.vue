@@ -1061,6 +1061,7 @@ import { POINT_SIZE } from '../pointclouds/limits.js'
 import { changesOffered } from '../compare/changesOffered.js'
 import { initCache, clearExpired, clearAll, getCacheStats } from '../utils/dependencyCache.js'
 import { createFrameStep } from '../utils/frameStep.js'
+import { createIdleDrawing } from '../utils/idleDrawing.js'
 
 // How long a set of files, each part to its own, shows itself complete before the overlay
 // closes, as a single export does
@@ -1368,7 +1369,9 @@ export default {
 				await setupScene()
 				// The viewer can be closed during any of these waits. What it had is disposed by
 				// then, and nothing is started for it
-				if (unmounted) return
+				if (unmounted) {
+					return
+				}
 
 				// Apply initial theme background to scene
 				if (themeComposable.resolvedTheme.value) {
@@ -1470,7 +1473,9 @@ export default {
 					// Show demo scene when no file is specified
 					await createDemoScene()
 				}
-				if (unmounted) return
+				if (unmounted) {
+					return
+				}
 				// A Cancel pressed while getting ready was for this load; with no file, there was none
 				if (cancelledLoad > loadSerial) {
 					cancelledLoad = null
@@ -1489,7 +1494,9 @@ export default {
 				// Setup event listeners (click for measurement/annotation, resize observer)
 				setupEventListeners()
 			} catch (error) {
-				if (unmounted) return
+				if (unmounted) {
+					return
+				}
 				initializing.value = false // Hide loading on error too
 				logger.error('ThreeViewer', 'Initialization failed', error)
 				// One the error box can word, such as a browser that can't draw, goes there
@@ -2560,9 +2567,19 @@ export default {
 		// Animation loop with FPS throttling
 		let lastFrameTime = 0
 		const frameStep = createFrameStep()
+		const idleDrawing = createIdleDrawing()
+		/** Whether something moves that neither the camera nor anyone's hand on the page tells. */
+		const somethingMoves = () => renderer.value.xr.isPresenting
+			|| isLoading.value
+			|| Boolean(animation.mixer.value && animation.isPlaying.value)
+			|| Boolean(comparison.comparisonMixer.value)
+			|| camera.autoRotate.value
+			|| Boolean(splatHost?.busy)
 		const animate = (time) => {
 			// Asked for by a load or a session that ended after the viewer was closed
-			if (unmounted) return
+			if (unmounted) {
+				return
+			}
 
 			// In a WebXR session the renderer drives the loop via setAnimationLoop;
 			// outside XR we self-schedule with rAF.
@@ -2577,6 +2594,13 @@ export default {
 
 			// Only proceed if camera and renderer are properly initialized
 			if (!camera.camera.value || !camera.controls.value || !renderer.value || !scene.value) {
+				return
+			}
+
+			// A picture standing still is drawn a few times a second
+			if (idleDrawing.skips(time, somethingMoves())) {
+				frameStep(time)
+				performance.restartFrameCount()
 				return
 			}
 
@@ -2635,6 +2659,7 @@ export default {
 
 			// Render scene
 			camera.render(renderer.value, scene.value)
+			idleDrawing.drew(time, camera.camera.value)
 
 			// Render face labels
 			faceLabels.renderLabels(scene.value, camera.camera.value)
@@ -3381,7 +3406,11 @@ export default {
 		})
 		watch(() => comparison.comparisonMode.value, (active) => emit('comparison-active', active))
 		// A model compared can bring companions of its own into the cache
-		watch(() => comparison.comparisonModel.value, (model) => { if (model) updateCacheStats() })
+		watch(() => comparison.comparisonModel.value, (model) => {
+			if (model) {
+				updateCacheStats()
+			}
+		})
 
 		const printCheckActive = computed(() => printCheck.value?.active.value ?? false)
 		// The wall thickness under the pointer, in mm, once a check has run
@@ -6007,6 +6036,7 @@ export default {
 			}
 
 			// Cancel animation loop
+			idleDrawing.dispose()
 			if (animationFrameId.value !== null) {
 				cancelAnimationFrame(animationFrameId.value)
 				animationFrameId.value = null

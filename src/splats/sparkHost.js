@@ -37,7 +37,7 @@ async function settle(spark, scene, camera) {
 /**
  * @param {import('three').Scene} scene - The scene the splat is in
  * @param {import('three').WebGLRenderer} renderer - The renderer that draws it
- * @return {Promise<{spark: object, prepare: function(import('three').Camera): Promise<void>, dispose: function(): void}>} The attachment
+ * @return {Promise<{spark: object, busy: boolean, prepare: function(import('three').Camera): Promise<void>, dispose: function(): void}>} The attachment
  */
 export async function attachSpark(scene, renderer) {
 	const { SparkRenderer } = await import('@sparkjsdev/spark')
@@ -65,6 +65,10 @@ export async function attachSpark(scene, renderer) {
 	return {
 		get spark() {
 			return spark
+		},
+		/** Whether a sort is still to come, which frames drawn meanwhile bring to the screen */
+		get busy() {
+			return Boolean(spark.sorting || spark.sortDirty)
 		},
 		prepare: (camera) => settle(spark, scene, camera),
 		dispose: () => {

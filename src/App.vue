@@ -568,7 +568,9 @@ export default {
 		toolsPanelOpen(open) {
 			this.loadPublicShares()
 			// The panel shows how much the companion cache holds
-			if (open) this.$refs.viewer?.updateCacheStats?.()
+			if (open) {
+				this.$refs.viewer?.updateCacheStats?.()
+			}
 		},
 		grid() { this.savePrefs() },
 		axes() { this.savePrefs() },

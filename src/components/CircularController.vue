@@ -445,6 +445,9 @@ export default {
 			// scene and model, in memory
 			const { signal } = cubeListeners
 
+			// A new graphics context starts with an empty picture
+			canvas.addEventListener('webglcontextrestored', () => { drawnTurn = null })
+
 			// Handle mousedown - start drag or detect click
 			canvas.addEventListener('mousedown', (event) => {
 				const rect = canvas.getBoundingClientRect()
@@ -657,14 +660,21 @@ export default {
 
 		/**
 		 * Animation loop for cube rendering
+		 *
+		 * The cube is drawn only when it has turned: the canvas keeps the last picture.
 		 */
+		let drawnTurn = null
 		const animate = () => {
 			animationFrameId.value = requestAnimationFrame(animate)
 
 			updateCubeOrientation()
 
 			if (cubeRenderer.value && cubeScene.value && cubeCamera.value) {
+				if (drawnTurn?.equals(cubeMesh.value.quaternion)) {
+					return
+				}
 				cubeRenderer.value.render(cubeScene.value, cubeCamera.value)
+				drawnTurn = cubeMesh.value.quaternion.clone()
 			}
 		}
 
