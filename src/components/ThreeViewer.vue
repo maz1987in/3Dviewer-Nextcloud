@@ -747,10 +747,10 @@
 				<p v-if="notesReadOnly" class="canvas-panel-hint">
 					{{ t('threedviewer', 'Measurements you take here aren’t saved.') }}
 				</p>
-				<NoteReviewBar v-if="noteCounts.all > 0"
+				<NoteReviewBar v-if="measurementCounts.all > 0"
 					:model-value="noteFilter"
 					@update:model-value="noteFilter = $event"
-					:counts="noteCounts"
+					:counts="measurementCounts"
 					:show-resolved="sharedNotes.showResolved.value"
 					@update:show-resolved="sharedNotes.setShowResolved" />
 				<div class="measurement-list">
@@ -880,10 +880,10 @@
 				<p v-else-if="!notePlacementHeld" class="canvas-panel-hint">
 					{{ t('threedviewer', 'Click the model to place a note at that point.') }}
 				</p>
-				<NoteReviewBar v-if="noteCounts.all > 0"
+				<NoteReviewBar v-if="annotationCounts.all > 0"
 					:model-value="noteFilter"
 					@update:model-value="noteFilter = $event"
-					:counts="noteCounts"
+					:counts="annotationCounts"
 					:show-resolved="sharedNotes.showResolved.value"
 					@update:show-resolved="sharedNotes.setShowResolved" />
 				<div class="annotation-list">
@@ -3270,7 +3270,8 @@ export default {
 
 		// The notes list's filter, and what each choice would show
 		const noteFilter = ref('all')
-		const noteCounts = computed(() => countByState([...annotation.annotations.value, ...measurement.measurements.value]))
+		const annotationCounts = computed(() => countByState(annotation.annotations.value))
+		const measurementCounts = computed(() => countByState(measurement.measurements.value))
 		const noteMatches = (note) => matchesFilter(note, noteFilter.value)
 
 		// A note nobody can change shows its text with the people it mentions by name
@@ -6271,7 +6272,8 @@ export default {
 			isHighlightedNote,
 			hasThread,
 			noteFilter,
-			noteCounts,
+			annotationCounts,
+			measurementCounts,
 			noteMatches,
 			annotationFieldValue,
 			onAnnotationCardClick,
