@@ -13,7 +13,7 @@ const onCanvasClick = /const onCanvasClick = \(event\) => \{[\s\S]*?\n\t\t\}\n/.
 test('while Print check asks for a face, a click goes to it before any other tool, and stops there', () => {
 	expect(onCanvasClick).toMatch(/if \(printCheck\.value\?\.layAt\(event, camera\.camera\.value\)\) \{\s*return\s*\}/)
 	const lay = onCanvasClick.indexOf('layAt')
-	for (const other of ['handleMeshPickClick', 'measurement.handleClick', 'annotation.handleClick', 'partsApi.value.handleClick']) {
+	for (const other of ['handleMeshPickClick', 'noteFocus.onModelClick', 'partsApi.value.handleClick']) {
 		expect(lay).toBeLessThan(onCanvasClick.indexOf(other))
 	}
 })
