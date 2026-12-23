@@ -12,18 +12,36 @@ jest.mock('../../../src/utils/logger.js', () => ({
 	logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() },
 }))
 
+// Base64 of a picture no browser can show
+const BROKEN = btoa('broken')
+
+/** An <img> answers here as in a browser; jsdom's never does */
+let setSource
+beforeAll(() => {
+	setSource = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src')
+	Object.defineProperty(HTMLImageElement.prototype, 'src', {
+		configurable: true,
+		set(url) {
+			const shown = /^data:image\/(png|jpeg)/.test(url) && !url.endsWith(BROKEN)
+			setTimeout(() => this.dispatchEvent(new Event(shown ? 'load' : 'error')), 0)
+		},
+	})
+})
+afterAll(() => Object.defineProperty(HTMLImageElement.prototype, 'src', setSource))
+
 const SLOTS = ['map', 'normalMap', 'bumpMap', 'specularMap', 'emissiveMap', 'alphaMap', 'aoMap', 'displacementMap', 'envMap']
 
 /**
  * @param {object[]} cubes - As texturedFbx() takes them
  * @param {string[]} [companions] - The pictures beside the file
+ * @param {string[]} [broken] - Those of them that can't be shown
  * @return {Promise<{materials: Record<string, THREE.Material>, context: object}>} Each cube's material
  */
-async function load(cubes, companions = []) {
+async function load(cubes, companions = [], broken = []) {
 	const encoded = new TextEncoder().encode(texturedFbx(cubes))
 	const context = {
 		THREE,
-		additionalFiles: companions.map((name) => new File(['x'], name, { type: 'image/png' })),
+		additionalFiles: companions.map((name) => new File([broken.includes(name) ? 'broken' : 'x'], name, { type: 'image/png' })),
 	}
 	const { object3D } = await new FbxLoader().loadModel(encoded.buffer.slice(0, encoded.byteLength), context)
 	const materials = {}
@@ -88,5 +106,30 @@ describe('an FBX with a picture that is not beside it', () => {
 		const { context } = await load([{ name: 'body', color: AMBER, textures: { DiffuseColor: 'body.png' } }], ['body.png'])
 
 		expect(context.missingTextures).toBeUndefined()
+	})
+
+	it('has none of a picture that is there but can\'t be shown, and names it', async () => {
+		const { materials, context } = await load([
+			{ name: 'body', color: AMBER, textures: { DiffuseColor: 'body.png' } },
+			{ name: 'eye', color: AMBER, textures: { DiffuseColor: 'eye.png' } },
+		], ['body.png', 'eye.png'], ['body.png'])
+
+		expect(materials.body.map).toBeNull()
+		expect(materials.body.color.getHex()).toBe(amber.getHex())
+		expect(materials.eye.map).toBeInstanceOf(THREE.Texture)
+		expect(context.missingTextures).toEqual(['body.png'])
+	})
+
+	it('has none of a picture inside the file in a format browsers don\'t show, and names its texture', async () => {
+		const { materials, context } = await load([
+			{ name: 'body', color: AMBER, textures: { DiffuseColor: 'body.tga' }, embedded: { 'body.tga': btoa('tga') } },
+			{ name: 'eye', color: AMBER, textures: { DiffuseColor: 'eye.png' }, embedded: { 'eye.png': btoa('png') } },
+		])
+
+		expect(materials.body.map).toBeNull()
+		expect(materials.body.color.getHex()).toBe(amber.getHex())
+		expect(materials.eye.map).toBeInstanceOf(THREE.Texture)
+		// All that is known of it is the name the file gives the texture
+		expect(context.missingTextures).toEqual(['DiffuseColor'])
 	})
 })

@@ -412,14 +412,7 @@ class FbxLoader extends BaseLoader {
 		const manager = new THREE.LoadingManager()
 
 		// Every texture goes through this, whatever its extension
-		const missingTextures = new Set()
-		const textures = new FbxTextureLoader(manager, (url) => {
-			const source = this.resolveTextureUrl(url, dataUriMap, additionalFiles)
-			if (!source) {
-				missingTextures.add(requestedFileNames(url)[0])
-			}
-			return source
-		})
+		const textures = new FbxTextureLoader(manager, (url) => this.resolveTextureUrl(url, dataUriMap, additionalFiles))
 		manager.addHandler(/^/, textures)
 		// Should three ever ask for a picture another way, a model still can't make the
 		// browser contact a host of its choosing
@@ -448,33 +441,9 @@ class FbxLoader extends BaseLoader {
 			throw noGeometry('FBX', 'No valid geometry found in FBX file')
 		}
 
-		textures.dropMissing(object3D)
-		if (missingTextures.size > 0) {
-			context.missingTextures = [...missingTextures]
-		}
-
-		// After all textures load, fix colorSpace and colors
-		if (dataUriMap.size > 0) {
-			manager.onLoad = () => {
-				logger.info('FBXLoader', 'All textures loaded, final material adjustment')
-
-				object3D.traverse((child) => {
-					if (child.isMesh && child.material) {
-						const mats = Array.isArray(child.material) ? child.material : [child.material]
-						mats.forEach(mat => {
-							if (mat.map) {
-								mat.map.colorSpace = THREE.SRGBColorSpace
-								mat.map.needsUpdate = true
-								if (mat.color) {
-									mat.color.setRGB(1, 1, 1)
-								}
-
-								mat.needsUpdate = true
-							}
-						})
-					}
-				})
-			}
+		await textures.dropMissing(object3D)
+		if (textures.missing.size > 0) {
+			context.missingTextures = [...textures.missing]
 		}
 
 		// When no texture dependencies resolved at all, treat the model as a clay

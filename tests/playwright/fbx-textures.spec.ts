@@ -55,6 +55,22 @@ test('a part whose picture is missing has the file\'s colour, not a stand-in\'s'
 	expect(errors).toEqual([])
 })
 
+test('a part whose picture can\'t be shown has the file\'s colour', async ({ page }) => {
+	await serveCompanions(page, { 'cut.png': png(16, [40, 40, 200]).subarray(0, 20) })
+	const tga = Buffer.from([0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 24, 0, 200, 40, 40]).toString('base64')
+	const body = texturedFbx([
+		{ name: 'beside', color: RED, textures: { DiffuseColor: 'cut.png' } },
+		{ name: 'inside', color: RED, textures: { DiffuseColor: 'inside.tga' }, embedded: { 'inside.tga': tga } },
+	])
+	await openViewer(page, server.url, { id: 9413, name: 'body.fbx', body }, { user: 'alice', openPanel: false })
+
+	await expect.poll(async () => {
+		const { beside, inside } = await parts(page)
+		return [beside, inside].map(({ pixel: [r, g] }) => r > 90 && r > g * 2)
+	}).toEqual([true, true])
+	await expect(page.getByText('2 textures could not be loaded')).toBeVisible()
+})
+
 test('a part whose normal map is missing is lit as one without', async ({ page }) => {
 	await serveCompanions(page, {})
 	const body = texturedFbx([{ name: 'body', color: RED, textures: { NormalMap: 'normal.png' } }])

@@ -11,6 +11,7 @@ const QUADS = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7,
  * @property {string} name - Of the cube and its material
  * @property {number[]} color - The material's DiffuseColor, 0 to 1
  * @property {Record<string, string>} [textures] - The picture's name, by the property it is on
+ * @property {Record<string, string>} [embedded] - What the file itself holds of a picture, in base64, by its name
  * @property {string} [shading] - The material's ShadingModel, "phong" by default
  */
 
@@ -21,7 +22,7 @@ const QUADS = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7,
 export function texturedFbx(cubes) {
 	const objects = []
 	const connections = []
-	cubes.forEach(({ name, color, textures = {}, shading = 'phong' }, at) => {
+	cubes.forEach(({ name, color, textures = {}, embedded = {}, shading = 'phong' }, at) => {
 		const id = (at + 1) * 1000
 		const corners = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]]
 			.flatMap(([x, y, z]) => [x + at * 1.5, y, z])
@@ -67,7 +68,7 @@ export function texturedFbx(cubes) {
 	Video: ${texture + 1}, "Video::${property}", "Clip" {
 		Type: "Clip"
 		Filename: "C:\\work\\${file}"
-		RelativeFilename: "${file}"
+		RelativeFilename: "${file}"${file in embedded ? `\n		Content: ,\n			"${embedded[file]}"` : ''}
 	}`)
 			connections.push(`	C: "OP",${texture},${id + 2}, "${property}"`, `	C: "OO",${texture + 1},${texture}`)
 		})
