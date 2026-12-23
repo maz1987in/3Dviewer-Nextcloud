@@ -246,3 +246,43 @@ describe('where a measured point lands', () => {
 		expect(point.z).toBeCloseTo(0.5, 2)
 	})
 })
+
+/*
+ * A scan is points and a drawing may be nothing but lines, and both are measured and
+ * annotated. Sized by the meshes alone, which neither has, every marker on them was made
+ * for a model 200 units across: a ball of 3 units on a scan of a 5-unit room.
+ */
+describe.each([
+	['a scan of a room', 5, () => new THREE.Points()],
+	['a scan of a valley', 3000, () => new THREE.Points()],
+	['a drawing of nothing but lines', 5, () => Object.assign(new THREE.LineSegments(), { userData: { tdvDrawn: 'POLYLINE' } })],
+])('marking %s', (_label, size, make) => {
+	function sceneOf() {
+		const { scene, model } = sceneWithModel(1)
+		scene.remove(model)
+		const object = make()
+		object.geometry.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, size, size / 2, size / 4], 3))
+		scene.add(object)
+		// A line that is no part of a drawing, as a toolpath's and a helper's are not
+		scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(size * 100, 0, 0)])))
+		scene.updateMatrixWorld(true)
+		return scene
+	}
+
+	it('sizes a measuring point to it', () => {
+		const scene = sceneOf()
+		const measurement = useMeasurement()
+		measurement.init(scene)
+		measurement.addMeasurementPoint(new THREE.Vector3())
+		expect(markers(scene)[0].radius).toBeCloseTo(size * 0.015, 5)
+	})
+
+	it('sizes a note and its label to it', () => {
+		const scene = sceneOf()
+		const annotation = require('../../src/composables/useAnnotation.js').useAnnotation()
+		annotation.init(scene)
+		const note = annotation.addAnnotationPoint(new THREE.Vector3())
+		expect(note.pointMesh.geometry.parameters.radius).toBeCloseTo(size * 0.015, 5)
+		expect(note.textMesh.geometry.parameters.height).toBeCloseTo(size * 0.04, 5)
+	})
+})

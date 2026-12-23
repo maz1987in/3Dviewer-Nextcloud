@@ -11,6 +11,7 @@ import { VIEWER_CONFIG, MARKER_COLORS } from '../config/viewer-config.js'
 import {
 	calculateModelScale,
 	createTextMesh,
+	getModelMaxDimension,
 	isHelperMesh,
 	isDrawingLine,
 	raycastIntersection,
@@ -214,29 +215,7 @@ export function useAnnotation() {
 	const createAnnotationPoint = (annotation) => {
 		if (!annotationGroup.value) return null
 
-		// Scale point size based on actual model size (percentage of bounding box)
-		let modelMaxDim = modelScale.value / 0.005 // Fallback from modelScale
-
-		if (sceneRef.value) {
-			const box = new THREE.Box3()
-			const meshes = []
-			sceneRef.value.traverse((child) => {
-				if (child.isMesh && !isHelperMesh(child)) {
-					meshes.push(child)
-					const meshBox = new THREE.Box3().setFromObject(child)
-					box.union(meshBox)
-				}
-			})
-
-			if (meshes.length > 0) {
-				const size = new THREE.Vector3()
-				box.getSize(size)
-				const actualMaxDim = Math.max(size.x, size.y, size.z)
-				if (actualMaxDim > 0) {
-					modelMaxDim = actualMaxDim
-				}
-			}
-		}
+		const modelMaxDim = getModelMaxDimension(sceneRef.value, modelScale.value / 0.005)
 
 		// Use a small percentage of the model size for the annotation point radius,
 		// driven by configuration (default ~1.5% of model size, clamped between ~1% and ~3%)
@@ -270,24 +249,7 @@ export function useAnnotation() {
 	// Create text for annotation
 	const createAnnotationText = (annotation) => {
 		try {
-			// Get actual model size from scene bounding box (more accurate than using modelScale)
-			let actualMaxDim = 0
-			if (sceneRef.value) {
-				const box = new THREE.Box3()
-				sceneRef.value.traverse((child) => {
-					if (child.isMesh && !isHelperMesh(child)) {
-						const meshBox = new THREE.Box3().setFromObject(child)
-						box.union(meshBox)
-					}
-				})
-				const size = new THREE.Vector3()
-				box.getSize(size)
-				actualMaxDim = Math.max(size.x, size.y, size.z)
-			}
-
-			// Fallback to calculated modelMaxDim if we couldn't get actual size
-			const calculatedModelMaxDim = modelScale.value / 0.005
-			const modelMaxDim = actualMaxDim > 0 ? actualMaxDim : calculatedModelMaxDim
+			const modelMaxDim = getModelMaxDimension(sceneRef.value, modelScale.value / 0.005)
 
 			// Height as a percentage of the model, matching the measurement labels; width
 			// follows the text. What was here derived a scale from three clamps and then a
