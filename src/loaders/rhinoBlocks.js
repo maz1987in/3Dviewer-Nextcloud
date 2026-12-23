@@ -1,4 +1,5 @@
 import { Matrix4, Object3D } from 'three'
+import { isColouredByParent } from './rhinoColours.js'
 
 /** What the blocks inside blocks may come to, since each level multiplies the next. */
 const MAX_DEPTH = 32
@@ -20,9 +21,11 @@ const MAX_NESTED = 100000
  * @param {object} data - The worker's message it was built from
  * @param {Map<string, Object3D>} contents - The nodes made for the objects inside
  *   definitions, by object ID
+ * @param {(node: Object3D, colour: object) => void} [colourByParent] - Gives a copy of an
+ *   object the colour of the instance it is in, if it takes that
  * @return {boolean} False when a part of a crafted file's nesting was left out
  */
-export function placeBlocks(root, data, contents) {
+export function placeBlocks(root, data, contents, colourByParent = () => {}) {
 	const objects = Array.isArray(data?.objects) ? data.objects : []
 	const layers = Array.isArray(data?.layers) ? data.layers : []
 	const definitions = objects.filter((object) => object.objectType === 'InstanceDefinition')
@@ -35,9 +38,10 @@ export function placeBlocks(root, data, contents) {
 	/**
 	 * @param {object} reference - A block instance
 	 * @param {string[]} path - The definitions it is inside, the outermost first
+	 * @param {object} [parentColour] - The colour of the instance it is in
 	 * @return {?Object3D} Its node; null when it has nothing to draw
 	 */
-	const instanceOf = (reference, path) => {
+	const instanceOf = (reference, path, parentColour) => {
 		const id = reference.geometry?.parentIdefId
 		const xform = reference.geometry?.xform?.array
 		if (!definitionOf.has(id) || xform?.length !== 16) {
@@ -49,12 +53,17 @@ export function placeBlocks(root, data, contents) {
 		}
 		// Counted by the block too: a crafted file may nest blocks that hold nothing
 		nested += path.length > 0 ? 1 : 0
+		const { attributes } = reference
+		const colour = parentColour && isColouredByParent(attributes) ? parentColour : attributes?.drawColor
 		const node = new Object3D()
 		for (const objectId of definitionOf.get(id).attributes?.objectIds ?? []) {
 			const inside = nestedOf.has(objectId)
-				? instanceOf(nestedOf.get(objectId), [...path, id])
+				? instanceOf(nestedOf.get(objectId), [...path, id], colour)
 				: contents.get(objectId)?.clone(true)
 			if (inside) {
+				if (colour) {
+					colourByParent(inside, colour)
+				}
 				node.add(inside)
 				nested += path.length > 0 ? 1 : 0
 			}
@@ -62,7 +71,6 @@ export function placeBlocks(root, data, contents) {
 		if (node.children.length === 0) {
 			return null
 		}
-		const { attributes } = reference
 		node.applyMatrix4(new Matrix4().set(...xform))
 		node.userData.attributes = attributes
 		node.userData.objectType = 'InstanceReference'
