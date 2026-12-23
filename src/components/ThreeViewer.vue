@@ -1341,6 +1341,7 @@ export default {
 			// A comparison on screen: its table is measured again in the new unit
 			if (comparison.diffStats.value) {
 				comparison.setFileUnit(fileUnit.chosen.value)
+				layOtherFileInUnit()
 				comparison.computeDiffStats(modelRoot.value, props.filename || '', modelMillimetresPerUnit.value, diffLabels())
 			}
 		}
@@ -5226,13 +5227,24 @@ export default {
 			try {
 				// First position the models side by side
 				// Pass scene to ensure entire scene hierarchy is validated
-				comparison.fitBothModelsToView(modelRoot.value, comparison.comparisonModel.value, fitCameraToModels, scene.value)
+				comparison.fitBothModelsToView(modelRoot.value, comparison.comparisonModel.value, fitCameraToModels, scene.value, modelMillimetresPerUnit.value)
 			} catch (error) {
 				logger.error('ThreeViewer', 'Failed to fit both models to view', error)
 				// Ensure flag is reset even on error
 				if (camera.isPositioningCamera !== undefined) {
 					camera.isPositioningCamera.value = false
 				}
+			}
+		}
+
+		/**
+		 * The open file's unit changed: another file keeps its own and is drawn in the open
+		 * one's, so it is laid out again, beside it. Its alignment went with the old unit.
+		 */
+		function layOtherFileInUnit() {
+			if (comparison.comparisonSource.value === 'file') {
+				comparison.setOverlay(false, modelRoot.value, fitCameraToModels, scene.value)
+				fitBothModelsToView()
 			}
 		}
 

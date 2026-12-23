@@ -781,8 +781,10 @@ export function useComparison() {
 	 * @param {THREE.Object3D} model2 - Second model
 	 * @param {Function} fitFunction - Function to fit camera to both models
 	 * @param scene
+	 * @param {number} [openMmPerUnit] - Millimetres per scene unit of the first; without it,
+	 *   the two are taken to be in one unit
 	 */
-	const fitBothModelsToView = (model1, model2, fitFunction, scene) => {
+	const fitBothModelsToView = (model1, model2, fitFunction, scene, openMmPerUnit = comparisonMillimetresPerUnit) => {
 		if (!model1 || !model2 || !fitFunction) {
 			return
 		}
@@ -1010,6 +1012,10 @@ export function useComparison() {
 			// Laid out before (Fit Both), the wrapper still holds where that put it: measured from
 			// there, the model would be moved by the same amount again
 			model2Wrapper.position.set(0, 0, 0)
+			// Another file may be in another unit: a glTF in metres beside an STL in millimetres
+			// would be a speck. A version is in the open file's own
+			const unitRatio = comparisonMillimetresPerUnit / openMmPerUnit
+			model2Wrapper.scale.setScalar(comparisonSource.value !== 'version' && Number.isFinite(unitRatio) && unitRatio > 0 ? unitRatio : 1)
 			model2Wrapper.updateMatrix()
 			model2Wrapper.updateMatrixWorld(true)
 
@@ -1478,7 +1484,9 @@ export function useComparison() {
 			const origSize = new THREE.Vector3()
 			const compSize = new THREE.Vector3()
 			if (!origRaw.box.isEmpty()) origRaw.box.getSize(origSize).multiplyScalar(originalMillimetresPerUnit)
-			if (!compRaw.box.isEmpty()) compRaw.box.getSize(compSize).multiplyScalar(comparisonMillimetresPerUnit)
+			// Another file is drawn in the open one's unit (fitBothModelsToView): measured in its own
+			const drawnScale = comparisonSource.value !== 'version' && comparisonModel.value.userData?.comparisonWrapper ? comparisonModel.value.scale.x : 1
+			if (!compRaw.box.isEmpty()) compRaw.box.getSize(compSize).multiplyScalar(comparisonMillimetresPerUnit / drawnScale)
 
 			const origStats = {
 				vertices: origRaw.vertices,

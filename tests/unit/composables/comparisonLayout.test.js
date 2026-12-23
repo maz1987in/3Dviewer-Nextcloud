@@ -72,3 +72,33 @@ test('Fit Both leaves both models on the grid however often it is pressed', asyn
 		expect(worldBox(open).min.y).toBeCloseTo(0, 4)
 	}
 })
+
+const sizeOf = (object) => worldBox(object).getSize(new THREE.Vector3()).toArray()
+
+test('a file in metres stands beside one in millimetres at its true size, and the table still agrees', async () => {
+	const open = model([0, 0, 0], [60, 20, 40])
+	const { comparison, fitBoth } = await beside(open, model([0, 0, 0], [0.06, 0.02, 0.04]), { filename: 'same.glb', openMmPerUnit: 1 })
+
+	const shown = [expect.closeTo(60, 3), expect.closeTo(20, 3), expect.closeTo(40, 3)]
+	expect(sizeOf(comparison.comparisonModel.value)).toEqual(shown)
+	const table = comparison.computeDiffStats(open, 'part.stl', 1)
+	expect(table.comparison.bbox.x).toBeCloseTo(60, 3)
+	expect(table.delta.bboxDiagonal).toBeCloseTo(0, 3)
+
+	// Laid out again, it keeps that size
+	fitBoth()
+	expect(sizeOf(comparison.comparisonModel.value)).toEqual(shown)
+})
+
+test('a unit chosen for the open file changes how large the other stands beside it', async () => {
+	const open = model([0, 0, 0], [2, 2, 2])
+	const { comparison, fitBoth } = await beside(open, model([0, 0, 0], [50.8, 50.8, 50.8]), { openMmPerUnit: 1 })
+	expect(sizeOf(comparison.comparisonModel.value)[0]).toBeCloseTo(50.8, 4)
+
+	// The open file was in inches: the two are the same size
+	comparison.setFileUnit('in')
+	fitBoth(25.4)
+
+	expect(sizeOf(comparison.comparisonModel.value)[0]).toBeCloseTo(2, 4)
+	expect(comparison.computeDiffStats(open, 'part.stl', 25.4).delta.bbox.x).toBeCloseTo(0, 4)
+})
