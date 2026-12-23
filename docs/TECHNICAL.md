@@ -467,6 +467,15 @@ The ThreeDViewer includes a comprehensive performance monitoring and optimizatio
 | **Ultra** | 2.0x | ✅ | ✅ | 120 | High-end gaming PCs |
 | **Auto** | Detected | Detected | Detected | 60 | **Default** - Smart detection |
 
+### Large Models That Draw Slowly
+
+A model of 500,000 faces or more is measured while it is drawn (`useSlowModel.js`; the numbers are `performanceScaling` in `viewer-config.js`): from a second after it is in, the middle one of the times between its frames over two seconds, with no load, texture decoding, export or VR going on. The number of faces alone decides nothing, since a fast computer draws millions of them smoothly.
+
+- **Slow** is under 24 frames a second, or under 80% of "Max Frame Rate" where that is less.
+- **In Auto** the pixel ratio goes to 1, and the model is measured again; still slow, it is drawn with the settings of Low. The mode stays Auto (`reduceAutoQuality`), and a toast says so once.
+- **In a mode someone chose** nothing is changed: a toast suggests a lower mode, once in five minutes.
+- The next model starts with the full quality of the mode chosen, and choosing a mode measures the model again.
+
 ### Browser Capability Detection
 
 #### Scoring System

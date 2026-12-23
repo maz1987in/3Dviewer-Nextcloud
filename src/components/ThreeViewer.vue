@@ -1027,6 +1027,7 @@ import { measurementsFromJson, measurementsToJson } from '../utils/measurementJs
 import { notesFileInModelSpace, notesFileInSceneSpace } from '../utils/notesFileSpace.js'
 import { millimetresPerUnit, millimetresPerFileUnit, defaultDisplayUnit, formatLength, changeDigits } from '../utils/sourceUnits.js'
 import { usePerformance } from '../composables/usePerformance.js'
+import { useSlowModel } from '../composables/useSlowModel.js'
 import { useExport, getGeometryStats } from '../composables/useExport.js'
 import { useModelStats } from '../composables/useModelStats.js'
 import { useProgressiveTextures } from '../composables/useProgressiveTextures.js'
@@ -1174,8 +1175,6 @@ export default {
 		const cacheStats = ref({ enabled: false, count: 0, sizeMB: 0, hits: 0, misses: 0, hitRate: 0 }) // Cache statistics
 		let lastCacheStatsUpdate = 0 // Track last cache stats update time
 		const CACHE_STATS_UPDATE_INTERVAL = 2000 // Update cache stats every 2 seconds (more responsive)
-		const performanceSuggestionCooldown = ref(0)
-		const performanceModeAutoApplied = ref(false)
 		// One-shot viewport mesh-pick mode toggled from the stats panel
 		const isPickingMesh = ref(false)
 
@@ -1254,6 +1253,17 @@ export default {
 		const printCheck = shallowRef(null)
 		const transformGizmo = useTransformGizmo()
 		const webxr = useWebXR({ notify })
+		const slowModel = useSlowModel({
+			performance,
+			getRenderer: () => renderer.value,
+			getMode: () => props.performanceMode,
+			isBusy: () => activeLoad !== null
+				|| progressiveTexturesComposable.loadingTextures.value
+				|| exportComposable.exporting.value
+				|| !!renderer.value?.xr?.isPresenting,
+			notify,
+			t,
+		})
 		// View in AR on a phone (Quick Look on iOS, a WebXR session on Android)
 		const viewInAR = useViewInAR()
 		watch(viewInAR.path, (path) => emit('ar-path-changed', path))
@@ -1662,72 +1672,6 @@ export default {
 			}
 		}
 
-		/**
-		 * Evaluate model complexity and suggest/apply performance mode
-		 * @param {object|null} stats - Model stats (faces used as triangle approximation)
-		 */
-		const evaluatePerformanceScaling = (stats) => {
-			if (!stats) {
-				logger.debug('ThreeViewer', 'Performance scaling: No stats provided')
-				return
-			}
-
-			const scaling = VIEWER_CONFIG.performanceScaling || {}
-			const thresholds = scaling.triangleThresholds || {}
-			const warnThreshold = thresholds.warn ?? 1_000_000
-			const strongThreshold = thresholds.strong ?? 2_000_000
-			const faces = stats.faces || 0
-			const now = Date.now()
-
-			logger.info('ThreeViewer', 'Performance scaling evaluation', {
-				faces,
-				warnThreshold,
-				strongThreshold,
-				cooldownActive: now - performanceSuggestionCooldown.value,
-			})
-
-			// Strong threshold: auto-apply performance mode once per load
-			if (faces >= strongThreshold && !performanceModeAutoApplied.value) {
-				const mode = scaling.autoMode || 'low'
-				logger.info('ThreeViewer', 'Auto-applying performance mode', { faces, mode })
-				if (performance && typeof performance.setPerformanceMode === 'function') {
-					performance.setPerformanceMode(mode, renderer.value)
-					performanceModeAutoApplied.value = true
-					logger.info('ThreeViewer', 'Emitting performance mode toast', { faces, mode })
-					emit('push-toast', {
-						type: 'warning',
-						title: t('threedviewer', 'Performance mode enabled'),
-						message: t('threedviewer', 'Model is heavy (~{faces} faces). Performance mode ({mode}) applied automatically. You can switch back from the toolbar.', {
-							faces: faces.toLocaleString(),
-							mode,
-						}),
-						timeout: 6000,
-					})
-				}
-				return
-			}
-
-			// Warn threshold: suggest once per cooldown window
-			const cooldownMs = scaling.suggestionCooldownMs ?? 300000
-			if (faces >= warnThreshold && now - performanceSuggestionCooldown.value > cooldownMs) {
-				performanceSuggestionCooldown.value = now
-				logger.info('ThreeViewer', 'Emitting performance suggestion toast', { faces, warnThreshold })
-				emit('push-toast', {
-					type: 'info',
-					title: t('threedviewer', 'Heavy model detected'),
-					message: t('threedviewer', 'Model has ~{faces} faces. Enable Performance mode to improve FPS.', {
-						faces: faces.toLocaleString(),
-					}),
-					timeout: 7000,
-				})
-			} else if (faces >= warnThreshold) {
-				logger.debug('ThreeViewer', 'Performance suggestion skipped (cooldown)', {
-					faces,
-					cooldownRemaining: cooldownMs - (now - performanceSuggestionCooldown.value),
-				})
-			}
-		}
-
 		// The plate picked from a sliced 3MF that holds several, for that file only
 		let chosenPlate = null
 
@@ -1748,8 +1692,7 @@ export default {
 				if (cancelledLoad === serial) {
 					throw new DOMException('Aborted', 'AbortError')
 				}
-				// Reset auto performance flags for this load
-				performanceModeAutoApplied.value = false
+				slowModel.reset()
 
 				// Get the filename from props
 				// If filename is not provided, fetch file info from backend
@@ -2083,7 +2026,7 @@ export default {
 					applySourceUnits(filename, modelRoot.value)
 					statsFile = { filename, size: fileSize }
 					const stats = modelStatsComposable.analyzeModel(modelRoot.value, filename, fileSize)
-					evaluatePerformanceScaling(stats)
+					slowModel.watch(stats?.faces ?? 0)
 
 					modelStatsComposable.followPendingTextures(shown, () => modelRoot.value === shown)
 
@@ -2611,6 +2554,7 @@ export default {
 			if (performance && typeof performance.updatePerformanceMetrics === 'function') {
 				performance.updatePerformanceMetrics(renderer.value, scene.value)
 			}
+			slowModel.onFrame(time)
 
 			// Update cache stats periodically (every 5 seconds)
 			if (time - lastCacheStatsUpdate > CACHE_STATS_UPDATE_INTERVAL) {
@@ -5599,6 +5543,7 @@ export default {
 			// Pass renderer to enable smart detection for auto mode
 			// setPerformanceMode already calls applyPerformanceSettings internally
 				performance.setPerformanceMode(mode, renderer.value)
+				slowModel.modeChosen()
 				logger.info('ThreeViewer', 'Performance mode changed', { mode })
 			}
 		})

@@ -165,15 +165,15 @@ export const PERFORMANCE_SETTINGS = {
 }
 
 /**
- * Performance scaling thresholds for large models
+ * When a large model counts as drawing slowly (useSlowModel.js)
  */
 export const PERFORMANCE_SCALING = {
-	triangleThresholds: {
-		warn: 500_000, // show suggestion (lowered for testing)
-		strong: 1_000_000, // auto-enable performance mode (lowered for testing)
-	},
+	watchFromFaces: 500_000, // a smaller model is not measured
+	minFrameRate: 24, // frames a second; under 30, which a device saving its battery is held to
+	settleMs: 1000, // not measured, just after a model is in or its quality changed
+	measureMs: 2000,
+	minFrames: 6, // however long they take
 	suggestionCooldownMs: 5 * 60 * 1000, // avoid spamming suggestions
-	autoMode: 'low', // mode to apply on strong threshold
 }
 
 /**
