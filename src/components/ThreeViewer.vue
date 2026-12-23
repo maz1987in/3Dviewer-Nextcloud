@@ -2,7 +2,7 @@
 	<div ref="container"
 		class="three-viewer"
 		:aria-label="t('threedviewer','3D viewer canvas container')"
-		:class="{ 'mobile': isMobile }">
+		:class="{ 'mobile': isMobile, 'tools-sheet-open': isMobile && toolsPanelOpen }">
 		<!-- Loading state -->
 		<div v-if="isLoading"
 			class="loading"
@@ -314,7 +314,10 @@
 		</div>
 
 		<!-- Comparison controls -->
-		<div v-if="isComparisonMode && hasComparisonModel" class="comparison-controls" :class="{ 'mobile': isMobile }">
+		<div v-if="isComparisonMode && hasComparisonModel"
+			ref="comparisonBar"
+			class="comparison-controls"
+			:class="{ 'mobile': isMobile, 'is-offset': toolsPanelOpen && !isMobile }">
 			<div class="comparison-buttons">
 				<button class="comparison-btn" :title="t('threedviewer', 'Toggle original model')" @click="toggleOriginalModel">
 					<ViewerIcon class="btn-icon" name="visibility" :size="18" />
@@ -378,7 +381,8 @@
 		<!-- Comparison diff overlay (vertex/face/bbox deltas) -->
 		<PrintCheckCard v-if="printCheckActive"
 			:state="printCheckState"
-			:class="{ 'beside-stats': showModelStats && !!modelStats }"
+			:class="{ mobile: isMobile, 'beside-stats': showModelStats && !!modelStats, 'above-performance': performancePanelHeight > 0 }"
+			:style="{ '--performance-panel-height': `${performancePanelHeight}px` }"
 			@close="printCheck.close()"
 			@set-unit="onSetFileUnit"
 			@set-printer="printCheck.setPrinter"
@@ -417,7 +421,8 @@
 		<div
 			v-if="isComparisonMode && hasComparisonModel && diffStats && showDiffOverlay"
 			class="comparison-diff-overlay"
-			:class="{ 'mobile': isMobile, 'is-offset': toolsPanelOpen && !isMobile }">
+			:class="{ 'mobile': isMobile, 'is-offset': toolsPanelOpen && !isMobile }"
+			:style="{ '--comparison-bar-height': `${comparisonBarHeight}px` }">
 			<div class="diff-header">
 				<span class="diff-title">{{ t('threedviewer', 'Scene Diff') }}</span>
 				<button
@@ -594,7 +599,7 @@
 		</div>
 
 		<!-- Performance Stats Overlay (Dev/Debug) -->
-		<div v-if="showPerformanceStats && performance && currentFPS > 0 && !isMobile" class="tdv-hud performance-stats">
+		<div v-if="showPerformanceStats && performance && currentFPS > 0" ref="performancePanel" class="tdv-hud performance-stats">
 			<div class="stats-header">
 				<span class="stats-title">{{ t('threedviewer', 'Performance') }}</span>
 				<button
@@ -654,21 +659,6 @@
 						{{ cacheStats.hitRate.toFixed(1) }}%
 					</span>
 				</div>
-			</div>
-		</div>
-		<!-- Mobile gesture hints -->
-		<div v-if="isMobile && !isLoading && modelRoot" class="mobile-hints">
-			<div class="hint-item">
-				<ViewerIcon class="hint-icon" name="gestureTap" :size="18" />
-				<span class="hint-text">{{ t('threedviewer', 'Drag to rotate') }}</span>
-			</div>
-			<div class="hint-item">
-				<ViewerIcon class="hint-icon" name="gesturePinch" :size="18" />
-				<span class="hint-text">{{ t('threedviewer', 'Pinch to zoom') }}</span>
-			</div>
-			<div class="hint-item">
-				<ViewerIcon class="hint-icon" name="gestureDoubleTap" :size="18" />
-				<span class="hint-text">{{ t('threedviewer', 'Double tap to reset') }}</span>
 			</div>
 		</div>
 
@@ -1002,6 +992,7 @@ import CircularController from './CircularController.vue'
 import { useCamera } from '../composables/useCamera.js'
 import { useModelLoading } from '../composables/useModelLoading.js'
 import { graphicsError, isModelError } from '../utils/error-handler.js'
+import { useElementHeight } from '../composables/useElementHeight.js'
 import { useComparison, MULTI_FILE_FORMATS } from '../composables/useComparison.js'
 import { useTurntable } from '../composables/useTurntable.js'
 import { saveFolder } from '../utils/turntable.js'
@@ -1122,6 +1113,9 @@ export default {
 		// order, so a panel drawn at the same edge is simply not there as far as the user
 		// can tell.
 		toolsPanelOpen: { type: Boolean, default: false },
+		// A phone's width: the cards take the width, and the tools panel is a sheet along the
+		// bottom. For the layout only; the camera is the same everywhere.
+		isMobile: { type: Boolean, default: false },
 	},
 	// Declared and never sent is as misleading as sent and never declared: nine of these
 	// named toolbar actions the viewer stopped emitting long ago, and among them sat the
@@ -1169,7 +1163,16 @@ export default {
 		const aborting = ref(false)
 		const initializing = ref(true) // Show loading during initial setup
 		const animationFrameId = ref(null) // Track animation frame for cleanup
-		const showPerformanceStats = ref(!props.isMobile && typeof window !== 'undefined' && window.innerWidth > 768) // Toggle for performance stats overlay (hidden by default on mobile or small screens)
+		// The performance panel, which the frame rate in the top bar shows and hides. It starts
+		// hidden where it has no room: on a phone, and in a window too short for it and a card
+		// above it, such as a phone held sideways
+		const showPerformanceStats = ref(!props.isMobile && window.innerWidth > 768 && window.innerHeight >= 600)
+		// What stands under the row of comparison buttons, and above the performance panel,
+		// follows their heights: the buttons wrap, and the panel has rows that come and go
+		const comparisonBar = ref(null)
+		const comparisonBarHeight = useElementHeight(comparisonBar)
+		const performancePanel = ref(null)
+		const performancePanelHeight = useElementHeight(performancePanel)
 		const isInitialized = ref(false) // Guard to prevent multiple initializations
 		const cacheStats = ref({ enabled: false, count: 0, sizeMB: 0, hits: 0, misses: 0, hitRate: 0 }) // Cache statistics
 		let lastCacheStatsUpdate = 0 // Track last cache stats update time
@@ -1264,7 +1267,6 @@ export default {
 		watch(webxr.isSupported, (supported) => emit('vrSupportChanged', supported))
 
 		// Computed properties
-		const isMobile = computed(() => camera.isMobile.value)
 		const isLoading = computed(() => initializing.value || modelLoading.isLoading.value)
 		const hasError = computed(() => modelLoading.hasError.value)
 		const canRetry = computed(() => modelLoading.canRetry.value)
@@ -1388,7 +1390,7 @@ export default {
 				}
 				const width = container.value.clientWidth || container.value.offsetWidth || 800
 				const height = container.value.clientHeight || container.value.offsetHeight || 600
-				camera.initCamera(width, height, isMobile.value)
+				camera.initCamera(width, height)
 
 				// Setup controls
 				await camera.setupControls(renderer.value)
@@ -3400,6 +3402,18 @@ export default {
 			}
 		})
 		watch(printCheckActive, (active) => emit('print-check-active', active))
+		// On a phone the statistics lie over every other card, so a tool that starts puts them away
+		watch([measurement.isActive, annotation.isActive, comparison.comparisonMode, printCheckActive], (now, before) => {
+			if (props.isMobile && modelStatsComposable.showStats.value && now.some((active, tool) => active && !before[tool])) {
+				modelStatsComposable.toggleStatsPanel()
+			}
+		})
+		// and the comparison's table waits behind its Diff button, so the two models are seen first
+		watch(comparison.diffStats, (stats, before) => {
+			if (props.isMobile && stats && !before) {
+				comparison.dismissDiffOverlay()
+			}
+		})
 		// Comparing and print-checking at once would measure two models as one
 		watch(() => comparison.comparisonMode.value, (comparing) => {
 			if (comparing) {
@@ -6058,7 +6072,6 @@ export default {
 			initializing,
 
 			// Computed
-			isMobile,
 			isLoading,
 			hasError,
 			canRetry,
@@ -6161,6 +6174,10 @@ export default {
 			performanceModeLabel,
 			currentPixelRatio: performance.currentPixelRatio,
 			showPerformanceStats,
+			comparisonBar,
+			comparisonBarHeight,
+			performancePanel,
+			performancePanelHeight,
 			cacheStats,
 
 			// Animation
@@ -6337,6 +6354,20 @@ export default {
 	overflow: hidden;
 }
 
+/* The model above the tools panel, in the height that leaves, less the panel's round corners */
+.three-viewer.tools-sheet-open {
+	height: calc(100% - var(--tdv-tools-sheet-height) + var(--tdv-radius-dialog));
+	min-height: 0;
+}
+
+/* Shorter than that minimum, a phone held sideways would have the end of every card off
+   the screen, and nowhere to scroll from but the canvas, which turns the model instead */
+@media (height <= 500px) {
+	.three-viewer {
+		min-height: 240px;
+	}
+}
+
 /* Ensure canvas always fills container */
 /* stylelint-disable selector-pseudo-class-no-unknown */
 :deep(canvas) {
@@ -6502,13 +6533,15 @@ export default {
  */
 .model-stats-overlay {
 	position: absolute;
-	top: 80px;
+	top: calc(var(--tdv-topbar-height) + 24px);
 	inset-inline-start: 20px;
 	z-index: 300;
 	display: flex;
 	flex-direction: column;
-	width: 320px;
-	max-height: 600px;
+	width: min(320px, calc(100% - 40px));
+
+	/* Never past the end of the viewer, where its last rows could not be scrolled to */
+	max-height: min(600px, calc(100% - var(--tdv-topbar-height) - 44px));
 }
 
 .stats-panel-header {
@@ -6893,11 +6926,15 @@ export default {
 }
 
 /* Mobile adjustments for stats panel */
+
+/* Over the comparison and Print check, which are at the same place on a phone. Part of the
+   model stays in sight, to pick a mesh on. */
 .model-stats-overlay.mobile {
-	top: 60px;
+	top: calc(var(--tdv-topbar-height) + 10px);
 	inset-inline: 10px;
+	z-index: 310;
 	width: auto;
-	max-height: 500px;
+	max-height: min(60%, calc(100% - var(--tdv-topbar-height) - 20px));
 }
 
 .model-stats-overlay.mobile .stats-panel-header {
@@ -7072,7 +7109,7 @@ export default {
 	position: absolute;
 	top: 60px; /* Position below main toolbar */
 	inset-inline-end: 8px;
-	z-index: 10;
+	z-index: 160; /* Over the 3D controller, which is in this corner right to left */
 	background: rgb(0 0 0 / 45%);
 	backdrop-filter: blur(8px);
 	padding: 6px 8px;
@@ -7084,6 +7121,14 @@ export default {
 	transition: all 0.3s ease;
 	border: 1px solid rgb(255 255 255 / 10%);
 	box-shadow: 0 4px 12px rgb(0 0 0 / 15%);
+	max-width: calc(100% - 16px);
+}
+
+/* Beside the tools panel while it is open: it is where Compare is started. The buttons wrap
+   before they reach the 3D controller, which starts in the other corner. */
+.comparison-controls.is-offset {
+	inset-inline-end: 352px;
+	max-width: max(190px, calc(100% - 352px - 262px));
 }
 
 .comparison-buttons {
@@ -7095,9 +7140,13 @@ export default {
 
 .comparison-diff-overlay {
 	position: absolute;
-	top: 110px; /* Sit just below comparison-controls */
+
+	/* Just below comparison-controls, however many rows its buttons take */
+	--diff-top: calc(64px + var(--comparison-bar-height, 46px));
+
+	top: var(--diff-top);
 	inset-inline-end: 8px;
-	z-index: 10;
+	z-index: 160;
 	background: rgb(0 0 0 / 55%);
 	backdrop-filter: blur(8px);
 	color: #fff;
@@ -7107,7 +7156,15 @@ export default {
 	box-shadow: 0 4px 12px rgb(0 0 0 / 25%);
 	min-width: 250px;
 	max-width: 320px;
+	max-height: calc(100% - var(--diff-top) - 8px);
+	overflow-y: auto;
 	font-size: 11px;
+	display: flex;
+	flex-direction: column;
+}
+
+.comparison-diff-overlay > * {
+	flex-shrink: 0;
 }
 
 /* Beside the tools panel while it is open, as the measurement panel is: under it, the
@@ -7247,6 +7304,21 @@ export default {
 	inset-inline: 8px;
 	min-width: 0;
 	max-width: none;
+	max-height: min(40%, calc(100% - var(--tdv-topbar-height) - var(--comparison-bar-height, 46px) - 16px));
+}
+
+/* Where the card is too short for both, the key to the colours comes before the table: it is
+   what Changes was pressed for */
+.comparison-diff-overlay.mobile .diff-table,
+.comparison-diff-overlay.mobile .diff-aligned {
+	order: 1;
+}
+
+@media (height <= 500px) {
+	.comparison-diff-overlay .diff-table,
+	.comparison-diff-overlay .diff-aligned {
+		order: 1;
+	}
 }
 
 .comparison-btn.comparison-btn {
@@ -7305,61 +7377,16 @@ export default {
 	white-space: nowrap;
 }
 
-/* Mobile-specific styles for comparison controls */
+/* On a phone: across the screen under the bar, wrapping, with buttons a thumb can press.
+   They keep their words, as two of them have the same icon. */
 .comparison-controls.mobile {
-	top: 50px; /* Adjust for mobile toolbar height */
+	top: calc(var(--tdv-topbar-height) + 4px);
 	inset-inline: 4px;
-	flex-direction: row;
-	justify-content: space-between;
-	padding: 6px 8px;
-	border-radius: 8px;
-}
-
-.comparison-controls.mobile .comparison-buttons {
-	flex: 1;
-	justify-content: flex-start;
+	max-width: none;
 }
 
 .comparison-controls.mobile .comparison-btn {
-	font-size: 10px;
-	padding: 6px 8px;
-	min-height: 44px; /* iOS recommended touch target size */
-	border-radius: 6px;
-}
-
-.comparison-controls.mobile .btn-icon {
-	font-size: 14px;
-}
-
-.comparison-controls.mobile .btn-text {
-	font-size: 9px;
-}
-
-/* Landscape mobile optimization */
-@media (width <= 768px) and (orientation: landscape) {
-	.comparison-controls.mobile {
-		top: 40px;
-		inset-inline: 2px;
-		padding: 4px 6px;
-	}
-
-	.comparison-controls.mobile .comparison-btn {
-		padding: 4px 6px;
-		min-height: 36px;
-	}
-}
-
-/* Very small screens */
-@media (width <= 480px) {
-	.comparison-controls.mobile .btn-text {
-		display: none; /* Hide text on very small screens, show only icons */
-	}
-
-	.comparison-controls.mobile .comparison-btn {
-		padding: 8px;
-		min-width: 44px;
-		justify-content: center;
-	}
+	min-height: 44px;
 }
 
 /* Dark theme support for comparison controls */
@@ -7408,46 +7435,6 @@ export default {
 
 	.comparison-controls {
 		transition: none;
-	}
-}
-
-.mobile-hints {
-	position: absolute;
-	bottom: 20px;
-	inset-inline: 20px;
-	display: flex;
-	justify-content: space-around;
-	z-index: 100;
-}
-
-.hint-item {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 5px;
-	color: white;
-	background: rgb(0 0 0 / 70%);
-	padding: 10px;
-	border-radius: 5px;
-}
-
-.hint-icon {
-	font-size: 20px;
-}
-
-.hint-text {
-	font-size: 12px;
-}
-
-@media (width <= 768px) {
-.mobile-hints {
-		flex-direction: column;
-		gap: 10px;
-	}
-
-	.hint-item {
-		flex-direction: row;
-		justify-content: center;
 	}
 }
 
@@ -7771,7 +7758,7 @@ export default {
 		top: calc(var(--tdv-topbar-height) + 10px);
 		inset-inline: 10px;
 		width: auto;
-		max-height: 300px;
+		max-height: min(300px, calc(100% - var(--tdv-topbar-height) - 20px));
 	}
 
 	.canvas-panel-content {

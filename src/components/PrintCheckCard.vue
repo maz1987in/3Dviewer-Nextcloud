@@ -572,21 +572,34 @@ export default {
  */
 .print-check-card {
 	position: absolute;
-	top: 80px;
+	top: calc(var(--tdv-topbar-height) + 24px);
 	inset-inline-start: 20px;
 	z-index: 300;
 	display: flex;
 	flex-direction: column;
-	width: 320px;
-
-	/* Ends above the performance HUD in the bottom corner, which is drawn over it: the
-	   card scrolls instead of putting its last controls under the HUD */
-	max-height: calc(100% - 300px);
+	width: min(320px, calc(100% - 40px));
+	max-height: calc(100% - var(--tdv-topbar-height) - 44px);
 	min-height: 160px;
+}
+
+/* Ends above the performance HUD in the bottom corner, which is drawn over it: the card
+   scrolls instead of putting its last controls under the HUD. 60px is its own distance from
+   the bar, the HUD's from the bottom, and a gap. */
+.print-check-card.above-performance {
+	max-height: calc(100% - var(--tdv-topbar-height) - 60px - var(--performance-panel-height));
 }
 
 .print-check-card.beside-stats {
 	inset-inline-start: 360px;
+	max-height: calc(100% - var(--tdv-topbar-height) - 44px);
+}
+
+/* Across a phone's width, with part of the model in sight below: it is what is coloured */
+.print-check-card.mobile {
+	top: calc(var(--tdv-topbar-height) + 10px);
+	inset-inline: 10px;
+	width: auto;
+	max-height: 60%;
 }
 
 .print-check-header {

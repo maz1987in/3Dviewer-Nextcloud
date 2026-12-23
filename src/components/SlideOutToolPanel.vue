@@ -8,11 +8,6 @@
 	-->
 	<Teleport to="body">
 		<div class="slide-out-panel-wrapper">
-			<!-- Backdrop (mobile only) -->
-			<div v-if="isOpen && isMobile"
-				class="panel-backdrop"
-				@click="closePanel" />
-
 			<!-- Slide-Out Panel -->
 			<transition name="slide-panel">
 				<div v-if="isOpen"
@@ -1190,6 +1185,11 @@ export default {
 		 */
 		watch(isOpen, (open) => {
 			emit(open ? 'panel-opened' : 'panel-closed')
+			// Kept for a desktop window only: on a phone the panel takes half the screen, and
+			// the next model should open in all of it
+			if (props.isMobile) {
+				return
+			}
 			try { localStorage.setItem('3dviewer-panel-open', String(open)) } catch { /* ignore */ }
 		})
 
@@ -1240,7 +1240,7 @@ export default {
 
 		onMounted(() => {
 			try {
-				const savedState = localStorage.getItem('3dviewer-panel-open')
+				const savedState = props.isMobile ? null : localStorage.getItem('3dviewer-panel-open')
 				if (savedState !== null) isOpen.value = savedState === 'true'
 
 				const savedSections = localStorage.getItem('3dviewer-panel-sections')
@@ -1499,18 +1499,6 @@ export default {
 </script>
 
 <style scoped>
-
-/* Backdrop (mobile only) */
-.panel-backdrop {
-	position: fixed;
-	top: 0;
-	inset-inline: 0;
-	bottom: 0;
-	background: rgb(0, 0, 0, 0.5);
-	z-index: 1001;
-	backdrop-filter: blur(4px);
-}
-
 /*
  * The mockup floats this as a card inset from the viewer's edges rather than filling the
  * right side to the corners.
@@ -2304,15 +2292,45 @@ export default {
 	transform: translateX(100%);
 }
 
-/* Mobile Styles */
+/*
+ * On a phone, a sheet along the bottom: over the lower half at most, and with no dimming
+ * behind it. Its controls change the model, so the model stays in sight and in reach above
+ * them (.three-viewer's `tools-sheet-open` in ThreeViewer.vue).
+ */
 .slide-out-panel.mobile {
 	top: auto;
 	inset-inline: 0;
 	bottom: 0;
 	width: 100%;
-	max-height: 70vh;
+	height: var(--tdv-tools-sheet-height);
 	border: none;
 	border-radius: var(--tdv-radius-dialog) var(--tdv-radius-dialog) 0 0;
+}
+
+/* No keyboard to press T on, and the room is the rows' */
+.slide-out-panel.mobile .panel-footer {
+	display: none;
+}
+
+.slide-out-panel.mobile .panel-header {
+	padding: 6px 12px 6px 20px;
+}
+
+.slide-out-panel.mobile .close-btn {
+	width: 44px;
+	height: 44px;
+	border-radius: 22px;
+}
+
+/* A phone held sideways: the card keeps its place, and its height goes to the rows */
+@media (height <= 500px) {
+	.panel-header {
+		padding-block: 2px;
+	}
+
+	.panel-footer {
+		display: none;
+	}
 }
 
 .slide-panel-enter-from.mobile,

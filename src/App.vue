@@ -255,6 +255,7 @@
 					key="three-viewer"
 					ref="viewer"
 					:tools-panel-open="toolsPanelOpen"
+					:isMobile="isMobile"
 					:file-id="currentFileId"
 					:filename="currentFilename"
 					:dir="currentDir"
@@ -330,6 +331,11 @@ import { offToolsFor } from './utils/offTools.js'
 import { listLinkShares, modelPath, pickableShares } from './utils/linkShares.js'
 import { readInitialState } from './utils/initialState.js'
 import { toastMessage } from './utils/error-handler.js'
+
+// At this width the tools panel is a sheet along the bottom, and the cards fill the width
+function isPhoneWidth() {
+	return window.innerWidth <= 768
+}
 
 export default {
 	name: 'App',
@@ -457,7 +463,8 @@ export default {
 			fps: 0,
 			showPerformance: true,
 			showHelp: false,
-			isMobile: false,
+			// Known from the start, as the tools panel asks when it is mounted, before this is
+			isMobile: isPhoneWidth(),
 			showSlicerModal: false,
 			slicerPassthroughFormats: [...SLICER_SETTINGS.passthroughFormats],
 			slicerExportFormat: SLICER_SETTINGS.exportFormat,
@@ -565,6 +572,10 @@ export default {
 	},
 	watch: {
 		toolsPanelOpen() { this.loadPublicShares() },
+		measurementMode(on) { this.makeRoomForTool(on) },
+		annotationMode(on) { this.makeRoomForTool(on) },
+		comparisonMode(on) { this.makeRoomForTool(on) },
+		printCheckActive(on) { this.makeRoomForTool(on) },
 		grid() { this.savePrefs() },
 		axes() { this.savePrefs() },
 		wireframe() { this.savePrefs() },
@@ -1128,6 +1139,15 @@ export default {
 		onToggleStats() {
 		// Toggle the model statistics panel
 			this.$refs.viewer?.toggleModelStats?.()
+			this.makeRoomForTool(this.$refs.viewer?.showModelStats)
+		},
+
+		// A tool that started has a card or buttons of its own, over the model. On a phone the
+		// tools panel takes the room for them, so it goes; beside them, it stays.
+		makeRoomForTool(started) {
+			if (started && this.isMobile) {
+				this.$refs.toolsPanel?.closePanel()
+			}
 		},
 
 		async onExportModel(format, { save = false, shownOnly = false, chosenOnly = false, eachFile = false } = {}) {
@@ -1636,7 +1656,7 @@ export default {
 		},
 		detectMobile() {
 			const wasMobile = this.isMobile
-			this.isMobile = window.innerWidth <= 768
+			this.isMobile = isPhoneWidth()
 			if (this.isMobile && !wasMobile) {
 				this.showController = false
 			}

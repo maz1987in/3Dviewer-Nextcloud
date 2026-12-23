@@ -125,6 +125,10 @@
 	   records the value the panels are positioned against. */
 	--tdv-nc-header-height: 50px;
 
+	/* The tools panel on a phone, where it is a sheet along the bottom. Published for the
+	   viewer, which draws the model in the height the open sheet leaves. */
+	--tdv-tools-sheet-height: 50vh;
+
 	/*
 	 * The sheet asks for 44px. Nextcloud publishes its own clickable area and lets the
 	 * instance set it — a Nextcloud 34 measured here reports 34px — so this follows the
