@@ -109,6 +109,37 @@ test('leaving comparison takes the earlier version out of the scene', async ({ p
 	await expect.poll(meshes).toBe(before)
 })
 
+test('leaving comparison shows the open model again, where it was, with the camera on it', async ({ page }) => {
+	await mockVersions(page, fixture('owner-two-versions.xml'))
+	// A part whose coordinates are far from its file's origin, as one taken out of an assembly
+	const far = stlBoxes([[[460, 280, 50], [540, 320, 70]]])
+	const { errors } = await openViewer(page, server.url, { id: 5156, name: 'part.stl', body: far })
+	const seen = () => page.evaluate(() => {
+		const viewer = (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer
+		const round = (values: number[]) => values.map((value) => Math.round(value * 100) / 100)
+		const model = viewer.modelRoot
+		return {
+			visible: model.visible,
+			position: round(model.position.toArray()),
+			camera: round(viewer.camera.camera.value.position.toArray()),
+			target: round(viewer.camera.controls.value.target.toArray()),
+		}
+	})
+	const before = await seen()
+
+	await versionButton(page).click()
+	await page.locator('.version-row').first().click()
+	await expect.poll(async () => (await seen()).camera).not.toEqual(before.camera)
+	await page.getByRole('button', { name: 'Original' }).click()
+	expect((await seen()).visible).toBe(false)
+	await page.locator('.slide-out-panel').getByRole('button', { name: /^Comparison/ }).click()
+
+	await expect.poll(seen).toEqual(before)
+	await page.waitForTimeout(300)
+	expect(await seen()).toEqual(before)
+	expect(errors).toEqual([])
+})
+
 test('a scan is compared with its earlier version by its points, and laid over it as a ghost of points', async ({ page }) => {
 	const las = fs.readFileSync(path.join(PROJECT_ROOT, 'tests/fixtures/pointclouds/simple.las'))
 	await mockVersions(page, fixture('owner-two-versions.xml'), las)
@@ -760,9 +791,15 @@ test('a view link with Overlay and no Changes keeps its sender\'s camera, not th
 	const view = viewLink({ c: { p: [30, 40, 50], t: [5, 5, 5], z: 1, o: 0 }, v: { s: 'v', i: '1793160498', o: 1 } })
 	const { errors } = await openViewer(page, server.url, MODEL, { user: 'alice', query: `view=${view}` })
 	await expect(page.getByRole('button', { name: 'Overlay' })).toHaveAttribute('aria-pressed', 'true', { timeout: 30000 })
+	const offLink = async () => {
+		const [x, y, z] = await cameraInModel(page)
+		return Math.abs(x - 30) + Math.abs(y - 40) + Math.abs(z - 50)
+	}
+	// Put back a couple of frames after Overlay's fit, which on a busy machine take a while
 	await page.waitForTimeout(500)
-	const [x, y, z] = await cameraInModel(page)
-	expect(Math.abs(x - 30) + Math.abs(y - 40) + Math.abs(z - 50)).toBeLessThan(1)
+	await expect.poll(offLink).toBeLessThan(1)
+	await page.waitForTimeout(300)
+	expect(await offLink()).toBeLessThan(1)
 	expect(errors).toEqual([])
 })
 

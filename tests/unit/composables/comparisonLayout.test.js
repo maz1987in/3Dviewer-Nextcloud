@@ -102,3 +102,61 @@ test('a unit chosen for the open file changes how large the other stands beside 
 	expect(sizeOf(comparison.comparisonModel.value)[0]).toBeCloseTo(2, 4)
 	expect(comparison.computeDiffStats(open, 'part.stl', 25.4).delta.bbox.x).toBeCloseTo(0, 4)
 })
+
+describe('leaving Compare', () => {
+	/** An open model placed on the grid by the viewer, compared and laid out. */
+	async function compared() {
+		const open = model([500, 300, 60], [80, 20, 40])
+		open.position.set(-540, -300, -80)
+		return { open, ...await beside(open, model([0, 0, 0], [80, 20, 40])) }
+	}
+
+	test('puts the open model back where it was, and shows it again', async () => {
+		const { open, comparison, fitBoth } = await compared()
+		expect(open.position.x).not.toBeCloseTo(-540, 1)
+		comparison.toggleOriginalModel(open)
+		// Fit Both is not where it was before
+		fitBoth()
+
+		comparison.clearComparison()
+
+		expect(open.position.toArray()).toEqual([-540, -300, -80])
+		expect(open.visible).toBe(true)
+	})
+
+	test('keeps a move made while comparing', async () => {
+		const { open, comparison } = await compared()
+		open.position.x += 7
+		open.rotation.y = 0.5
+
+		comparison.clearComparison()
+
+		expect(open.position.toArray()).toEqual([expect.closeTo(-533, 6), expect.closeTo(-300, 6), expect.closeTo(-80, 6)])
+		expect(open.rotation.y).toBe(0.5)
+	})
+
+	test('leaves a model that Reset has already put back where it is', async () => {
+		const { open, comparison } = await compared()
+		open.position.set(-540, -300, -80)
+
+		comparison.clearComparison()
+
+		expect(open.position.toArray()).toEqual([-540, -300, -80])
+	})
+
+	test('goes back to where a scan was put when it was turned meanwhile', async () => {
+		const { open, comparison, fitBoth } = await compared()
+		open.position.set(1, 2, 3)
+		comparison.rememberOpenPlace(open)
+		fitBoth()
+
+		comparison.clearComparison()
+
+		expect(open.position.toArray()).toEqual([1, 2, 3])
+	})
+
+	test('leaves a model alone that was never laid out', () => {
+		const comparison = useComparison()
+		expect(() => comparison.clearComparison()).not.toThrow()
+	})
+})

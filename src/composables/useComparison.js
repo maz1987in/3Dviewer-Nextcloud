@@ -16,6 +16,7 @@ import { millimetresPerUnit, viewerScale } from '../utils/sourceUnits.js'
 import { showStandIn, restoreOwnMaterial } from '../utils/materialStandIns.js'
 import { getFileIdByPath, loadModelWithDependencies } from '../loaders/multiFileHelpers.js'
 import { fetchVersion } from '../utils/fileVersions.js'
+import { placeOf, putBack } from '../compare/openPlace.js'
 import { isScanExtension } from '../pointclouds/scanExtensions.js'
 import { SCAN_CEILING_BYTES } from '../pointclouds/limits.js'
 
@@ -81,6 +82,8 @@ export function useComparison() {
 	const overlayActive = ref(false)
 	// What Overlay moved, and where Compare had put it
 	let overlayPlaced = null
+	// Where the open model stood before it was laid out beside another (compare/openPlace.js)
+	let openPlace = null
 	// The ghost's materials: one for meshes, and one for each scan, at its point size
 	let ghostMaterials = []
 	// Millimetres per scene unit of the comparison model, from its own format: it may
@@ -776,6 +779,19 @@ export function useComparison() {
 	}
 
 	/**
+	 * Remember where the open model stands, for leaving Compare to put it back. The first
+	 * layout does this by itself; a scan turned while comparing has a new place.
+	 *
+	 * @param {THREE.Object3D} root - The open model
+	 */
+	const rememberOpenPlace = (root) => {
+		const open = toRaw(root)
+		// Hidden with the comparison bar's button, it is shown again all the same
+		const visible = openPlace?.root === open ? openPlace.visible : open.visible
+		openPlace = { ...placeOf(open), visible }
+	}
+
+	/**
 	 * Fit both models to view
 	 * @param {THREE.Object3D} model1 - First model
 	 * @param {THREE.Object3D} model2 - Second model
@@ -1002,10 +1018,15 @@ export function useComparison() {
 				wrapperInitialPosition: { x: model2Wrapper.position.x, y: model2Wrapper.position.y, z: model2Wrapper.position.z },
 			})
 
+			if (openPlace?.root !== toRaw(model1)) {
+				rememberOpenPlace(model1)
+			}
+
 			// Reset model1 to origin
 			model1.position.x = 0
 			model1.position.y = 0
 			model1.position.z = 0
+			openPlace.laid = model1.position.clone()
 			model1.updateMatrix()
 			model1.updateMatrixWorld(true)
 
@@ -1142,6 +1163,7 @@ export function useComparison() {
 			// the right. The boxes were measured with both at the origin, so a file's own
 			// coordinates, however far off, are taken away with its center
 			model1.position.set(-separation / 2 - center1.x, model1YOffset, -center1.z)
+			openPlace.laid = model1.position.clone()
 			model1.updateMatrix()
 
 			model2Positionable.position.set(separation / 2 - center2.x, model2YOffset, -center2.z)
@@ -1844,6 +1866,11 @@ export function useComparison() {
 			comparisonModel.value = null
 		}
 
+		if (openPlace) {
+			putBack(openPlace)
+			openPlace = null
+		}
+
 		if (comparisonIndicator.value) {
 			comparisonIndicator.value = null
 		}
@@ -1938,6 +1965,7 @@ export function useComparison() {
 		addComparisonIndicator,
 		ensureMatricesValid,
 		fitBothModelsToView,
+		rememberOpenPlace,
 		toggleOriginalModel,
 		toggleComparisonModel,
 		clearComparison,

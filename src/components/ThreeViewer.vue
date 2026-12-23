@@ -3371,6 +3371,29 @@ export default {
 			}
 		})
 		watch(() => comparison.comparisonMode.value, (active) => emit('comparison-active', active))
+		// Leaving Compare puts the open model back where it stood, and the camera with it: Compare
+		// moved both to show two models. At once, before a design drawn again replaces the model
+		let cameraBeforeCompare = null
+		const rememberCamera = () => {
+			const view = camera.camera.value
+			const controls = camera.controls.value
+			cameraBeforeCompare = view && controls
+				? { root: toRaw(modelRoot.value), orthographic: Boolean(view.isOrthographicCamera), position: view.position.clone(), target: controls.target.clone(), zoom: view.zoom }
+				: null
+		}
+		watch(() => comparison.comparisonMode.value, (comparing) => {
+			const before = cameraBeforeCompare
+			if (comparing || !before) {
+				return
+			}
+			cameraBeforeCompare = null
+			const view = camera.camera.value
+			if (before.root === toRaw(modelRoot.value) && view) {
+				// The zoom is the projection's own, which may have been switched meanwhile
+				const zoom = before.orthographic === Boolean(view.isOrthographicCamera) ? before.zoom : view.zoom
+				applyCameraState(view, camera.controls.value, { ...before, zoom })
+			}
+		}, { flush: 'sync' })
 
 		const printCheckActive = computed(() => printCheck.value?.active.value ?? false)
 		// The wall thickness under the pointer, in mm, once a check has run
@@ -4850,6 +4873,10 @@ export default {
 			// Fit function callback
 			// Use requestAnimationFrame to defer camera updates until after current render cycle
 			requestAnimationFrame(() => {
+				// Compare left meanwhile: the camera is back where it was
+				if (!comparison.comparisonModel.value) {
+					return
+				}
 				try {
 					// Set flag to prevent OrbitControls from updating during this operation
 					if (camera.isPositioningCamera !== undefined) {
@@ -5225,6 +5252,9 @@ export default {
 			}
 
 			try {
+				if (cameraBeforeCompare?.root !== toRaw(modelRoot.value)) {
+					rememberCamera()
+				}
 				// First position the models side by side
 				// Pass scene to ensure entire scene hierarchy is validated
 				comparison.fitBothModelsToView(modelRoot.value, comparison.comparisonModel.value, fitCameraToModels, scene.value, modelMillimetresPerUnit.value)
@@ -5263,6 +5293,9 @@ export default {
 			}
 			// An alignment holds through a turn: it is from one root's own space to the other's,
 			// and a turn only turns the roots
+			// The turn gave the scan a new place on the grid, and fitted the camera to it
+			comparison.rememberOpenPlace(root)
+			rememberCamera()
 			const overlay = comparison.overlayActive.value
 			if (overlay) {
 				comparison.setOverlay(false, root, fitCameraToModels, scene.value)
