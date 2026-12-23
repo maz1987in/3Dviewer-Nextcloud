@@ -19,7 +19,7 @@ import { logger } from '../utils/logger.js'
  * @param {function(): ?object} options.getRenderer - The viewer's renderer
  * @param {function(): string} options.getMode - The performance mode chosen
  * @param {function(): boolean} options.isBusy - Whether something else is slowing the frames
- *   down or setting their pace: a load, textures decoding, an export, VR
+ *   down or setting their pace: a load, textures arriving, an export, VR
  * @param {function(object): void} options.notify - Shows a toast
  * @param {function(string, string): string} options.t - Translates
  * @return {{watch: function(number): void, onFrame: function(number): void, modeChosen: function(): void, reset: function(): void}} See each

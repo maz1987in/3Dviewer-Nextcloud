@@ -469,7 +469,7 @@ The ThreeDViewer includes a comprehensive performance monitoring and optimizatio
 
 ### Large Models That Draw Slowly
 
-A model of 500,000 faces or more is measured while it is drawn (`useSlowModel.js`; the numbers are `performanceScaling` in `viewer-config.js`): from a second after it is in, the middle one of the times between its frames over two seconds, with no load, texture decoding, export or VR going on. The number of faces alone decides nothing, since a fast computer draws millions of them smoothly.
+A model of 500,000 faces or more is measured while it is drawn (`useSlowModel.js`; the numbers are `performanceScaling` in `viewer-config.js`): from a second after it is in, the middle one of the times between its frames over two seconds, with no load, export or VR going on and no texture still arriving (waited for up to eight seconds). The number of faces alone decides nothing, since a fast computer draws millions of them smoothly.
 
 - **Slow** is under 24 frames a second, or under 80% of "Max Frame Rate" where that is less.
 - **In Auto** the pixel ratio goes to 1, and the model is measured again; still slow, it is drawn with the settings of Low. The mode stays Auto (`reduceAutoQuality`), and a toast says so once.

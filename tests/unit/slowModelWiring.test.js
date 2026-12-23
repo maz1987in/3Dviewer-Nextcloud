@@ -23,6 +23,10 @@ test('a model is watched once it has been measured, and each drawn frame counts'
 	expect(between('const animate = (time) =>', 'const setupEventListeners')).toMatch(/camera\.render\([\s\S]*slowModel\.onFrame\(time\)/)
 })
 
+test('it is not measured while its textures are still arriving', () => {
+	expect(between('const slowModel = useSlowModel({', 'notify,')).toContain('modelStatsComposable.texturesArriving()')
+})
+
 test('nothing sets a mode from the number of faces', () => {
 	expect(viewer).not.toMatch(/evaluatePerformanceScaling|strongThreshold/)
 	expect(viewer).not.toMatch(/setPerformanceMode\('low'/)

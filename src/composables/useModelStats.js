@@ -306,6 +306,12 @@ export function useModelStats() {
 	}
 
 	/**
+	 * Whether textures of the model shown are still being waited for
+	 * @return {boolean} True until they are in or given up on
+	 */
+	const texturesArriving = () => textureTimer !== null
+
+	/**
 	 * Toggle statistics panel visibility
 	 */
 	const toggleStatsPanel = () => {
@@ -457,6 +463,7 @@ export function useModelStats() {
 		analyzeModel,
 		refreshMaterials,
 		followPendingTextures,
+		texturesArriving,
 		getMaterials,
 		getTextures,
 		getGeometryStats,

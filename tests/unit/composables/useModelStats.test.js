@@ -76,14 +76,17 @@ describe('textures that arrive after the model', () => {
 		const reads = mesh.geometry.attributes.position.getX.mock.calls.length
 		expect(reads).toBeGreaterThan(0)
 
+		expect(stats.texturesArriving()).toBe(false)
 		stats.followPendingTextures(mesh)
 		jest.advanceTimersByTime(3000)
 		expect(stats.modelStats.value.texturePendingCount).toBe(1)
+		expect(stats.texturesArriving()).toBe(true)
 		image.width = 64
 		image.height = 32
 		jest.advanceTimersByTime(1000)
 
 		expect(stats.modelStats.value.texturePendingCount).toBe(0)
+		expect(stats.texturesArriving()).toBe(false)
 		expect(stats.modelStats.value.textures[0]).toMatchObject({ width: 64, height: 32 })
 		expect(mesh.geometry.attributes.position.getX.mock.calls.length).toBe(reads)
 		// The part someone picked meanwhile stays picked
@@ -100,6 +103,7 @@ describe('textures that arrive after the model', () => {
 		jest.advanceTimersByTime(8000)
 
 		expect(jest.getTimerCount()).toBe(0)
+		expect(stats.texturesArriving()).toBe(false)
 	})
 
 	test('are not read into the statistics of the next model', () => {

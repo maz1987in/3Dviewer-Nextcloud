@@ -1258,7 +1258,7 @@ export default {
 			getRenderer: () => renderer.value,
 			getMode: () => props.performanceMode,
 			isBusy: () => activeLoad !== null
-				|| progressiveTexturesComposable.loadingTextures.value
+				|| modelStatsComposable.texturesArriving()
 				|| exportComposable.exporting.value
 				|| !!renderer.value?.xr?.isPresenting,
 			notify,
