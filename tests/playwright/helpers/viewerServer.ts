@@ -17,7 +17,7 @@ export const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.
 export type ViewerModel = { id: number, name: string, body: string | Buffer }
 /**
  * `query` is added to the page's own address, as a link's parameters would be; `notes`
- * are the shared notes the server answers with for a logged-in user. The tools panel is
+ * are the shared notes the server answers with. The tools panel is
  * opened once the model is in, unless `openPanel` is false: opening it moves the focus.
  *
  * `lite` serves the page a public link to a single file gets, where the light viewer
@@ -165,7 +165,7 @@ export async function openViewer(page: Page, url: string, model: ViewerModel, vi
 	await page.route(/\/(api|public)\/notes\//, (route) => route.fulfill({
 		status: 200,
 		contentType: 'application/json',
-		body: JSON.stringify(viewer.publicToken ? { ocs: { data: { canEdit: false, notes: [] } } } : { canEdit: true, notes: viewer.notes ?? [], private: [] }),
+		body: JSON.stringify(viewer.publicToken ? { canEdit: false, notes: viewer.notes ?? [] } : { canEdit: true, notes: viewer.notes ?? [], private: [] }),
 	}))
 
 	// The file's saved unit and up; every save is recorded in `unitPuts`
