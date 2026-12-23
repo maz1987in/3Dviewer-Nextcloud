@@ -1343,7 +1343,10 @@
     "Saved as the set “{name}”.": "已另存為參數集「{name}」。",
     "The JSON file beside the design holds something else, so the set was not saved in it.": "設計旁的 JSON 檔案包含其他內容，因此未將參數集儲存到其中。",
     "The set could not be saved. Check that you have space and can change files in this folder, then try again.": "無法儲存參數集。請確認您有足夠的空間且可以變更此資料夾中的檔案，然後再試一次。",
-    "STL, PLY and 3MF files, and Send to Slicer, have Z up, as chosen in Print check.": "STL、PLY 和 3MF 檔案以及「傳送至切片軟體」皆依列印檢查中的選擇，Z 軸朝上。"
+    "STL, PLY and 3MF files, and Send to Slicer, have Z up, as chosen in Print check.": "STL、PLY 和 3MF 檔案以及「傳送至切片軟體」皆依列印檢查中的選擇，Z 軸朝上。",
+    "Too large to send by link, so it was downloaded. Open it in {name}.": "檔案太大，無法透過連結傳送，因此已下載。請在 {name} 中開啟。",
+    "Model sent to the slicer": "模型已傳送至切片軟體",
+    "File downloaded": "檔案已下載"
   },
   "pluralForm": "nplurals=1; plural=0;"
 }

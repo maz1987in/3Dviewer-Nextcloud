@@ -1266,6 +1266,9 @@ OC.L10N.register(
     "Saved as the set “{name}”." : "“{name}” kümesi olarak kaydedildi.",
     "The JSON file beside the design holds something else, so the set was not saved in it." : "Tasarımın yanındaki JSON dosyası başka bir şey içeriyor, bu yüzden küme ona kaydedilmedi.",
     "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "Küme kaydedilemedi. Boş alanınız olduğunu ve bu klasördeki dosyaları değiştirebildiğinizi denetleyip yeniden deneyin.",
-    "STL, PLY and 3MF files, and Send to Slicer, have Z up, as chosen in Print check." : "STL, PLY ve 3MF dosyalarında ve Dilimleyiciye gönder’de Z yukarıdır; Baskı denetimi’nde seçildiği gibi."
+    "STL, PLY and 3MF files, and Send to Slicer, have Z up, as chosen in Print check." : "STL, PLY ve 3MF dosyalarında ve Dilimleyiciye gönder’de Z yukarıdır; Baskı denetimi’nde seçildiği gibi.",
+    "Too large to send by link, so it was downloaded. Open it in {name}." : "Bağlantıyla gönderilemeyecek kadar büyük olduğundan indirildi. {name} ile açın.",
+    "Model sent to the slicer" : "Model dilimleyiciye gönderildi",
+    "File downloaded" : "Dosya indirildi"
 },
 "nplurals=2; plural=(n > 1);");

@@ -1266,6 +1266,9 @@ OC.L10N.register(
     "Saved as the set “{name}”." : "Als Satz „{name}“ gespeichert.",
     "The JSON file beside the design holds something else, so the set was not saved in it." : "Die JSON-Datei neben dem Entwurf enthält etwas anderes, daher wurde der Satz nicht darin gespeichert.",
     "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "Der Satz konnte nicht gespeichert werden. Prüfen Sie, ob Sie genug Speicherplatz haben und Dateien in diesem Ordner ändern dürfen, und versuchen Sie es erneut.",
-    "STL, PLY and 3MF files, and Send to Slicer, have Z up, as chosen in Print check." : "STL-, PLY- und 3MF-Dateien sowie „An Slicer senden“ haben Z oben, wie in der Druckprüfung gewählt."
+    "STL, PLY and 3MF files, and Send to Slicer, have Z up, as chosen in Print check." : "STL-, PLY- und 3MF-Dateien sowie „An Slicer senden“ haben Z oben, wie in der Druckprüfung gewählt.",
+    "Too large to send by link, so it was downloaded. Open it in {name}." : "Zu groß zum Senden per Link, daher wurde die Datei heruntergeladen. Öffne sie in {name}.",
+    "Model sent to the slicer" : "Modell an den Slicer gesendet",
+    "File downloaded" : "Datei heruntergeladen"
 },
 "nplurals=2; plural=(n != 1);");

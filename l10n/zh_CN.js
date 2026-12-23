@@ -1266,6 +1266,9 @@ OC.L10N.register(
     "Saved as the set “{name}”." : "已另存为参数集“{name}”。",
     "The JSON file beside the design holds something else, so the set was not saved in it." : "设计旁边的 JSON 文件包含其他内容，因此未将参数集保存到其中。",
     "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "无法保存参数集。请检查是否有足够空间以及是否可以更改此文件夹中的文件，然后重试。",
-    "STL, PLY and 3MF files, and Send to Slicer, have Z up, as chosen in Print check." : "STL、PLY 和 3MF 文件以及“发送到切片软件”均按打印检查中的选择，Z 轴向上。"
+    "STL, PLY and 3MF files, and Send to Slicer, have Z up, as chosen in Print check." : "STL、PLY 和 3MF 文件以及“发送到切片软件”均按打印检查中的选择，Z 轴向上。",
+    "Too large to send by link, so it was downloaded. Open it in {name}." : "文件太大，无法通过链接发送，因此已下载。请在 {name} 中打开。",
+    "Model sent to the slicer" : "模型已发送到切片软件",
+    "File downloaded" : "文件已下载"
 },
 "nplurals=1; plural=0;");

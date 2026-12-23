@@ -1266,6 +1266,9 @@ OC.L10N.register(
     "Saved as the set “{name}”." : "Zapisano jako zestaw „{name}”.",
     "The JSON file beside the design holds something else, so the set was not saved in it." : "Plik JSON obok projektu zawiera coś innego, więc zestaw nie został w nim zapisany.",
     "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "Nie udało się zapisać zestawu. Sprawdź, czy masz wolne miejsce i możesz zmieniać pliki w tym folderze, a potem spróbuj ponownie.",
-    "STL, PLY and 3MF files, and Send to Slicer, have Z up, as chosen in Print check." : "Pliki STL, PLY i 3MF oraz Wyślij do slicera mają Z w górę, jak wybrano w Kontroli wydruku."
+    "STL, PLY and 3MF files, and Send to Slicer, have Z up, as chosen in Print check." : "Pliki STL, PLY i 3MF oraz Wyślij do slicera mają Z w górę, jak wybrano w Kontroli wydruku.",
+    "Too large to send by link, so it was downloaded. Open it in {name}." : "Plik jest za duży, aby wysłać go linkiem, więc został pobrany. Otwórz go w {name}.",
+    "Model sent to the slicer" : "Model wysłany do slicera",
+    "File downloaded" : "Plik pobrany"
 },
 "nplurals=4; plural=(n==1 ? 0 : (n%10>=2 && n%10<=4) && (n%100<12 || n%100>14) ? 1 : n!=1 && (n%10>=0 && n%10<=1) || (n%10>=5 && n%10<=9) || (n%100>=12 && n%100<=14) ? 2 : 3);");

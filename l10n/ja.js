@@ -1266,6 +1266,9 @@ OC.L10N.register(
     "Saved as the set “{name}”." : "セット「{name}」として保存しました。",
     "The JSON file beside the design holds something else, so the set was not saved in it." : "デザインの横にある JSON ファイルには別の内容が入っているため、セットは保存されませんでした。",
     "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "セットを保存できませんでした。空き容量と、このフォルダーのファイルを変更する権限があることを確認してから、もう一度お試しください。",
-    "STL, PLY and 3MF files, and Send to Slicer, have Z up, as chosen in Print check." : "STL・PLY・3MFファイルと「スライサーに送信」は、プリントチェックで選んだとおりZ軸が上になります。"
+    "STL, PLY and 3MF files, and Send to Slicer, have Z up, as chosen in Print check." : "STL・PLY・3MFファイルと「スライサーに送信」は、プリントチェックで選んだとおりZ軸が上になります。",
+    "Too large to send by link, so it was downloaded. Open it in {name}." : "リンクで送信するには大きすぎるため、ダウンロードしました。{name}で開いてください。",
+    "Model sent to the slicer" : "モデルをスライサーに送信しました",
+    "File downloaded" : "ファイルをダウンロードしました"
 },
 "nplurals=1; plural=0;");

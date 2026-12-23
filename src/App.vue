@@ -1210,8 +1210,8 @@ export default {
 			// Show success toast
 			this.pushToast({
 				message: method === 'url-scheme'
-					? 'Model sent to slicer'
-					: 'STL downloaded successfully',
+					? this.t('threedviewer', 'Model sent to the slicer')
+					: this.t('threedviewer', 'File downloaded'),
 				type: 'success',
 				duration: 3000,
 			})

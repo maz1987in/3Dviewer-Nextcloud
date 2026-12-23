@@ -538,26 +538,30 @@ export default {
 					return
 				}
 
-				if (slicer.supportLevel === 'download-only') {
+				// Downloads the file for the person to open by hand, saying why
+				const handOver = async (message) => {
 					exporting.value = true
 					downloadBlob(blob, filename)
 					slicerIntegration.saveLastUsedSlicer(slicerId)
-					exportMessage.value = t('threedviewer', '{name} cannot open a file from a Nextcloud link, so it was downloaded. Open it in {name}.', { name: slicer.name })
-					logger.info('SlicerModal', 'Downloaded for a slicer no link opens', { slicerId, filename })
+					exportMessage.value = message
+					logger.info('SlicerModal', 'Downloaded, to open by hand', { slicerId, filename })
 					await new Promise(resolve => setTimeout(resolve, 3500))
 					if (stale()) {
 						return
 					}
 					emit('success', { slicerId, method: 'download' })
 					exporting.value = false
+				}
+
+				if (slicer.supportLevel === 'download-only') {
+					await handOver(t('threedviewer', '{name} cannot open a file from a Nextcloud link, so it was downloaded. Open it in {name}.', { name: slicer.name }))
 					return
 				}
 
 				// Check size before uploading
 				const sizeMB = blob.size / 1024 / 1024
 				if (sizeMB > 50) {
-					errorMessage.value = t('threedviewer', 'File too large ({size}MB). Maximum is 50MB.', { size: sizeMB.toFixed(1) })
-					exporting.value = false
+					await handOver(t('threedviewer', 'Too large to send by link, so it was downloaded. Open it in {name}.', { name: slicer.name }))
 					return
 				}
 
