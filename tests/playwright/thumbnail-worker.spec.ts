@@ -407,6 +407,15 @@ Connections:  {
 <IndexedFaceSet coordIndex="0 1 2 -1" solid="false"><Coordinate point="0 0 0 1 0 0 0 1 0"/></IndexedFaceSet>
 </Shape></Scene></X3D>
 `,
+  // Solids, numbers with commas, colours on faces, and copies, which the worker's own parser reads too
+  'copies.x3d': `<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Interchange" version="3.3"><Scene>
+<Transform DEF="Part"><Shape DEF="Block"><Appearance><Material diffuseColor="0.8, 0.05, 0.05"/></Appearance><Box size="1 1 1"/></Shape></Transform>
+<Transform translation="2, 0, 0"><Shape USE="Block"/></Transform>
+<Transform translation="4 0 0"><Transform USE="Part"/></Transform>
+<Transform translation="0 2 0"><Shape><IndexedTriangleSet colorPerVertex="false" index="0 1 2 0 2 3"><Coordinate point="-0.5 -0.5 0, 4.5 -0.5 0, 4.5 0.5 0, -0.5 0.5 0"/><Color color="0.8 0.05 0.05, 0.8 0.05 0.05"/></IndexedTriangleSet></Shape></Transform>
+</Scene></X3D>
+`,
   'triangle.dae': `<?xml version="1.0" encoding="utf-8"?>
 <COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">
 <asset><up_axis>Y_UP</up_axis></asset>
@@ -533,6 +542,7 @@ const SAMPLES: Sample[] = [
   { name: 'vrml', extension: 'vrml', files: [`${GENERATED}triangle.vrml`] },
   // The XML formats, parsed with the worker's own DOMParser
   { name: 'x3d', extension: 'x3d', files: [`${GENERATED}triangle.x3d`] },
+  { name: 'x3d copies', extension: 'x3d', files: [`${GENERATED}copies.x3d`] },
   { name: 'dae', extension: 'dae', files: [`${GENERATED}triangle.dae`] },
   { name: 'amf', extension: 'amf', files: [`${GENERATED}triangle.amf`] },
   { name: '3mf', extension: '3mf', files: [`${GENERATED}triangle.3mf`] },
@@ -907,6 +917,19 @@ test.describe('thumbnail worker', () => {
       expect(stats).toMatchObject({ kind: 'mesh', parts: 2, unit: { mm: 10, changeable: false } })
       expect(stats.size.map((length: number) => Math.round(length * 1000) / 1000)).toEqual([10, 5, 10])
       expect(stats.textures).toBe(1)
+    })
+
+    test('an x3d counts its copies as parts', async ({ page }) => {
+      await openHarness(page, server.origin, appRoot)
+      const sample = SAMPLES.find(s => s.name === 'x3d copies')
+
+      const { stats } = await measureSample(page, appRoot, sample)
+      const outcome = await renderSample(page, appRoot, sample)
+
+      expect(stats).toMatchObject({ kind: 'mesh', parts: 4, triangles: 3 * 12 + 2 })
+      expect(stats.size).toEqual([5, 3, 1])
+      // Every one of them red
+      expect(outcome.mean[0]).toBeGreaterThan(Math.max(outcome.mean[1], outcome.mean[2]) * 2)
     })
 
     test('a loose usd stage is measured with the layers it references, in its unit, with their texture', async ({ page }) => {

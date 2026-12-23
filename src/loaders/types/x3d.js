@@ -1,7 +1,12 @@
 import { BaseLoader, requestedFileNames } from '../BaseLoader.js'
+import { GEOMETRY_NODES, numbersOf, readGeometry } from '../x3dGeometry.js'
 import { noGeometry, unreadable } from '../../utils/error-handler.js'
 import { decodeTextFromBuffer } from '../../utils/fileHelpers.js'
 import { logger } from '../../utils/logger.js'
+
+// Nodes a file's copies (`USE`) may add up to. Copies of copies multiply, so a file of a few
+// lines could ask for billions
+const MAX_COPIED_NODES = 100000
 
 /**
  * X3D loader class — parses X3D/XML files into Three.js geometry
@@ -54,13 +59,23 @@ class X3dLoader extends BaseLoader {
 			}
 		}
 
-		// DEF/USE registry for shared nodes (textures, materials, etc.)
-		const defRegistry = new Map()
+		const file = {
+			uses: this.findCopied(sceneEl),
+			// Nodes read inside a copy, and how many copies deep the reading is
+			copied: 0,
+			copying: 0,
+			// The nodes from the Scene to the one being read
+			path: [],
+			// What was made of a node, for its copies to share
+			made: new Map(),
+		}
 
 		const rootGroup = new THREE.Group()
-		this.parseChildren(sceneEl, rootGroup, THREE, dataUriMap, defRegistry)
+		this.parseChildren(sceneEl, rootGroup, THREE, dataUriMap, file)
 
-		if (rootGroup.children.length === 0) {
+		// Infinite, or no number at all, where the file's own numbers are
+		const { min, max } = new THREE.Box3().setFromObject(rootGroup)
+		if (![...min.toArray(), ...max.toArray()].every(Number.isFinite)) {
 			throw noGeometry('X3D', 'No geometry found in X3D file')
 		}
 
@@ -71,16 +86,55 @@ class X3dLoader extends BaseLoader {
 	}
 
 	/**
-	 * Recursively parse child elements
-	 * @param el
-	 * @param parent
-	 * @param THREE
-	 * @param dataUriMap
-	 * @param defRegistry
+	 * What each copy in the scene, a node with a `USE`, is a copy of: the last node before it
+	 * with that `DEF`.
+	 *
+	 * @param {Element} sceneEl - The Scene
+	 * @return {Map<Element, Element>} The nodes with a DEF, by their copies
 	 */
-	parseChildren(el, parent, THREE, dataUriMap, defRegistry) {
-		for (const child of el.children) {
+	findCopied(sceneEl) {
+		const named = new Map()
+		const uses = new Map()
+		const visit = (el) => {
+			const use = el.getAttribute('USE')
+			if (use && named.has(use)) {
+				uses.set(el, named.get(use))
+			}
+			if (el.getAttribute('DEF')) {
+				named.set(el.getAttribute('DEF'), el)
+			}
+			for (const child of el.children) {
+				visit(child)
+			}
+		}
+		visit(sceneEl)
+		return uses
+	}
+
+	/**
+	 * Recursively parse child elements
+	 *
+	 * @param {Element} el - The node they are in
+	 * @param {THREE.Object3D} parent - What they are added to
+	 * @param {object} THREE - Three.js library instance
+	 * @param {Map<string, string>} dataUriMap - Companion images by lowercased name
+	 * @param {object} file - The file's copies, and what was made of its nodes
+	 */
+	parseChildren(el, parent, THREE, dataUriMap, file) {
+		if (file.path.includes(el)) {
+			// A node that holds a copy of itself
+			return
+		}
+		file.path.push(el)
+		for (const listed of el.children) {
+			const child = file.uses.get(listed) ?? listed
 			const tag = child.tagName
+			if (child !== listed) {
+				file.copying++
+			}
+			if (file.copying && ++file.copied > MAX_COPIED_NODES) {
+				throw unreadable('X3D', `The copies in this X3D file add up to more than ${MAX_COPIED_NODES} nodes`)
+			}
 
 			if (tag === 'Transform' || tag === 'Group') {
 				const group = new THREE.Group()
@@ -88,232 +142,160 @@ class X3dLoader extends BaseLoader {
 					group.name = child.getAttribute('DEF')
 				}
 
-				if (tag === 'Transform') {
-					this.applyTransform(child, group)
-				}
+				const inside = tag === 'Transform' ? this.applyTransform(child, group, THREE) : group
 
-				this.parseChildren(child, group, THREE, dataUriMap, defRegistry)
+				this.parseChildren(child, inside, THREE, dataUriMap, file)
 
-				if (group.children.length > 0) {
+				if (inside.children.length > 0) {
 					parent.add(group)
 				}
 			} else if (tag === 'Shape') {
-				const mesh = this.parseShape(child, THREE, dataUriMap, defRegistry)
+				const mesh = this.parseShape(child, THREE, dataUriMap, file)
 				if (mesh) {
 					parent.add(mesh)
 				}
 			} else {
 				// Recurse into other container elements
-				this.parseChildren(child, parent, THREE, dataUriMap, defRegistry)
+				this.parseChildren(child, parent, THREE, dataUriMap, file)
+			}
+
+			if (child !== listed) {
+				file.copying--
 			}
 		}
+		file.path.pop()
 	}
 
 	/**
 	 * Apply X3D Transform attributes to a Three.js group
-	 * @param el
-	 * @param group
+	 * @param {Element} el - The Transform
+	 * @param {THREE.Group} group - Its group
+	 * @param {object} THREE - Three.js library instance
+	 * @return {THREE.Group} What the Transform's children go in: the group, or one in it
 	 */
-	applyTransform(el, group) {
-		const translation = this.parseVec3(el.getAttribute('translation'))
-		if (translation) {
-			group.position.set(translation[0], translation[1], translation[2])
-		}
-
-		const scale = this.parseVec3(el.getAttribute('scale'))
-		if (scale) {
-			group.scale.set(scale[0], scale[1], scale[2])
-		}
-
-		const rotation = this.parseVec4(el.getAttribute('rotation'))
-		if (rotation) {
+	applyTransform(el, group, THREE) {
+		const vector = (name, otherwise) => new THREE.Vector3(...(this.parseVec3(el.getAttribute(name)) ?? otherwise))
+		const turn = (name) => {
 			// X3D rotation is axis-angle: (x, y, z, angle)
-			const axis = new group.position.constructor(rotation[0], rotation[1], rotation[2]).normalize()
-			group.quaternion.setFromAxisAngle(axis, rotation[3])
+			const [x, y, z, angle] = this.parseVec4(el.getAttribute(name)) ?? [0, 0, 1, 0]
+			return new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(x, y, z).normalize(), angle)
 		}
+		const center = vector('center', [0, 0, 0])
+		group.scale.copy(vector('scale', [1, 1, 1]))
+		group.quaternion.copy(turn('rotation'))
+		group.position.copy(vector('translation', [0, 0, 0])).add(center)
+
+		// Stretched along axes of its own: turned to them, stretched, and turned back
+		const along = turn('scaleOrientation')
+		const { x, y, z } = group.scale
+		if ((x === y && y === z) || along.angleTo(new THREE.Quaternion()) === 0) {
+			// It turns and grows about its centre
+			group.position.sub(center.multiply(group.scale).applyQuaternion(group.quaternion))
+			return group
+		}
+		group.quaternion.multiply(along)
+		const inside = new THREE.Group()
+		inside.quaternion.copy(along).invert()
+		inside.position.copy(center).negate().applyQuaternion(inside.quaternion)
+		group.add(inside)
+		return inside
+	}
+
+	/**
+	 * The first node of some names inside another, in the file's order.
+	 *
+	 * @param {Element} el - The node to look in
+	 * @param {string[]} names - What it may be
+	 * @param {object} file - The file's copies
+	 * @return {?Element} The node, or for a copy what it is a copy of
+	 */
+	find(el, names, file) {
+		for (const child of el.children) {
+			const found = names.includes(child.tagName)
+				? file.uses.get(child) ?? child
+				: this.find(child, names, file)
+			if (found) {
+				return found
+			}
+		}
+		return null
+	}
+
+	/**
+	 * What a node makes, made once and shared by its copies.
+	 *
+	 * @param {object} file - The file's copies
+	 * @param {Element} el - The node
+	 * @param {string} kind - What is made of it, as a node may make more than one thing
+	 * @param {function(): object} make - Makes it
+	 * @return {object} It
+	 */
+	once(file, el, kind, make) {
+		const made = file.made.get(el) ?? {}
+		file.made.set(el, made)
+		if (!(kind in made)) {
+			made[kind] = make()
+		}
+		return made[kind]
 	}
 
 	/**
 	 * Parse a Shape element into a Three.js mesh
-	 * @param shapeEl
-	 * @param THREE
-	 * @param dataUriMap
-	 * @param defRegistry
+	 *
+	 * @param {Element} shapeEl - The Shape
+	 * @param {object} THREE - Three.js library instance
+	 * @param {Map<string, string>} dataUriMap - Companion images by lowercased name
+	 * @param {object} file - The file's copies, and what was made of its nodes
+	 * @return {?THREE.Mesh} The mesh, or null for a Shape without triangles
 	 */
-	parseShape(shapeEl, THREE, dataUriMap, defRegistry) {
-		const appearance = shapeEl.querySelector('Appearance')
-		const ifs = shapeEl.querySelector('IndexedFaceSet')
-			|| shapeEl.querySelector('IndexedTriangleSet')
-
-		if (!ifs) return null
-
-		const geometry = this.parseIndexedFaceSet(ifs, THREE)
-		if (!geometry) return null
-
-		const material = this.parseMaterial(appearance, THREE, dataUriMap, defRegistry)
-		const mesh = new THREE.Mesh(geometry, material)
-
-		return mesh
-	}
-
-	/**
-	 * Parse IndexedFaceSet into BufferGeometry
-	 * @param ifs
-	 * @param THREE
-	 */
-	parseIndexedFaceSet(ifs, THREE) {
-		const coordEl = ifs.querySelector('Coordinate')
-		if (!coordEl) return null
-
-		const coordStr = coordEl.getAttribute('point')
-		if (!coordStr) return null
-
-		// Parse vertex positions
-		const coords = this.parseFloatArray(coordStr)
-		if (coords.length < 9) return null
-
-		// Parse face indices
-		const coordIndexStr = ifs.getAttribute('coordIndex')
-		if (!coordIndexStr) return null
-		const coordIndices = coordIndexStr.trim().split(/\s+/).map(Number)
-
-		// Parse UV coordinates
-		const texCoordEl = ifs.querySelector('TextureCoordinate')
-		let texCoords = null
-		if (texCoordEl) {
-			texCoords = this.parseFloatArray(texCoordEl.getAttribute('point'))
-		}
-		const texCoordIndexStr = ifs.getAttribute('texCoordIndex')
-		let texCoordIndices = null
-		if (texCoordIndexStr) {
-			texCoordIndices = texCoordIndexStr.trim().split(/\s+/).map(Number)
+	parseShape(shapeEl, THREE, dataUriMap, file) {
+		const geometryEl = this.find(shapeEl, GEOMETRY_NODES, file)
+		if (!geometryEl) {
+			return null
 		}
 
-		// Parse normals
-		const normalEl = ifs.querySelector('Normal')
-		let normals = null
-		if (normalEl) {
-			normals = this.parseFloatArray(normalEl.getAttribute('vector'))
-		}
-		const normalIndexStr = ifs.getAttribute('normalIndex')
-		let normalIndices = null
-		if (normalIndexStr) {
-			normalIndices = normalIndexStr.trim().split(/\s+/).map(Number)
+		const geometry = this.once(file, geometryEl, 'geometry', () => readGeometry(geometryEl, (el, names) => this.find(el, names, file)))
+		if (!geometry) {
+			return null
 		}
 
-		// Convert indexed faces to triangles
-		const positions = []
-		const uvs = []
-		const norms = []
-
-		// Split faces by -1 separator
-		const faces = []
-		let currentFace = []
-		let currentTexFace = []
-		let currentNormFace = []
-
-		for (let i = 0; i < coordIndices.length; i++) {
-			if (coordIndices[i] === -1) {
-				if (currentFace.length >= 3) {
-					faces.push({
-						verts: currentFace,
-						texVerts: currentTexFace,
-						normVerts: currentNormFace,
-					})
-				}
-				currentFace = []
-				currentTexFace = []
-				currentNormFace = []
-			} else {
-				currentFace.push(coordIndices[i])
-				if (texCoordIndices) currentTexFace.push(texCoordIndices[i])
-				if (normalIndices) currentNormFace.push(normalIndices[i])
+		const appearance = this.find(shapeEl, ['Appearance'], file)
+		const coloured = !!geometry.attributes.color
+		const material = this.once(file, appearance ?? shapeEl, coloured ? 'coloured' : 'plain', () => {
+			const made = this.parseMaterial(appearance, THREE, dataUriMap, file)
+			if (coloured) {
+				// In place of the material's own colour, as X3D has it
+				made.vertexColors = true
+				made.color.setRGB(1, 1, 1)
 			}
-		}
-		// Handle last face without trailing -1
-		if (currentFace.length >= 3) {
-			faces.push({
-				verts: currentFace,
-				texVerts: currentTexFace,
-				normVerts: currentNormFace,
-			})
-		}
-
-		// Triangulate faces and build vertex arrays
-		for (const face of faces) {
-			// Fan triangulation: vertex 0 connects to each consecutive pair
-			for (let i = 1; i < face.verts.length - 1; i++) {
-				const triIndices = [0, i, i + 1]
-
-				for (const ti of triIndices) {
-					const vi = face.verts[ti]
-					positions.push(coords[vi * 3], coords[vi * 3 + 1], coords[vi * 3 + 2])
-
-					if (texCoords && face.texVerts.length > 0) {
-						const tci = face.texVerts[ti]
-						if (tci !== undefined && tci >= 0) {
-							uvs.push(texCoords[tci * 2], texCoords[tci * 2 + 1])
-						}
-					}
-
-					if (normals && face.normVerts.length > 0) {
-						const ni = face.normVerts[ti]
-						if (ni !== undefined && ni >= 0) {
-							norms.push(normals[ni * 3], normals[ni * 3 + 1], normals[ni * 3 + 2])
-						}
-					} else if (normals && !normalIndices) {
-						// Per-vertex normals (no separate index)
-						norms.push(normals[vi * 3], normals[vi * 3 + 1], normals[vi * 3 + 2])
-					}
-				}
-			}
-		}
-
-		const geometry = new THREE.BufferGeometry()
-		geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
-
-		if (uvs.length === (positions.length / 3) * 2) {
-			geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
-		}
-
-		if (norms.length === positions.length) {
-			geometry.setAttribute('normal', new THREE.Float32BufferAttribute(norms, 3))
-		} else {
-			geometry.computeVertexNormals()
-		}
-
-		return geometry
+			return made
+		})
+		return new THREE.Mesh(geometry, material)
 	}
 
 	/**
 	 * Parse Appearance/Material into a Three.js material
-	 * @param appearance
-	 * @param THREE
-	 * @param dataUriMap
-	 * @param defRegistry
+	 *
+	 * @param {?Element} appearance - The Appearance, if the Shape has one
+	 * @param {object} THREE - Three.js library instance
+	 * @param {Map<string, string>} dataUriMap - Companion images by lowercased name
+	 * @param {object} file - The file's copies, and what was made of its nodes
+	 * @return {THREE.Material} The material
 	 */
-	parseMaterial(appearance, THREE, dataUriMap, defRegistry) {
+	parseMaterial(appearance, THREE, dataUriMap, file) {
 		if (!appearance) {
 			return new THREE.MeshPhongMaterial({ color: 0xcccccc, side: THREE.DoubleSide })
 		}
 
-		const matEl = appearance.querySelector('Material')
+		const matEl = this.find(appearance, ['Material'], file)
 		const props = { side: THREE.DoubleSide }
 
 		if (matEl) {
-			const diffuse = this.parseVec3(matEl.getAttribute('diffuseColor'))
-			if (diffuse) {
-				props.color = new THREE.Color(diffuse[0], diffuse[1], diffuse[2])
-			}
-
-			const specular = this.parseVec3(matEl.getAttribute('specularColor'))
-			if (specular) {
-				props.specular = new THREE.Color(specular[0], specular[1], specular[2])
-			}
-
-			const emissive = this.parseVec3(matEl.getAttribute('emissiveColor'))
-			if (emissive) {
-				props.emissive = new THREE.Color(emissive[0], emissive[1], emissive[2])
+			for (const [name, prop] of [['diffuseColor', 'color'], ['specularColor', 'specular'], ['emissiveColor', 'emissive']]) {
+				const colour = this.parseVec3(matEl.getAttribute(name))
+				if (colour) {
+					props[prop] = new THREE.Color().setRGB(...colour, THREE.SRGBColorSpace)
+				}
 			}
 
 			const shininess = parseFloat(matEl.getAttribute('shininess'))
@@ -329,30 +311,14 @@ class X3dLoader extends BaseLoader {
 			}
 		}
 
-		// Load texture (handle DEF/USE references)
-		const texEl = appearance.querySelector('ImageTexture')
-		if (texEl) {
-			let texture = null
-			const useRef = texEl.getAttribute('USE')
-			const defName = texEl.getAttribute('DEF')
-
-			if (useRef && defRegistry.has(useRef)) {
-				// Reuse previously defined texture
-				texture = defRegistry.get(useRef)
-			} else {
-				const urlAttr = texEl.getAttribute('url')
-				if (urlAttr) {
-					texture = this.loadX3dTexture(urlAttr, THREE, dataUriMap)
-					if (texture && defName) {
-						defRegistry.set(defName, texture)
-					}
-				}
-			}
-
-			if (texture) {
-				props.map = texture
-				props.color = new THREE.Color(1, 1, 1)
-			}
+		const texEl = this.find(appearance, ['ImageTexture'], file)
+		const urlAttr = texEl?.getAttribute('url')
+		const texture = urlAttr
+			? this.once(file, texEl, 'texture', () => this.loadX3dTexture(urlAttr, THREE, dataUriMap))
+			: null
+		if (texture) {
+			props.map = texture
+			props.color = new THREE.Color(1, 1, 1)
 		}
 
 		return new THREE.MeshPhongMaterial(props)
@@ -392,32 +358,25 @@ class X3dLoader extends BaseLoader {
 	}
 
 	/**
-	 * Parse space-separated floats
-	 * @param str
-	 */
-	parseFloatArray(str) {
-		if (!str) return []
-		return str.trim().split(/[\s,]+/).map(Number).filter(n => !isNaN(n))
-	}
-
-	/**
 	 * Parse "x y z" string to [x,y,z]
-	 * @param str
+	 *
+	 * @param {?string} str - The attribute
+	 * @return {?number[]} The numbers, or null when there are fewer
 	 */
 	parseVec3(str) {
-		if (!str) return null
-		const parts = str.trim().split(/\s+/).map(Number)
-		return parts.length >= 3 ? parts : null
+		const parts = numbersOf(str)
+		return parts.length >= 3 ? parts.slice(0, 3) : null
 	}
 
 	/**
 	 * Parse "x y z w" string to [x,y,z,w]
-	 * @param str
+	 *
+	 * @param {?string} str - The attribute
+	 * @return {?number[]} The numbers, or null when there are fewer
 	 */
 	parseVec4(str) {
-		if (!str) return null
-		const parts = str.trim().split(/\s+/).map(Number)
-		return parts.length >= 4 ? parts : null
+		const parts = numbersOf(str)
+		return parts.length >= 4 ? parts.slice(0, 4) : null
 	}
 
 }
