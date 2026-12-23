@@ -4,49 +4,13 @@
  * the browser has decoded it, so this is not to be seen in Jest.
  */
 import { test, expect, type Page } from '@playwright/test'
-import zlib from 'zlib'
 import { startServer, openViewer } from './helpers/viewerServer'
+import { png, serveCompanions } from './helpers/companions'
 import { texturedFbx } from '../unit/loaders/fixtures/texturedFbx.js'
 
 let server: { url: string, close: () => Promise<void> }
 test.beforeAll(async () => { server = await startServer() })
 test.afterAll(async () => { await server.close() })
-
-/** A picture of one colour, `size` pixels on a side. */
-function png(size: number, colour: number[]): Buffer {
-	const chunk = (type: string, data: Buffer) => {
-		const body = Buffer.concat([Buffer.from(type), data])
-		const out = Buffer.alloc(body.length + 8)
-		out.writeUInt32BE(data.length, 0)
-		body.copy(out, 4)
-		out.writeUInt32BE(zlib.crc32(body), body.length + 4)
-		return out
-	}
-	const header = Buffer.alloc(13)
-	header.writeUInt32BE(size, 0)
-	header.writeUInt32BE(size, 4)
-	header.set([8, 2, 0, 0, 0], 8)
-	const row = Buffer.concat([Buffer.from([0]), ...Array.from({ length: size }, () => Buffer.from(colour))])
-	const rows = zlib.deflateSync(Buffer.concat(Array.from({ length: size }, () => row)))
-	return Buffer.concat([Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]), chunk('IHDR', header), chunk('IDAT', rows), chunk('IEND', Buffer.alloc(0))])
-}
-
-/** Answer the viewer's lookups for the pictures beside the model, and no others. */
-async function serveFolder(page: Page, pictures: Record<string, Buffer>) {
-	const names = Object.keys(pictures)
-	await page.route('**/apps/threedviewer/api/files/list*', (route) => route.fulfill({
-		status: 200, contentType: 'application/json', body: JSON.stringify({ files: names.map((name, at) => ({ id: 9500 + at, name })), folders: [] }),
-	}))
-	await page.route('**/apps/threedviewer/api/files/find*', (route) => {
-		const at = names.indexOf((new URL(route.request().url()).searchParams.get('path') ?? '').split('/').pop() ?? '')
-		return route.fulfill(at === -1
-			? { status: 404, contentType: 'application/json', body: '{}' }
-			: { status: 200, contentType: 'application/json', body: JSON.stringify({ id: 9500 + at }) })
-	})
-	for (const [at, name] of names.entries()) {
-		await page.route(`**/apps/threedviewer/api/file/${9500 + at}`, (route) => route.fulfill({ status: 200, contentType: 'image/png', body: pictures[name] }))
-	}
-}
 
 /** Each part's material, and the colour the screen has where its middle is. */
 const parts = (page: Page) => page.evaluate(() => {
@@ -73,7 +37,7 @@ const GREY = [0.8, 0.8, 0.8]
 const RED = [0.8, 0.1, 0.1]
 
 test('a part whose picture is missing has the file\'s colour, not a stand-in\'s', async ({ page }) => {
-	await serveFolder(page, {})
+	await serveCompanions(page, {})
 	const body = texturedFbx([
 		{ name: 'plain', color: GREY },
 		{ name: 'body', color: GREY, textures: { DiffuseColor: 'body.png' } },
@@ -92,17 +56,18 @@ test('a part whose picture is missing has the file\'s colour, not a stand-in\'s'
 })
 
 test('a part whose normal map is missing is lit as one without', async ({ page }) => {
-	await serveFolder(page, {})
+	await serveCompanions(page, {})
 	const body = texturedFbx([{ name: 'body', color: RED, textures: { NormalMap: 'normal.png' } }])
 	await openViewer(page, server.url, { id: 9411, name: 'body.fbx', body }, { user: 'alice', openPanel: false })
 
-	await expect.poll(async () => (await parts(page)).body.pixel[0]).toBeGreaterThan(90)
-	const { body: part } = await parts(page)
-	expect(part.pixel[0]).toBeGreaterThan(part.pixel[1] * 2)
+	await expect.poll(async () => {
+		const [r, g] = (await parts(page)).body.pixel
+		return r > 90 && r > g * 2
+	}).toBe(true)
 })
 
 test('a part with a smaller picture than the rest is as solid as they are', async ({ page }) => {
-	await serveFolder(page, { 'body.png': png(2048, [200, 40, 40]), 'eye.png': png(512, [40, 40, 200]) })
+	await serveCompanions(page, { 'body.png': png(2048, [200, 40, 40]), 'eye.png': png(512, [40, 40, 200]) })
 	const body = texturedFbx([
 		{ name: 'body', color: GREY, textures: { DiffuseColor: 'body.png' } },
 		{ name: 'eye', color: GREY, textures: { DiffuseColor: 'eye.png' } },
@@ -113,5 +78,8 @@ test('a part with a smaller picture than the rest is as solid as they are', asyn
 	const { body: large, eye: small } = await parts(page)
 	expect(large).toMatchObject({ opacity: 1, transparent: false })
 	expect(small).toMatchObject({ opacity: 1, transparent: false })
-	expect(small.pixel[2]).toBeGreaterThan(small.pixel[0] * 2)
+	await expect.poll(async () => {
+		const [r, , b] = (await parts(page)).eye.pixel
+		return b > r * 2
+	}).toBe(true)
 })

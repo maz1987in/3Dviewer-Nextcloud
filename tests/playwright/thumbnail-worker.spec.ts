@@ -3,6 +3,7 @@ import http from 'http'
 import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
+import { png } from './helpers/companions'
 
 /*
  * The background thumbnail worker, run for real: the built bundle, a module Worker, an
@@ -101,6 +102,13 @@ async function buildGeneratedSamples() {
   generated.set('part-design-no-gui.FCStd', partDesignFcstd(zipSync, cube['PartShape.brp'], assembly, false))
   generated.set('tip-only.FCStd', Buffer.from(zipSync({ 'Pocket.Shape.brp': cube['PartShape.brp'] })))
   generated.set('box.ifc', Buffer.from(BOX_IFC))
+  const square = 'v -1 -1 0\nv 1 -1 0\nv 1 1 0\nv -1 1 0\nvt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\nusemtl part\nf 1/1 2/2 3/3 4/4\n'
+  for (const [name, maps] of Object.entries({ plain: '', bumped: 'map_Bump -bm 1.000000 normal.png\n', masked: 'map_d mask.png\n' })) {
+    generated.set(`${name}.obj`, Buffer.from(`mtllib ${name}.mtl\n${square}`))
+    generated.set(`${name}.mtl`, Buffer.from(`newmtl part\nKd 0.4 0.4 0.4\n${maps}`))
+  }
+  generated.set('normal.png', png(16, [128, 128, 255]))
+  generated.set('mask.png', png(64, (x) => (x < 32 ? [255, 255, 255] : [0, 0, 0])))
   generated.set('many.splat', manySplats(520_000))
   generated.set('triangle.glb', gltfToGlb(fs.readFileSync(path.join(PROJECT_ROOT, FIXTURES, 'triangle.gltf'), 'utf8')))
   generated.set('outside.gltf', Buffer.from(JSON.stringify(gltfNamingOutsideFiles())))
@@ -845,6 +853,23 @@ test.describe('thumbnail worker', () => {
       // decodes a bitmap there instead; if that broke, the two would come out alike
       expect(withMap.ok && withoutMap.ok).toBe(true)
       expect(withMap.colours).toBeGreaterThan(withoutMap.colours)
+    })
+
+    test('an obj\'s flat normal map changes nothing, and its mask cuts it out', async ({ page }) => {
+      await openHarness(page, server.origin, appRoot)
+      const drawn = (name: string, ...pictures: string[]) => renderSample(page, appRoot, {
+        name, extension: 'obj', files: [`${name}.obj`, `${name}.mtl`, ...pictures].map(file => GENERATED + file),
+      })
+
+      const plain = await drawn('plain')
+      const bumped = await drawn('bumped', 'normal.png')
+      const masked = await drawn('masked', 'mask.png')
+
+      expect(bumped.covered).toBe(plain.covered)
+      expect(Math.abs(bumped.mean[0] - plain.mean[0])).toBeLessThan(6)
+      // Half of it, seen at an angle
+      expect(masked.covered / plain.covered).toBeGreaterThan(0.35)
+      expect(masked.covered / plain.covered).toBeLessThan(0.65)
     })
   })
 
