@@ -5,59 +5,14 @@ import { noGeometry } from '../../utils/error-handler.js'
 import { getOcct, buildGroupFromOccResult } from '../occt-runtime.js'
 import { setFileProperties } from '../../utils/fileProperties.js'
 import { pushAll } from '../../utils/arrayHelpers.js'
+import { containerPlacements } from '../freecadPlacement.js'
+import { CONTAINER_TYPES, childElements, firstElement, numbers, propertyValue, readPlacement } from '../freecadXml.js'
 
 // FreeCAD writes `.brp`; `.brep` is the same format under its longer name
 const BREP_ENTRY = /\.(brep|brp)$/i
 
 // PartDesign Body display modes, in the order FreeCAD's ViewProviderBody lists them
 const BODY_MODE_TIP = '1'
-
-/**
- * Containers that draw their members inside their own scene node, so hiding one hides
- * its whole subtree while each member keeps its own Visibility flag. Not
- * App::DocumentObjectGroup or a Draft layer: hiding those sets each member's flag, and a
- * member still flagged visible inside a hidden plain group is shown.
- */
-const CONTAINER_TYPES = new Set(['PartDesign::Body', 'App::Part', 'Assembly::AssemblyObject'])
-
-/**
- * @param {Element} parent - An element
- * @param {string} name - Tag name
- * @return {Element[]} Its child elements of that name, in order
- */
-function childElements(parent, name) {
-	const found = []
-	for (let node = parent?.firstChild; node; node = node.nextSibling) {
-		if (node.nodeType === 1 && node.nodeName === name) {
-			found.push(node)
-		}
-	}
-	return found
-}
-
-/**
- * The value of one property an object or view provider saves, as
- * `<Properties><Property name="…"><Tag value="…"/></Property></Properties>`.
- *
- * @param {Element} owner - An `<Object>` or `<ViewProvider>`
- * @param {string} name - Property name
- * @return {?Element} The element inside the property, or null when it is not saved
- */
-function propertyValue(owner, name) {
-	for (const properties of childElements(owner, 'Properties')) {
-		for (const property of childElements(properties, 'Property')) {
-			if (property.getAttribute('name') === name) {
-				for (let node = property.firstChild; node; node = node.nextSibling) {
-					if (node.nodeType === 1) {
-						return node
-					}
-				}
-				return null
-			}
-		}
-	}
-	return null
-}
 
 /**
  * @param {Uint8Array} bytes - An XML entry of the archive
@@ -235,52 +190,6 @@ const HIDDEN_BITS = [3, 26]
 const MAX_PROPERTIES = 200
 
 /**
- * @param {Element} element - An element
- * @return {?Element} Its first child element
- */
-function firstElement(element) {
-	for (let node = element?.firstChild; node; node = node.nextSibling) {
-		if (node.nodeType === 1) {
-			return node
-		}
-	}
-	return null
-}
-
-/**
- * @param {Element} element - An element
- * @param {string[]} names - Attributes holding numbers
- * @return {?number[]} Their values; null when one is not a number
- */
-function numbers(element, names) {
-	const values = names.map((name) => Number.parseFloat(element.getAttribute(name)))
-	return values.every(Number.isFinite) ? values : null
-}
-
-/**
- * @param {Element} value - A placement's `<PropertyPlacement>`
- * @return {?object} Its position, and its turn as an angle in radians about an axis
- */
-function readPlacement(value) {
-	const position = numbers(value, ['Px', 'Py', 'Pz'])
-	if (!position) {
-		return null
-	}
-	const axisAngle = numbers(value, ['A', 'Ox', 'Oy', 'Oz'])
-	if (axisAngle) {
-		return { placement: { position, angle: axisAngle[0], axis: axisAngle.slice(1) } }
-	}
-	// Saved before the axis and angle were: the turn as a quaternion
-	const q = numbers(value, ['Q0', 'Q1', 'Q2', 'Q3'])
-	if (!q) {
-		return { placement: { position, angle: 0, axis: [0, 0, 1] } }
-	}
-	const angle = 2 * Math.acos(Math.min(1, Math.max(-1, q[3])))
-	const s = Math.sin(angle / 2)
-	return { placement: { position, angle, axis: s > 1e-12 ? [q[0] / s, q[1] / s, q[2] / s] : [0, 0, 1] } }
-}
-
-/**
  * One property's value, as the Parts panel shows it.
  *
  * @param {Element} property - A `<Property>`
@@ -453,9 +362,9 @@ export function describeShapeFiles(doc) {
  * visibleShapeEntries). When that cannot be read, or leaves nothing to
  * draw, every entry is drawn as before. Each body is named by the label of
  * the object it is, and keeps that object's properties for the Parts panel
- * (describeShapeFiles). Placement is not read from
- * `Document.xml`: the B-Rep entries already contain geometry in world
- * space (FreeCAD writes transformed copies when saving).
+ * (describeShapeFiles). A B-Rep entry holds its shape where the object's
+ * own Placement puts it; the Placements of the App::Part, Body or assembly
+ * it is in are applied here (containerPlacements).
  *
  * Compressed entries (most FCSTD bodies are deflate-compressed) are
  * handled transparently by fflate's `unzip`.
@@ -491,6 +400,7 @@ class FcstdLoader extends BaseLoader {
 				return null
 			}
 		}
+		const placements = containerPlacements(doc)
 		const visibleNames = shown ? brepNames.filter(name => shown.has(name)) : []
 
 		const occt = await getOcct()
@@ -500,7 +410,7 @@ class FcstdLoader extends BaseLoader {
 		let totalMeshes = 0
 		const draw = (names) => {
 			for (const name of names) {
-				totalMeshes += this.addBody(occt, entries, name, root, about(name))
+				totalMeshes += this.addBody(occt, entries, name, root, about(name), placements.ofFile(name))
 			}
 		}
 		draw(visibleNames.length > 0 ? visibleNames : brepNames)
@@ -532,9 +442,10 @@ class FcstdLoader extends BaseLoader {
 	 * @param {string} name - Entry to read
 	 * @param {THREE.Group} root - Where to add it
 	 * @param {{label: string, data: object}} [about] - What Document.xml says about it
+	 * @param {THREE.Matrix4} [placement] - Where the containers it is in put it
 	 * @return {number} Meshes added
 	 */
-	addBody(occt, entries, name, root, about) {
+	addBody(occt, entries, name, root, about, placement) {
 		try {
 			const result = occt.ReadBrepFile(entries[name], null)
 			if (!result?.success || !Array.isArray(result.meshes) || result.meshes.length === 0) {
@@ -545,6 +456,9 @@ class FcstdLoader extends BaseLoader {
 			group.name = about?.label || name.replace(BREP_ENTRY, '')
 			if (about) {
 				setFileProperties(group, about.data)
+			}
+			if (placement) {
+				group.applyMatrix4(placement)
 			}
 			root.add(group)
 			return result.meshes.length
