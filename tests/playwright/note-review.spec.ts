@@ -347,7 +347,8 @@ test.describe('mentions', () => {
 
 		await field.click()
 		await field.pressSequentially('@zzz')
-		await page.waitForTimeout(400)
+		// Asked for a moment after the typing stops, which a busy machine draws out
+		await expect.poll(() => calls.people.at(-1)).toBe('zzz')
 		await expect(card(page, 1).getByRole('option')).toHaveCount(0)
 
 		const before = calls.people.length
