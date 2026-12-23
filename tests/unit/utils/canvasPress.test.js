@@ -32,6 +32,16 @@ describe('a click on the canvas', () => {
 		expect(press.endedDrag(at(109, 100))).toBe(true)
 	})
 
+	test('is a finger\'s if its press was: not every browser says so of the click', () => {
+		const press = createCanvasPress()
+		expect(press.byTouch()).toBe(false)
+		press.down(at(100, 100, { pointerType: 'touch' }))
+		press.endedDrag(at(100, 100, { pointerType: undefined }))
+		expect(press.byTouch()).toBe(true)
+		press.down(at(100, 100))
+		expect(press.byTouch()).toBe(false)
+	})
+
 	test('with no press known, and the one after a drag, are clicks', () => {
 		const press = createCanvasPress()
 		expect(press.endedDrag(at(5, 5))).toBe(false)

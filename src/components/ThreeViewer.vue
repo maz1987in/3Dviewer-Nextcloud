@@ -2795,7 +2795,7 @@ export default {
 			}
 
 			// Handle measurement and annotation clicks
-			noteFocus.onModelClick(event, camera.camera.value)
+			noteFocus.onModelClick(event, camera.camera.value, canvasPress.byTouch())
 
 			// A click on a part chooses it in the Parts panel, while the panel's list is on
 			// screen and no tool is using clicks

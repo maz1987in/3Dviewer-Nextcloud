@@ -3,7 +3,7 @@ import { noteAt } from '../../../src/utils/markerPick.js'
 import { worldPerPixel } from '../../../src/utils/markerScale.js'
 
 const canvas = { getBoundingClientRect: () => ({ left: 100, top: 50, width: 800, height: 600 }) }
-const click = (x, y, pointerType = 'mouse') => ({ target: canvas, clientX: 100 + x, clientY: 50 + y, pointerType })
+const click = (x, y) => ({ target: canvas, clientX: 100 + x, clientY: 50 + y })
 
 const perspective = () => {
 	const camera = new THREE.PerspectiveCamera(60, 800 / 600, 0.1, 1000)
@@ -42,7 +42,7 @@ describe('noteAt', () => {
 		expect(noteAt(notes, click(400, 300), perspective())).toBe(middle)
 		expect(noteAt(notes, click(406, 304), perspective())).toBe(middle)
 		expect(noteAt(notes, click(400, 312), perspective())).toBeNull()
-		expect(noteAt(notes, click(400, 312, 'touch'), perspective())).toBe(middle)
+		expect(noteAt(notes, click(400, 312), perspective(), true)).toBe(middle)
 	})
 
 	test('takes the nearest of two, and all of one drawn larger', () => {

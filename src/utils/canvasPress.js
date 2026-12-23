@@ -9,12 +9,14 @@ const MOUSE_SLOP_PX = 5
 const TOUCH_SLOP_PX = 14
 
 /**
- * @return {{down: (event: PointerEvent) => void, move: (event: PointerEvent) => void, endedDrag: (event: MouseEvent) => boolean}}
+ * @return {{down: (event: PointerEvent) => void, move: (event: PointerEvent) => void, endedDrag: (event: MouseEvent) => boolean, byTouch: () => boolean}}
  *   `down` and `move` are told of the canvas's pointer events, and `endedDrag` says once of
- *   each click what it was
+ *   each click what it was. `byTouch` is whether a finger made the last press: a click does
+ *   not say so itself in every browser
  */
 export function createCanvasPress() {
 	let press = null
+	let touch = false
 
 	// The furthest it has been, so a drag that comes back to where it began is still one
 	const reach = (event) => {
@@ -25,7 +27,8 @@ export function createCanvasPress() {
 
 	return {
 		down(event) {
-			const slop = event.pointerType === 'touch' || event.pointerType === 'pen' ? TOUCH_SLOP_PX : MOUSE_SLOP_PX
+			touch = event.pointerType === 'touch'
+			const slop = touch || event.pointerType === 'pen' ? TOUCH_SLOP_PX : MOUSE_SLOP_PX
 			press = { x: event.clientX, y: event.clientY, slop, moved: 0 }
 		},
 		move: reach,
@@ -35,5 +38,6 @@ export function createCanvasPress() {
 			press = null
 			return dragged
 		},
+		byTouch: () => touch,
 	}
 }

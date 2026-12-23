@@ -89,10 +89,11 @@ export function useNoteFocus({ annotation, measurement, sharedNotes, filter, con
 	 *
 	 * @param {MouseEvent} event - the click
 	 * @param {import('three').Camera} camera - what the model is seen through
+	 * @param {boolean} [touch] - whether a finger made the click
 	 */
-	const onModelClick = async (event, camera) => {
+	const onModelClick = async (event, camera, touch = false) => {
 		const tool = [measurement, annotation].find(({ isActive }) => isActive.value)
-		const clicked = tool === annotation ? noteAt(annotation.annotations.value, event, camera) : null
+		const clicked = tool === annotation ? noteAt(annotation.annotations.value, event, camera, touch) : null
 		if (clicked) {
 			highlightedId.value = clicked.id
 			const card = await reveal(clicked)
@@ -103,7 +104,7 @@ export function useNoteFocus({ annotation, measurement, sharedNotes, filter, con
 		const before = listed().map(({ id }) => id)
 		tool.handleClick(event, camera)
 		const placed = listed().find(({ id }) => !before.includes(id))
-		if (placed) { await startWriting(placed, event.pointerType === 'touch') }
+		if (placed) { await startWriting(placed, touch) }
 	}
 
 	/**

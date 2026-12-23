@@ -14,11 +14,12 @@ const TOUCH_REACH_PX = 16
  * @param {Array<{pointMesh: ?import('three').Mesh, textMesh: ?import('three').Mesh}>} notes - the annotations
  * @param {MouseEvent} event - a click on the canvas
  * @param {import('three').Camera} camera - what the model is seen through
+ * @param {boolean} [touch] - whether a finger made the click
  * @return {?object} the note whose marker is nearest the click, or whose label it is on, or null
  */
-export function noteAt(notes, event, camera) {
+export function noteAt(notes, event, camera, touch = false) {
 	const box = event.target.getBoundingClientRect()
-	const reach = event.pointerType === 'touch' ? TOUCH_REACH_PX : MOUSE_REACH_PX
+	const reach = touch ? TOUCH_REACH_PX : MOUSE_REACH_PX
 	// How far a click is from the middle of something drawn, in px, and what a pixel covers there
 	const from = (mesh) => {
 		const at = mesh.position.clone().project(camera)
