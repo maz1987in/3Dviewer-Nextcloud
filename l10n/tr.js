@@ -1265,6 +1265,8 @@ OC.L10N.register(
     "Saving the set…" : "Küme kaydediliyor…",
     "Saved as the set “{name}”." : "“{name}” kümesi olarak kaydedildi.",
     "The JSON file beside the design holds something else, so the set was not saved in it." : "Tasarımın yanındaki JSON dosyası başka bir şey içeriyor, bu yüzden küme ona kaydedilmedi.",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "Küme kaydedilemedi. Boş alanınız olduğunu ve bu klasördeki dosyaları değiştirebildiğinizi denetleyip yeniden deneyin."
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "Küme kaydedilemedi. Boş alanınız olduğunu ve bu klasördeki dosyaları değiştirebildiğinizi denetleyip yeniden deneyin.",
+    "_%n part is in another file and is not shown_::_%n parts are in other files and are not shown_" : ["%n parça başka bir dosyada ve gösterilmiyor","%n parça başka dosyalarda ve gösterilmiyor"],
+    "This FreeCAD document is made of parts kept in other files, which the viewer does not open." : "Bu FreeCAD belgesi, görüntüleyicinin açmadığı başka dosyalarda tutulan parçalardan oluşuyor."
 },
 "nplurals=2; plural=(n > 1);");

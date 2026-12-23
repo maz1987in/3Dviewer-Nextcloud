@@ -1265,6 +1265,8 @@ OC.L10N.register(
     "Saving the set…" : "Salvataggio del set in corso…",
     "Saved as the set “{name}”." : "Salvato come set «{name}».",
     "The JSON file beside the design holds something else, so the set was not saved in it." : "Il file JSON accanto al progetto contiene altro, quindi il set non è stato salvato al suo interno.",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "Non è stato possibile salvare il set. Controlla di avere spazio e di poter modificare i file in questa cartella, poi riprova."
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "Non è stato possibile salvare il set. Controlla di avere spazio e di poter modificare i file in questa cartella, poi riprova.",
+    "_%n part is in another file and is not shown_::_%n parts are in other files and are not shown_" : ["%n parte si trova in un altro file e non viene mostrata","%n parti si trovano in altri file e non vengono mostrate","%n parti si trovano in altri file e non vengono mostrate"],
+    "This FreeCAD document is made of parts kept in other files, which the viewer does not open." : "Questo documento FreeCAD è composto da parti salvate in altri file, che il visualizzatore non apre."
 },
 "nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;");

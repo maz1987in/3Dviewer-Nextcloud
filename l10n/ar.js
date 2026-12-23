@@ -1265,6 +1265,8 @@ OC.L10N.register(
     "Saving the set…" : "جارٍ حفظ المجموعة…",
     "Saved as the set “{name}”." : "حُفظت كمجموعة «{name}».",
     "The JSON file beside the design holds something else, so the set was not saved in it." : "يحتوي ملف JSON المجاور للتصميم على محتوى آخر، لذلك لم تُحفظ المجموعة فيه.",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "تعذّر حفظ المجموعة. تأكد من توفر مساحة كافية ومن أنه يمكنك تغيير الملفات في هذا المجلد، ثم حاول مرة أخرى."
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "تعذّر حفظ المجموعة. تأكد من توفر مساحة كافية ومن أنه يمكنك تغيير الملفات في هذا المجلد، ثم حاول مرة أخرى.",
+    "_%n part is in another file and is not shown_::_%n parts are in other files and are not shown_" : ["لا توجد أجزاء في ملفات أخرى","جزء واحد موجود في ملف آخر ولا يظهر","جزآن موجودان في ملفات أخرى ولا يظهران","%n أجزاء موجودة في ملفات أخرى ولا تظهر","%n جزءاً موجوداً في ملفات أخرى ولا تظهر","%n جزء موجود في ملفات أخرى ولا تظهر"],
+    "This FreeCAD document is made of parts kept in other files, which the viewer does not open." : "يتكوّن مستند FreeCAD هذا من أجزاء محفوظة في ملفات أخرى لا يفتحها العارض."
 },
 "nplurals=6; plural=n==0?0:n==1?1:n==2?2:n%100>=3 && n%100<=10?3:n%100>=11 && n%100<=99?4:5;");

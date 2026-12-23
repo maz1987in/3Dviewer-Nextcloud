@@ -1265,6 +1265,8 @@ OC.L10N.register(
     "Saving the set…" : "正在儲存參數集…",
     "Saved as the set “{name}”." : "已另存為參數集「{name}」。",
     "The JSON file beside the design holds something else, so the set was not saved in it." : "設計旁的 JSON 檔案包含其他內容，因此未將參數集儲存到其中。",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "無法儲存參數集。請確認您有足夠的空間且可以變更此資料夾中的檔案，然後再試一次。"
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "無法儲存參數集。請確認您有足夠的空間且可以變更此資料夾中的檔案，然後再試一次。",
+    "_%n part is in another file and is not shown_::_%n parts are in other files and are not shown_" : ["%n 個零件位於其他檔案中，未顯示"],
+    "This FreeCAD document is made of parts kept in other files, which the viewer does not open." : "此 FreeCAD 文件由儲存在其他檔案中的零件組成，檢視器不會開啟這些檔案。"
 },
 "nplurals=1; plural=0;");

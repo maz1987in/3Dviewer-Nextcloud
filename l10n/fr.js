@@ -1265,6 +1265,8 @@ OC.L10N.register(
     "Saving the set…" : "Enregistrement du jeu…",
     "Saved as the set “{name}”." : "Enregistré comme jeu « {name} ».",
     "The JSON file beside the design holds something else, so the set was not saved in it." : "Le fichier JSON à côté du modèle contient autre chose, le jeu n’y a donc pas été enregistré.",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "Le jeu n’a pas pu être enregistré. Vérifiez que vous disposez d’espace et pouvez modifier des fichiers dans ce dossier, puis réessayez."
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "Le jeu n’a pas pu être enregistré. Vérifiez que vous disposez d’espace et pouvez modifier des fichiers dans ce dossier, puis réessayez.",
+    "_%n part is in another file and is not shown_::_%n parts are in other files and are not shown_" : ["%n pièce se trouve dans un autre fichier et n’est pas affichée","%n pièces se trouvent dans d’autres fichiers et ne sont pas affichées","%n pièces se trouvent dans d’autres fichiers et ne sont pas affichées"],
+    "This FreeCAD document is made of parts kept in other files, which the viewer does not open." : "Ce document FreeCAD est composé de pièces enregistrées dans d’autres fichiers, que la visionneuse n’ouvre pas."
 },
 "nplurals=3; plural=(n == 0 || n == 1) ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;");

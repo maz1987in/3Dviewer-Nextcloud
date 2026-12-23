@@ -998,6 +998,7 @@ import axios from '@nextcloud/axios'
 import { translatePlural as n } from '@nextcloud/l10n'
 import { skippedFilesToast } from '../utils/skippedFilesToast.js'
 import { missingFilesToast } from '../utils/missingFilesToast.js'
+import { leftOutToast } from '../utils/leftOutToast.js'
 import CircularController from './CircularController.vue'
 import { useCamera } from '../composables/useCamera.js'
 import { useModelLoading } from '../composables/useModelLoading.js'
@@ -2123,6 +2124,10 @@ export default {
 					const skipped = skippedFilesToast(loadedModel.skippedFiles)
 					if (skipped) {
 						warnings.push(skipped)
+					}
+					const leftOut = leftOutToast(loadedModel.leftOut)
+					if (leftOut) {
+						warnings.push(leftOut)
 					}
 					// A sliced 3MF with several plates shows the first until another is picked
 					const slicedPlate = modelRoot.value.userData?.slicedPlate ?? null

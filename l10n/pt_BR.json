@@ -1420,7 +1420,13 @@
     "Saving the set…": "Salvando o conjunto…",
     "Saved as the set “{name}”.": "Salvo como o conjunto “{name}”.",
     "The JSON file beside the design holds something else, so the set was not saved in it.": "O arquivo JSON ao lado do projeto contém outra coisa, então o conjunto não foi salvo nele.",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again.": "Não foi possível salvar o conjunto. Verifique se você tem espaço e pode alterar arquivos nesta pasta e tente novamente."
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again.": "Não foi possível salvar o conjunto. Verifique se você tem espaço e pode alterar arquivos nesta pasta e tente novamente.",
+    "_%n part is in another file and is not shown_::_%n parts are in other files and are not shown_": [
+      "%n peça está em outro arquivo e não é exibida",
+      "%n peças estão em outros arquivos e não são exibidas",
+      "%n peças estão em outros arquivos e não são exibidas"
+    ],
+    "This FreeCAD document is made of parts kept in other files, which the viewer does not open.": "Este documento do FreeCAD é composto de peças salvas em outros arquivos, que o visualizador não abre."
   },
   "pluralForm": "nplurals=3; plural=(n == 0 || n == 1) ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;"
 }

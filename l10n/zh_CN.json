@@ -1342,7 +1342,11 @@
     "Saving the set…": "正在保存参数集…",
     "Saved as the set “{name}”.": "已另存为参数集“{name}”。",
     "The JSON file beside the design holds something else, so the set was not saved in it.": "设计旁边的 JSON 文件包含其他内容，因此未将参数集保存到其中。",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again.": "无法保存参数集。请检查是否有足够空间以及是否可以更改此文件夹中的文件，然后重试。"
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again.": "无法保存参数集。请检查是否有足够空间以及是否可以更改此文件夹中的文件，然后重试。",
+    "_%n part is in another file and is not shown_::_%n parts are in other files and are not shown_": [
+      "%n 个部件位于其他文件中，未显示"
+    ],
+    "This FreeCAD document is made of parts kept in other files, which the viewer does not open.": "此 FreeCAD 文档由保存在其他文件中的部件组成，查看器不会打开这些文件。"
   },
   "pluralForm": "nplurals=1; plural=0;"
 }

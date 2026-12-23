@@ -11,7 +11,7 @@
  * App::DocumentObjectGroup or a Draft layer: hiding those sets each member's flag, and a
  * member still flagged visible inside a hidden plain group is shown.
  */
-export const CONTAINER_TYPES = new Set(['PartDesign::Body', 'App::Part', 'Assembly::AssemblyObject'])
+export const CONTAINER_TYPES = new Set(['PartDesign::Body', 'App::Part', 'Assembly::AssemblyObject', 'Assembly::AssemblyLink'])
 
 /**
  * @param {Element} parent - An element
