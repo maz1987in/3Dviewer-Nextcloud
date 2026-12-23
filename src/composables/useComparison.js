@@ -242,16 +242,17 @@ export function useComparison() {
 	 * @param {string} filename - Its name
 	 * @param {string} extension - Its lower-case extension
 	 * @param {?string} dirPath - The folder it is in
+	 * @param {AbortSignal} signal - Stops the downloads, as if they could not be gathered
 	 * @return {Promise<?{mainFile: File, dependencies: File[]}>} Null for a single-file
 	 *   format, or when the supporting files could not be gathered
 	 */
-	const loadWithDependencies = async (fileId, filename, extension, dirPath) => {
+	const loadWithDependencies = async (fileId, filename, extension, dirPath, signal) => {
 		if (!MULTI_FILE_FORMATS.includes(extension)) {
 			return null
 		}
 		logger.info('useComparison', 'Multi-file format detected, loading dependencies', { extension, fileId, dirPath })
 		try {
-			const dependencyResult = await loadModelWithDependencies(fileId, filename, extension, dirPath)
+			const dependencyResult = await loadModelWithDependencies(fileId, filename, extension, dirPath, { signal })
 			logger.info('useComparison', 'Dependencies loaded', {
 				filename,
 				dependencies: dependencyResult.dependencies?.length || 0,
@@ -309,7 +310,7 @@ export function useComparison() {
 				throw new Error(`The version is ${version.size} bytes, more than a scan may be`)
 			}
 			const arrayBuffer = await fetchVersion(version, scan ? { signal: controller.signal, responseType: 'blob' } : { signal: controller.signal })
-			const withDependencies = controller.signal.aborted ? null : await loadWithDependencies(fileId, filename, extension, dirPath)
+			const withDependencies = controller.signal.aborted ? null : await loadWithDependencies(fileId, filename, extension, dirPath, controller.signal)
 			if (controller.signal.aborted) {
 				throw new DOMException('Comparison cancelled', 'AbortError')
 			}
@@ -405,7 +406,7 @@ export function useComparison() {
 			let additionalFiles = []
 			let multiFileLoaded = false
 
-			const withDependencies = await loadWithDependencies(fileId, filename, extension, dirPath)
+			const withDependencies = await loadWithDependencies(fileId, filename, extension, dirPath, controller.signal)
 			if (withDependencies) {
 				arrayBuffer = await withDependencies.mainFile.arrayBuffer()
 				additionalFiles = withDependencies.dependencies

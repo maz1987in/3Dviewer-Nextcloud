@@ -17,6 +17,7 @@ import { logger } from '../utils/logger.js'
 import { MULTI_FILE_FORMATS, VIEWER_CONFIG } from '../config/viewer-config.js'
 import { LOADING_STAGES } from '../constants/index.js'
 import { disposeObject } from '../utils/three-utils.js'
+import { formatBytes } from '../utils/validation.js'
 import { disposeSplat } from '../splats/disposeSplat.js'
 
 export function useModelLoading() {
@@ -164,10 +165,26 @@ export function useModelLoading() {
 
 				try {
 					// Update progress
-					updateProgress(0, 0, LOADING_STAGES.DOWNLOADING, t('threedviewer', 'Loading the files the model uses…'))
+					updateProgress(0, 0, LOADING_STAGES.DOWNLOADING, t('threedviewer', 'Downloading model…'))
+
+					// Set for each piece that arrives: updateProgress would log every one
+					const showDownloaded = (loaded, total, message) => {
+						if (!signal.aborted) {
+							progress.value = { ...progress.value, loaded, total, message }
+						}
+					}
 
 					// Load model with dependencies
-					const result = await loadModelWithDependencies(fileId, filename, extension, dirPath)
+					const result = await loadModelWithDependencies(fileId, filename, extension, dirPath, {
+						signal,
+						onModelBytes: (loaded, total) => showDownloaded(loaded, total, t('threedviewer', 'Downloading model…')),
+						// How many there will be is not known, as one file names the next: what has
+						// arrived says it is not stuck
+						onCompanionBytes: (loaded) => {
+							const message = t('threedviewer', 'Loading the files the model uses…')
+							showDownloaded(0, 0, loaded > 0 ? `${message} ${formatBytes(loaded)}` : message)
+						},
+					})
 
 					logger.info('useModelLoading', 'Multi-file loading successful', {
 						mainFile: result.mainFile.name,

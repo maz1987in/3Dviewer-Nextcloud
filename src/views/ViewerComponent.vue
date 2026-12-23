@@ -306,6 +306,8 @@ const ScadControls = defineAsyncComponent(() => import('../components/ScadContro
 /** How long a View in AR message stays, in ms; an error stays longer, to be read */
 const AR_MESSAGE_MS = { status: 6000, alert: 10000 }
 
+const inMegabytes = (bytes) => `${Math.round(bytes / 1024 / 1024 * 10) / 10} MB`
+
 export default {
 	name: 'ViewerComponent',
 	components: {
@@ -579,6 +581,9 @@ export default {
 				// Component became inactive - cancel loading if in progress
 				logger.info('ViewerComponent', 'Instance deactivated, cancelling load', { filename: this.filename })
 				this.loadingCancelled = true
+				if (!this.settled) {
+					this.loadController?.abort()
+				}
 				this.isActive = false
 			}
 		},
@@ -845,6 +850,22 @@ export default {
 				details,
 				indeterminate,
 			}
+		},
+
+		/**
+		 * Say how much of the model has arrived. The download is the first half of the bar.
+		 *
+		 * @param {number} received - Bytes so far
+		 * @param {number} total - Bytes in all, 0 when the server did not say
+		 */
+		showDownload(received, total) {
+			this.updateProgress(
+				true,
+				total > 0 ? Math.round((received / total) * 50) : 0,
+				this.t('threedviewer', 'Downloading model...'),
+				total > 0 ? `${inMegabytes(received)} / ${inMegabytes(total)}` : inMegabytes(received),
+				false,
+			)
 		},
 
 		/**
@@ -1313,8 +1334,9 @@ export default {
 		 * @param {number|string} fileId - File id the calling load started with
 		 * @param {?Map<number, object>} statuses - Thumbnail status the calling load
 		 *   received before downloading
+		 * @param {AbortController} controller - The calling load's
 		 */
-		async loadModelWithFiles(result, THREE, fallbackExtension, fileId, statuses) {
+		async loadModelWithFiles(result, THREE, fallbackExtension, fileId, statuses, controller) {
 			try {
 				logger.info('ViewerComponent', 'Loading model with files', {
 					mainFile: result.mainFile.name,
@@ -1329,9 +1351,6 @@ export default {
 					? mainName.split('.').pop().toLowerCase()
 					: (fallbackExtension || '').toLowerCase()
 
-				// Closing the viewer ends what a loader has running (beforeUnmount)
-				this.loadController = new AbortController()
-
 				// Create a mock context for multi-file loading
 				const context = {
 					THREE,
@@ -1339,7 +1358,7 @@ export default {
 					renderer: this.renderer,
 					fileId,
 					fileName: mainName,
-					abortController: this.loadController,
+					abortController: controller,
 					additionalFiles: result.dependencies, // Pass dependencies to loader
 					applyWireframe: (enabled) => this.applyWireframe(enabled),
 					ensurePlaceholderRemoved: () => removePlaceholders(this.scene),
@@ -1466,6 +1485,10 @@ export default {
 					thumbnailLoad.statuses = await awaitStatusBeforeDownload({ fileId, extension })
 				}
 				const statuses = thumbnailLoad.statuses
+				// Closed while it waited: there was no download to stop yet
+				if (this.loadingCancelled) {
+					return null
+				}
 
 				logger.info('ViewerComponent', 'Loading model', {
 					filename: this.filename,
@@ -1484,6 +1507,10 @@ export default {
 				if (isMultiFile) {
 					logger.info('ViewerComponent', 'Multi-file format detected, loading with dependencies')
 
+					// Closing the viewer stops the downloads, and what a loader has running (beforeUnmount)
+					const controller = new AbortController()
+					this.loadController = controller
+
 					try {
 						// Load model with dependencies for multi-file formats.
 						// effectiveFilename, not filename: the main file is named after what
@@ -1495,19 +1522,24 @@ export default {
 							this.effectiveFilename,
 							extension,
 							dirPath,
+							{
+								signal: controller.signal,
+								onModelBytes: (loaded, total) => this.showDownload(loaded, total),
+								onCompanionBytes: (loaded) => this.updateProgress(true, 50, this.t('threedviewer', 'Loading the files the model uses…'), loaded > 0 ? inMegabytes(loaded) : '', false),
+							},
 						)
 
 						logger.info('ViewerComponent', 'Multi-file loading successful', { mainFile: result.mainFile?.name })
 
 						// Process the result and load the model
-						await this.loadModelWithFiles(result, THREE, extension, fileId, statuses)
+						await this.loadModelWithFiles(result, THREE, extension, fileId, statuses, controller)
 						return
 
 					} catch (error) {
 						// The model's own download, or the model itself, says why: loaded on
 						// its own, it would fail the same way, as would one the browser has no
 						// room for
-						if (isModelError(error) || outOfMemory(error) || this.loadController?.signal.aborted) {
+						if (isModelError(error) || outOfMemory(error) || controller.signal.aborted) {
 							throw error
 						}
 						logger.warn('ViewerComponent', 'Multi-file loading failed, falling back to single-file', error)
@@ -1533,11 +1565,7 @@ export default {
 				const contentLength = response.headers.get('content-length')
 				const total = contentLength ? parseInt(contentLength, 10) : 0
 
-				const downloading = (receivedLength) => {
-					// Progress 0-50% for download
-					const downloadProgress = total > 0 ? Math.round((receivedLength / total) * 50) : 0
-					this.updateProgress(true, downloadProgress, this.t('threedviewer', 'Downloading model...'), `${Math.round(receivedLength / 1024 / 1024 * 10) / 10} MB / ${Math.round(total / 1024 / 1024 * 10) / 10} MB`, false)
-				}
+				const downloading = (receivedLength) => this.showDownload(receivedLength, total)
 
 				let arrayBuffer
 				if (isScanExtension(extension) || extension === 'ply') {

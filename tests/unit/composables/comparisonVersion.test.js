@@ -55,7 +55,7 @@ test('takes supporting files from the current folder for multi-file formats', as
 
 	await comparison.loadComparisonModelFromVersion(VERSION, { fileId: 154, filename: 'a.obj', dirPath: '/models' }, context())
 
-	expect(loadModelWithDependencies).toHaveBeenCalledWith(154, 'a.obj', 'obj', '/models')
+	expect(loadModelWithDependencies).toHaveBeenCalledWith(154, 'a.obj', 'obj', '/models', { signal: expect.any(AbortSignal) })
 	const [extension, bytes, loadContext] = loadModelByExtension.mock.calls[0]
 	expect(extension).toBe('obj')
 	expect(bytes).toBe(VERSION_BYTES)

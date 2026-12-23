@@ -36,11 +36,12 @@ export function filesUrl() {
  * @param {string} text - The design
  * @param {string} dirPath - Its folder: from the user's root, or on a public link from the
  *   folder it shares
+ * @param {import('../loaders/multiFileHelpers.js').CompanionLoad} [load] - The load they are for
  * @return {Promise<{found: File[], missing: string[], skipped: string[]}>} The files, each
  *   with its path from the design's folder; none is called missing here, which is
  *   OpenSCAD's to say; and those past the most that are fetched
  */
-export async function fetchScadDependencies(text, dirPath) {
+export async function fetchScadDependencies(text, dirPath, { signal, onReceived } = {}) {
 	const urlOf = filesUrl()
 	if (!urlOf) {
 		return { found: [], missing: [], skipped: [] }
@@ -51,8 +52,13 @@ export async function fetchScadDependencies(text, dirPath) {
 		if (path.startsWith('..')) {
 			return null
 		}
-		const response = await fetch(urlOf(path), { credentials: 'same-origin' })
-		return response.ok ? new File([await response.blob()], where.split('/').pop()) : null
+		const response = await fetch(urlOf(path), { credentials: 'same-origin', signal })
+		if (!response.ok) {
+			return null
+		}
+		const blob = await response.blob()
+		onReceived?.(blob.size)
+		return new File([blob], where.split('/').pop())
 	})
 	return {
 		found: files.map(({ path, file }) => Object.assign(file, { _relativePath: path })),
