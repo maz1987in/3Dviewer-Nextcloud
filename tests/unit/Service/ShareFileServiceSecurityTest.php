@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace OCA\ThreeDViewer\Tests\Unit\Service;
 
 use DateTime;
+use OCA\ThreeDViewer\Service\CompanionAudience;
 use OCA\ThreeDViewer\Service\ModelDependencyResolver;
 use OCA\ThreeDViewer\Service\ModelFileSupport;
+use OCA\ThreeDViewer\Service\NoteAccess;
 use OCA\ThreeDViewer\Service\PathLocator;
 use OCA\ThreeDViewer\Service\ShareFileService;
 use OCP\Constants;
@@ -94,7 +96,7 @@ class ShareFileServiceSecurityTest extends TestCase
     {
         $shareManager = $this->createMock(IManager::class);
         $shareManager->method('getShareByToken')->willThrowException(new ShareNotFound('expired'));
-        $service = new ShareFileService($shareManager, $this->createMock(ModelFileSupport::class), new ModelDependencyResolver(new PathLocator()));
+        $service = new ShareFileService($shareManager, $this->createMock(ModelFileSupport::class), new ModelDependencyResolver(new PathLocator()), $this->createMock(CompanionAudience::class), $this->createMock(NoteAccess::class));
 
         $this->assertNull($service->findValidLinkShare('expired-token'));
     }
@@ -103,7 +105,7 @@ class ShareFileServiceSecurityTest extends TestCase
     {
         $shareManager = $this->createMock(IManager::class);
         $shareManager->method('getShareByToken')->willThrowException(new ShareNotFound('expired'));
-        $service = new ShareFileService($shareManager, $this->createMock(ModelFileSupport::class), new ModelDependencyResolver(new PathLocator()));
+        $service = new ShareFileService($shareManager, $this->createMock(ModelFileSupport::class), new ModelDependencyResolver(new PathLocator()), $this->createMock(CompanionAudience::class), $this->createMock(NoteAccess::class));
 
         $this->expectException(NotFoundException::class);
         $service->getFileFromShare('expired-token', null);
@@ -122,7 +124,7 @@ class ShareFileServiceSecurityTest extends TestCase
 
         $shareManager = $this->createMock(IManager::class);
         $shareManager->method('getShareByToken')->willReturn(null);
-        $service = new ShareFileService($shareManager, $this->createMock(ModelFileSupport::class), new ModelDependencyResolver(new PathLocator()));
+        $service = new ShareFileService($shareManager, $this->createMock(ModelFileSupport::class), new ModelDependencyResolver(new PathLocator()), $this->createMock(CompanionAudience::class), $this->createMock(NoteAccess::class));
 
         $this->assertNull($service->findValidLinkShare('nope'));
     }
@@ -178,7 +180,7 @@ class ShareFileServiceSecurityTest extends TestCase
         $support = $this->createMock(ModelFileSupport::class);
         $support->method('isSupported')->willReturn(true);
 
-        return new ShareFileService($shareManager, $support, new ModelDependencyResolver(new PathLocator()));
+        return new ShareFileService($shareManager, $support, new ModelDependencyResolver(new PathLocator()), $this->createMock(CompanionAudience::class), $this->createMock(NoteAccess::class));
     }
 
     private function share(

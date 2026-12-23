@@ -6,8 +6,10 @@ namespace OCA\ThreeDViewer\Tests\Unit\Controller;
 
 use DateTime;
 use OCA\ThreeDViewer\Controller\PublicFileController;
+use OCA\ThreeDViewer\Service\CompanionAudience;
 use OCA\ThreeDViewer\Service\ModelDependencyResolver;
 use OCA\ThreeDViewer\Service\ModelFileSupport;
+use OCA\ThreeDViewer\Service\NoteAccess;
 use OCA\ThreeDViewer\Service\PathLocator;
 use OCA\ThreeDViewer\Service\ShareFileService;
 use OCP\AppFramework\PublicShareController;
@@ -143,7 +145,7 @@ class PublicFileControllerAuthTest extends TestCase
             'threedviewer',
             $this->createMock(IRequest::class),
             $sessionMock,
-            new ShareFileService($shareManager, $support, new ModelDependencyResolver(new PathLocator())),
+            new ShareFileService($shareManager, $support, new ModelDependencyResolver(new PathLocator()), $this->createMock(CompanionAudience::class), $this->createMock(NoteAccess::class)),
             $support,
         );
     }

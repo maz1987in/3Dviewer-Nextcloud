@@ -49,22 +49,23 @@ class NoteAccess
      */
     public function forNodes(Folder $home, array $nodes): ?NoteAccessResult
     {
-        $files = array_filter($nodes, static fn (Node $node): bool => $node instanceof File);
+        $files = array_values(array_filter($nodes, static fn (Node $node): bool => $node instanceof File));
         if ($files === []) {
             return null;
         }
 
         foreach ($files as $file) {
             if ($file->isUpdateable()) {
-                return $this->result($home, true, $file);
+                return $this->result($home, true, $file, $files);
             }
         }
 
-        return $this->result($home, false, reset($files));
+        return $this->result($home, false, $files[0], $files);
     }
 
-    private function result(Folder $home, bool $canEdit, File $file): NoteAccessResult
+    /** @param list<File> $files */
+    private function result(Folder $home, bool $canEdit, File $file, array $files): NoteAccessResult
     {
-        return new NoteAccessResult($canEdit, $file->getName(), $file, ltrim((string) $home->getRelativePath($file->getPath()), '/'));
+        return new NoteAccessResult($canEdit, $file->getName(), $file, ltrim((string) $home->getRelativePath($file->getPath()), '/'), $files);
     }
 }

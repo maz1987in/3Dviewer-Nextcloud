@@ -1243,6 +1243,14 @@
       <code><![CDATA[AlignmentMapperTest]]></code>
     </UnusedClass>
   </file>
+  <file src="tests/integration/CompanionAudienceTest.php">
+    <UndefinedClass>
+      <code><![CDATA[TestCase]]></code>
+    </UndefinedClass>
+    <UnusedClass>
+      <code><![CDATA[CompanionAudienceTest]]></code>
+    </UnusedClass>
+  </file>
   <file src="tests/integration/FileControllerLookupTest.php">
     <UndefinedClass>
       <code><![CDATA[TestCase]]></code>
@@ -1914,6 +1922,14 @@
     </UndefinedClass>
     <UnusedClass>
       <code><![CDATA[EmbedServiceTest]]></code>
+    </UnusedClass>
+  </file>
+  <file src="tests/unit/Service/CompanionAudienceTest.php">
+    <UndefinedClass>
+      <code><![CDATA[TestCase]]></code>
+    </UndefinedClass>
+    <UnusedClass>
+      <code><![CDATA[CompanionAudienceTest]]></code>
     </UnusedClass>
   </file>
   <file src="tests/unit/Service/EmbeddedThumbnailServiceTest.php">
