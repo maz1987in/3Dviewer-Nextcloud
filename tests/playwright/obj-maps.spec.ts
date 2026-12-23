@@ -100,3 +100,44 @@ map_Kd -s 4 4 1 halves.png
 		return [whole.slice(0, 2), masked.slice(0, 2), alpha.slice(0, 2), tiled.slice(2)].map((places) => places.map(kind))
 	}).toEqual([['green', 'green'], ['green', 'page'], ['green', 'page'], ['red', 'blue', 'red']])
 })
+
+test('a mask that is half clear, or in a picture\'s alpha, does not take the part away', async ({ page }) => {
+	const inMiddle = (x: number, y: number) => Math.hypot(x - 31.5, y - 31.5) < 24
+	await serveCompanions(page, {
+		'squares.mtl': `newmtl whole
+map_Kd green.png
+newmtl glass
+map_Kd glass.png
+map_d glass.png
+newmtl faded
+map_Kd green.png
+map_d half.png
+newmtl alpha
+map_Kd green.png
+map_d dark.png
+newmtl folders
+map_Kd C:\\tex\\leaf.png
+map_d leaf.png
+`,
+		'green.png': png(64, [20, 160, 20]),
+		'glass.png': png(64, [20, 160, 20, 90]),
+		'half.png': png(64, [100, 100, 100]),
+		'dark.png': png(64, (x, y) => (inMiddle(x, y) && y < 32 ? [10, 30, 10, 255] : [10, 30, 10, 0])),
+		'leaf.png': png(64, (x, y) => (inMiddle(x, y) ? [20, 160, 20, 255] : [0, 0, 0, 0])),
+	})
+	await openViewer(page, server.url, { id: 9422, name: 'squares.obj', body: squares(['whole', 'glass', 'faded', 'alpha', 'folders']) }, { user: 'alice', openPanel: false })
+
+	const kind = ([r, g, b]: number[]) => (g > r * 1.5 && g > b * 1.5 ? 'solid' : g > Math.max(r, b) + 15 ? 'tinted' : Math.min(r, g, b) > 100 ? 'page' : 'other')
+	// Above and below the middle, as the picture has it, beside the axis that shows through, and at a corner
+	const kinds = async () => {
+		const found = await seen(page, [[0.3, 0.65], [0.3, 0.35], [0.04, 0.04]])
+		return Object.fromEntries(Object.entries(found).map(([name, places]) => [name, places.map(kind)]))
+	}
+	await expect.poll(kinds).toEqual({
+		whole: ['solid', 'solid', 'solid'],
+		glass: ['tinted', 'tinted', 'tinted'],
+		faded: ['tinted', 'tinted', 'tinted'],
+		alpha: ['solid', 'page', 'page'],
+		folders: ['solid', 'solid', 'page'],
+	})
+})

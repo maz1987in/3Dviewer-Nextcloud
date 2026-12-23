@@ -26,13 +26,17 @@ if (typeof Blob.prototype.arrayBuffer !== 'function') {
 
 const QUAD = 'v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nvt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\nusemtl part\nf 1/1 2/2 3/3 4/4\n'
 
-/** The one colour each picture beside the model is of */
+/** The colour each picture beside the model is of, or the colours its pixels take in turn */
 const PICTURES = {
 	'wood.png': [120, 80, 40],
 	'normal.png': [128, 128, 255],
 	'height.png': [128, 128, 128],
 	'leaf.png': [40, 120, 40],
 	'mask.png': [255, 255, 255],
+	'half.png': [100, 100, 100],
+	'faded.png': [[255, 255, 255], [0, 0, 0], [160, 160, 160]],
+	'glass.png': [200, 220, 255, 90],
+	'cutout.png': [[30, 90, 20, 255], [30, 90, 20, 0]],
 }
 
 describe('an OBJ material\'s maps', () => {
@@ -53,8 +57,9 @@ describe('an OBJ material\'s maps', () => {
 			getContext() {
 				let drawn
 				return {
-					drawImage: (picture) => { drawn = picture.colour },
-					getImageData: (x, y, w, h) => ({ data: Uint8ClampedArray.from({ length: w * h * 4 }, (_, i) => [...drawn, 255][i % 4]) }),
+					drawImage: ({ colour }) => { drawn = Array.isArray(colour[0]) ? colour : [colour] },
+					fillRect: () => {},
+					getImageData: (x, y, w, h) => ({ data: Uint8ClampedArray.from({ length: w * h * 4 }, (_, i) => drawn[Math.floor(i / 4) % drawn.length][i % 4] ?? 255) }),
 				}
 			}
 
@@ -126,6 +131,36 @@ describe('an OBJ material\'s maps', () => {
 
 		expect(made).toMatchObject({ alphaTest: 0.5, alphaMap: null, transparent: false })
 		expect(decoded).toEqual(['leaf.png'])
+	})
+
+	it('takes them for one picture by its name, whatever folder each line gives', async () => {
+		const made = await material('map_Kd C:\\tex\\Leaf.png\nmap_d leaf.png')
+
+		expect(made).toMatchObject({ alphaTest: 0.5, alphaMap: null })
+		expect(decoded).toEqual(['leaf.png'])
+	})
+
+	it.each([
+		['a separate mask of one grey', 'map_Kd leaf.png\nmap_d half.png'],
+		['a mask partly faded', 'map_Kd leaf.png\nmap_d faded.png'],
+		['the colour picture\'s own alpha', 'map_Kd glass.png\nmap_d glass.png'],
+	])('blends a part that is half clear, rather than cut it away: %s', async (_, lines) => {
+		const made = await material(lines)
+
+		expect(made.transparent).toBe(true)
+		// Only what is quite clear is not drawn, so that it hides nothing behind it
+		expect(made.alphaTest).toBeGreaterThan(0)
+		expect(made.alphaTest).toBeLessThan(0.05)
+	})
+
+	it('reads a mask from the picture\'s alpha when it has one', async () => {
+		const made = await material('map_Kd wood.png\nmap_d cutout.png')
+
+		// Cut out by the alpha; by the dark green, nothing would be left. three reads the
+		// green of a mask, so the alpha is drawn into a picture of its own
+		expect(made).toMatchObject({ alphaTest: 0.5, transparent: false })
+		expect(made.alphaMap.image).toBeInstanceOf(OffscreenCanvas)
+		expect((await material('map_Kd wood.png\nmap_d mask.png')).alphaMap.image).not.toBeInstanceOf(OffscreenCanvas)
 	})
 
 	it('draws a part whole when its mask is missing', async () => {

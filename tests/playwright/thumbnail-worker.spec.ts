@@ -115,12 +115,15 @@ async function buildGeneratedSamples() {
   generated.set('box.ifc', Buffer.from(BOX_IFC))
   generated.set('coloured.stl', colouredStl())
   const square = 'v -1 -1 0\nv 1 -1 0\nv 1 1 0\nv -1 1 0\nvt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\nusemtl part\nf 1/1 2/2 3/3 4/4\n'
-  for (const [name, maps] of Object.entries({ plain: '', bumped: 'map_Bump -bm 1.000000 normal.png\n', masked: 'map_d mask.png\n' })) {
+  for (const [name, maps] of Object.entries({ plain: '', bumped: 'map_Bump -bm 1.000000 normal.png\n', masked: 'map_d mask.png\n', top: 'map_d top.png\n', bottom: 'map_d bottom.png\n', alpha: 'map_d alpha.png\n' })) {
     generated.set(`${name}.obj`, Buffer.from(`mtllib ${name}.mtl\n${square}`))
     generated.set(`${name}.mtl`, Buffer.from(`newmtl part\nKd 0.4 0.4 0.4\n${maps}`))
   }
   generated.set('normal.png', png(16, [128, 128, 255]))
   generated.set('mask.png', png(64, (x) => (x < 32 ? [255, 255, 255] : [0, 0, 0])))
+  generated.set('top.png', png(64, (x, y) => (y < 32 ? [255, 255, 255] : [0, 0, 0])))
+  generated.set('bottom.png', png(64, (x, y) => (y < 32 ? [0, 0, 0] : [255, 255, 255])))
+  generated.set('alpha.png', png(64, (x, y) => [10, 30, 10, y < 32 ? 255 : 0]))
   generated.set('many.splat', manySplats(520_000))
   generated.set('triangle.glb', gltfToGlb(fs.readFileSync(path.join(PROJECT_ROOT, FIXTURES, 'triangle.gltf'), 'utf8')))
   generated.set('outside.gltf', Buffer.from(JSON.stringify(gltfNamingOutsideFiles())))
@@ -882,6 +885,12 @@ test.describe('thumbnail worker', () => {
       // Half of it, seen at an angle
       expect(masked.covered / plain.covered).toBeGreaterThan(0.35)
       expect(masked.covered / plain.covered).toBeLessThan(0.65)
+
+      // A mask in the picture's alpha cuts out what a grey one does, the same way up. Seen
+      // from above, the two halves of a square are not of one size
+      const [top, bottom, alpha] = [await drawn('top', 'top.png'), await drawn('bottom', 'bottom.png'), await drawn('alpha', 'alpha.png')]
+      expect(alpha.covered).toBe(top.covered)
+      expect(bottom.covered).not.toBe(top.covered)
     })
 
     test('an stl is drawn in the colours it holds', async ({ page }) => {
