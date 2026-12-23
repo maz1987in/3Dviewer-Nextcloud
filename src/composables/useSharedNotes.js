@@ -20,12 +20,18 @@
  * and is drawn from its answer, so the panel never shows a state the server did not accept.
  */
 
-import { ref, readonly, toRaw } from 'vue'
+import { computed, reactive, ref, readonly, toRaw } from 'vue'
 import { pointToScene, sceneToModel, toPlain } from '../utils/noteSpace.js'
 import { logger } from '../utils/logger.js'
 import { expandMentions, markerLook } from '../utils/noteReview.js'
 
 export const TEXT_SAVE_DEBOUNCE_MS = 600
+
+/**
+ * Save states of a note whose last change the server does not have: the save failed, or
+ * somebody else has deleted the note
+ */
+const NOT_SAVED = ['failed', 'gone']
 
 /** How long a model's notes wait for it to be ready (a scan's saved up) before they are drawn. */
 export const READY_WAIT_MS = 10000
@@ -167,26 +173,43 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 	 */
 	const payloadAt = (kind, item, where) => (kind === 'annotation' ? { ...where, text: item.text } : { ...where })
 
-	const setStatusAfterSave = (gen) => {
-		if (isCurrent(gen)) status.value = 'saved'
+	const listed = () => [...(annotation.annotations?.value ?? []), ...(measurement.measurements?.value ?? [])].filter((item) => !item.meta?.deleted)
+	const couldNotSave = (item) => NOT_SAVED.includes(item.meta?.saveState)
+
+	// Whether leaving now would lose a note: one that could not be saved, or one the server
+	// has yet to answer for
+	const hasUnsaved = computed(() => listed().some((item) => couldNotSave(item) || (item.meta?.saveState === 'saving' && item.meta.noteId === null)))
+
+	/**
+	 * What is said once a note is saved or gone: of all of them, so a note that could not be
+	 * saved is not hidden by the next one that could.
+	 *
+	 * @param {number} gen - the load the note belongs to
+	 */
+	const settleStatus = (gen) => {
+		if (isCurrent(gen)) {
+			status.value = listed().some(couldNotSave) ? 'error' : 'saved'
+		}
 	}
 
-	const failed = (item, title, gen) => {
-		item.meta.saveState = 'failed'
+	const failed = (item, title, gen, { state = 'failed', message = t('threedviewer', 'Use Retry in the panel to try again.') } = {}) => {
+		item.meta.saveState = state
 		if (!isCurrent(gen)) return
 		status.value = 'error'
-		notify({
-			type: 'error',
-			title,
-			message: t('threedviewer', 'Use Retry in the panel to try again.'),
-		})
+		notify({ type: 'error', title, message })
 	}
+
+	const isMissing = (error) => error?.response?.status === 404
 
 	const remove = async (item) => {
 		const { api: opApi, gen } = itemApi.get(item) ?? { api, gen: generation }
 		try {
 			await opApi.remove(item.meta.noteId)
 		} catch (error) {
+			if (isMissing(error)) {
+				// Somebody else was quicker: it is deleted, as was asked
+				return
+			}
 			logger.warn('useSharedNotes', 'Note delete failed', { error: error?.message })
 			if (!isCurrent(gen)) return
 			notify({
@@ -197,9 +220,9 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 		}
 	}
 
-	const saveText = async (item) => {
+	const saveText = async (item, { leaving = false } = {}) => {
 		textTimers.delete(item.id)
-		if (item.meta.deleted || item.meta.noteId === null) {
+		if (item.meta.deleted || item.meta.noteId === null || item.meta.saveState === 'gone') {
 			return
 		}
 		const record = itemApi.get(item)
@@ -211,20 +234,22 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 		const { api: opApi, gen, where } = record
 		if (isCurrent(gen)) status.value = 'saving'
 		try {
-			const saved = await opApi.update(item.meta.noteId, payloadAt('annotation', item, where))
+			const saved = await opApi.update(item.meta.noteId, payloadAt('annotation', item, where), ...(leaving ? [{ leaving }] : []))
 			item.meta.saveState = 'saved'
 			// The names of whoever the text now mentions, for the label in the scene
 			if (isNames(saved?.mentions) && Object.keys(saved.mentions).length > 0) {
 				item.meta.mentions = { ...item.meta.mentions, ...saved.mentions }
 				annotation.refreshAnnotationLabel?.(item.id)
 			}
-			setStatusAfterSave(gen)
+			settleStatus(gen)
 		} catch (error) {
 			logger.warn('useSharedNotes', 'Note update failed', { error: error?.message })
 			if (item.meta.deleted) {
 				return
 			}
-			failed(item, t('threedviewer', 'Change not saved'), gen)
+			failed(item, t('threedviewer', 'Change not saved'), gen, isMissing(error)
+				? { state: 'gone', message: t('threedviewer', 'This note has been deleted, so your change was not saved.') }
+				: undefined)
 		}
 	}
 
@@ -265,7 +290,7 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 			item.meta.author = note.author ?? null
 			applyReview(item, note)
 			item.meta.saveState = 'saved'
-			setStatusAfterSave(gen)
+			settleStatus(gen)
 			if (item.meta.deleted) {
 				await remove(item)
 				return
@@ -300,7 +325,7 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 				return
 			}
 			// Still being created: create() sends the latest text once the id arrives.
-			if (item.meta.noteId === null) {
+			if (item.meta.noteId === null || item.meta.saveState === 'gone') {
 				return
 			}
 			scheduleText(item)
@@ -309,7 +334,11 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 			item.meta.deleted = true
 			clearTimeout(textTimers.get(item.id)?.timer)
 			textTimers.delete(item.id)
-			if (!canEdit.value || item.meta.noteId === null) {
+			if (!canEdit.value) {
+				return
+			}
+			if (status.value === 'error') settleStatus(generation)
+			if (item.meta.noteId === null || item.meta.saveState === 'gone') {
 				// A note still saving is removed by create() once its id comes back.
 				return
 			}
@@ -475,6 +504,34 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 		} else {
 			tool.deleteMeasurement(item.id, { silent: true })
 		}
+		settleStatus(generation)
+	}
+
+	/**
+	 * Save a note somebody else has deleted as a new one: its place and its text now, by
+	 * whoever saves it. Its thread went with the note it was under.
+	 *
+	 * @param {'annotation'|'measurement'} kind - the tool the note belongs to
+	 * @param {object} view - the list entry, or the panel's read-only view of it
+	 * @return {Promise<void>}
+	 */
+	const saveAsNew = async (kind, view) => {
+		const item = live(view)
+		if (item.meta.saveState !== 'gone') {
+			return
+		}
+		item.meta.noteId = null
+		item.meta.author = null
+		applyReview(item, {})
+		await create(kind, item)
+	}
+
+	/** Send pending text edits as the page closes, in requests that outlive it. */
+	const sendWaiting = () => {
+		for (const { timer, item } of [...textTimers.values()]) {
+			clearTimeout(timer)
+			saveText(item, { leaving: true })
+		}
 	}
 
 	/** Save pending text edits now rather than after the debounce. */
@@ -508,6 +565,22 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 		const was = pointedAt
 		pointedAt = id
 		applyLooks((item) => item.id === was || item.id === id)
+	}
+
+	// What is being written in each note's thread, by the plain entry. Kept here because the
+	// panel, and the thread with it, goes when it is closed or another tool is turned on.
+	const threadDrafts = new WeakMap()
+	/**
+	 * @param {object} view - the list entry, or the panel's read-only view of it
+	 * @return {{text: string, editingId: ?number, editText: string}} the reply being written,
+	 *   and the one being edited, to change in place
+	 */
+	const threadDraft = (view) => {
+		const key = toRaw(live(view))
+		if (!threadDrafts.has(key)) {
+			threadDrafts.set(key, reactive({ text: '', editingId: null, editText: '' }))
+		}
+		return threadDrafts.get(key)
 	}
 
 	/** The api and generation a note's follow-ups run against: the model it was loaded or made on. */
@@ -556,6 +629,7 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 	return {
 		status: readonly(status),
 		canEdit: readonly(canEdit),
+		hasUnsaved,
 		showResolved: readonly(showResolved),
 		setShowResolved,
 		pointAt,
@@ -566,10 +640,13 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 		removeReply: viaActions('removeReply', 0),
 		findPeople: viaActions('findPeople', 0),
 		learnMentions,
+		threadDraft,
 		load,
 		retry,
+		saveAsNew,
 		discard,
 		flush,
+		sendWaiting,
 		placeOnModel,
 		leave,
 	}

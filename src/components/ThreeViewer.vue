@@ -929,6 +929,20 @@
 								{{ t('threedviewer', 'Discard') }}
 							</button>
 						</div>
+						<!-- The text typed into it stays in the field below until this is answered -->
+						<template v-if="annotation.meta?.saveState === 'gone'">
+							<p class="canvas-panel-hint">
+								{{ t('threedviewer', 'This note has been deleted, so your change was not saved.') }}
+							</p>
+							<div class="canvas-panel-actions">
+								<button type="button" class="canvas-panel-outline" @click="sharedNotes.saveAsNew('annotation', annotation)">
+									{{ t('threedviewer', 'Save as a new note') }}
+								</button>
+								<button type="button" class="canvas-panel-danger" @click="sharedNotes.discard('annotation', annotation)">
+									{{ t('threedviewer', 'Discard') }}
+								</button>
+							</div>
+						</template>
 						<!--
 							`:value` and an event, not `v-model`: `annotations` is exposed by the
 							composable through `readonly()`, and a `v-model` writes into a proxy
@@ -1027,6 +1041,7 @@ import { useSharedNotes } from '../composables/useSharedNotes.js'
 import { useNoteFocus } from '../composables/useNoteFocus.js'
 import { countByState, expandMentions, isResolved, matchesFilter } from '../utils/noteReview.js'
 import { createNotesApi } from '../utils/notesApi.js'
+import { guardUnsavedNotes } from '../utils/unsavedNotesGuard.js'
 import { createCanvasPress } from '../utils/canvasPress.js'
 import { createFileSettingsApi } from '../utils/fileSettingsApi.js'
 import { useFileUnit } from '../composables/useFileUnit.js'
@@ -1212,6 +1227,7 @@ export default {
 			notify,
 			t,
 		})
+		const stopGuardingNotes = guardUnsavedNotes(sharedNotes)
 		// The notes list's filter
 		const noteFilter = ref('all')
 		// The note a link points at, set when one is opened from a link
@@ -3272,12 +3288,13 @@ export default {
 
 		/**
 		 * Whether a note is shared and saved, so a link can name it: a private note's id
-		 * is not one anyone else can open, and an unsaved one has none yet.
+		 * is not one anyone else can open, an unsaved one has none yet, and one somebody has
+		 * deleted has none any more.
 		 *
 		 * @param {object} note - an annotation
 		 * @return {boolean}
 		 */
-		const isSharedNote = (note) => Number.isSafeInteger(note?.meta?.noteId) && note.meta.noteId > 0
+		const isSharedNote = (note) => Number.isSafeInteger(note?.meta?.noteId) && note.meta.noteId > 0 && note.meta.saveState !== 'gone'
 
 		// Whether a note has a thread to show: a saved note that is resolved or has replies, or
 		// any saved note to someone who may reply to it
@@ -3972,7 +3989,9 @@ export default {
 		const noteStateLabel = (item) => {
 			switch (item.meta?.saveState) {
 			case 'saving': return t('threedviewer', 'Saving…')
-			case 'failed': return t('threedviewer', 'Not saved')
+			case 'failed':
+			case 'gone':
+				return t('threedviewer', 'Not saved')
 			case 'local': return t('threedviewer', 'Not saved')
 			case 'private': return t('threedviewer', 'Private, not shared')
 			default: return ''
@@ -5976,6 +5995,7 @@ export default {
 			sharedNotes.flush().catch((e) => {
 				logger.warn('ThreeViewer', 'Flushing notes failed', e)
 			})
+			stopGuardingNotes()
 
 			// End any active VR session and stop the XR-driven loop
 			if (webxr.isSessionActive.value) {
@@ -7571,6 +7591,11 @@ export default {
 	font-weight: var(--tdv-font-weight-medium);
 	font-family: inherit;
 	cursor: pointer;
+}
+
+/* Alone in the panel's column, a full list below would squeeze it flat */
+.canvas-panel-content > .canvas-panel-outline {
+	flex-shrink: 0;
 }
 
 .canvas-panel-outline.canvas-panel-outline:hover:not(:disabled),

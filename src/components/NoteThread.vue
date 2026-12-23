@@ -90,7 +90,7 @@
 </template>
 
 <script>
-import { computed, ref } from 'vue'
+import { computed, ref, toRefs } from 'vue'
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import { translate as t } from '@nextcloud/l10n'
 import NoteMentionField from './NoteMentionField.vue'
@@ -115,14 +115,13 @@ export default {
 		kind: { type: String, required: true },
 		/** Whether this user may resolve, reply, and edit and delete replies */
 		canReview: { type: Boolean, default: false },
-		/** useSharedNotes: setState, addReply, updateReply, removeReply, findPeople */
+		/** useSharedNotes: threadDraft, setState, addReply, updateReply, removeReply, findPeople */
 		review: { type: Object, required: true },
 	},
 
 	setup(props) {
-		const draft = ref('')
-		const editDraft = ref('')
-		const editingId = ref(null)
+		// Kept with the note, not here: closing the panel must not lose a reply half written
+		const { text: draft, editText: editDraft, editingId } = toRefs(props.review.threadDraft(props.item))
 		const busy = ref(false)
 
 		const resolved = computed(() => isResolved(props.item))

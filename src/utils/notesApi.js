@@ -5,6 +5,8 @@
  * requires — the read as well, because it runs the migration of private annotations.
  */
 
+// eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
+import { getRequestToken } from '@nextcloud/auth'
 import axios from '@nextcloud/axios'
 import { generateOcsUrl, generateUrl } from '@nextcloud/router'
 
@@ -48,8 +50,29 @@ export function createNotesApi({ fileId, shareToken = null }) {
 			return data
 		},
 
-		async update(noteId, payload) {
+		/**
+		 * @param {number} noteId - the note
+		 * @param {object} payload - its place and text
+		 * @param {object} [options] - options
+		 * @param {boolean} [options.leaving] - the page is closing: the browser drops what
+		 *   axios has under way then, and finishes a request marked to be kept alive
+		 * @return {Promise<object>} the note as saved
+		 */
+		async update(noteId, payload, { leaving = false } = {}) {
 			refuseOnPublicLink()
+			if (leaving) {
+				const response = await fetch(`${base}/${noteId}`, {
+					method: 'PATCH',
+					keepalive: true,
+					headers: { 'Content-Type': 'application/json', requesttoken: getRequestToken() ?? '' },
+					body: JSON.stringify({ payload }),
+				})
+				const data = await response.json().catch(() => null)
+				if (!response.ok) {
+					throw Object.assign(new Error(`Request failed with status code ${response.status}`), { response: { status: response.status, data } })
+				}
+				return data
+			}
 			const { data } = await axios.patch(`${base}/${noteId}`, { payload })
 			return data
 		},

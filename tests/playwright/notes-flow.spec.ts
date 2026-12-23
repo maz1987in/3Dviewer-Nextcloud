@@ -3,8 +3,10 @@
  * written, against a stand-in for the notes routes.
  */
 import { test, expect, type Page } from '@playwright/test'
+import http from 'http'
+import type { AddressInfo } from 'net'
 import { startServer } from './helpers/viewerServer'
-import { annotation, distance, middle, openWithNotes, reply, turnOn } from './helpers/notesServer'
+import { annotation, distance, middle, openWithNotes, reply, turnOn, type Sent } from './helpers/notesServer'
 
 let server: { url: string, close: () => Promise<void> }
 test.beforeAll(async () => { server = await startServer() })
@@ -87,5 +89,76 @@ test.describe('a link to a note', () => {
 		// Working on another note ends it
 		await page.locator('.annotation-item[data-note-id="1"] .canvas-panel-card-title').click()
 		await expect.poll(() => drawn(page)).toEqual({ 1: true, 3: false })
+	})
+})
+
+test.describe('what was written', () => {
+	const field = (page: Page, id: number) => page.locator(`.annotation-item[data-note-id="${id}"] .annotation-text-input`)
+	const texts = (sent: Sent[]) => sent.filter((call) => call.method === 'PATCH').map((call) => call.body.payload.text)
+
+	test('just before the page is left is saved', async ({ page }) => {
+		// What a page sends as it goes is past Playwright's routes by then, so a server hears it
+		const heard: string[] = []
+		const front = http.createServer(async (req, res) => {
+			if (req.method === 'PATCH') {
+				let body = ''
+				for await (const chunk of req) body += chunk
+				heard.push(JSON.parse(body).payload.text)
+				res.end('{}')
+				return
+			}
+			const answer = await fetch(new URL(req.url ?? '/', server.url))
+			res.writeHead(answer.status, { 'Content-Type': answer.headers.get('content-type') ?? '' })
+			res.end(Buffer.from(await answer.arrayBuffer()))
+		})
+		await new Promise<void>((resolve) => { front.listen(0, '127.0.0.1', resolve) })
+		const { sent } = await openWithNotes(page, `http://127.0.0.1:${(front.address() as AddressInfo).port}/`, [annotation(1, 'Hole')])
+		await turnOn(page, /^Annotation/)
+		await field(page, 1).fill('Hole is 6 mm')
+		expect(texts(sent)).toEqual([])
+		await page.goto('about:blank')
+		await expect.poll(() => [...heard, ...texts(sent)]).toEqual(['Hole is 6 mm'])
+		front.close()
+	})
+
+	test('and could not be saved makes the browser ask before the page is left', async ({ page }) => {
+		await openWithNotes(page, server.url, [annotation(1, 'Hole')], { answer: ({ method }) => (method === 'PATCH' ? { status: 500 } : undefined) })
+		await turnOn(page, /^Annotation/)
+		await field(page, 1).fill('Hole is 6 mm')
+		await expect(page.locator('.annotation-sync-pill')).toHaveText('Save failed')
+		const asked = page.waitForEvent('dialog')
+		page.close({ runBeforeUnload: true })
+		const dialog = await asked
+		expect(dialog.type()).toBe('beforeunload')
+		await dialog.accept()
+	})
+
+	test('in a note somebody deleted meanwhile can be saved as a new note', async ({ page }) => {
+		const notes = [annotation(1, 'Hole'), annotation(2, 'Edge')]
+		const { sent } = await openWithNotes(page, server.url, notes)
+		await turnOn(page, /^Annotation/)
+		notes.splice(0, 1)
+		await field(page, 1).fill('Hole is 6 mm')
+		const card = page.locator('.annotation-item').first()
+		await expect(card).toContainText('This note has been deleted, so your change was not saved.')
+		await expect(field(page, 1)).toHaveValue('Hole is 6 mm')
+
+		await card.getByRole('button', { name: 'Save as a new note' }).click()
+		await expect(page.locator('.annotation-sync-pill')).toHaveText('Saved')
+		expect(sent.at(-1)).toMatchObject({ method: 'POST', body: { payload: { text: 'Hole is 6 mm', point: { x: 10, y: 1, z: 5 } } } })
+		await expect(card).not.toContainText('has been deleted')
+	})
+
+	test('of a reply is still there when the panel is opened again', async ({ page }) => {
+		await openWithNotes(page, server.url, [annotation(1, 'Hole')])
+		await turnOn(page, /^Annotation/)
+		const reply = page.locator('.annotation-item').getByLabel('Reply', { exact: true })
+		await reply.fill('Drilled, I think')
+		await page.getByRole('button', { name: 'Close annotations' }).click()
+		await expect(page.locator('.annotation-overlay')).toHaveCount(0)
+		await turnOn(page, /^Annotation/)
+		await expect(reply).toHaveValue('Drilled, I think')
+		await page.locator('.note-reply-send').click()
+		await expect(reply).toHaveValue('')
 	})
 })

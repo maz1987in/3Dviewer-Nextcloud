@@ -1161,3 +1161,113 @@ test('a pre-3.6 note is converted from its stored point, though it was drawn els
 
 	expect(api.update).toHaveBeenCalledWith(5, { space: 'model', point: { x: 2, y: 0, z: 0 }, text: 'Old' })
 })
+
+describe('text that could not be saved', () => {
+	const stored = (id, text) => ({ id, type: 'annotation', payload: { space: 'model', point: { x: 0, y: 0, z: id }, text }, author: { uid: 'bob', displayName: 'Bob' } })
+	const gone = () => Object.assign(new Error('Request failed with status code 404'), { response: { status: 404, data: { error: 'Not found' } } })
+	const typed = async (annotation, item, text) => {
+		annotation.userEditText(item, text)
+		await jest.advanceTimersByTimeAsync(TEXT_SAVE_DEBOUNCE_MS)
+	}
+	const opened = async (overrides) => {
+		const parts = setup()
+		const api = fakeApi({ list: jest.fn().mockResolvedValue({ canEdit: true, notes: [stored(1, 'One'), stored(2, 'Two')], private: [] }), ...overrides })
+		await parts.notes.load(api)
+		return { ...parts, api }
+	}
+
+	beforeEach(() => jest.useFakeTimers())
+	afterEach(() => jest.useRealTimers())
+
+	test('is still reported after another note was saved, until it is saved too', async () => {
+		const update = jest.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue({})
+		const { annotation, notes } = await opened({ update })
+		const [one, two] = annotation.items
+
+		await typed(annotation, one, 'One!')
+		expect(notes.status.value).toBe('error')
+		await typed(annotation, two, 'Two!')
+		expect(two.meta.saveState).toBe('saved')
+		expect(notes.status.value).toBe('error')
+		expect(notes.hasUnsaved.value).toBe(true)
+
+		await notes.retry('annotation', one)
+		expect(notes.status.value).toBe('saved')
+		expect(notes.hasUnsaved.value).toBe(false)
+	})
+
+	test('is no longer reported once its note is discarded or deleted', async () => {
+		const { annotation, notes } = await opened({ create: jest.fn().mockRejectedValue(new Error('offline')) })
+		const added = annotation.userAdd({ point: new THREE.Vector3(), text: 'New' })
+		await jest.advanceTimersByTimeAsync(0)
+		expect(notes.status.value).toBe('error')
+		notes.discard('annotation', added)
+		expect(notes.status.value).toBe('saved')
+
+		const other = annotation.userAdd({ point: new THREE.Vector3(), text: 'New' })
+		await jest.advanceTimersByTimeAsync(0)
+		expect(notes.status.value).toBe('error')
+		annotation.userDelete(other)
+		expect(notes.status.value).toBe('saved')
+	})
+
+	test('of a note deleted meanwhile says so, and can be saved as a new note where it was', async () => {
+		const { annotation, notes, api, notify } = await opened({ update: jest.fn().mockRejectedValue(gone()) })
+		const [one] = annotation.items
+		one.meta.replies = [{ id: 5 }]
+
+		await typed(annotation, one, 'One!')
+		expect(one.meta.saveState).toBe('gone')
+		expect(one.text).toBe('One!')
+		expect(notes.status.value).toBe('error')
+		expect(notify.mock.calls[0][0].message).not.toContain('Retry')
+
+		// Typing on is kept, and not sent to a note that is not there
+		await typed(annotation, one, 'One more')
+		expect(api.update).toHaveBeenCalledTimes(1)
+
+		await notes.saveAsNew('annotation', readonly(one))
+		expect(api.create).toHaveBeenCalledWith('annotation', { space: 'model', point: { x: 0, y: 0, z: 1 }, text: 'One more' })
+		expect(one.meta).toMatchObject({ noteId: 100, saveState: 'saved', author: { uid: 'alice' }, replies: [] })
+		expect(notes.status.value).toBe('saved')
+	})
+
+	test('of a note deleted meanwhile is dropped without asking the server to delete it again', async () => {
+		const { annotation, api } = await opened({ update: jest.fn().mockRejectedValue(gone()) })
+		const [one] = annotation.items
+		await typed(annotation, one, 'One!')
+		annotation.userDelete(one)
+		expect(api.remove).not.toHaveBeenCalled()
+	})
+
+	test('and is still waiting when the page is left goes in a request that outlives the page', async () => {
+		const { annotation, notes, api } = await opened()
+		const [one] = annotation.items
+		annotation.userEditText(one, 'One!')
+		notes.sendWaiting()
+		expect(api.update).toHaveBeenCalledWith(1, { space: 'model', point: { x: 0, y: 0, z: 1 }, text: 'One!' }, { leaving: true })
+		await jest.advanceTimersByTimeAsync(TEXT_SAVE_DEBOUNCE_MS)
+		expect(api.update).toHaveBeenCalledTimes(1)
+	})
+})
+
+test('deleting a note somebody else has deleted already is no failure', async () => {
+	const { annotation, notes, notify } = setup()
+	await notes.load(fakeApi({
+		list: jest.fn().mockResolvedValue({ canEdit: true, notes: [{ id: 1, type: 'annotation', payload: { space: 'model', point: { x: 0, y: 0, z: 0 }, text: 'One' } }], private: [] }),
+		remove: jest.fn().mockRejectedValue(Object.assign(new Error('404'), { response: { status: 404 } })),
+	}))
+	annotation.userDelete(annotation.items[0])
+	await new Promise((resolve) => setTimeout(resolve, 0))
+	expect(notify).not.toHaveBeenCalled()
+})
+
+test('a reply being written is kept with its note, and goes with the model', async () => {
+	const { annotation, notes } = setup()
+	const list = jest.fn().mockResolvedValue({ canEdit: true, notes: [{ id: 1, type: 'annotation', payload: { space: 'model', point: { x: 0, y: 0, z: 0 }, text: 'One' } }], private: [] })
+	await notes.load(fakeApi({ list }))
+	notes.threadDraft(readonly(annotation.items[0])).text = 'Half a rep'
+	expect(notes.threadDraft(readonly(annotation.items[0])).text).toBe('Half a rep')
+	await notes.load(fakeApi({ list }))
+	expect(notes.threadDraft(annotation.items[0]).text).toBe('')
+})

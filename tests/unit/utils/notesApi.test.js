@@ -79,3 +79,21 @@ test('public link: no resolving, no replies, no people', async () => {
 	expect(axios.patch).not.toHaveBeenCalled()
 	expect(axios.delete).not.toHaveBeenCalled()
 })
+
+test('a text sent as the page closes goes in a request the browser finishes, with the request token', async () => {
+	document.head.dataset.requesttoken = 'tok'
+	const answer = (status, body) => ({ ok: status < 400, status, json: async () => body })
+	global.fetch = jest.fn().mockResolvedValueOnce(answer(200, { id: 2 })).mockResolvedValueOnce(answer(404, { error: 'Not found' }))
+	const api = createNotesApi({ fileId: 7 })
+
+	expect(await api.update(2, { b: 1 }, { leaving: true })).toEqual({ id: 2 })
+	const [url, options] = global.fetch.mock.calls[0]
+	expect(url).toBe('/index.php/apps/threedviewer/api/notes/7/2')
+	expect(options).toMatchObject({ method: 'PATCH', keepalive: true, headers: { 'Content-Type': 'application/json' } })
+	expect(options.headers).toHaveProperty('requesttoken')
+	expect(JSON.parse(options.body)).toEqual({ payload: { b: 1 } })
+	expect(axios.patch).not.toHaveBeenCalled()
+	// Refused, it says so as a request through axios does
+	await expect(api.update(2, { b: 1 }, { leaving: true })).rejects.toMatchObject({ response: { status: 404 } })
+	delete global.fetch
+})
