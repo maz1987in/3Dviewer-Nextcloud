@@ -168,10 +168,8 @@ describe('3DS', () => {
 })
 
 describe('FBX', () => {
-	it.each(UNMATCHED)('gives %s its placeholder', (_, url) => {
-		const resolved = new FbxLoader().resolveTextureUrl(url, new Map(), [new File(['x'], 'wood.png')])
-
-		expect(resolved.startsWith('data:image/png;base64,')).toBe(true)
+	it.each(UNMATCHED)('has nowhere to load %s from', (_, url) => {
+		expect(new FbxLoader().resolveTextureUrl(url, new Map(), [new File(['x'], 'wood.png')])).toBeNull()
 	})
 })
 

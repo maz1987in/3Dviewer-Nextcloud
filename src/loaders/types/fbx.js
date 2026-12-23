@@ -1,5 +1,6 @@
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js'
-import { BaseLoader, requestedFileNames } from '../BaseLoader.js'
+import { BaseLoader, NO_TEXTURE_URL, requestedFileNames } from '../BaseLoader.js'
+import { FbxTextureLoader } from '../fbxTextures.js'
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import { translate as t } from '@nextcloud/l10n'
 import { ERROR_TYPES, isModelError, modelError, noGeometry, unreadable } from '../../utils/error-handler.js'
@@ -341,12 +342,12 @@ class FbxLoader extends BaseLoader {
 	 *
 	 * A `blob:` or `data:` URL is an image the FBX carries itself: three's FBXLoader makes
 	 * one from a Video node's Content and loads the texture from it. It is returned as it
-	 * is; looked up by name it matched nothing, and the texture got the placeholder.
+	 * is; looked up by name it matched nothing, and the texture was taken for missing.
 	 *
 	 * @param {string} url - As the FBXLoader asked for it
 	 * @param {Map<string, string>} dataUriMap - Companion images by lowercased name
 	 * @param {File[]} additionalFiles - The companions the model was loaded with
-	 * @return {string} The URL to load
+	 * @return {?string} The URL to load, or null for a texture that was not shipped
 	 */
 	resolveTextureUrl(url, dataUriMap, additionalFiles) {
 		if (/^(blob|data):/i.test(url)) {
@@ -382,7 +383,7 @@ class FbxLoader extends BaseLoader {
 		}
 
 		logger.warn('FBXLoader', `Texture "${textureName}" not found in dependencies`)
-		return 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+		return null
 	}
 
 	async loadFbxStandard(arrayBuffer, context) {
@@ -410,8 +411,19 @@ class FbxLoader extends BaseLoader {
 		// Create loading manager to handle texture paths
 		const manager = new THREE.LoadingManager()
 
-		// Set up URL modifier to intercept texture loading
-		manager.setURLModifier((url) => this.resolveTextureUrl(url, dataUriMap, additionalFiles))
+		// Every texture goes through this, whatever its extension
+		const missingTextures = new Set()
+		const textures = new FbxTextureLoader(manager, (url) => {
+			const source = this.resolveTextureUrl(url, dataUriMap, additionalFiles)
+			if (!source) {
+				missingTextures.add(requestedFileNames(url)[0])
+			}
+			return source
+		})
+		manager.addHandler(/^/, textures)
+		// Should three ever ask for a picture another way, a model still can't make the
+		// browser contact a host of its choosing
+		manager.setURLModifier((url) => /^(blob|data):/i.test(url) ? url : NO_TEXTURE_URL)
 
 		// Create FBX loader with the loading manager
 		this.loader = new FBXLoader(manager)
@@ -434,6 +446,11 @@ class FbxLoader extends BaseLoader {
 
 		if (!object3D || object3D.children.length === 0) {
 			throw noGeometry('FBX', 'No valid geometry found in FBX file')
+		}
+
+		textures.dropMissing(object3D)
+		if (missingTextures.size > 0) {
+			context.missingTextures = [...missingTextures]
 		}
 
 		// After all textures load, fix colorSpace, colors, and detect mis-assigned textures
@@ -552,23 +569,6 @@ class FbxLoader extends BaseLoader {
 								childName: child.name || 'unnamed',
 								materialIndex: idx,
 							})
-						}
-
-						// Detect our own missing-texture placeholder (see loadFbxStandard:
-						// a 1×1 base64 PNG is substituted when a referenced texture file
-						// isn't shipped alongside the .fbx). Leaving it attached makes
-						// `final = color × placeholder` darken the whole mesh to the
-						// placeholder's single pixel. Drop the map so the material
-						// falls through to the "no map" branch below, which brightens
-						// dark base colors.
-						const mapImg = mat.map?.image
-						const isPlaceholderMap = mat.map && (
-							(mapImg?.naturalWidth === 1 && mapImg?.naturalHeight === 1)
-							|| (mapImg?.width === 1 && mapImg?.height === 1)
-						)
-						if (isPlaceholderMap) {
-							mat.map.dispose?.()
-							mat.map = null
 						}
 
 						// Set SRGBColorSpace on diffuse textures for correct brightness
