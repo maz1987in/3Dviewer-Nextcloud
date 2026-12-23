@@ -69,9 +69,18 @@ test('records frameCount frames and resolves complete', async () => {
 	expect(renderer.render).toHaveBeenCalledTimes(120)
 	expect(track.requestFrame).toHaveBeenCalledTimes(120)
 	expect(result.complete).toBe(true)
-	expect(result.extension).toBe('webm')
+	expect(result.extension).toBe('mp4')
 	expect(result.blob.size).toBeGreaterThan(0)
 	expect(turntable.progress.value).toBe(1)
+	expect(FakeRecorder.last.options.mimeType).toBe('video/mp4;codecs=avc1')
+})
+
+test('records a window too large for H.264 as WebM, and says so in the result', async () => {
+	const { turntable, canvas } = setup()
+	canvas.width = 5120
+	canvas.height = 2880
+	const result = await turntable.record({ seconds: 4, size: 'window' })
+	expect(result.extension).toBe('webm')
 	expect(FakeRecorder.last.options.mimeType).toBe('video/webm;codecs=vp9')
 })
 

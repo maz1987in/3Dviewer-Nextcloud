@@ -80,7 +80,7 @@ export function useTurntable({ renderer, scene, camera, controls, renderPaused, 
 		const glRenderer = read(renderer)
 		const cam = read(camera)
 		const orbit = read(controls)
-		const chosen = format.value
+		let chosen = format.value
 		if (!glRenderer || !cam || !chosen) {
 			throw new Error('This browser can\'t record video')
 		}
@@ -123,6 +123,7 @@ export function useTurntable({ renderer, scene, camera, controls, renderPaused, 
 			}
 			const canvas = glRenderer.domElement
 			const { width, height } = outputSize(size, { width: canvas.width, height: canvas.height })
+			chosen = recorderFormat(globalThis, { width, height })
 			glRenderer.setPixelRatio(1)
 			// false: the drawing buffer changes, the canvas keeps its place on the page
 			glRenderer.setSize(width, height, false)

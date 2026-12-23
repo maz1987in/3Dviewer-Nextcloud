@@ -122,7 +122,7 @@ A **Print check** section in the tools panel, off until opened. Opening it place
   - direction: clockwise or counter-clockwise;
   - frame rate: 30 fps.
 - **While recording:** a progress bar and a Stop button. Camera controls and the other tools are locked until it finishes, and Stop keeps what was recorded so far.
-- **Format:** WebM in browsers that can record it (Chrome, Firefox, Edge). MP4 in Safari, which can't. The file extension matches what was made.
+- **Format:** MP4 (H.264) in browsers that can record it (Chrome, Edge, Safari), because it plays on whatever the video is sent to. WebM in the others (Firefox). It was WebM first until Chrome could record MP4. The file extension matches what was made.
 - **Saving:**
   - It downloads by default, named `<model name>-turntable.<ext>`.
   - If the user can create files in the model's folder, a **"Save next to the model"** option writes it there instead, through Nextcloud's normal file write path. A name that's taken gets " (2)", " (3)" and so on.
