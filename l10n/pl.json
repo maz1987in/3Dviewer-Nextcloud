@@ -298,6 +298,10 @@
     "Delete angle {number}": "Usuń kąt {number}",
     "Delete annotation {number}": "Usuń adnotację {number}",
     "Delete measurement {number}": "Usuń pomiar {number}",
+    "Delete this note by {author} for everyone who can open this model?": "Usunąć tę notatkę (autor: {author}) dla wszystkich, którzy mogą otworzyć ten model?",
+    "Delete this note for everyone who can open this model?": "Usunąć tę notatkę dla wszystkich, którzy mogą otworzyć ten model?",
+    "Delete this reply by {author} for everyone who can open this model?": "Usunąć tę odpowiedź (autor: {author}) dla wszystkich, którzy mogą otworzyć ten model?",
+    "Delete this reply for everyone who can open this model?": "Usunąć tę odpowiedź dla wszystkich, którzy mogą otworzyć ten model?",
     "Dependencies (MTL files, textures) are cached locally for faster reloads. Configure in Personal Settings.": "Zależności (pliki MTL, tekstury) są przechowywane lokalnie w pamięci podręcznej, aby przyspieszyć ponowne wczytywanie. Skonfiguruj to w ustawieniach osobistych.",
     "Dependency Cache": "Pamięć podręczna zależności",
     "Depth (Z)": "Głębokość (Z)",
@@ -1202,6 +1206,12 @@
       "Wypełniono {count} otwory",
       "Wypełniono {count} otworów",
       "Wypełniono {count} otworów"
+    ],
+    "_Its reply will be deleted too._::_Its %n replies will be deleted too._": [
+      "Odpowiedź na nią też zostanie usunięta.",
+      "%n odpowiedzi na nią też zostaną usunięte.",
+      "%n odpowiedzi na nią też zostanie usuniętych.",
+      "%n odpowiedzi na nią też zostanie usuniętych."
     ],
     "_Joined {count} vertex_::_Joined {count} vertices_": [
       "Połączono {count} wierzchołek",

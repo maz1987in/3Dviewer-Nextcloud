@@ -298,6 +298,10 @@
     "Delete angle {number}": "Удалить угол {number}",
     "Delete annotation {number}": "Удалить аннотацию {number}",
     "Delete measurement {number}": "Удалить измерение {number}",
+    "Delete this note by {author} for everyone who can open this model?": "Удалить эту заметку (автор: {author}) для всех, кто может открыть эту модель?",
+    "Delete this note for everyone who can open this model?": "Удалить эту заметку для всех, кто может открыть эту модель?",
+    "Delete this reply by {author} for everyone who can open this model?": "Удалить этот ответ (автор: {author}) для всех, кто может открыть эту модель?",
+    "Delete this reply for everyone who can open this model?": "Удалить этот ответ для всех, кто может открыть эту модель?",
     "Dependencies (MTL files, textures) are cached locally for faster reloads. Configure in Personal Settings.": "Зависимости (файлы MTL, текстуры) кэшируются локально для более быстрой повторной загрузки. Настраивается в личных параметрах.",
     "Dependency Cache": "Кэш зависимостей",
     "Depth (Z)": "Глубина (Z)",
@@ -1202,6 +1206,12 @@
       "Заполнено {count} отверстия",
       "Заполнено {count} отверстий",
       "Заполнено {count} отверстия"
+    ],
+    "_Its reply will be deleted too._::_Its %n replies will be deleted too._": [
+      "Ответ на неё тоже будет удалён.",
+      "%n ответа на неё тоже будут удалены.",
+      "%n ответов на неё тоже будут удалены.",
+      "%n ответов на неё тоже будут удалены."
     ],
     "_Joined {count} vertex_::_Joined {count} vertices_": [
       "Объединена {count} вершина",

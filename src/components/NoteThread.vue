@@ -93,7 +93,10 @@
 import { computed, ref, toRefs } from 'vue'
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import { translate as t } from '@nextcloud/l10n'
+// eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
+import { getCurrentUser } from '@nextcloud/auth'
 import NoteMentionField from './NoteMentionField.vue'
+import { replyDeletionQuestion } from '../utils/noteDeletion.js'
 import { formatNoteTime } from '../utils/noteThreadFormat.js'
 import { isResolved, segments } from '../utils/noteReview.js'
 
@@ -174,7 +177,11 @@ export default {
 			if (saved) { editingId.value = null }
 		}
 
-		const removeReply = (reply) => hold(() => props.review.removeReply(props.item, reply.id))
+		const removeReply = (reply) => {
+			const question = replyDeletionQuestion(reply, getCurrentUser()?.uid)
+			if (question && !window.confirm(question)) { return }
+			return hold(() => props.review.removeReply(props.item, reply.id))
+		}
 
 		return {
 			draft, editDraft, editingId, busy, resolved, replies, canSend, canSave, resolvedLabel, resolvedWhen,

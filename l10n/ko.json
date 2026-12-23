@@ -298,6 +298,10 @@
     "Delete angle {number}": "각도 {number} 삭제",
     "Delete annotation {number}": "주석 {number} 삭제",
     "Delete measurement {number}": "측정 {number} 삭제",
+    "Delete this note by {author} for everyone who can open this model?": "이 모델을 열 수 있는 모든 사용자에게서 {author} 님의 이 메모를 삭제하시겠습니까?",
+    "Delete this note for everyone who can open this model?": "이 모델을 열 수 있는 모든 사용자에게서 이 메모를 삭제하시겠습니까?",
+    "Delete this reply by {author} for everyone who can open this model?": "이 모델을 열 수 있는 모든 사용자에게서 {author} 님의 이 답글을 삭제하시겠습니까?",
+    "Delete this reply for everyone who can open this model?": "이 모델을 열 수 있는 모든 사용자에게서 이 답글을 삭제하시겠습니까?",
     "Dependencies (MTL files, textures) are cached locally for faster reloads. Configure in Personal Settings.": "종속 파일(MTL 파일, 텍스처)은 더 빠르게 다시 불러올 수 있도록 로컬에 캐시됩니다. 개인 설정에서 구성할 수 있습니다.",
     "Dependency Cache": "종속 파일 캐시",
     "Depth (Z)": "깊이(Z)",
@@ -1145,6 +1149,9 @@
     ],
     "_Filled {count} hole_::_Filled {count} holes_": [
       "구멍 {count}개를 메웠습니다"
+    ],
+    "_Its reply will be deleted too._::_Its %n replies will be deleted too._": [
+      "답글 %n개도 삭제됩니다."
     ],
     "_Joined {count} vertex_::_Joined {count} vertices_": [
       "꼭짓점 {count}개를 결합했습니다"

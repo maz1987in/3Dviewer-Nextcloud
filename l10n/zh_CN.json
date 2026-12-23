@@ -298,6 +298,10 @@
     "Delete angle {number}": "删除角度 {number}",
     "Delete annotation {number}": "删除标注 {number}",
     "Delete measurement {number}": "删除测量 {number}",
+    "Delete this note by {author} for everyone who can open this model?": "要为所有能打开此模型的人删除 {author} 的这条备注吗？",
+    "Delete this note for everyone who can open this model?": "要为所有能打开此模型的人删除这条备注吗？",
+    "Delete this reply by {author} for everyone who can open this model?": "要为所有能打开此模型的人删除 {author} 的这条回复吗？",
+    "Delete this reply for everyone who can open this model?": "要为所有能打开此模型的人删除这条回复吗？",
     "Dependencies (MTL files, textures) are cached locally for faster reloads. Configure in Personal Settings.": "依赖项（MTL 文件、纹理）会缓存在本地，以加快重新加载。可在个人设置中配置。",
     "Dependency Cache": "依赖项缓存",
     "Depth (Z)": "深度（Z）",
@@ -1145,6 +1149,9 @@
     ],
     "_Filled {count} hole_::_Filled {count} holes_": [
       "已填充 {count} 个孔洞"
+    ],
+    "_Its reply will be deleted too._::_Its %n replies will be deleted too._": [
+      "其 %n 条回复也将被删除。"
     ],
     "_Joined {count} vertex_::_Joined {count} vertices_": [
       "已合并 {count} 个顶点"

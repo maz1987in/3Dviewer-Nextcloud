@@ -274,6 +274,8 @@ test.describe('replies', () => {
 		await expect(card(page, 1).locator('.note-reply-text').nth(0)).toHaveText('First, edited')
 		expect(calls.edits).toEqual([{ text: 'First, edited' }])
 
+		// It asks first when somebody else wrote it
+		page.once('dialog', (dialog) => dialog.accept())
 		await card(page, 1).locator('.note-reply').nth(1).getByRole('button', { name: 'Delete' }).click()
 		await expect(card(page, 1).locator('.note-reply')).toHaveCount(1)
 		expect(calls.deletes).toEqual(['2'])

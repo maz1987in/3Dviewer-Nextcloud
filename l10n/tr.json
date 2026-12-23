@@ -298,6 +298,10 @@
     "Delete angle {number}": "{number} numaralı açıyı sil",
     "Delete annotation {number}": "{number} numaralı açıklamayı sil",
     "Delete measurement {number}": "{number} numaralı ölçümü sil",
+    "Delete this note by {author} for everyone who can open this model?": "{author} tarafından yazılan bu not, bu modeli açabilen herkes için silinsin mi?",
+    "Delete this note for everyone who can open this model?": "Bu not, bu modeli açabilen herkes için silinsin mi?",
+    "Delete this reply by {author} for everyone who can open this model?": "{author} tarafından yazılan bu yanıt, bu modeli açabilen herkes için silinsin mi?",
+    "Delete this reply for everyone who can open this model?": "Bu yanıt, bu modeli açabilen herkes için silinsin mi?",
     "Dependencies (MTL files, textures) are cached locally for faster reloads. Configure in Personal Settings.": "Bağımlılıklar (MTL dosyaları, dokular) daha hızlı yeniden yükleme için yerel ön belleğe alınır. Kişisel ayarlar bölümünden yapılandırabilirsiniz.",
     "Dependency Cache": "Bağımlılık ön belleği",
     "Depth (Z)": "Derinlik (Z)",
@@ -1164,6 +1168,10 @@
     "_Filled {count} hole_::_Filled {count} holes_": [
       "{count} delik dolduruldu",
       "{count} delik dolduruldu"
+    ],
+    "_Its reply will be deleted too._::_Its %n replies will be deleted too._": [
+      "Yanıtı da silinecek.",
+      "%n yanıtı da silinecek."
     ],
     "_Joined {count} vertex_::_Joined {count} vertices_": [
       "{count} köşe birleştirildi",

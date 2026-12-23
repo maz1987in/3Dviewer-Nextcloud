@@ -298,6 +298,10 @@
     "Delete angle {number}": "角度{number}を削除",
     "Delete annotation {number}": "注釈{number}を削除",
     "Delete measurement {number}": "計測{number}を削除",
+    "Delete this note by {author} for everyone who can open this model?": "{author}さんのこのメモを削除しますか？このモデルを開けるすべてのユーザーから削除されます。",
+    "Delete this note for everyone who can open this model?": "このメモを削除しますか？このモデルを開けるすべてのユーザーから削除されます。",
+    "Delete this reply by {author} for everyone who can open this model?": "{author}さんのこの返信を削除しますか？このモデルを開けるすべてのユーザーから削除されます。",
+    "Delete this reply for everyone who can open this model?": "この返信を削除しますか？このモデルを開けるすべてのユーザーから削除されます。",
     "Dependencies (MTL files, textures) are cached locally for faster reloads. Configure in Personal Settings.": "依存ファイル（MTLファイル、テクスチャ）はローカルにキャッシュされ、再読み込みが速くなります。個人設定で設定できます。",
     "Dependency Cache": "依存ファイルのキャッシュ",
     "Depth (Z)": "奥行き(Z)",
@@ -1145,6 +1149,9 @@
     ],
     "_Filled {count} hole_::_Filled {count} holes_": [
       "{count}個の穴を埋めました"
+    ],
+    "_Its reply will be deleted too._::_Its %n replies will be deleted too._": [
+      "返信%n件も削除されます。"
     ],
     "_Joined {count} vertex_::_Joined {count} vertices_": [
       "{count}個の頂点を結合しました"

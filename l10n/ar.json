@@ -298,6 +298,10 @@
     "Delete angle {number}": "حذف الزاوية {number}",
     "Delete annotation {number}": "حذف التعليق التوضيحي {number}",
     "Delete measurement {number}": "حذف القياس {number}",
+    "Delete this note by {author} for everyone who can open this model?": "حذف هذه الملاحظة التي كتبها {author} لدى كل من يمكنه فتح هذا النموذج؟",
+    "Delete this note for everyone who can open this model?": "حذف هذه الملاحظة لدى كل من يمكنه فتح هذا النموذج؟",
+    "Delete this reply by {author} for everyone who can open this model?": "حذف هذا الرد الذي كتبه {author} لدى كل من يمكنه فتح هذا النموذج؟",
+    "Delete this reply for everyone who can open this model?": "حذف هذا الرد لدى كل من يمكنه فتح هذا النموذج؟",
     "Dependencies (MTL files, textures) are cached locally for faster reloads. Configure in Personal Settings.": "تُخزَّن التبعيات (ملفات MTL والخامات) مؤقتًا على جهازك لإعادة تحميل أسرع. يمكنك ضبط ذلك في الإعدادات الشخصية.",
     "Dependency Cache": "ذاكرة التخزين المؤقت للتبعيات",
     "Depth (Z)": "العمق (Z)",
@@ -1240,6 +1244,14 @@
       "تم سد {count} ثقوب",
       "تم سد {count} ثقباً",
       "تم سد {count} ثقب"
+    ],
+    "_Its reply will be deleted too._::_Its %n replies will be deleted too._": [
+      "لا توجد ردود لحذفها.",
+      "سيُحذف الرد عليها أيضًا.",
+      "سيُحذف الردان عليها أيضًا.",
+      "ستُحذف %n ردود عليها أيضًا.",
+      "سيُحذف %n ردًا عليها أيضًا.",
+      "سيُحذف %n رد عليها أيضًا."
     ],
     "_Joined {count} vertex_::_Joined {count} vertices_": [
       "تم دمج {count} رأس",

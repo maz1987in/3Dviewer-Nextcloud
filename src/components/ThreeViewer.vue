@@ -774,7 +774,7 @@
 									? t('threedviewer', 'Delete angle {number}', { number: measurementNumber.get(m.id) })
 									: t('threedviewer', 'Delete measurement {number}', { number: measurementNumber.get(m.id) })"
 								:title="t('threedviewer', 'Delete')"
-								@click="deleteMeasurement(m.id)">
+								@click="deleteMeasurement(m)">
 								<ViewerIcon name="delete" :size="16" />
 							</button>
 						</div>
@@ -921,7 +921,7 @@
 								class="tdv-btn tdv-btn--icon canvas-panel-delete"
 								:aria-label="t('threedviewer', 'Delete annotation {number}', { number: index + 1 })"
 								:title="t('threedviewer', 'Delete')"
-								@click="deleteAnnotation(annotation.id)">
+								@click="deleteAnnotation(annotation)">
 								<ViewerIcon name="delete" :size="16" />
 							</button>
 						</div>
@@ -1071,6 +1071,7 @@ import { countByState, expandMentions, isResolved, matchesFilter } from '../util
 import { createNotesApi } from '../utils/notesApi.js'
 import { guardUnsavedNotes } from '../utils/unsavedNotesGuard.js'
 import { createCanvasPress } from '../utils/canvasPress.js'
+import { deletionQuestion } from '../utils/noteDeletion.js'
 import { createFileSettingsApi } from '../utils/fileSettingsApi.js'
 import { useFileUnit } from '../composables/useFileUnit.js'
 import { useFileUp } from '../composables/useFileUp.js'
@@ -3372,8 +3373,13 @@ export default {
 			measurement.setUnit(selectedUnit)
 		}
 
-		const deleteMeasurement = (measurementId) => {
-			measurement.deleteMeasurement(measurementId)
+		const mayDeleteNote = (item) => {
+			const question = deletionQuestion(item, getCurrentUser()?.uid)
+			return !question || window.confirm(question)
+		}
+
+		const deleteMeasurement = (item) => {
+			if (mayDeleteNote(item)) measurement.deleteMeasurement(item.id)
 		}
 
 		const closeMeasurementPanel = () => toggleMeasurementMode()
@@ -4459,8 +4465,8 @@ export default {
 			return modelRoot.value
 		}
 
-		const deleteAnnotation = (annotationId) => {
-			annotation.deleteAnnotation(annotationId)
+		const deleteAnnotation = (item) => {
+			if (mayDeleteNote(item)) annotation.deleteAnnotation(item.id)
 		}
 
 		const updateAnnotationText = (annotationId, newText) => {

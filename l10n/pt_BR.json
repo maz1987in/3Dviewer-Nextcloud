@@ -298,6 +298,10 @@
     "Delete angle {number}": "Excluir ângulo {number}",
     "Delete annotation {number}": "Excluir anotação {number}",
     "Delete measurement {number}": "Excluir medida {number}",
+    "Delete this note by {author} for everyone who can open this model?": "Excluir esta nota de {author} para todos que podem abrir este modelo?",
+    "Delete this note for everyone who can open this model?": "Excluir esta nota para todos que podem abrir este modelo?",
+    "Delete this reply by {author} for everyone who can open this model?": "Excluir esta resposta de {author} para todos que podem abrir este modelo?",
+    "Delete this reply for everyone who can open this model?": "Excluir esta resposta para todos que podem abrir este modelo?",
     "Dependencies (MTL files, textures) are cached locally for faster reloads. Configure in Personal Settings.": "As dependências (arquivos MTL, texturas) ficam em cache local para recarregar mais rápido. Configure em Configurações pessoais.",
     "Dependency Cache": "Cache de dependências",
     "Depth (Z)": "Profundidade (Z)",
@@ -1183,6 +1187,11 @@
       "{count} furo preenchido",
       "{count} furos preenchidos",
       "{count} furos preenchidos"
+    ],
+    "_Its reply will be deleted too._::_Its %n replies will be deleted too._": [
+      "A resposta dela também será excluída.",
+      "As %n respostas dela também serão excluídas.",
+      "As %n respostas dela também serão excluídas."
     ],
     "_Joined {count} vertex_::_Joined {count} vertices_": [
       "{count} vértice unido",

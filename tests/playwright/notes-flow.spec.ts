@@ -249,3 +249,55 @@ test.describe('what was written', () => {
 		await expect(reply).toHaveValue('')
 	})
 })
+
+test.describe('the bin', () => {
+	/** Answers each question the page asks, and keeps what was asked */
+	const asked = (page: Page, accept: () => boolean) => {
+		const questions: string[] = []
+		page.on('dialog', (dialog) => {
+			questions.push(dialog.message())
+			return accept() ? dialog.accept() : dialog.dismiss()
+		})
+		return questions
+	}
+
+	test("asks before somebody else's note and its thread go for everyone, and not for one's own", async ({ page }) => {
+		const { sent } = await openWithNotes(page, server.url, [annotation(1, 'Hole', { replies: [reply(9, 'Yes'), reply(10, 'No')] })])
+		let accept = false
+		const questions = asked(page, () => accept)
+		await turnOn(page, /^Annotation/)
+		await page.getByRole('button', { name: 'Delete annotation 1' }).click()
+		expect(questions).toEqual(['Delete this note by Bob for everyone who can open this model?\n\nIts 2 replies will be deleted too.'])
+		await expect(page.locator('.annotation-item')).toHaveCount(1)
+		expect(sent).toEqual([])
+
+		await page.locator('[data-reply-id="9"]').getByRole('button', { name: 'Delete' }).click()
+		expect(questions[1]).toBe('Delete this reply by Bob for everyone who can open this model?')
+		await expect(page.locator('.note-reply')).toHaveCount(2)
+		expect(sent).toEqual([])
+
+		accept = true
+		await page.getByRole('button', { name: 'Delete annotation 1' }).click()
+		await expect(page.locator('.annotation-item')).toHaveCount(0)
+		await expect.poll(() => sent.map(({ method }) => method)).toEqual(['DELETE'])
+
+		// One just placed by mistake
+		const { x, y } = await middle(page)
+		await page.mouse.click(x, y)
+		await expect.poll(() => sent.length).toBe(2)
+		await expect(page.locator('.annotation-sync-pill')).toHaveText('Saved')
+		await page.getByRole('button', { name: 'Delete annotation 1' }).click()
+		await expect.poll(() => sent.at(-1)?.method).toBe('DELETE')
+		expect(questions).toHaveLength(3)
+	})
+
+	test("asks before somebody else's distance goes", async ({ page }) => {
+		const { sent } = await openWithNotes(page, server.url, [distance(2)])
+		const questions = asked(page, () => false)
+		await turnOn(page, /^Measure/)
+		await page.getByRole('button', { name: 'Delete measurement 1' }).click()
+		expect(questions).toHaveLength(1)
+		await expect(page.locator('.measurement-item')).toHaveCount(1)
+		expect(sent).toEqual([])
+	})
+})

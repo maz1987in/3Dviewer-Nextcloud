@@ -298,6 +298,10 @@
     "Delete angle {number}": "Eliminar ángulo {number}",
     "Delete annotation {number}": "Eliminar anotación {number}",
     "Delete measurement {number}": "Eliminar medición {number}",
+    "Delete this note by {author} for everyone who can open this model?": "¿Eliminar esta nota de {author} para todos los que pueden abrir este modelo?",
+    "Delete this note for everyone who can open this model?": "¿Eliminar esta nota para todos los que pueden abrir este modelo?",
+    "Delete this reply by {author} for everyone who can open this model?": "¿Eliminar esta respuesta de {author} para todos los que pueden abrir este modelo?",
+    "Delete this reply for everyone who can open this model?": "¿Eliminar esta respuesta para todos los que pueden abrir este modelo?",
     "Dependencies (MTL files, textures) are cached locally for faster reloads. Configure in Personal Settings.": "Las dependencias (archivos MTL, texturas) se guardan en caché localmente para recargar más rápido. Puede configurarlo en la configuración personal.",
     "Dependency Cache": "Caché de dependencias",
     "Depth (Z)": "Profundidad (Z)",
@@ -1164,6 +1168,10 @@
     "_Filled {count} hole_::_Filled {count} holes_": [
       "Se ha rellenado {count} agujero",
       "Se han rellenado {count} agujeros"
+    ],
+    "_Its reply will be deleted too._::_Its %n replies will be deleted too._": [
+      "Su respuesta también se eliminará.",
+      "Sus %n respuestas también se eliminarán."
     ],
     "_Joined {count} vertex_::_Joined {count} vertices_": [
       "Se ha unido {count} vértice",
