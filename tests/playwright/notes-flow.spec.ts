@@ -4,7 +4,7 @@
  */
 import { test, expect, type Page } from '@playwright/test'
 import { startServer } from './helpers/viewerServer'
-import { middle, openWithNotes, turnOn } from './helpers/notesServer'
+import { annotation, distance, middle, openWithNotes, reply, turnOn } from './helpers/notesServer'
 
 let server: { url: string, close: () => Promise<void> }
 test.beforeAll(async () => { server = await startServer() })
@@ -51,5 +51,41 @@ test.describe('turning the model with a tool on', () => {
 		await page.mouse.click(x + 20, y)
 		await expect(page.locator('.measurement-item')).toHaveCount(1)
 		await expect.poll(() => sent.length).toBe(1)
+	})
+})
+
+/** Whether each note's marker is drawn, by the note's id: every part of it */
+const drawn = (page: Page) => page.evaluate((key) => {
+	const viewer = (window as any)[key].$.subTree.component.proxy.$refs.viewer
+	return Object.fromEntries(viewer.annotation.annotations.value.map((a: any) => [a.meta.noteId, a.pointMesh.visible && a.textMesh.visible]))
+}, viewerOf)
+
+test.describe('a link to a note', () => {
+	const NOTES = () => [annotation(1, 'Hole'), distance(2, { replies: [reply(9, 'Is this right?')] }), annotation(3, 'Edge', { state: 'resolved' })]
+
+	test('to a distance opens Measurements at it, with its thread, and a click measures nothing until asked to', async ({ page }) => {
+		const { sent } = await openWithNotes(page, server.url, NOTES(), { query: 'note=2' })
+		const card = page.locator('.measurement-overlay .measurement-item.is-highlighted')
+		await expect(card).toHaveCount(1)
+		await expect(card).toBeFocused()
+		await expect(card.locator('.note-reply-text')).toHaveText('Is this right?')
+
+		const { x, y } = await middle(page)
+		const picked = () => page.evaluate((key) => (window as any)[key].$.subTree.component.proxy.$refs.viewer.measurement.points.value.length, viewerOf)
+		await page.mouse.click(x - 10, y)
+		expect(await picked()).toBe(0)
+		await page.getByRole('button', { name: 'Add measurements' }).click()
+		await page.mouse.click(x - 10, y)
+		await expect.poll(picked).toBe(1)
+		expect(sent).toEqual([])
+	})
+
+	test('to a resolved note shows where it is, while it is the one linked', async ({ page }) => {
+		await openWithNotes(page, server.url, NOTES(), { query: 'note=3' })
+		await expect(page.locator('.annotation-item.is-highlighted')).toHaveCount(1)
+		await expect.poll(() => drawn(page)).toEqual({ 1: true, 3: true })
+		// Working on another note ends it
+		await page.locator('.annotation-item[data-note-id="1"] .canvas-panel-card-title').click()
+		await expect.poll(() => drawn(page)).toEqual({ 1: true, 3: false })
 	})
 })

@@ -592,6 +592,26 @@ describe('note review', () => {
 		expect(measurement.looks.get(resolvedMeasurement.id)).toBe('hidden')
 	})
 
+	test('a resolved note that is pointed at shows its marker, dimmed, until another is', async () => {
+		const { annotation, measurement, notes } = await loaded([annotationNote(1, resolvedNote), measurementNote(2, resolvedNote)])
+		const [note] = annotation.items
+		const [distance] = measurement.items
+
+		notes.pointAt(note.id)
+		expect(annotation.looks.get(note.id)).toBe('dim')
+		expect(measurement.looks.get(distance.id)).toBe('hidden')
+
+		notes.pointAt(distance.id)
+		expect(annotation.looks.get(note.id)).toBe('hidden')
+		expect(measurement.looks.get(distance.id)).toBe('dim')
+
+		// The switch for all of them neither hides it nor is changed by it
+		notes.setShowResolved(false)
+		expect(measurement.looks.get(distance.id)).toBe('dim')
+		notes.pointAt(null)
+		expect(measurement.looks.get(distance.id)).toBe('hidden')
+	})
+
 	test('the label in the scene shows a mentioned person by name', async () => {
 		const { annotation } = await loaded([annotationNote(1, { payload: { space: 'model', point: { x: 0, y: 0, z: 0 }, text: 'Ask @sara' }, mentions: { sara: 'Sara Ahmed' } })])
 

@@ -82,8 +82,11 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 	// A note's text keeps the id of anyone it mentions; its label in the scene shows their name
 	annotation.setLabelFormatter?.((item) => expandMentions(item.text, item.meta?.mentions))
 
+	// The one note pointed at (by a link to it), whose marker is drawn though it is resolved
+	let pointedAt = null
+
 	/** Draw a note's marker as its state asks: hidden once resolved, unless resolved notes are shown. */
-	const applyLook = (kind, item) => tools[kind].setMarkerLook?.(item.id, markerLook(item, showResolved.value))
+	const applyLook = (kind, item) => tools[kind].setMarkerLook?.(item.id, markerLook(item, showResolved.value || item.id === pointedAt))
 
 	/**
 	 * Take what the server says about a note's review: its state and who resolved it, its
@@ -481,6 +484,11 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 		await Promise.all(pending.map(({ item }) => saveText(item)))
 	}
 
+	const applyLooks = (wanted = () => true) => {
+		for (const item of (annotation.annotations?.value ?? []).filter(wanted)) applyLook('annotation', item)
+		for (const item of (measurement.measurements?.value ?? []).filter(wanted)) applyLook('measurement', item)
+	}
+
 	/**
 	 * Draw every resolved note's marker, or hide them.
 	 *
@@ -488,8 +496,18 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 	 */
 	const setShowResolved = (value) => {
 		showResolved.value = value === true
-		for (const item of annotation.annotations?.value ?? []) applyLook('annotation', item)
-		for (const item of measurement.measurements?.value ?? []) applyLook('measurement', item)
+		applyLooks()
+	}
+
+	/**
+	 * Point at one note, so its marker shows where it is even if it is resolved.
+	 *
+	 * @param {?string} id - the list entry's id; null for none
+	 */
+	const pointAt = (id) => {
+		const was = pointedAt
+		pointedAt = id
+		applyLooks((item) => item.id === was || item.id === id)
 	}
 
 	/** The api and generation a note's follow-ups run against: the model it was loaded or made on. */
@@ -540,6 +558,7 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 		canEdit: readonly(canEdit),
 		showResolved: readonly(showResolved),
 		setShowResolved,
+		pointAt,
 		// Each resolves with whether the server accepted it; see noteReviewActions.js
 		setState: viaActions('setState', 1),
 		addReply: viaActions('addReply', 0),
