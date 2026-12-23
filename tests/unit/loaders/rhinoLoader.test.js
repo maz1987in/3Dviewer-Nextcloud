@@ -60,6 +60,38 @@ function addBlock(name, contents) {
 
 const reference = (definition, x) => new rhino.InstanceReference(definition.id, rhino.Transform.translationXYZ(x, 0, 0))
 
+describe('what the author hid', () => {
+	const hidden = () => ({ mode: rhino.ObjectMode.Hidden })
+
+	test('a hidden object is hidden, a locked one is not', () => {
+		doc.objects().add(cube(rhino), attributes(rhino, { name: 'shown' }))
+		doc.objects().add(cube(rhino), attributes(rhino, { name: 'hidden', ...hidden() }))
+		doc.objects().add(cube(rhino), attributes(rhino, { name: 'locked', mode: rhino.ObjectMode.Locked }))
+
+		const root = build()
+
+		expect(['shown', 'hidden', 'locked'].map((name) => named(root, name)[0].visible)).toEqual([true, false, true])
+	})
+
+	test('a hidden block instance is hidden, with what is in it', () => {
+		const chair = addBlock('Chair', [[cube(rhino), attributes(rhino, { name: 'seat' })]])
+		doc.objects().addInstanceObject(reference(chair, 0), attributes(rhino, { name: 'here' }))
+		doc.objects().addInstanceObject(reference(chair, 5), attributes(rhino, { name: 'away', ...hidden() }))
+
+		const root = build()
+
+		expect(named(root, 'here')[0].visible).toBe(true)
+		expect(named(root, 'away')[0].visible).toBe(false)
+		expect(named(root, 'seat').every((seat) => seat.visible)).toBe(true)
+	})
+
+	test('a file with nothing but hidden objects shows them rather than nothing', () => {
+		doc.objects().add(cube(rhino), attributes(rhino, { name: 'hidden', ...hidden() }))
+
+		expect(named(build(), 'hidden')[0].visible).toBe(true)
+	})
+})
+
 describe('blocks inside blocks', () => {
 	test('each car has its wheel, and none is left on its own', () => {
 		const wheel = addBlock('Wheel', [[cube(rhino), attributes(rhino, { name: 'tyre' })]])
