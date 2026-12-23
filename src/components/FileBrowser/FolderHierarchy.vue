@@ -1,18 +1,19 @@
 <template>
 	<div class="folder-hierarchy-item">
 		<!-- Current folder card -->
-		<div
+		<button
+			type="button"
 			class="folder-card"
 			:class="{ 'has-children': hasFilteredChildren, 'has-files': has3DFiles }"
 			@click="handleFolderClick">
-			<div class="folder-thumbnail">
+			<span class="folder-thumbnail">
 				<FolderIcon :size="48" />
-			</div>
-			<div class="folder-info">
-				<div class="folder-name" :title="folder.name || t('threedviewer', 'Root')">
+			</span>
+			<span class="folder-info">
+				<span class="folder-name" :title="folder.name || t('threedviewer', 'Root')">
 					{{ folder.name || t('threedviewer', 'Root') }}
-				</div>
-				<div class="folder-meta">
+				</span>
+				<span class="folder-meta">
 					<!-- Backend already filters, so count all files and children as-is -->
 					<span v-if="hasFiles && hasChildren">
 						{{ n('threedviewer', '%n 3D file', '%n 3D files', getFilesArray.length) }}, {{ n('threedviewer', '%n folder', '%n folders', folder.children.length) }}
@@ -26,9 +27,9 @@
 					<span v-else>
 						{{ n('threedviewer', '%n 3D file', '%n 3D files', 0) }}
 					</span>
-				</div>
-			</div>
-		</div>
+				</span>
+			</span>
+		</button>
 	</div>
 </template>
 
@@ -111,7 +112,12 @@ export default {
 	margin-bottom: 12px;
 }
 
+/* A button, which Nextcloud paints as one of its own; its margin and its border under the
+   pointer come from rules that outrank any class here */
 .folder-card {
+	margin: 0 !important;
+	font-weight: normal;
+	color: var(--tdv-color-text);
 	background: var(--tdv-color-surface);
 	border: 2px solid var(--tdv-color-border);
 	border-radius: 8px;
@@ -125,8 +131,18 @@ export default {
 	position: relative;
 	width: 100%;
 
+	&:hover,
+	&:focus {
+		background: var(--tdv-color-surface);
+	}
+
+	&:focus-visible {
+		outline: 2px solid var(--tdv-color-primary);
+		outline-offset: 2px;
+	}
+
 	&:hover {
-		border-color: var(--tdv-color-primary);
+		border-color: var(--tdv-color-primary) !important;
 		box-shadow: 0 2px 8px rgb(0, 0, 0, 0.1);
 		transform: translateY(-2px);
 	}
@@ -148,11 +164,13 @@ export default {
 }
 
 .folder-info {
+	display: block;
 	width: 100%;
 	text-align: center;
 }
 
 .folder-name {
+	display: block;
 	font-weight: 500;
 	font-size: 14px;
 	color: var(--tdv-color-text);

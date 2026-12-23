@@ -224,20 +224,22 @@
 							<span>{{ t('threedviewer', 'Per mesh') }} ({{ modelStats.perMesh.length }})</span>
 						</div>
 						<ul class="per-mesh-list">
-							<li
-								v-for="mesh in modelStats.perMesh"
-								:key="mesh.uuid"
-								class="per-mesh-item"
-								:class="{ 'is-selected': statsSelectedMeshUuid === mesh.uuid }"
-								:title="t('threedviewer', 'Click to focus this mesh')"
-								@click="selectStatsMesh(mesh.uuid)">
-								<span class="per-mesh-name">{{ mesh.name }}</span>
-								<span class="per-mesh-meta">
-									{{ formatStatNumber(mesh.surfaceArea * statsAreaScale) }} {{ statsUnitConfig.suffix }}² ·
-									{{ formatStatNumber(mesh.volume * statsVolumeScale) }} {{ statsUnitConfig.suffix }}³
-								</span>
-								<span v-if="mesh.watertight === false" class="per-mesh-flag" :title="t('threedviewer', 'Open mesh — volume is approximate')"><ViewerIcon name="alert" :size="13" /></span>
-								<span v-else-if="mesh.watertight === true" class="per-mesh-flag per-mesh-flag-ok" :title="t('threedviewer', 'Watertight')"><ViewerIcon name="check" :size="13" /></span>
+							<li v-for="mesh in modelStats.perMesh" :key="mesh.uuid">
+								<button
+									type="button"
+									class="per-mesh-item"
+									:class="{ 'is-selected': statsSelectedMeshUuid === mesh.uuid }"
+									:aria-pressed="statsSelectedMeshUuid === mesh.uuid ? 'true' : 'false'"
+									:title="t('threedviewer', 'Click to focus this mesh')"
+									@click="selectStatsMesh(mesh.uuid)">
+									<span class="per-mesh-name">{{ mesh.name }}</span>
+									<span class="per-mesh-meta">
+										{{ formatStatNumber(mesh.surfaceArea * statsAreaScale) }} {{ statsUnitConfig.suffix }}² ·
+										{{ formatStatNumber(mesh.volume * statsVolumeScale) }} {{ statsUnitConfig.suffix }}³
+									</span>
+									<span v-if="mesh.watertight === false" class="per-mesh-flag" :title="t('threedviewer', 'Open mesh — volume is approximate')"><ViewerIcon name="alert" :size="13" /></span>
+									<span v-else-if="mesh.watertight === true" class="per-mesh-flag per-mesh-flag-ok" :title="t('threedviewer', 'Watertight')"><ViewerIcon name="check" :size="13" /></span>
+								</button>
 							</li>
 						</ul>
 					</div>
@@ -2773,8 +2775,9 @@ export default {
 			isPickingMesh.value = !isPickingMesh.value
 		}
 
+		// Its row is a toggle: pressed again, it shows all the meshes
 		const selectStatsMesh = (uuid) => {
-			modelStatsComposable.selectMesh(uuid)
+			modelStatsComposable.selectMesh(modelStatsComposable.selectedMeshUuid.value === uuid ? null : uuid)
 		}
 
 		const clearStatsMeshSelection = () => {
@@ -6804,24 +6807,42 @@ export default {
 	gap: 4px;
 }
 
-.per-mesh-item {
+/* Doubled, like the panel's other buttons; the margin comes from a Nextcloud rule that
+   outranks that too. */
+.per-mesh-item.per-mesh-item {
 	display: grid;
 	grid-template-columns: 1fr auto auto;
 	column-gap: 8px;
 	align-items: center;
+	width: 100%;
+	min-height: 0;
+	margin: 0 !important;
 	padding: 6px 8px;
+	border: none;
 	background: var(--tdv-hud-sunken-bg);
 	border-radius: 4px;
 	font-size: 12px;
+	font-weight: normal;
+	text-align: start;
 	cursor: pointer;
 	transition: background-color 0.15s ease;
 }
 
-.per-mesh-item:hover {
+.per-mesh-item.per-mesh-item:hover,
+.per-mesh-item.per-mesh-item:focus {
 	background: var(--tdv-hud-hover-bg);
 }
 
-.per-mesh-item.is-selected {
+.per-mesh-item.per-mesh-item:active {
+	background: var(--tdv-hud-hover-bg) !important;
+}
+
+/* Inside the row: the list scrolls, and would cut a ring drawn around it */
+.per-mesh-item.per-mesh-item:focus-visible {
+	outline-offset: -2px;
+}
+
+.per-mesh-item.per-mesh-item.is-selected {
 	background: rgb(33 150 243 / 28%);
 	outline: 1px solid rgb(33 150 243 / 55%);
 }
