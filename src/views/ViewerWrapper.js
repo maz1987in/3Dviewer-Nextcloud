@@ -43,7 +43,7 @@ export default {
 		files: { type: Array, default: () => [] },
 	},
 
-	emits: ['update:loaded', 'error', 'model-loaded'],
+	emits: ['update:loaded', 'update:canSwipe', 'error', 'model-loaded'],
 
 	data() {
 		return {
@@ -59,16 +59,30 @@ export default {
 		basename(v) { if (this._bridge) this._bridge.basename = v },
 		mime(v) { if (this._bridge) this._bridge.mime = v },
 		fileid(v) { if (this._bridge) this._bridge.fileid = v },
-		active(v) { if (this._bridge) this._bridge.active = v },
+		active(v) {
+			if (this._bridge) this._bridge.active = v
+			if (v) {
+				this.$emit('update:canSwipe', false)
+			}
+		},
 		files(v) { if (this._bridge) this._bridge.files = v },
 	},
 
 	mounted() {
 		this.mountVue3App()
+		// A drag across the model turns it: the Viewer would take it for a swipe to the next
+		// file. Said again each time the file is shown (the `active` watcher above).
+		if (this.active) {
+			this.$emit('update:canSwipe', false)
+		}
 	},
 
 	// Vue 2 lifecycle hook name
 	beforeDestroy() {
+		// The Viewer keeps the answer after it closes, and a photo opened next can be swiped
+		if (this.active) {
+			this.$emit('update:canSwipe', true)
+		}
 		if (this._vue3App) {
 			this._vue3App.unmount()
 			this._vue3App = null
