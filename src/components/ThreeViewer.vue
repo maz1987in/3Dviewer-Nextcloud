@@ -1449,10 +1449,9 @@ export default {
 					try {
 						await loadModel(props.fileId)
 					} catch (error) {
-						// Only show demo if initialization failed and it's not an abort
+						// Don't show demo scene - the error box says why, over an empty scene
 						if (error.name !== 'AbortError') {
-							logger.warn('ThreeViewer', 'Failed to load initial model, showing demo scene', error)
-							await createDemoScene()
+							logger.warn('ThreeViewer', 'Failed to load initial model', error)
 						}
 					}
 				} else {
@@ -6889,13 +6888,19 @@ export default {
 
 .error-display {
 	position: absolute;
-	top: 20px;
+	top: calc(var(--tdv-topbar-height) + 16px);
 	inset-inline: 20px;
-	background: rgb(255 0 0 / 90%);
-	color: white;
+	background: var(--tdv-color-surface);
+	color: var(--tdv-color-text);
 	padding: 20px;
+	border: 1px solid var(--tdv-color-error);
+	border-inline-start-width: 4px;
 	border-radius: 8px;
 	z-index: 1001;
+}
+
+.error-display .error-icon {
+	color: var(--tdv-color-error);
 }
 
 /* Clear of the open tool panel, which stacks above the viewer's content */

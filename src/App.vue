@@ -1427,7 +1427,9 @@ export default {
 			this.$nextTick(() => {
 				this.updateAnimationState()
 			})
-			this.pushToast({ type: 'success', title: this.tSuccessTitle(), message: this.tLoadedMessage(meta.filename) })
+			if (meta.fileId !== 'demo') {
+				this.pushToast({ type: 'success', title: this.tSuccessTitle(), message: this.tLoadedMessage(meta.filename) })
+			}
 		},
 		onAnimationsInitialized(data) {
 			this.hasAnimations = data.hasAnimations || false
