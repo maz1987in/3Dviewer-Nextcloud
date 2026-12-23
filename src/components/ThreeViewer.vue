@@ -1127,7 +1127,7 @@ export default {
 	// Declared and never sent is as misleading as sent and never declared: nine of these
 	// named toolbar actions the viewer stopped emitting long ago, and among them sat the
 	// three mode toggles it did send and nothing received.
-	emits: ['model-loaded', 'error', 'measurement-active', 'annotation-active', 'comparison-active', 'print-check-active', 'cycle-performance-mode', 'push-toast', 'loading-state-changed', 'fps-updated', 'animations-initialized', 'view-applied', 'point-cloud-changed', 'splat-changed', 'variant-changed', 'design-changed', 'parts-ready', 'ar-path-changed', 'ar-state-changed', 'vrStateChanged', 'vrSupportChanged', 'export-save-changed'],
+	emits: ['model-loaded', 'error', 'measurement-active', 'annotation-active', 'comparison-active', 'print-check-active', 'cycle-performance-mode', 'push-toast', 'loading-state-changed', 'fps-updated', 'animations-initialized', 'view-applied', 'point-cloud-changed', 'splat-changed', 'variant-changed', 'design-changed', 'parts-ready', 'ar-path-changed', 'ar-state-changed', 'cache-stats-changed', 'vrStateChanged', 'vrSupportChanged', 'export-save-changed'],
 	setup(props, { emit }) {
 		// Refs
 		const container = ref(null)
@@ -1173,8 +1173,6 @@ export default {
 		const showPerformanceStats = ref(!props.isMobile && typeof window !== 'undefined' && window.innerWidth > 768) // Toggle for performance stats overlay (hidden by default on mobile or small screens)
 		const isInitialized = ref(false) // Guard to prevent multiple initializations
 		const cacheStats = ref({ enabled: false, count: 0, sizeMB: 0, hits: 0, misses: 0, hitRate: 0 }) // Cache statistics
-		let lastCacheStatsUpdate = 0 // Track last cache stats update time
-		const CACHE_STATS_UPDATE_INTERVAL = 2000 // Update cache stats every 2 seconds (more responsive)
 		const performanceSuggestionCooldown = ref(0)
 		const performanceModeAutoApplied = ref(false)
 		// One-shot viewport mesh-pick mode toggled from the stats panel
@@ -2628,12 +2626,6 @@ export default {
 			if (performance && typeof performance.updatePerformanceMetrics === 'function') {
 				performance.updatePerformanceMetrics(renderer.value, scene.value)
 			}
-
-			// Update cache stats periodically (every 5 seconds)
-			if (time - lastCacheStatsUpdate > CACHE_STATS_UPDATE_INTERVAL) {
-				updateCacheStats()
-				lastCacheStatsUpdate = time
-			}
 		}
 
 		// eslint-disable-next-line no-unused-vars -- Kept for potential future use (event listener setup logic)
@@ -3371,6 +3363,8 @@ export default {
 			}
 		})
 		watch(() => comparison.comparisonMode.value, (active) => emit('comparison-active', active))
+		// A model compared can bring companions of its own into the cache
+		watch(() => comparison.comparisonModel.value, (model) => { if (model) updateCacheStats() })
 
 		const printCheckActive = computed(() => printCheck.value?.active.value ?? false)
 		// The wall thickness under the pointer, in mm, once a check has run
@@ -3707,6 +3701,9 @@ export default {
 
 		const togglePerformanceStats = () => {
 			showPerformanceStats.value = !showPerformanceStats.value
+			if (showPerformanceStats.value) {
+				updateCacheStats()
+			}
 			logger.info('ThreeViewer', 'Performance stats toggled', { visible: showPerformanceStats.value })
 		}
 
@@ -3984,12 +3981,14 @@ export default {
 		}
 
 		/**
-		 * Update cache statistics
+		 * Update cache statistics: after a load, which is what changes them, and when they are
+		 * about to be looked at, as another tab may have changed them too
 		 */
 		const updateCacheStats = async () => {
 			try {
 				const stats = await getCacheStats()
 				cacheStats.value = stats
+				emit('cache-stats-changed', stats)
 			} catch (error) {
 				logger.warn('ThreeViewer', 'Failed to update cache stats', error)
 			}

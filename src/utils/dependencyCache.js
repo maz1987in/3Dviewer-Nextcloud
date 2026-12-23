@@ -19,6 +19,15 @@ let cacheStats = {
 }
 
 /**
+ * What each entry takes up, by key: reading the entries for it would read their bytes too,
+ * all of a cache that can be 100 MB. Brought up to date by readSizes.
+ *
+ * @type {Map<string, {size: number, timestamp: number, expiresAt: number}>}
+ */
+const sizes = new Map()
+let sizesBeingRead = null
+
+/**
  * Generate cache key from file ID and filename
  * @param {number} fileId - File ID
  * @param {string} filename - Filename
@@ -69,6 +78,57 @@ const openDB = () => {
 		}
 	})
 }
+
+/**
+ * Bring `sizes` up to date. Only the keys are listed each time; an entry is read once, on its
+ * own, when it is first seen, such as at the first call or when another tab added it.
+ *
+ * @param {IDBDatabase} database - The cache's database
+ * @return {Promise<Map<string, {size: number, timestamp: number, expiresAt: number}>>} The sizes
+ */
+function readSizes(database) {
+	sizesBeingRead ??= new Promise((resolve, reject) => {
+		const store = database.transaction(['dependencies'], 'readonly').objectStore('dependencies')
+		const listing = store.getAllKeys()
+		listing.onerror = () => reject(listing.error)
+		listing.onsuccess = () => {
+			const keys = new Set(listing.result)
+			for (const key of sizes.keys()) {
+				if (!keys.has(key)) {
+					sizes.delete(key)
+				}
+			}
+			const unread = [...keys].filter((key) => !sizes.has(key))
+			// One at a time, so the bytes of only one are held at once
+			const readNext = () => {
+				const key = unread.pop()
+				if (key === undefined) {
+					resolve(sizes)
+					return
+				}
+				const request = store.get(key)
+				request.onerror = () => reject(request.error)
+				request.onsuccess = () => {
+					if (request.result) {
+						const { size = 0, timestamp = 0, expiresAt } = request.result
+						sizes.set(key, { size, timestamp, expiresAt })
+					}
+					readNext()
+				}
+			}
+			readNext()
+		}
+	}).finally(() => {
+		sizesBeingRead = null
+	})
+	return sizesBeingRead
+}
+
+/**
+ * @param {Map<string, {size: number}>} held - What readSizes gave
+ * @return {number} Their total, in MB
+ */
+const totalMB = (held) => [...held.values()].reduce((sum, { size }) => sum + size, 0) / (1024 * 1024)
 
 /**
  * Initialize cache system
@@ -226,6 +286,7 @@ export async function setCached(cacheKey, data, options = {}) {
 
 		return new Promise((resolve) => {
 			request.onsuccess = () => {
+				sizes.set(cacheKey, { size: entry.size, timestamp: now, expiresAt })
 				logger.info('DependencyCache', 'Cache entry stored', {
 					cacheKey,
 					sizeMB: entrySizeMB.toFixed(2),
@@ -292,7 +353,8 @@ export async function clearExpired() {
 		const tx = database.transaction(['dependencies'], 'readwrite')
 		const store = tx.objectStore('dependencies')
 		const index = store.index('expiresAt')
-		const request = index.openCursor()
+		// Only those already expired: a cursor over the rest would read all their bytes
+		const request = index.openCursor(window.IDBKeyRange.upperBound(now, true))
 
 		let removedCount = 0
 
@@ -300,10 +362,8 @@ export async function clearExpired() {
 			request.onsuccess = (event) => {
 				const cursor = event.target.result
 				if (cursor) {
-					if (cursor.value.expiresAt < now) {
-						cursor.delete()
-						removedCount++
-					}
+					cursor.delete()
+					removedCount++
 					cursor.continue()
 				} else {
 					logger.info('DependencyCache', 'Expired entries cleared', { count: removedCount })
@@ -367,21 +427,7 @@ export async function getCacheSize() {
 
 	try {
 		const database = db || await openDB()
-		const tx = database.transaction(['dependencies'], 'readonly')
-		const store = tx.objectStore('dependencies')
-		const request = store.getAll()
-
-		return new Promise((resolve) => {
-			request.onsuccess = () => {
-				const total = request.result.reduce((sum, entry) => sum + (entry.size || 0), 0)
-				resolve(total / (1024 * 1024))
-			}
-
-			request.onerror = () => {
-				logger.warn('DependencyCache', 'Failed to get cache size', request.error)
-				resolve(0)
-			}
-		})
+		return totalMB(await readSizes(database))
 	} catch (error) {
 		logger.warn('DependencyCache', 'Get cache size error', error)
 		return 0
@@ -406,47 +452,25 @@ export async function getCacheStats() {
 
 	try {
 		const database = db || await openDB()
-		const tx = database.transaction(['dependencies'], 'readonly')
-		const store = tx.objectStore('dependencies')
-		const request = store.getAll()
+		const held = await readSizes(database)
+		const now = Date.now()
 
-		return new Promise((resolve) => {
-			request.onsuccess = () => {
-				const entries = request.result
-				const totalSize = entries.reduce((sum, entry) => sum + (entry.size || 0), 0)
-				const now = Date.now()
-				const expiredCount = entries.filter(e => e.expiresAt < now).length
+		// Calculate hit rate
+		const totalRequests = cacheStats.hits + cacheStats.misses
+		const hitRate = totalRequests > 0
+			? (cacheStats.hits / totalRequests * 100).toFixed(1)
+			: 0
 
-				// Calculate hit rate
-				const totalRequests = cacheStats.hits + cacheStats.misses
-				const hitRate = totalRequests > 0
-					? (cacheStats.hits / totalRequests * 100).toFixed(1)
-					: 0
-
-				resolve({
-					enabled: true,
-					count: entries.length,
-					sizeMB: totalSize / (1024 * 1024),
-					expiredCount,
-					hits: cacheStats.hits,
-					misses: cacheStats.misses,
-					hitRate: parseFloat(hitRate),
-					lastReset: cacheStats.lastReset,
-				})
-			}
-
-			request.onerror = () => {
-				logger.warn('DependencyCache', 'Failed to get cache stats', request.error)
-				resolve({
-					enabled: false,
-					count: 0,
-					sizeMB: 0,
-					hits: cacheStats.hits,
-					misses: cacheStats.misses,
-					hitRate: 0,
-				})
-			}
-		})
+		return {
+			enabled: true,
+			count: held.size,
+			sizeMB: totalMB(held),
+			expiredCount: [...held.values()].filter(({ expiresAt }) => expiresAt < now).length,
+			hits: cacheStats.hits,
+			misses: cacheStats.misses,
+			hitRate: parseFloat(hitRate),
+			lastReset: cacheStats.lastReset,
+		}
 	} catch (error) {
 		logger.warn('DependencyCache', 'Get cache stats error', error)
 		return {
@@ -480,47 +504,20 @@ export function resetCacheStats() {
 async function evictOldEntries(requiredSizeMB) {
 	try {
 		const database = db || await openDB()
-		const tx = database.transaction(['dependencies'], 'readwrite')
-		const store = tx.objectStore('dependencies')
-		const index = store.index('timestamp')
-		const request = index.openCursor()
-
+		// Oldest first, until there is enough space
+		const oldest = [...await readSizes(database)].sort(([, a], [, b]) => a.timestamp - b.timestamp)
+		const store = database.transaction(['dependencies'], 'readwrite').objectStore('dependencies')
 		let freedSpace = 0
-		const entries = []
-
-		return new Promise((resolve) => {
-			// Collect all entries
-			request.onsuccess = (event) => {
-				const cursor = event.target.result
-				if (cursor) {
-					entries.push({
-						key: cursor.value.cacheKey,
-						timestamp: cursor.value.timestamp,
-						size: cursor.value.size,
-					})
-					cursor.continue()
-				} else {
-					// Sort by timestamp (oldest first)
-					entries.sort((a, b) => a.timestamp - b.timestamp)
-
-					// Delete oldest entries until we have enough space
-					const deleteTx = database.transaction(['dependencies'], 'readwrite')
-					const deleteStore = deleteTx.objectStore('dependencies')
-
-					for (const entry of entries) {
-						if (freedSpace >= requiredSizeMB * 1024 * 1024) {
-							break
-						}
-						deleteStore.delete(entry.key)
-						freedSpace += entry.size
-					}
-
-					logger.info('DependencyCache', 'Evicted old entries', {
-						freedMB: (freedSpace / (1024 * 1024)).toFixed(2),
-					})
-					resolve()
-				}
+		for (const [key, { size }] of oldest) {
+			if (freedSpace >= requiredSizeMB * 1024 * 1024) {
+				break
 			}
+			store.delete(key)
+			freedSpace += size
+		}
+
+		logger.info('DependencyCache', 'Evicted old entries', {
+			freedMB: (freedSpace / (1024 * 1024)).toFixed(2),
 		})
 	} catch (error) {
 		logger.warn('DependencyCache', 'Eviction error', error)

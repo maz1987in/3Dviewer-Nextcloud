@@ -282,6 +282,7 @@
 					@comparison-active="comparisonMode = $event"
 					@print-check-active="printCheckActive = $event"
 					@model-loaded="onModelLoaded"
+					@cache-stats-changed="cacheStats = $event"
 					@view-applied="onViewApplied"
 					@point-cloud-changed="onPointCloudChanged"
 					@variant-changed="variants = $event"
@@ -564,7 +565,11 @@ export default {
 		},
 	},
 	watch: {
-		toolsPanelOpen() { this.loadPublicShares() },
+		toolsPanelOpen(open) {
+			this.loadPublicShares()
+			// The panel shows how much the companion cache holds
+			if (open) this.$refs.viewer?.updateCacheStats?.()
+		},
 		grid() { this.savePrefs() },
 		axes() { this.savePrefs() },
 		wireframe() { this.savePrefs() },
@@ -649,17 +654,9 @@ export default {
 				this.gcodeSingleColor = savedColor
 			}
 		} catch (_) { /* ignore */ }
-
-		// Periodically update cache stats from viewer
-		this.cacheStatsInterval = setInterval(() => {
-			this.updateCacheStats()
-		}, 2000) // Update every 2 seconds (more responsive)
 	},
 	beforeUnmount() {
 		window.removeEventListener('resize', this.detectMobile)
-		if (this.cacheStatsInterval) {
-			clearInterval(this.cacheStatsInterval)
-		}
 	},
 	methods: {
 		parseFileId() {
@@ -1321,20 +1318,7 @@ export default {
 				this.animationCurrentTime = viewer.animationCurrentTime?.value ?? viewer.animationCurrentTime ?? 0
 			}
 		},
-		async updateCacheStats() {
-			// Sync cache stats from viewer
-			if (this.$refs.viewer?.cacheStats) {
-				// Get fresh stats from viewer (it updates them)
-				if (typeof this.$refs.viewer.updateCacheStats === 'function') {
-					await this.$refs.viewer.updateCacheStats()
-				}
-				// Then sync the updated stats
-				if (this.$refs.viewer.cacheStats) {
-					this.cacheStats = { ...this.$refs.viewer.cacheStats }
-				}
-			}
-		},
-		async onModelLoaded(meta) {
+		onModelLoaded(meta) {
 			this.modelMeta = meta
 			this.pointCloud = meta.pointCloud ?? null
 			this.splat = meta.splat ?? null
@@ -1360,8 +1344,6 @@ export default {
 			this.toolpath = meta.toolpath ?? null
 			this.variants = meta.variants ?? null
 
-			// Update cache stats immediately after model loads (files may have been cached)
-			await this.updateCacheStats()
 			// Sync animation presets from viewer
 			if (this.$refs.viewer?.animationPresets) {
 				this.animationPresets = this.$refs.viewer.animationPresets
