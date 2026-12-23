@@ -33,7 +33,7 @@ describe('measureModel', () => {
 
 		const result = await measureModel(FILE, deps)
 
-		expect(result).toEqual({ status: 'measured', stats: STATS, complete: true })
+		expect(result).toEqual({ status: 'measured', stats: STATS, complete: true, companions: true })
 		expect(deps.load).toHaveBeenCalledWith(7, 'Part.v2.STL', 'stl', '/models', {
 			signal: expect.any(AbortSignal),
 			budgetBytes: 500 * MB,
@@ -141,13 +141,13 @@ describe('measureModel', () => {
 	it('says the numbers are incomplete when a companion the model declares was not found', async () => {
 		const deps = setup({ deps: { load: jest.fn(async () => ({ mainFile: { arrayBuffer: async () => new ArrayBuffer(8) }, dependencies: [], missingFiles: ['wood.png'] })) } })
 
-		expect(await measureModel(FILE, deps)).toEqual({ status: 'measured', stats: STATS, complete: false })
+		expect(await measureModel(FILE, deps)).toEqual({ status: 'measured', stats: STATS, complete: false, companions: false })
 	})
 
 	it('hands on a model with nothing to measure as measured with no numbers', async () => {
 		const deps = setup({ deps: { measure: jest.fn(async () => null) } })
 
-		expect(await measureModel(FILE, deps)).toEqual({ status: 'measured', stats: null, complete: true })
+		expect(await measureModel(FILE, deps)).toEqual({ status: 'measured', stats: null, complete: true, companions: true })
 	})
 
 	it('stops the download when the tab is left, and reports it', async () => {

@@ -6,6 +6,7 @@ namespace OCA\ThreeDViewer\Tests\Unit\Preview;
 
 use OCA\ThreeDViewer\Constants\SupportedFormats;
 use OCA\ThreeDViewer\Preview\ModelPreviewProvider;
+use OCA\ThreeDViewer\Service\CompanionAudience;
 use OCA\ThreeDViewer\Service\EmbeddedThumbnailService;
 use OCA\ThreeDViewer\Service\ModelDependencyResolver;
 use OCA\ThreeDViewer\Service\ModelDrawingService;
@@ -46,7 +47,7 @@ class ModelPreviewProviderTest extends TestCase
 
     private function provider(?IImage $image = null): RecordingProvider
     {
-        $provider = new RecordingProvider($this->thumbnails, $this->embedded, new ModelDrawingService(new ModelDependencyResolver(new PathLocator())), $this->logger);
+        $provider = new RecordingProvider($this->thumbnails, $this->embedded, new ModelDrawingService(new ModelDependencyResolver(new PathLocator()), $this->createMock(CompanionAudience::class)), $this->logger);
         $provider->image = $image;
 
         return $provider;

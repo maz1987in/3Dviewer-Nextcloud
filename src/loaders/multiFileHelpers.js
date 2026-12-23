@@ -1393,6 +1393,8 @@ async function loadWithDependencies(fileId, filename, extension, dirPath) {
 
 	// Fetch dependencies based on format
 	let dependencyResult = { found: [], missing: [] }
+	// Whether it names any, found or not
+	let namesCompanions = false
 
 	if (extension === 'obj') {
 		const objText = await mainFile.text()
@@ -1416,19 +1418,27 @@ async function loadWithDependencies(fileId, filename, extension, dirPath) {
 		// find, or, where the parser read nothing, one the model's bytes name. A model that
 		// names none has no texture for the folder's images to be.
 		const namesOne = dependencyResult.missing.length > 0 || namesAnImage(arrayBuffer)
+		namesCompanions = dependencyResult.missing.length > 0
 		if (dependencyResult.found.length === 0 && dependencyResult.embedded.length === 0 && !isPublicShare() && namesOne) {
 			dependencyResult = await fetchFbxDependencies(filename, fileId, dirPath)
 		}
 	} else if (isUsdStage(extension)) {
 		dependencyResult = await fetchUsdDependencies(arrayBuffer, mainBasename, fileId, dirPath)
 	} else if (extension === 'scad') {
-		const { fetchScadDependencies } = await import('../openscad/fetchCompanions.js')
-		dependencyResult = await fetchScadDependencies(await mainFile.text(), dirPath)
+		const [{ fetchScadDependencies }, { scadPathsIn }] = await Promise.all([
+			import('../openscad/fetchCompanions.js'),
+			import('../openscad/scadCompanions.js'),
+		])
+		const design = await mainFile.text()
+		// What is not there is never called missing for a design
+		namesCompanions = scadPathsIn(design).length > 0
+		dependencyResult = await fetchScadDependencies(design, dirPath)
 	} else if (extension === 'dae' || extension === 'x3d') {
 		// COLLADA and X3D name their textures, so they resolve by declaration — the
 		// only route open on a public share, where the folder listing needs a session.
 		const xmlText = await mainFile.text()
 		dependencyResult = await fetchXmlDependencies(xmlText, extension, fileId, dirPath)
+		namesCompanions = dependencyResult.missing.length > 0
 
 		// Signed in, a document whose declarations resolved to nothing still used to
 		// find its textures by listing the folder. Keep that as a fallback so this is
@@ -1446,6 +1456,9 @@ async function loadWithDependencies(fileId, filename, extension, dirPath) {
 	const missingFiles = dependencyResult.missing || []
 	// Named, but not looked for: the model names more files than the viewer fetches for one
 	const skippedFiles = dependencyResult.skipped || []
+	// What is kept of the model for others may not take in files they cannot see
+	// (thumbnails/captureFromViewer.js)
+	mainFile._namesCompanions = namesCompanions || dependencies.length + missingFiles.length + skippedFiles.length > 0
 
 	logger.info('MultiFileHelpers', ' Loaded dependencies:', dependencies.length)
 	if (missingFiles.length > 0) {

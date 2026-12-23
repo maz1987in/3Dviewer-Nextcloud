@@ -13,6 +13,7 @@ use OCP\IUser;
 use OCP\IUserManager;
 use OCP\IUserSession;
 use OCP\Server;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -47,9 +48,16 @@ class ThumbnailStatusQueriesTest extends TestCase
         $this->user->delete();
     }
 
-    public function testEachModelCostsAtMostFourQueries(): void
+    /** @return array<string, array{string}> */
+    public static function formats(): array
     {
-        $ids = $this->createModels(2 * self::MODELS);
+        return ['a model in one file' => ['glb'], 'one that names others, whose shares are looked up' => ['obj']];
+    }
+
+    #[DataProvider('formats')]
+    public function testEachModelCostsAtMostFourQueries(string $extension): void
+    {
+        $ids = $this->createModels(2 * self::MODELS, $extension);
         $controller = Server::get(ThumbnailController::class);
         // A first call warms what Nextcloud caches for the rest of a request
         $controller->status(implode(',', $ids));
@@ -78,12 +86,12 @@ class ThumbnailStatusQueriesTest extends TestCase
      *
      * @return list<int>
      */
-    private function createModels(int $count): array
+    private function createModels(int $count, string $extension = 'glb'): array
     {
         $thumbnails = Server::get(ThumbnailService::class);
         $ids = [];
         for ($i = 0; $i < $count; $i++) {
-            $file = $this->models->newFile("m$i.glb", 'glTF');
+            $file = $this->models->newFile("m$i.$extension", 'glTF');
             $ids[] = $file->getId();
             if ($i < $count / 2) {
                 $thumbnails->store($file->getId(), $file->getEtag(), $this->png());

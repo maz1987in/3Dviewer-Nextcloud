@@ -753,8 +753,8 @@ export default {
 		 * @param {number|string} fileId - File id this load started with
 		 * @param {?Map<number, object>} statuses - Status this load received
 		 *   before downloading; null when there is nothing to capture
-		 * @param {?File[]} [sourceFiles] - Companion files the load used; a cached one
-		 *   skips the capture
+		 * @param {?File[]} [sourceFiles] - The files the load used, the model included; a
+		 *   cached one skips the capture
 		 */
 		captureThumbnail(object3D, extension, fileId, statuses, sourceFiles = null) {
 			if (!this.enableThumbnails) return
@@ -1365,7 +1365,7 @@ export default {
 					logger.info('ViewerComponent', 'Model loaded successfully')
 
 					// Capture thumbnail for supported 3D formats
-					this.captureThumbnail(modelResult.object3D, extension, fileId, statuses, result.dependencies)
+					this.captureThumbnail(modelResult.object3D, extension, fileId, statuses, result.allFiles)
 
 					// Initialize animations if present
 					if (modelResult.animations && modelResult.animations.length > 0) {

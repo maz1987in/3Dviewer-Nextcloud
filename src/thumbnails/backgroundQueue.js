@@ -424,6 +424,7 @@ export function createBackgroundQueue(deps) {
 			} = await load(id, status.name, extension, status.dir, {
 				signal: job.signal,
 				budgetBytes: v.budget,
+				companions: status.companions ?? 'none',
 				onBytes: (bytes) => {
 					received += bytes
 				},

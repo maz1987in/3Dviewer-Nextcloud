@@ -295,6 +295,72 @@ describe('loadModelForBackground', () => {
 		expect(server.urls().filter((url) => new URL(url, 'http://localhost').hostname === 'example.com')).toEqual([])
 	})
 
+	// The result is kept for everyone who can open the model. One shared on its own lies
+	// beside files of the user's that the others do not see, and they may choose its names
+	describe('told that not every companion may show', () => {
+		const looked = (server) => server.urls().filter((url) => url.includes('/api/files/find')).map((url) => new URL(url, 'http://localhost').searchParams.get('path'))
+		const GLTF = JSON.stringify({ images: [{ uri: 'private.png' }] })
+		const DESIGN = 'include <MCAD/units.scad>\nimport("../plans/secret.stl");\nimport("part.stl");\n'
+		const FILES = {
+			'inbox/a.gltf': { id: 20, body: GLTF },
+			'inbox/private.png': { id: 21, body: 'PNG' },
+			'inbox/a.scad': { id: 22, body: DESIGN },
+			'inbox/part.stl': { id: 23, body: 'STL' },
+			'plans/secret.stl': { id: 24, body: 'STL' },
+		}
+
+		it('counts them as missing without asking whether they are there', async () => {
+			const server = serve(FILES)
+
+			const result = await loadModelForBackground(20, 'a.gltf', 'gltf', '/inbox', { budgetBytes: MB, companions: 'none' })
+			const design = await loadModelForBackground(22, 'a.scad', 'scad', '/inbox', { budgetBytes: MB, companions: 'none' })
+
+			expect(server.urls()).toEqual(['/index.php/apps/threedviewer/api/file/20', '/index.php/apps/threedviewer/api/file/22'])
+			expect(result).toMatchObject({ dependencies: [], missingFiles: ['private.png'], budgetReached: false })
+			// OpenSCAD names what a design misses: some of it is in the app's libraries
+			expect(design).toMatchObject({ dependencies: [], missingFiles: [] })
+		})
+
+		it('fetches those in the model\'s folder, and never climbs out of it', async () => {
+			const server = serve(FILES)
+
+			const result = await loadModelForBackground(20, 'a.gltf', 'gltf', '/inbox', { budgetBytes: MB, companions: 'folder' })
+			const design = await loadModelForBackground(22, 'a.scad', 'scad', '/inbox', { budgetBytes: MB, companions: 'folder' })
+
+			expect(result.dependencies.map((file) => file.name)).toEqual(['private.png'])
+			expect(design.dependencies.map((file) => file._relativePath)).toEqual(['part.stl'])
+			expect(looked(server)).toEqual(['inbox/private.png', 'inbox/MCAD/units.scad', 'inbox/part.stl'])
+		})
+
+		it('climbs out of it when nobody else sees the folder', async () => {
+			serve(FILES)
+
+			const design = await loadModelForBackground(22, 'a.scad', 'scad', '/inbox', { budgetBytes: MB, companions: 'any' })
+
+			expect(design.dependencies.map((file) => file._relativePath)).toEqual(['../plans/secret.stl', 'part.stl'])
+		})
+	})
+
+	it('(the viewer\'s loader marks a model that names others, whether they are there or not)', async () => {
+		serve({
+			'm/a.gltf': { id: 20, body: JSON.stringify({ images: [{ uri: 'gone.png' }] }) },
+			'm/b.gltf': { id: 21, body: '{}' },
+			'm/a.fbx': { id: 22, body: EMBEDDED_FBX },
+			'm/a.scad': { id: 23, body: 'import("gone.stl");' },
+			'm/b.scad': { id: 24, body: 'cube(1);' },
+		})
+		const names = async (id, name) => {
+			const { allFiles: [mainFile] } = await loadModelWithDependencies(id, name, name.split('.').pop(), 'm')
+			return mainFile._namesCompanions
+		}
+
+		expect(await names(20, 'a.gltf')).toBe(true)
+		expect(await names(21, 'b.gltf')).toBe(false)
+		expect(await names(22, 'a.fbx')).toBe(false)
+		expect(await names(23, 'a.scad')).toBe(true)
+		expect(await names(24, 'b.scad')).toBe(false)
+	})
+
 	describe('a loose USD stage', () => {
 		// tests/fixtures/usd-assembly (scripts/make-usd-fixture.py), in /scenes
 		const fixture = (name) => fs.readFileSync(path.join(__dirname, '..', '..', 'fixtures', 'usd-assembly', name))
@@ -631,8 +697,8 @@ describe('loadModelForBackground in the queue', () => {
 			'models/scene.bin': { id: 3, body: 5 * MB },
 		})
 		const statuses = {
-			1: { name: 'big.stl', dir: '/models', size: 8 * MB, etag: 'e1', canEdit: true, hasThumbnail: false },
-			2: { name: 'scene.gltf', dir: '/models', size: bytes(gltf).byteLength, etag: 'e2', canEdit: true, hasThumbnail: false },
+			1: { name: 'big.stl', dir: '/models', size: 8 * MB, etag: 'e1', canEdit: true, hasThumbnail: false, companions: 'folder' },
+			2: { name: 'scene.gltf', dir: '/models', size: bytes(gltf).byteLength, etag: 'e2', canEdit: true, hasThumbnail: false, companions: 'folder' },
 		}
 		const { queue, deps } = queueOn(statuses, 10)
 
@@ -662,7 +728,7 @@ describe('loadModelForBackground in the queue', () => {
 			// Where the viewer, which searches subfolders, would find it; the background does not look
 			'parts/maps/wood.png': { id: 32, body: 'PNG' },
 		})
-		const statuses = { 30: { name: 'chair.obj', dir: '/parts', size: 64, etag: 'e30', canEdit: true, hasThumbnail: false } }
+		const statuses = { 30: { name: 'chair.obj', dir: '/parts', size: 64, etag: 'e30', canEdit: true, hasThumbnail: false, companions: 'folder' } }
 		const { queue, deps } = queueOn(statuses, 10)
 
 		queue.setFolder('/parts', [30], new Set())
@@ -682,7 +748,7 @@ describe('loadModelForBackground in the queue', () => {
 			// Where a map read relative to the model would lead, or by its name alone
 			'parts/wood.png': { id: 143, body: 'PNG' },
 		})
-		const statuses = { 140: { name: 'chair.obj', dir: '/parts', size: 64, etag: 'e140', canEdit: true, hasThumbnail: false } }
+		const statuses = { 140: { name: 'chair.obj', dir: '/parts', size: 64, etag: 'e140', canEdit: true, hasThumbnail: false, companions: 'folder' } }
 		const { queue, deps } = queueOn(statuses, 10)
 
 		queue.setFolder('/parts', [140], new Set())
@@ -708,7 +774,7 @@ describe('loadModelForBackground in the queue', () => {
 			'textures/wood.png': { id: 153, body: 'PNG' },
 			'parts/textures/wood.png': { id: 154, body: 'PNG' },
 		})
-		const statuses = { 150: { name: 'chair.obj', dir: '/parts', size: 64, etag: 'e150', canEdit: true, hasThumbnail: false } }
+		const statuses = { 150: { name: 'chair.obj', dir: '/parts', size: 64, etag: 'e150', canEdit: true, hasThumbnail: false, companions: 'folder' } }
 		const { queue, deps } = queueOn(statuses, 10)
 
 		queue.setFolder('/parts', [150], new Set())
@@ -740,7 +806,7 @@ describe('loadModelForBackground in the queue', () => {
 			'scenes/quad.dae': { id: 70, body: dae },
 			'scenes/checker.png': { id: 71, body: 'PNG' },
 		})
-		const statuses = { 70: { name: 'quad.dae', dir: '/scenes', size: dae.length, etag: 'e70', canEdit: true, hasThumbnail: false } }
+		const statuses = { 70: { name: 'quad.dae', dir: '/scenes', size: dae.length, etag: 'e70', canEdit: true, hasThumbnail: false, companions: 'folder' } }
 		const { queue, deps } = queueOn(statuses, 10)
 
 		queue.setFolder('/scenes', [70], new Set())
@@ -760,7 +826,7 @@ describe('loadModelForBackground in the queue', () => {
 			'scenes/room.dae': { id: 80, body: dae },
 			'scenes/wood.png': { id: 81, body: 'PNG' },
 		})
-		const statuses = { 80: { name: 'room.dae', dir: '/scenes', size: dae.length, etag: 'e80', canEdit: true, hasThumbnail: false } }
+		const statuses = { 80: { name: 'room.dae', dir: '/scenes', size: dae.length, etag: 'e80', canEdit: true, hasThumbnail: false, companions: 'folder' } }
 		const { queue, deps } = queueOn(statuses, 10)
 
 		queue.setFolder('/scenes', [80], new Set())
@@ -782,7 +848,7 @@ describe('loadModelForBackground in the queue', () => {
 			'scenes/C:/textures/wood.png': { id: 91, body: 'PNG' },
 			'scenes/textures/wood.png': { id: 92, body: 'PNG' },
 		})
-		const statuses = { 90: { name: 'room.dae', dir: '/scenes', size: 128, etag: 'e90', canEdit: true, hasThumbnail: false } }
+		const statuses = { 90: { name: 'room.dae', dir: '/scenes', size: 128, etag: 'e90', canEdit: true, hasThumbnail: false, companions: 'folder' } }
 		const { queue, deps } = queueOn(statuses, 10)
 
 		queue.setFolder('/scenes', [90], new Set())
@@ -801,7 +867,7 @@ describe('loadModelForBackground in the queue', () => {
 			// Where the path's own folders would lead, were they followed
 			'projects/textures/wood.png': { id: 122, body: 'PNG' },
 		})
-		const statuses = { 120: { name: 'room.fbx', dir: '/projects/house/scenes', size: fbx.length, etag: 'e120', canEdit: true, hasThumbnail: false } }
+		const statuses = { 120: { name: 'room.fbx', dir: '/projects/house/scenes', size: fbx.length, etag: 'e120', canEdit: true, hasThumbnail: false, companions: 'folder' } }
 		const { queue, deps } = queueOn(statuses, 10)
 
 		queue.setFolder('/projects/house/scenes', [120], new Set())
@@ -824,7 +890,7 @@ describe('loadModelForBackground in the queue', () => {
 			'projects/house/scenes/wood.png': { id: 126, body: 'PNG' },
 			'projects/textures/wood.png': { id: 127, body: 'PNG' },
 		})
-		const statuses = { 125: { name: 'room.dae', dir: '/projects/house/scenes', size: dae.length, etag: 'e125', canEdit: true, hasThumbnail: false } }
+		const statuses = { 125: { name: 'room.dae', dir: '/projects/house/scenes', size: dae.length, etag: 'e125', canEdit: true, hasThumbnail: false, companions: 'folder' } }
 		const { queue, deps } = queueOn(statuses, 10)
 
 		queue.setFolder('/projects/house/scenes', [125], new Set())
@@ -846,8 +912,8 @@ describe('loadModelForBackground in the queue', () => {
 			'projects/house/scenes/textures/wood.png': { id: 133, body: 'PNG' },
 		})
 		const statuses = {
-			130: { name: 'room.fbx', dir: '/projects/house/scenes', size: 128, etag: 'e130', canEdit: true, hasThumbnail: false },
-			131: { name: 'room.dae', dir: '/projects/house/scenes', size: 128, etag: 'e131', canEdit: true, hasThumbnail: false },
+			130: { name: 'room.fbx', dir: '/projects/house/scenes', size: 128, etag: 'e130', canEdit: true, hasThumbnail: false, companions: 'folder' },
+			131: { name: 'room.dae', dir: '/projects/house/scenes', size: 128, etag: 'e131', canEdit: true, hasThumbnail: false, companions: 'folder' },
 		}
 		const { queue, deps } = queueOn(statuses, 10)
 
@@ -898,7 +964,7 @@ describe('loadModelForBackground in the queue', () => {
 				'scenes/wall.x3d': { id: 100, body: x3d },
 				'scenes/checker.png': { id: 101, body: PNG.toString('latin1') },
 			})
-			const statuses = { 100: { name: 'wall.x3d', dir: '/scenes', size: x3d.length, etag: 'e100', canEdit: true, hasThumbnail: false } }
+			const statuses = { 100: { name: 'wall.x3d', dir: '/scenes', size: x3d.length, etag: 'e100', canEdit: true, hasThumbnail: false, companions: 'folder' } }
 			const { queue, deps } = queueOn(statuses, 10, async (job) => {
 				const files = job.additionalFiles.map((file) => new File([file], file.name, { type: 'image/png' }))
 				const { object3D } = await new X3dLoader().loadModel(job.buffer, { THREE, additionalFiles: files })
@@ -942,7 +1008,7 @@ describe('loadModelForBackground in the queue', () => {
 				'projects/house/scenes/quad.dae': { id: 115, body: dae },
 				'projects/house/scenes/checker.png': { id: 116, body: PNG.toString('latin1') },
 			})
-			const statuses = { 115: { name: 'quad.dae', dir: '/projects/house/scenes', size: dae.length, etag: 'e115', canEdit: true, hasThumbnail: false } }
+			const statuses = { 115: { name: 'quad.dae', dir: '/projects/house/scenes', size: dae.length, etag: 'e115', canEdit: true, hasThumbnail: false, companions: 'folder' } }
 			const { queue, deps } = queueOn(statuses, 10, async (job) => {
 				const files = job.additionalFiles.map((file) => new File([file], file.name, { type: 'image/png' }))
 				await new DaeLoader().loadModel(job.buffer, { THREE, additionalFiles: files })
@@ -966,7 +1032,7 @@ describe('loadModelForBackground in the queue', () => {
 				'scenes/quad.dae': { id: 110, body: dae },
 				'scenes/checker.png': { id: 111, body: PNG.toString('latin1') },
 			})
-			const statuses = { 110: { name: 'quad.dae', dir: '/scenes', size: dae.length, etag: 'e110', canEdit: true, hasThumbnail: false } }
+			const statuses = { 110: { name: 'quad.dae', dir: '/scenes', size: dae.length, etag: 'e110', canEdit: true, hasThumbnail: false, companions: 'folder' } }
 			const { queue, deps } = queueOn(statuses, 10, async (job) => {
 				const files = job.additionalFiles.map((file) => new File([file], file.name, { type: 'image/png' }))
 				await new DaeLoader().loadModel(job.buffer, { THREE, additionalFiles: files })
@@ -992,8 +1058,8 @@ describe('loadModelForBackground in the queue', () => {
 			'scenes/maps/wood.png': { id: 62, body: 'PNG' },
 		})
 		const statuses = {
-			60: { name: 'room.dae', dir: '/scenes', size: 128, etag: 'e60', canEdit: true, hasThumbnail: false },
-			61: { name: 'wall.x3d', dir: '/scenes', size: 128, etag: 'e61', canEdit: true, hasThumbnail: false },
+			60: { name: 'room.dae', dir: '/scenes', size: 128, etag: 'e60', canEdit: true, hasThumbnail: false, companions: 'folder' },
+			61: { name: 'wall.x3d', dir: '/scenes', size: 128, etag: 'e61', canEdit: true, hasThumbnail: false, companions: 'folder' },
 		}
 		const { queue, deps } = queueOn(statuses, 10)
 

@@ -367,6 +367,23 @@ describe('scheduleCapture', () => {
 		expect(uploadThumbnail).toHaveBeenCalledTimes(1)
 	})
 
+	// What is kept is shown to everyone who can open the model, who may not see the files it
+	// names. The server says how far they may reach
+	test.each([
+		['obj', 'none', 0],
+		['obj', undefined, 0],
+		['obj', 'folder', 1],
+		['scad', 'folder', 0],
+		['scad', 'any', 1],
+	])('a .%s that names other files, reaching %s, is stored %i times', async (extension, companions, times) => {
+		const sourceFiles = [{ name: `a.${extension}`, _namesCompanions: true }]
+		scheduleCapture({ fileId: 5, extension, object3D: model, statuses: statusPromise(status({ companions })), isCurrent: () => true, sourceFiles })
+		await flush()
+
+		expect(uploadThumbnail).toHaveBeenCalledTimes(times)
+		expect(uploadModelStats).toHaveBeenCalledTimes(times)
+	})
+
 	test('does nothing without a status promise', async () => {
 		scheduleCapture({ fileId: 5, extension: 'glb', object3D: model, statuses: null, isCurrent: () => true })
 		await flush()

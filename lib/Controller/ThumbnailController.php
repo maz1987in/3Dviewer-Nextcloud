@@ -6,6 +6,8 @@ namespace OCA\ThreeDViewer\Controller;
 
 use OCA\ThreeDViewer\Constants\SupportedFormats;
 use OCA\ThreeDViewer\Reference\ModelReferenceProvider;
+use OCA\ThreeDViewer\Service\CompanionAudience;
+use OCA\ThreeDViewer\Service\CompanionReach;
 use OCA\ThreeDViewer\Service\ModelFileSupport;
 use OCA\ThreeDViewer\Service\ModelStatsService;
 use OCA\ThreeDViewer\Service\NoteAccess;
@@ -56,6 +58,7 @@ class ThumbnailController extends BaseController
         ICacheFactory $cacheFactory,
         private readonly IReferenceManager $referenceManager,
         private readonly ModelStatsService $modelStats,
+        private readonly CompanionAudience $audience,
     ) {
         parent::__construct($appName, $request, $responseBuilder, $modelFileSupport, $logger, $cacheFactory);
         $this->rootFolder = $rootFolder;
@@ -137,6 +140,8 @@ class ThumbnailController extends BaseController
      * Files the user cannot read, folders and non-model files are left out, so the answer
      * says nothing about whether such an id exists. `hasStats` says whether the current
      * version was measured (ModelStatsService), which the browser does as it renders.
+     * `companions` says which of the files the model names may show in either, for one the
+     * browser may still make: CompanionReach.
      *
      * @param string $ids Comma-separated file ids
      */
@@ -159,6 +164,8 @@ class ThumbnailController extends BaseController
 
         $files = [];
         $etags = [];
+        /** @var array<int, list<File>> $toMake */
+        $toMake = [];
         foreach ($parsed as $id) {
             try {
                 // One lookup serves both the file and the rights: each one costs queries,
@@ -180,8 +187,11 @@ class ThumbnailController extends BaseController
                     'canEdit' => $access->canEdit,
                     'hasThumbnail' => $this->thumbnailService->has($id, $etag),
                     'hasStats' => false,
+                    // The shares are only looked up for what is still to be made
+                    'companions' => CompanionReach::None->value,
                 ];
                 $etags[$id] = $etag;
+                $toMake[$id] = $access->files;
             } catch (\Throwable $e) {
                 // One bad file must not hide the thumbnails of the others.
                 $this->logger->warning('ThumbnailController: Skipped a file in the status check', [
@@ -199,6 +209,17 @@ class ThumbnailController extends BaseController
         } catch (\Throwable $e) {
             // The thumbnails do not depend on it; the files are then taken as not measured
             $this->logger->warning('ThumbnailController: Could not read which models were measured', ['exception' => $e]);
+        }
+
+        $toMake = array_filter($toMake, static fn (int $id): bool => $files[$id]['canEdit'] && !($files[$id]['hasThumbnail'] && $files[$id]['hasStats']), ARRAY_FILTER_USE_KEY);
+
+        try {
+            foreach ($this->audience->reaches($toMake) as $id => $reach) {
+                $files[$id]['companions'] = $reach->value;
+            }
+        } catch (\Throwable $e) {
+            // Then none may show, which is what the answers say already
+            $this->logger->warning('ThumbnailController: Could not look up who sees the files beside the models', ['exception' => $e]);
         }
 
         // An empty PHP array would encode as `[]`; the client reads this as a map.

@@ -471,6 +471,7 @@ describe('createBackgroundQueue', () => {
 			expect(deps.load).toHaveBeenCalledWith(1, 'Bracket.v2.GLB', 'glb', '/parts', {
 				signal: expect.any(AbortSignal),
 				budgetBytes: 500 * MB,
+				companions: 'none',
 				onBytes: expect.any(Function),
 			})
 			expect(deps.render.mock.calls[0][0]).toEqual({
