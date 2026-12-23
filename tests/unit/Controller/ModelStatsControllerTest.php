@@ -89,6 +89,7 @@ class ModelStatsControllerTest extends TestCase
     private function grant(bool $canEdit, string $name = 'a.stl', string $etag = '"e1"'): void
     {
         $this->access->method('forUser')->willReturn(new NoteAccessResult($canEdit, $name, $this->file($etag)));
+        $this->audience->method('reach')->willReturn(CompanionReach::None);
     }
 
     /** What is stored is shown to everyone who can open the model, who may not see the files it names. */
@@ -133,7 +134,10 @@ class ModelStatsControllerTest extends TestCase
         $this->stats->method('get')->willReturn(null);
         $this->settings->method('settings')->willReturn(['unit' => null, 'up' => null]);
 
-        $this->assertNull($this->controller->show(7)->getData()['stats']);
+        $response = $this->controller->show(7);
+
+        $this->assertSame(200, $response->getStatus());
+        $this->assertNull($response->getData()['stats']);
     }
 
     public function testShowAsksForTheNumbersOfTheCurrentVersionOnly(): void
@@ -142,7 +146,7 @@ class ModelStatsControllerTest extends TestCase
         $this->settings->method('settings')->willReturn(['unit' => null, 'up' => null]);
         $this->stats->expects($this->once())->method('get')->with(7, '"now"')->willReturn(null);
 
-        $this->controller->show(7);
+        $this->assertSame(200, $this->controller->show(7)->getStatus());
     }
 
     public function testAUserWhoCannotReadTheFileGets404FromEveryRoute(): void
