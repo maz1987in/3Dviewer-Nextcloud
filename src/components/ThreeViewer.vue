@@ -421,7 +421,7 @@
 
 		<div
 			v-if="isComparisonMode && hasComparisonModel && diffStats && showDiffOverlay"
-			class="comparison-diff-overlay"
+			class="comparison-diff-overlay tdv-panel--hud"
 			:class="{ 'mobile': isMobile, 'is-offset': toolsPanelOpen && !isMobile }">
 			<div class="diff-header">
 				<span class="diff-title">{{ t('threedviewer', 'Scene Diff') }}</span>
@@ -6765,7 +6765,7 @@ export default {
 .stats-link-btn.stats-link-btn {
 	background: transparent;
 	border: none;
-	color: #90caf9;
+	color: var(--tdv-hud-accent-text);
 	font-size: 12px;
 	cursor: pointer;
 	padding: 0;
@@ -6776,7 +6776,7 @@ export default {
 .stats-link-btn.stats-link-btn:focus,
 .stats-link-btn.stats-link-btn:focus-visible {
 	background: transparent;
-	color: #bbdefb;
+	color: var(--tdv-hud-text);
 }
 
 /* Nextcloud's pressed rule carries enough `:not()`s to outscore the doubled class, and a
@@ -6784,7 +6784,7 @@ export default {
    the page's pressed colours for as long as it holds focus. */
 .stats-link-btn.stats-link-btn:active {
 	background: transparent !important;
-	color: #bbdefb !important;
+	color: var(--tdv-hud-text) !important;
 }
 
 .per-mesh-panel {
@@ -6848,6 +6848,10 @@ export default {
 .per-mesh-item.per-mesh-item.is-selected {
 	background: rgb(33 150 243 / 28%);
 	outline: 1px solid rgb(33 150 243 / 55%);
+}
+
+.per-mesh-item.is-selected .per-mesh-meta {
+	color: var(--tdv-hud-text);
 }
 
 .per-mesh-name {
@@ -7122,16 +7126,21 @@ export default {
 	top: 110px; /* Sit just below comparison-controls */
 	inset-inline-end: 8px;
 	z-index: 10;
-	background: rgb(0 0 0 / 55%);
-	backdrop-filter: blur(8px);
-	color: #fff;
 	padding: 8px 10px 10px;
 	border-radius: 8px;
-	border: 1px solid rgb(255 255 255 / 10%);
+	border: 1px solid var(--tdv-hud-border);
 	box-shadow: 0 4px 12px rgb(0 0 0 / 25%);
 	min-width: 250px;
 	max-width: 320px;
 	font-size: 11px;
+
+	/* The compared model's colour, against the panel's surface in either theme; the open
+	   model's is the accent */
+	--diff-comparison: #ffc78f;
+}
+
+.theme--dark .comparison-diff-overlay {
+	--diff-comparison: #8a3d00;
 }
 
 /* Beside the tools panel while it is open, as the measurement panel is: under it, the
@@ -7154,7 +7163,7 @@ export default {
 
 .comparison-diff-overlay .diff-close-btn {
 	background: transparent;
-	color: #fff;
+	color: var(--tdv-hud-text);
 	border: none;
 	font-size: 18px;
 	line-height: 1;
@@ -7165,7 +7174,7 @@ export default {
 }
 
 .comparison-diff-overlay .diff-close-btn:hover {
-	background: rgb(255 255 255 / 12%);
+	background: var(--tdv-hud-hover-bg);
 }
 
 .comparison-diff-overlay .diff-labels {
@@ -7173,7 +7182,6 @@ export default {
 	align-items: center;
 	gap: 6px;
 	font-size: 10px;
-	opacity: 0.85;
 	margin-bottom: 6px;
 	flex-wrap: nowrap;
 }
@@ -7187,23 +7195,23 @@ export default {
 }
 
 .comparison-diff-overlay .diff-label-orig {
-	color: #8fd6ff;
+	color: var(--tdv-hud-accent-text);
 }
 
 .comparison-diff-overlay .diff-label-comp {
-	color: #ffc78f;
+	color: var(--diff-comparison);
 	text-align: end;
 }
 
 .comparison-diff-overlay .diff-label-vs {
 	flex: 0 0 auto;
-	opacity: 0.6;
+	color: var(--tdv-hud-text-secondary);
 }
 
 .comparison-diff-overlay .diff-aligned {
 	margin: 6px 0 0;
 	font-size: 11px;
-	opacity: 0.85;
+	color: var(--tdv-hud-text-secondary);
 }
 
 .comparison-diff-overlay .diff-aligned-action {
@@ -7229,40 +7237,39 @@ export default {
 .comparison-diff-overlay .diff-table th:first-child,
 .comparison-diff-overlay .diff-table td:first-child {
 	text-align: start;
-	opacity: 0.85;
+	color: var(--tdv-hud-text-secondary);
 }
 
 .comparison-diff-overlay .diff-table thead th {
 	font-weight: 600;
 	font-size: 10px;
-	opacity: 0.7;
-	border-bottom: 1px solid rgb(255 255 255 / 12%);
+	border-bottom: 1px solid var(--tdv-hud-border);
 }
 
 .comparison-diff-overlay .diff-table tbody tr + tr td {
-	border-top: 1px solid rgb(255 255 255 / 6%);
+	border-top: 1px solid var(--tdv-hud-sunken-bg);
 }
 
 .comparison-diff-overlay .diff-col-orig {
-	color: #8fd6ff;
+	color: var(--tdv-hud-accent-text);
 }
 
 .comparison-diff-overlay .diff-col-comp {
-	color: #ffc78f;
+	color: var(--diff-comparison);
 }
 
 .comparison-diff-overlay .diff-col-delta.delta-pos {
-	color: #7fdc7f;
+	color: var(--tdv-hud-success);
 	font-weight: 600;
 }
 
 .comparison-diff-overlay .diff-col-delta.delta-neg {
-	color: #ff8a80;
+	color: var(--tdv-hud-error);
 	font-weight: 600;
 }
 
 .comparison-diff-overlay .diff-col-delta.delta-zero {
-	opacity: 0.6;
+	color: var(--tdv-hud-text-secondary);
 }
 
 .comparison-diff-overlay.mobile {
@@ -7730,8 +7737,10 @@ export default {
 	font-weight: var(--tdv-font-weight-bold);
 }
 
-/* Distance or angle: the panel is narrow, so the two halves share its width. */
+/* Distance or angle: the panel is narrow, so the two halves share its width. It clips its
+   corners, so a list longer than the panel would press it flat rather than scroll. */
 .measurement-mode {
+	flex-shrink: 0;
 	width: 100%;
 }
 
@@ -7763,11 +7772,12 @@ export default {
 	border-color: var(--tdv-hud-text);
 }
 
+/* Outlined rather than filled: the status colours are picked for the panel's own surface */
 .annotation-sync-pill {
 	display: inline-flex;
 	align-items: center;
-	padding: 2px 9px;
-	background: var(--tdv-hud-chip-bg);
+	padding: 1px 8px;
+	border: 1px solid var(--tdv-hud-border);
 	border-radius: 10px;
 	color: var(--tdv-hud-text);
 	font-size: 11px;

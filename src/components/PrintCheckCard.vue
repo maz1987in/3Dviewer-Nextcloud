@@ -629,7 +629,6 @@ export default {
 	color: var(--tdv-hud-text);
 }
 
-.print-check-body .tdv-secondary,
 .print-check-body .tdv-section-label {
 	color: var(--tdv-hud-text-secondary);
 }

@@ -101,6 +101,7 @@ export default {
 	padding: 0 6px;
 	background: var(--tdv-hud-chip-bg);
 	border-radius: 9px;
+	color: var(--tdv-hud-text);
 	font-size: 11px;
 }
 

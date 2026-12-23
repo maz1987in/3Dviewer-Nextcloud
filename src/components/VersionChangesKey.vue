@@ -211,7 +211,7 @@ export default {
 .diff-changes {
 	margin-top: 8px;
 	padding-top: 6px;
-	border-top: 1px solid rgb(255 255 255 / 12%);
+	border-top: 1px solid var(--tdv-hud-border);
 }
 
 .diff-changes-key {
@@ -233,7 +233,7 @@ export default {
 	width: 12px;
 	height: 12px;
 	border-radius: 3px;
-	border: 1px solid rgb(255 255 255 / 40%);
+	border: 1px solid var(--tdv-hud-text-secondary);
 }
 
 /* changeColours ADDED_COLOR, REMOVED_COLOR and LEFT_OUT_COLOR */
@@ -271,7 +271,7 @@ export default {
 
 .diff-changes-note {
 	margin: 0;
-	opacity: 0.85;
+	color: var(--tdv-hud-text-secondary);
 	font-variant-numeric: tabular-nums;
 }
 </style>
