@@ -8,6 +8,7 @@
  * terminates its worker on every outcome.
  */
 
+import { Group, Mesh } from 'three'
 import ThreeDMLoader from '../../../src/loaders/types/threeDM.js'
 
 const mockParse = jest.fn()
@@ -69,4 +70,40 @@ test('a successful decode also terminates its worker', async () => {
 	await expect(new ThreeDMLoader().loadModel(new ArrayBuffer(8), {}))
 		.rejects.toMatchObject({ type: 'empty', message: 'No geometry was found in this 3DM file.' })
 	expect(mockDispose).toHaveBeenCalledTimes(1)
+})
+
+describe('objects saved without a display mesh', () => {
+	const warning = (guid, type = 'missing mesh') => ({ message: 'THREE.3DMLoader: it was not drawn', type, guid })
+
+	/**
+	 * @param {object[]} warnings - What the worker said of the objects it left out
+	 * @param {object[]} [children] - What it drew
+	 */
+	const decodesTo = (warnings, children = []) => {
+		const object = new Group()
+		object.userData.warnings = warnings
+		object.add(...children)
+		mockParse.mockImplementation((buffer, onLoad) => onLoad(object))
+	}
+
+	test('a file with nothing else says how to save it so that it can be shown', async () => {
+		decodesTo([warning('a')])
+
+		await expect(new ThreeDMLoader().loadModel(new ArrayBuffer(8), {})).rejects.toMatchObject({
+			type: 'empty',
+			message: 'This 3DM file was saved without display meshes, so there is nothing to show. Open it in Rhino in a shaded view and save it without “Save small”.',
+		})
+	})
+
+	test('a file with others opens, and counts each object once', async () => {
+		decodesTo([warning('a'), warning('b'), warning('a'), warning('dimension', 'not implemented')], [new Mesh()])
+
+		await expect(new ThreeDMLoader().loadModel(new ArrayBuffer(8), {})).resolves.toMatchObject({ leftOut: { withoutDisplayMesh: 2 } })
+	})
+
+	test('what the viewer does not draw at all is not a missing mesh', async () => {
+		decodesTo([warning('dimension', 'not implemented')], [new Mesh()])
+
+		expect((await new ThreeDMLoader().loadModel(new ArrayBuffer(8), {})).leftOut).toBeUndefined()
+	})
 })

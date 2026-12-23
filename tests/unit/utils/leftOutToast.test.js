@@ -19,3 +19,8 @@ it('counts the parts that are in other files', () => {
 	})
 	expect(leftOutToast({ inOtherFiles: 5 }).message).toBe('5 parts are in other files and are not shown')
 })
+
+it('counts the objects Rhino saved without a display mesh, and says how to include them', () => {
+	expect(leftOutToast({ withoutDisplayMesh: 1 }).message).toBe('1 object has no display mesh and is not shown. Open the file in Rhino in a shaded view and save it without “Save small” to include it.')
+	expect(leftOutToast({ withoutDisplayMesh: 12 }).message).toBe('12 objects have no display mesh and are not shown. Open the file in Rhino in a shaded view and save it without “Save small” to include them.')
+})

@@ -1,7 +1,9 @@
 import { RhinoLoader } from '../rhinoLoader.js'
 import { appAssetPath } from '../appAssetPath.js'
 import { BaseLoader } from '../BaseLoader.js'
-import { noGeometry, unreadable } from '../../utils/error-handler.js'
+// eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
+import { translate as t } from '@nextcloud/l10n'
+import { ERROR_TYPES, modelError, noGeometry, unreadable } from '../../utils/error-handler.js'
 
 /**
  * Rhinoceros 3DM loader.
@@ -39,6 +41,19 @@ function toError(reason) {
 	}
 	const message = reason?.error?.message || reason?.message
 	return unreadable('3DM', message ? `3DM decoding failed: ${message}` : String(reason))
+}
+
+/**
+ * How many objects were left out for want of a display mesh. Rhino keeps surfaces and solids
+ * as exact shapes, which rhino3dm cannot turn into triangles, and saves the triangles it
+ * draws them with beside them only when it has any, and not at all with "Save small".
+ *
+ * @param {?import('three').Object3D} object3D - What the loader made of the file
+ * @return {number} The objects, each once
+ */
+function withoutDisplayMeshIn(object3D) {
+	const warnings = object3D?.userData?.warnings ?? []
+	return new Set(warnings.filter(({ type }) => type === 'missing mesh').map(({ guid }) => guid)).size
 }
 
 class ThreeDMLoader extends BaseLoader {
@@ -80,7 +95,11 @@ class ThreeDMLoader extends BaseLoader {
 			this.loader.dispose()
 		}
 
+		const withoutDisplayMesh = withoutDisplayMeshIn(object3D)
 		if (!object3D || object3D.children.length === 0) {
+			if (withoutDisplayMesh > 0) {
+				throw modelError(ERROR_TYPES.EMPTY, t('threedviewer', 'This 3DM file was saved without display meshes, so there is nothing to show. Open it in Rhino in a shaded view and save it without “Save small”.'), '3DM: no object has a display mesh')
+			}
 			throw noGeometry('3DM', 'No valid geometry found in 3DM file')
 		}
 
@@ -88,7 +107,8 @@ class ThreeDMLoader extends BaseLoader {
 			children: object3D.children.length,
 		})
 
-		return this.processModel(object3D, context)
+		const result = await this.processModel(object3D, context)
+		return withoutDisplayMesh > 0 ? { ...result, leftOut: { withoutDisplayMesh } } : result
 	}
 
 }

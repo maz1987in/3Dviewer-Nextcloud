@@ -1267,6 +1267,8 @@ OC.L10N.register(
     "The JSON file beside the design holds something else, so the set was not saved in it." : "デザインの横にある JSON ファイルには別の内容が入っているため、セットは保存されませんでした。",
     "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "セットを保存できませんでした。空き容量と、このフォルダーのファイルを変更する権限があることを確認してから、もう一度お試しください。",
     "_%n part is in another file and is not shown_::_%n parts are in other files and are not shown_" : ["%n個の部品は別のファイルにあるため表示されていません"],
-    "This FreeCAD document is made of parts kept in other files, which the viewer does not open." : "このFreeCADドキュメントは、ビューアーでは開かれない別のファイルに保存された部品で構成されています。"
+    "This FreeCAD document is made of parts kept in other files, which the viewer does not open." : "このFreeCADドキュメントは、ビューアーでは開かれない別のファイルに保存された部品で構成されています。",
+    "_%n object has no display mesh and is not shown. Open the file in Rhino in a shaded view and save it without “Save small” to include it._::_%n objects have no display mesh and are not shown. Open the file in Rhino in a shaded view and save it without “Save small” to include them._" : ["%n個のオブジェクトには表示用メッシュがないため表示されていません。表示するには、Rhinoのシェーディング表示でファイルを開き、「Save small」を使わずに保存してください。"],
+    "This 3DM file was saved without display meshes, so there is nothing to show. Open it in Rhino in a shaded view and save it without “Save small”." : "この3DMファイルは表示用メッシュなしで保存されているため、表示できるものがありません。Rhinoのシェーディング表示で開き、「Save small」を使わずに保存してください。"
 },
 "nplurals=1; plural=0;");
