@@ -14,7 +14,7 @@ const key = /<VersionChangesKey[\s\S]*?\/>/.exec(SOURCE)?.[0] ?? ''
 test('the key shows the size chosen in the panel\'s unit, and sets it', () => {
 	expect(key).toContain(':chosenMm="changesToleranceMm"')
 	expect(key).toContain(':perMillimetre="changesPerMillimetre"')
-	expect(key).toContain(':unitSuffix="changesUnitSuffix"')
+	expect(key).toContain(':unitSuffix="statsUnitSuffix"')
 	expect(key).toContain('@setTolerance="setChangesTolerance"')
 	expect(SOURCE).toMatch(/const changesPerMillimetre = computed\(\(\) => diffLength\(1\)\)/)
 })

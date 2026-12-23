@@ -196,27 +196,27 @@
 					</div>
 					<div class="stat-row">
 						<span>{{ t('threedviewer', 'Width (X)') }}:</span>
-						<span class="tdv-value stat-value">{{ formatStatNumber(modelStats.boundingBox.x * statsLengthScale) }} {{ statsUnitConfig.suffix }}</span>
+						<span class="tdv-value stat-value">{{ formatStatNumber(modelStats.boundingBox.x * statsLengthScale) }} {{ statsUnitSuffix }}</span>
 					</div>
 					<div class="stat-row">
 						<span>{{ t('threedviewer', 'Height (Y)') }}:</span>
-						<span class="tdv-value stat-value">{{ formatStatNumber(modelStats.boundingBox.y * statsLengthScale) }} {{ statsUnitConfig.suffix }}</span>
+						<span class="tdv-value stat-value">{{ formatStatNumber(modelStats.boundingBox.y * statsLengthScale) }} {{ statsUnitSuffix }}</span>
 					</div>
 					<div v-if="!modelStats.drawing" class="stat-row">
 						<span>{{ t('threedviewer', 'Depth (Z)') }}:</span>
-						<span class="tdv-value stat-value">{{ formatStatNumber(modelStats.boundingBox.z * statsLengthScale) }} {{ statsUnitConfig.suffix }}</span>
+						<span class="tdv-value stat-value">{{ formatStatNumber(modelStats.boundingBox.z * statsLengthScale) }} {{ statsUnitSuffix }}</span>
 					</div>
 					<div v-if="isSurfaceModel" class="stat-row">
 						<span>{{ t('threedviewer', 'Surface Area') }}:</span>
-						<span class="tdv-value stat-value">{{ formatStatNumber(activeSurfaceArea * statsAreaScale) }} {{ statsUnitConfig.suffix }}²</span>
+						<span class="tdv-value stat-value">{{ formatStatNumber(activeSurfaceArea * statsAreaScale) }} {{ statsUnitSuffix }}²</span>
 					</div>
 					<div v-if="isSurfaceModel" class="stat-row">
 						<span>{{ t('threedviewer', 'Mesh Volume') }}:</span>
-						<span class="tdv-value stat-value">{{ formatStatNumber(activeVolume * statsVolumeScale) }} {{ statsUnitConfig.suffix }}³</span>
+						<span class="tdv-value stat-value">{{ formatStatNumber(activeVolume * statsVolumeScale) }} {{ statsUnitSuffix }}³</span>
 					</div>
 					<div v-if="!activeMeshStats && !modelStats.drawing" class="stat-row">
 						<span>{{ t('threedviewer', 'Bounding Box Vol.') }}:</span>
-						<span class="tdv-value stat-value">{{ formatStatNumber(modelStats.volume * statsVolumeScale) }} {{ statsUnitConfig.suffix }}³</span>
+						<span class="tdv-value stat-value">{{ formatStatNumber(modelStats.volume * statsVolumeScale) }} {{ statsUnitSuffix }}³</span>
 					</div>
 					<!-- Per-mesh breakdown (only when >1 mesh) -->
 					<div v-if="!modelStats.drawing && modelStats.perMesh && modelStats.perMesh.length > 1" class="per-mesh-panel">
@@ -234,8 +234,8 @@
 									@click="selectStatsMesh(mesh.uuid)">
 									<span class="per-mesh-name">{{ mesh.name }}</span>
 									<span class="per-mesh-meta">
-										{{ formatStatNumber(mesh.surfaceArea * statsAreaScale) }} {{ statsUnitConfig.suffix }}² ·
-										{{ formatStatNumber(mesh.volume * statsVolumeScale) }} {{ statsUnitConfig.suffix }}³
+										{{ formatStatNumber(mesh.surfaceArea * statsAreaScale) }} {{ statsUnitSuffix }}² ·
+										{{ formatStatNumber(mesh.volume * statsVolumeScale) }} {{ statsUnitSuffix }}³
 									</span>
 									<span v-if="mesh.watertight === false" class="per-mesh-flag" :title="t('threedviewer', 'Open mesh — volume is approximate')"><ViewerIcon name="alert" :size="13" /></span>
 									<span v-else-if="mesh.watertight === true" class="per-mesh-flag per-mesh-flag-ok" :title="t('threedviewer', 'Watertight')"><ViewerIcon name="check" :size="13" /></span>
@@ -442,7 +442,7 @@
 			</div>
 			<div class="diff-labels">
 				<span class="diff-label diff-label-orig" :title="diffStats.originalLabel">{{ truncateLabel(diffStats.originalLabel) }}</span>
-				<span class="diff-label-vs">vs</span>
+				<span class="diff-label-vs">{{ t('threedviewer', 'vs') }}</span>
 				<span class="diff-label diff-label-comp" :title="diffStats.comparisonLabel">{{ truncateLabel(diffStats.comparisonLabel) }}</span>
 			</div>
 			<table class="diff-table">
@@ -515,49 +515,49 @@
 					<tr>
 						<td>{{ t('threedviewer', 'BBox X') }}</td>
 						<td class="diff-col-orig">
-							{{ diffLength(diffStats.original.bbox.x).toFixed(2) }} {{ statsUnitConfig.suffix }}
+							{{ diffLength(diffStats.original.bbox.x).toFixed(2) }} {{ statsUnitSuffix }}
 						</td>
 						<td class="diff-col-comp">
-							{{ diffLength(diffStats.comparison.bbox.x).toFixed(2) }} {{ statsUnitConfig.suffix }}
+							{{ diffLength(diffStats.comparison.bbox.x).toFixed(2) }} {{ statsUnitSuffix }}
 						</td>
 						<td class="diff-col-delta" :class="diffDeltaClass(diffStats.delta.bbox.x)">
-							{{ formatDeltaFloat(diffLength(diffStats.delta.bbox.x)) }} {{ statsUnitConfig.suffix }}
+							{{ formatDeltaFloat(diffLength(diffStats.delta.bbox.x)) }} {{ statsUnitSuffix }}
 						</td>
 					</tr>
 					<tr>
 						<td>{{ t('threedviewer', 'BBox Y') }}</td>
 						<td class="diff-col-orig">
-							{{ diffLength(diffStats.original.bbox.y).toFixed(2) }} {{ statsUnitConfig.suffix }}
+							{{ diffLength(diffStats.original.bbox.y).toFixed(2) }} {{ statsUnitSuffix }}
 						</td>
 						<td class="diff-col-comp">
-							{{ diffLength(diffStats.comparison.bbox.y).toFixed(2) }} {{ statsUnitConfig.suffix }}
+							{{ diffLength(diffStats.comparison.bbox.y).toFixed(2) }} {{ statsUnitSuffix }}
 						</td>
 						<td class="diff-col-delta" :class="diffDeltaClass(diffStats.delta.bbox.y)">
-							{{ formatDeltaFloat(diffLength(diffStats.delta.bbox.y)) }} {{ statsUnitConfig.suffix }}
+							{{ formatDeltaFloat(diffLength(diffStats.delta.bbox.y)) }} {{ statsUnitSuffix }}
 						</td>
 					</tr>
 					<tr>
 						<td>{{ t('threedviewer', 'BBox Z') }}</td>
 						<td class="diff-col-orig">
-							{{ diffLength(diffStats.original.bbox.z).toFixed(2) }} {{ statsUnitConfig.suffix }}
+							{{ diffLength(diffStats.original.bbox.z).toFixed(2) }} {{ statsUnitSuffix }}
 						</td>
 						<td class="diff-col-comp">
-							{{ diffLength(diffStats.comparison.bbox.z).toFixed(2) }} {{ statsUnitConfig.suffix }}
+							{{ diffLength(diffStats.comparison.bbox.z).toFixed(2) }} {{ statsUnitSuffix }}
 						</td>
 						<td class="diff-col-delta" :class="diffDeltaClass(diffStats.delta.bbox.z)">
-							{{ formatDeltaFloat(diffLength(diffStats.delta.bbox.z)) }} {{ statsUnitConfig.suffix }}
+							{{ formatDeltaFloat(diffLength(diffStats.delta.bbox.z)) }} {{ statsUnitSuffix }}
 						</td>
 					</tr>
 					<tr>
 						<td>{{ t('threedviewer', 'Diagonal') }}</td>
 						<td class="diff-col-orig">
-							{{ diffLength(diffStats.original.bboxDiagonal).toFixed(2) }} {{ statsUnitConfig.suffix }}
+							{{ diffLength(diffStats.original.bboxDiagonal).toFixed(2) }} {{ statsUnitSuffix }}
 						</td>
 						<td class="diff-col-comp">
-							{{ diffLength(diffStats.comparison.bboxDiagonal).toFixed(2) }} {{ statsUnitConfig.suffix }}
+							{{ diffLength(diffStats.comparison.bboxDiagonal).toFixed(2) }} {{ statsUnitSuffix }}
 						</td>
 						<td class="diff-col-delta" :class="diffDeltaClass(diffStats.delta.bboxDiagonal)">
-							{{ formatDeltaFloat(diffLength(diffStats.delta.bboxDiagonal)) }} {{ statsUnitConfig.suffix }}
+							{{ formatDeltaFloat(diffLength(diffStats.delta.bboxDiagonal)) }} {{ statsUnitSuffix }}
 						</td>
 					</tr>
 				</tbody>
@@ -589,7 +589,7 @@
 				:format="changeLength"
 				:chosenMm="changesToleranceMm"
 				:perMillimetre="changesPerMillimetre"
-				:unitSuffix="changesUnitSuffix"
+				:unitSuffix="statsUnitSuffix"
 				:farMm="changesFarMm"
 				@setTolerance="setChangesTolerance"
 				@setFar="setChangesFar" />
@@ -792,7 +792,7 @@
 							</button>
 						</div>
 						<div class="measurement-distance">
-							{{ m.formatted || (m.distance.toFixed(2) + ' units') }}
+							{{ m.formatted }}
 						</div>
 						<div class="canvas-panel-row">
 							<span>{{ t('threedviewer', 'Point 1') }}</span>
@@ -1039,6 +1039,7 @@ import { awaitStatusBeforeDownload, scheduleCapture } from '../thumbnails/captur
 import { measurementsFromJson, measurementsToJson } from '../utils/measurementJson.js'
 import { notesFileInModelSpace, notesFileInSceneSpace } from '../utils/notesFileSpace.js'
 import { millimetresPerUnit, millimetresPerFileUnit, defaultDisplayUnit, formatLength, changeDigits } from '../utils/sourceUnits.js'
+import { unitText } from '../utils/shownNames.js'
 import { usePerformance } from '../composables/usePerformance.js'
 import { useExport, getGeometryStats } from '../composables/useExport.js'
 import { useModelStats } from '../composables/useModelStats.js'
@@ -3892,6 +3893,8 @@ export default {
 			return `${sign}${value.toFixed(2)}`
 		}
 
+		const statsUnitSuffix = computed(() => unitText(modelStatsComposable.unitConfig.value))
+
 		/**
 		 * A comparison length, kept in millimetres, in the stats panel's display unit;
 		 * "units" are the original model's file units.
@@ -3917,12 +3920,11 @@ export default {
 			const value = diffLength(millimetres)
 			const size = Math.abs(value)
 			const sign = signed && size > 0 ? (value > 0 ? '+' : '−') : ''
-			return `${sign}${changeDigits(size)} ${modelStatsComposable.unitConfig.value.suffix}`
+			return `${sign}${changeDigits(size)} ${statsUnitSuffix.value}`
 		}
 
 		// The key's size field reads and writes the panel's unit
 		const changesPerMillimetre = computed(() => diffLength(1))
-		const changesUnitSuffix = computed(() => modelStatsComposable.unitConfig.value.suffix)
 
 		/**
 		 * Pick a CSS class for the diff column based on delta sign.
@@ -6155,8 +6157,7 @@ export default {
 			changesHoverMm,
 			changesToleranceMm,
 			changesPerMillimetre,
-			changesUnitSuffix,
-			setChangesTolerance,
+						setChangesTolerance,
 			changesFarMm,
 			setChangesFar,
 			changeLength,
@@ -6225,7 +6226,7 @@ export default {
 			showModelStats: modelStatsComposable.showStats,
 			statsCurrentUnit: modelStatsComposable.currentUnit,
 			statsAvailableUnits: computed(() => modelStatsComposable.getAvailableUnits()),
-			statsUnitConfig: modelStatsComposable.unitConfig,
+			statsUnitSuffix,
 			statsLengthScale: modelStatsComposable.lengthScale,
 			statsAreaScale: modelStatsComposable.areaScale,
 			statsVolumeScale: modelStatsComposable.volumeScale,

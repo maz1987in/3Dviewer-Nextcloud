@@ -13,7 +13,7 @@ test('every length in the comparison table, delta included, is followed by its u
 	// x, y, z and the diagonal; original, comparison and delta for each
 	expect(cells).toHaveLength(12)
 	for (const cell of cells) {
-		expect(cell.trim()).toMatch(/\}\} \{\{ statsUnitConfig\.suffix \}\}$/)
+		expect(cell.trim()).toMatch(/\}\} \{\{ statsUnitSuffix \}\}$/)
 	}
 	expect(cells.filter((cell) => cell.includes('formatDeltaFloat(diffLength('))).toHaveLength(4)
 })

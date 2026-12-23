@@ -1177,7 +1177,6 @@ OC.L10N.register(
     "loading" : "en chargement",
     "loading…" : "chargement…",
     "missing" : "manquantes",
-    "months" : "mois",
     "orbit" : "orbite",
     "pan" : "panoramique",
     "spherical E57 scans aren't supported yet" : "les scans E57 sphériques ne sont pas encore pris en charge",
@@ -1265,6 +1264,16 @@ OC.L10N.register(
     "Saving the set…" : "Enregistrement du jeu…",
     "Saved as the set “{name}”." : "Enregistré comme jeu « {name} ».",
     "The JSON file beside the design holds something else, so the set was not saved in it." : "Le fichier JSON à côté du modèle contient autre chose, le jeu n’y a donc pas été enregistré.",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "Le jeu n’a pas pu être enregistré. Vérifiez que vous disposez d’espace et pouvez modifier des fichiers dans ce dossier, puis réessayez."
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "Le jeu n’a pas pu être enregistré. Vérifiez que vous disposez d’espace et pouvez modifier des fichiers dans ce dossier, puis réessayez.",
+    "Default" : "Par défaut",
+    "Studio" : "Studio",
+    "Outdoor" : "Extérieur",
+    "Dramatic" : "Dramatique",
+    "Flat" : "Uniforme",
+    "Generic Units" : "Unités génériques",
+    "units" : "unités",
+    "vs" : "vs",
+    "View {number}" : "Vue {number}",
+    "_%n month_::_%n months_" : ["%n mois","%n mois","%n mois"]
 },
 "nplurals=3; plural=(n == 0 || n == 1) ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;");

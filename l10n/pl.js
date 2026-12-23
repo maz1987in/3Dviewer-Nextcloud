@@ -1177,7 +1177,6 @@ OC.L10N.register(
     "loading" : "w trakcie wczytywania",
     "loading…" : "wczytywanie…",
     "missing" : "nie znaleziono",
-    "months" : "miesięcy",
     "orbit" : "obracanie",
     "pan" : "przesuwanie",
     "spherical E57 scans aren't supported yet" : "sferyczne skany E57 nie są jeszcze obsługiwane",
@@ -1265,6 +1264,16 @@ OC.L10N.register(
     "Saving the set…" : "Zapisywanie zestawu…",
     "Saved as the set “{name}”." : "Zapisano jako zestaw „{name}”.",
     "The JSON file beside the design holds something else, so the set was not saved in it." : "Plik JSON obok projektu zawiera coś innego, więc zestaw nie został w nim zapisany.",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "Nie udało się zapisać zestawu. Sprawdź, czy masz wolne miejsce i możesz zmieniać pliki w tym folderze, a potem spróbuj ponownie."
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "Nie udało się zapisać zestawu. Sprawdź, czy masz wolne miejsce i możesz zmieniać pliki w tym folderze, a potem spróbuj ponownie.",
+    "Default" : "Domyślne",
+    "Studio" : "Studyjne",
+    "Outdoor" : "Na zewnątrz",
+    "Dramatic" : "Dramatyczne",
+    "Flat" : "Równomierne",
+    "Generic Units" : "Jednostki ogólne",
+    "units" : "jedn.",
+    "vs" : "vs",
+    "View {number}" : "Widok {number}",
+    "_%n month_::_%n months_" : ["%n miesiąc","%n miesiące","%n miesięcy","%n miesięcy"]
 },
 "nplurals=4; plural=(n==1 ? 0 : (n%10>=2 && n%10<=4) && (n%100<12 || n%100>14) ? 1 : n!=1 && (n%10>=0 && n%10<=1) || (n%10>=5 && n%10<=9) || (n%100>=12 && n%100<=14) ? 2 : 3);");

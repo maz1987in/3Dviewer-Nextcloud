@@ -13,6 +13,7 @@ import {
 	updateTextMesh,
 } from '../utils/modelScaleUtils.js'
 import { displayLengthFactor, formatLength } from '../utils/sourceUnits.js'
+import { unitName, unitText } from '../utils/shownNames.js'
 import { applyMarkerLook } from '../utils/noteReview.js'
 import { createPointFollowers } from '../utils/pointFollowers.js'
 
@@ -291,7 +292,7 @@ export function useMeasurement() {
 		const realDistance = threeJsDistance * displayLengthFactor(unitConfig, modelScale.value, fileScale.value)
 		return {
 			value: realDistance,
-			formatted: `${formatLength(realDistance)} ${unitConfig.suffix}`,
+			formatted: `${formatLength(realDistance)} ${unitText(unitConfig)}`,
 			unit: currentUnit.value,
 			suffix: unitConfig.suffix,
 		}
@@ -410,8 +411,8 @@ export function useMeasurement() {
 	const getAvailableUnits = () => {
 		return Object.entries(UNIT_SCALES).map(([key, config]) => ({
 			value: key,
-			label: config.label,
-			suffix: config.suffix,
+			label: unitName(key),
+			suffix: unitText(config),
 		}))
 	}
 

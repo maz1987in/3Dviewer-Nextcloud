@@ -312,7 +312,7 @@
 								{{ year.name }}
 							</span>
 							<span class="folder-meta">
-								<span>{{ year.months?.length || 0 }} {{ t('threedviewer', 'months') }}</span>
+								<span>{{ n('threedviewer', '%n month', '%n months', year.months?.length || 0) }}</span>
 							</span>
 						</span>
 					</button>
@@ -335,8 +335,8 @@
 								<CalendarIcon :size="48" />
 							</span>
 							<span class="folder-info">
-								<span class="folder-name" :title="month.name">
-									{{ month.name }}
+								<span class="folder-name" :title="monthTitle(month.name)">
+									{{ monthTitle(month.name) }}
 								</span>
 								<span class="folder-meta">
 									<span>{{ n('threedviewer', '%n file', '%n files', month.files?.length || 0) }}</span>
@@ -447,6 +447,7 @@ import FolderHierarchy from './FileBrowser/FolderHierarchy.vue'
 import axios from '@nextcloud/axios'
 import { generateUrl } from '@nextcloud/router'
 import { pushAll } from '../utils/arrayHelpers.js'
+import { monthTitle } from '../utils/shownNames.js'
 
 export default {
 	name: 'FileBrowser',
@@ -739,7 +740,7 @@ export default {
 						const files = Array.isArray(month.files) ? month.files : []
 						for (const f of files) {
 							if ((f.name || '').toLowerCase().includes(q)) {
-								results.push({ ...f, _searchPath: `${year.year} / ${month.name || month}` })
+								results.push({ ...f, _searchPath: `${year.year} / ${monthTitle(month.name || month)}` })
 							}
 						}
 					}
@@ -784,7 +785,7 @@ export default {
 			}
 			if (this.currentDate) {
 				if (this.currentDate.month) {
-					return `${this.currentDate.year} - ${this.currentDate.month}`
+					return `${this.currentDate.year} - ${monthTitle(this.currentDate.month)}`
 				}
 				return this.currentDate.year
 			}
@@ -873,7 +874,7 @@ export default {
 				}
 				if (this.currentDate.month) {
 					items.push({
-						label: this.currentDate.month,
+						label: monthTitle(this.currentDate.month),
 						type: 'date',
 						year: this.currentDate.year,
 						month: this.currentDate.month,
@@ -932,6 +933,7 @@ export default {
 		this.loadUserSettings()
 	},
 	methods: {
+		monthTitle,
 		async loadUserSettings() {
 			try {
 				const response = await axios.get(generateUrl('/apps/threedviewer/settings'))

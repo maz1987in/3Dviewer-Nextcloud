@@ -1177,7 +1177,6 @@ OC.L10N.register(
     "loading" : "laden",
     "loading…" : "laden…",
     "missing" : "ontbrekend",
-    "months" : "maanden",
     "orbit" : "draaien",
     "pan" : "pannen",
     "spherical E57 scans aren't supported yet" : "bolvormige E57-scans worden nog niet ondersteund",
@@ -1265,6 +1264,16 @@ OC.L10N.register(
     "Saving the set…" : "Set wordt opgeslagen…",
     "Saved as the set “{name}”." : "Opgeslagen als set ‘{name}’.",
     "The JSON file beside the design holds something else, so the set was not saved in it." : "Het JSON-bestand naast het ontwerp bevat iets anders, dus de set is er niet in opgeslagen.",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "De set kon niet worden opgeslagen. Controleer of je genoeg ruimte hebt en bestanden in deze map kunt wijzigen, en probeer het dan opnieuw."
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "De set kon niet worden opgeslagen. Controleer of je genoeg ruimte hebt en bestanden in deze map kunt wijzigen, en probeer het dan opnieuw.",
+    "Default" : "Standaard",
+    "Studio" : "Studio",
+    "Outdoor" : "Buiten",
+    "Dramatic" : "Dramatisch",
+    "Flat" : "Gelijkmatig",
+    "Generic Units" : "Algemene eenheden",
+    "units" : "eenheden",
+    "vs" : "vs",
+    "View {number}" : "Weergave {number}",
+    "_%n month_::_%n months_" : ["%n maand","%n maanden"]
 },
 "nplurals=2; plural=(n != 1);");

@@ -1177,7 +1177,6 @@ OC.L10N.register(
     "loading" : "cargando",
     "loading…" : "cargando…",
     "missing" : "no encontradas",
-    "months" : "meses",
     "orbit" : "orbitar",
     "pan" : "desplazar",
     "spherical E57 scans aren't supported yet" : "los escaneos E57 esféricos aún no son compatibles",
@@ -1265,6 +1264,16 @@ OC.L10N.register(
     "Saving the set…" : "Guardando el conjunto…",
     "Saved as the set “{name}”." : "Guardado como el conjunto «{name}».",
     "The JSON file beside the design holds something else, so the set was not saved in it." : "El archivo JSON junto al diseño contiene otra cosa, así que el conjunto no se guardó en él.",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "No se pudo guardar el conjunto. Compruebe que tiene espacio y puede cambiar archivos en esta carpeta, y vuelva a intentarlo."
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "No se pudo guardar el conjunto. Compruebe que tiene espacio y puede cambiar archivos en esta carpeta, y vuelva a intentarlo.",
+    "Default" : "Predeterminada",
+    "Studio" : "Estudio",
+    "Outdoor" : "Exterior",
+    "Dramatic" : "Dramática",
+    "Flat" : "Uniforme",
+    "Generic Units" : "Unidades genéricas",
+    "units" : "unidades",
+    "vs" : "vs.",
+    "View {number}" : "Vista {number}",
+    "_%n month_::_%n months_" : ["%n mes","%n meses"]
 },
 "nplurals=2; plural=(n != 1);");

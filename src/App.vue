@@ -1850,8 +1850,7 @@ export default {
 		// Bookmarks
 		onAddBookmark() {
 			if (this.$refs.viewer?.bookmarksComposable) {
-				const name = `View ${(this.bookmarksList.length || 0) + 1}`
-				this.$refs.viewer.bookmarksComposable.addBookmark(name, {
+				this.$refs.viewer.bookmarksComposable.addBookmark(null, {
 					grid: this.grid,
 					axes: this.axes,
 					wireframe: this.wireframe,

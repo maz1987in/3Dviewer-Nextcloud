@@ -1177,7 +1177,6 @@ OC.L10N.register(
     "loading" : "正在加载",
     "loading…" : "正在加载…",
     "missing" : "缺失",
-    "months" : "个月",
     "orbit" : "环绕",
     "pan" : "平移",
     "spherical E57 scans aren't supported yet" : "暂不支持球面 E57 扫描",
@@ -1265,6 +1264,16 @@ OC.L10N.register(
     "Saving the set…" : "正在保存参数集…",
     "Saved as the set “{name}”." : "已另存为参数集“{name}”。",
     "The JSON file beside the design holds something else, so the set was not saved in it." : "设计旁边的 JSON 文件包含其他内容，因此未将参数集保存到其中。",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "无法保存参数集。请检查是否有足够空间以及是否可以更改此文件夹中的文件，然后重试。"
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "无法保存参数集。请检查是否有足够空间以及是否可以更改此文件夹中的文件，然后重试。",
+    "Default" : "默认",
+    "Studio" : "影棚",
+    "Outdoor" : "户外",
+    "Dramatic" : "戏剧",
+    "Flat" : "平光",
+    "Generic Units" : "通用单位",
+    "units" : "单位",
+    "vs" : "对比",
+    "View {number}" : "视图 {number}",
+    "_%n month_::_%n months_" : ["%n 个月"]
 },
 "nplurals=1; plural=0;");

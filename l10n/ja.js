@@ -1177,7 +1177,6 @@ OC.L10N.register(
     "loading" : "読み込み中",
     "loading…" : "読み込み中…",
     "missing" : "見つかりません",
-    "months" : "か月",
     "orbit" : "回転",
     "pan" : "パン",
     "spherical E57 scans aren't supported yet" : "球面座標のE57スキャンにはまだ対応していません",
@@ -1265,6 +1264,16 @@ OC.L10N.register(
     "Saving the set…" : "セットを保存中…",
     "Saved as the set “{name}”." : "セット「{name}」として保存しました。",
     "The JSON file beside the design holds something else, so the set was not saved in it." : "デザインの横にある JSON ファイルには別の内容が入っているため、セットは保存されませんでした。",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "セットを保存できませんでした。空き容量と、このフォルダーのファイルを変更する権限があることを確認してから、もう一度お試しください。"
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "セットを保存できませんでした。空き容量と、このフォルダーのファイルを変更する権限があることを確認してから、もう一度お試しください。",
+    "Default" : "デフォルト",
+    "Studio" : "スタジオ",
+    "Outdoor" : "屋外",
+    "Dramatic" : "ドラマチック",
+    "Flat" : "フラット",
+    "Generic Units" : "汎用単位",
+    "units" : "単位",
+    "vs" : "対",
+    "View {number}" : "ビュー {number}",
+    "_%n month_::_%n months_" : ["%nか月"]
 },
 "nplurals=1; plural=0;");
