@@ -189,6 +189,17 @@ describe('what the author hid', () => {
 	})
 })
 
+test('the worker says whether what has no display mesh is shown in Rhino', () => {
+	const off = addLayer(rhino, doc, 'Off', [0, 0, 0])
+	const sphere = () => rhino.Brep.createFromSphere(new rhino.Sphere([0, 0, 0], 1))
+	doc.objects().add(sphere(), attributes(rhino, { layerIndex: off }))
+	doc.objects().add(sphere(), attributes(rhino, { layerIndex: off, mode: rhino.ObjectMode.Hidden }))
+
+	const { warnings } = decode(rhino, doc.toByteArray())
+
+	expect(warnings).toMatchObject([{ type: 'missing mesh', visible: true, layerIndex: off }, { type: 'missing mesh', visible: false, layerIndex: off }])
+})
+
 describe('blocks inside blocks', () => {
 	test('each car has its wheel, and none is left on its own', () => {
 		const wheel = addBlock('Wheel', [[cube(rhino), attributes(rhino, { name: 'tyre' })]])

@@ -49,11 +49,15 @@ function toError(reason) {
  * draws them with beside them only when it has any, and not at all with "Save small".
  *
  * @param {?import('three').Object3D} object3D - What the loader made of the file
- * @return {number} The objects, each once
+ * @return {{all: number, shown: number}} The objects, each once; and those of them its author
+ *   left showing, by themselves and by their layer
  */
 function withoutDisplayMeshIn(object3D) {
-	const warnings = object3D?.userData?.warnings ?? []
-	return new Set(warnings.filter(({ type }) => type === 'missing mesh').map(({ guid }) => guid)).size
+	const { warnings = [], layers = [] } = object3D?.userData ?? {}
+	const missing = warnings.filter(({ type }) => type === 'missing mesh')
+	const shown = missing.filter(({ visible, layerIndex }) => visible !== false && layers[layerIndex]?.visible !== false)
+	const count = (list) => new Set(list.map(({ guid }) => guid)).size
+	return { all: count(missing), shown: count(shown) }
 }
 
 class ThreeDMLoader extends BaseLoader {
@@ -97,7 +101,7 @@ class ThreeDMLoader extends BaseLoader {
 
 		const withoutDisplayMesh = withoutDisplayMeshIn(object3D)
 		if (!object3D || object3D.children.length === 0) {
-			if (withoutDisplayMesh > 0) {
+			if (withoutDisplayMesh.all > 0) {
 				throw modelError(ERROR_TYPES.EMPTY, t('threedviewer', 'This 3DM file was saved without display meshes, so there is nothing to show. Open it in Rhino in a shaded view and save it without “Save small”.'), '3DM: no object has a display mesh')
 			}
 			throw noGeometry('3DM', 'No valid geometry found in 3DM file')
@@ -108,7 +112,7 @@ class ThreeDMLoader extends BaseLoader {
 		})
 
 		const result = await this.processModel(object3D, context)
-		return withoutDisplayMesh > 0 ? { ...result, leftOut: { withoutDisplayMesh } } : result
+		return withoutDisplayMesh.shown > 0 ? { ...result, leftOut: { withoutDisplayMesh: withoutDisplayMesh.shown } } : result
 	}
 
 }
