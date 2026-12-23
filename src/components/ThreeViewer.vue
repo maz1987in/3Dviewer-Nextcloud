@@ -1060,6 +1060,7 @@ import { VIEWER_CONFIG } from '../config/viewer-config.js'
 import { POINT_SIZE } from '../pointclouds/limits.js'
 import { changesOffered } from '../compare/changesOffered.js'
 import { initCache, clearExpired, clearAll, getCacheStats } from '../utils/dependencyCache.js'
+import { createFrameStep } from '../utils/frameStep.js'
 
 // How long a set of files, each part to its own, shows itself complete before the overlay
 // closes, as a single export does
@@ -2546,6 +2547,7 @@ export default {
 
 		// Animation loop with FPS throttling
 		let lastFrameTime = 0
+		const frameStep = createFrameStep()
 		const animate = (time) => {
 			// In a WebXR session the renderer drives the loop via setAnimationLoop;
 			// outside XR we self-schedule with rAF.
@@ -2581,6 +2583,9 @@ export default {
 				lastFrameTime = time - (delta % interval)
 			}
 
+			// What the models' animations move on by; taken while paused too, so a pause is not one jump
+			const step = frameStep(time)
+
 			// Skip rendering if paused (e.g., during comparison model initialization)
 			if (renderPaused.value) {
 				return
@@ -2601,17 +2606,13 @@ export default {
 
 			// Update animation mixer if animations are active
 			if (animation.mixer.value && animation.isPlaying.value) {
-				// delta is already in milliseconds, convert to seconds
-				const deltaTime = delta / 1000
-				animation.update(deltaTime)
+				animation.update(step)
 			}
 
 			// Update comparison model animations if mixer exists
 			// Check mixer directly instead of animations array, as mixer is what needs updating
 			if (comparison.comparisonMixer.value) {
-				// delta is already in milliseconds, convert to seconds
-				const deltaTime = delta / 1000
-				comparison.updateComparisonAnimations(deltaTime)
+				comparison.updateComparisonAnimations(step)
 			}
 
 			// Update billboard text labels to face camera
