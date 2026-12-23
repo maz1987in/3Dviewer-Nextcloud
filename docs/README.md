@@ -430,7 +430,7 @@ lib/
 src/
 ├── components/
 │   └── ThreeViewer.vue            # Main viewer (measurement, annotation, comparison)
-├── composables/                   # useScene, useCamera, useModelLoading, useMobile
+├── composables/                   # useScene, useCamera, useModelLoading
 ├── loaders/
 │   ├── registry.js                # Extension -> loader module mapping
 │   └── types/                     # gltf, obj, stl, ply, fbx, 3mf, 3ds, dae, x3d, vrml

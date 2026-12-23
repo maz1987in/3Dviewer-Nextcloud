@@ -246,7 +246,7 @@ Nextcloud 36 also writes initial state as one `<script id="initial-state">` that
 - Composition API with refs/computed: All 16 composables for comprehensive state management
 - Core composables: `useCamera`, `useModelLoading`, `useComparison`, `useMeasurement`, `useAnnotation`
 - UI composables: `useController`, `useExport`, `useFaceLabels`, `useModelStats`, `useProgressiveTextures`, `useTheme`, `useUI`
-- Utility composables: `useMobile`, `usePerformance`, `useScene`
+- Utility composables: `usePerformance`, `useScene`
 - Emits include: `model-loaded`, `error`, `toggle-comparison`, `export-complete`, etc.
 
 #### Three.js Integration
@@ -805,26 +805,6 @@ const {
   unloadModel,        // () => void
   getSupportedFormats, // () => string[]
 } = useModelLoading()
-```
-
-#### useMobile
-
-**Purpose:** Detect mobile devices and adjust UI/controls.
-
-**API:**
-```javascript
-const {
-  // State refs
-  isMobile,       // ref<boolean>
-  isTablet,       // ref<boolean>
-  isPortrait,     // ref<boolean>
-  screenSize,     // ref<{ width, height }>
-  touchEnabled,   // ref<boolean>
-  
-  // Methods
-  checkMobile,    // () => void (auto-runs on mount)
-  handleResize,   // () => void (updates on resize)
-} = useMobile()
 ```
 
 #### useController
@@ -1761,7 +1741,6 @@ Frontend (JavaScript)
 - useCamera.js
 - useComparison.js
 - useMeasurement.js
-- useMobile.js
 - useModelLoading.js
 - usePerformance.js
 - useScene.js
