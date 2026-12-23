@@ -49,19 +49,27 @@ beforeEach(() => {
 })
 
 /**
+ * @param {() => boolean} done - What to wait for, half a second at most
+ */
+async function until(done) {
+	for (let i = 0; i < 100 && !done(); i++) {
+		await new Promise((resolve) => setTimeout(resolve, 5))
+	}
+}
+
+/**
  * @param {string[]} lines - What the file has beside its walls
+ * @param {string} [file] - The file they go in
  * @return {Promise<{parts: object, root: THREE.Object3D}>} The list, once its elements are named
  */
-async function open(lines) {
-	const bytes = new Uint8Array(Buffer.from(FILE.replace('ENDSEC;\nEND-ISO', `${lines.join('\n')}\nENDSEC;\nEND-ISO`))).buffer
+async function open(lines, file = FILE) {
+	const bytes = new Uint8Array(Buffer.from(file.replace('ENDSEC;\nEND-ISO', `${lines.join('\n')}\nENDSEC;\nEND-ISO`))).buffer
 	const { object3D: root } = await new IfcLoader().loadModel(bytes, {})
 	const world = new THREE.Scene()
 	world.add(root)
 	const parts = usePartsTree({ sourceFile: () => ({ arrayBuffer: async () => bytes }) })
 	parts.init(root, world)
-	for (let i = 0; i < 100 && parts.summary.preparing; i++) {
-		await new Promise((resolve) => setTimeout(resolve, 5))
-	}
+	await until(() => !parts.summary.preparing)
 	return { parts, root }
 }
 
@@ -95,11 +103,45 @@ it('finds the whole by name, and says what the file says of it', async () => {
 	expect(found).toHaveLength(1)
 
 	parts.select(found[0].id)
-	for (let i = 0; i < 100 && parts.selection.ifc.state !== 'ready'; i++) {
-		await new Promise((resolve) => setTimeout(resolve, 5))
-	}
+	await until(() => parts.selection.ifc.state === 'ready')
 	expect(parts.selection.ifc).toMatchObject({ type: 'Curtain Wall', storey: 'Level 1', globalId: 'G100' })
 	expect(parts.selection.ifc.sets.flatMap((set) => set.properties)).toContainEqual({ name: 'Glazing', value: 'Triple' })
+})
+
+it.each([['Level 1', 17], ['Roof level', 120]])('gives a whole with one piece a row of its own, in %s', async (level, storey) => {
+	const { parts } = await open([
+		"#120=IFCBUILDINGSTOREY('G120',#5,'Roof level',$,$,#16,$,$,.ELEMENT.,6.);",
+		element(100, 'IFCROOF', 'Main roof', '$'),
+		element(101, 'IFCSLAB', 'Slab A'),
+		madeOf(103, 100, [101]),
+		heldBy(104, storey, [100]),
+		"#110=IFCPROPERTYSINGLEVALUE('FireRating',$,IFCLABEL('REI90'),$);",
+		"#111=IFCPROPERTYSET('G111',#5,'Pset_RoofCommon',$,(#110));",
+		"#112=IFCRELDEFINESBYPROPERTIES('G112',#5,$,$,(#100),#111);",
+	])
+
+	// The storey's own row, or one with the only element it holds
+	if (level === 'Level 1') {
+		parts.toggleExpanded(parts.rows.find((row) => row.label === level).id)
+	}
+	const roof = parts.rows.find((row) => row.label.endsWith('Main roof'))
+	expect(roof).toMatchObject({ secondary: 'Roof', expandable: true })
+	parts.toggleExpanded(roof.id)
+	const inside = parts.rows[parts.rows.findIndex((row) => row.id === roof.id) + 1]
+	expect(inside).toMatchObject({ label: 'Slab A', secondary: 'Slab', level: roof.level + 1 })
+
+	parts.select(inside.id)
+	expect(parts.selection.ifc).toMatchObject({ type: 'Slab', globalId: 'G101' })
+	parts.select(roof.id)
+	await until(() => parts.selection.ifc.state === 'ready')
+	expect(parts.selection.ifc).toMatchObject({ type: 'Roof', name: 'Main roof', globalId: 'G100', storey: level })
+	expect(parts.selection.ifc.sets.flatMap((set) => set.properties)).toContainEqual({ name: 'FireRating', value: 'REI90' })
+
+	for (const query of ['REI90', 'G100']) {
+		parts.setFilter(query)
+		await until(() => parts.summary.propertySearch === 'ready')
+		expect(parts.rows.map((row) => row.id)).toEqual([roof.id])
+	}
 })
 
 it('follows wholes within wholes, by either relation, up to the storey', async () => {
