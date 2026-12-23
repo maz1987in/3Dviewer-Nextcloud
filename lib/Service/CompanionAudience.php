@@ -10,6 +10,7 @@ use OCP\Files\Folder;
 use OCP\Files\IHomeStorage;
 use OCP\Files\Mount\IMountManager;
 use OCP\Files\Node;
+use OCP\IUserManager;
 use OCP\Share\IManager as ShareManager;
 use OCP\Share\IShare;
 
@@ -36,6 +37,7 @@ class CompanionAudience
     public function __construct(
         private readonly ShareManager $shareManager,
         private readonly IMountManager $mountManager,
+        private readonly IUserManager $userManager,
     ) {
     }
 
@@ -79,7 +81,7 @@ class CompanionAudience
                 continue;
             }
             $climbs = $extension === self::CLIMBING_EXTENSION;
-            $folder = $model->getParentId() . ' ' . self::ownerOf($model);
+            $folder = $model->getParentId() . ' ' . $this->ownerOf($model);
             $editable[$folder] ??= $this->editableAlone($model);
             if (!isset($editable[$folder][$model->getId()])) {
                 $reaches[$key] = $folders[$folder . ($climbs ? ' climbs' : '')] ??= $this->folderReach($model->getParent(), $climbs);
@@ -109,12 +111,15 @@ class CompanionAudience
 
     /**
      * Whose files the node is among: a share's owner is the one the file belongs to, also
-     * when a recipient passed it on. A file on another server has none here, so that is
-     * whoever has it in their files.
+     * when a recipient passed it on. The owner of a file on another server has no account
+     * here, and looking up their shares can throw, so that is whoever has it in their files.
      */
-    private static function ownerOf(Node $node): string
+    private function ownerOf(Node $node): string
     {
-        return $node->getOwner()?->getUID() ?? (explode('/', $node->getPath())[1] ?? '');
+        // Null, or "alice@other.server", as the node was found by its id or by its path
+        $owner = $node->getOwner()?->getUID();
+
+        return $owner !== null && $this->userManager->userExists($owner) ? $owner : (explode('/', $node->getPath())[1] ?? '');
     }
 
     /**
@@ -127,7 +132,7 @@ class CompanionAudience
         $found = [];
         // One query per kind of share for the whole folder, those that recipients made included
         /** @var array<int, IShare[]> $shares */
-        $shares = $this->shareManager->getSharesInFolder(self::ownerOf($model), $model->getParent(), true);
+        $shares = $this->shareManager->getSharesInFolder($this->ownerOf($model), $model->getParent(), true);
         foreach ($shares as $fileId => $sharesOfFile) {
             foreach ($sharesOfFile as $share) {
                 if (($share->getPermissions() & Constants::PERMISSION_UPDATE) !== 0) {
@@ -175,7 +180,7 @@ class CompanionAudience
         /** @var array{users?: list<string>, remote?: bool, public?: bool, mail?: list<string>} $audience */
         $audience = $this->shareManager->getAccessList($folder);
 
-        return array_diff($audience['users'] ?? [''], [self::ownerOf($folder)]) !== []
+        return array_diff($audience['users'] ?? [''], [$this->ownerOf($folder)]) !== []
             || ($audience['remote'] ?? false) || ($audience['public'] ?? false) || ($audience['mail'] ?? []) !== [];
     }
 }

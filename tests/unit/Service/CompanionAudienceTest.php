@@ -13,6 +13,7 @@ use OCP\Files\Mount\IMountManager;
 use OCP\Files\Mount\IMountPoint;
 use OCP\Files\Storage\IStorage;
 use OCP\IUser;
+use OCP\IUserManager;
 use OCP\Share\IManager as ShareManager;
 use OCP\Share\IShare;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -45,7 +46,7 @@ class CompanionAudienceTest extends TestCase
 
         $model = $this->model(7, $folder, $setup['extension'], $setup['internalPath']);
 
-        $this->assertSame($expected, (new CompanionAudience($shares, $mounts))->reach([$model]));
+        $this->assertSame($expected, $this->audience($shares, $mounts)->reach([$model]));
     }
 
     /** @return array<string, array{array<string, mixed>, CompanionReach}> */
@@ -79,7 +80,7 @@ class CompanionAudienceTest extends TestCase
     {
         $shares = $this->createMock(ShareManager::class);
         $shares->expects($this->exactly(2))->method('getSharesInFolder')->willReturn([]);
-        $audience = new CompanionAudience($shares, $this->createMock(IMountManager::class));
+        $audience = $this->audience($shares);
         $one = $this->folder('/alice/files/One');
         $two = $this->folder('/alice/files/Two');
 
@@ -96,11 +97,34 @@ class CompanionAudienceTest extends TestCase
     /** It may be opened there, beside files of the user's own. */
     public function testAModelAlsoReceivedOnItsOwnShowsNone(): void
     {
-        $audience = new CompanionAudience($this->createMock(ShareManager::class), $this->createMock(IMountManager::class));
+        $audience = $this->audience($this->createMock(ShareManager::class));
         $folder = $this->folder('/bob/files/Parts');
 
         $this->assertSame(CompanionReach::None, $audience->reach([$this->model(7, $folder), $this->model(7, $this->folder('/bob/files'), 'obj', '')]));
         $this->assertSame(CompanionReach::None, $audience->reach([]));
+    }
+
+    /**
+     * Found by its path, a file from another server names its owner there; found by id, none.
+     * Asking for the shares of an account that is not on this server can throw.
+     */
+    public function testAModelFromAnotherServerIsAmongTheFilesOfWhoHasItHere(): void
+    {
+        foreach (['alice@other.server', null] as $owner) {
+            $shares = $this->createMock(ShareManager::class);
+            $shares->expects($this->once())->method('getSharesInFolder')->with('bob', $this->anything(), true)->willReturn([]);
+
+            $this->assertSame(CompanionReach::Folder, $this->audience($shares)->reach([$this->model(7, $this->folder('/bob/files/Received'), owner: $owner)]));
+        }
+    }
+
+    /** On a server where alice has an account. */
+    private function audience(ShareManager $shares, ?IMountManager $mounts = null): CompanionAudience
+    {
+        $users = $this->createMock(IUserManager::class);
+        $users->method('userExists')->willReturnCallback(static fn (string $uid): bool => $uid === 'alice');
+
+        return new CompanionAudience($shares, $mounts ?? $this->createMock(IMountManager::class), $users);
     }
 
     private function share(int $permissions): IShare
@@ -115,13 +139,13 @@ class CompanionAudienceTest extends TestCase
     {
         $folder = $this->createMock(Folder::class);
         $folder->method('getPath')->willReturn($path);
-        $folder->method('getOwner')->willReturn($this->alice());
+        $folder->method('getOwner')->willReturn($this->user('alice'));
         $folder->method('getStorage')->willReturn($storage ?? $this->createMock(IStorage::class));
 
         return $folder;
     }
 
-    private function model(int $id, Folder $folder, string $extension = 'obj', string $internalPath = 'files/a'): File
+    private function model(int $id, Folder $folder, string $extension = 'obj', string $internalPath = 'files/a', ?string $owner = 'alice'): File
     {
         $file = $this->createMock(File::class);
         $file->method('getId')->willReturn($id);
@@ -129,16 +153,17 @@ class CompanionAudienceTest extends TestCase
         $file->method('getInternalPath')->willReturn($internalPath);
         $file->method('getParent')->willReturn($folder);
         $file->method('getParentId')->willReturn(crc32($folder->getPath()));
-        $file->method('getOwner')->willReturn($this->alice());
+        $file->method('getPath')->willReturn($folder->getPath() . '/a.' . $extension);
+        $file->method('getOwner')->willReturn($owner === null ? null : $this->user($owner));
 
         return $file;
     }
 
-    private function alice(): IUser
+    private function user(string $uid): IUser
     {
-        $alice = $this->createMock(IUser::class);
-        $alice->method('getUID')->willReturn('alice');
+        $user = $this->createMock(IUser::class);
+        $user->method('getUID')->willReturn($uid);
 
-        return $alice;
+        return $user;
     }
 }
