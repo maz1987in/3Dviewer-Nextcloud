@@ -1464,6 +1464,10 @@ export default {
 					cancelledLoad = null
 				}
 
+				if (unmounted) {
+					return
+				}
+
 				// Initialization complete - hide loading indicator
 				initializing.value = false
 
@@ -5933,6 +5937,8 @@ export default {
 
 		onBeforeUnmount(() => {
 			unmounted = true
+			// A model still on its way is for nobody
+			cancelLoad()
 			// Ends a running print-check worker and takes its overlays out of the scene
 			printCheckGone = true
 			printCheck.value?.dispose()

@@ -27,6 +27,9 @@ export type ViewerModel = { id: number, name: string, body: string | Buffer }
  * (default: yes when logged in); `unitSaveStatus` makes a save fail with that status, and
  * `unitGate` holds the unit's answer back until it resolves.
  *
+ * `noFile` opens the app itself, as its icon does, with no file open; give `loads: false`
+ * with it, as no model is waited for.
+ *
  * `embed` serves the embed page at /index.php/apps/threedviewer/embed/{publicToken}, as
  * another site frames it, and answers its data route with the model and these links;
  * 'gone' answers it 404, as for a share that may no longer be embedded, and a number
@@ -45,7 +48,7 @@ export type Viewer = {
 	unit?: string | null, unitCanEdit?: boolean, unitSaveStatus?: number, unitGate?: Promise<void>, up?: string | null,
 	embed?: { shareUrl: string, downloadUrl: string | null } | 'gone' | number,
 	embedEnabled?: boolean,
-	fileGate?: Promise<void>, loads?: boolean,
+	fileGate?: Promise<void>, loads?: boolean, noFile?: boolean,
 	// The status the model's own download answers with, asked again on each request
 	fileStatus?: () => number,
 }
@@ -78,7 +81,7 @@ function html({ model, viewer }: { model: ViewerModel, viewer: Viewer }) {
 	${embedState}
 	${viewer.lite || viewer.embed
 		? '<div id="content" style="height: 100vh"></div>'
-		: `<div id="threedviewer" data-file-id="${model.id}" data-filename="${viewer.nameInQuery ? '' : model.name}" data-dir="${viewer.dir ?? '/models'}"></div>`}
+		: `<div id="threedviewer" data-file-id="${viewer.noFile ? '' : model.id}" data-filename="${viewer.nameInQuery || viewer.noFile ? '' : model.name}" data-dir="${viewer.dir ?? '/models'}"></div>`}
 	<script>
 		window.t = function (_app, s, vars) { if (vars) { for (const k in vars) s = s.replace('{' + k + '}', vars[k]) } return s }
 		window.n = function (_app, s, p, n) { return (n === 1 ? s : p).replace('%n', n) }
