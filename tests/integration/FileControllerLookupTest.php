@@ -114,6 +114,22 @@ class FileControllerLookupTest extends TestCase
         $this->assertSame(Http::STATUS_NOT_FOUND, $response->getStatus());
     }
 
+    /**
+     * The browser keeps a companion until its date or size here differs from the one it
+     * was kept with, so both answers have to carry them.
+     */
+    public function testBothAnswersSayWhichVersionOfTheFileItIs(): void
+    {
+        $texture = $this->models->newFile('wood.png', 'PNG');
+        $version = ['mtime' => $texture->getMTime(), 'size' => 3];
+
+        $found = $this->decode($this->controller(['path' => 'models/wood.png'])->findFileByPath());
+        $listed = $this->decode($this->controller(['folder' => 'models', 'includeDependencies' => '1'])->listFiles());
+
+        $this->assertSame($version, ['mtime' => $found['mtime'] ?? null, 'size' => $found['size'] ?? null]);
+        $this->assertSame($version, ['mtime' => $listed['files'][0]['mtime'] ?? null, 'size' => $listed['files'][0]['size'] ?? null]);
+    }
+
     public function testListsAFolderWhoseCaseDiffersFromTheRequest(): void
     {
         $this->models->newFile('chair.obj', "v 0 0 0\n");

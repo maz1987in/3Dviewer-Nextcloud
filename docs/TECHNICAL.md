@@ -1343,29 +1343,24 @@ The 3D Viewer implements an IndexedDB-based caching system for multi-file model 
 
 #### Cache Storage
 - **Storage Backend**: IndexedDB for persistent client-side storage
-- **Cache Key**: File path + modification time for cache invalidation
+- **Cache Key**: File id + filename, one entry a file
+- **Version**: Each entry keeps the file's modification time and size, as `/api/files/find` and `/api/files/list` answered them when it was looked up (`versionOf` in `multiFileHelpers.js`). An entry of another version is not used, and the file downloaded takes its place. A file whose version is not known is neither read from the cache nor kept: on a public link, where companions are asked for by name, that is all of them.
 - **Storage Limits**: Configurable size limits with LRU eviction
 - **Expiration**: Automatic cleanup of expired entries
 
 #### Cache Operations
 ```javascript
-// Cache initialization
-import { initCache, clearExpired, clearAll, getCacheStats } from '../utils/dependencyCache.js'
+import { initCache, generateCacheKey, getCached, setCached } from '../utils/dependencyCache.js'
 
-// Initialize cache with size limits
-await initCache({
-  maxSize: 100 * 1024 * 1024, // 100MB
-  maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
-})
+// Opens the database, and clears what expired or was kept without a version
+await initCache()
 
-// Cache operations
-const cached = await getCachedFile(path, mtime)
-if (cached) {
-  return cached.data
-}
+// Null when there is none, it expired, or it is of another version
+const key = generateCacheKey(fileId, filename)
+const cached = await getCached(key, version)
 
 // Store in cache after fetch
-await setCachedFile(path, mtime, data)
+await setCached(key, { fileId, filename, data, mimeType, size, version })
 ```
 
 ### Integration with Multi-File Loading
@@ -1375,7 +1370,7 @@ The caching system integrates seamlessly with the multi-file loading architectur
 1. **Check Cache**: Before fetching dependencies, check if cached version exists
 2. **Cache Hit**: Use cached data if available and not expired
 3. **Cache Miss**: Fetch from server and store in cache
-4. **Cache Update**: Update cache when files are modified
+4. **Cache Update**: A file modified on the server is fetched again, and replaces the entry
 
 ### User Configuration
 
@@ -2086,7 +2081,7 @@ Skipped unless the user can edit the file and this version has no thumbnail; nev
 renderThumbnail: fixed look on a detached canvas → POST /api/thumbnail/{fileId}?etag=<etag from the status>
 ```
 
-`ThreeViewer.vue` and `ViewerComponent.vue` wait for the status (`awaitStatusBeforeDownload`) before they start the model download, and capture after the model loads, when "Enable Thumbnail Generation" (`thumbnails.enabled`) is on. The ETag therefore comes from a status that has arrived before the first byte of the download was requested; a request merely sent first would not do, as the server may read the file for the download before it reads it for the status. The wait is that one request: if it fails, or has no answer within 10 seconds, the model loads anyway and this open makes no thumbnail. A load that took a material or texture from the dependency cache (`_fromCache` on the file, set by `fetchFileFromUrl`) is not captured either, since that cache is keyed by file id and name rather than version and a thumbnail is permanent; the next open or the Files page makes it from fresh files.
+`ThreeViewer.vue` and `ViewerComponent.vue` wait for the status (`awaitStatusBeforeDownload`) before they start the model download, and capture after the model loads, when "Enable Thumbnail Generation" (`thumbnails.enabled`) is on. The ETag therefore comes from a status that has arrived before the first byte of the download was requested; a request merely sent first would not do, as the server may read the file for the download before it reads it for the status. The wait is that one request: if it fails, or has no answer within 10 seconds, the model loads anyway and this open makes no thumbnail. A load that took a material or texture from the dependency cache (`_fromCache` on the file, set by `fetchFileFromUrl`) is not captured either, since that cache knows a file's version by its modification time and size only and a thumbnail is permanent; the next open or the Files page makes it from fresh files.
 
 **The model as it is, not as the viewer shows it.** The capture renders the live model object, moved into a scene of its own for the one render, not a copy of it, and viewer tools change that object. A thumbnail is shared with everyone who can see the file, so no tool's state may reach it: each tool records what it changes in a small registry, a plain module with no Vue or DOM, and `renderThumbnail` frames and draws the model inside `withOwnDisplayState(root, fn)` (`src/utils/ownDisplayState.js`), which puts the model's own state back for that synchronous call and the viewer's state back in a `finally`, before the PNG is encoded, so the viewer never draws a wrong frame and a render that throws changes nothing. In the background worker no tool runs, every registry is empty, and the helper does nothing.
 

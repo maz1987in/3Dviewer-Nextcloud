@@ -32,21 +32,24 @@ import {
  * @param {object} options - Additional options
  * @param {boolean} options.useCache - Whether to use cache (default: true)
  * @param {number} options.fileId - File ID for caching
+ * @param {string} options.version - The file's version (versionOf); not cached without one
  * @return {Promise<File>}
  */
 export async function fetchFileFromUrl(url, name, defaultType = 'application/octet-stream', options = {}) {
-	const { useCache = true, fileId = null } = options
+	const { useCache = true, fileId = null, version } = options
+	const cacheable = useCache && fileId && version && isCacheAvailable()
 
 	// Try cache first if enabled and fileId is available
-	if (useCache && fileId && isCacheAvailable()) {
+	if (cacheable) {
 		try {
 			const cacheKey = generateCacheKey(fileId, name)
-			const cached = await getCached(cacheKey)
+			const cached = await getCached(cacheKey, version)
 
 			if (cached && !cached.expired) {
 				logger.info('MultiFileHelpers', 'Using cached dependency', { name, cacheHit: true })
 				const file = new File([cached.data], name, { type: cached.mimeType })
-				// The cache is not keyed by version, so a thumbnail capture must not use it
+				// Its version is a date and a size, which is not proof: a thumbnail, kept for
+				// good, must not be made from it
 				file._fromCache = true
 				return file
 			}
@@ -69,7 +72,7 @@ export async function fetchFileFromUrl(url, name, defaultType = 'application/oct
 
 	// Store in cache (skip if file is too large to prevent memory issues)
 	const maxFileSizeMB = VIEWER_CONFIG.cache?.maxFileSizeMB || 10
-	if (useCache && fileId && isCacheAvailable() && sizeMB <= maxFileSizeMB) {
+	if (cacheable && sizeMB <= maxFileSizeMB) {
 		try {
 			const cacheKey = generateCacheKey(fileId, name)
 			await setCached(cacheKey, {
@@ -78,6 +81,7 @@ export async function fetchFileFromUrl(url, name, defaultType = 'application/oct
 				data: arrayBuffer,
 				mimeType,
 				size: arrayBuffer.byteLength,
+				version,
 			})
 			logger.info('MultiFileHelpers', 'Dependency cached', { name, sizeMB: sizeMB.toFixed(2) })
 		} catch (error) {
@@ -183,14 +187,27 @@ async function withSharedListings(load) {
 }
 
 /**
+ * What tells one content of a file from the next, for the dependency cache: its date, and
+ * its size too, as a date is a whole second and a sync client may keep an older one.
+ *
+ * @param {object} file - The file, as the server describes it
+ * @return {string|undefined} Undefined when the server did not say
+ */
+function versionOf(file) {
+	const { mtime, size } = file
+	return Number.isFinite(mtime) && Number.isFinite(size) ? `${mtime}-${size}` : undefined
+}
+
+/**
  * Gets file ID by path using the file listing API.
  *
- * Returns `{ id, subdir }` where `subdir` is the subdirectory the file was
+ * Returns `{ id, subdir, version }` where `subdir` is the subdirectory the file was
  * found in (relative to the requested directory), or `null` if found at the
- * root. Returns `null` instead of an object if the file is not found at all.
+ * root, and `version` is versionOf it. Returns `null` instead of an object if the file is
+ * not found at all.
  *
  * @param {string} filePath - Path to the file
- * @return {Promise<{id: number, subdir: string|null}|null>}
+ * @return {Promise<{id: number, subdir: string|null, version: string|undefined}|null>}
  */
 export async function getFileIdByPath(filePath) {
 	let filename = ''
@@ -238,7 +255,7 @@ export async function getFileIdByPath(filePath) {
 					const fileData = await findResponse.json()
 					if (fileData && fileData.id) {
 						logger.debug('MultiFileHelpers', 'Found the dependency by path', { path: fullPath, id: fileData.id })
-						return { id: fileData.id, subdir: null }
+						return { id: fileData.id, subdir: null, version: versionOf(fileData) }
 					}
 				} else {
 					logger.debug('MultiFileHelpers', 'No dependency at that exact path', { path: fullPath, status: findResponse.status })
@@ -311,7 +328,7 @@ export async function getFileIdByPath(filePath) {
 			logger.debug('MultiFileHelpers', 'No such dependency', { filename, available: files.map(f => f?.name ?? f) })
 		}
 
-		return file ? { id: file.id, subdir: foundInSubdir } : null
+		return file ? { id: file.id, subdir: foundInSubdir, version: versionOf(file) } : null
 	} catch (error) {
 		logger.warn('MultiFileHelpers', 'Unexpected error resolving a dependency path', { filePath, error })
 
@@ -355,7 +372,7 @@ const COMMON_TEXTURE_DIRS = [
  * @param {string} filename - basename to look for
  * @param {string} dirPath - directory holding the model, without a leading slash
  * @param {object[]|null} folders - subdirectories known to exist, or null if unknown
- * @return {Promise<{id: number, subdir: string}|null>} the file, or null
+ * @return {Promise<{id: number, subdir: string, version: string|undefined}|null>} the file, or null
  */
 async function findInCommonTextureDirs(filename, dirPath, folders) {
 	let candidates = COMMON_TEXTURE_DIRS
@@ -384,7 +401,7 @@ async function findInCommonTextureDirs(filename, dirPath, folders) {
 				const fileData = await response.json()
 				if (fileData?.id) {
 					logger.info('MultiFileHelpers', 'Found file in a texture directory', { textureDir, filename, id: fileData.id })
-					return { id: fileData.id, subdir: textureDir }
+					return { id: fileData.id, subdir: textureDir, version: versionOf(fileData) }
 				}
 			}
 		} catch (findError) {
@@ -409,7 +426,7 @@ async function findInCommonTextureDirs(filename, dirPath, folders) {
  * @param {number} modelFileId - id of the model that declared the dependency
  * @param {string} refPath - dependency path as written in the model, subdirectory and all
  * @param {string} dirPath - directory holding the model (authenticated lookups only)
- * @return {Promise<{url: string, cacheId: number|string, subdir: string|null}|null>}
+ * @return {Promise<{url: string, cacheId: ?number, version: string|undefined, subdir: string|null}|null>}
  *         null when the dependency cannot be located at all
  */
 async function locateDependency(modelFileId, refPath, dirPath) {
@@ -418,9 +435,8 @@ async function locateDependency(modelFileId, refPath, dirPath) {
 	const name = refPath.replace(/\\/g, '/').split('/').pop()
 	const publicUrl = buildPublicDepUrl(modelFileId, name)
 	if (publicUrl) {
-		// Cache under the model's id: dependency ids are unknown here, and the key
-		// already includes the filename.
-		return { url: publicUrl, cacheId: modelFileId, subdir: null }
+		// Not cached: neither its id nor its version is known here
+		return { url: publicUrl, cacheId: null, version: undefined, subdir: null }
 	}
 
 	const lookup = await getFileIdByPath(dirPath ? `${dirPath}/${refPath}` : refPath)
@@ -428,7 +444,7 @@ async function locateDependency(modelFileId, refPath, dirPath) {
 		return null
 	}
 
-	return { url: buildFileUrl(lookup.id), cacheId: lookup.id, subdir: lookup.subdir }
+	return { url: buildFileUrl(lookup.id), cacheId: lookup.id, version: lookup.version, subdir: lookup.subdir }
 }
 
 /**
@@ -501,7 +517,7 @@ export function parseMtlTexturePaths(mtlContent, materialRef) {
  *
  * @param {string} path - Path relative to the model's folder
  * @param {string} dirPath - Directory holding the model
- * @return {Promise<{url: string, cacheId: number, subdir: null}|null>} the file, or null
+ * @return {Promise<{url: string, cacheId: number, version: string|undefined, subdir: null}|null>} the file, or null
  */
 async function locateExactPath(path, dirPath) {
 	if (isPublicShare()) {
@@ -515,7 +531,7 @@ async function locateExactPath(path, dirPath) {
 			return null
 		}
 		const data = await response.json()
-		return data?.id ? { url: buildFileUrl(data.id), cacheId: data.id, subdir: null } : null
+		return data?.id ? { url: buildFileUrl(data.id), cacheId: data.id, version: versionOf(data), subdir: null } : null
 	} catch {
 		return null
 	}
@@ -875,7 +891,7 @@ export async function fetchObjDependencies(objContent, baseFilename, fileId, dir
 				return []
 			}
 
-			const file = await fetchFileFromUrl(mtlLocation.url, mtlFilename, 'model/mtl', { fileId: mtlLocation.cacheId })
+			const file = await fetchFileFromUrl(mtlLocation.url, mtlFilename, 'model/mtl', { fileId: mtlLocation.cacheId, version: mtlLocation.version })
 			if (mtlLocation.subdir) {
 				file._relativePath = `${mtlLocation.subdir}/${mtlFilename}`
 			}
@@ -901,7 +917,7 @@ export async function fetchObjDependencies(objContent, baseFilename, fileId, dir
 						return null
 					}
 
-					const texFile = await fetchFileFromUrl(texLocation.url, texFilename, 'application/octet-stream', { fileId: texLocation.cacheId })
+					const texFile = await fetchFileFromUrl(texLocation.url, texFilename, 'application/octet-stream', { fileId: texLocation.cacheId, version: texLocation.version })
 					if (exact) {
 						texFile._relativePath = texPath
 					} else if (texLocation.subdir) {
@@ -1007,7 +1023,7 @@ async function fetchDeclaredDependencies(declared, label, fileId, dirPath) {
 			// The loader matches these against the paths written in the model, so the
 			// declared name is kept rather than just the basename.
 			const name = ref.split('/').pop()
-			const file = await fetchFileFromUrl(location.url, name, 'application/octet-stream', { fileId: location.cacheId })
+			const file = await fetchFileFromUrl(location.url, name, 'application/octet-stream', { fileId: location.cacheId, version: location.version })
 			if (ref.includes('/')) {
 				file._relativePath = ref
 			} else if (location.subdir) {
@@ -1059,7 +1075,7 @@ export async function fetchGltfDependencies(gltfContent, baseFilename, fileId, d
 				// The loader matches these against the URIs in the document, so the file
 				// keeps the declared name, not just its basename.
 				const name = uri.split('/').pop()
-				const file = await fetchFileFromUrl(location.url, name, 'application/octet-stream', { fileId: location.cacheId })
+				const file = await fetchFileFromUrl(location.url, name, 'application/octet-stream', { fileId: location.cacheId, version: location.version })
 				// GLTF URIs already encode the relative path, so use that directly
 				if (uri.includes('/')) {
 					file._relativePath = uri
@@ -1241,7 +1257,7 @@ export async function fetchUsdDependencies(buffer, filename, fileId, dirPath) {
 			return null
 		}
 		if (!downloads.has(location.url)) {
-			downloads.set(location.url, fetchFileFromUrl(location.url, where.split('/').pop(), 'application/octet-stream', { fileId: location.cacheId }))
+			downloads.set(location.url, fetchFileFromUrl(location.url, where.split('/').pop(), 'application/octet-stream', { fileId: location.cacheId, version: location.version }))
 		}
 		return ownFile(await downloads.get(location.url), where)
 	}

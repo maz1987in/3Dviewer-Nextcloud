@@ -2142,8 +2142,8 @@ export default {
 							extension,
 							object3D: model,
 							statuses: thumbnailStatus,
-							// The dependency cache is not keyed by version; a cached companion
-							// skips the capture rather than freeze an old texture into it
+							// The dependency cache tells versions apart by date and size only; a cached
+							// companion skips the capture rather than freeze an old texture into it
 							sourceFiles: loadedModel.sourceFiles,
 							// Skip when another model replaced this one in the meantime
 							isCurrent: () => modelRoot.value === model,

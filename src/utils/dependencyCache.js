@@ -19,7 +19,8 @@ let cacheStats = {
 }
 
 /**
- * Generate cache key from file ID and filename
+ * Generate cache key from file ID and filename. The version is not part of it, so that a
+ * file's newer content takes the place of the older.
  * @param {number} fileId - File ID
  * @param {string} filename - Filename
  * @return {string} Cache key
@@ -115,9 +116,10 @@ export async function initCache() {
 /**
  * Get cached entry
  * @param {string} cacheKey - Cache key
+ * @param {string} version - The file's version on the server now: an entry of another is of no use
  * @return {Promise<object|null>} Cached entry or null
  */
-export async function getCached(cacheKey) {
+export async function getCached(cacheKey, version) {
 	if (!cacheEnabled || !isInitialized) {
 		return null
 	}
@@ -133,6 +135,13 @@ export async function getCached(cacheKey) {
 				const entry = request.result
 
 				if (!entry) {
+					cacheStats.misses++
+					resolve(null)
+					return
+				}
+
+				if (entry.version !== version) {
+					logger.info('DependencyCache', 'Cache entry is of another version', { cacheKey })
 					cacheStats.misses++
 					resolve(null)
 					return
@@ -208,7 +217,7 @@ export async function setCached(cacheKey, data, options = {}) {
 			size: data.size,
 			timestamp: now,
 			expiresAt,
-			etag: data.etag || null,
+			version: data.version,
 		}
 
 		// Check cache size limit
@@ -278,7 +287,7 @@ export async function removeCached(cacheKey) {
 }
 
 /**
- * Clear expired cache entries
+ * Clear expired cache entries, and those kept before entries had a version
  * @return {Promise<number>} Number of entries removed
  */
 export async function clearExpired() {
@@ -300,7 +309,7 @@ export async function clearExpired() {
 			request.onsuccess = (event) => {
 				const cursor = event.target.result
 				if (cursor) {
-					if (cursor.value.expiresAt < now) {
+					if (cursor.value.expiresAt < now || !cursor.value.version) {
 						cursor.delete()
 						removedCount++
 					}
