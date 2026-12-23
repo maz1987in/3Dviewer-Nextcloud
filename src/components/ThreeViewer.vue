@@ -2085,23 +2085,7 @@ export default {
 					const stats = modelStatsComposable.analyzeModel(modelRoot.value, filename, fileSize)
 					evaluatePerformanceScaling(stats)
 
-					// Textures from FBX/MTL/progressive pipelines load asynchronously.
-					// Re-run the stats pass a few times over 8 s so the Textures section
-					// catches up as images finish decoding. Stop polling as soon as no
-					// pending textures remain — textures flagged "missing" (no image
-					// attached, e.g. FBX referencing a .png not shipped in the folder)
-					// are never going to resolve, so we don't re-poll for them.
-					if (stats?.texturePendingCount > 0) {
-						const fn = filename
-						const fs = fileSize
-						let attempts = 0
-						const retryId = setInterval(() => {
-							attempts++
-							if (!modelRoot.value) { clearInterval(retryId); return }
-							const s = modelStatsComposable.analyzeModel(modelRoot.value, fn, fs)
-							if (!s?.texturePendingCount || attempts >= 8) clearInterval(retryId)
-						}, 1000)
-					}
+					modelStatsComposable.followPendingTextures(shown, () => modelRoot.value === shown)
 
 					// Check for loading warnings (missing files/textures)
 					const missingFiles = loadedModel.missingFiles || []

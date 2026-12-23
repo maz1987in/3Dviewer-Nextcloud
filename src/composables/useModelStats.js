@@ -17,6 +17,10 @@ import { computeMeshStats, getGeometryStats, getMaterials, getTextures } from '.
 const UNIT_SCALES = VIEWER_CONFIG.measurement.unitScales
 const DEFAULT_UNIT = VIEWER_CONFIG.measurement.defaultUnit
 
+// Textures still decoding are looked at again this often, this many times
+const TEXTURE_RETRY_MS = 1000
+const TEXTURE_RETRIES = 8
+
 export function useModelStats() {
 	// State
 	const modelStats = ref(null)
@@ -268,6 +272,39 @@ export function useModelStats() {
 		}
 	}
 
+	let textureTimer = null
+	const stopFollowingTextures = () => {
+		clearInterval(textureTimer)
+		textureTimer = null
+	}
+
+	/**
+	 * Read the textures again as they arrive: those of FBX, MTL and progressive pipelines
+	 * decode after the model is shown. Only they are, since the meshes are measured already.
+	 * Stops once none is pending; one flagged missing (an FBX naming a .png that was not
+	 * shipped with it) is not, as it never arrives.
+	 *
+	 * @param {THREE.Object3D} object3D - The model the statistics are of
+	 * @param {function(): boolean} [isCurrent] - Whether it is still the model shown
+	 */
+	const followPendingTextures = (object3D, isCurrent = () => true) => {
+		stopFollowingTextures()
+		if (!modelStats.value?.texturePendingCount) {
+			return
+		}
+		let attempts = 0
+		textureTimer = setInterval(() => {
+			attempts++
+			if (isCurrent()) {
+				refreshMaterials(object3D)
+				if (attempts < TEXTURE_RETRIES && modelStats.value?.texturePendingCount) {
+					return
+				}
+			}
+			stopFollowingTextures()
+		}, TEXTURE_RETRY_MS)
+	}
+
 	/**
 	 * Toggle statistics panel visibility
 	 */
@@ -280,6 +317,7 @@ export function useModelStats() {
 	 * Clear statistics
 	 */
 	const clearStats = () => {
+		stopFollowingTextures()
 		modelStats.value = null
 		showStats.value = false
 		selectedMeshUuid.value = null
@@ -418,6 +456,7 @@ export function useModelStats() {
 		// Methods
 		analyzeModel,
 		refreshMaterials,
+		followPendingTextures,
 		getMaterials,
 		getTextures,
 		getGeometryStats,
