@@ -167,7 +167,11 @@ export function useModelLoading() {
 					updateProgress(0, 0, LOADING_STAGES.DOWNLOADING, t('threedviewer', 'Loading the files the model uses…'))
 
 					// Load model with dependencies
-					const result = await loadModelWithDependencies(fileId, filename, extension, dirPath)
+					const result = await loadModelWithDependencies(fileId, filename, extension, dirPath, { signal })
+					// Cancelled as the last of them arrived: don't start the parse
+					if (signal.aborted) {
+						throw new DOMException('Aborted', 'AbortError')
+					}
 
 					logger.info('useModelLoading', 'Multi-file loading successful', {
 						mainFile: result.mainFile.name,

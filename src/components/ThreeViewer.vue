@@ -1366,6 +1366,9 @@ export default {
 
 				// Setup Three.js scene
 				await setupScene()
+				// The viewer can be closed during any of these waits. What it had is disposed by
+				// then, and nothing is started for it
+				if (unmounted) return
 
 				// Apply initial theme background to scene
 				if (themeComposable.resolvedTheme.value) {
@@ -1391,6 +1394,11 @@ export default {
 
 				// Setup controls
 				await camera.setupControls(renderer.value)
+				if (unmounted) {
+					// Made after the viewer let go of its camera
+					camera.dispose()
+					return
+				}
 				camera.setZoomSpeed(props.zoomSpeed)
 				camera.setPanSpeed(props.panSpeed)
 				camera.setDamping(props.enableDamping)
@@ -1415,6 +1423,10 @@ export default {
 
 				// Initialize transform gizmo (pass raw objects to avoid Vue proxy issues)
 				await transformGizmo.init(toRaw(scene.value), toRaw(camera.camera.value), toRaw(renderer.value), toRaw(camera.controls.value))
+				if (unmounted) {
+					transformGizmo.dispose()
+					return
+				}
 
 				// Initialize lighting presets (pass lights array from scene)
 				// lights are stored in the scene's children; collect them after setupScene
@@ -1449,7 +1461,7 @@ export default {
 						await loadModel(props.fileId)
 					} catch (error) {
 						// Only show demo if initialization failed and it's not an abort
-						if (error.name !== 'AbortError') {
+						if (error.name !== 'AbortError' && !unmounted) {
 							logger.warn('ThreeViewer', 'Failed to load initial model, showing demo scene', error)
 							await createDemoScene()
 						}
@@ -1458,6 +1470,7 @@ export default {
 					// Show demo scene when no file is specified
 					await createDemoScene()
 				}
+				if (unmounted) return
 				// A Cancel pressed while getting ready was for this load; with no file, there was none
 				if (cancelledLoad > loadSerial) {
 					cancelledLoad = null
@@ -1476,6 +1489,7 @@ export default {
 				// Setup event listeners (click for measurement/annotation, resize observer)
 				setupEventListeners()
 			} catch (error) {
+				if (unmounted) return
 				initializing.value = false // Hide loading on error too
 				logger.error('ThreeViewer', 'Initialization failed', error)
 				// One the error box can word, such as a browser that can't draw, goes there
@@ -2547,6 +2561,9 @@ export default {
 		let lastFrameTime = 0
 		const frameStep = createFrameStep()
 		const animate = (time) => {
+			// Asked for by a load or a session that ended after the viewer was closed
+			if (unmounted) return
+
 			// In a WebXR session the renderer drives the loop via setAnimationLoop;
 			// outside XR we self-schedule with rAF.
 			if (!renderer.value?.xr?.isPresenting) {
@@ -6017,6 +6034,10 @@ export default {
 
 			camera.dispose()
 			dropSplatHost()
+			// A model still loading is not waited for: its download and its reading stop
+			if (activeLoad !== null || initializing.value) {
+				cancelLoad()
+			}
 			modelLoading.clearModel()
 			comparison.clearComparison()
 
@@ -6040,6 +6061,9 @@ export default {
 			if (performance && typeof performance.dispose === 'function') {
 				performance.dispose()
 			}
+
+			// Browsers allow only a few contexts at once, and free one that is dropped late
+			renderer.value?.forceContextLoss()
 		})
 
 		return {

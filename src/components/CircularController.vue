@@ -434,10 +434,16 @@ export default {
 		const lastCubeDragPos = ref({ x: 0, y: 0 })
 		const hasCubeDragStarted = ref(false) // Track if actual drag movement has started
 
+		// Ends the page-wide listeners of the cube's drag
+		const cubeListeners = new AbortController()
+
 		const setupCubeClickHandler = () => {
 			if (!cubeRenderer.value) return
 
 			const canvas = cubeRenderer.value.domElement
+			// A listener left on the page keeps this component, and through it the viewer's
+			// scene and model, in memory
+			const { signal } = cubeListeners
 
 			// Handle mousedown - start drag or detect click
 			canvas.addEventListener('mousedown', (event) => {
@@ -531,8 +537,8 @@ export default {
 			}
 
 			// Add event listeners
-			document.addEventListener('mousemove', handleCubeDrag)
-			document.addEventListener('mouseup', handleCubeMouseUp)
+			document.addEventListener('mousemove', handleCubeDrag, { signal })
+			document.addEventListener('mouseup', handleCubeMouseUp, { signal })
 
 			// Touch support
 			canvas.addEventListener('touchstart', (event) => {
@@ -627,8 +633,8 @@ export default {
 				}
 			}
 
-			document.addEventListener('touchmove', handleCubeTouchMove, { passive: false })
-			document.addEventListener('touchend', handleCubeTouchEnd)
+			document.addEventListener('touchmove', handleCubeTouchMove, { passive: false, signal })
+			document.addEventListener('touchend', handleCubeTouchEnd, { signal })
 
 			logger.info('CircularController', 'Cube drag handler setup complete - VERSION 7.0 - NO SNAP')
 		}
@@ -1281,6 +1287,8 @@ export default {
 
 			if (cubeRenderer.value) {
 				cubeRenderer.value.dispose()
+				// Browsers allow only a few contexts, and free a dropped one late
+				cubeRenderer.value.forceContextLoss()
 				cubeRenderer.value = null
 			}
 
@@ -1301,6 +1309,7 @@ export default {
 			cubeCamera.value = null
 
 			// Remove event listeners
+			cubeListeners.abort()
 			document.removeEventListener('mousemove', handleMovementMove)
 			document.removeEventListener('mouseup', handleMovementEnd)
 			document.removeEventListener('touchmove', handleMovementTouchMove)
