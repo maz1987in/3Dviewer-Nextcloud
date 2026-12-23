@@ -25,6 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Chinese, Japanese and Korean text in DXF drawings is drawn in its own letters instead of question marks, in the viewer and in thumbnails, including half-width katakana and Korean Hanja. The letters come from Noto Sans, which the app now ships cut into slices of 3 to 62 KB: a drawing downloads only the slices its text needs, and a drawing without such text downloads nothing more. Kanji and Traditional Chinese characters are drawn as the Simplified Chinese font draws them where it has them, so a few differ by a stroke, and about 2% of common Traditional characters are still question marks. The app package is about 8 MB larger.
 - On Nextcloud 36, "Open in 3D Viewer" in the "3D" tab of the sidebar opens a model as a click on it in the Files list does, so a reload or Back works the same way, and no longer goes through the viewer API Nextcloud keeps for older apps until version 39. On Nextcloud 31 to 35, a model the Viewer app fails to open goes to its page in 3D Viewer instead of the click doing nothing.
 
+### Security
+- axios 1.20.0 → 1.22.0, within its existing range, to clear `npm audit`: with an object prototype already polluted, cleaning up after a request could raise an uncaught error (GHSA-6746-99mh-37fc).
+
 ## [3.26.0] - 2026-12-22
 
 Nextcloud 36, and OpenSCAD designs drawn with their included files on public folder links.
