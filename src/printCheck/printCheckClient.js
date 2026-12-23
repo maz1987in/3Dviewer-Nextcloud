@@ -129,11 +129,14 @@ export function measureThickness(parts, options = {}) {
  *   surface part, in its own space
  * @param {object} options - Options
  * @param {number[]} options.scales - Millimetres in one of each part's own units
+ * @param {ArrayLike<number>[]} [options.matrices] - Each part's world matrix, 16 elements, so
+ *   that meshes that are pieces of one surface are looked at as one (partGroups.js)
+ * @param {number} [options.millimetresPerUnit] - Millimetres in one scene unit
  * @param {AbortSignal} [options.signal] - Cancels the analysis
- * @return {Promise<Array<object>>} One analyzeMesh result per part
+ * @return {Promise<Array<object>>} One analyzeMesh result per part, or per group of joined ones
  */
-export function analyzeParts(parts, { scales, signal }) {
-	return run('analyze', parts, { signal, extra: { scales } })
+export function analyzeParts(parts, { scales, matrices, millimetresPerUnit, signal }) {
+	return run('analyze', parts, { signal, extra: { scales, matrices, millimetresPerUnit } })
 }
 
 /**
@@ -281,9 +284,9 @@ export function openSurfaceSession(parts) {
 	send({ type: 'load', parts }, [...buffers]).catch(() => {})
 
 	return {
-		measure: ({ matrices, axes, thresholdDeg, bedEpsilon }) => send({ type: 'measure', matrices, axes, thresholdDeg, bedEpsilon }),
+		measure: ({ matrices, axes, thresholdDeg, bedEpsilon, groups }) => send({ type: 'measure', matrices, axes, thresholdDeg, bedEpsilon, groups }),
 		bestSide: ({ matrices, axes, thresholdDeg, bedEpsilon }) => send({ type: 'bestSide', matrices, axes, thresholdDeg, bedEpsilon }),
-		checkClosed: () => send({ type: 'closed' }),
+		checkClosed: ({ matrices, millimetresPerUnit } = {}) => send({ type: 'closed', matrices, millimetresPerUnit }),
 		close,
 	}
 }

@@ -245,6 +245,9 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 	// The worker holding the model, what was measured on it last, and which request that is
 	let session = null
 	let sessionParts = []
+	// Those of them that are pieces of one surface (partGroups.js), once the closed check has
+	// said which: their volume is measured of them together
+	let joinedParts = []
 	let measured = null
 	let measureRequest = 0
 	// The build volume and shading are drawn once their shaders are compiled
@@ -452,6 +455,16 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 	}
 
 	/**
+	 * Where the session's parts are, as an export writes them: parts together.
+	 * @param {THREE.Object3D} root - The model
+	 * @return {Float64Array[]} Each part's world matrix, 16 elements
+	 */
+	const sessionPlaces = (root) => withPartsTogether(root, () => {
+		root.updateMatrixWorld(true)
+		return sessionParts.map((part) => Float64Array.from(placeOf(part).elements))
+	})
+
+	/**
 	 * Measure the fit and the overhangs again, in the worker; the card keeps what it shows
 	 * until the answer comes.
 	 */
@@ -462,10 +475,7 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 		}
 		const axes = bedAxes(up.value)
 		const unit = read(mmPerUnit) || 1
-		const matrices = withPartsTogether(root, () => {
-			root.updateMatrixWorld(true)
-			return sessionParts.map((part) => Float64Array.from(placeOf(part).elements))
-		})
+		const matrices = sessionPlaces(root)
 		lastPlacement.copy(root.matrixWorld)
 		alreadyBest.value = false
 		bestSideFailed.value = false
@@ -477,6 +487,7 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 			axes: { up: axes.up.toArray(), width: axes.width.toArray(), depth: axes.depth.toArray() },
 			thresholdDeg: settings.value.overhangAngle,
 			bedEpsilon: request.bedEpsilon,
+			groups: joinedParts,
 		}).then((result) => {
 			// A later request's answer is on its way, and is the one that counts
 			if (opened === generation && asked === measureRequest) {
@@ -568,6 +579,7 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 		session?.close()
 		session = null
 		sessionParts = []
+		joinedParts = []
 		measured = null
 		shadersReady = false
 		clearTimeout(recomputeTimer)
@@ -610,11 +622,14 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 		const opened = generation
 		problems.value = { state: 'checking', report: null }
 		const surfaces = sessionParts.filter((part) => part.object.isMesh)
+		const places = sessionPlaces(read(modelRoot)).filter((_, i) => sessionParts[i].object.isMesh)
 		// Each part's own unit, in millimetres
 		const unit = read(mmPerUnit) || 1
 		analysisController = new AbortController()
 		analyzeParts(surfacesOf(surfaces), {
-			scales: surfaces.map((part) => unit * placeOf(part).getMaxScaleOnAxis()),
+			scales: places.map((place) => unit * new THREE.Matrix4().fromArray(place).getMaxScaleOnAxis()),
+			matrices: places,
+			millimetresPerUnit: unit,
 			signal: analysisController.signal,
 		})
 			.then((reports) => {
@@ -692,7 +707,7 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 
 		if (kind.value === 'mesh') {
 			closed.value = 'checking'
-			session.checkClosed()
+			session.checkClosed({ matrices: sessionPlaces(root), millimetresPerUnit: read(mmPerUnit) || 1 })
 				.then((reports) => {
 					if (opened !== generation) {
 						return
@@ -700,6 +715,12 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 					const result = modelClosed(reports)
 					closed.value = result.closed ? 'closed' : 'open'
 					openParts.value = result.openParts
+					joinedParts = reports.map((report) => report.members).filter((members) => members?.length > 1)
+					if (joinedParts.length) {
+						// What was measured was each piece's own volume, which is nobody's
+						measured = null
+						recompute()
+					}
 					updateEstimate()
 				})
 				.catch((error) => {
@@ -1210,10 +1231,7 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 		}
 		const axes = bedAxes(up.value)
 		const unit = read(mmPerUnit) || 1
-		const matrices = withPartsTogether(root, () => {
-			root.updateMatrixWorld(true)
-			return sessionParts.map((part) => Float64Array.from(placeOf(part).elements))
-		})
+		const matrices = sessionPlaces(root)
 		const placement = root.matrixWorld.clone()
 		const opened = generation
 		const asked = { up: up.value, angle: settings.value.overhangAngle, unit }

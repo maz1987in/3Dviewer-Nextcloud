@@ -1556,3 +1556,58 @@ describe('a model drawn otherwise than its geometry has it', () => {
 		expect(new THREE.Box3().setFromObject(root).min.y).toBeCloseTo(0, 6)
 	})
 })
+
+describe('a solid whose sides are meshes of their own', () => {
+	/** The test cube, its first three sides in one mesh and the others in another. */
+	function setupHalves() {
+		const result = setup()
+		const { geometry } = result.mesh
+		const corners = Array.from(geometry.index.array)
+		const rest = geometry.clone()
+		geometry.setIndex(corners.slice(0, 18))
+		rest.setIndex(corners.slice(18))
+		// A part to the front, so the two are not simply all there is
+		const other = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1).translate(30, 0.5, 0), result.mesh.material)
+		result.root.add(other, new THREE.Mesh(rest, result.mesh.material))
+		result.root.updateMatrixWorld(true)
+		return result
+	}
+
+	test('is estimated as the one solid it is, once the closed check has said so', async () => {
+		const answer = deferred()
+		checkClosed.mockReturnValue(answer.promise)
+		const whole = setup()
+		whole.printCheck.open()
+		const { printCheck } = setupHalves()
+		printCheck.open()
+		await flush()
+		answer.resolve([{ ...CLOSED, members: [0, 2] }, { ...CLOSED, members: [1] }])
+		await Promise.resolve()
+		// What each half encloses on its own is nobody's volume
+		expect(printCheck.estimate.value).toBeNull()
+		await flush()
+
+		expect(printCheck.closed.value).toBe('closed')
+		expect(measureRequests.at(-1).groups).toEqual([[0, 2]])
+		// The cube's 1000 mm3 and the small one's 1
+		printCheck.setInfill(100)
+		whole.printCheck.setInfill(100)
+		expect(printCheck.estimate.value.grams / whole.printCheck.estimate.value.grams).toBeCloseTo(1.001, 4)
+	})
+
+	test('the closed check and the analysis are told where the parts are', async () => {
+		const { printCheck } = setupHalves()
+		const asked = []
+		const { openSurfaceSession: open } = jest.requireMock('../../../src/printCheck/printCheckClient.js')
+		const make = open.getMockImplementation()
+		open.mockImplementation((parts) => ({ ...make(parts), checkClosed: (request) => { asked.push(request); return Promise.resolve([CLOSED]) } }))
+		printCheck.open()
+		await flush()
+
+		expect(asked[0].matrices).toHaveLength(3)
+		expect(asked[0].millimetresPerUnit).toBe(1)
+		const [, options] = analyzeParts.mock.calls.at(-1)
+		expect(options.matrices).toHaveLength(3)
+		expect(options.millimetresPerUnit).toBe(1)
+	})
+})
