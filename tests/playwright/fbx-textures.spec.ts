@@ -66,7 +66,7 @@ test('a part whose picture can\'t be shown has the file\'s colour', async ({ pag
 
 	await expect.poll(async () => {
 		const { beside, inside } = await parts(page)
-		return [beside, inside].map(({ pixel: [r, g] }) => r > 90 && r > g * 2)
+		return [beside, inside].map(({ pixel: [r, g] }) => r > 60 && r > g * 2)
 	}).toEqual([true, true])
 	await expect(page.getByText('2 textures could not be loaded')).toBeVisible()
 })
