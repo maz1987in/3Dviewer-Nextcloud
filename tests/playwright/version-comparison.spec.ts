@@ -209,6 +209,14 @@ test('Changes colours the points added and removed between two scans, and takes 
 	await expect(changes).toHaveAttribute('aria-pressed', 'true')
 	// One point added, one removed
 	await expect.poll(colours).toEqual([[1], [-1]])
+	// Drawn on the open scan, which stands beside the earlier one and is turned Z up
+	const places = () => page.evaluate(() => {
+		const viewer = (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer
+		const group = viewer.scene.children.find((child: any) => child.name === 'tdv-scan-changes')
+		const scan = viewer.modelRoot.matrixWorld.toArray()
+		return { turned: scan[6] !== 0, apart: group.matrixWorld.toArray().filter((value: number, i: number) => value !== scan[i]) }
+	})
+	await expect.poll(places).toEqual({ turned: true, apart: [] })
 
 	await changes.click()
 	await expect(changes).toHaveAttribute('aria-pressed', 'false')

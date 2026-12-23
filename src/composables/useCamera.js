@@ -849,158 +849,8 @@ export function useCamera() {
 		}
 	}
 
-	// Helper function for quick validation
-	const quickValidateHierarchy = (obj, depth = 0) => {
-		if (!obj || depth > 5000) return
-		try {
-			// Check if it's an Object3D or has matrices
-			if (obj.isObject3D) {
-				if (!obj.matrix || !(obj.matrix instanceof THREE.Matrix4)) {
-					obj.matrix = new THREE.Matrix4()
-					obj.matrix.identity()
-				}
-				if (!obj.matrixWorld || !(obj.matrixWorld instanceof THREE.Matrix4)) {
-					obj.matrixWorld = new THREE.Matrix4()
-					obj.matrixWorld.identity()
-				}
-				// Ensure modelViewMatrix exists (used by renderer)
-				if (!obj.modelViewMatrix || !(obj.modelViewMatrix instanceof THREE.Matrix4)) {
-					obj.modelViewMatrix = new THREE.Matrix4()
-				}
-				// Ensure normalMatrix exists (used for lighting calculations)
-				if (!obj.normalMatrix || !(obj.normalMatrix instanceof THREE.Matrix3)) {
-					obj.normalMatrix = new THREE.Matrix3()
-				}
-			} else {
-				// Fallback checks
-				const hasMatrix = typeof obj.matrix !== 'undefined'
-				const hasMatrixWorld = typeof obj.matrixWorld !== 'undefined'
-				const hasUpdateMethod = typeof obj.updateMatrixWorld === 'function'
-
-				if (hasMatrix || hasMatrixWorld || hasUpdateMethod) {
-					if (!obj.matrix || !(obj.matrix instanceof THREE.Matrix4)) {
-						obj.matrix = new THREE.Matrix4()
-						obj.matrix.identity()
-					}
-					if (!obj.matrixWorld || !(obj.matrixWorld instanceof THREE.Matrix4)) {
-						obj.matrixWorld = new THREE.Matrix4()
-						obj.matrixWorld.identity()
-					}
-				}
-			}
-
-			// Validate parent matrices FIRST (critical for updateMatrixWorld)
-			if (obj.parent) {
-				if (obj.parent.isObject3D) {
-					if (!obj.parent.matrixWorld || !(obj.parent.matrixWorld instanceof THREE.Matrix4)) {
-						obj.parent.matrixWorld = new THREE.Matrix4()
-						obj.parent.matrixWorld.identity()
-					}
-				} else if (typeof obj.parent.matrixWorld !== 'undefined' && (!obj.parent.matrixWorld || !(obj.parent.matrixWorld instanceof THREE.Matrix4))) {
-					obj.parent.matrixWorld = new THREE.Matrix4()
-					obj.parent.matrixWorld.identity()
-				}
-			}
-
-			// Recursively validate children
-			if (obj.children && Array.isArray(obj.children)) {
-				for (const child of obj.children) {
-					quickValidateHierarchy(child, depth + 1)
-				}
-			}
-
-			// SPECIAL CASE: Validate Skeleton bones
-			if (obj.isSkinnedMesh && obj.skeleton && Array.isArray(obj.skeleton.bones)) {
-				for (const bone of obj.skeleton.bones) {
-					quickValidateHierarchy(bone, depth + 1)
-				}
-			}
-
-			// SPECIAL CASE: Validate Light Shadow Camera
-			if (obj.isLight && obj.shadow && obj.shadow.camera) {
-				quickValidateHierarchy(obj.shadow.camera, depth + 1)
-			}
-		} catch (e) {
-			// Skip objects that can't be validated
-		}
-	}
-
-	// Helper function for full matrix validation
-	const validateAllMatrices = (obj, visited = new Set(), depth = 0) => {
-		if (!obj || depth > 5000 || visited.has(obj)) return
-		visited.add(obj)
-
-		try {
-			// Validate this object's matrices
-			if (obj.isObject3D) {
-				if (!obj.matrix || !(obj.matrix instanceof THREE.Matrix4)) {
-					obj.matrix = new THREE.Matrix4()
-					obj.matrix.identity()
-				}
-				if (!obj.matrixWorld || !(obj.matrixWorld instanceof THREE.Matrix4)) {
-					obj.matrixWorld = new THREE.Matrix4()
-					obj.matrixWorld.identity()
-				}
-				// Ensure modelViewMatrix exists (used by renderer)
-				if (!obj.modelViewMatrix || !(obj.modelViewMatrix instanceof THREE.Matrix4)) {
-					obj.modelViewMatrix = new THREE.Matrix4()
-				}
-				// Ensure normalMatrix exists (used for lighting calculations)
-				if (!obj.normalMatrix || !(obj.normalMatrix instanceof THREE.Matrix3)) {
-					obj.normalMatrix = new THREE.Matrix3()
-				}
-			} else {
-				const hasMatrix = typeof obj.matrix !== 'undefined'
-				const hasMatrixWorld = typeof obj.matrixWorld !== 'undefined'
-				const hasUpdateMethod = typeof obj.updateMatrixWorld === 'function'
-
-				if (hasMatrix || hasMatrixWorld || hasUpdateMethod) {
-					if (!obj.matrix || !(obj.matrix instanceof THREE.Matrix4)) {
-						obj.matrix = new THREE.Matrix4()
-						obj.matrix.identity()
-					}
-					if (!obj.matrixWorld || !(obj.matrixWorld instanceof THREE.Matrix4)) {
-						obj.matrixWorld = new THREE.Matrix4()
-						obj.matrixWorld.identity()
-					}
-				}
-			}
-
-			// Validate parent matrices FIRST (critical for updateMatrixWorld)
-			if (obj.parent && !visited.has(obj.parent)) {
-				validateAllMatrices(obj.parent, visited, depth + 1)
-			}
-
-			// Then validate children
-			if (obj.children && Array.isArray(obj.children)) {
-				for (const child of obj.children) {
-					if (!visited.has(child)) {
-						validateAllMatrices(child, visited, depth + 1)
-					}
-				}
-			}
-
-			// SPECIAL CASE: Validate Skeleton bones
-			if (obj.isSkinnedMesh && obj.skeleton && Array.isArray(obj.skeleton.bones)) {
-				for (const bone of obj.skeleton.bones) {
-					if (!visited.has(bone)) {
-						validateAllMatrices(bone, visited, depth + 1)
-					}
-				}
-			}
-
-			// SPECIAL CASE: Validate Light Shadow Camera
-			if (obj.isLight && obj.shadow && obj.shadow.camera) {
-				if (!visited.has(obj.shadow.camera)) {
-					validateAllMatrices(obj.shadow.camera, visited, depth + 1)
-				}
-			}
-		} catch (e) {
-			// Skip objects that can't be validated
-		}
-	}
-
 	// Helper function for updating local matrices
+	// Not of objects that turn matrixAutoUpdate off: their matrix is set by hand
 	const updateLocalMatrices = (obj, depth = 0) => {
 		if (!obj || depth > 5000) return
 		try {
@@ -1022,7 +872,7 @@ export function useCamera() {
 					obj.modelViewMatrix = new THREE.Matrix4()
 				}
 				// Only call updateMatrix() if it exists and object is Object3D-like
-				if (typeof obj.updateMatrix === 'function' && obj.isObject3D !== false) {
+				if (typeof obj.updateMatrix === 'function' && obj.matrixAutoUpdate !== false && obj.isObject3D !== false) {
 					obj.updateMatrix()
 				}
 			} else if (hasMatrix || hasMatrixWorld || typeof obj.updateMatrixWorld === 'function') {
@@ -1037,7 +887,7 @@ export function useCamera() {
 				}
 
 				// Only call updateMatrix() if it exists and object is Object3D-like
-				if (typeof obj.updateMatrix === 'function' && obj.isObject3D !== false) {
+				if (typeof obj.updateMatrix === 'function' && obj.matrixAutoUpdate !== false && obj.isObject3D !== false) {
 					obj.updateMatrix()
 				}
 			}
@@ -1216,7 +1066,7 @@ export function useCamera() {
 			// Only call updateMatrixWorld if object has the method
 			if (typeof obj.updateMatrixWorld === 'function' && obj.isObject3D !== false) {
 				// Call updateMatrix first if needed
-				if (typeof obj.updateMatrix === 'function') {
+				if (typeof obj.updateMatrix === 'function' && obj.matrixAutoUpdate !== false) {
 					obj.updateMatrix()
 				}
 
@@ -1454,70 +1304,9 @@ export function useCamera() {
 			camera.value.lookAt(modelCenter.value)
 		}
 
-		// CRITICAL: Before rendering, ensure ALL objects in scene hierarchy have valid matrices
-		// Three.js's renderer internally accesses matrices during rendering, so we must validate everything
-		// More importantly, we must ensure matrices are UPDATED (not just exist) before rendering
-		// Do this in a try-catch to avoid performance impact from errors
-		try {
-			// Validate entire scene hierarchy before render
-			quickValidateHierarchy(scene, 0)
-			quickValidateHierarchy(camera.value, 0)
-
-			// CRITICAL: After validation, ensure matrices are UPDATED before rendering
-			// updateMatrixWorld ensures matrices are in sync with position/rotation/scale
-			// This prevents Three.js from trying to multiply undefined matrices during render
-			// Use safe wrapper that validates before each multiplication
-			try {
-				// CRITICAL: First pass - validate ALL matrices exist before any updates
-				// We must ensure parent matrices are valid before children can be updated
-				const visited = new Set()
-				validateAllMatrices(scene, visited, 0)
-				validateAllMatrices(camera.value, visited, 0)
-
-				// CRITICAL: Second pass - update local matrices (from position/rotation/scale)
-				// This must happen BEFORE updateMatrixWorld which multiplies matrices
-				// Update all local matrices first
-				updateLocalMatrices(scene, 0)
-				updateLocalMatrices(camera.value, 0)
-
-				// CRITICAL: Third pass - now safely update world matrices
-				// All local matrices are valid, all parent matrices are valid
-				// Use Three.js's built-in updateMatrixWorld which handles the recursion correctly
-				// We need to ensure ALL parents have valid matrices before calling updateMatrixWorld
-				const parentVisited = new Set()
-				ensureAllParentMatrices(scene, parentVisited)
-				ensureAllParentMatrices(camera.value, parentVisited)
-
-				// Use safe wrapper instead of direct updateMatrixWorld call
-				try {
-					safeUpdateMatrixWorld(camera.value, false)
-					safeUpdateMatrixWorld(scene, true)
-				} catch (updateError) {
-					// If updateMatrixWorld still fails, log and skip this frame
-					logger.warn('useCamera', 'safeUpdateMatrixWorld failed even after full validation', {
-						error: updateError.message,
-						stack: updateError.stack,
-					})
-					throw updateError // Re-throw to skip render
-				}
-
-				// Retry render once
-				renderer.render(scene, camera.value)
-			} catch (retryError) {
-				// If retry fails, just skip this frame - next frame should work
-				// Log detailed error for debugging
-				logger.warn('useCamera', 'Render retry failed, skipping frame', {
-					error: retryError.message,
-					stack: retryError.stack,
-					cameraHasMatrix: !!camera.value?.matrix,
-					cameraHasMatrixWorld: !!camera.value?.matrixWorld,
-				})
-			}
-		} catch (validateError) {
-			// If validation itself fails, log but continue - full error recovery will handle it
-		}
-
 		// Render with error handling to prevent crashes from invalid matrices or bounding spheres
+		// The renderer brings the matrices up to date itself. They are gone through here only when
+		// that fails: for a model of thousands of parts it takes longer than drawing them
 		try {
 			renderer.render(scene, camera.value)
 		} catch (renderError) {
