@@ -83,6 +83,32 @@ describe('dotbim parser', () => {
 		expect(a.material.color.getHex()).toBe(0xff6432)
 	})
 
+	test('a mesh and a color used by many elements are held once', () => {
+		const element = MINIMAL_DOC.elements[0]
+		const elements = Array.from({ length: 100 }, (_, i) => ({ ...element, vector: { x: i, y: 0, z: 0 }, guid: `guid-${i}`, info: { Name: `${i}` } }))
+		const { group } = makeLoader().build({ ...MINIMAL_DOC, elements })
+
+		expect(new Set(group.children.map((mesh) => mesh.geometry)).size).toBe(1)
+		expect(new Set(group.children.map((mesh) => mesh.material)).size).toBe(1)
+		expect(new Set(group.children.map((mesh) => mesh.position.x)).size).toBe(100)
+		expect(group.children[42].userData.dotbim).toEqual({ guid: 'guid-42', type: 'Plate', info: { Name: '42' } })
+	})
+
+	test('an element with face colors leaves the mesh it shares as it is', () => {
+		const [plain, other] = MINIMAL_DOC.elements
+		const { group } = makeLoader().build({
+			...MINIMAL_DOC,
+			elements: [plain, { ...plain, face_colors: [255, 0, 0, 255, 0, 255, 0, 255] }, other],
+		})
+		const [first, coloured, last] = group.children
+
+		expect(coloured.geometry).not.toBe(first.geometry)
+		expect(last.geometry).toBe(first.geometry)
+		expect(first.geometry.attributes.color).toBeUndefined()
+		expect(first.geometry.index.count).toBe(6)
+		expect(coloured.material).not.toBe(first.material)
+	})
+
 	test('face colors are the file\'s, not multiplied by the element\'s', () => {
 		const { group } = makeLoader().build({
 			...MINIMAL_DOC,

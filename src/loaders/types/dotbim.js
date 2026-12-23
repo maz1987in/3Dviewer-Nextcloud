@@ -22,11 +22,10 @@ import { noGeometry, unreadable } from '../../utils/error-handler.js'
  * the field or set it to null, in which case we treat the element as
  * identity-rotated.
  *
- * Instancing (multiple elements sharing a mesh_id) is handled by cloning
- * the shared BufferGeometry once per element so each can carry its own
- * color attribute. Sharing a geometry object across meshes is safe in
- * Three.js, but face_colors (v1.1.0) are per-element-per-face, which
- * would need per-element geometry anyway.
+ * Instancing (multiple elements sharing a mesh_id) is handled by sharing the
+ * BufferGeometry, and elements of one colour share a material. face_colors
+ * (v1.1.0) are per element and face, so an element with them has a geometry of
+ * its own.
  */
 class DotBimLoader extends BaseLoader {
 
@@ -82,28 +81,35 @@ class DotBimLoader extends BaseLoader {
 		}
 
 		const group = new THREE.Group()
+		const materials = new Map()
 		let elementCount = 0
 
 		for (const el of doc.elements) {
 			const base = baseGeoms.get(el?.mesh_id)
 			if (!base) continue
 
-			// Clone so each element can carry its own face_colors without
-			// clobbering siblings that reference the same mesh_id.
-			const geometry = base.clone()
-
+			let geometry = base
 			if (Array.isArray(el.face_colors) && el.face_colors.length > 0) {
+				// Its own, so the others of the same mesh_id keep theirs
+				geometry = base.clone()
 				this.applyFaceColors(geometry, el.face_colors)
 			}
 
-			const material = this.createMaterial({
-				// The faces' own colours are multiplied by it
-				color: geometry.attributes.color ? 0xffffff : this.rgbaToHex(el.color),
-				vertexColors: !!geometry.attributes.color,
-				transparent: this.alphaFromRgba(el.color) < 1,
-				opacity: this.alphaFromRgba(el.color),
-				side: THREE.DoubleSide,
-			})
+			const vertexColors = !!geometry.attributes.color
+			// The faces' own colours are multiplied by it
+			const color = vertexColors ? 0xffffff : this.rgbaToHex(el.color)
+			const opacity = this.alphaFromRgba(el.color)
+			const key = `${color},${opacity},${vertexColors}`
+			if (!materials.has(key)) {
+				materials.set(key, this.createMaterial({
+					color,
+					vertexColors,
+					transparent: opacity < 1,
+					opacity,
+					side: THREE.DoubleSide,
+				}))
+			}
+			const material = materials.get(key)
 
 			const mesh = new THREE.Mesh(geometry, material)
 
