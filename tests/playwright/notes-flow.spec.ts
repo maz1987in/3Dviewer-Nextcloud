@@ -149,6 +149,30 @@ test.describe('what was written', () => {
 		await expect(card).not.toContainText('has been deleted')
 	})
 
+	test('by somebody else in the same note meanwhile is not lost: the person chooses', async ({ page }) => {
+		const notes = [annotation(1, 'Hole')]
+		await openWithNotes(page, server.url, notes)
+		await turnOn(page, /^Annotation/)
+		const change = (text: string) => { notes[0].payload = { ...notes[0].payload, text } }
+		const card = page.locator('.annotation-item')
+		change('Hole, 6 mm as agreed')
+		await field(page, 1).fill('Hole!')
+		await expect(card.locator('.note-theirs')).toHaveText('Hole, 6 mm as agreed')
+		await expect(field(page, 1)).toHaveValue('Hole!')
+		expect(notes[0].payload.text).toBe('Hole, 6 mm as agreed')
+
+		await card.getByRole('button', { name: 'Use theirs' }).click()
+		await expect(field(page, 1)).toHaveValue('Hole, 6 mm as agreed')
+		await expect(card.locator('.note-theirs')).toHaveCount(0)
+		await expect(page.locator('.annotation-sync-pill')).toHaveText('Saved')
+
+		change('Hole, 7 mm')
+		await field(page, 1).fill('Hole, 6 mm, reamed')
+		await card.getByRole('button', { name: 'Keep mine' }).click()
+		await expect.poll(() => notes[0].payload.text).toBe('Hole, 6 mm, reamed')
+		await expect(card).not.toContainText('Somebody else')
+	})
+
 	test('of a reply is still there when the panel is opened again', async ({ page }) => {
 		await openWithNotes(page, server.url, [annotation(1, 'Hole')])
 		await turnOn(page, /^Annotation/)

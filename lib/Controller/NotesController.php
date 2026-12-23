@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OCA\ThreeDViewer\Controller;
 
 use OCA\ThreeDViewer\Service\Exception\InvalidNoteException;
+use OCA\ThreeDViewer\Service\Exception\NoteConflictException;
 use OCA\ThreeDViewer\Service\Exception\NoteLimitException;
 use OCA\ThreeDViewer\Service\ModelFileSupport;
 use OCA\ThreeDViewer\Service\NoteAccess;
@@ -106,10 +107,12 @@ class NotesController extends BaseController
 
     /**
      * @param mixed $payload decoded JSON body field, validated by NotesService
+     * @param mixed $baseText the text the edit started from, or nothing from a viewer that
+     *     does not say; see NotesService::update
      */
     #[NoAdminRequired]
     #[FrontpageRoute(verb: 'PATCH', url: '/api/notes/{fileId}/{noteId}')]
-    public function update(int $fileId, int $noteId, mixed $payload = null): JSONResponse
+    public function update(int $fileId, int $noteId, mixed $payload = null, mixed $baseText = null): JSONResponse
     {
         [$uid, $access] = $this->resolve($fileId);
         if ($access === null) {
@@ -123,9 +126,15 @@ class NotesController extends BaseController
             $before = $this->notes->find($fileId, $noteId);
             $previousUpdatedAt = $before->getUpdatedAt();
             $previousText = NotePayload::textOf($before->getPayload());
-            $note = $this->notes->update($fileId, $noteId, $payload);
+            $note = $this->notes->update($fileId, $noteId, $payload, is_string($baseText) ? $baseText : null);
         } catch (DoesNotExistException) {
             return $this->notFound();
+        } catch (NoteConflictException $e) {
+            return new JSONResponse([
+                'error' => $e->getMessage(),
+                'code' => 'note_changed',
+                'note' => $this->notes->serializeWithThread($e->getNote(), true),
+            ], Http::STATUS_CONFLICT);
         } catch (InvalidNoteException $e) {
             return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
         }

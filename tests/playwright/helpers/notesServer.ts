@@ -85,6 +85,10 @@ export async function openWithNotes(page: Page, url: string, notes: Note[], opti
 			notes.splice(notes.indexOf(target), 1)
 			return route.fulfill({ status: 204 })
 		}
+		const current = target.payload.text
+		if (call.body.baseText !== undefined && ![call.body.baseText, call.body.payload.text].includes(current)) {
+			return json({ error: 'Somebody else has changed this note', code: 'note_changed', note: target }, 409)
+		}
 		target.payload = call.body.payload
 		return json(target)
 	})

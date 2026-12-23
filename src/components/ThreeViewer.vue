@@ -943,6 +943,22 @@
 								</button>
 							</div>
 						</template>
+						<template v-if="annotation.meta?.saveState === 'conflict'">
+							<p class="canvas-panel-hint">
+								{{ t('threedviewer', 'Somebody else has changed this note, so your change was not saved.') }}
+							</p>
+							<p class="note-theirs">
+								{{ expandMentions(annotation.meta.theirs.text, annotation.meta.theirs.mentions) }}
+							</p>
+							<div class="canvas-panel-actions">
+								<button type="button" class="canvas-panel-outline" @click="sharedNotes.keepMine(annotation)">
+									{{ t('threedviewer', 'Keep mine') }}
+								</button>
+								<button type="button" class="canvas-panel-outline" @click="sharedNotes.useTheirs(annotation)">
+									{{ t('threedviewer', 'Use theirs') }}
+								</button>
+							</div>
+						</template>
 						<!--
 							`:value` and an event, not `v-model`: `annotations` is exposed by the
 							composable through `readonly()`, and a `v-model` writes into a proxy
@@ -3991,6 +4007,7 @@ export default {
 			case 'saving': return t('threedviewer', 'Saving…')
 			case 'failed':
 			case 'gone':
+			case 'conflict':
 				return t('threedviewer', 'Not saved')
 			case 'local': return t('threedviewer', 'Not saved')
 			case 'private': return t('threedviewer', 'Private, not shared')
@@ -6276,6 +6293,7 @@ export default {
 			noteCounts,
 			noteMatches,
 			annotationFieldValue,
+			expandMentions,
 			onNoteCardClick,
 			copyNoteLink,
 			toggleMeasurementMode,
@@ -7719,6 +7737,16 @@ export default {
 	display: flex;
 	flex-direction: column;
 	gap: 10px;
+}
+
+/* What somebody else wrote in a note meanwhile, to choose between it and the text in the field */
+.note-theirs {
+	margin: 0;
+	padding-inline-start: 10px;
+	border-inline-start: 2px solid var(--tdv-hud-border);
+	color: var(--tdv-hud-text);
+	font-size: var(--tdv-font-size-body);
+	overflow-wrap: anywhere;
 }
 
 /* The reading is what the panel is for, so it is the largest thing in the card. */

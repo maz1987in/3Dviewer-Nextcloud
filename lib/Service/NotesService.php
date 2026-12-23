@@ -9,6 +9,7 @@ use OCA\ThreeDViewer\Db\NoteMapper;
 use OCA\ThreeDViewer\Db\NoteReply;
 use OCA\ThreeDViewer\Db\NoteReplyMapper;
 use OCA\ThreeDViewer\Service\Exception\InvalidNoteException;
+use OCA\ThreeDViewer\Service\Exception\NoteConflictException;
 use OCA\ThreeDViewer\Service\Exception\NoteLimitException;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Utility\ITimeFactory;
@@ -81,12 +82,48 @@ class NotesService
     }
 
     /**
+     * @param ?string $baseText the text the edit started from; an edit from any other text
+     *     than the note has is refused, so it cannot undo what somebody else wrote. Null
+     *     from a viewer that does not say, whose edit is saved whatever the note has
      * @throws DoesNotExistException
      * @throws InvalidNoteException
+     * @throws NoteConflictException when somebody else has changed the text since
      */
-    public function update(int $fileId, int $noteId, mixed $payload): Note
+    public function update(int $fileId, int $noteId, mixed $payload, ?string $baseText = null): Note
     {
-        $note = $this->mapper->findInFile($fileId, $noteId);
+        if ($baseText === null) {
+            return $this->write($this->mapper->findInFile($fileId, $noteId), $payload);
+        }
+
+        $this->db->beginTransaction();
+
+        try {
+            // Before it is read: an edit at the same moment waits here, and then sees this one
+            $this->mapper->hold($noteId);
+            $note = $this->mapper->findInFile($fileId, $noteId);
+            $current = NotePayload::textOf($note->getPayload());
+            /** @psalm-suppress MixedAssignment validated by write() */
+            $wanted = is_array($payload) ? ($payload['text'] ?? null) : null;
+            // The text it has already is the same edit sent again, its first answer lost
+            if ($current !== $baseText && $current !== $wanted) {
+                throw new NoteConflictException($note);
+            }
+            $saved = $this->write($note, $payload);
+            $this->db->commit();
+
+            return $saved;
+        } catch (\Throwable $e) {
+            $this->db->rollBack();
+
+            throw $e;
+        }
+    }
+
+    /**
+     * @throws InvalidNoteException
+     */
+    private function write(Note $note, mixed $payload): Note
+    {
         $normalized = NotePayload::validate($note->getType(), $payload);
         $note->setPayload(NotePayload::encode($normalized));
         $note->setUpdatedAt($this->time->getTime());

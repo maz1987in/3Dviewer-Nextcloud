@@ -54,18 +54,20 @@ export function createNotesApi({ fileId, shareToken = null }) {
 		 * @param {number} noteId - the note
 		 * @param {object} payload - its place and text
 		 * @param {object} [options] - options
+		 * @param {string} [options.baseText] - the text the edit started from: the server
+		 *   refuses one from another text than the note has (409, with the note as it is)
 		 * @param {boolean} [options.leaving] - the page is closing: the browser drops what
 		 *   axios has under way then, and finishes a request marked to be kept alive
 		 * @return {Promise<object>} the note as saved
 		 */
-		async update(noteId, payload, { leaving = false } = {}) {
+		async update(noteId, payload, { baseText, leaving = false } = {}) {
 			refuseOnPublicLink()
 			if (leaving) {
 				const response = await fetch(`${base}/${noteId}`, {
 					method: 'PATCH',
 					keepalive: true,
 					headers: { 'Content-Type': 'application/json', requesttoken: getRequestToken() ?? '' },
-					body: JSON.stringify({ payload }),
+					body: JSON.stringify({ payload, baseText }),
 				})
 				const data = await response.json().catch(() => null)
 				if (!response.ok) {
@@ -73,7 +75,7 @@ export function createNotesApi({ fileId, shareToken = null }) {
 				}
 				return data
 			}
-			const { data } = await axios.patch(`${base}/${noteId}`, { payload })
+			const { data } = await axios.patch(`${base}/${noteId}`, { payload, baseText })
 			return data
 		},
 
