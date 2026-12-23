@@ -402,9 +402,10 @@ export function orientFaces(tri, edges) {
  * which is worth nothing about the centre.
  *
  * A part that comes out negative is inside out, unless it lies inside another part: the
- * wall of a cavity inside a solid is meant to face into the cavity. When every part faces the
- * other way from what lying inside or outside asks of it, the whole mesh is inside out, and a
- * hollow's wall is turned with the solid round it.
+ * wall of a cavity inside a solid is meant to face into the cavity. When an outermost part is
+ * turned and every part inside it faces the other way from what its depth asks for, that
+ * whole solid is inside out, and a hollow's wall is turned with the solid round it. The
+ * other solids in the mesh have no say in it.
  *
  * @param {Float64Array|Float32Array} points - xyz of each welded vertex
  * @param {Int32Array} tri - Welded corners, three per triangle
@@ -481,25 +482,39 @@ export function partVolumes(points, tri, flip, part, parts, extent, open = null)
 	// thousands of negative parts is given a limit: past it a part is left as it is, which is
 	// the safe way to be wrong about one that may be a cavity
 	const budget = { left: RAY_BUDGET }
+	const known = new Map()
+	const around = (p) => {
+		if (!known.has(p)) {
+			known.set(p, partsAround(p, points, tri, part, parts, boxes, highest[p], budget))
+		}
+		return known.get(p)
+	}
 	for (let p = 0; p < parts; p++) {
-		if (volume[p] < -negligible && !insideAnother(p, points, tri, part, parts, boxes, highest[p], budget)) {
+		if (volume[p] < -negligible && around(p)?.length % 2 === 0) {
 			insideOut[p] = 1
 		}
 	}
-	if (insideOut.includes(1) && volume.some((value, p) => value > negligible && !open?.[p])) {
-		const reversed = []
-		const wrong = (p) => insideOut[p] === 1
-			|| (volume[p] > negligible && insideAnother(p, points, tri, part, parts, boxes, highest[p], budget) && budget.left >= 0)
-		for (let p = 0; p < parts; p++) {
-			if (Math.abs(volume[p]) <= negligible || open?.[p]) {
+	// By their sizes first: rays are only for the parts whose box lies within the solid's
+	const within = (q, p) => [0, 1, 2].every((axis) => boxes[q * 6 + axis] >= boxes[p * 6 + axis] && boxes[q * 6 + 3 + axis] <= boxes[p * 6 + 3 + axis])
+	const outermost = [...known.keys()].filter((p) => insideOut[p] && around(p).length === 0)
+	for (const p of outermost) {
+		const inner = []
+		let reversed = true
+		for (let q = 0; q < parts && reversed; q++) {
+			if (q === p || open?.[q] || Math.abs(volume[q]) <= negligible || !within(q, p)) {
 				continue
 			}
-			if (!wrong(p)) {
-				return { volume, area, insideOut }
+			const enclosing = around(q)
+			if (enclosing?.includes(p) === false) {
+				continue
 			}
-			reversed.push(p)
+			// Unknown when the limit is reached
+			reversed = enclosing !== null && (volume[q] > 0) === (enclosing.length % 2 === 1)
+			inner.push(q)
 		}
-		reversed.forEach((p) => { insideOut[p] = 1 })
+		if (reversed) {
+			inner.forEach((q) => { insideOut[q] = 1 })
+		}
 	}
 	return { volume, area, insideOut }
 }
@@ -536,8 +551,8 @@ const RAY = [1, 0.1234567, 0.0765432]
 const RAY_BUDGET = 4e8
 
 /**
- * Whether a part lies inside another one: a ray from just beyond its highest point, along
- * +x, meets the other parts' surfaces an odd number of times.
+ * Which other parts a part lies inside: those whose surface a ray from just beyond its
+ * highest point, along +x, meets an odd number of times.
  *
  * @param {number} p - The part
  * @param {Float64Array|Float32Array} points - xyz of each welded vertex
@@ -547,15 +562,15 @@ const RAY_BUDGET = 4e8
  * @param {Float64Array} boxes - Each part's box, min then max
  * @param {number} top - Offset in `points` of the part's vertex with the highest x
  * @param {{left: number}} budget - How many more triangles may be tested, in all
- * @return {boolean} True when it does, or when the budget is used up
+ * @return {?number[]} The parts, or null when the budget is used up
  */
-function insideAnother(p, points, tri, part, parts, boxes, top, budget) {
+function partsAround(p, points, tri, part, parts, boxes, top, budget) {
 	if (parts < 2) {
-		return false
+		return []
 	}
 	budget.left -= part.length
 	if (budget.left < 0) {
-		return true
+		return null
 	}
 	// The point just past the part's highest x
 	let ox = points[top]
@@ -569,7 +584,7 @@ function insideAnother(p, points, tri, part, parts, boxes, top, budget) {
 			&& boxes[q * 6 + 2] <= oz && boxes[q * 6 + 5] >= oz
 		candidates[q] = q !== p && reachesRay ? 1 : 0
 	}
-	let crossings = 0
+	const odd = new Uint8Array(parts)
 	for (let t = 0; t < part.length; t++) {
 		if (!candidates[part[t]]) {
 			continue
@@ -607,10 +622,14 @@ function insideAnother(p, points, tri, part, parts, boxes, top, budget) {
 			continue
 		}
 		if ((e2x * qx + e2y * qy + e2z * qz) * inverse > 0) {
-			crossings++
+			odd[part[t]] ^= 1
 		}
 	}
-	return crossings % 2 === 1
+	const around = []
+	for (let q = odd.indexOf(1); q !== -1; q = odd.indexOf(1, q + 1)) {
+		around.push(q)
+	}
+	return around
 }
 
 /**

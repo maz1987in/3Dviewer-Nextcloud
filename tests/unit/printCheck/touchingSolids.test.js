@@ -120,6 +120,27 @@ describe('a hollow solid with every face the wrong way round', () => {
 		expect(summary.turnedParts).toBe(1)
 	})
 
+	test.each([
+		['beside its mirrored twin, which is right', [], 2 * 936],
+		['beside its mirrored twin and a small solid', cube(2, [30, 0, 0]), 2 * 936 + 8],
+	])('keeps its hollow %s', (name, more, volume) => {
+		// The faces of a part mirrored in its file are left the wrong way round
+		const mirrored = hollow.map((triangle) => triangle.map(([x, y, z]) => [-x - 5, y, z]))
+		const { volume: left, summary, after } = repaired(together(hollow, mirrored, more))
+
+		expect(left).toBeCloseTo(volume, 3)
+		expect(summary.turnedParts).toBe(2)
+		expect(after).toMatchObject({ insideOutParts: 0, fixable: false })
+	})
+
+	test('is turned without the solids beside it that lie inside one another on purpose', () => {
+		const beside = together(cube(10, [30, 0, 0]), cube(4, [33, 3, 3]))
+		const { volume, summary } = repaired(together(hollow.map(flipped), beside))
+
+		expect(volume).toBeCloseTo(936 + 1064, 3)
+		expect(summary.turnedParts).toBe(2)
+	})
+
 	test('a solid that lies inside another on purpose is left as it is', () => {
 		const { volume, changed } = repaired(together(cube(10), cube(4, [3, 3, 3])))
 
