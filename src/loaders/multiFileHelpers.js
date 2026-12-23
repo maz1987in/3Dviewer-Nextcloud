@@ -1305,10 +1305,12 @@ export function namesAnImage(source) {
  * @param {string} filename - Its name, a path or not
  * @param {string} extension - Its extension
  * @param {string} dirPath - Its folder
+ * @param {object} [options] - Options
+ * @param {AbortSignal} [options.signal] - Stops the model's own download, and what follows it
  * @return {Promise<object>} The model and its files, see loadWithDependencies
  */
-export function loadModelWithDependencies(fileId, filename, extension, dirPath) {
-	return withSharedListings(() => loadWithDependencies(fileId, filename, extension, dirPath))
+export function loadModelWithDependencies(fileId, filename, extension, dirPath, { signal } = {}) {
+	return withSharedListings(() => loadWithDependencies(fileId, filename, extension, dirPath, { signal }))
 }
 
 /**
@@ -1316,10 +1318,12 @@ export function loadModelWithDependencies(fileId, filename, extension, dirPath) 
  * @param {string} filename - Its name, a path or not
  * @param {string} extension - Its extension
  * @param {string} dirPath - Its folder
+ * @param {object} options - See loadModelWithDependencies
+ * @param {AbortSignal} [options.signal] - Stops the model's own download
  * @return {Promise<object>} The model as a File, its dependencies, and what it names that was
  *   not found
  */
-async function loadWithDependencies(fileId, filename, extension, dirPath) {
+async function loadWithDependencies(fileId, filename, extension, dirPath, { signal }) {
 	logger.info('MultiFileHelpers', ' Loading model with dependencies:', {
 		fileId,
 		filename,
@@ -1329,7 +1333,7 @@ async function loadWithDependencies(fileId, filename, extension, dirPath) {
 
 	// Fetch main file
 	// buildFileUrl resolves to the token-keyed public route on a share page.
-	const response = await fetch(buildFileUrl(fileId))
+	const response = await fetch(buildFileUrl(fileId), { signal })
 
 	if (!response.ok) {
 		// Try to extract error message from response

@@ -1,6 +1,7 @@
 <template>
 	<div class="threedviewer-wrapper" :class="{ 'showing-progress': loadingProgress?.show, 'is-embed': embed }">
-		<canvas ref="canvas" class="threedviewer-canvas" />
+		<!-- One canvas per load: a canvas whose WebGL context was given up never gets another -->
+		<canvas :key="loadSerial" ref="canvas" class="threedviewer-canvas" />
 
 		<!-- Progress bar for loading states -->
 		<div v-if="loadingProgress?.show" class="threedviewer-progress">
@@ -419,7 +420,6 @@ export default {
 			loadFailure: null,
 			// Counts initViewer runs: a load that is no longer the latest reports nothing
 			loadSerial: 0,
-			loadingCancelled: false, // Flag to cancel ongoing loads
 			animationFrameId: null, // Track animation frame for cleanup
 			cleanupTimeoutId: null, // Track cleanup timeout for proper disposal
 			internalFilesList: [], // Store files list for Viewer API
@@ -565,21 +565,25 @@ export default {
 				// Component became active - start loading
 				logger.info('ViewerComponent', 'Instance activated via prop, starting load', { filename: this.filename })
 				this.isActive = true
-				this.loadingCancelled = false
 				this.$emit('update:loaded', false)
 				this.initViewer()
 			} else if (newActive && !oldActive && this.settled) {
 				// Component became active but already loaded, or known not to open (its message
-				// stays: the viewer is not started twice on one canvas) - ensure progress is hidden
+				// stays) - ensure progress is hidden
 				logger.info('ViewerComponent', 'Instance activated, already loaded', { filename: this.filename })
 				this.isActive = true
 				this.updateProgress(false)
+				this.resumeDrawing()
 				this.$emit('update:loaded', true)
 			} else if (!newActive && oldActive) {
-				// Component became inactive - cancel loading if in progress
+				// Component became inactive - cancel loading if in progress, and stop drawing what
+				// nobody sees: the Viewer keeps it beside the one shown
 				logger.info('ViewerComponent', 'Instance deactivated, cancelling load', { filename: this.filename })
-				this.loadingCancelled = true
+				if (!this.settled) {
+					this.loadController?.abort()
+				}
 				this.isActive = false
+				this.pauseDrawing()
 			}
 		},
 		// Watch for file changes when navigating in Viewer
@@ -588,7 +592,6 @@ export default {
 				logger.info('ViewerComponent', 'File changed, reloading viewer', { newId, oldId })
 				this.hasLoaded = false
 				this.loadFailure = null
-				this.loadingCancelled = false
 				this.initViewer()
 			}
 		},
@@ -651,8 +654,8 @@ export default {
 			this.animationFrameId = null
 		}
 
-		// Cancel any ongoing loading
-		this.loadingCancelled = true
+		// No thumbnail of a closed viewer's model
+		this.isActive = false
 
 		// Use the enhanced cleanup method
 		this.cleanupWebGLContext()
@@ -766,7 +769,7 @@ export default {
 				statuses,
 				sourceFiles,
 				// Only to notice that the load was cancelled or superseded by a later one
-				isCurrent: () => !this.loadingCancelled && this.thumbnailStatus?.statuses === statuses,
+				isCurrent: () => this.isActive && this.thumbnailStatus?.statuses === statuses,
 			})
 		},
 
@@ -778,7 +781,6 @@ export default {
 			if (!this.isActive && !this.settled) {
 				logger.info('ViewerComponent', 'Instance activated, starting load', { filename: this.filename })
 				this.isActive = true
-				this.loadingCancelled = false
 
 				// Signal that we're handling loading
 				this.$emit('update:loaded', false)
@@ -790,6 +792,7 @@ export default {
 				logger.info('ViewerComponent', 'Instance activated, already loaded', { filename: this.filename })
 				this.isActive = true
 				this.updateProgress(false)
+				this.resumeDrawing()
 				this.$emit('update:loaded', true)
 			}
 		},
@@ -1018,20 +1021,16 @@ export default {
 						if (toRaw(this.renderer) !== renderer) {
 							return
 						}
-						if (this.animationFrameId !== null) {
-							cancelAnimationFrame(this.animationFrameId)
-						}
 						// A phone turned during the session: the page's size was left alone until now
-						this.takeSize()
-						this.animate()
+						this.pauseDrawing()
+						this.resumeDrawing()
 					},
 				},
 			})
 
 			// The session draws the frames now
-			if (result.status === 'session' && this.animationFrameId !== null) {
-				cancelAnimationFrame(this.animationFrameId)
-				this.animationFrameId = null
+			if (result.status === 'session') {
+				this.pauseDrawing()
 			}
 		},
 
@@ -1117,22 +1116,19 @@ export default {
 			// since changed is dropped when it finishes
 			const load = ++this.loadSerial
 			this.loadFailure = null
+			// Each load is stopped by its own signal: when the reader moves on, when a later load
+			// takes its place, and when the viewer closes (beforeUnmount)
+			this.loadController?.abort()
+			const controller = this.loadController = new AbortController()
+			const { signal } = controller
+			const stopped = () => {
+				if (signal.aborted && load === this.loadSerial) {
+					logger.info('ViewerComponent', 'Loading cancelled', { filename: this.filename })
+					this.updateProgress(false)
+				}
+				return signal.aborted
+			}
 			try {
-				// Check if loading was cancelled before starting
-				if (this.loadingCancelled) {
-					logger.info('ViewerComponent', 'Loading cancelled before init')
-					return
-				}
-
-				// Guard against missing canvas ref (render may have failed)
-				if (!this.$refs.canvas) {
-					logger.warn('ViewerComponent', 'Canvas ref not available, waiting for next tick')
-					await this.$nextTick()
-					if (!this.$refs.canvas) {
-						throw new Error('Canvas element not available')
-					}
-				}
-
 				this.updateProgress(true, 0, this.t('threedviewer', 'Initializing 3D viewer...'), '', false)
 
 				// View in AR was for the previous model: its session ends, its file is let go
@@ -1143,24 +1139,24 @@ export default {
 				// Clean up any existing WebGL context first
 				this.cleanupWebGLContext()
 
-				// Import Three.js dynamically
-				this.updateProgress(true, 10, this.t('threedviewer', 'Loading 3D engine...'), '', false)
-
-				// Check cancellation before heavy imports
-				if (this.loadingCancelled) {
-					logger.info('ViewerComponent', 'Loading cancelled during imports')
-					this.updateProgress(false)
+				// This load's canvas
+				await this.$nextTick()
+				if (stopped()) {
 					return
 				}
+				if (!this.$refs.canvas) {
+					throw new Error('Canvas element not available')
+				}
+
+				// Import Three.js dynamically
+				this.updateProgress(true, 10, this.t('threedviewer', 'Loading 3D engine...'), '', false)
 
 				const THREE = await import(/* webpackChunkName: "three" */ 'three')
 				const { OrbitControls } = await import(/* webpackChunkName: "OrbitControls" */ 'three/examples/jsm/controls/OrbitControls.js')
 				this._THREE = THREE
 
 				// Check cancellation after imports
-				if (this.loadingCancelled) {
-					logger.info('ViewerComponent', 'Loading cancelled after imports')
-					this.updateProgress(false)
+				if (stopped()) {
 					return
 				}
 
@@ -1221,13 +1217,6 @@ export default {
 				this.followSize()
 
 				// Add lights using composable
-				// Check cancellation before creating lights
-				if (this.loadingCancelled) {
-					logger.info('ViewerComponent', 'Loading cancelled before lighting')
-					this.updateProgress(false)
-					return
-				}
-
 				this.updateProgress(true, 30, this.t('threedviewer', 'Setting up lighting...'), '', false)
 
 				// Use composable for lighting setup
@@ -1243,22 +1232,10 @@ export default {
 				// Load model
 				this.updateProgress(true, 40, this.t('threedviewer', 'Loading 3D model...'), '', false)
 
-				// Check cancellation before heavy model loading
-				if (this.loadingCancelled) {
-					logger.info('ViewerComponent', 'Loading cancelled before model download')
-					this.updateProgress(false)
-					return
-				}
-
-				const failure = await this.loadModel(THREE)
-				if (load !== this.loadSerial) {
-					return
-				}
+				const failure = await this.loadModel(THREE, controller)
 
 				// Check cancellation after model load
-				if (this.loadingCancelled) {
-					logger.info('ViewerComponent', 'Loading cancelled after model load')
-					this.updateProgress(false)
+				if (stopped()) {
 					return
 				}
 
@@ -1285,17 +1262,11 @@ export default {
 
 			} catch (err) {
 				// Don't show errors if loading was cancelled
-				if (this.loadingCancelled) {
-					logger.info('ViewerComponent', 'Loading cancelled, ignoring error')
-					this.updateProgress(false)
+				if (stopped()) {
 					return
 				}
 
 				logger.error('ViewerComponent', 'Error initializing viewer', err)
-				// A newer load owns the progress and the message
-				if (load !== this.loadSerial) {
-					return
-				}
 				this.updateProgress(false)
 				// Said here, as a model that did not open is: in Files, an error emitted would
 				// become Nextcloud's "Error loading", and a public page hears none
@@ -1313,8 +1284,9 @@ export default {
 		 * @param {number|string} fileId - File id the calling load started with
 		 * @param {?Map<number, object>} statuses - Thumbnail status the calling load
 		 *   received before downloading
+		 * @param {AbortController} controller - Stops the calling load
 		 */
-		async loadModelWithFiles(result, THREE, fallbackExtension, fileId, statuses) {
+		async loadModelWithFiles(result, THREE, fallbackExtension, fileId, statuses, controller) {
 			try {
 				logger.info('ViewerComponent', 'Loading model with files', {
 					mainFile: result.mainFile.name,
@@ -1329,9 +1301,6 @@ export default {
 					? mainName.split('.').pop().toLowerCase()
 					: (fallbackExtension || '').toLowerCase()
 
-				// Closing the viewer ends what a loader has running (beforeUnmount)
-				this.loadController = new AbortController()
-
 				// Create a mock context for multi-file loading
 				const context = {
 					THREE,
@@ -1339,7 +1308,7 @@ export default {
 					renderer: this.renderer,
 					fileId,
 					fileName: mainName,
-					abortController: this.loadController,
+					abortController: controller,
 					additionalFiles: result.dependencies, // Pass dependencies to loader
 					applyWireframe: (enabled) => this.applyWireframe(enabled),
 					ensurePlaceholderRemoved: () => removePlaceholders(this.scene),
@@ -1351,6 +1320,7 @@ export default {
 				// Load model using the registry
 				const { loadModelByExtension } = await import('../loaders/registry.js')
 				const modelResult = await loadModelByExtension(extension, arrayBuffer, context)
+				controller.signal.throwIfAborted()
 
 				if (modelResult && modelResult.object3D) {
 					this.modelRoot = modelResult.object3D
@@ -1441,10 +1411,12 @@ export default {
 		/**
 		 * Load a 3D model from file ID
 		 * @param {object} THREE - Three.js module
+		 * @param {AbortController} controller - Stops this load: its download and its loader
 		 * @return {Promise<?object>} Why it did not open (createErrorState), or nothing when it
 		 *   opened or the load was cancelled
 		 */
-		async loadModel(THREE) {
+		async loadModel(THREE, controller) {
+			const { signal } = controller
 			try {
 				// Extract extension from filename
 				const extension = this.effectiveFilename.split('.').pop().toLowerCase()
@@ -1465,6 +1437,7 @@ export default {
 				if (this.enableThumbnails) {
 					thumbnailLoad.statuses = await awaitStatusBeforeDownload({ fileId, extension })
 				}
+				signal.throwIfAborted()
 				const statuses = thumbnailLoad.statuses
 
 				logger.info('ViewerComponent', 'Loading model', {
@@ -1495,19 +1468,21 @@ export default {
 							this.effectiveFilename,
 							extension,
 							dirPath,
+							{ signal },
 						)
+						signal.throwIfAborted()
 
 						logger.info('ViewerComponent', 'Multi-file loading successful', { mainFile: result.mainFile?.name })
 
 						// Process the result and load the model
-						await this.loadModelWithFiles(result, THREE, extension, fileId, statuses)
+						await this.loadModelWithFiles(result, THREE, extension, fileId, statuses, controller)
 						return
 
 					} catch (error) {
 						// The model's own download, or the model itself, says why: loaded on
 						// its own, it would fail the same way, as would one the browser has no
 						// room for
-						if (isModelError(error) || outOfMemory(error) || this.loadController?.signal.aborted) {
+						if (isModelError(error) || outOfMemory(error) || signal.aborted) {
 							throw error
 						}
 						logger.warn('ViewerComponent', 'Multi-file loading failed, falling back to single-file', error)
@@ -1520,9 +1495,6 @@ export default {
 				this.updateProgress(true, 0, this.t('threedviewer', 'Downloading model...'), this.filename, false)
 				// buildFileUrl resolves to the token-keyed public endpoint on a share
 				// page, where the session-authenticated route below would 404.
-				// Closing the viewer stops the download and a scan's reader (beforeUnmount)
-				this.loadController = new AbortController()
-				const { signal } = this.loadController
 				const response = await fetch(buildFileUrl(fileId), { signal })
 
 				if (!response.ok) {
@@ -1599,7 +1571,7 @@ export default {
 					wireframe: false,
 					fileExtension: extension,
 					fileName: this.effectiveFilename,
-					abortController: this.loadController,
+					abortController: controller,
 					applyWireframe: (enabled) => {
 						// Simple wireframe toggle implementation
 						this.scene.traverse((child) => {
@@ -1616,6 +1588,7 @@ export default {
 				// Load model using registry
 				this.updateProgress(true, 60, this.t('threedviewer', 'Parsing 3D model...'), extension.toUpperCase(), false)
 				const result = await loadModelByExtension(extension, arrayBuffer, context)
+				signal.throwIfAborted()
 
 				if (result && result.object3D) {
 					// A scan or splat, turned to its format's up before it is shown
@@ -1623,6 +1596,7 @@ export default {
 					if (cloud) {
 						const { applyUp } = await import('../pointclouds/upAxis.js')
 						applyUp(result.object3D, cloud.up)
+						signal.throwIfAborted()
 					}
 					// Add loaded model to scene
 					this.updateProgress(true, 80, this.t('threedviewer', 'Adding model to scene...'), '', false)
@@ -1686,8 +1660,12 @@ export default {
 				}
 
 			} catch (err) {
+				// initViewer puts the progress of a stopped load away, unless a later one has it
+				if (signal.aborted) {
+					return null
+				}
 				this.updateProgress(false)
-				if (err?.name === 'AbortError' || this.loadingCancelled) {
+				if (err?.name === 'AbortError') {
 					return null
 				}
 				logger.error('ViewerComponent', 'Error loading model', err)
@@ -2003,6 +1981,25 @@ export default {
 			this.drawFrame()
 		},
 
+		/** Stop the page's own frames: out of sight, or while a View in AR session draws them. */
+		pauseDrawing() {
+			if (this.animationFrameId !== null) {
+				cancelAnimationFrame(this.animationFrameId)
+				this.animationFrameId = null
+			}
+		},
+
+		/** Draw again after pauseDrawing, at the size of the room there is now. */
+		resumeDrawing() {
+			if (!this.hasLoaded || !this.isActive || this.animationFrameId !== null || this.renderer?.xr?.isPresenting) {
+				return
+			}
+			// An animation goes on from where it stopped, not from where it would have been
+			this.lastAnimationTime = 0
+			this.takeSize()
+			this.animate()
+		},
+
 		/**
 		 * Draw one frame: the page's loop does each frame, and a View in AR session does
 		 * while it runs (without the orbit controls, as the phone is the camera then).
@@ -2104,25 +2101,9 @@ export default {
 			if (this.renderer) {
 				this.cleanup()
 
-				// Force WebGL context recreation to clear immutable textures
-				const canvas = this.renderer.domElement
-				if (canvas && canvas.parentNode) {
-					// Remove canvas from DOM temporarily
-					const parent = canvas.parentNode
-					parent.removeChild(canvas)
-
-					// Force context loss
-					const context = this.renderer.getContext()
-					if (context && context.getExtension) {
-						const loseContext = context.getExtension('WEBGL_lose_context')
-						if (loseContext) {
-							loseContext.loseContext()
-						}
-					}
-
-					// Re-add canvas to DOM
-					parent.appendChild(canvas)
-				}
+				// Give the context up now, as a browser allows only a few; the next load has a
+				// canvas of its own
+				this.renderer.getContext()?.getExtension?.('WEBGL_lose_context')?.loseContext()
 
 				// Dispose renderer completely
 				this.renderer.dispose()
