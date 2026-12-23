@@ -15,8 +15,8 @@
 # a browser and a built bundle in one job, and it runs a single server version, where that
 # one fans out over the supported range.
 #
-# What is packaged below is what release.yml packages. If one list of exclusions changes, change
-# the other: the point is to run what users get.
+# The app is packed by scripts/package-app.sh, as release.yml packs it: the point is to run what
+# users get, and to hear here, not at the release, that it outgrew what the App Store accepts.
 #
 # SPDX-License-Identifier: MIT
 
@@ -197,23 +197,9 @@ jobs:
       # /apps/threedviewer/ URLs would happen to resolve in.
       - name: Install the app into custom_apps
         run: |
-          mkdir -p custom_apps/threedviewer
-          rsync -a threedviewer-src/ custom_apps/threedviewer/ \
-            --exclude ".git/" \
-            --exclude ".github/" \
-            --exclude "node_modules/" \
-            --exclude "tests/" \
-            --exclude "test-results/" \
-            --exclude "playwright-report/" \
-            --exclude "blob-report/" \
-            --exclude "docs/" \
-            --exclude "docker/" \
-            --exclude "scripts/" \
-            --exclude "vendor-bin/" \
-            --exclude "dist/" \
-            --exclude "threedviewer-app/" \
-            --exclude "threedviewer-*/" \
-            --exclude "*.map"
+          (cd threedviewer-src && sh scripts/package-app.sh threedviewer app.tar.gz)
+          mkdir -p custom_apps
+          tar -xzf threedviewer-src/app.tar.gz -C custom_apps
           # The shipped apps root stays read-only and the writable one is custom_apps/, as in
           # the official Docker image and on any server that installs apps from the store.
           cat > config/apps.config.php <<'PHP'

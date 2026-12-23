@@ -138,7 +138,7 @@ URLs hard-coded to `/apps/threedviewer/` on an App Store install (#188), rhino3d
 `new Function` blocked by the CSP (#204), and the navigation icon 404ing on `custom_apps` (#211).
 
 `tests/e2e-nextcloud/` runs a browser against a real Nextcloud server with the app installed in
-`custom_apps/threedviewer`, built from the branch and packaged as `release.yml` packages it. It has
+`custom_apps/threedviewer`, built from the branch and packed by `scripts/package-app.sh`, as `release.yml` packs it. It has
 its own config (`tests/e2e-nextcloud/playwright.config.ts`); the root config ignores the directory.
 
 What it does:
