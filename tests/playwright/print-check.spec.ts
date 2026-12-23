@@ -7,6 +7,10 @@ import { test, expect, type Page } from '@playwright/test'
 import fs from 'fs'
 import { startServer, openViewer } from './helpers/viewerServer'
 
+// The next test's page can take over 30 s to open on a loaded CI runner, while the browser clears
+// the big model before it. A test's own test.slow() comes too late for that: it runs after
+test.describe.configure({ timeout: 60000 })
+
 /** An ASCII STL from boxes given as [min, max] corners. */
 function boxesStl(boxes: Array<[number[], number[]]>): string {
 	const facets: string[] = []
