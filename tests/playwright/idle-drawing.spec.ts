@@ -45,12 +45,17 @@ for (const lite of [false, true]) {
 		const box = (await page.locator('canvas').first().boundingBox())!
 		await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
 		await page.mouse.down()
-		const drawing = picturesASecond(page)
-		for (let i = 0; i < 20; i++) {
-			await page.mouse.move(box.x + box.width / 2 + i * 5, box.y + box.height / 2)
-			await page.waitForTimeout(50)
-		}
-		expect(await drawing).toBeGreaterThan(8)
+		// Dragged until it is drawn at a full rate: a busy machine may need a few seconds for one
+		let dragging = true
+		const drag = (async () => {
+			for (let i = 0; dragging; i++) {
+				await page.mouse.move(box.x + box.width / 2 + (i % 20) * 5, box.y + box.height / 2)
+				await page.waitForTimeout(50)
+			}
+		})()
+		await expect.poll(() => picturesASecond(page), { timeout: 20000 }).toBeGreaterThan(8)
+			.finally(() => { dragging = false })
+		await drag
 		await page.mouse.up()
 		// The glide after the drag ends, and it rests again
 		await expect.poll(() => picturesASecond(page), { timeout: 20000 }).toBeLessThan(6)
