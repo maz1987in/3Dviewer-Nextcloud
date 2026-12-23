@@ -284,6 +284,7 @@ import { logger } from '../utils/logger.js'
 import { createErrorState, downloadError, graphicsError, isModelError, outOfMemory } from '../utils/error-handler.js'
 import { computeCameraFit } from '../thumbnails/cameraFit.js'
 import { isFlatDrawing } from '../drawings/drawing.js'
+import { steerAsDrawing, steerAsModel } from '../drawings/drawingControls.js'
 import { downloadVersion, versionOf } from '../utils/openedVersion.js'
 import { buildViewUrl, cameraFromScene, cameraToScene, isUsableCamera, takeViewFromUrl, viewerLinkBase } from '../utils/viewLink.js'
 import { copyText } from '../utils/clipboard.js'
@@ -1810,6 +1811,11 @@ export default {
 					return
 				}
 				const cameraDistance = this.placeCamera(fit)
+				if (isFlatDrawing(object)) {
+					steerAsDrawing(this.controls, center.z)
+				} else {
+					steerAsModel(this.controls)
+				}
 
 				logger.info('ViewerComponent', 'Camera fitted to model', {
 					size: { x: size.x.toFixed(2), y: size.y.toFixed(2), z: size.z.toFixed(2) },

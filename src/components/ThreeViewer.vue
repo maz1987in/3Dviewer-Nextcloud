@@ -973,6 +973,8 @@
 			:visible="showController"
 			:persist-position="persistControllerPosition"
 			:is-mobile="isMobile"
+			:panOnly="slidesOnly"
+			@recentre="camera.recentreDrawing"
 			@camera-rotate="handleControllerRotate"
 			@camera-zoom="handleControllerZoom"
 			@cameraPan="handleControllerPan"
@@ -3370,6 +3372,12 @@ export default {
 			}
 		})
 		watch(() => comparison.comparisonMode.value, (active) => emit('comparison-active', active))
+		// A drawing slides and is never tilted, but for a model beside it that has to be turned
+		watch(() => comparison.comparisonModel.value, (compared) => camera.steerBeside(compared))
+		const slidesOnly = computed(() => {
+			const compared = comparison.comparisonModel.value
+			return isFlatDrawing(modelRoot.value) && (!compared || isFlatDrawing(compared))
+		})
 
 		const printCheckActive = computed(() => printCheck.value?.active.value ?? false)
 		// The wall thickness under the pointer, in mm, once a check has run
@@ -6050,6 +6058,7 @@ export default {
 			grid,
 			axes,
 			modelRoot,
+			slidesOnly,
 			pointCloud,
 			setColourBy,
 			setPointSize,

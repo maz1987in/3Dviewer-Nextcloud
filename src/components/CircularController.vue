@@ -36,8 +36,9 @@
 					<div class="ring-hole" aria-hidden="true" />
 				</div>
 
-				<!-- Central cube gizmo (Three.js canvas is inserted here) -->
+				<!-- Central cube gizmo (Three.js canvas is inserted here); a drawing is not turned -->
 				<div
+					v-show="!panOnly"
 					ref="cubeContainerRef"
 					class="cube-container"
 					:style="cubeStyle"
@@ -66,6 +67,7 @@
 					class="rail-btn"
 					:class="{ active: !isPanningMode }"
 					:aria-pressed="String(!isPanningMode)"
+					:disabled="panOnly"
 					:aria-label="t('threedviewer', 'Rotate mode')"
 					:title="t('threedviewer', 'Rotate mode')"
 					@click.stop="setRotateMode">
@@ -165,8 +167,14 @@ export default {
 			type: Boolean,
 			default: true,
 		},
+
+		// What is open is a flat drawing, which the ring slides and nothing turns
+		panOnly: {
+			type: Boolean,
+			default: false,
+		},
 	},
-	emits: ['camera-rotate', 'camera-zoom', 'snap-to-view', 'position-changed', 'nudge-camera', 'cameraPan', 'testPan'],
+	emits: ['camera-rotate', 'camera-zoom', 'snap-to-view', 'position-changed', 'nudge-camera', 'cameraPan', 'testPan', 'recentre'],
 	setup(props, { emit }) {
 		// Refs
 		const controllerRef = ref(null)
@@ -700,6 +708,10 @@ export default {
 			wakeFromIdle()
 		}
 
+		watch(() => props.panOnly, (panOnly) => {
+			isPanningMode.value = panOnly
+		}, { immediate: true })
+
 		/**
 		 * Arrow keys steer a focused ring.
 		 *
@@ -1070,6 +1082,11 @@ export default {
 		 * Reset camera panning to original position
 		 */
 		const resetPanning = () => {
+			// Looking at another point from the same place would tilt a drawing
+			if (props.panOnly) {
+				emit('recentre')
+				return
+			}
 			if (props.mainCamera && props.mainControls) {
 				try {
 				// Only reset the target (panning) to center, keep camera distance and angle

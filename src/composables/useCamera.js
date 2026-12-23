@@ -11,6 +11,7 @@ import { throttle } from '../utils/mathHelpers.js'
 import { pushAll } from '../utils/arrayHelpers.js'
 import { DEFAULT_CAMERA_FOV } from '../config/cameraDefaults.js'
 import { isFlatDrawing } from '../drawings/drawing.js'
+import { steerAsDrawing, steerAsModel, steersDrawing, stopGliding } from '../drawings/drawingControls.js'
 import { computeCameraFit, facingHeight, TOOLBAR_MARGIN } from '../thumbnails/cameraFit.js'
 
 // CRITICAL FIX: Patch Object3D.updateMatrixWorld to prevent crashes from undefined matrices
@@ -247,6 +248,45 @@ export function useCamera() {
 		}
 	}
 
+	// Where the sheet of the drawing the camera was fitted to is, null for any other model, and
+	// whether a model that is no drawing stands beside it
+	let drawingPlane = null
+	let besideModel = false
+
+	/** Slide a flat drawing, and turn anything else. Auto-rotate turns a drawing while it is on. */
+	const steer = () => {
+		if (!controls.value) {
+			return
+		}
+		if (drawingPlane !== null && !besideModel && !autoRotateEnabled.value) {
+			steerAsDrawing(controls.value, drawingPlane)
+		} else {
+			steerAsModel(controls.value)
+		}
+	}
+
+	/**
+	 * Steer for the model compared with the open one: a drawing is turned again while a model
+	 * that is not flat stands beside it.
+	 *
+	 * @param {?THREE.Object3D} other - The compared model, or null when there is none
+	 */
+	const steerBeside = (other) => {
+		besideModel = Boolean(other) && !isFlatDrawing(other)
+		steer()
+	}
+
+	/** Slide a drawing back to its middle, at the zoom it is seen at. */
+	const recentreDrawing = () => {
+		if (!controls.value || !baselineTarget.value) {
+			return
+		}
+		stopGliding(controls.value)
+		camera.value.position.add(baselineTarget.value).sub(controls.value.target)
+		controls.value.target.copy(baselineTarget.value)
+		controls.value.update()
+	}
+
 	/**
 	 * Setup mobile-specific controls
 	 */
@@ -359,9 +399,12 @@ export function useCamera() {
 
 			// Update controls target and controls
 			if (controls.value) {
+				steerAsModel(controls.value)
 				controls.value.target.copy(center)
 				controls.value.update()
 				controls.value.enabled = true
+				drawingPlane = facing ? center.z : null
+				steer()
 			}
 
 			// Update camera near/far planes
@@ -482,6 +525,7 @@ export function useCamera() {
 		if (!camera.value || !controls.value) return
 
 		try {
+			stopGliding(controls.value)
 			if (baselineCameraPos.value && baselineTarget.value) {
 				camera.value.position.copy(baselineCameraPos.value)
 				controls.value.target.copy(baselineTarget.value)
@@ -1749,6 +1793,7 @@ export function useCamera() {
 		// Update OrbitControls settings based on auto-rotate state
 		if (controls.value) {
 			if (autoRotateEnabled.value) {
+				steer()
 				// Disable rotation and pan when auto-rotating, but keep zoom enabled
 				controls.value.enableRotate = false
 				controls.value.enablePan = false
@@ -1759,6 +1804,7 @@ export function useCamera() {
 				controls.value.enableRotate = true
 				controls.value.enablePan = true
 				controls.value.enableZoom = true
+				steer()
 				logger.info('useCamera', 'Auto-rotate disabled - OrbitControls fully re-enabled')
 			}
 		}
@@ -1890,6 +1936,16 @@ export function useCamera() {
 			const currentPos = camera.value.position.clone()
 			const relativePos = currentPos.sub(modelCenter.value)
 			const currentDistance = relativePos.length()
+
+			// A drawing slides instead, as far as the turn would have carried the camera
+			if (steersDrawing(controls.value)) {
+				const reach = camera.value.position.distanceTo(controls.value.target)
+				const slide = new THREE.Vector3(-deltaX * reach, deltaY * reach, 0)
+				camera.value.position.add(slide)
+				controls.value.target.add(slide)
+				controls.value.update()
+				return
+			}
 
 			// Update distance if it changed
 			if (currentDistance > 0.1) {
@@ -2129,6 +2185,8 @@ export function useCamera() {
 		fitBothModelsToView,
 		resetView,
 		fitToView,
+		steerBeside,
+		recentreDrawing,
 		toggleAutoRotate,
 		setAutoRotateSpeed,
 		setZoomSpeed,
