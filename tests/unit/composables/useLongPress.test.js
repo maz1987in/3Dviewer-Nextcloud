@@ -55,6 +55,35 @@ test('a finger lifted, or a press the browser takes over, does not', () => {
 	expect(onPress).not.toHaveBeenCalled()
 })
 
+// The page can be busy drawing while the finger is down, and hears of it lifting before its
+// own timer has had a turn: how long the finger was down is in the events' times
+test('a finger held long enough on a busy page presses as it lifts, and one held less does not', () => {
+	press.down({ ...touch(), timeStamp: 1000 }, 'row-3')
+	press.up({ ...touch(), timeStamp: 1650 })
+	expect(onPress).toHaveBeenCalledWith('row-3')
+	expect(press.held()).toBe(false)
+	expect(press.takeClick()).toBe(true)
+
+	press.down({ ...touch(), timeStamp: 3000 }, 'row-4')
+	press.up({ ...touch(), timeStamp: 3300 })
+	jest.advanceTimersByTime(1000)
+	expect(press.takeClick()).toBe(false)
+
+	// One that scrolled, however long it was down
+	press.down({ ...touch(), timeStamp: 5000 }, 'row-5')
+	press.move(touch(0, 40))
+	press.up({ ...touch(0, 40), timeStamp: 6000 })
+	expect(onPress).toHaveBeenCalledTimes(1)
+})
+
+test('a hold already heard is not heard again as the finger lifts', () => {
+	press.down({ ...touch(), timeStamp: 1000 }, 'row-3')
+	jest.advanceTimersByTime(500)
+	press.up({ ...touch(), timeStamp: 1650 })
+	expect(onPress).toHaveBeenCalledTimes(1)
+	expect(press.takeClick()).toBe(true)
+})
+
 test('the click a hold leaves behind is taken once, and only after a hold', () => {
 	press.down(touch(), 'row-3')
 	press.cancel()
