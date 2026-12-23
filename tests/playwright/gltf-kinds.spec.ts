@@ -50,6 +50,40 @@ for (const { name, strongest, model } of KINDS) {
 	})
 }
 
+test('a file that ends in the middle of a triangle opens, and is measured without it', async ({ page }) => {
+	const corners = Buffer.from(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1]).buffer)
+	const triangles = Buffer.from(new Uint16Array([0, 2, 1, 0, 1, 3, 1]).buffer)
+	const model = {
+		id: 9510,
+		name: 'cut-short.gltf',
+		body: Buffer.from(JSON.stringify({
+			asset: { version: '2.0' },
+			scene: 0,
+			scenes: [{ nodes: [0] }],
+			nodes: [{ mesh: 0 }],
+			meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1 }] }],
+			accessors: [
+				{ bufferView: 0, componentType: 5126, count: 4, type: 'VEC3', min: [0, 0, 0], max: [1, 1, 1] },
+				{ bufferView: 1, componentType: 5123, count: 7, type: 'SCALAR' },
+			],
+			bufferViews: [
+				{ buffer: 0, byteLength: corners.length },
+				{ buffer: 0, byteOffset: corners.length, byteLength: triangles.length },
+			],
+			buffers: [{
+				byteLength: corners.length + triangles.length,
+				uri: `data:application/octet-stream;base64,${Buffer.concat([corners, triangles]).toString('base64')}`,
+			}],
+		})),
+	}
+
+	const { errors } = await openViewer(page, server.url, model, { user: 'alice', openPanel: false })
+
+	const [part] = await page.evaluate(() => (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer.modelStats.perMesh)
+	expect(part).toMatchObject({ faces: 2, surfaceArea: 1, boundaryEdges: 4 })
+	expect(errors).toEqual([])
+})
+
 test('specular-glossiness: the glossiness texture becomes roughness where it was', async ({ page }) => {
 	await openViewer(page, server.url, KINDS[0].model, { user: 'alice', openPanel: false })
 

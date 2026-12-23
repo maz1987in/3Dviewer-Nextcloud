@@ -53,6 +53,24 @@ test.each([
 	expect(stats.watertight).toBe(watertight)
 })
 
+test.each([
+	['a second triangle of one corner', [0, 2, 1, 0], [0, 2, 1]],
+	['a third triangle of one corner', [0, 2, 1, 0, 1, 3, 1], [0, 2, 1, 0, 1, 3]],
+	['a second triangle of two corners', [0, 2, 1, 0, 1], [0, 2, 1]],
+])('%s, which is never drawn, is left out', (name, index, whole) => {
+	const stats = computeMeshStats(new THREE.Mesh(indexed(CORNERS, index)))
+
+	expect(stats).toEqual(computeMeshStats(new THREE.Mesh(indexed(CORNERS, whole))))
+	expect(stats.surfaceArea).toBeGreaterThan(0)
+})
+
+test('corners without an index that make no whole triangle are left out too', () => {
+	const geometry = new THREE.BufferGeometry()
+	geometry.setAttribute('position', new THREE.Float32BufferAttribute(CORNERS.slice(0, 12), 3))
+
+	expect(computeMeshStats(new THREE.Mesh(geometry)).surfaceArea).toBeCloseTo(0.5)
+})
+
 test('no map entry is made for each edge, which is what made a large model freeze the page', () => {
 	const set = jest.spyOn(Map.prototype, 'set')
 	computeMeshStats(new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 20, 20)))

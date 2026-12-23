@@ -193,7 +193,8 @@ export const computeMeshStats = (mesh) => {
 	const matrix = mesh.matrixWorld
 
 	const index = geo.index
-	const triCount = index ? index.count / 3 : pos.count / 3
+	// Whole triangles, as they are drawn: a file can end in the middle of one
+	const triCount = Math.floor((index ? index.count : pos.count) / 3)
 
 	const vA = new THREE.Vector3()
 	const vB = new THREE.Vector3()
@@ -210,7 +211,7 @@ export const computeMeshStats = (mesh) => {
 	// either side: sorted, an edge's uses are neighbours, which counts them several times
 	// faster than a map of a large mesh's edges would.
 	const canCheckWatertight = !!index && triCount <= WATERTIGHT_MAX_TRIANGLES
-	const edges = canCheckWatertight ? new Float64Array(Math.ceil(triCount) * 3) : null
+	const edges = canCheckWatertight ? new Float64Array(triCount * 3) : null
 	let edgeCount = 0
 	const addEdge = (u, v) => {
 		edges[edgeCount++] = u < v ? u * pos.count + v : v * pos.count + u
@@ -256,7 +257,8 @@ export const computeMeshStats = (mesh) => {
 		edges.sort()
 		let boundary = 0
 		let nonManifold = 0
-		for (let start = 0, end = 0; start < edgeCount; start = end) {
+		for (let start = 0, end; start < edgeCount; start = end) {
+			end = start + 1
 			while (end < edgeCount && edges[end] === edges[start]) {
 				end++
 			}
