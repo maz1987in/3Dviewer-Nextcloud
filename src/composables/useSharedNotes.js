@@ -88,10 +88,10 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 	/**
 	 * @param {object} context - the api, generation, root and place an item was made with
 	 * @return {object} its itemApi entry, with how its text saves stand: the text the server
-	 *   is known to have, the one being sent, those sent whose answer has not come, and which
-	 *   save is the latest
+	 *   is known to have, the one being sent, those sent whose answer has not come, which
+	 *   save is the latest, and the one sent as the page was put away
 	 */
-	const recordOf = (context) => ({ serverText: undefined, sending: null, sent: new Set(), turn: 0, saving: null, again: false, ...context })
+	const recordOf = (context) => ({ serverText: undefined, sending: null, sent: new Set(), turn: 0, saving: null, again: false, leaving: null, ...context })
 
 	const tools = { annotation, measurement }
 
@@ -204,7 +204,14 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 
 	const failed = (item, title, gen, { state = 'failed', message = t('threedviewer', 'Use Retry in the panel to try again.') } = {}) => {
 		item.meta.saveState = state
-		if (!isCurrent(gen)) return
+		if (!isCurrent(gen)) {
+			// Its card is gone with its file, and nothing will send the text again: what was
+			// typed is said along with why, until it is dismissed, so it can be kept
+			if (UNDECIDED.includes(state)) {
+				notify({ type: 'error', title, message: `${message}\n${expandMentions(item.text, item.meta.mentions)}`, timeout: 0 })
+			}
+			return
+		}
 		status.value = 'error'
 		notify({ type: 'error', title, message })
 	}
@@ -275,7 +282,12 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 			}
 			settleStatus(gen)
 		} catch (error) {
-			if (item.meta.deleted || turn !== record.turn) {
+			if (turn !== record.turn) {
+				return
+			}
+			if (item.meta.deleted) {
+				// Nothing left to save, and nothing else will say so
+				settleStatus(gen)
 				return
 			}
 			const theirs = changedNote(error)
@@ -320,6 +332,11 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 		record.again = true
 		record.saving ??= (async () => {
 			while (record.again && canSend(item)) {
+				if (record.leaving) {
+					// The page was only hidden, not closed
+					await record.leaving
+					continue
+				}
 				record.again = false
 				await sendText(item, record)
 			}
@@ -376,6 +393,7 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 		} catch (error) {
 			logger.warn('useSharedNotes', 'Note save failed', { type: noteType(kind, item), error: error?.message })
 			if (item.meta.deleted) {
+				settleStatus(gen)
 				return
 			}
 			failed(item, t('threedviewer', 'Note not saved'), gen)
@@ -483,7 +501,8 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 	 * Another file is being opened: its notes go now, not when the next file's have loaded.
 	 * A text edit still waiting is sent to the file it was typed on; what answers for the
 	 * file being left from now on (a list still on its way, a save that fails) neither
-	 * draws on the next one nor speaks for it.
+	 * draws on the next one nor speaks for it. Only a text refused because of what somebody
+	 * else did to its note is still told of: it is kept nowhere else.
 	 *
 	 * @return {number} the generation the next notes belong to
 	 */
@@ -642,11 +661,24 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 		waiting.forEach(({ timer }) => clearTimeout(timer))
 		textTimers.clear()
 		// And what is under way: a page takes its open requests with it
-		const items = new Set([...waiting.map(({ item }) => item), ...listed().filter((item) => itemApi.get(item)?.sending)])
-		for (const item of items) {
-			if (canSend(item) && itemApi.get(item)?.where) {
-				sendText(item, itemApi.get(item), true)
+		const underWay = listed().map(live).filter((item) => (itemApi.get(item)?.sending ?? null) !== null)
+		for (const item of new Set([...waiting.map((pending) => pending.item), ...underWay])) {
+			const record = itemApi.get(item)
+			// A page that closes is hidden first, then put away: the text may have gone already
+			if (!canSend(item) || !record?.where || (record.leaving && record.sending === item.text)) {
+				continue
 			}
+			record.again = false
+			const sent = sendText(item, record, true).then(() => {
+				if (record.leaving === sent) {
+					record.leaving = null
+				}
+				// Refused for an earlier save from here, or typed on since: the page is still open
+				if (record.again) {
+					saveText(item)
+				}
+			})
+			record.leaving = sent
 		}
 	}
 

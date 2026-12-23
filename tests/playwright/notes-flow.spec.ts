@@ -170,6 +170,7 @@ test.describe('the list and the model', () => {
 		const { x, y } = await middle(page)
 		await expect.poll(async () => Math.hypot((await onPage(page, 5)).x - x, (await onPage(page, 5)).y - y)).toBeLessThan(2)
 		await page.mouse.move(x, y)
+		// One step at a time, and often: left to itself the poll slows to one a second
 		await expect.poll(async () => {
 			await page.mouse.wheel(0, -200)
 			return page.evaluate((key) => {
@@ -177,7 +178,7 @@ test.describe('the list and the model', () => {
 				const camera = viewer.camera.camera?.value ?? viewer.camera.camera
 				return camera.position.distanceTo(viewer.annotation.annotations.value[0].point)
 			}, viewerOf)
-		}, { timeout: 30_000 }).toBeLessThan(3)
+		}, { timeout: 60_000, intervals: [50] }).toBeLessThan(3)
 		// Sized to the model alone it would be over 50 px here
 		await expect.poll(height).toBeLessThan(34)
 		expect(await height()).toBeGreaterThan(30)
@@ -188,8 +189,8 @@ test.describe('what was written', () => {
 	const field = (page: Page, id: number) => page.locator(`.annotation-item[data-note-id="${id}"] .annotation-text-input`)
 	const texts = (sent: Sent[]) => sent.filter((call) => call.method === 'PATCH').map((call) => call.body.payload.text)
 
-	test('just before the page is left is saved', async ({ page }) => {
-		// What a page sends as it goes is past Playwright's routes by then, so a server hears it
+	/** A server that keeps the texts it hears: what a page sends as it goes is past Playwright's routes by then */
+	const listening = async () => {
 		const heard: string[] = []
 		const front = http.createServer(async (req, res) => {
 			if (req.method === 'PATCH') {
@@ -204,13 +205,51 @@ test.describe('what was written', () => {
 			res.end(Buffer.from(await answer.arrayBuffer()))
 		})
 		await new Promise<void>((resolve) => { front.listen(0, '127.0.0.1', resolve) })
-		const { sent } = await openWithNotes(page, `http://127.0.0.1:${(front.address() as AddressInfo).port}/`, [annotation(1, 'Hole')])
+		return { front, heard, url: `http://127.0.0.1:${(front.address() as AddressInfo).port}/` }
+	}
+
+	test('just before the page is left is saved', async ({ page }) => {
+		const { front, heard, url } = await listening()
+		const { sent } = await openWithNotes(page, url, [annotation(1, 'Hole')])
 		await turnOn(page, /^Annotation/)
 		await field(page, 1).fill('Hole is 6 mm')
 		expect(texts(sent)).toEqual([])
 		await page.goto('about:blank')
 		await expect.poll(() => [...heard, ...texts(sent)]).toEqual(['Hole is 6 mm'])
 		front.close()
+	})
+
+	test('while an earlier save is still under way is saved when the page is left', async ({ page }) => {
+		const { front, heard, url } = await listening()
+		await openWithNotes(page, url, [annotation(1, 'Hole')])
+		// A save the server never answers
+		const held: string[] = []
+		await page.route(/\/api\/notes\//, (route) => {
+			if (route.request().method() !== 'PATCH') return route.fallback()
+			held.push(route.request().postDataJSON().payload.text)
+		})
+		await turnOn(page, /^Annotation/)
+		await field(page, 1).fill('Hole is 6 mm')
+		await expect.poll(() => held).toEqual(['Hole is 6 mm'])
+		await field(page, 1).fill('Hole is 6 mm, reamed to H7')
+		// Past the wait for more typing: the text now waits for the save alone
+		await page.waitForTimeout(1000)
+		await page.goto('about:blank')
+		await expect.poll(() => [...held, ...heard]).toContain('Hole is 6 mm, reamed to H7')
+		front.close()
+	})
+
+	test('and refused once another file is open is still told of', async ({ page }) => {
+		const notes = [annotation(1, 'Hole')]
+		await openWithNotes(page, server.url, notes)
+		await turnOn(page, /^Annotation/)
+		notes[0].payload = { ...notes[0].payload, text: 'Hole, 6 mm as agreed' }
+		await field(page, 1).fill('Hole is 7 mm')
+		await page.evaluate((key) => (window as any)[key].$.subTree.component.proxy.$refs.viewer.sharedNotes.leave(), viewerOf)
+		const toast = page.locator('.toast.error')
+		await expect(toast).toContainText('Somebody else has changed this note, so your change was not saved.')
+		await expect(toast).toContainText('Hole is 7 mm')
+		expect(notes[0].payload.text).toBe('Hole, 6 mm as agreed')
 	})
 
 	test('and could not be saved makes the browser ask before the page is left', async ({ page }) => {
