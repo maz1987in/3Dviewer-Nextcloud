@@ -855,6 +855,8 @@ OC.L10N.register(
     "Show all" : "全部顯示",
     "Show diff overlay" : "顯示差異面板",
     "Show notes" : "顯示備註",
+    "Show on the model" : "在模型上顯示",
+    "Show on the model: {name}" : "在模型上顯示：{name}",
     "Show only these parts" : "僅顯示這些零件",
     "Show only this part" : "僅顯示此零件",
     "Show or hide coordinate axes (Red=X, Green=Y, Blue=Z)." : "顯示或隱藏座標軸（紅色 = X，綠色 = Y，藍色 = Z）。",

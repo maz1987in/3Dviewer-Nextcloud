@@ -759,9 +759,14 @@
 						@click="onNoteCardClick(m)">
 						<div class="canvas-panel-card-header">
 							<!-- Distances and angles are numbered separately -->
-							<span class="canvas-panel-card-title">{{ m.type === 'angle'
-								? t('threedviewer', 'Angle {number}', { number: measurementNumber.get(m.id) })
-								: `${t('threedviewer', 'Measurement')} ${measurementNumber.get(m.id)}` }}</span>
+							<span class="canvas-panel-card-title">{{ measurementTitle(m) }}</span>
+							<button type="button"
+								class="tdv-btn tdv-btn--icon canvas-panel-link"
+								:aria-label="t('threedviewer', 'Show on the model: {name}', { name: measurementTitle(m) })"
+								:title="t('threedviewer', 'Show on the model')"
+								@click.stop="showNoteOnModel(m)">
+								<ViewerIcon name="recenter" :size="16" />
+							</button>
 							<button v-if="canChangeNote(m)"
 								type="button"
 								class="tdv-btn tdv-btn--icon canvas-panel-delete"
@@ -896,6 +901,13 @@
 						@click="onNoteCardClick(annotation)">
 						<div class="canvas-panel-card-header">
 							<span class="canvas-panel-card-title">{{ t('threedviewer', 'Annotation') }} {{ index + 1 }}</span>
+							<button type="button"
+								class="tdv-btn tdv-btn--icon canvas-panel-link"
+								:aria-label="t('threedviewer', 'Show on the model: {name}', { name: `${t('threedviewer', 'Annotation')} ${index + 1}` })"
+								:title="t('threedviewer', 'Show on the model')"
+								@click.stop="showNoteOnModel(annotation)">
+								<ViewerIcon name="recenter" :size="16" />
+							</button>
 							<button v-if="isSharedNote(annotation)"
 								type="button"
 								class="tdv-btn tdv-btn--icon canvas-panel-link"
@@ -2768,15 +2780,8 @@ export default {
 				return
 			}
 
-			// Handle measurement clicks
-			if (measurement.isActive.value && !notePlacementHeld.value) {
-				measurement.handleClick(event, camera.camera.value)
-			}
-
-			// Handle annotation clicks
-			if (annotation.isActive.value && !notePlacementHeld.value) {
-				annotation.handleClick(event, camera.camera.value)
-			}
+			// Handle measurement and annotation clicks
+			noteFocus.onModelClick(event, camera.camera.value)
 
 			// A click on a part chooses it in the Parts panel, while the panel's list is on
 			// screen and no tool is using clicks
@@ -3999,6 +4004,9 @@ export default {
 		 */
 		// Each measurement's number in the panel, distances and angles counted apart
 		const measurementNumber = computed(() => measurementNumbers(measurement.measurements.value))
+		const measurementTitle = (m) => (m.type === 'angle'
+			? t('threedviewer', 'Angle {number}', { number: measurementNumber.value.get(m.id) })
+			: `${t('threedviewer', 'Measurement')} ${measurementNumber.value.get(m.id)}`)
 
 		const canChangeNote = (item) => notesCanEdit.value || item.meta?.saveState === 'local'
 
@@ -5394,6 +5402,16 @@ export default {
 			animate()
 		}
 
+		// From a note's card to its place: the view moves there and keeps its direction and
+		// distance, at once for whoever asked for less motion
+		const showNoteOnModel = (item) => {
+			const point = noteFocus.highlightForView(item)
+			if (!camera.camera.value || !camera.controls.value) return
+			const from = camera.camera.value.position.clone().sub(camera.controls.value.target)
+			const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+			animateCameraToPosition(from.add(point), point, still ? 1 : 500)
+		}
+
 		/**
 		 * Handle controller rotation event
 		 * @param root0
@@ -6295,6 +6313,8 @@ export default {
 			annotationFieldValue,
 			expandMentions,
 			onNoteCardClick,
+			showNoteOnModel,
+			measurementTitle,
 			copyNoteLink,
 			toggleMeasurementMode,
 			handleUnitChange,
@@ -7700,7 +7720,9 @@ export default {
 	justify-content: space-between;
 }
 
+/* The card's buttons keep together at the other end */
 .canvas-panel-card-title {
+	margin-inline-end: auto;
 	color: var(--tdv-hud-text-secondary);
 	font-size: var(--tdv-font-size-secondary);
 	font-weight: var(--tdv-font-weight-bold);

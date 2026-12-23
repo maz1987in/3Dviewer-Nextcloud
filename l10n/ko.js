@@ -855,6 +855,8 @@ OC.L10N.register(
     "Show all" : "모두 표시",
     "Show diff overlay" : "차이 오버레이 표시",
     "Show notes" : "메모 표시",
+    "Show on the model" : "모델에서 보기",
+    "Show on the model: {name}" : "모델에서 보기: {name}",
     "Show only these parts" : "이 부품들만 표시",
     "Show only this part" : "이 부품만 표시",
     "Show or hide coordinate axes (Red=X, Green=Y, Blue=Z)." : "좌표축을 표시하거나 숨깁니다(빨간색=X, 녹색=Y, 파란색=Z).",

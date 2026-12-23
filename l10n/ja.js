@@ -855,6 +855,8 @@ OC.L10N.register(
     "Show all" : "すべて表示",
     "Show diff overlay" : "差分オーバーレイを表示",
     "Show notes" : "メモを表示",
+    "Show on the model" : "モデル上に表示",
+    "Show on the model: {name}" : "モデル上に表示: {name}",
     "Show only these parts" : "これらのパーツのみ表示",
     "Show only this part" : "このパーツのみ表示",
     "Show or hide coordinate axes (Red=X, Green=Y, Blue=Z)." : "座標軸を表示または非表示にします（赤＝X、緑＝Y、青＝Z）。",

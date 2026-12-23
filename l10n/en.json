@@ -874,6 +874,8 @@
     "Show all": "Show all",
     "Show diff overlay": "Show diff overlay",
     "Show notes": "Show notes",
+    "Show on the model": "Show on the model",
+    "Show on the model: {name}": "Show on the model: {name}",
     "Show only these parts": "Show only these parts",
     "Show only this part": "Show only this part",
     "Show or hide coordinate axes (Red=X, Green=Y, Blue=Z).": "Show or hide coordinate axes (Red=X, Green=Y, Blue=Z).",

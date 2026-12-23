@@ -854,6 +854,8 @@
     "Show all": "Mostra tutto",
     "Show diff overlay": "Mostra il riquadro delle differenze",
     "Show notes": "Mostra note",
+    "Show on the model": "Mostra sul modello",
+    "Show on the model: {name}": "Mostra sul modello: {name}",
     "Show only these parts": "Mostra solo queste parti",
     "Show only this part": "Mostra solo questa parte",
     "Show or hide coordinate axes (Red=X, Green=Y, Blue=Z).": "Mostra o nascondi gli assi delle coordinate (rosso=X, verde=Y, blu=Z).",

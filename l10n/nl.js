@@ -855,6 +855,8 @@ OC.L10N.register(
     "Show all" : "Alles tonen",
     "Show diff overlay" : "Verschillen tonen",
     "Show notes" : "Notities tonen",
+    "Show on the model" : "Op het model tonen",
+    "Show on the model: {name}" : "Op het model tonen: {name}",
     "Show only these parts" : "Alleen deze onderdelen tonen",
     "Show only this part" : "Alleen dit onderdeel tonen",
     "Show or hide coordinate axes (Red=X, Green=Y, Blue=Z)." : "Toont of verbergt de coördinaatassen (Rood=X, Groen=Y, Blauw=Z).",

@@ -855,6 +855,8 @@ OC.L10N.register(
     "Show all" : "Показать все",
     "Show diff overlay" : "Показать панель различий",
     "Show notes" : "Показать заметки",
+    "Show on the model" : "Показать на модели",
+    "Show on the model: {name}" : "Показать на модели: {name}",
     "Show only these parts" : "Показать только эти детали",
     "Show only this part" : "Показать только эту деталь",
     "Show or hide coordinate axes (Red=X, Green=Y, Blue=Z)." : "Показывает или скрывает оси координат (красная — X, зелёная — Y, синяя — Z).",

@@ -854,6 +854,8 @@
     "Show all": "Tümünü görüntüle",
     "Show diff overlay": "Farklar panosunu görüntüle",
     "Show notes": "Notları görüntüle",
+    "Show on the model": "Modelde göster",
+    "Show on the model: {name}": "Modelde göster: {name}",
     "Show only these parts": "Yalnızca bu parçaları görüntüle",
     "Show only this part": "Yalnızca bu parçayı görüntüle",
     "Show or hide coordinate axes (Red=X, Green=Y, Blue=Z).": "Koordinat eksenlerini görüntüler ya da gizler (kırmızı=X, yeşil=Y, mavi=Z).",

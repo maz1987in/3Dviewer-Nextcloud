@@ -855,6 +855,8 @@ OC.L10N.register(
     "Show all" : "Alle anzeigen",
     "Show diff overlay" : "Unterschiede einblenden",
     "Show notes" : "Notizen anzeigen",
+    "Show on the model" : "Am Modell zeigen",
+    "Show on the model: {name}" : "Am Modell zeigen: {name}",
     "Show only these parts" : "Nur diese Teile anzeigen",
     "Show only this part" : "Nur dieses Teil anzeigen",
     "Show or hide coordinate axes (Red=X, Green=Y, Blue=Z)." : "Koordinatenachsen anzeigen oder ausblenden (Rot=X, Grün=Y, Blau=Z).",

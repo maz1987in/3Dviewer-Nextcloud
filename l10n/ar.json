@@ -854,6 +854,8 @@
     "Show all": "إظهار الكل",
     "Show diff overlay": "إظهار طبقة الاختلافات",
     "Show notes": "إظهار الملاحظات",
+    "Show on the model": "إظهار على النموذج",
+    "Show on the model: {name}": "إظهار على النموذج: {name}",
     "Show only these parts": "إظهار هذه الأجزاء فقط",
     "Show only this part": "إظهار هذا الجزء فقط",
     "Show or hide coordinate axes (Red=X, Green=Y, Blue=Z).": "إظهار أو إخفاء محاور الإحداثيات (أحمر=X، أخضر=Y، أزرق=Z).",

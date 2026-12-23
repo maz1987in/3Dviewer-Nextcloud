@@ -92,6 +92,69 @@ test.describe('a link to a note', () => {
 	})
 })
 
+/** Where a point of the model is on the page */
+const onPage = (page: Page, noteId: number) => page.evaluate(([key, id]) => {
+	const viewer = (window as any)[key].$.subTree.component.proxy.$refs.viewer
+	const { point } = viewer.annotation.annotations.value.find((a: any) => a.meta.noteId === id)
+	const camera = viewer.camera.camera?.value ?? viewer.camera.camera
+	const at = point.clone().project(camera)
+	const box = [...document.querySelectorAll('canvas')].map((canvas) => canvas.getBoundingClientRect())
+		.sort((a, b) => b.width * b.height - a.width * a.height)[0]
+	return { x: box.left + (at.x + 1) / 2 * box.width, y: box.top + (1 - at.y) / 2 * box.height }
+}, [viewerOf, noteId] as [string, number])
+
+test.describe('the list and the model', () => {
+	const TWELVE = () => Array.from({ length: 12 }, (_, i) => annotation(i + 1, `Hole ${i + 1}`))
+	const card = (page: Page, id: number) => page.locator(`.canvas-panel-card[data-note-id="${id}"]`)
+
+	test('a click on a marker opens its note, and places none', async ({ page }) => {
+		const { sent } = await openWithNotes(page, server.url, TWELVE())
+		await turnOn(page, /^Annotation/)
+		const { x, y } = await onPage(page, 9)
+		await page.mouse.click(x, y)
+		await expect(card(page, 9)).toHaveClass(/is-highlighted/)
+		await expect(card(page, 9)).toBeFocused()
+		await expect(card(page, 9).locator('.canvas-panel-card-title')).toBeInViewport()
+		await expect(page.locator('.annotation-item')).toHaveCount(12)
+		expect(sent).toEqual([])
+	})
+
+	test('a new note is ready to be written, wherever it is in the list', async ({ page }) => {
+		const { sent } = await openWithNotes(page, server.url, TWELVE())
+		await turnOn(page, /^Annotation/)
+		const { x, y } = await middle(page)
+		await page.mouse.click(x - 60, y)
+		const field = page.locator('.annotation-item').nth(12).locator('.annotation-text-input')
+		await expect(field).toBeFocused()
+		await expect(field).toBeInViewport()
+		await page.keyboard.type('Drill here')
+		await expect(field).toHaveValue('Drill here')
+		await expect.poll(() => sent.at(-1)?.body?.payload?.text).toBe('Drill here')
+	})
+
+	test('a card shows its place: the view moves there and keeps its direction', async ({ page }) => {
+		await openWithNotes(page, server.url, [...TWELVE(), distance(20)])
+		await turnOn(page, /^Annotation/)
+		const view = () => page.evaluate((key) => (window as any)[key].$.subTree.component.proxy.$refs.viewer.getViewState().camera, viewerOf)
+		const before = await view()
+		await card(page, 4).getByRole('button', { name: 'Show on the model: Annotation 4' }).click()
+		await expect(card(page, 4)).toHaveClass(/is-highlighted/)
+		const centre = await middle(page)
+		await expect.poll(async () => {
+			const at = await onPage(page, 4)
+			return Math.hypot(at.x - centre.x, at.y - centre.y)
+		}).toBeLessThan(2)
+		const after = await view()
+		for (const axis of [0, 1, 2]) {
+			expect(after.position[axis] - after.target[axis]).toBeCloseTo(before.position[axis] - before.target[axis], 1)
+		}
+
+		await turnOn(page, /^Measure/)
+		await card(page, 20).getByRole('button', { name: 'Show on the model: Measurement 1' }).click()
+		await expect(card(page, 20)).toHaveClass(/is-highlighted/)
+	})
+})
+
 test.describe('what was written', () => {
 	const field = (page: Page, id: number) => page.locator(`.annotation-item[data-note-id="${id}"] .annotation-text-input`)
 	const texts = (sent: Sent[]) => sent.filter((call) => call.method === 'PATCH').map((call) => call.body.payload.text)
