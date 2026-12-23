@@ -76,3 +76,28 @@ test('a view the reader chose stays theirs when the window changes', async ({ pa
 	// Not fitted again: the drawing still runs past the edges
 	expect((await ink(page)).whole).toBe(false)
 })
+
+test('a window resized while the model loads leaves the progress readable', async ({ page }) => {
+	await page.setViewportSize({ width: 1200, height: 800 })
+	let answer = () => {}
+	const fileGate = new Promise<void>((resolve) => { answer = resolve })
+	await openViewer(page, server.url, { ...PLATE, id: 9802 }, { ...VISITOR, publicToken: 'slow', fileGate, loads: false })
+	await expect(page.locator('.threedviewer-progress')).toContainText(/download/i)
+
+	await page.setViewportSize({ width: 900, height: 700 })
+	await expect.poll(async () => (await sizes(page)).height).toBe(700)
+	await page.waitForTimeout(300)
+	// Its text is white, on the canvas's black before the first frame; the empty scene is near white
+	const corner = await page.screenshot({ clip: { x: 5, y: 5, width: 1, height: 1 } })
+	const [red] = await page.evaluate(async (png) => {
+		const picture = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob())
+		const context = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d')!
+		context.drawImage(picture, 0, 0)
+		return [...context.getImageData(0, 0, 1, 1).data]
+	}, corner.toString('base64'))
+	expect(red).toBeLessThan(60)
+
+	answer()
+	await page.waitForSelector('.viewer-bottom-actions', { timeout: 30000 })
+	await expect.poll(async () => (await ink(page)).whole).toBe(true)
+})

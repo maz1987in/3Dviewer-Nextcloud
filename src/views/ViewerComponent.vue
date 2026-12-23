@@ -1021,6 +1021,8 @@ export default {
 						if (this.animationFrameId !== null) {
 							cancelAnimationFrame(this.animationFrameId)
 						}
+						// A phone turned during the session: the page's size was left alone until now
+						this.takeSize()
 						this.animate()
 					},
 				},
@@ -1742,8 +1744,9 @@ export default {
 				const fit = computeCameraFit(new this._THREE.Box3().setFromObject(toRaw(this.linkModel)), this.camera.fov, { facing: true, aspect: this.camera.aspect })
 				if (fit) this.placeCamera(fit)
 			}
-			// Setting the size clears the picture, and the next frame is only drawn after this one is shown
-			this.drawFrame()
+			// Setting the size clears the picture, and the loop's next frame comes after this one is
+			// shown. Before the loop runs the canvas stays black, under the white text of the progress
+			if (this.animationFrameId !== null) this.drawFrame()
 		},
 
 		/**
@@ -2315,6 +2318,9 @@ export default {
 }
 
 .threedviewer-canvas {
+	/* Out of the flow: it has the size of the last room, and must not hold a smaller one open */
+	position: absolute;
+	inset: 0;
 	width: 100%;
 	height: 100%;
 	display: block;
