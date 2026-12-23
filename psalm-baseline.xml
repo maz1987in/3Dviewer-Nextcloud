@@ -1355,6 +1355,14 @@
       <code><![CDATA[ServerEnvironmentTest]]></code>
     </UnusedClass>
   </file>
+  <file src="tests/integration/SharedFolderLookupTest.php">
+    <UndefinedClass>
+      <code><![CDATA[TestCase]]></code>
+    </UndefinedClass>
+    <UnusedClass>
+      <code><![CDATA[SharedFolderLookupTest]]></code>
+    </UnusedClass>
+  </file>
   <file src="tests/integration/ThumbnailStatusQueriesTest.php">
     <UndefinedClass>
       <code><![CDATA[TestCase]]></code>

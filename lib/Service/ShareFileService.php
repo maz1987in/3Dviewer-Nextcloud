@@ -40,13 +40,8 @@ class ShareFileService
     {
         $share = $this->loadLinkShare($token);
         $node = $share->getNode();
-        if ($fileId !== null) {
-            if ($node instanceof Folder) {
-                $candidate = $this->searchInFolderById($node, $fileId);
-                if ($candidate !== null) {
-                    $node = $candidate;
-                }
-            }
+        if ($fileId !== null && $node instanceof Folder) {
+            $node = $this->fileInFolder($node, $fileId);
         }
         if (!$node instanceof File) {
             throw new NotFoundException('Shared node is not a file');
@@ -78,20 +73,18 @@ class ShareFileService
     }
 
     /**
-     * Depth-first search for a file by id inside a folder (small share trees assumed).
-     * @return File|null
+     * A file in a shared folder, by its id: one lookup however large the folder is, where
+     * listing it would read every subfolder for each request, and all of them for an id that
+     * is not there.
+     *
+     * The ids of the owner's other files are known to getById() too, so that a file lies in
+     * the folder is checked here as well; what a link shares does not rest on one check.
      */
-    private function searchInFolderById(Folder $folder, int $fileId): ?File
+    private function fileInFolder(Folder $folder, int $fileId): ?File
     {
-        foreach ($folder->getDirectoryListing() as $child) {
-            if ($child->getId() === $fileId && $child instanceof File) {
-                return $child;
-            }
-            if ($child instanceof Folder) {
-                $found = $this->searchInFolderById($child, $fileId);
-                if ($found) {
-                    return $found;
-                }
+        foreach ($folder->getById($fileId) as $node) {
+            if ($node instanceof File && $folder->getRelativePath($node->getPath()) !== null) {
+                return $node;
             }
         }
 
