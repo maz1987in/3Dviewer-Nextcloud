@@ -453,23 +453,10 @@ class FbxLoader extends BaseLoader {
 			context.missingTextures = [...missingTextures]
 		}
 
-		// After all textures load, fix colorSpace, colors, and detect mis-assigned textures
+		// After all textures load, fix colorSpace and colors
 		if (dataUriMap.size > 0) {
 			manager.onLoad = () => {
 				logger.info('FBXLoader', 'All textures loaded, final material adjustment')
-
-				// Find the largest diffuse texture resolution
-				let maxMapRes = 0
-				object3D.traverse((child) => {
-					if (child.isMesh && child.material) {
-						const mats = Array.isArray(child.material) ? child.material : [child.material]
-						mats.forEach(mat => {
-							if (mat.map?.image) {
-								maxMapRes = Math.max(maxMapRes, mat.map.image.width)
-							}
-						})
-					}
-				})
 
 				object3D.traverse((child) => {
 					if (child.isMesh && child.material) {
@@ -480,17 +467,6 @@ class FbxLoader extends BaseLoader {
 								mat.map.needsUpdate = true
 								if (mat.color) {
 									mat.color.setRGB(1, 1, 1)
-								}
-
-								// Detect mis-assigned textures: if this diffuse map is much smaller
-								// than the largest one, it's likely a reflection/specular map.
-								// Make the material transparent so inner meshes show through.
-								const mapW = mat.map.image?.width || 0
-								if (maxMapRes > 1024 && mapW > 0 && mapW < maxMapRes * 0.5) {
-									logger.info('FBXLoader', `Transparent shell detected: ${child.name} (map ${mapW}px vs max ${maxMapRes}px)`)
-									mat.transparent = true
-									mat.opacity = 0.15
-									mat.depthWrite = false
 								}
 
 								mat.needsUpdate = true

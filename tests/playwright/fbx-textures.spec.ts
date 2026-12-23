@@ -100,3 +100,18 @@ test('a part whose normal map is missing is lit as one without', async ({ page }
 	const { body: part } = await parts(page)
 	expect(part.pixel[0]).toBeGreaterThan(part.pixel[1] * 2)
 })
+
+test('a part with a smaller picture than the rest is as solid as they are', async ({ page }) => {
+	await serveFolder(page, { 'body.png': png(2048, [200, 40, 40]), 'eye.png': png(512, [40, 40, 200]) })
+	const body = texturedFbx([
+		{ name: 'body', color: GREY, textures: { DiffuseColor: 'body.png' } },
+		{ name: 'eye', color: GREY, textures: { DiffuseColor: 'eye.png' } },
+	])
+	await openViewer(page, server.url, { id: 9412, name: 'figure.fbx', body }, { user: 'alice', openPanel: false })
+
+	await expect.poll(async () => Object.values(await parts(page)).map(({ picture }) => picture)).toEqual([2048, 512])
+	const { body: large, eye: small } = await parts(page)
+	expect(large).toMatchObject({ opacity: 1, transparent: false })
+	expect(small).toMatchObject({ opacity: 1, transparent: false })
+	expect(small.pixel[2]).toBeGreaterThan(small.pixel[0] * 2)
+})
