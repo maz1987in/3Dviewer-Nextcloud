@@ -101,3 +101,12 @@ test('a window resized while the model loads leaves the progress readable', asyn
 	await page.waitForSelector('.viewer-bottom-actions', { timeout: 30000 })
 	await expect.poll(async () => (await ink(page)).whole).toBe(true)
 })
+
+test('a DWG on a public link opens, and shows whole', async ({ page }) => {
+	const body = fs.readFileSync(path.join(PROJECT_ROOT, 'tests/fixtures/drawings/sample_2000.dwg'))
+	await openViewer(page, server.url, { id: 9803, name: 'sample_2000.dwg', body }, { ...VISITOR, publicToken: 'dwg' })
+	await page.waitForSelector('.viewer-bottom-actions', { timeout: 30000 })
+	await expect.poll(async () => (await ink(page)).whole).toBe(true)
+	const { across, down } = await ink(page)
+	expect(Math.max(across, down)).toBeGreaterThan(0.5)
+})
