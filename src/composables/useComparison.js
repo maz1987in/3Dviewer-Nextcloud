@@ -269,17 +269,15 @@ export function useComparison() {
 
 	/**
 	 * The comparison was stopped while its loader ran: take what the loader made out of the
-	 * scene (it adds the model as it finishes) and dispose it.
+	 * scene (it adds the model as it finishes) and dispose it. Never the comparison model,
+	 * which may be the next one's by now.
 	 *
+	 * @param {THREE.Object3D} model - What the stopped load made
 	 * @throws {DOMException} Always, an AbortError
 	 */
-	const dropCancelled = () => {
-		const model = comparisonModel.value ? toRaw(comparisonModel.value) : null
-		if (model) {
-			model.parent?.remove(model)
-			disposeObject(model)
-			comparisonModel.value = null
-		}
+	const dropCancelled = (model) => {
+		model.parent?.remove(model)
+		disposeObject(model)
 		throw new DOMException('Comparison cancelled', 'AbortError')
 	}
 
@@ -326,9 +324,6 @@ export function useComparison() {
 				additionalFiles: withDependencies?.dependencies ?? [],
 				fileExtension: extension,
 			})
-			if (controller.signal.aborted) {
-				dropCancelled()
-			}
 			comparisonSource.value = 'version'
 			comparisonVersion.value = version
 			comparisonFileId.value = null
@@ -342,10 +337,11 @@ export function useComparison() {
 			logger.error('useComparison', 'Error loading an earlier version', error)
 			throw error
 		} finally {
+			// Stopped, the next comparison may be loading by now
 			if (abortController.value === controller) {
 				abortController.value = null
+				loadingComparison.value = false
 			}
-			loadingComparison.value = false
 		}
 	}
 
@@ -409,6 +405,9 @@ export function useComparison() {
 			let multiFileLoaded = false
 
 			const withDependencies = await loadWithDependencies(fileId, filename, extension, dirPath)
+			if (controller.signal.aborted) {
+				throw new DOMException('Comparison cancelled', 'AbortError')
+			}
 			if (withDependencies) {
 				arrayBuffer = await withDependencies.mainFile.arrayBuffer()
 				additionalFiles = withDependencies.dependencies
@@ -460,9 +459,6 @@ export function useComparison() {
 				fileExtension: extension,
 			}
 			const result = await loadComparisonModelFromArrayBuffer(arrayBuffer, extension, filename, loadingContext)
-			if (controller.signal.aborted) {
-				dropCancelled()
-			}
 			comparisonSource.value = 'file'
 			comparisonVersion.value = null
 			comparisonFileId.value = fileId
@@ -476,10 +472,11 @@ export function useComparison() {
 			logger.error('useComparison', 'Error loading comparison model from path', error)
 			throw error
 		} finally {
+			// Stopped, the next comparison may be loading by now
 			if (abortController.value === controller) {
 				abortController.value = null
+				loadingComparison.value = false
 			}
-			loadingComparison.value = false
 		}
 	}
 
@@ -631,6 +628,9 @@ export function useComparison() {
 			const cloud = result.object3D.userData?.tdvPointCloud
 			if (cloud) {
 				await turnScan(result.object3D, context.scanUp ?? cloud.up)
+			}
+			if (context.abortController?.signal.aborted) {
+				dropCancelled(result.object3D)
 			}
 			comparisonModel.value = markRaw(result.object3D)
 			comparisonMillimetresPerUnit = millimetresPerUnit(filename, result.object3D, context.fileUnit ?? null)

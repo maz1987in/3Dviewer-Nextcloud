@@ -4743,14 +4743,16 @@ export default {
 			try {
 				await loadVersionComparison(version)
 			} catch (error) {
-				renderPaused.value = false
-				if (error?.name !== 'AbortError') {
-					emit('push-toast', {
-						message: t('threedviewer', "Couldn't open the version from {date}", { date: formatVersionDate(version.mtime) }),
-						type: 'error',
-						timeout: 5000,
-					})
+				// Stopped by leaving comparison: it is left already, and may be another by now
+				if (error?.name === 'AbortError') {
+					return
 				}
+				renderPaused.value = false
+				emit('push-toast', {
+					message: t('threedviewer', "Couldn't open the version from {date}", { date: formatVersionDate(version.mtime) }),
+					type: 'error',
+					timeout: 5000,
+				})
 				if (comparison.isComparisonMode.value) {
 					comparison.clearComparison()
 					comparison.toggleComparisonMode()
@@ -4832,12 +4834,14 @@ export default {
 
 						addLoadedComparisonModel()
 					} catch (error) {
+						// Stopped by leaving comparison while it loaded: it is left already, and may
+						// be another by now
+						if (error?.name === 'AbortError') {
+							return
+						}
 						// Ensure rendering is resumed on error
 						renderPaused.value = false
-						// Stopped by leaving comparison while it loaded: it is left already
-						if (error?.name !== 'AbortError') {
-							logger.error('ThreeViewer', 'Failed to load comparison model', error)
-						}
+						logger.error('ThreeViewer', 'Failed to load comparison model', error)
 						if (comparison.isComparisonMode.value) {
 							comparison.toggleComparisonMode()
 						}
