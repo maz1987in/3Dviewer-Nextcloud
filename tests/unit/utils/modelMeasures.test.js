@@ -53,6 +53,64 @@ describe('what is drawn', () => {
 		expect(stats.watertight).toBe(true)
 	})
 
+	describe('a mesh drawn many times', () => {
+		const copied = (geometry, matrices) => {
+			const copies = new THREE.InstancedMesh(geometry, new THREE.MeshStandardMaterial(), matrices.length)
+			matrices.forEach((matrix, i) => copies.setMatrixAt(i, matrix))
+			return copies
+		}
+		const placed = (i, scale) => new THREE.Matrix4().compose(
+			new THREE.Vector3(i * 3, i % 7, -i),
+			new THREE.Quaternion().setFromEuler(new THREE.Euler(i, i * 2, i * 3)),
+			scale,
+		)
+		const each = (geometry, matrices) => matrices
+			.map((matrix) => computeMeshStats(mesh(geometry.clone().applyMatrix4(matrix))))
+			.reduce((sum, { surfaceArea, volume }) => ({ surfaceArea: sum.surfaceArea + surfaceArea, volume: sum.volume + volume }), { surfaceArea: 0, volume: 0 })
+
+		it('measures what its copies do one by one, however each is turned, scaled and mirrored', () => {
+			const geometry = new THREE.SphereGeometry(1, 12, 8)
+			const matrices = [new THREE.Vector3(1, 1, 1), new THREE.Vector3(2, 2, 2), new THREE.Vector3(-1.5, 1.5, 1.5), new THREE.Vector3(1, 2, 3)]
+				.map((scale, i) => placed(i, scale))
+			const stats = computeMeshStats(copied(geometry, matrices))
+			const expected = each(geometry, matrices)
+
+			expect(stats.volume / expected.volume).toBeCloseTo(1, 5)
+			expect(stats.surfaceArea / expected.surfaceArea).toBeCloseTo(1, 5)
+		})
+
+		it('does not go through the triangles again for every copy', () => {
+			const read = jest.spyOn(THREE.Vector3.prototype, 'fromBufferAttribute')
+			try {
+				const geometry = new THREE.SphereGeometry(1, 32, 16)
+				const corners = geometry.index.count
+				const even = copied(geometry, Array.from({ length: 2000 }, (_, i) => placed(i, new THREE.Vector3(2, 2, 2))))
+				computeMeshStats(even)
+				// Once to measure, and what the closed check reads
+				expect(read.mock.calls.length).toBeLessThan(corners * 3)
+			} finally {
+				read.mockRestore()
+			}
+		})
+
+		it('keeps to a limit for copies scaled unevenly, and stays close', () => {
+			const read = jest.spyOn(THREE.Vector3.prototype, 'fromBufferAttribute')
+			try {
+				const geometry = new THREE.SphereGeometry(1, 64, 32)
+				const matrices = Array.from({ length: 2000 }, (_, i) => placed(i, new THREE.Vector3(1, 1, 2)))
+				const one = computeMeshStats(copied(geometry, matrices.slice(0, 1)))
+				read.mockClear()
+				const all = computeMeshStats(copied(geometry, matrices))
+
+				expect(read.mock.calls.length).toBeLessThan(3.5e6)
+				expect(all.volume / (one.volume * 2000)).toBeCloseTo(1, 4)
+				expect(all.surfaceArea / (one.surfaceArea * 2000)).toBeCloseTo(1, 1)
+			} finally {
+				read.mockRestore()
+			}
+		})
+	})
+
 	it('measures a mesh in the shape its morph targets give it', () => {
 		const geometry = new THREE.BoxGeometry(1, 1, 1)
 		const long = geometry.attributes.position.clone()

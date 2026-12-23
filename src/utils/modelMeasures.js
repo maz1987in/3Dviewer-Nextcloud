@@ -18,6 +18,9 @@ import { copiesOf, posedGeometry } from './drawnMeshes.js'
 
 // Skip watertightness detection above this triangle count per mesh (edge map is O(n))
 export const WATERTIGHT_MAX_TRIANGLES = 500000
+// How many triangles the area of a mesh's unevenly scaled copies is worked out from, in all.
+// This runs on the page's own thread as a model opens
+const COPIES_MAX_TRIANGLES = 1000000
 
 /**
  * Get unique materials from a 3D object
@@ -176,6 +179,101 @@ export const getGeometryStats = (object3D) => {
 }
 
 /**
+ * The area of a geometry's triangles, and the volume they enclose, once a matrix has moved them.
+ *
+ * @param {THREE.BufferGeometry} geometry - The geometry
+ * @param {THREE.Matrix4} matrix - Where its vertices go
+ * @param {number} [step] - Take one triangle in so many
+ * @return {{area: number, volume: number}} The two; the volume comes out negative for a mirrored one
+ */
+function measureTriangles(geometry, matrix, step = 1) {
+	const pos = geometry.attributes.position
+	const index = geometry.index
+	const triCount = index ? index.count / 3 : pos.count / 3
+	const vA = new THREE.Vector3()
+	const vB = new THREE.Vector3()
+	const vC = new THREE.Vector3()
+	const ab = new THREE.Vector3()
+	const ac = new THREE.Vector3()
+	const cross = new THREE.Vector3()
+	let area = 0
+	let volume = 0
+
+	for (let i = 0; i < triCount; i += step) {
+		let iA, iB, iC
+		if (index) {
+			iA = index.getX(i * 3)
+			iB = index.getX(i * 3 + 1)
+			iC = index.getX(i * 3 + 2)
+		} else {
+			iA = i * 3
+			iB = i * 3 + 1
+			iC = i * 3 + 2
+		}
+
+		vA.fromBufferAttribute(pos, iA)
+		vB.fromBufferAttribute(pos, iB)
+		vC.fromBufferAttribute(pos, iC)
+		vA.applyMatrix4(matrix)
+		vB.applyMatrix4(matrix)
+		vC.applyMatrix4(matrix)
+
+		ab.subVectors(vB, vA)
+		ac.subVectors(vC, vA)
+		area += ab.cross(ac).length() * 0.5
+
+		cross.crossVectors(vB, vC)
+		volume += vA.dot(cross) / 6
+	}
+	return { area, volume }
+}
+
+/**
+ * How much larger a matrix makes every area, when it scales all directions alike.
+ *
+ * @param {THREE.Matrix4} matrix - The matrix
+ * @return {?number} The scale squared; null when some directions are scaled more than others
+ */
+function evenScaleSquared(matrix) {
+	const [x, y, z] = [0, 1, 2].map((axis) => new THREE.Vector3().setFromMatrixColumn(matrix, axis))
+	const squared = x.lengthSq()
+	const off = [y.lengthSq() - squared, z.lengthSq() - squared, x.dot(y), y.dot(z), z.dot(x)]
+	// The matrices of an InstancedMesh are float32
+	return off.every((value) => Math.abs(value) <= squared * 1e-5) ? squared : null
+}
+
+/**
+ * The area and volume of every copy of a geometry together. It is measured once and each
+ * copy's worked out from its matrix, as a model may hold thousands. Only the area of an
+ * unevenly scaled copy needs the triangles again: all of them, or evenly spread ones when
+ * they are too many in all.
+ *
+ * @param {THREE.BufferGeometry} geometry - The geometry
+ * @param {THREE.Matrix4[]} matrices - Where each copy is
+ * @return {{area: number, volume: number}} The two
+ */
+function measureCopies(geometry, matrices) {
+	const own = new THREE.Matrix4()
+	const base = measureTriangles(geometry, own)
+	const triangles = (geometry.index ?? geometry.attributes.position).count / 3
+	const scales = matrices.map(evenScaleSquared)
+	const uneven = scales.filter((scale) => scale === null).length
+	const step = Math.max(1, Math.ceil(uneven * triangles / COPIES_MAX_TRIANGLES))
+	const sampled = uneven && step > 1 ? measureTriangles(geometry, own, step).area : base.area
+	let area = 0
+	let volume = 0
+	matrices.forEach((matrix, i) => {
+		volume += Math.abs(matrix.determinant() * base.volume)
+		if (scales[i] !== null) {
+			area += base.area * scales[i]
+		} else if (sampled > 0) {
+			area += measureTriangles(geometry, matrix, step).area * base.area / sampled
+		}
+	})
+	return { area, volume }
+}
+
+/**
  * Compute surface area, volume, and watertightness for a single mesh, as it is drawn: in
  * its pose, and every copy an InstancedMesh draws.
  * Volume uses the signed tetrahedra method (divergence theorem);
@@ -197,49 +295,15 @@ export const computeMeshStats = (mesh) => {
 
 	mesh.updateWorldMatrix(true, false)
 	const geo = posedGeometry(mesh)
-	const pos = geo.attributes.position
 	const index = geo.index
-	const triCount = index ? index.count / 3 : pos.count / 3
+	const triCount = (index ?? geo.attributes.position).count / 3
 
-	const vA = new THREE.Vector3()
-	const vB = new THREE.Vector3()
-	const vC = new THREE.Vector3()
-	const ab = new THREE.Vector3()
-	const ac = new THREE.Vector3()
-	const cross = new THREE.Vector3()
-
-	for (const copy of copiesOf(mesh)) {
-		const matrix = copy ? copy.premultiply(mesh.matrixWorld) : mesh.matrixWorld
-		let signedVolume = 0
-		for (let i = 0; i < triCount; i++) {
-			let iA, iB, iC
-			if (index) {
-				iA = index.getX(i * 3)
-				iB = index.getX(i * 3 + 1)
-				iC = index.getX(i * 3 + 2)
-			} else {
-				iA = i * 3
-				iB = i * 3 + 1
-				iC = i * 3 + 2
-			}
-
-			vA.fromBufferAttribute(pos, iA)
-			vB.fromBufferAttribute(pos, iB)
-			vC.fromBufferAttribute(pos, iC)
-			vA.applyMatrix4(matrix)
-			vB.applyMatrix4(matrix)
-			vC.applyMatrix4(matrix)
-
-			ab.subVectors(vB, vA)
-			ac.subVectors(vC, vA)
-			result.surfaceArea += ab.cross(ac).length() * 0.5
-
-			cross.crossVectors(vB, vC)
-			signedVolume += vA.dot(cross) / 6
-		}
-		// A mirrored copy's comes out negative
-		result.volume += Math.abs(signedVolume)
-	}
+	const { area, volume } = mesh.isInstancedMesh
+		? measureCopies(geo, copiesOf(mesh).map((copy) => copy.premultiply(mesh.matrixWorld)))
+		: measureTriangles(geo, mesh.matrixWorld)
+	result.surfaceArea = area
+	// A mirrored mesh's comes out negative
+	result.volume = Math.abs(volume)
 
 	// Only meaningful for indexed geometry, and only counted below the size cap
 	if (index && triCount <= WATERTIGHT_MAX_TRIANGLES) {
