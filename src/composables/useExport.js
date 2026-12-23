@@ -293,6 +293,7 @@ export function useExport() {
 			await pause(100, paced)
 
 			const { STLExporter } = await import('three/examples/jsm/exporters/STLExporter.js')
+			const { drawnModel } = await import('../utils/drawnMeshes.js')
 			const exporter = new STLExporter()
 
 			exportProgress.value = { stage: t('threedviewer', 'Exporting geometry to STL…'), percentage: 40 }
@@ -304,7 +305,7 @@ export function useExport() {
 			// placed with the gizmo and posed by its animation
 			const shown = await loadShown(shownOnly, chosen)
 			// In millimetres with Z up, as a slicer reads it
-			const result = writeSync(object, shown, 'STL', () => withMillimetres(object, millimetresPerUnit, () => exporter.parse(object, { binary: true }), { zUp: true }))
+			const result = writeSync(object, shown, 'STL', () => withMillimetres(object, millimetresPerUnit, () => exporter.parse(drawnModel(object), { binary: true }), { zUp: true }))
 
 			exportProgress.value = { stage: t('threedviewer', 'Creating binary STL file…'), percentage: 70 }
 			await pause(100, paced)
@@ -359,6 +360,7 @@ export function useExport() {
 			await pause(100, paced)
 
 			const { OBJExporter } = await import('three/examples/jsm/exporters/OBJExporter.js')
+			const { drawnModel } = await import('../utils/drawnMeshes.js')
 			const exporter = new OBJExporter()
 
 			exportProgress.value = { stage: t('threedviewer', 'Exporting geometry to OBJ…'), percentage: 40 }
@@ -368,7 +370,7 @@ export function useExport() {
 			// OBJ names each part's material; write the model's own, not a stand-in's, and
 			// its parts together, not where Exploded view moved them
 			const shown = await loadShown(shownOnly, chosen)
-			const result = writeSync(object, shown, 'OBJ', () => exporter.parse(object))
+			const result = writeSync(object, shown, 'OBJ', () => exporter.parse(drawnModel(object)))
 
 			exportProgress.value = { stage: t('threedviewer', 'Creating text file…'), percentage: 70 }
 			await pause(100, paced)
@@ -480,6 +482,7 @@ export function useExport() {
 		points: true,
 		produce: async (obj, progress, shown) => {
 			const { PLYExporter } = await import('three/examples/jsm/exporters/PLYExporter.js')
+			const { drawnModel } = await import('../utils/drawnMeshes.js')
 			// parse(object, onDone, options): the options are the third argument
 			// PLYExporter writes every mesh and point cloud it walks to, hidden or not; it
 			// reads only traverse() and each object's own matrixWorld, so hand it just the
@@ -493,7 +496,7 @@ export function useExport() {
 				collect()
 			}
 			const visibleOnly = { traverse: (callback) => drawn.forEach(callback) }
-			return withExportState(obj, () => withMillimetres(obj, millimetresPerUnit, () => new PLYExporter().parse(visibleOnly, null, { binary: true, littleEndian: true }), { zUp: true }))
+			return withExportState(obj, () => withMillimetres(obj, millimetresPerUnit, () => new PLYExporter().parse(drawnModel(visibleOnly), null, { binary: true, littleEndian: true }), { zUp: true }))
 		},
 	})
 

@@ -22,6 +22,8 @@
 
 import { Matrix4 } from 'three'
 import { Zip, ZipDeflate, strToU8 } from 'three/examples/jsm/libs/fflate.module.js'
+import { drawnMeshes } from './drawnMeshes.js'
+
 const CONTENT_TYPES = '<?xml version="1.0" encoding="UTF-8"?>\n'
 	+ '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
 	+ '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
@@ -153,7 +155,8 @@ function weld(mesh, placement) {
 
 /**
  * Every placement of a mesh the viewer shows under `object`: a mesh inside a hidden group
- * is left out with it, and every copy an InstancedMesh draws is its own placement.
+ * is left out with it, every copy an InstancedMesh draws is its own placement, and a mesh
+ * that bones or morph targets move is in the pose it is in when the export starts.
  * @param {THREE.Object3D} object - the model
  * @param {number} millimetresPerUnit - how many millimetres one scene unit is
  * @return {Array<{ mesh: THREE.Mesh, placement: THREE.Matrix4, name: string }>}
@@ -163,20 +166,12 @@ function placements(object, millimetresPerUnit) {
 	// Into the file's space: millimetres, Z up
 	const toFile = new Matrix4().makeScale(millimetresPerUnit, millimetresPerUnit, millimetresPerUnit).premultiply(Y_UP_TO_Z_UP)
 	const list = []
-	const instance = new Matrix4()
-	const add = (mesh, world, name) => {
-		list.push({ mesh, placement: new Matrix4().multiplyMatrices(toFile, world), name: name.replace(NOT_XML, '') })
-	}
 	object.traverseVisible((child) => {
 		if (!child.isMesh) return
-		if (child.isInstancedMesh) {
-			for (let i = 0; i < child.count; i++) {
-				child.getMatrixAt(i, instance)
-				add(child, new Matrix4().multiplyMatrices(child.matrixWorld, instance), child.name ? `${child.name} ${i + 1}` : '')
-			}
-			return
+		// Welding turns a mirrored mesh's faces itself
+		for (const mesh of drawnMeshes(child, { faceOut: false })) {
+			list.push({ mesh, placement: new Matrix4().multiplyMatrices(toFile, mesh.matrixWorld), name: (mesh.name || '').replace(NOT_XML, '') })
 		}
-		add(child, child.matrixWorld, child.name || '')
 	})
 	return list
 }

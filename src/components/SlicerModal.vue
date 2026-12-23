@@ -368,7 +368,7 @@ export default {
 					const exporter = new STLExporter()
 					exportMessage.value = t('threedviewer', 'Converting to STL format...')
 					await new Promise(resolve => setTimeout(resolve, 100))
-					const result = parseInMillimetres(props.modelObject, props.millimetresPerUnit, () => exporter.parse(props.modelObject, { binary: true }), { shown })
+					const result = parseInMillimetres(props.modelObject, props.millimetresPerUnit, (model) => exporter.parse(model, { binary: true }), { shown })
 					exportMessage.value = t('threedviewer', 'Creating file...')
 					await new Promise(resolve => setTimeout(resolve, 100))
 					// Match useExport.js: STL is a first-class format with a registered MIME.
@@ -378,7 +378,7 @@ export default {
 					const exporter = new OBJExporter()
 					exportMessage.value = t('threedviewer', 'Converting to OBJ format...')
 					await new Promise(resolve => setTimeout(resolve, 100))
-					const result = parseInMillimetres(props.modelObject, props.millimetresPerUnit, () => exporter.parse(props.modelObject), { shown })
+					const result = parseInMillimetres(props.modelObject, props.millimetresPerUnit, (model) => exporter.parse(model), { shown })
 					exportMessage.value = t('threedviewer', 'Creating file...')
 					await new Promise(resolve => setTimeout(resolve, 100))
 					exportedBlob = new Blob([result], { type: 'model/obj' })
@@ -388,7 +388,7 @@ export default {
 					exportMessage.value = t('threedviewer', 'Converting to PLY format...')
 					await new Promise(resolve => setTimeout(resolve, 100))
 					// parse(object, onDone, options): passed second, the options were ignored
-					const result = parseInMillimetres(props.modelObject, props.millimetresPerUnit, () => exporter.parse(props.modelObject, null, { binary: true, littleEndian: true }), { shown })
+					const result = parseInMillimetres(props.modelObject, props.millimetresPerUnit, (model) => exporter.parse(model, null, { binary: true, littleEndian: true }), { shown })
 					exportMessage.value = t('threedviewer', 'Creating file...')
 					await new Promise(resolve => setTimeout(resolve, 100))
 					exportedBlob = new Blob([result], { type: 'application/octet-stream' })

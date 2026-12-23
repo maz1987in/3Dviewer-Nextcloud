@@ -6,13 +6,15 @@
  */
 
 import { withExportState, withMillimetres } from './ownDisplayState.js'
+import { drawnModel } from './drawnMeshes.js'
 
 /**
  * Write the model with an exporter, as an export writes it, in millimetres and with Z up.
  *
  * @param {THREE.Object3D} object - The model
  * @param {number} millimetresPerUnit - Millimetres per scene unit (utils/sourceUnits.js)
- * @param {Function} parse - A single synchronous exporter `parse()`
+ * @param {Function} parse - A single synchronous exporter `parse()` of the model it is given:
+ *   this one, with its meshes as they are drawn (drawnMeshes.js)
  * @param {object} [options] - Options
  * @param {?object} [options.shown] - shownForExport.js's `exportScope`, to write only the parts showing or chosen:
  *   listed before withExportState shows the hidden ones again, left out around `parse`
@@ -20,11 +22,12 @@ import { withExportState, withMillimetres } from './ownDisplayState.js'
  * @return {*} What `parse` returns
  */
 export function parseInMillimetres(object, millimetresPerUnit, parse, { shown = null } = {}) {
+	const write = () => parse(drawnModel(object))
 	if (!shown) {
-		return withExportState(object, () => withMillimetres(object, millimetresPerUnit, parse, { zUp: true }))
+		return withExportState(object, () => withMillimetres(object, millimetresPerUnit, write, { zUp: true }))
 	}
 	const plan = shown.planShownOnly(object)
-	return withExportState(object, () => withMillimetres(object, millimetresPerUnit, () => shown.withPlan(plan, parse), { zUp: true }))
+	return withExportState(object, () => withMillimetres(object, millimetresPerUnit, () => shown.withPlan(plan, write), { zUp: true }))
 }
 
 /**
