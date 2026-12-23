@@ -2213,6 +2213,10 @@ Version comparison lists and downloads a file's earlier versions straight from N
 
 The captured responses are in `tests/fixtures/versions/`.
 
+### Versions opened from Files
+
+From Nextcloud 33, a click on an earlier version in the Files sidebar's Versions tab opens it in the light viewer (31 and 32 download it, as the handler has `canCompare: false`). The viewer is handed the version rather than a file: 33-35 give no file id, a date as `basename` and the version's address as `source`; 36's node has the file's id, and a path that ends in the timestamp. `utils/openedVersion.js` tells a version by its WebDAV address (`versionOf`) and downloads it from there; the file's own name, which says the format, comes from the answer's `Content-Disposition`. For a format that names other files it also asks the thumbnail status route for the file's folder, and those files are today's, as in Version comparison. The unit and the way up saved for the file apply. No thumbnail or measured numbers are stored for a version, and "Open in 3D Viewer" and "Copy link to this view", which lead to the file as it is now, are not shown.
+
 ### Changes
 
 **Changes**, beside Overlay in the comparison bar, colours the open model where it differs from the earlier version. It is offered for a version of the same file, which shares its coordinates, and for another file once [Align](#aligning) has found where it fits. The measuring and colouring are `src/composables/useVersionChanges.js` and the key in the diff panel is `src/components/VersionChangesKey.vue`, both loaded at the first click; the distances are `src/compare/versionChanges.js`, run in the print-check worker, where three-mesh-bvh already is.

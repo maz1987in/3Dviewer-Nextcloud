@@ -1307,10 +1307,12 @@ export function namesAnImage(source) {
  * @param {string} dirPath - Its folder
  * @param {object} [options] - Options
  * @param {AbortSignal} [options.signal] - Stops the model's own download, and what follows it
+ * @param {Response} [options.response] - The model's own download, when it is not the file as
+ *   it is now but an earlier version, already asked for
  * @return {Promise<object>} The model and its files, see loadWithDependencies
  */
-export function loadModelWithDependencies(fileId, filename, extension, dirPath, { signal } = {}) {
-	return withSharedListings(() => loadWithDependencies(fileId, filename, extension, dirPath, { signal }))
+export function loadModelWithDependencies(fileId, filename, extension, dirPath, { signal, response } = {}) {
+	return withSharedListings(() => loadWithDependencies(fileId, filename, extension, dirPath, { signal, response }))
 }
 
 /**
@@ -1320,10 +1322,11 @@ export function loadModelWithDependencies(fileId, filename, extension, dirPath, 
  * @param {string} dirPath - Its folder
  * @param {object} options - See loadModelWithDependencies
  * @param {AbortSignal} [options.signal] - Stops the model's own download
+ * @param {Response} [options.response] - The model's own download, already asked for
  * @return {Promise<object>} The model as a File, its dependencies, and what it names that was
  *   not found
  */
-async function loadWithDependencies(fileId, filename, extension, dirPath, { signal }) {
+async function loadWithDependencies(fileId, filename, extension, dirPath, { signal, response: asked }) {
 	logger.info('MultiFileHelpers', ' Loading model with dependencies:', {
 		fileId,
 		filename,
@@ -1333,7 +1336,7 @@ async function loadWithDependencies(fileId, filename, extension, dirPath, { sign
 
 	// Fetch main file
 	// buildFileUrl resolves to the token-keyed public route on a share page.
-	const response = await fetch(buildFileUrl(fileId), { signal })
+	const response = asked ?? await fetch(buildFileUrl(fileId), { signal })
 
 	if (!response.ok) {
 		// Try to extract error message from response

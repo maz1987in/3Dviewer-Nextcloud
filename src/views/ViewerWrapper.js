@@ -35,6 +35,7 @@ export default {
 	// Accept all props the Viewer passes
 	props: {
 		davPath: { type: String, default: '' },
+		source: { type: String, default: '' },
 		filename: { type: String, default: '' },
 		basename: { type: String, default: '' },
 		mime: { type: String, default: '' },
@@ -55,6 +56,11 @@ export default {
 	watch: {
 		// Sync all prop changes into the Vue 3 reactive bridge
 		davPath(v) { if (this._bridge) this._bridge.davPath = v },
+		source(v) {
+			if (this._bridge) {
+				this._bridge.source = v
+			}
+		},
 		filename(v) { if (this._bridge) this._bridge.filename = v },
 		basename(v) { if (this._bridge) this._bridge.basename = v },
 		mime(v) { if (this._bridge) this._bridge.mime = v },
@@ -105,6 +111,7 @@ export default {
 				// tracks this object, so changes trigger re-renders automatically
 				const bridge = reactive({
 					davPath: this.davPath,
+					source: this.source,
 					filename: this.filename,
 					basename: this.basename,
 					mime: this.mime,
@@ -119,6 +126,7 @@ export default {
 					render() {
 						return h(ViewerComponent, {
 							davPath: bridge.davPath,
+							source: bridge.source,
 							filename: bridge.filename,
 							basename: bridge.basename,
 							mime: bridge.mime,

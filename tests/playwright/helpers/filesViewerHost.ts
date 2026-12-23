@@ -40,8 +40,9 @@ const HTML = `<!doctype html><html><head data-user="alice" data-user-displayname
  * @param page - the page
  * @param url - the server's URL (viewerServer.ts)
  * @param files - the files, in the folder's order
+ * @param routes - answers of the spec's own, which go before the ones here
  */
-export async function openInFilesViewer(page: Page, url: string, files: HostedFile[]) {
+export async function openInFilesViewer(page: Page, url: string, files: HostedFile[], routes = async () => {}) {
 	// The draw calls made by each file's canvas
 	await page.addInitScript(() => {
 		const draws: Record<string, number> = (window as any).__draws = {}
@@ -63,6 +64,7 @@ export async function openInFilesViewer(page: Page, url: string, files: HostedFi
 			await route.fulfill({ contentType: 'application/octet-stream', body: file.body }).catch(() => {})
 		})
 	}
+	await routes()
 	await page.goto(`${url}files.html`)
 	await page.waitForFunction(() => Boolean((window as any).__handler))
 	await page.evaluate(async (list) => {

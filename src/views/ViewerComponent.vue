@@ -57,7 +57,7 @@
 					<p>{{ t('threedviewer', 'Some textures may not load in this preview. For full texture support, open the model in the main 3D Viewer.') }}</p>
 				</div>
 				<NcButton
-					v-if="!isPublic"
+					v-if="offersFullViewer"
 					variant="primary"
 					class="texture-warning-button"
 					:title="t('threedviewer', 'Open this model in the 3D Viewer app, in a new tab')"
@@ -72,7 +72,7 @@
 
 		<!-- Open in full viewer button -->
 		<NcButton
-			v-if="hasLoaded && !showTextureWarning && !isPublic"
+			v-if="hasLoaded && !showTextureWarning && offersFullViewer"
 			variant="secondary"
 			class="open-in-app-button"
 			:title="t('threedviewer', 'Open this model in the 3D Viewer app, in a new tab')"
@@ -170,7 +170,7 @@
 				<ViewerIcon name="statistics" :size="18" />
 			</button>
 			<button
-				v-if="!embed"
+				v-if="!embed && !version"
 				class="viewer-action-btn"
 				:aria-label="t('threedviewer', 'Copy link to this view')"
 				:title="t('threedviewer', 'Copy link to this view')"
@@ -284,6 +284,7 @@ import { logger } from '../utils/logger.js'
 import { createErrorState, downloadError, graphicsError, isModelError, outOfMemory } from '../utils/error-handler.js'
 import { computeCameraFit } from '../thumbnails/cameraFit.js'
 import { isFlatDrawing } from '../drawings/drawing.js'
+import { downloadVersion, versionOf } from '../utils/openedVersion.js'
 import { buildViewUrl, cameraFromScene, cameraToScene, isUsableCamera, takeViewFromUrl, viewerLinkBase } from '../utils/viewLink.js'
 import { copyText } from '../utils/clipboard.js'
 import { showVariant, variantMaterials, variantsOf } from '../utils/materialVariants.js'
@@ -322,6 +323,12 @@ export default {
 		davPath: {
 			type: String,
 			required: true,
+		},
+
+		// Its WebDAV address, which the Viewer app of Nextcloud 33-35 gives a version
+		source: {
+			type: String,
+			default: '',
 		},
 		filename: {
 			type: String,
@@ -420,6 +427,8 @@ export default {
 			loadFailure: null,
 			// Counts initViewer runs: a load that is no longer the latest reports nothing
 			loadSerial: 0,
+			// Where the file of the earlier version shown is (utils/openedVersion.js), else ''
+			versionPath: '',
 			animationFrameId: null, // Track animation frame for cleanup
 			cleanupTimeoutId: null, // Track cleanup timeout for proper disposal
 			internalFilesList: [], // Store files list for Viewer API
@@ -480,6 +489,26 @@ export default {
 			return isPublicShare()
 		},
 
+		/** The earlier version this is (utils/openedVersion.js), null for the file as it is now */
+		version() {
+			return versionOf({ source: this.source, davPath: this.davPath, filename: this.filename })
+		},
+
+		/** The file's settings are saved for its id, which a version may not be given with */
+		settingsFileId() {
+			return this.fileid || this.version?.fileId || getPublicShareContext()?.fileId
+		},
+
+		/** The full viewer opens the file as it is now, so an earlier version has no way there */
+		offersFullViewer() {
+			return !this.isPublic && !this.version
+		},
+
+		/** The file's path, where this viewer was given one; an earlier version's is not it */
+		filePath() {
+			return this.versionPath || this.filename || ''
+		},
+
 		/**
 		 * The embed page's links, when this viewer is in a frame on another site: then it
 		 * shows only full screen, a download if the share allows one, and a link to the share.
@@ -521,7 +550,7 @@ export default {
 		 * prefer that whenever the passed-in prop has no usable extension.
 		 */
 		effectiveFilename() {
-			const own = this.filename || ''
+			const own = this.filePath
 			if (own.includes('.')) {
 				return own
 			}
@@ -592,6 +621,14 @@ export default {
 				logger.info('ViewerComponent', 'File changed, reloading viewer', { newId, oldId })
 				this.hasLoaded = false
 				this.loadFailure = null
+				this.initViewer()
+			}
+		},
+
+		// Versions of one file have its id in common
+		version(newVersion, oldVersion) {
+			if (newVersion?.url !== oldVersion?.url) {
+				this.hasLoaded = false
 				this.initViewer()
 			}
 		},
@@ -706,7 +743,7 @@ export default {
 		 * @return {import('../openscad/parameterSets.js').DesignPlace}
 		 */
 		designPlace() {
-			const own = this.filename || ''
+			const own = this.filePath
 			return {
 				dir: own.substring(0, own.lastIndexOf('/')),
 				name: this.effectiveFilename.split('/').pop(),
@@ -1050,13 +1087,13 @@ export default {
 		async readChosenUnit() {
 			this.chosenUnit = null
 			const share = getPublicShareContext()
-			const fileId = this.fileid || share?.fileId
+			const fileId = this.settingsFileId
 			if (!fileId || !isUnitChangeable(this.effectiveFilename, this.linkModel)) {
 				return
 			}
 			try {
 				const { unit } = await createFileSettingsApi({ fileId, shareToken: share?.token ?? null }).get()
-				if (fileId === (this.fileid || getPublicShareContext()?.fileId)) {
+				if (fileId === this.settingsFileId) {
 					this.chosenUnit = unit
 				}
 			} catch (error) {
@@ -1074,7 +1111,7 @@ export default {
 		 */
 		async applySavedUp(object3D, THREE) {
 			const share = getPublicShareContext()
-			const fileId = this.fileid || share?.fileId
+			const fileId = this.settingsFileId
 			// A scan or a splat (splats/loadSplat.js)
 			const cloud = object3D.userData.tdvPointCloud ?? object3D.userData.tdvSplat
 			let up
@@ -1084,7 +1121,7 @@ export default {
 				logger.warn('ViewerComponent', 'Could not read which way is up', error)
 				return
 			}
-			if (!up || up === cloud.up || fileId !== (this.fileid || getPublicShareContext()?.fileId)) {
+			if (!up || up === cloud.up || fileId !== this.settingsFileId) {
 				return
 			}
 			const { applyUp } = await import('../pointclouds/upAxis.js')
@@ -1418,12 +1455,24 @@ export default {
 		async loadModel(THREE, controller) {
 			const { signal } = controller
 			try {
+				// An earlier version comes with no name of its own, so its download is asked for
+				// first: the answer has the file's name
+				const version = this.version
+				this.versionPath = ''
+				let response = null
+				if (version) {
+					const download = await downloadVersion(version, { signal })
+					signal.throwIfAborted()
+					response = download.response
+					this.versionPath = download.path
+				}
+
 				// Extract extension from filename
 				const extension = this.effectiveFilename.split('.').pop().toLowerCase()
 
 				// Everything this load needs later is read now, not when it finishes: the
 				// `fileid` watcher can start another load in this instance meanwhile.
-				const fileId = this.fileid
+				const fileId = this.fileid || version?.fileId
 
 				// Wait for the thumbnail status before any bytes are downloaded: the etag it
 				// reports is what the upload is stored under, so it must not be newer than
@@ -1434,7 +1483,8 @@ export default {
 				// so a slower earlier load cannot take it back.
 				const thumbnailLoad = { statuses: null }
 				this.thumbnailStatus = thumbnailLoad
-				if (this.enableThumbnails) {
+				// A version's picture and numbers are not the file's: with no status, none are stored
+				if (this.enableThumbnails && !version) {
 					thumbnailLoad.statuses = await awaitStatusBeforeDownload({ fileId, extension })
 				}
 				signal.throwIfAborted()
@@ -1449,7 +1499,7 @@ export default {
 				})
 
 				// Extract directory path from filename for multi-file loading
-				const dirPath = this.filename.substring(0, this.filename.lastIndexOf('/'))
+				const dirPath = this.filePath.substring(0, this.filePath.lastIndexOf('/'))
 
 				// A format that names files beside it (viewer-config's multiFile)
 				const isMultiFile = MULTI_FILE_FORMATS.includes(extension)
@@ -1468,7 +1518,7 @@ export default {
 							this.effectiveFilename,
 							extension,
 							dirPath,
-							{ signal },
+							{ signal, response },
 						)
 						signal.throwIfAborted()
 
@@ -1492,10 +1542,13 @@ export default {
 
 				// Single-file loading (fallback or non-multi-file formats)
 				// Fetch model data from ApiController endpoint
-				this.updateProgress(true, 0, this.t('threedviewer', 'Downloading model...'), this.filename, false)
+				this.updateProgress(true, 0, this.t('threedviewer', 'Downloading model...'), this.filePath, false)
 				// buildFileUrl resolves to the token-keyed public endpoint on a share
 				// page, where the session-authenticated route below would 404.
-				const response = await fetch(buildFileUrl(fileId), { signal })
+				if (version && response.bodyUsed) {
+					response = (await downloadVersion(version, { signal })).response
+				}
+				response ??= await fetch(buildFileUrl(fileId), { signal })
 
 				if (!response.ok) {
 					throw downloadError(response.status, `Failed to fetch model: ${response.status} ${response.statusText}`)
