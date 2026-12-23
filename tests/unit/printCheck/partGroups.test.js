@@ -49,6 +49,15 @@ function plate() {
 	return { body, walls }
 }
 
+/** Triangles as Draco leaves them: on a grid over the mesh's own box, so many bits a side. */
+function onGrid(triangles, bits) {
+	const corners = triangles.flat()
+	const min = [0, 1, 2].map((axis) => Math.min(...corners.map((corner) => corner[axis])))
+	const range = Math.max(...[0, 1, 2].map((axis) => Math.max(...corners.map((corner) => corner[axis])) - min[axis]))
+	const step = range / (2 ** bits - 1)
+	return triangles.map((triangle) => triangle.map((corner) => corner.map((value, axis) => min[axis] + Math.round((value - min[axis]) / step) * step)))
+}
+
 const part = (triangles) => ({ ...indexed(triangles), surface: true })
 const volumeOf = (results) => results.reduce((sum, result) => sum + signedVolume(trianglesOf(result)), 0)
 const repair = (...meshes) => job({ type: 'repair', parts: meshes.map(part), millimetresPerUnit: 1 })
@@ -86,6 +95,25 @@ describe('a plate whose hole has walls of another colour', () => {
 		expect(volumeOf(results)).toBeCloseTo(1820, 1)
 		expect(results).toHaveLength(1)
 		expect(results[0].after).toMatchObject({ closed: true, nearVertices: 0 })
+	})
+
+	// Draco writes each mesh's corners on a grid of its own, so the two rims come out a little apart
+	test.each([
+		['the default 14 bits', 14, 1],
+		['11 bits', 11, 1],
+		['11 bits, modelled in metres', 11, 1000],
+		['11 bits, seventeen tenths the size', 11, 1 / 1.7],
+	])('keeps it when each mesh was compressed on its own grid: %s', (name, bits, millimetresPerUnit) => {
+		const parts = [body, walls].map((triangles) => part(onGrid(triangles.map((triangle) => triangle.map((corner) => corner.map((value) => value / millimetresPerUnit))), bits)))
+		const results = job({ type: 'repair', parts, millimetresPerUnit })
+		const reports = job({ type: 'analyze', parts, scales: [millimetresPerUnit, millimetresPerUnit], matrices: [IDENTITY, IDENTITY], millimetresPerUnit })
+
+		expect(reports).toHaveLength(1)
+		expect(reports[0]).toMatchObject({ closed: true, openEdges: 0, fixable: false })
+		expect(results).toHaveLength(1)
+		expect(results[0].closedReport.closed).toBe(true)
+		expect(results[0].summary).toMatchObject({ filledHoles: 0, turnedParts: 0 })
+		expect(Math.abs(volumeOf(results) * millimetresPerUnit ** 3 / 1820 - 1)).toBeLessThan(0.002)
 	})
 
 	test('is one closed part, whose volume is that of the whole', () => {
@@ -130,6 +158,27 @@ test('a cube with a colour for each side is one solid', () => {
 	const [result] = repair(...sides.slice(1))
 	expect(result.summary.filledHoles).toBe(1)
 	expect(signedVolume(trianglesOf(result))).toBeCloseTo(1000, 3)
+})
+
+test('a cube with a colour for each side is one solid when each side was compressed on its own', () => {
+	// Sides that are not flat to an axis, and none on a round number, so every corner is three places
+	const turn = ([x, y, z]) => [0.8 * x - 0.6 * y + 0.123, 0.6 * x + 0.8 * y + 0.0457, z + 0.0789]
+	const sides = [0, 1, 2, 3, 4, 5].map((i) => onGrid(cube().slice(i * 2, i * 2 + 2).map((triangle) => triangle.map(turn)), 11))
+	const results = repair(...sides)
+
+	expect(results).toHaveLength(1)
+	expect(results[0].summary.filledHoles).toBe(0)
+	expect(volumeOf(results)).toBeGreaterThan(995)
+	expect(volumeOf(results)).toBeLessThan(1005)
+})
+
+test('two open boxes with a gap between them that can be seen stay two parts', () => {
+	// The sides that face one another are missing, 0.1 mm apart
+	const open = (at, missing) => cube(10, at).filter((_, i) => !missing.includes(i))
+	const results = repair(open([0, 0, 0], [6, 7]), open([10.1, 0, 0], [10, 11]))
+
+	expect(results.map(({ summary }) => summary.filledHoles)).toEqual([1, 1])
+	expect(volumeOf(results)).toBeCloseTo(2000, 3)
 })
 
 test('two open boxes that meet along one edge stay two parts, each mended', () => {

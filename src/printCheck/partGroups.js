@@ -13,13 +13,15 @@
  *
  * Going by whole rims, not by single edges: two open boxes that meet along one edge share it
  * too, and are two parts. A rim (open edges that hang together) joins its mesh to others when
- * at least half its length runs along theirs.
+ * at least half its length runs along theirs. Rims a compressed file rounded apart count as
+ * running along one another (rimMatch.js).
  *
  * Plain module, no DOM and no three.js, so the print-check worker can import it.
  */
 
 import { buildEdges, THIN_SHARE_OF_TOLERANCE, usableTriangles } from './meshTopology.js'
 import { measureBounds, weldTolerance, weldVertices } from './meshWeld.js'
+import { matchRims } from './rimMatch.js'
 import { mirrors } from './surfaceMeasures.js'
 
 // A rim joins its mesh to others when this much of it runs along theirs
@@ -55,6 +57,20 @@ function placed(positions, v, e) {
 	}
 	const w = 1 / (e[3] * x + e[7] * y + e[11] * z + e[15])
 	return [(e[0] * x + e[4] * y + e[8] * z + e[12]) * w, (e[1] * x + e[5] * y + e[9] * z + e[13]) * w, (e[2] * x + e[6] * y + e[10] * z + e[14]) * w]
+}
+
+/**
+ * @param {ArrayLike<number>} positions - xyz per vertex
+ * @param {?ArrayLike<number>} matrix - Where the vertices go, as for `placed`
+ * @return {number} The diagonal of the box round them there
+ */
+function diagonal(positions, matrix) {
+	const world = new Float64Array(Math.floor(positions.length / 3) * 3)
+	for (let v = 0; v * 3 < world.length; v++) {
+		world.set(placed(positions, v, matrix), v * 3)
+	}
+	const { min, max } = measureBounds(world)
+	return Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2])
 }
 
 /**
@@ -170,10 +186,26 @@ export function groupParts(parts, { matrices = null, millimetresPerUnit = 1, may
 	const points = Float64Array.from(places)
 	const bounds = measureBounds(points)
 	const { ids, representative } = weldVertices(points, weldTolerance(bounds, millimetresPerUnit), bounds)
-	const placeAt = (corner) => {
-		const r = representative[ids[corner]] * 3
+	const whereIs = (place) => {
+		const r = representative[place] * 3
 		return [points[r], points[r + 1], points[r + 2]]
 	}
+	const between = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])
+
+	// Those that rounding took apart too
+	const near = []
+	rims.forEach((rim, i) => {
+		for (let k = 0; k < (rim?.ends.length ?? 0); k += 2) {
+			const ends = [rim.ends[k], rim.ends[k + 1]].map((v) => ids[cornerOf[i].get(v)])
+			if (ends[0] >= 0 && ends[1] >= 0 && ends[0] !== ends[1]) {
+				near.push({ part: i, ends, length: between(whereIs(ends[0]), whereIs(ends[1])) })
+			}
+		}
+	})
+	const moved = matchRims(near, whereIs, (i) => diagonal(parts[i].positions, matrices?.[i]))
+	moved.forEach((to, from) => { representative[from] = representative[to] })
+	ids.forEach((place, corner) => { ids[corner] = moved.get(place) ?? place })
+	const placeAt = (corner) => whereIs(ids[corner])
 
 	// Each open edge between two places, with who has it; and each part's rims, by its corners
 	const parent = Array.from({ length: ids.length }, (_, i) => i)
@@ -188,8 +220,7 @@ export function groupParts(parts, { matrices = null, millimetresPerUnit = 1, may
 			}
 			parent[rootOf(parent, a)] = rootOf(parent, b)
 			const key = Math.min(ids[a], ids[b]) * ids.length + Math.max(ids[a], ids[b])
-			const [p, q] = [placeAt(a), placeAt(b)]
-			const edge = { part: i, corner: a, key, length: Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) }
+			const edge = { part: i, corner: a, key, length: between(placeAt(a), placeAt(b)) }
 			all.push(edge)
 			edges.set(key, [...(edges.get(key) ?? []), edge])
 		}
