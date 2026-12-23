@@ -270,6 +270,7 @@
     "Couldn't measure what changed": "Couldn't measure what changed",
     "Couldn't open the comparison in this link": "Couldn't open the comparison in this link",
     "Couldn't open the version from {date}": "Couldn't open the version from {date}",
+    "Couldn't open {name} to compare": "Couldn't open {name} to compare",
     "Couldn't record the video": "Couldn't record the video",
     "Couldn't save the alignment": "Couldn't save the alignment",
     "Couldn't save the file next to the model. Download it instead.": "Couldn't save the file next to the model. Download it instead.",

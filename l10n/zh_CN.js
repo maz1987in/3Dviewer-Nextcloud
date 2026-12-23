@@ -265,6 +265,7 @@ OC.L10N.register(
     "Couldn't measure what changed" : "无法测量变化",
     "Couldn't open the comparison in this link" : "无法打开此链接中的对比",
     "Couldn't open the version from {date}" : "无法打开 {date} 的版本",
+    "Couldn't open {name} to compare" : "无法打开 {name} 进行对比",
     "Couldn't record the video" : "无法录制视频",
     "Couldn't save the alignment" : "无法保存对齐",
     "Couldn't save the file next to the model. Download it instead." : "无法将文件保存到模型所在的文件夹。请改为下载。",

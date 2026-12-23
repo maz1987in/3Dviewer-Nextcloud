@@ -264,6 +264,7 @@
     "Couldn't measure what changed": "無法量測變化",
     "Couldn't open the comparison in this link": "無法開啟此連結中的比對",
     "Couldn't open the version from {date}": "無法開啟 {date} 的版本",
+    "Couldn't open {name} to compare": "無法開啟 {name} 進行比對",
     "Couldn't record the video": "無法錄製影片",
     "Couldn't save the alignment": "無法儲存對齊",
     "Couldn't save the file next to the model. Download it instead.": "無法將檔案儲存到模型所在的資料夾。請改為下載。",

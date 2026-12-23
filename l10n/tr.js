@@ -265,6 +265,7 @@ OC.L10N.register(
     "Couldn't measure what changed" : "Değişiklikler ölçülemedi",
     "Couldn't open the comparison in this link" : "Bu bağlantıdaki karşılaştırma açılamadı",
     "Couldn't open the version from {date}" : "{date} tarihli sürüm açılamadı",
+    "Couldn't open {name} to compare" : "Karşılaştırmak için {name} açılamadı",
     "Couldn't record the video" : "Video kaydı yapılamadı",
     "Couldn't save the alignment" : "Hizalama kaydedilemedi",
     "Couldn't save the file next to the model. Download it instead." : "Dosya modelin yanına kaydedilemedi. Bunun yerine dosyayı indirin.",

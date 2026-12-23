@@ -264,6 +264,7 @@
     "Couldn't measure what changed": "Die Änderungen konnten nicht gemessen werden",
     "Couldn't open the comparison in this link": "Der Vergleich in diesem Link konnte nicht geöffnet werden",
     "Couldn't open the version from {date}": "Die Version vom {date} konnte nicht geöffnet werden",
+    "Couldn't open {name} to compare": "{name} konnte nicht zum Vergleichen geöffnet werden",
     "Couldn't record the video": "Das Video konnte nicht aufgenommen werden",
     "Couldn't save the alignment": "Die Ausrichtung konnte nicht gespeichert werden",
     "Couldn't save the file next to the model. Download it instead.": "Die Datei konnte nicht neben dem Modell gespeichert werden. Lade sie stattdessen herunter.",

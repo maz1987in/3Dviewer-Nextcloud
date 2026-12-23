@@ -313,6 +313,18 @@
 			</div>
 		</div>
 
+		<!-- A large file takes a while to download and read: what is happening, and a way out -->
+		<div v-if="isComparisonMode && isComparisonLoading"
+			class="comparison-controls comparison-loading"
+			:class="{ mobile: isMobile }"
+			role="status">
+			<span>{{ t('threedviewer', 'Loading…') }}</span>
+			<span v-if="comparisonFilenameRef" class="comparison-loading-name">{{ comparisonFilenameRef }}</span>
+			<button type="button" class="comparison-btn" @click="toggleComparisonMode">
+				<span class="btn-text">{{ t('threedviewer', 'Cancel') }}</span>
+			</button>
+		</div>
+
 		<!-- Comparison controls -->
 		<div v-if="isComparisonMode && hasComparisonModel" class="comparison-controls" :class="{ 'mobile': isMobile }">
 			<div class="comparison-buttons">
@@ -1042,6 +1054,7 @@ import { useScadDesign } from '../composables/useScadDesign.js'
 import { showVariant, variantsOf } from '../utils/materialVariants.js'
 import { createMetalReflections } from '../utils/metalReflections.js'
 import { buildViewUrl, captureViewState, cameraToScene, isUsableCamera, takeViewFromUrl } from '../utils/viewLink.js'
+import { comparisonFailed } from '../compare/comparisonFailed.js'
 import { linkedComparison, comparedPath, applyLinkedComparison } from '../utils/linkedComparison.js'
 import { firstDrawn } from '../utils/modelScaleUtils.js'
 import { useLightingPresets } from '../composables/useLightingPresets.js'
@@ -4807,6 +4820,7 @@ export default {
 					// Entering comparison mode - open native file picker
 					comparison.toggleComparisonMode()
 
+					let picked = null
 					try {
 						const filePath = await comparison.openFilePicker()
 
@@ -4818,30 +4832,22 @@ export default {
 							return
 						}
 
-						// Load the selected model
-						const context = {
-							THREE,
-							scene: scene.value,
-							abortController: new AbortController(),
-							applyWireframe: props.wireframe,
-							ensurePlaceholderRemoved: () => {},
-							wireframe: props.wireframe,
-							// A scan is turned the way the open scan is
-							scanUp: modelRoot.value?.userData?.tdvPointCloud?.up ?? null,
-						}
-
-						await comparison.loadComparisonModelFromPath(filePath, context)
-
-						addLoadedComparisonModel()
+						picked = filePath
+						await loadFileComparison(filePath)
 					} catch (error) {
 						// Stopped by leaving comparison while it loaded: it is left already, and may
 						// be another by now
 						if (error?.name === 'AbortError') {
 							return
 						}
+						if (picked === null) {
+							// The picker itself failed: said below
+							throw error
+						}
 						// Ensure rendering is resumed on error
 						renderPaused.value = false
 						logger.error('ThreeViewer', 'Failed to load comparison model', error)
+						notify(comparisonFailed(picked, error))
 						if (comparison.isComparisonMode.value) {
 							comparison.toggleComparisonMode()
 						}
@@ -7133,6 +7139,20 @@ export default {
 	transition: all 0.3s ease;
 	border: 1px solid rgb(255 255 255 / 10%);
 	box-shadow: 0 4px 12px rgb(0 0 0 / 15%);
+}
+
+.comparison-loading {
+	flex-direction: row;
+	gap: 8px;
+	max-width: 320px;
+	color: #fff;
+	font-size: 12px;
+}
+
+.comparison-loading-name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 .comparison-buttons {

@@ -264,6 +264,7 @@
     "Couldn't measure what changed": "変更点を計測できませんでした",
     "Couldn't open the comparison in this link": "このリンクの比較を開けませんでした",
     "Couldn't open the version from {date}": "{date}のバージョンを開けませんでした",
+    "Couldn't open {name} to compare": "比較のために{name}を開けませんでした",
     "Couldn't record the video": "動画を録画できませんでした",
     "Couldn't save the alignment": "位置合わせを保存できませんでした",
     "Couldn't save the file next to the model. Download it instead.": "モデルと同じフォルダーにファイルを保存できませんでした。代わりにダウンロードしてください。",

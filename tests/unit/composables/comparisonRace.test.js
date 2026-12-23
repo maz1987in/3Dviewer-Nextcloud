@@ -86,3 +86,10 @@ test('a load that was stopped does not say the next one has finished loading', a
 
 	expect(comparison.isComparisonLoading.value).toBe(true)
 })
+
+test('a file that may not be downloaded says so in words for a person', async () => {
+	global.fetch = jest.fn(() => Promise.resolve({ ok: false, status: 403, headers: { get: () => null } }))
+	const comparison = useComparison()
+	await expect(comparison.loadComparisonModelFromPath('/models/part.stl', context)).rejects.toMatchObject({ type: 'permission' })
+	expect(comparison.isComparisonLoading.value).toBe(false)
+})

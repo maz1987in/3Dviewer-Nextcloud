@@ -11,6 +11,7 @@ import { loadModelByExtension } from '../loaders/registry.js'
 import { MULTI_FILE_FORMATS } from '../config/viewer-config.js'
 import { logger } from '../utils/logger.js'
 import { disposeObject } from '../utils/three-utils.js'
+import { downloadError } from '../utils/error-handler.js'
 import { isHelperMesh } from '../utils/modelScaleUtils.js'
 import { millimetresPerUnit, viewerScale } from '../utils/sourceUnits.js'
 import { showStandIn, restoreOwnMaterial } from '../utils/materialStandIns.js'
@@ -406,7 +407,7 @@ export function useComparison() {
 				})
 
 				if (!fileResponse.ok) {
-					throw new Error(`Failed to load file: ${fileResponse.status}`)
+					throw downloadError(fileResponse.status, `Failed to load file: ${fileResponse.status}`)
 				}
 
 				if (mayBeScan(extension)) {

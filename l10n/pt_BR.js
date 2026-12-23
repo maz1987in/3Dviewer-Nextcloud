@@ -265,6 +265,7 @@ OC.L10N.register(
     "Couldn't measure what changed" : "Não foi possível medir o que mudou",
     "Couldn't open the comparison in this link" : "Não foi possível abrir a comparação deste link",
     "Couldn't open the version from {date}" : "Não foi possível abrir a versão de {date}",
+    "Couldn't open {name} to compare" : "Não foi possível abrir {name} para comparar",
     "Couldn't record the video" : "Não foi possível gravar o vídeo",
     "Couldn't save the alignment" : "Não foi possível salvar o alinhamento",
     "Couldn't save the file next to the model. Download it instead." : "Não foi possível salvar o arquivo ao lado do modelo. Baixe-o em vez disso.",

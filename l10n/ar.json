@@ -264,6 +264,7 @@
     "Couldn't measure what changed": "تعذّر قياس ما تغيّر",
     "Couldn't open the comparison in this link": "تعذّر فتح المقارنة الموجودة في هذا الرابط",
     "Couldn't open the version from {date}": "تعذّر فتح الإصدار المؤرخ في {date}",
+    "Couldn't open {name} to compare": "تعذّر فتح {name} للمقارنة",
     "Couldn't record the video": "تعذّر تسجيل الفيديو",
     "Couldn't save the alignment": "تعذّر حفظ المحاذاة",
     "Couldn't save the file next to the model. Download it instead.": "تعذّر حفظ الملف بجوار النموذج. يمكنك تنزيله بدلًا من ذلك.",
