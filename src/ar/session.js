@@ -44,6 +44,12 @@ const TOUCH_WAIT_FRAMES = 3
 const RETICLE = Object.freeze({ inner: 0.12, outer: 0.15 })
 
 /**
+ * How near and how far a session draws, in metres: from a small part held up to the phone to
+ * across a large room. The far end grows with a model larger than that.
+ */
+const SIGHT = Object.freeze({ near: 0.01, far: 100, modelLengths: 5 })
+
+/**
  * @param {?HTMLElement} overlay - The page's own controls, shown over the camera
  * @return {object} What `navigator.xr.requestSession('immersive-ar', …)` is asked for
  */
@@ -163,6 +169,8 @@ export async function startArSession({ renderer, scene, model, metresPerUnit, re
 			position: camera.position.clone(),
 			quaternion: camera.quaternion.clone(),
 			scale: camera.scale.clone(),
+			near: camera.near,
+			far: camera.far,
 		},
 	}
 	const added = []
@@ -196,6 +204,9 @@ export async function startArSession({ renderer, scene, model, metresPerUnit, re
 			camera.position.copy(kept.camera.position)
 			camera.quaternion.copy(kept.camera.quaternion)
 			camera.scale.copy(kept.camera.scale)
+			camera.near = kept.camera.near
+			camera.far = kept.camera.far
+			camera.updateProjectionMatrix()
 			camera.updateMatrixWorld(true)
 		}
 		renderer.xr.setReferenceSpaceType('local-floor')
@@ -221,6 +232,14 @@ export async function startArSession({ renderer, scene, model, metresPerUnit, re
 		const box = new Box3().setFromObject(model)
 		if (box.isEmpty()) {
 			throw new Error('The model has nothing to place')
+		}
+		// The viewer's own are in the file's units, for the distance it has the model at.
+		// three.js hands them to the session as metres: a 300 mm part would be drawn only
+		// from 3.7 metres away
+		if (camera) {
+			const { x, y, z } = box.getSize(new Vector3())
+			camera.near = SIGHT.near
+			camera.far = Math.max(SIGHT.far, Math.max(x, y, z) * metresPerUnit * SIGHT.modelLengths)
 		}
 
 		renderer.xr.setReferenceSpaceType('local')

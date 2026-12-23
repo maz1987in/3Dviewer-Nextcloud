@@ -366,6 +366,28 @@ describe('when the session ends', () => {
 		expect(camera.quaternion.angleTo(before.quaternion)).toBeLessThan(1e-9)
 	})
 
+	it('sees from a hand\'s breadth to across the room, whatever distance the viewer had the model at', async () => {
+		// A 300 mm part, fitted: the viewer sees nothing nearer than 3.7 units, which in a
+		// session would be 3.7 metres, past the floor the part is put on
+		const v = viewer(300)
+		const camera = new THREE.PerspectiveCamera(50, 1, 3.7, 37000)
+		const projection = camera.projectionMatrix.clone()
+		const { running } = await start(v, { camera })
+		expect(camera.near).toBeLessThanOrEqual(0.05)
+		expect(camera.far).toBeGreaterThanOrEqual(50)
+		await running.end()
+		expect([camera.near, camera.far]).toEqual([3.7, 37000])
+		expect(camera.projectionMatrix.equals(projection)).toBe(true)
+	})
+
+	it('sees all of a model larger than a room', async () => {
+		// A building in millimetres: 80 m
+		const v = viewer(80000)
+		const camera = new THREE.PerspectiveCamera(50, 1, 1, 150)
+		await start(v, { camera })
+		expect(camera.far).toBeGreaterThan(200)
+	})
+
 	it('hands the viewer back only once the renderer has let the session go, so its first frame keeps the camera', async () => {
 		const v = viewer()
 		const camera = new THREE.PerspectiveCamera()
