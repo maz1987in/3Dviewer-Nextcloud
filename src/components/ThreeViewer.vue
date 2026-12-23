@@ -5690,7 +5690,7 @@ export default {
 				if (scene.value) {
 					scene.value.traverse((child) => {
 						if (child.isMesh && child.material) {
-							child.material.needsUpdate = true
+							[child.material].flat().forEach((material) => { material.needsUpdate = true })
 						}
 					})
 				}
