@@ -113,6 +113,29 @@ for (const kind of ['splat', 'spz', 'ply'] as const) {
 	})
 }
 
+// A phone or laptop that slept, or a graphics driver that restarted
+test('a splat is drawn again after the browser gets its graphics back, with the view left alone', async ({ page }) => {
+	const { errors } = await openViewer(page, server.url, { ...GRID.splat, id: 7711 }, { user: 'alice', openPanel: false })
+	await drawn(page)
+	await page.evaluate(async () => {
+		const viewer = (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer
+		const canvas = viewer.renderer.domElement
+		const lose = viewer.renderer.getContext().getExtension('WEBGL_lose_context')
+		const event = (type: string) => new Promise((resolve) => canvas.addEventListener(type, resolve, { once: true }))
+		const lost = event('webglcontextlost')
+		lose.loseContext()
+		await lost
+		// It can be asked for again only once the event is over
+		await new Promise((resolve) => setTimeout(resolve, 100))
+		const restored = event('webglcontextrestored')
+		lose.restoreContext()
+		await restored
+	})
+	await drawn(page)
+	expect(await held(page)).toEqual({ splat: 1000, points: false, mesh: false, spark: true })
+	expect(errors).toEqual([])
+})
+
 test('the three kinds of PLY each open as what they are', async ({ page }) => {
 	await openViewer(page, server.url, { id: 7711, name: 'scan.ply', body: fixture('pointclouds', 'points-binary-le.ply') }, { user: 'alice', openPanel: false })
 	expect(await held(page)).toMatchObject({ splat: null, points: true, spark: false })
