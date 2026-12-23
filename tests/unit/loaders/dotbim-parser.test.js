@@ -83,6 +83,20 @@ describe('dotbim parser', () => {
 		expect(a.material.color.getHex()).toBe(0xff6432)
 	})
 
+	test('face colors are the file\'s, not multiplied by the element\'s', () => {
+		const { group } = makeLoader().build({
+			...MINIMAL_DOC,
+			elements: [{ ...MINIMAL_DOC.elements[0], face_colors: [128, 0, 255, 255, 0, 128, 0, 255] }],
+		})
+		const [{ geometry, material }] = group.children
+		expect(material.color.getHex()).toBe(0xffffff)
+		expect(material.vertexColors).toBe(true)
+		// 128 on a screen is 0.216 of the light, which is what three.js works in
+		const corner = (i) => Array.from(geometry.attributes.color.array.slice(3 * i, 3 * i + 3), (value) => Math.round(value * 1000) / 1000)
+		expect(corner(0)).toEqual([0.216, 0, 1])
+		expect(corner(3)).toEqual([0, 0.216, 0])
+	})
+
 	test('element with a<255 is rendered transparent', () => {
 		const { group } = makeLoader().build(MINIMAL_DOC)
 		const [, b] = group.children

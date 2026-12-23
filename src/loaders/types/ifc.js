@@ -113,7 +113,8 @@ class IfcLoader extends BaseLoader {
 
 			const color = placedGeometry.color || { x: 0.8, y: 0.8, z: 0.8, w: 1 }
 			const material = this.createMaterial({
-				color: new THREE.Color(color.x, color.y, color.z),
+				// The file's are the colours of a screen, not three.js's linear ones
+				color: new THREE.Color().setRGB(color.x, color.y, color.z, THREE.SRGBColorSpace),
 				transparent: color.w < 1,
 				opacity: color.w,
 				side: THREE.DoubleSide,

@@ -97,7 +97,8 @@ class DotBimLoader extends BaseLoader {
 			}
 
 			const material = this.createMaterial({
-				color: this.rgbaToHex(el.color),
+				// The faces' own colours are multiplied by it
+				color: geometry.attributes.color ? 0xffffff : this.rgbaToHex(el.color),
 				vertexColors: !!geometry.attributes.color,
 				transparent: this.alphaFromRgba(el.color) < 1,
 				opacity: this.alphaFromRgba(el.color),
@@ -159,16 +160,16 @@ class DotBimLoader extends BaseLoader {
 		// Un-index so we can assign per-vertex colors that differ per face.
 		const nonIndexed = geometry.toNonIndexed()
 		const colors = new Float32Array(nonIndexed.attributes.position.count * 3)
+		const color = new THREE.Color()
 		for (let t = 0; t < triCount; t++) {
-			const r = faceColors[t * 4] / 255
-			const g = faceColors[t * 4 + 1] / 255
-			const b = faceColors[t * 4 + 2] / 255
+			// The file's are the colours of a screen, not three.js's linear ones
+			color.setRGB(faceColors[t * 4] / 255, faceColors[t * 4 + 1] / 255, faceColors[t * 4 + 2] / 255, THREE.SRGBColorSpace)
 			// Three verts per triangle each get the face color.
 			for (let v = 0; v < 3; v++) {
 				const o = (t * 3 + v) * 3
-				colors[o] = r
-				colors[o + 1] = g
-				colors[o + 2] = b
+				colors[o] = color.r
+				colors[o + 1] = color.g
+				colors[o + 2] = color.b
 			}
 		}
 		nonIndexed.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
