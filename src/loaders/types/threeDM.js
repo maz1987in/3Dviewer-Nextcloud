@@ -1,8 +1,9 @@
-import { Rhino3dmLoader } from '../three/3DMLoader.js'
+import { RhinoLoader } from '../rhinoLoader.js'
 import { appAssetPath } from '../appAssetPath.js'
 import { BaseLoader } from '../BaseLoader.js'
-import { noGeometry, unreadable } from '../../utils/error-handler.js'
-import { keepInstanceAttributes } from '../rhinoBlocks.js'
+// eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
+import { translate as t } from '@nextcloud/l10n'
+import { ERROR_TYPES, modelError, noGeometry, unreadable } from '../../utils/error-handler.js'
 
 /**
  * Rhinoceros 3DM loader.
@@ -16,8 +17,8 @@ import { keepInstanceAttributes } from '../rhinoBlocks.js'
  *
  * The loader handles: meshes, NURBS curves (tessellated to lines), points,
  * SubD objects (approximated), per-layer colors, and basic materials.
- * Rhino blocks (instances) are expanded automatically, and each instance is given the
- * attributes the loader leaves off it (its layer, name, and whether that layer is shown).
+ * What it shows otherwise than three.js's loader does is in RhinoLoader: Rhino blocks
+ * (instances) with their own layer and name, and the blocks inside them.
  */
 /**
  * How long a decode may take before it is treated as a worker that will never answer.
@@ -43,26 +44,20 @@ function toError(reason) {
 }
 
 /**
- * Rhino3dmLoader, with each block instance it builds given its own attributes.
+ * How many objects were left out for want of a display mesh. Rhino keeps surfaces and solids
+ * as exact shapes, which rhino3dm cannot turn into triangles, and saves the triangles it
+ * draws them with beside them only when it has any, and not at all with "Save small".
+ *
+ * @param {?import('three').Object3D} object3D - What the loader made of the file
+ * @return {{all: number, shown: number}} The objects, each once; and those of them its author
+ *   left showing, by themselves and by their layer
  */
-class BlockLayerRhino3dmLoader extends Rhino3dmLoader {
-
-	/**
-	 * @param {() => void} onUnmatched - Called when the instances could not be matched
-	 */
-	constructor(onUnmatched) {
-		super()
-		this.onUnmatched = onUnmatched
-	}
-
-	_createGeometry(data) {
-		const object = super._createGeometry(data)
-		if (!keepInstanceAttributes(object, data)) {
-			this.onUnmatched()
-		}
-		return object
-	}
-
+function withoutDisplayMeshIn(object3D) {
+	const { warnings = [], layers = [] } = object3D?.userData ?? {}
+	const missing = warnings.filter(({ type }) => type === 'missing mesh')
+	const shown = missing.filter(({ visible, layerIndex }) => visible !== false && layers[layerIndex]?.visible !== false)
+	const count = (list) => new Set(list.map(({ guid }) => guid)).size
+	return { all: count(missing), shown: count(shown) }
 }
 
 class ThreeDMLoader extends BaseLoader {
@@ -73,8 +68,8 @@ class ThreeDMLoader extends BaseLoader {
 	}
 
 	async loadModel(arrayBuffer, context) {
-		this.loader = new BlockLayerRhino3dmLoader(() => {
-			this.logWarning('3DM block instances could not be matched to the file; they keep no layer')
+		this.loader = new RhinoLoader(() => {
+			this.logWarning('3DM blocks inside blocks were left out: they lead back to themselves, or are too many')
 		})
 		// Point at the bundled rhino3dm assets served by the Nextcloud app.
 		// Trailing slash required — rhino3dm's internal loader appends the
@@ -104,7 +99,11 @@ class ThreeDMLoader extends BaseLoader {
 			this.loader.dispose()
 		}
 
+		const withoutDisplayMesh = withoutDisplayMeshIn(object3D)
 		if (!object3D || object3D.children.length === 0) {
+			if (withoutDisplayMesh.all > 0) {
+				throw modelError(ERROR_TYPES.EMPTY, t('threedviewer', 'This 3DM file was saved without display meshes, so there is nothing to show. Open it in Rhino in a shaded view and save it without “Save small”.'), '3DM: no object has a display mesh')
+			}
 			throw noGeometry('3DM', 'No valid geometry found in 3DM file')
 		}
 
@@ -112,7 +111,8 @@ class ThreeDMLoader extends BaseLoader {
 			children: object3D.children.length,
 		})
 
-		return this.processModel(object3D, context)
+		const result = await this.processModel(object3D, context)
+		return withoutDisplayMesh.shown > 0 ? { ...result, leftOut: { withoutDisplayMesh: withoutDisplayMesh.shown } } : result
 	}
 
 }

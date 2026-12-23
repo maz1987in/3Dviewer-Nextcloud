@@ -1265,6 +1265,10 @@ OC.L10N.register(
     "Saving the set…" : "Küme kaydediliyor…",
     "Saved as the set “{name}”." : "“{name}” kümesi olarak kaydedildi.",
     "The JSON file beside the design holds something else, so the set was not saved in it." : "Tasarımın yanındaki JSON dosyası başka bir şey içeriyor, bu yüzden küme ona kaydedilmedi.",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "Küme kaydedilemedi. Boş alanınız olduğunu ve bu klasördeki dosyaları değiştirebildiğinizi denetleyip yeniden deneyin."
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "Küme kaydedilemedi. Boş alanınız olduğunu ve bu klasördeki dosyaları değiştirebildiğinizi denetleyip yeniden deneyin.",
+    "_%n part is in another file and is not shown_::_%n parts are in other files and are not shown_" : ["%n parça başka bir dosyada ve gösterilmiyor","%n parça başka dosyalarda ve gösterilmiyor"],
+    "This FreeCAD document is made of parts kept in other files, which the viewer does not open." : "Bu FreeCAD belgesi, görüntüleyicinin açmadığı başka dosyalarda tutulan parçalardan oluşuyor.",
+    "_%n object has no display mesh and is not shown. Open the file in Rhino in a shaded view and save it without “Save small” to include it._::_%n objects have no display mesh and are not shown. Open the file in Rhino in a shaded view and save it without “Save small” to include them._" : ["%n nesnenin görüntü ağı yok ve gösterilmiyor. Eklemek için dosyayı Rhino’da gölgeli görünümde açıp “Save small” olmadan kaydedin.","%n nesnenin görüntü ağı yok ve gösterilmiyor. Eklemek için dosyayı Rhino’da gölgeli görünümde açıp “Save small” olmadan kaydedin."],
+    "This 3DM file was saved without display meshes, so there is nothing to show. Open it in Rhino in a shaded view and save it without “Save small”." : "Bu 3DM dosyası görüntü ağları olmadan kaydedilmiş, bu yüzden gösterilecek bir şey yok. Rhino’da gölgeli görünümde açıp “Save small” olmadan kaydedin."
 },
 "nplurals=2; plural=(n > 1);");

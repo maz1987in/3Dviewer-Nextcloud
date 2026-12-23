@@ -299,6 +299,7 @@ import { AR_PATH, arButtonLabel, isArBusy, lightViewerOffersAr } from '../utils/
 import { offToolsFor } from '../utils/offTools.js'
 import { skippedFilesToast } from '../utils/skippedFilesToast.js'
 import { missingFilesToast } from '../utils/missingFilesToast.js'
+import { leftOutToast } from '../utils/leftOutToast.js'
 
 // Only an OpenSCAD design with settings needs these, so they load with the first one
 const ScadControls = defineAsyncComponent(() => import('../components/ScadControls.vue'))
@@ -1674,6 +1675,11 @@ export default {
 						this.hasAnimations = false
 						this.isAnimationPlaying = false
 						logger.info('ViewerComponent', 'No animations found in model')
+					}
+
+					const leftOut = leftOutToast(result.leftOut)
+					if (leftOut) {
+						this.$emit('push-toast', leftOut)
 					}
 
 					// Check for texture issues after a delay to allow textures to load

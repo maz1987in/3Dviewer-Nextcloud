@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import occtimportjs from 'occt-import-js'
 import { appAssetPath } from './appAssetPath.js'
+import { trianglesByColour } from './occtColours.js'
 import { noGeometry, unreadable } from '../utils/error-handler.js'
 import { logger } from '../utils/logger.js'
 
@@ -48,7 +49,7 @@ export function getOcct() {
  * Schema (see https://github.com/kovacsv/occt-import-js#processing-the-result):
  *   result = { success, root: { name, meshes, children }, meshes: [Mesh] }
  *   Mesh  = { name, color?, attributes: { position: {array}, normal?: {array} },
- *             index: { array } }
+ *             index: { array }, brep_faces: [{ first, last, color? }] }
  *
  * OCCT bakes node transforms into vertex positions during tessellation, so
  * we don't need to walk `root.children` — every mesh is pre-transformed to
@@ -69,7 +70,16 @@ export function buildGroupFromOccResult(result, loaderName, format) {
 		throw noGeometry(format, 'OCCT returned no tessellated meshes')
 	}
 
-	const meshes = result.meshes.map((m, i) => buildMesh(m, i, loaderName))
+	// One material a colour, shared by every part and face of it
+	const materials = new Map()
+	const materialOf = (colour) => {
+		const key = String(colour)
+		if (!materials.has(key)) {
+			materials.set(key, buildMaterial(colour))
+		}
+		return materials.get(key)
+	}
+	const meshes = result.meshes.map((m, i) => buildMesh(m, i, loaderName, materialOf))
 	const root = new THREE.Group()
 	root.name = result.root?.name || 'OCCT'
 	attachNode(root, result.root, meshes)
@@ -104,7 +114,28 @@ function attachNode(parent, node, meshes) {
 	}
 }
 
-function buildMesh(occMesh, index, loaderName) {
+/**
+ * @param {?number[]} colour - Red, green and blue in 0..1, as OCCT gives them: linear
+ *   already; null for the default grey
+ * @return {THREE.Material} What a part of that colour is drawn with
+ */
+function buildMaterial(colour) {
+	return new THREE.MeshStandardMaterial({
+		color: colour ? new THREE.Color(colour[0], colour[1], colour[2]) : new THREE.Color(0x888888),
+		metalness: 0.1,
+		roughness: 0.8,
+		side: THREE.DoubleSide,
+	})
+}
+
+/**
+ * @param {object} occMesh - A mesh as OCCT returns it
+ * @param {number} index - Its place among the result's meshes
+ * @param {string} loaderName - For log scoping
+ * @param {(colour: ?number[]) => THREE.Material} materialOf - The material of a colour
+ * @return {?THREE.Mesh} The mesh, or null when it has no points
+ */
+function buildMesh(occMesh, index, loaderName, materialOf) {
 	const posArr = occMesh.attributes?.position?.array
 	const idxArr = occMesh.index?.array
 	if (!posArr || posArr.length === 0) {
@@ -120,23 +151,22 @@ function buildMesh(occMesh, index, loaderName) {
 		geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normArr, 3))
 	}
 
-	if (idxArr) geometry.setIndex(idxArr)
+	const runs = trianglesByColour(occMesh, idxArr ?? [])
+	if (idxArr) {
+		geometry.setIndex(runs.length === 1 ? runs[0].index : runs.flatMap((run) => run.index))
+	}
+	if (runs.length > 1) {
+		let start = 0
+		runs.forEach((run, i) => {
+			geometry.addGroup(start, run.index.length, i)
+			start += run.index.length
+		})
+	}
 	if (!normArr) geometry.computeVertexNormals()
 	geometry.computeBoundingBox()
 
-	// OCCT color is [r, g, b] in 0..1 floats, or absent for default gray.
-	const color = Array.isArray(occMesh.color) && occMesh.color.length >= 3
-		? new THREE.Color(occMesh.color[0], occMesh.color[1], occMesh.color[2])
-		: new THREE.Color(0x888888)
-
-	const material = new THREE.MeshStandardMaterial({
-		color,
-		metalness: 0.1,
-		roughness: 0.8,
-		side: THREE.DoubleSide,
-	})
-
-	const mesh = new THREE.Mesh(geometry, material)
+	const drawn = runs.map((run) => materialOf(run.colour))
+	const mesh = new THREE.Mesh(geometry, drawn.length === 1 ? drawn[0] : drawn)
 	mesh.name = occMesh.name || `Mesh_${index}`
 	return mesh
 }

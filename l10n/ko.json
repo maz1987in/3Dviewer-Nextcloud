@@ -1342,7 +1342,15 @@
     "Saving the set…": "세트를 저장하는 중…",
     "Saved as the set “{name}”.": "'{name}' 세트로 저장했습니다.",
     "The JSON file beside the design holds something else, so the set was not saved in it.": "디자인 옆의 JSON 파일에 다른 내용이 들어 있어 세트를 저장하지 않았습니다.",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again.": "세트를 저장할 수 없습니다. 공간이 충분하고 이 폴더의 파일을 변경할 수 있는지 확인한 후 다시 시도하십시오."
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again.": "세트를 저장할 수 없습니다. 공간이 충분하고 이 폴더의 파일을 변경할 수 있는지 확인한 후 다시 시도하십시오.",
+    "_%n part is in another file and is not shown_::_%n parts are in other files and are not shown_": [
+      "부품 %n개가 다른 파일에 있어 표시되지 않습니다"
+    ],
+    "This FreeCAD document is made of parts kept in other files, which the viewer does not open.": "이 FreeCAD 문서는 뷰어에서 열지 않는 다른 파일에 저장된 부품으로 이루어져 있습니다.",
+    "_%n object has no display mesh and is not shown. Open the file in Rhino in a shaded view and save it without “Save small” to include it._::_%n objects have no display mesh and are not shown. Open the file in Rhino in a shaded view and save it without “Save small” to include them._": [
+      "객체 %n개에 표시용 메시가 없어 표시되지 않습니다. 포함하려면 Rhino의 음영 보기에서 파일을 열고 “Save small” 없이 저장하세요."
+    ],
+    "This 3DM file was saved without display meshes, so there is nothing to show. Open it in Rhino in a shaded view and save it without “Save small”.": "이 3DM 파일은 표시용 메시 없이 저장되어 표시할 내용이 없습니다. Rhino의 음영 보기에서 열고 “Save small” 없이 저장하세요."
   },
   "pluralForm": "nplurals=1; plural=0;"
 }

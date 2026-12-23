@@ -19,6 +19,8 @@ import { createIfcApi } from '../ifcRuntime.js'
  * from the `[px,py,pz,nx,ny,nz]` vertex layout, apply the placed-geometry
  * transform, and attach the per-geometry color. One Three.js mesh per
  * (ifc element × geometry) instance, carrying its express ID in `userData.ifc`.
+ * A shape the file places many times (a window, a column) is read and held once, and so is
+ * each colour; both belong to the one load, since a comparison opens a second model.
  * Nothing else is read about an element here: its name, type, storey and properties are
  * read from the file by the Parts panel when it is first opened (ifcProperties.js), so
  * opening an IFC costs what it did before the panel existed.
@@ -32,6 +34,8 @@ class IfcLoader extends BaseLoader {
 	constructor() {
 		super('IFCLoader', ['ifc'])
 		this.ifcApi = null
+		this.shapes = new Map()
+		this.materials = new Map()
 	}
 
 	async loadModel(arrayBuffer, context) {
@@ -61,6 +65,8 @@ class IfcLoader extends BaseLoader {
 
 	buildGroup(modelID) {
 		const group = new THREE.Group()
+		this.shapes.clear()
+		this.materials.clear()
 
 		// web-ifc's StreamAllMeshes yields a FlatMesh per IFC element; each
 		// FlatMesh can carry multiple PlacedGeometry entries (body + holes
@@ -79,7 +85,34 @@ class IfcLoader extends BaseLoader {
 	}
 
 	buildPlacedMesh(modelID, placedGeometry, expressID) {
-		const geometry = this.ifcApi.GetGeometry(modelID, placedGeometry.geometryExpressID)
+		const { geometryExpressID } = placedGeometry
+		const mesh = new THREE.Mesh(this.shapeOf(modelID, geometryExpressID), this.materialOf(placedGeometry.color))
+
+		// flatTransformation is a column-major 4×4 matrix per web-ifc docs.
+		// THREE.Matrix4.fromArray expects column-major, so this maps 1:1.
+		const matrix = new THREE.Matrix4().fromArray(placedGeometry.flatTransformation)
+		mesh.applyMatrix4(matrix)
+
+		mesh.name = `IFC_${expressID}_${geometryExpressID}`
+		mesh.userData.ifc = { expressID, geometryExpressID }
+
+		return mesh
+	}
+
+	/**
+	 * @param {number} modelID - The open model
+	 * @param {number} geometryExpressID - A shape's line in the file
+	 * @return {THREE.BufferGeometry} The one geometry for it
+	 */
+	shapeOf(modelID, geometryExpressID) {
+		if (!this.shapes.has(geometryExpressID)) {
+			this.shapes.set(geometryExpressID, this.readShape(modelID, geometryExpressID))
+		}
+		return this.shapes.get(geometryExpressID)
+	}
+
+	readShape(modelID, geometryExpressID) {
+		const geometry = this.ifcApi.GetGeometry(modelID, geometryExpressID)
 
 		try {
 			const vertexPtr = geometry.GetVertexData()
@@ -110,33 +143,30 @@ class IfcLoader extends BaseLoader {
 			threeGeom.setAttribute('position', new THREE.BufferAttribute(positions, 3))
 			threeGeom.setAttribute('normal', new THREE.BufferAttribute(normals, 3))
 			threeGeom.setIndex(new THREE.BufferAttribute(indices, 1))
-
-			const color = placedGeometry.color || { x: 0.8, y: 0.8, z: 0.8, w: 1 }
-			const material = this.createMaterial({
-				color: new THREE.Color(color.x, color.y, color.z),
-				transparent: color.w < 1,
-				opacity: color.w,
-				side: THREE.DoubleSide,
-			})
-
-			const mesh = new THREE.Mesh(threeGeom, material)
-
-			// flatTransformation is a column-major 4×4 matrix per web-ifc docs.
-			// THREE.Matrix4.fromArray expects column-major, so this maps 1:1.
-			const matrix = new THREE.Matrix4().fromArray(placedGeometry.flatTransformation)
-			mesh.applyMatrix4(matrix)
-
-			mesh.name = `IFC_${expressID}_${placedGeometry.geometryExpressID}`
-			mesh.userData.ifc = {
-				expressID,
-				geometryExpressID: placedGeometry.geometryExpressID,
-			}
-
-			return mesh
+			return threeGeom
 		} finally {
 			// Always release the WASM geometry handle.
 			try { geometry.delete() } catch { /* already freed */ }
 		}
+	}
+
+	/**
+	 * @param {{x: number, y: number, z: number, w: number}} [color] - A colour of the file
+	 * @return {THREE.Material} The one material of that colour
+	 */
+	materialOf(color) {
+		const { x, y, z, w } = color || { x: 0.8, y: 0.8, z: 0.8, w: 1 }
+		const key = `${x},${y},${z},${w}`
+		if (!this.materials.has(key)) {
+			this.materials.set(key, this.createMaterial({
+				// The file's are the colours of a screen, not three.js's linear ones
+				color: new THREE.Color().setRGB(x, y, z, THREE.SRGBColorSpace),
+				transparent: w < 1,
+				opacity: w,
+				side: THREE.DoubleSide,
+			}))
+		}
+		return this.materials.get(key)
 	}
 
 }

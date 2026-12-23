@@ -964,7 +964,9 @@
     "Thickness of measurement lines as a percentage of model size.": "Thickness of measurement lines as a percentage of model size.",
     "Thinner than {min} mm": "Thinner than {min} mm",
     "This .xyz file lists atoms, not a scan, so it can't be shown here.": "This .xyz file lists atoms, not a scan, so it can't be shown here.",
+    "This 3DM file was saved without display meshes, so there is nothing to show. Open it in Rhino in a shaded view and save it without “Save small”.": "This 3DM file was saved without display meshes, so there is nothing to show. Open it in Rhino in a shaded view and save it without “Save small”.",
     "This FBX file is in a version the viewer can't open. Save the model as FBX 7.0 or later, or as glTF, from Blender or another 3D tool.": "This FBX file is in a version the viewer can't open. Save the model as FBX 7.0 or later, or as glTF, from Blender or another 3D tool.",
+    "This FreeCAD document is made of parts kept in other files, which the viewer does not open.": "This FreeCAD document is made of parts kept in other files, which the viewer does not open.",
     "This browser can't record video": "This browser can't record video",
     "This browser can't show VR.": "This browser can't show VR.",
     "This browser can't show models in AR on an iPhone or iPad. Open this page in Safari to see the model in your room.": "This browser can't show models in AR on an iPhone or iPad. Open this page in Safari to see the model in your room.",
@@ -1162,9 +1164,17 @@
       "%n note",
       "%n notes"
     ],
+    "_%n object has no display mesh and is not shown. Open the file in Rhino in a shaded view and save it without “Save small” to include it._::_%n objects have no display mesh and are not shown. Open the file in Rhino in a shaded view and save it without “Save small” to include them._": [
+      "%n object has no display mesh and is not shown. Open the file in Rhino in a shaded view and save it without “Save small” to include it.",
+      "%n objects have no display mesh and are not shown. Open the file in Rhino in a shaded view and save it without “Save small” to include them."
+    ],
     "_%n part chosen_::_%n parts chosen_": [
       "%n part chosen",
       "%n parts chosen"
+    ],
+    "_%n part is in another file and is not shown_::_%n parts are in other files and are not shown_": [
+      "%n part is in another file and is not shown",
+      "%n parts are in other files and are not shown"
     ],
     "_%n part is inside out_::_%n parts are inside out_": [
       "%n part is inside out",
@@ -1329,7 +1339,6 @@
     "months": "months",
     "orbit": "orbit",
     "pan": "pan",
-    "spherical E57 scans aren't supported yet": "spherical E57 scans aren't supported yet",
     "strength {percent}%": "strength {percent}%",
     "there is no reader for .{ext}": "there is no reader for .{ext}",
     "{added} added, {skipped} skipped": "{added} added, {skipped} skipped",

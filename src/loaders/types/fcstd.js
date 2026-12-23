@@ -1,63 +1,21 @@
 import * as THREE from 'three'
 import { unzip } from 'three/examples/jsm/libs/fflate.module.js'
 import { BaseLoader } from '../BaseLoader.js'
-import { noGeometry } from '../../utils/error-handler.js'
+// eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
+import { translate as t } from '@nextcloud/l10n'
+import { ERROR_TYPES, modelError, noGeometry } from '../../utils/error-handler.js'
 import { getOcct, buildGroupFromOccResult } from '../occt-runtime.js'
 import { setFileProperties } from '../../utils/fileProperties.js'
-import { pushAll } from '../../utils/arrayHelpers.js'
+import { paintResult, shapeLooks } from '../freecadColours.js'
+import { drawnByLinks, linkedParts } from '../freecadLinks.js'
+import { containerPlacements } from '../freecadPlacement.js'
+import { CONTAINER_TYPES, childElements, documentObjects, firstElement, membersOf, numbers, propertyValue, readPlacement, viewProvidersOf } from '../freecadXml.js'
 
 // FreeCAD writes `.brp`; `.brep` is the same format under its longer name
 const BREP_ENTRY = /\.(brep|brp)$/i
 
 // PartDesign Body display modes, in the order FreeCAD's ViewProviderBody lists them
 const BODY_MODE_TIP = '1'
-
-/**
- * Containers that draw their members inside their own scene node, so hiding one hides
- * its whole subtree while each member keeps its own Visibility flag. Not
- * App::DocumentObjectGroup or a Draft layer: hiding those sets each member's flag, and a
- * member still flagged visible inside a hidden plain group is shown.
- */
-const CONTAINER_TYPES = new Set(['PartDesign::Body', 'App::Part', 'Assembly::AssemblyObject'])
-
-/**
- * @param {Element} parent - An element
- * @param {string} name - Tag name
- * @return {Element[]} Its child elements of that name, in order
- */
-function childElements(parent, name) {
-	const found = []
-	for (let node = parent?.firstChild; node; node = node.nextSibling) {
-		if (node.nodeType === 1 && node.nodeName === name) {
-			found.push(node)
-		}
-	}
-	return found
-}
-
-/**
- * The value of one property an object or view provider saves, as
- * `<Properties><Property name="…"><Tag value="…"/></Property></Properties>`.
- *
- * @param {Element} owner - An `<Object>` or `<ViewProvider>`
- * @param {string} name - Property name
- * @return {?Element} The element inside the property, or null when it is not saved
- */
-function propertyValue(owner, name) {
-	for (const properties of childElements(owner, 'Properties')) {
-		for (const property of childElements(properties, 'Property')) {
-			if (property.getAttribute('name') === name) {
-				for (let node = property.firstChild; node; node = node.nextSibling) {
-					if (node.nodeType === 1) {
-						return node
-					}
-				}
-				return null
-			}
-		}
-	}
-	return null
-}
 
 /**
  * @param {Uint8Array} bytes - An XML entry of the archive
@@ -106,30 +64,15 @@ export function visibleShapeEntries(entries) {
 }
 
 /**
- * visibleShapeEntries, from the two documents already parsed.
+ * What FreeCAD shows of a document's objects.
  *
- * @param {?Document} doc - Document.xml
- * @param {?Document} gui - GuiDocument.xml
- * @return {?Set<string>} As visibleShapeEntries
+ * @param {ReturnType<typeof documentObjects>} document - Document.xml's objects
+ * @param {Map<string, Element>} viewProviders - GuiDocument.xml's view providers, by object
+ * @return {{isDrawn: (name: string) => boolean, isFlaggedShown: (name: string) => boolean, isTipModeBody: (name: string) => boolean}}
+ *   Whether an object is shown, by itself and every container above it; whether its own
+ *   flag has it shown; and whether it is a Body that draws its own shape
  */
-function shownShapeFiles(doc, gui) {
-	if (!doc || !gui) {
-		return null
-	}
-
-	const types = new Map()
-	for (const list of doc.getElementsByTagName('Objects')) {
-		for (const object of childElements(list, 'Object')) {
-			types.set(object.getAttribute('name'), object.getAttribute('type'))
-		}
-	}
-
-	const viewProviders = new Map()
-	for (const data of gui.getElementsByTagName('ViewProviderData')) {
-		for (const viewProvider of childElements(data, 'ViewProvider')) {
-			viewProviders.set(viewProvider.getAttribute('name'), viewProvider)
-		}
-	}
+function visibilityIn({ types, objects }, viewProviders) {
 	// Shown unless FreeCAD saved it hidden, as a view provider is by default
 	const isFlaggedShown = (name) => {
 		const visibility = viewProviders.has(name) ? propertyValue(viewProviders.get(name), 'Visibility') : null
@@ -143,22 +86,14 @@ function shownShapeFiles(doc, gui) {
 		return mode?.getAttribute('value') === BODY_MODE_TIP
 	}
 
-	const objects = []
-	for (const data of doc.getElementsByTagName('ObjectData')) {
-		pushAll(objects, childElements(data, 'Object'))
-	}
-
 	// Each member's container, from the Group links of each Body and App::Part
 	const containerOf = new Map()
-	for (const object of objects) {
-		const name = object.getAttribute('name')
+	for (const [name, object] of objects) {
 		if (!CONTAINER_TYPES.has(types.get(name))) {
 			continue
 		}
-		const links = propertyValue(object, 'Group')
-		for (const link of links ? childElements(links, 'Link') : []) {
-			const member = link.getAttribute('value')
-			if (member && member !== name && !containerOf.has(member)) {
+		for (const member of membersOf(object)) {
+			if (member !== name && !containerOf.has(member)) {
 				containerOf.set(member, name)
 			}
 		}
@@ -181,12 +116,30 @@ function shownShapeFiles(doc, gui) {
 		return true
 	}
 
+	return { isDrawn, isFlaggedShown, isTipModeBody }
+}
+
+/**
+ * visibleShapeEntries, from the two documents already parsed.
+ *
+ * @param {?Document} doc - Document.xml
+ * @param {?Document} gui - GuiDocument.xml
+ * @param {ReturnType<typeof documentObjects>} [document] - Document.xml's objects
+ * @param {ReturnType<typeof visibilityIn>} [shows] - What of them FreeCAD shows
+ * @return {?Set<string>} As visibleShapeEntries
+ */
+function shownShapeFiles(doc, gui, document = documentObjects(doc), { isDrawn, isTipModeBody } = visibilityIn(document, viewProvidersOf(gui))) {
+	if (!doc || !gui) {
+		return null
+	}
+
+	const { types, objects } = document
+	const linked = drawnByLinks(document)
 	const shown = new Set()
-	for (const object of objects) {
-		const name = object.getAttribute('name')
+	for (const [name, object] of objects) {
 		const part = propertyValue(object, 'Shape')
 		const file = part?.nodeName === 'Part' ? part.getAttribute('file') : null
-		if (!file || !isDrawn(name)) {
+		if (!file || linked.has(name) || !isDrawn(name)) {
 			continue
 		}
 		if (types.get(name) === 'PartDesign::Body' && !isTipModeBody(name)) {
@@ -233,52 +186,6 @@ const HIDDEN_BITS = [3, 26]
 
 /** The most properties kept for one object; the panel shows no more. */
 const MAX_PROPERTIES = 200
-
-/**
- * @param {Element} element - An element
- * @return {?Element} Its first child element
- */
-function firstElement(element) {
-	for (let node = element?.firstChild; node; node = node.nextSibling) {
-		if (node.nodeType === 1) {
-			return node
-		}
-	}
-	return null
-}
-
-/**
- * @param {Element} element - An element
- * @param {string[]} names - Attributes holding numbers
- * @return {?number[]} Their values; null when one is not a number
- */
-function numbers(element, names) {
-	const values = names.map((name) => Number.parseFloat(element.getAttribute(name)))
-	return values.every(Number.isFinite) ? values : null
-}
-
-/**
- * @param {Element} value - A placement's `<PropertyPlacement>`
- * @return {?object} Its position, and its turn as an angle in radians about an axis
- */
-function readPlacement(value) {
-	const position = numbers(value, ['Px', 'Py', 'Pz'])
-	if (!position) {
-		return null
-	}
-	const axisAngle = numbers(value, ['A', 'Ox', 'Oy', 'Oz'])
-	if (axisAngle) {
-		return { placement: { position, angle: axisAngle[0], axis: axisAngle.slice(1) } }
-	}
-	// Saved before the axis and angle were: the turn as a quaternion
-	const q = numbers(value, ['Q0', 'Q1', 'Q2', 'Q3'])
-	if (!q) {
-		return { placement: { position, angle: 0, axis: [0, 0, 1] } }
-	}
-	const angle = 2 * Math.acos(Math.min(1, Math.max(-1, q[3])))
-	const s = Math.sin(angle / 2)
-	return { placement: { position, angle, axis: s > 1e-12 ? [q[0] / s, q[1] / s, q[2] / s] : [0, 0, 1] } }
-}
 
 /**
  * One property's value, as the Parts panel shows it.
@@ -453,9 +360,12 @@ export function describeShapeFiles(doc) {
  * visibleShapeEntries). When that cannot be read, or leaves nothing to
  * draw, every entry is drawn as before. Each body is named by the label of
  * the object it is, and keeps that object's properties for the Parts panel
- * (describeShapeFiles). Placement is not read from
- * `Document.xml`: the B-Rep entries already contain geometry in world
- * space (FreeCAD writes transformed copies when saving).
+ * (describeShapeFiles). A B-Rep entry holds its shape where the object's
+ * own Placement puts it; the Placements of the App::Part, Body or assembly
+ * it is in are applied here (containerPlacements). Its colours are in
+ * `GuiDocument.xml` and the files that names (shapeLooks).
+ * A link (App::Link) draws the object it links to; one in another file is
+ * counted, for the viewer to say so (linkedParts).
  *
  * Compressed entries (most FCSTD bodies are deflate-compressed) are
  * handled transparently by fflate's `unzip`.
@@ -475,7 +385,11 @@ class FcstdLoader extends BaseLoader {
 		}
 
 		const doc = parseXml(entries['Document.xml'])
-		const shown = shownShapeFiles(doc, parseXml(entries['GuiDocument.xml']))
+		const gui = parseXml(entries['GuiDocument.xml'])
+		const document = documentObjects(doc)
+		const viewProviders = viewProvidersOf(gui)
+		const shows = visibilityIn(document, viewProviders)
+		const shown = shownShapeFiles(doc, gui, document, shows)
 		// Names and properties are extras: a document they cannot be read from still draws
 		let describeFile = () => null
 		try {
@@ -491,24 +405,64 @@ class FcstdLoader extends BaseLoader {
 				return null
 			}
 		}
+		const placements = containerPlacements(document)
+		const lookOf = shapeLooks(document, viewProviders, entries)
+		const { links, inOtherFiles } = linkedParts(document, shows, placements.above, entries)
 		const visibleNames = shown ? brepNames.filter(name => shown.has(name)) : []
 
 		const occt = await getOcct()
 		const root = new THREE.Group()
 		root.name = 'FCSTD'
 
-		let totalMeshes = 0
-		const draw = (names) => {
-			for (const name of names) {
-				totalMeshes += this.addBody(occt, entries, name, root, about(name))
+		// Each shape is read once, however many links draw it: null for one with nothing to draw
+		const bodies = new Map()
+		const bodyOf = (name) => {
+			if (!bodies.has(name)) {
+				bodies.set(name, entries[name] ? this.readBody(occt, entries[name], name, lookOf(name)) : null)
+			}
+			// A copy sharing its triangles and colours, as a node stands in one place only
+			return bodies.get(name)?.clone() ?? null
+		}
+		const draw = (name, parent, placement, label) => {
+			const body = bodyOf(name)
+			if (!body) {
+				return
+			}
+			const said = about(name)
+			body.name = label || said?.label || name.replace(BREP_ENTRY, '')
+			if (said) {
+				setFileProperties(body, said.data)
+			}
+			if (placement) {
+				body.applyMatrix4(placement)
+			}
+			parent.add(body)
+		}
+		const drawAll = (names) => names.forEach((name) => draw(name, root, placements.ofFile(name)))
+
+		const hasLinks = links.length > 0 || inOtherFiles > 0
+		drawAll(visibleNames.length > 0 || (shown && hasLinks) ? visibleNames : brepNames)
+		// After the shapes, so what counts a model's parts in order counts those as before
+		for (const { label, parts } of links) {
+			if (parts.length === 1) {
+				draw(parts[0].file, root, parts[0].matrix, label)
+				continue
+			}
+			const group = new THREE.Group()
+			group.name = label
+			parts.forEach(({ file, matrix }) => draw(file, group, matrix))
+			if (group.children.length > 0) {
+				root.add(group)
 			}
 		}
-		draw(visibleNames.length > 0 ? visibleNames : brepNames)
-		if (root.children.length === 0 && visibleNames.length > 0) {
+		if (root.children.length === 0 && visibleNames.length > 0 && !hasLinks) {
 			// Nothing visible could be tessellated (only sketches are shown, say)
-			draw(brepNames.filter(name => !shown.has(name)))
+			drawAll(brepNames.filter(name => !shown.has(name)))
 		}
 
+		if (root.children.length === 0 && inOtherFiles > 0) {
+			throw modelError(ERROR_TYPES.EMPTY, t('threedviewer', 'This FreeCAD document is made of parts kept in other files, which the viewer does not open.'), 'FCSTD: only links to other documents')
+		}
 		if (root.children.length === 0) {
 			throw noGeometry('FCStd', 'FCSTD: no bodies could be tessellated')
 		}
@@ -517,40 +471,45 @@ class FcstdLoader extends BaseLoader {
 			bodies: root.children.length,
 			entries: brepNames.length,
 			visible: shown ? visibleNames.length : null,
-			totalMeshes,
+			links: links.length,
+			inOtherFiles,
 		})
 
-		return this.processModel(root, context)
+		const result = this.processModel(root, context)
+		return inOtherFiles > 0 ? { ...result, leftOut: { inOtherFiles } } : result
 	}
 
 	/**
-	 * Tessellate one B-Rep entry and add it to `root`. A body that fails or has no
-	 * triangles is logged and left out, so one bad body does not take out the document.
+	 * Tessellate one B-Rep entry. A body that fails or has no triangles is logged and left
+	 * out, so one bad body does not take out the document.
 	 *
 	 * @param {object} occt - The OCCT runtime
-	 * @param {Record<string, Uint8Array>} entries - The archive
-	 * @param {string} name - Entry to read
-	 * @param {THREE.Group} root - Where to add it
-	 * @param {{label: string, data: object}} [about] - What Document.xml says about it
-	 * @return {number} Meshes added
+	 * @param {Uint8Array} bytes - The entry
+	 * @param {string} name - Its name
+	 * @param {object} [look] - What it is drawn in (shapeLooks)
+	 * @return {?THREE.Group} The body, where its `.brp` has it, or null
 	 */
-	addBody(occt, entries, name, root, about) {
+	readBody(occt, bytes, name, look) {
 		try {
-			const result = occt.ReadBrepFile(entries[name], null)
+			const result = occt.ReadBrepFile(bytes, null)
 			if (!result?.success || !Array.isArray(result.meshes) || result.meshes.length === 0) {
 				this.logWarning('FCSTD: skipped body with no tessellation', { name })
-				return 0
+				return null
+			}
+			if (look) {
+				paintResult(result, look)
 			}
 			const group = buildGroupFromOccResult(result, this.loaderName, 'FCStd')
-			group.name = about?.label || name.replace(BREP_ENTRY, '')
-			if (about) {
-				setFileProperties(group, about.data)
+			if (look?.opacity < 1) {
+				group.traverse((node) => [node.material ?? []].flat().forEach((material) => {
+					material.transparent = true
+					material.opacity = look.opacity
+				}))
 			}
-			root.add(group)
-			return result.meshes.length
+			return group
 		} catch (e) {
 			this.logWarning('FCSTD: body parse failed', { name, error: e.message })
-			return 0
+			return null
 		}
 	}
 
