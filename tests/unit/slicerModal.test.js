@@ -1,12 +1,13 @@
 /**
  * Send to Slicer's dialog, mounted from its source with the uploads, the slicers and the
- * writers stood in for: how long the link of a file sent lasts, and what
- * happens to a file too large for a link.
+ * writers stood in for: which file goes, as placed or as it is; how long its link lasts;
+ * and what happens to a file too large for a link.
  */
 const { nextTick } = require('vue')
 const THREE = require('three')
 const { mountSfc } = require('./helpers/mountSfc.js')
 const slicerExport = require('../../src/utils/slicerExport.js')
+const { rememberOwnTransform, withOwnTransforms, MOVED_BY } = require('../../src/utils/viewerTransforms.js')
 const { tempFiles, KEEP_MS } = require('../../src/utils/tempFiles.js')
 
 const MB = 1024 * 1024
@@ -15,6 +16,7 @@ const translate = (app, text, vars = {}) => text.replace(/{(\w+)}/g, (_, key) =>
 let uploadTempFile
 let deleteTempFile
 let saveLastUsedSlicer
+let written
 let downloads
 let mounted
 
@@ -62,8 +64,17 @@ function open(props = {}) {
 		'../composables/useFocusTrap.js': { useFocusTrap: () => ({ activate: () => {}, deactivate: () => {} }) },
 		'../utils/logger.js': { logger: { info: () => {}, warn: () => {}, error: () => {} } },
 		'../utils/slicerApi.js': { uploadTempFile, deleteTempFile },
-		'../utils/slicerExport.js': slicerExport,
+		'../utils/slicerExport.js': {
+			...slicerExport,
+			parseInMillimetres: (object, millimetresPerUnit, parse, options) => slicerExport.parseInMillimetres(object, millimetresPerUnit, (model) => {
+				written.push({ size: new THREE.Box3().setFromObject(object).getSize(new THREE.Vector3()).toArray().map(Math.round), up: options.up })
+				return parse(model)
+			}, options),
+		},
 		'../utils/tempFiles.js': { tempFiles },
+		'../utils/threeMFWriter.js': require('../../src/utils/threeMFWriter.js'),
+		'three/examples/jsm/exporters/STLExporter.js': require('three/examples/jsm/exporters/STLExporter.js'),
+		'../utils/viewerTransforms.js': { withOwnTransforms, MOVED_BY },
 	})
 	return mounted
 }
@@ -85,6 +96,7 @@ const hide = async () => {
 
 beforeEach(() => {
 	jest.useFakeTimers()
+	written = []
 	downloads = []
 	let sent = 0
 	uploadTempFile = jest.fn(async (name) => ({ success: true, downloadUrl: `https://cloud.test/s/${++sent}`, fileId: sent, filename: name }))
@@ -104,6 +116,97 @@ afterEach(() => {
 	jest.useRealTimers()
 	jest.restoreAllMocks()
 	delete global.fetch
+})
+
+describe('a model turned in the viewer', () => {
+	const laid = () => {
+		const root = opened3mf()
+		rememberOwnTransform(root, MOVED_BY.gizmo)
+		root.rotation.x = 0
+		root.updateMatrixWorld(true)
+		return root
+	}
+	// The part's size in the 3MF sent, as the slicer reads it
+	const sentSize = async (blob) => {
+		const { unzipSync, strFromU8 } = jest.requireActual('three/examples/jsm/libs/fflate.module.js')
+		const bytes = await new Promise((resolve) => {
+			const reader = new FileReader()
+			reader.onload = () => resolve(new Uint8Array(reader.result))
+			reader.readAsArrayBuffer(blob)
+		})
+		const files = unzipSync(Uint8Array.from(bytes))
+		const xml = strFromU8(files['3D/3dmodel.model'])
+		const vertices = [...xml.matchAll(/<vertex x="([^"]+)" y="([^"]+)" z="([^"]+)"/g)].map((m) => new THREE.Vector3(...m.slice(1).map(Number)))
+		return new THREE.Box3().setFromPoints(vertices).getSize(new THREE.Vector3()).toArray().map(Math.round)
+	}
+
+	test('is offered as placed here, which is sent, or as its file', async () => {
+		open({ modelObject: laid() })
+		await show()
+		expect(button('As placed here').getAttribute('aria-pressed')).toBe('true')
+		expect(button('3MF').getAttribute('aria-pressed')).toBe('true')
+
+		button('Open in OrcaSlicer').click()
+		await wait(1000)
+		expect(global.fetch).not.toHaveBeenCalled()
+		const [name, blob] = uploadTempFile.mock.calls[0]
+		expect(name).toBe('part_for_OrcaSlicer.3mf')
+		// Lying: 60 along the bed, not up
+		expect((await sentSize(blob))[2]).toBe(20)
+	})
+
+	test('goes as its file when that is chosen, and is put back afterwards for a slicer that needs a copy', async () => {
+		const root = laid()
+		open({ modelObject: root })
+		await show()
+		button('The original file').click()
+		await nextTick()
+		expect(button('3MF')).toBeUndefined()
+
+		button('Open in OrcaSlicer').click()
+		await wait(1000)
+		expect(global.fetch).toHaveBeenCalledTimes(1)
+		expect(uploadTempFile.mock.calls[0][0]).toBe('part.3mf')
+
+		// Cura opens no 3MF from a link: its copy stands as the file does
+		await hide()
+		await show()
+		button('The original file').click()
+		await nextTick()
+		button('Open in Cura').click()
+		await wait(1000)
+		expect(uploadTempFile.mock.calls[1][0]).toBe('part_for_Cura.stl')
+		expect(written).toEqual([{ size: [10, 60, 20], up: 'y' }])
+		expect(root.rotation.x).toBeCloseTo(0, 10)
+	})
+
+	test('is its file again, with nothing to choose, once put back as it was', async () => {
+		const root = laid()
+		open({ modelObject: root })
+		await show()
+		await hide()
+		root.rotation.x = -Math.PI / 2
+		await show()
+		expect(button('As placed here')).toBeUndefined()
+		expect(button('STL')).toBeUndefined()
+		button('Open in OrcaSlicer').click()
+		await wait(1000)
+		expect(global.fetch).toHaveBeenCalledTimes(1)
+	})
+
+	test('G-code goes as it is, with nothing to choose', async () => {
+		open({ modelObject: laid(), filename: 'part.gcode' })
+		await show()
+		expect(button('As placed here')).toBeUndefined()
+	})
+
+	test('a file converted anyway has nothing to choose either', async () => {
+		open({ modelObject: laid(), filename: 'part.stl' })
+		await show()
+		expect(button('As placed here')).toBeUndefined()
+		expect(button('STL').getAttribute('aria-pressed')).toBe('true')
+		expect(button('3MF')).toBeUndefined()
+	})
 })
 
 describe('the link of a file sent', () => {

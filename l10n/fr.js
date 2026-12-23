@@ -1270,6 +1270,10 @@ OC.L10N.register(
     "Too large to send by link, so it was downloaded. Open it in {name}." : "Trop volumineux pour être envoyé par lien, il a donc été téléchargé. Ouvrez-le dans {name}.",
     "Model sent to the slicer" : "Modèle envoyé au trancheur",
     "File downloaded" : "Fichier téléchargé",
-    "The app creates a temporary Nextcloud share link that works with slicer applications. The link works for one hour, or for 24 hours if you copy it." : "L’application crée un lien de partage Nextcloud temporaire qui fonctionne avec les trancheurs. Le lien fonctionne pendant une heure, ou pendant 24 heures si vous le copiez."
+    "The app creates a temporary Nextcloud share link that works with slicer applications. The link works for one hour, or for 24 hours if you copy it." : "L’application crée un lien de partage Nextcloud temporaire qui fonctionne avec les trancheurs. Le lien fonctionne pendant une heure, ou pendant 24 heures si vous le copiez.",
+    "Send" : "Envoyer",
+    "As placed here" : "Tel que placé ici",
+    "The original file" : "Le fichier d’origine",
+    "The model is placed differently here than in its file. A copy as placed leaves out the colours and print settings the file may hold." : "Le modèle est placé ici autrement que dans son fichier. Une copie tel que placé ne contient pas les couleurs ni les réglages d’impression que le fichier peut contenir."
 },
 "nplurals=3; plural=(n == 0 || n == 1) ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;");

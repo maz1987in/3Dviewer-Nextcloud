@@ -1270,6 +1270,10 @@ OC.L10N.register(
     "Too large to send by link, so it was downloaded. Open it in {name}." : "링크로 보내기에는 너무 커서 다운로드했습니다. {name}에서 여십시오.",
     "Model sent to the slicer" : "모델을 슬라이서로 보냈습니다",
     "File downloaded" : "파일을 다운로드했습니다",
-    "The app creates a temporary Nextcloud share link that works with slicer applications. The link works for one hour, or for 24 hours if you copy it." : "슬라이서 앱에서 사용할 수 있는 임시 Nextcloud 공유 링크를 만듭니다. 링크는 1시간 동안, 복사하면 24시간 동안 작동합니다."
+    "The app creates a temporary Nextcloud share link that works with slicer applications. The link works for one hour, or for 24 hours if you copy it." : "슬라이서 앱에서 사용할 수 있는 임시 Nextcloud 공유 링크를 만듭니다. 링크는 1시간 동안, 복사하면 24시간 동안 작동합니다.",
+    "Send" : "보내기",
+    "As placed here" : "여기에 배치된 대로",
+    "The original file" : "원본 파일",
+    "The model is placed differently here than in its file. A copy as placed leaves out the colours and print settings the file may hold." : "모델이 파일과 다르게 배치되어 있습니다. 배치된 대로 보내는 사본에는 파일에 있을 수 있는 색상과 출력 설정이 포함되지 않습니다."
 },
 "nplurals=1; plural=0;");

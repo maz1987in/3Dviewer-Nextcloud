@@ -1425,7 +1425,11 @@
     "Too large to send by link, so it was downloaded. Open it in {name}.": "Troppo grande per l’invio tramite link, quindi è stato scaricato. Aprilo in {name}.",
     "Model sent to the slicer": "Modello inviato allo slicer",
     "File downloaded": "File scaricato",
-    "The app creates a temporary Nextcloud share link that works with slicer applications. The link works for one hour, or for 24 hours if you copy it.": "L'app crea un collegamento di condivisione Nextcloud temporaneo che funziona con le applicazioni slicer. Il collegamento funziona per un'ora, o per 24 ore se lo copi."
+    "The app creates a temporary Nextcloud share link that works with slicer applications. The link works for one hour, or for 24 hours if you copy it.": "L'app crea un collegamento di condivisione Nextcloud temporaneo che funziona con le applicazioni slicer. Il collegamento funziona per un'ora, o per 24 ore se lo copi.",
+    "Send": "Invia",
+    "As placed here": "Come posizionato qui",
+    "The original file": "Il file originale",
+    "The model is placed differently here than in its file. A copy as placed leaves out the colours and print settings the file may hold.": "Il modello è posizionato qui diversamente che nel suo file. Una copia come posizionato non contiene i colori e le impostazioni di stampa che il file può avere."
   },
   "pluralForm": "nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;"
 }

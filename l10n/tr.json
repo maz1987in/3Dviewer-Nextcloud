@@ -1386,7 +1386,11 @@
     "Too large to send by link, so it was downloaded. Open it in {name}.": "Bağlantıyla gönderilemeyecek kadar büyük olduğundan indirildi. {name} ile açın.",
     "Model sent to the slicer": "Model dilimleyiciye gönderildi",
     "File downloaded": "Dosya indirildi",
-    "The app creates a temporary Nextcloud share link that works with slicer applications. The link works for one hour, or for 24 hours if you copy it.": "Uygulama, dilimleyici uygulamalarıyla çalışan geçici bir Nextcloud paylaşım bağlantısı oluşturur. Bağlantı bir saat, kopyalarsanız 24 saat çalışır."
+    "The app creates a temporary Nextcloud share link that works with slicer applications. The link works for one hour, or for 24 hours if you copy it.": "Uygulama, dilimleyici uygulamalarıyla çalışan geçici bir Nextcloud paylaşım bağlantısı oluşturur. Bağlantı bir saat, kopyalarsanız 24 saat çalışır.",
+    "Send": "Gönder",
+    "As placed here": "Burada yerleştirildiği gibi",
+    "The original file": "Özgün dosya",
+    "The model is placed differently here than in its file. A copy as placed leaves out the colours and print settings the file may hold.": "Model burada dosyasındakinden farklı yerleştirilmiş. Yerleştirildiği gibi gönderilen kopya, dosyada bulunabilecek renkleri ve baskı ayarlarını içermez."
   },
   "pluralForm": "nplurals=2; plural=(n > 1);"
 }

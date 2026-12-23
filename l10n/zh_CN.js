@@ -1270,6 +1270,10 @@ OC.L10N.register(
     "Too large to send by link, so it was downloaded. Open it in {name}." : "文件太大，无法通过链接发送，因此已下载。请在 {name} 中打开。",
     "Model sent to the slicer" : "模型已发送到切片软件",
     "File downloaded" : "文件已下载",
-    "The app creates a temporary Nextcloud share link that works with slicer applications. The link works for one hour, or for 24 hours if you copy it." : "本应用会创建一个可供切片软件使用的临时 Nextcloud 共享链接。链接在一小时内有效，如果您复制它，则在 24 小时内有效。"
+    "The app creates a temporary Nextcloud share link that works with slicer applications. The link works for one hour, or for 24 hours if you copy it." : "本应用会创建一个可供切片软件使用的临时 Nextcloud 共享链接。链接在一小时内有效，如果您复制它，则在 24 小时内有效。",
+    "Send" : "发送",
+    "As placed here" : "按此处的摆放",
+    "The original file" : "原始文件",
+    "The model is placed differently here than in its file. A copy as placed leaves out the colours and print settings the file may hold." : "模型在此处的摆放与文件中不同。按此处摆放的副本不包含文件中可能有的颜色和打印设置。"
 },
 "nplurals=1; plural=0;");

@@ -1464,7 +1464,11 @@
     "Too large to send by link, so it was downloaded. Open it in {name}.": "Файл слишком большой для отправки по ссылке, поэтому он скачан. Откройте его в {name}.",
     "Model sent to the slicer": "Модель отправлена в слайсер",
     "File downloaded": "Файл скачан",
-    "The app creates a temporary Nextcloud share link that works with slicer applications. The link works for one hour, or for 24 hours if you copy it.": "Приложение создаёт временную общедоступную ссылку Nextcloud, которая работает с программами-слайсерами. Ссылка действует один час или 24 часа, если вы её скопируете."
+    "The app creates a temporary Nextcloud share link that works with slicer applications. The link works for one hour, or for 24 hours if you copy it.": "Приложение создаёт временную общедоступную ссылку Nextcloud, которая работает с программами-слайсерами. Ссылка действует один час или 24 часа, если вы её скопируете.",
+    "Send": "Отправить",
+    "As placed here": "Как расположена здесь",
+    "The original file": "Исходный файл",
+    "The model is placed differently here than in its file. A copy as placed leaves out the colours and print settings the file may hold.": "Модель расположена здесь иначе, чем в файле. Копия в этом положении не содержит цвета и настройки печати, которые могут быть в файле."
   },
   "pluralForm": "nplurals=4; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : n%10==0 || (n%10>=5 && n%10<=9) || (n%100>=11 && n%100<=14)? 2 : 3);"
 }

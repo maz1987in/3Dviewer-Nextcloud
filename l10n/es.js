@@ -1270,6 +1270,10 @@ OC.L10N.register(
     "Too large to send by link, so it was downloaded. Open it in {name}." : "Demasiado grande para enviarlo por enlace, así que se ha descargado. Ábralo en {name}.",
     "Model sent to the slicer" : "Modelo enviado al slicer",
     "File downloaded" : "Archivo descargado",
-    "The app creates a temporary Nextcloud share link that works with slicer applications. The link works for one hour, or for 24 hours if you copy it." : "La aplicación crea un enlace compartido temporal de Nextcloud que funciona con aplicaciones de laminado (slicer). El enlace funciona durante una hora, o durante 24 horas si lo copia."
+    "The app creates a temporary Nextcloud share link that works with slicer applications. The link works for one hour, or for 24 hours if you copy it." : "La aplicación crea un enlace compartido temporal de Nextcloud que funciona con aplicaciones de laminado (slicer). El enlace funciona durante una hora, o durante 24 horas si lo copia.",
+    "Send" : "Enviar",
+    "As placed here" : "Como está colocado aquí",
+    "The original file" : "El archivo original",
+    "The model is placed differently here than in its file. A copy as placed leaves out the colours and print settings the file may hold." : "El modelo está colocado aquí de forma distinta que en su archivo. Una copia tal como está colocado no incluye los colores ni los ajustes de impresión que el archivo pueda contener."
 },
 "nplurals=2; plural=(n != 1);");

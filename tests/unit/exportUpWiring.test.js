@@ -24,7 +24,8 @@ test('it reaches Send to Slicer and the panel', () => {
 	expect(VIEWER).toContain("watch(exportUp, (up) => emit('exportUpChanged', up), { immediate: true })")
 	expect(APP).toContain('@exportUpChanged="exportUp = $event"')
 	expect(APP.match(/:exportUp="exportUp"/g)).toHaveLength(2)
-	expect(SLICER.match(/up: props\.exportUp/g).length).toBeGreaterThanOrEqual(2)
+	expect(SLICER).toMatch(/const upSent = .*props\.exportUp/)
+	expect(SLICER.match(/up: upSent\(\)/g)).toHaveLength(4)
 })
 
 test('the Export section says so, only then', () => {

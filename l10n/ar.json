@@ -1542,7 +1542,11 @@
     "Too large to send by link, so it was downloaded. Open it in {name}.": "الملف أكبر من أن يُرسل عبر رابط، لذا نُزّل. افتحه في {name}.",
     "Model sent to the slicer": "أُرسل النموذج إلى برنامج التقطيع",
     "File downloaded": "نُزّل الملف",
-    "The app creates a temporary Nextcloud share link that works with slicer applications. The link works for one hour, or for 24 hours if you copy it.": "ينشئ التطبيق رابط مشاركة Nextcloud مؤقتًا يعمل مع برامج التقطيع. يعمل الرابط لمدة ساعة واحدة، أو لمدة 24 ساعة إذا نسخته."
+    "The app creates a temporary Nextcloud share link that works with slicer applications. The link works for one hour, or for 24 hours if you copy it.": "ينشئ التطبيق رابط مشاركة Nextcloud مؤقتًا يعمل مع برامج التقطيع. يعمل الرابط لمدة ساعة واحدة، أو لمدة 24 ساعة إذا نسخته.",
+    "Send": "إرسال",
+    "As placed here": "كما وُضع هنا",
+    "The original file": "الملف الأصلي",
+    "The model is placed differently here than in its file. A copy as placed leaves out the colours and print settings the file may hold.": "النموذج موضوع هنا بشكل مختلف عمّا في ملفه. النسخة كما وُضعت هنا لا تتضمن الألوان وإعدادات الطباعة التي قد يحتويها الملف."
   },
   "pluralForm": "nplurals=6; plural=n==0?0:n==1?1:n==2?2:n%100>=3 && n%100<=10?3:n%100>=11 && n%100<=99?4:5;"
 }
