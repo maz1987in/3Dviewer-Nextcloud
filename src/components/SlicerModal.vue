@@ -136,7 +136,8 @@
 							readonly
 							:aria-label="t('threedviewer', 'Share link')"
 							class="share-link-input"
-							@focus="$event.target.select()">
+							@focus="$event.target.select()"
+							@copy="keepLink">
 						<button class="copy-btn"
 							:aria-label="t('threedviewer', 'Copy link')"
 							:title="t('threedviewer', 'Copy link')"
@@ -149,7 +150,7 @@
 					<div v-if="!exporting" class="modal-info">
 						<p class="info-text">
 							<ViewerIcon class="info-icon" name="hint" :size="18" />
-							<strong>{{ t('threedviewer', 'Tip:') }}</strong> {{ t('threedviewer', 'The app creates a temporary Nextcloud share link that works with slicer applications. Link expires after 24 hours.') }}
+							<strong>{{ t('threedviewer', 'Tip:') }}</strong> {{ t('threedviewer', 'The app creates a temporary Nextcloud share link that works with slicer applications. The link works for one hour, or for 24 hours if you copy it.') }}
 						</p>
 					</div>
 				</div>
@@ -169,6 +170,7 @@ import { useSlicerIntegration } from '../composables/useSlicerIntegration.js'
 import { useFocusTrap } from '../composables/useFocusTrap.js'
 import { logger } from '../utils/logger.js'
 import { uploadTempFile, deleteTempFile } from '../utils/slicerApi.js'
+import { tempFiles } from '../utils/tempFiles.js'
 import { parseInMillimetres, sendsFileAsIs, sendFormat, hasSurface, sentName } from '../utils/slicerExport.js'
 
 export default {
@@ -264,6 +266,18 @@ export default {
 		const uploadProgress = ref(0)
 		const selectedFormat = ref(props.exportFormat || 'stl')
 		const lastShareUrl = ref(null)
+		// The id of the file that link is for
+		let lastFileId = null
+		const uploaded = tempFiles({
+			remove: (id) => {
+				// A link to nothing is not left to copy
+				if (id === lastFileId) {
+					lastShareUrl.value = null
+				}
+				deleteTempFile(id)
+					.catch(err => logger.warn('SlicerModal', 'Auto-cleanup failed', err))
+			},
+		})
 		const copied = ref(false)
 		const sourceExtension = computed(() => {
 			if (!props.filename) return ''
@@ -459,11 +473,15 @@ export default {
 			return blob
 		}
 
+		// The link shown was copied, so its file stays for as long as the dialog says
+		const keepLink = () => uploaded.keep(lastFileId)
+
 		/**
 		 * Copy last share link to clipboard
 		 */
 		const copyShareLink = async () => {
 			if (!lastShareUrl.value) return
+			keepLink()
 			try {
 				await navigator.clipboard.writeText(lastShareUrl.value)
 			} catch {
@@ -576,18 +594,15 @@ export default {
 						throw new Error('Server did not return download URL')
 					}
 
-					// Auto-cleanup after 2 minutes (share will auto-expire tomorrow anyway),
-					// whatever becomes of this send
-					setTimeout(() => {
-						deleteTempFile(data.fileId)
-							.catch(err => logger.warn('SlicerModal', 'Auto-cleanup failed', err))
-					}, 120000)
+					// Removed later, whatever becomes of this send
+					uploaded.add(data.fileId)
 					// Closed before the link came: the slicer is not opened
 					if (stale()) {
 						return
 					}
 
 					lastShareUrl.value = data.downloadUrl
+					lastFileId = data.fileId
 
 					logger.info('SlicerModal', 'Got public share URL', {
 						url: data.downloadUrl,
@@ -724,6 +739,7 @@ export default {
 				errorMessage.value = null
 				exportMessage.value = ''
 				uploadProgress.value = 0
+				lastShareUrl.value = null
 				copied.value = false
 			}
 		})
@@ -765,6 +781,7 @@ export default {
 			handleOpenInSlicer,
 			clearError,
 			copyShareLink,
+			keepLink,
 		}
 	},
 }

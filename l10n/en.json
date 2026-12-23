@@ -945,7 +945,7 @@
     "Textures in subdirectories (like \"Texture/\" folder) are automatically found.": "Textures in subdirectories (like \"Texture/\" folder) are automatically found.",
     "Textures not supported in preview": "Textures not supported in preview",
     "The JSON file beside the design holds something else, so the set was not saved in it.": "The JSON file beside the design holds something else, so the set was not saved in it.",
-    "The app creates a temporary Nextcloud share link that works with slicer applications. Link expires after 24 hours.": "The app creates a temporary Nextcloud share link that works with slicer applications. Link expires after 24 hours.",
+    "The app creates a temporary Nextcloud share link that works with slicer applications. The link works for one hour, or for 24 hours if you copy it.": "The app creates a temporary Nextcloud share link that works with slicer applications. The link works for one hour, or for 24 hours if you copy it.",
     "The dependency cache has been cleared": "The dependency cache has been cleared",
     "The file could not be parsed. The file may be corrupted or in an unsupported format.": "The file could not be parsed. The file may be corrupted or in an unsupported format.",
     "The file is invalid or corrupted.": "The file is invalid or corrupted.",

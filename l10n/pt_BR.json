@@ -1424,7 +1424,8 @@
     "STL, PLY and 3MF files, and Send to Slicer, have Z up, as chosen in Print check.": "Os arquivos STL, PLY e 3MF, e Enviar ao fatiador, têm Z para cima, como escolhido em Verificação de impressão.",
     "Too large to send by link, so it was downloaded. Open it in {name}.": "Grande demais para enviar por link, então foi baixado. Abra-o no {name}.",
     "Model sent to the slicer": "Modelo enviado ao fatiador",
-    "File downloaded": "Arquivo baixado"
+    "File downloaded": "Arquivo baixado",
+    "The app creates a temporary Nextcloud share link that works with slicer applications. The link works for one hour, or for 24 hours if you copy it.": "O aplicativo cria um link de compartilhamento temporário do Nextcloud que funciona com fatiadores. O link funciona por uma hora, ou por 24 horas se você o copiar."
   },
   "pluralForm": "nplurals=3; plural=(n == 0 || n == 1) ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;"
 }

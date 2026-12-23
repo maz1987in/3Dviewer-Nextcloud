@@ -1269,6 +1269,7 @@ OC.L10N.register(
     "STL, PLY and 3MF files, and Send to Slicer, have Z up, as chosen in Print check." : "STL、PLY 和 3MF 文件以及“发送到切片软件”均按打印检查中的选择，Z 轴向上。",
     "Too large to send by link, so it was downloaded. Open it in {name}." : "文件太大，无法通过链接发送，因此已下载。请在 {name} 中打开。",
     "Model sent to the slicer" : "模型已发送到切片软件",
-    "File downloaded" : "文件已下载"
+    "File downloaded" : "文件已下载",
+    "The app creates a temporary Nextcloud share link that works with slicer applications. The link works for one hour, or for 24 hours if you copy it." : "本应用会创建一个可供切片软件使用的临时 Nextcloud 共享链接。链接在一小时内有效，如果您复制它，则在 24 小时内有效。"
 },
 "nplurals=1; plural=0;");

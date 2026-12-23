@@ -1346,7 +1346,8 @@
     "STL, PLY and 3MF files, and Send to Slicer, have Z up, as chosen in Print check.": "STL, PLY, 3MF 파일과 슬라이서로 보내기는 출력 검사에서 선택한 대로 Z축이 위쪽입니다.",
     "Too large to send by link, so it was downloaded. Open it in {name}.": "링크로 보내기에는 너무 커서 다운로드했습니다. {name}에서 여십시오.",
     "Model sent to the slicer": "모델을 슬라이서로 보냈습니다",
-    "File downloaded": "파일을 다운로드했습니다"
+    "File downloaded": "파일을 다운로드했습니다",
+    "The app creates a temporary Nextcloud share link that works with slicer applications. The link works for one hour, or for 24 hours if you copy it.": "슬라이서 앱에서 사용할 수 있는 임시 Nextcloud 공유 링크를 만듭니다. 링크는 1시간 동안, 복사하면 24시간 동안 작동합니다."
   },
   "pluralForm": "nplurals=1; plural=0;"
 }

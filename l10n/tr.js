@@ -1269,6 +1269,7 @@ OC.L10N.register(
     "STL, PLY and 3MF files, and Send to Slicer, have Z up, as chosen in Print check." : "STL, PLY ve 3MF dosyalarında ve Dilimleyiciye gönder’de Z yukarıdır; Baskı denetimi’nde seçildiği gibi.",
     "Too large to send by link, so it was downloaded. Open it in {name}." : "Bağlantıyla gönderilemeyecek kadar büyük olduğundan indirildi. {name} ile açın.",
     "Model sent to the slicer" : "Model dilimleyiciye gönderildi",
-    "File downloaded" : "Dosya indirildi"
+    "File downloaded" : "Dosya indirildi",
+    "The app creates a temporary Nextcloud share link that works with slicer applications. The link works for one hour, or for 24 hours if you copy it." : "Uygulama, dilimleyici uygulamalarıyla çalışan geçici bir Nextcloud paylaşım bağlantısı oluşturur. Bağlantı bir saat, kopyalarsanız 24 saat çalışır."
 },
 "nplurals=2; plural=(n > 1);");

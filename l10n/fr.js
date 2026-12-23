@@ -1269,6 +1269,7 @@ OC.L10N.register(
     "STL, PLY and 3MF files, and Send to Slicer, have Z up, as chosen in Print check." : "Les fichiers STL, PLY et 3MF, ainsi que l’envoi au slicer, ont Z vers le haut, comme choisi dans Vérification d’impression.",
     "Too large to send by link, so it was downloaded. Open it in {name}." : "Trop volumineux pour être envoyé par lien, il a donc été téléchargé. Ouvrez-le dans {name}.",
     "Model sent to the slicer" : "Modèle envoyé au trancheur",
-    "File downloaded" : "Fichier téléchargé"
+    "File downloaded" : "Fichier téléchargé",
+    "The app creates a temporary Nextcloud share link that works with slicer applications. The link works for one hour, or for 24 hours if you copy it." : "L’application crée un lien de partage Nextcloud temporaire qui fonctionne avec les trancheurs. Le lien fonctionne pendant une heure, ou pendant 24 heures si vous le copiez."
 },
 "nplurals=3; plural=(n == 0 || n == 1) ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;");

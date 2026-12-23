@@ -1419,7 +1419,7 @@ An exported file is stored in the user's Nextcloud storage (`.3dviewer_temp/`) a
 | **Share expiry** | 24 hours, enforced by Nextcloud share system | `setExpirationDate('+1 day')` |
 | **File expiry** | 24 hours, checked on every access and upload | Files older than `MAX_TEMP_FILE_AGE` are deleted |
 | **Background cleanup** | Cron job every 6 hours | `CleanupTempFiles` deletes expired files + shares |
-| **Frontend cleanup** | Auto-delete after 2 minutes on successful send | `setTimeout(() => fetch(DELETE), 120000)` |
+| **Frontend cleanup** | Auto-delete one hour after a send, or two minutes after the next one; not once its link was copied | `src/utils/tempFiles.js` |
 | **Unique filenames** | Timestamp prefix prevents collision | `time() . '_' . $filename` |
 | **Logging** | All operations logged with user, size, MIME, errors | Via `LoggerInterface` |
 

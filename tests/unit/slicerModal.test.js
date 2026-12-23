@@ -1,11 +1,13 @@
 /**
  * Send to Slicer's dialog, mounted from its source with the uploads, the slicers and the
- * writers stood in for: what happens to a file too large for a link.
+ * writers stood in for: how long the link of a file sent lasts, and what
+ * happens to a file too large for a link.
  */
 const { nextTick } = require('vue')
 const THREE = require('three')
 const { mountSfc } = require('./helpers/mountSfc.js')
 const slicerExport = require('../../src/utils/slicerExport.js')
+const { tempFiles, KEEP_MS } = require('../../src/utils/tempFiles.js')
 
 const MB = 1024 * 1024
 const translate = (app, text, vars = {}) => text.replace(/{(\w+)}/g, (_, key) => (key in vars ? String(vars[key]) : `{${key}}`))
@@ -61,6 +63,7 @@ function open(props = {}) {
 		'../utils/logger.js': { logger: { info: () => {}, warn: () => {}, error: () => {} } },
 		'../utils/slicerApi.js': { uploadTempFile, deleteTempFile },
 		'../utils/slicerExport.js': slicerExport,
+		'../utils/tempFiles.js': { tempFiles },
 	})
 	return mounted
 }
@@ -101,6 +104,50 @@ afterEach(() => {
 	jest.useRealTimers()
 	jest.restoreAllMocks()
 	delete global.fetch
+})
+
+describe('the link of a file sent', () => {
+	const send = async () => {
+		await show()
+		button('Open in OrcaSlicer').click()
+		await wait(1000)
+	}
+	const row = () => dialog()?.querySelector('.share-link-input') ?? null
+
+	test('works for an hour, and goes from the dialog with the file', async () => {
+		open()
+		await send()
+		expect(row().value).toBe('https://cloud.test/s/1')
+		await wait(10 * 60 * 1000)
+		expect(deleteTempFile).not.toHaveBeenCalled()
+		expect(row()).not.toBeNull()
+		await wait(KEEP_MS)
+		expect(deleteTempFile).toHaveBeenCalledWith(1)
+		expect(row()).toBeNull()
+		expect(dialog().textContent).not.toContain('expires after 24 hours')
+	})
+
+	test('works on once it was copied, by the button or by hand', async () => {
+		open()
+		await send()
+		button('Copy link').click()
+		await wait(KEEP_MS * 2)
+		expect(deleteTempFile).not.toHaveBeenCalled()
+
+		await hide()
+		await send()
+		row().dispatchEvent(new Event('copy', { bubbles: true }))
+		await wait(KEEP_MS * 2)
+		expect(deleteTempFile).not.toHaveBeenCalled()
+	})
+
+	test('is not shown again when the dialog is opened again', async () => {
+		open()
+		await send()
+		await hide()
+		await show()
+		expect(row()).toBeNull()
+	})
 })
 
 describe('a file over the 50 MB a link can carry', () => {

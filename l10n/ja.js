@@ -1269,6 +1269,7 @@ OC.L10N.register(
     "STL, PLY and 3MF files, and Send to Slicer, have Z up, as chosen in Print check." : "STL・PLY・3MFファイルと「スライサーに送信」は、プリントチェックで選んだとおりZ軸が上になります。",
     "Too large to send by link, so it was downloaded. Open it in {name}." : "リンクで送信するには大きすぎるため、ダウンロードしました。{name}で開いてください。",
     "Model sent to the slicer" : "モデルをスライサーに送信しました",
-    "File downloaded" : "ファイルをダウンロードしました"
+    "File downloaded" : "ファイルをダウンロードしました",
+    "The app creates a temporary Nextcloud share link that works with slicer applications. The link works for one hour, or for 24 hours if you copy it." : "スライサーアプリで使えるNextcloudの一時的な共有リンクを作成します。リンクは1時間、コピーした場合は24時間有効です。"
 },
 "nplurals=1; plural=0;");
