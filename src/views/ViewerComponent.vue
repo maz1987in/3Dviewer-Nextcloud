@@ -1,7 +1,22 @@
 <template>
 	<div class="threedviewer-wrapper" :class="{ 'showing-progress': loadingProgress?.show, 'is-embed': embed }">
 		<!-- One canvas per load: a canvas whose WebGL context was given up never gets another -->
-		<canvas :key="loadSerial" ref="canvas" class="threedviewer-canvas" />
+		<canvas
+			:key="loadSerial"
+			ref="canvas"
+			class="threedviewer-canvas"
+			:class="{ 'has-keys': keysSteer }"
+			:tabindex="hasLoaded ? 0 : null"
+			:role="hasLoaded ? 'application' : null"
+			:aria-label="hasLoaded ? `${effectiveFilename}. ${keysHelp}` : null"
+			@focus="onCanvasFocus"
+			@blur="keysSteer = false"
+			@keydown="onCanvasKey" />
+
+		<!-- The keys, for whoever came to the picture with them; a screen reader has them in its name -->
+		<p v-if="keysSteer" class="viewer-hint" aria-hidden="true">
+			{{ keysHelp }}
+		</p>
 
 		<!-- Progress bar for loading states -->
 		<div v-if="loadingProgress?.show" class="threedviewer-progress">
@@ -287,7 +302,7 @@ import { logger } from '../utils/logger.js'
 import { createErrorState, downloadError, graphicsError, isModelError, outOfMemory } from '../utils/error-handler.js'
 import { computeCameraFit } from '../thumbnails/cameraFit.js'
 import { isFlatDrawing } from '../drawings/drawing.js'
-import { steerAsDrawing, steerAsModel } from '../drawings/drawingControls.js'
+import { steerAsDrawing, steerAsModel, stopGliding } from '../drawings/drawingControls.js'
 import { downloadVersion, versionOf } from '../utils/openedVersion.js'
 import { buildViewUrl, cameraFromScene, cameraToScene, isUsableCamera, takeViewFromUrl, viewerLinkBase } from '../utils/viewLink.js'
 import { copyText } from '../utils/clipboard.js'
@@ -299,6 +314,7 @@ import { isSplatExtension } from '../splats/splatExtensions.js'
 import { disposeObject } from '../utils/three-utils.js'
 import { disposeSplat } from '../splats/disposeSplat.js'
 import { sidesOf, sizeNote } from '../utils/sizeOrder.js'
+import { steerByKey } from '../utils/viewKeys.js'
 import { defaultDisplayUnit, displayLengthFactor, isUnitChangeable, millimetresPerFileUnit, millimetresPerUnit } from '../utils/sourceUnits.js'
 import { MULTI_FILE_FORMATS, VIEWER_CONFIG } from '../config/viewer-config.js'
 import { useViewInAR } from '../composables/useViewInAR.js'
@@ -432,6 +448,8 @@ export default {
 			loadFailure: null,
 			// Counts initViewer runs: a load that is no longer the latest reports nothing
 			loadSerial: 0,
+			// The picture was reached with the keyboard, whose arrows then steer it
+			keysSteer: false,
 			// Where the file of the earlier version shown is (utils/openedVersion.js), else ''
 			versionPath: '',
 			animationFrameId: null, // Track animation frame for cleanup
@@ -483,6 +501,12 @@ export default {
 			const factor = displayLengthFactor(display, millimetresPerUnit(name, root, this.chosenUnit), millimetresPerFileUnit(name, root, this.chosenUnit))
 			const fmt = (v) => v < 0.01 ? v.toExponential(1) : v.toFixed(2)
 			return `${sidesOf(this.modelSize, isFlatDrawing(root)).map((side) => fmt(side * factor)).join(' × ')} ${display.suffix}`
+		},
+
+		keysHelp() {
+			return isFlatDrawing(this.linkModel)
+				? this.t('threedviewer', 'Arrow keys move the drawing, + and - zoom, and Home shows all of it.')
+				: this.t('threedviewer', 'Arrow keys turn the model, Shift and the arrow keys move it, + and - zoom, and Home shows all of it.')
 		},
 
 		/** Which number is which, and where the unit comes from */
@@ -1761,6 +1785,36 @@ export default {
 			return distance
 		},
 
+		/** Frame the open model as it was at first. */
+		showWhole() {
+			const model = toRaw(this.linkModel)
+			const fit = computeCameraFit(new this._THREE.Box3().setFromObject(model), this.camera.fov, { facing: isFlatDrawing(model), aspect: this.camera.aspect })
+			if (fit) {
+				stopGliding(this.controls)
+				this.placeCamera(fit)
+			}
+		},
+
+		/**
+		 * Steer with the keys only for whoever came with the keyboard: Nextcloud's viewer changes
+		 * the file with the arrows, also after the model was turned with the mouse.
+		 *
+		 * @param {FocusEvent} event - The picture got the focus
+		 */
+		onCanvasFocus(event) {
+			this.keysSteer = event.target.matches(':focus-visible')
+		},
+
+		/**
+		 * @param {KeyboardEvent} event - A key pressed on the picture
+		 */
+		onCanvasKey(event) {
+			if (this.keysSteer && this.controls && steerByKey(event, this.controls, this.showWhole)) {
+				event.preventDefault()
+				event.stopPropagation()
+			}
+		},
+
 		/**
 		 * Keep the picture as large as the room it has, which changes with the window, a
 		 * phone turned and the Files sidebar.
@@ -1785,8 +1839,7 @@ export default {
 			// A drawing fills the room it was fitted to: fit it again, unless the reader moved it
 			const distance = this.fittedAt?.distanceTo(this.camera.position)
 			if (isFlatDrawing(this.linkModel) && distance < this.camera.near) {
-				const fit = computeCameraFit(new this._THREE.Box3().setFromObject(toRaw(this.linkModel)), this.camera.fov, { facing: true, aspect: this.camera.aspect })
-				if (fit) this.placeCamera(fit)
+				this.showWhole()
 			}
 			// Setting the size clears the picture, and the loop's next frame comes after this one is
 			// shown. Before the loop runs the canvas stays black, under the white text of the progress
@@ -2381,6 +2434,34 @@ export default {
 	width: 100%;
 	height: 100%;
 	display: block;
+}
+
+/* Inside the picture, which fills the viewer; so an outline around it would be cut off */
+.threedviewer-canvas.has-keys {
+	outline: 3px solid var(--tdv-color-primary);
+	outline-offset: -3px;
+}
+
+.threedviewer-canvas:focus:not(.has-keys) {
+	outline: none;
+}
+
+/* Says for a moment how the picture is steered; never in the way of the pointer */
+.viewer-hint {
+	position: absolute;
+	top: 16px;
+	inset-inline: 16px;
+	z-index: 998;
+	width: fit-content;
+	margin: 0 auto;
+	padding: 6px 14px;
+	border-radius: var(--tdv-radius-panel);
+	background: rgb(0, 0, 0, 0.75);
+	color: #fff;
+	font-size: var(--tdv-font-size-secondary);
+	line-height: 1.4;
+	text-align: center;
+	pointer-events: none;
 }
 
 .threedviewer-progress {

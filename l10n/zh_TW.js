@@ -1265,6 +1265,8 @@ OC.L10N.register(
     "Saving the set…" : "正在儲存參數集…",
     "Saved as the set “{name}”." : "已另存為參數集「{name}」。",
     "The JSON file beside the design holds something else, so the set was not saved in it." : "設計旁的 JSON 檔案包含其他內容，因此未將參數集儲存到其中。",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "無法儲存參數集。請確認您有足夠的空間且可以變更此資料夾中的檔案，然後再試一次。"
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "無法儲存參數集。請確認您有足夠的空間且可以變更此資料夾中的檔案，然後再試一次。",
+    "Arrow keys turn the model, Shift and the arrow keys move it, + and - zoom, and Home shows all of it." : "方向鍵旋轉模型，Shift 加方向鍵移動模型，+ 和 - 縮放，Home 顯示整個模型。",
+    "Arrow keys move the drawing, + and - zoom, and Home shows all of it." : "方向鍵移動圖面，+ 和 - 縮放，Home 顯示整張圖面。"
 },
 "nplurals=1; plural=0;");

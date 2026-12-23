@@ -1265,6 +1265,8 @@ OC.L10N.register(
     "Saving the set…" : "セットを保存中…",
     "Saved as the set “{name}”." : "セット「{name}」として保存しました。",
     "The JSON file beside the design holds something else, so the set was not saved in it." : "デザインの横にある JSON ファイルには別の内容が入っているため、セットは保存されませんでした。",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "セットを保存できませんでした。空き容量と、このフォルダーのファイルを変更する権限があることを確認してから、もう一度お試しください。"
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "セットを保存できませんでした。空き容量と、このフォルダーのファイルを変更する権限があることを確認してから、もう一度お試しください。",
+    "Arrow keys turn the model, Shift and the arrow keys move it, + and - zoom, and Home shows all of it." : "矢印キーでモデルを回転、Shift と矢印キーで移動、+ と - でズーム、Home で全体を表示します。",
+    "Arrow keys move the drawing, + and - zoom, and Home shows all of it." : "矢印キーで図面を移動、+ と - でズーム、Home で全体を表示します。"
 },
 "nplurals=1; plural=0;");

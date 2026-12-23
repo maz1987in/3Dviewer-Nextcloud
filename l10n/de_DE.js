@@ -1265,6 +1265,8 @@ OC.L10N.register(
     "Saving the set…" : "Satz wird gespeichert …",
     "Saved as the set “{name}”." : "Als Satz „{name}“ gespeichert.",
     "The JSON file beside the design holds something else, so the set was not saved in it." : "Die JSON-Datei neben dem Entwurf enthält etwas anderes, daher wurde der Satz nicht darin gespeichert.",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "Der Satz konnte nicht gespeichert werden. Prüfen Sie, ob Sie genug Speicherplatz haben und Dateien in diesem Ordner ändern dürfen, und versuchen Sie es erneut."
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "Der Satz konnte nicht gespeichert werden. Prüfen Sie, ob Sie genug Speicherplatz haben und Dateien in diesem Ordner ändern dürfen, und versuchen Sie es erneut.",
+    "Arrow keys turn the model, Shift and the arrow keys move it, + and - zoom, and Home shows all of it." : "Pfeiltasten drehen das Modell, Umschalt und Pfeiltasten verschieben es, + und - zoomen, und Pos1 zeigt es ganz.",
+    "Arrow keys move the drawing, + and - zoom, and Home shows all of it." : "Pfeiltasten verschieben die Zeichnung, + und - zoomen, und Pos1 zeigt sie ganz."
 },
 "nplurals=2; plural=(n != 1);");

@@ -1265,6 +1265,8 @@ OC.L10N.register(
     "Saving the set…" : "Guardando el conjunto…",
     "Saved as the set “{name}”." : "Guardado como el conjunto «{name}».",
     "The JSON file beside the design holds something else, so the set was not saved in it." : "El archivo JSON junto al diseño contiene otra cosa, así que el conjunto no se guardó en él.",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "No se pudo guardar el conjunto. Compruebe que tiene espacio y puede cambiar archivos en esta carpeta, y vuelva a intentarlo."
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "No se pudo guardar el conjunto. Compruebe que tiene espacio y puede cambiar archivos en esta carpeta, y vuelva a intentarlo.",
+    "Arrow keys turn the model, Shift and the arrow keys move it, + and - zoom, and Home shows all of it." : "Las teclas de flecha giran el modelo, Mayús y las teclas de flecha lo desplazan, + y - cambian el zoom e Inicio lo muestra entero.",
+    "Arrow keys move the drawing, + and - zoom, and Home shows all of it." : "Las teclas de flecha desplazan el dibujo, + y - cambian el zoom e Inicio lo muestra entero."
 },
 "nplurals=2; plural=(n != 1);");

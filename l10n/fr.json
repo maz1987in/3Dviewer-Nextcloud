@@ -1420,7 +1420,9 @@
     "Saving the set…": "Enregistrement du jeu…",
     "Saved as the set “{name}”.": "Enregistré comme jeu « {name} ».",
     "The JSON file beside the design holds something else, so the set was not saved in it.": "Le fichier JSON à côté du modèle contient autre chose, le jeu n’y a donc pas été enregistré.",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again.": "Le jeu n’a pas pu être enregistré. Vérifiez que vous disposez d’espace et pouvez modifier des fichiers dans ce dossier, puis réessayez."
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again.": "Le jeu n’a pas pu être enregistré. Vérifiez que vous disposez d’espace et pouvez modifier des fichiers dans ce dossier, puis réessayez.",
+    "Arrow keys turn the model, Shift and the arrow keys move it, + and - zoom, and Home shows all of it.": "Les touches fléchées font tourner le modèle, Maj et les touches fléchées le déplacent, + et - zooment, et Origine l’affiche en entier.",
+    "Arrow keys move the drawing, + and - zoom, and Home shows all of it.": "Les touches fléchées déplacent le dessin, + et - zooment, et Origine l’affiche en entier."
   },
   "pluralForm": "nplurals=3; plural=(n == 0 || n == 1) ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;"
 }

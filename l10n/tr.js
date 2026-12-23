@@ -1265,6 +1265,8 @@ OC.L10N.register(
     "Saving the set…" : "Küme kaydediliyor…",
     "Saved as the set “{name}”." : "“{name}” kümesi olarak kaydedildi.",
     "The JSON file beside the design holds something else, so the set was not saved in it." : "Tasarımın yanındaki JSON dosyası başka bir şey içeriyor, bu yüzden küme ona kaydedilmedi.",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "Küme kaydedilemedi. Boş alanınız olduğunu ve bu klasördeki dosyaları değiştirebildiğinizi denetleyip yeniden deneyin."
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "Küme kaydedilemedi. Boş alanınız olduğunu ve bu klasördeki dosyaları değiştirebildiğinizi denetleyip yeniden deneyin.",
+    "Arrow keys turn the model, Shift and the arrow keys move it, + and - zoom, and Home shows all of it." : "Ok tuşları modeli döndürür, Shift ve ok tuşları taşır, + ve - yakınlaştırıp uzaklaştırır, Home ise tamamını gösterir.",
+    "Arrow keys move the drawing, + and - zoom, and Home shows all of it." : "Ok tuşları çizimi taşır, + ve - yakınlaştırıp uzaklaştırır, Home ise tamamını gösterir."
 },
 "nplurals=2; plural=(n > 1);");
