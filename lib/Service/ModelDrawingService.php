@@ -149,7 +149,7 @@ class ModelDrawingService
             $bytes = $picture === null ? null : self::contents($picture, ModelDependencyResolver::MAX_TEXTURE_BYTES);
             $textured = true;
 
-            return $bytes === null ? null : $pace->open($bytes);
+            return $bytes === null ? null : $pace->open($bytes, true);
         });
 
         return $materials === null ? null : new ObjReader($materials);

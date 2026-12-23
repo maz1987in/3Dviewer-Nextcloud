@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace OCA\ThreeDViewer\Tests\Unit\Service\Drawing;
 
 use OCA\ThreeDViewer\Service\Drawing\GlbReader;
+use OCA\ThreeDViewer\Service\Drawing\GlbTextures;
 use OCA\ThreeDViewer\Service\Drawing\MeshRenderer;
 use OCA\ThreeDViewer\Service\Drawing\Sampler;
+use OCA\ThreeDViewer\Service\Drawing\TextureMap;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 
@@ -217,6 +219,42 @@ class GlbReaderTest extends DrawingTestCase
         // The browser's: 11.2% of these 4900 pixels, 118 on average
         $this->assertEqualsWithDelta(549, count($green), 12);
         $this->assertEqualsWithDelta(118.0, array_sum($green) / count($green), 4.0);
+    }
+
+    /** One too large to keep is shrunk as it is opened, a colour in light, whatever else it is used for */
+    #[RequiresPhpExtension('gd')]
+    public function testALargeTextureLooksAsLightAsItIs(): void
+    {
+        $row = array_map(static fn (int $x): array => $x % 2 === 0 ? [255, 255, 255] : [0, 0, 0], range(0, 2049));
+        $stripes = self::picture(array_fill(0, 64, $row));
+        $grey = self::picture([[[188, 188, 188]]]);
+        $glow = ['emissiveTexture' => ['index' => 0], 'emissiveFactor' => [1, 1, 1], 'pbrMetallicRoughness' => ['baseColorFactor' => [0, 0, 0, 1], 'metallicFactor' => 0]];
+        $both = ['occlusionTexture' => ['index' => 0], 'pbrMetallicRoughness' => ['baseColorTexture' => ['index' => 0], 'metallicFactor' => 0]];
+
+        foreach ([[], $glow, $both] as $material) {
+            $expected = self::pixel(self::drawn(self::textured([$grey], $material)), self::FRONT);
+            self::assertColor(array_slice($expected, 0, 3), self::drawn(self::textured([$stripes], $material)), self::FRONT, 3);
+        }
+    }
+
+    /** A picture used as a colour and as data is kept once, unless it was shrunk otherwise for each */
+    #[RequiresPhpExtension('gd')]
+    public function testAPictureIsOpenedOnceForAllItsUses(): void
+    {
+        $row = static fn (int $across): array => array_map(static fn (int $x): array => $x % 2 === 0 ? [255, 255, 255] : [0, 0, 0], range(1, $across));
+        $kept = new \ReflectionProperty(TextureMap::class, 'texture');
+        foreach ([[64, true], [2050, false]] as [$across, $same]) {
+            $picture = self::picture(array_fill(0, 64, $row($across)));
+            $gltf = ['textures' => [['source' => 0]], 'images' => [['bufferView' => 0]], 'bufferViews' => [['byteLength' => strlen($picture)]]];
+            $textures = new GlbTextures($gltf, $picture, 0, strlen($picture), self::deadline());
+            $color = $textures->map(['index' => 0], true);
+            $data = $textures->map(['index' => 0], false);
+            self::assertNotNull($color);
+            self::assertNotNull($data);
+
+            $this->assertSame($same, $kept->getValue($color) === $kept->getValue($data));
+            $this->assertSame($kept->getValue($color), $kept->getValue($textures->map(['index' => 0], true) ?? $data));
+        }
     }
 
     public function testAMaskOfItsFactorAloneDrawsItWhole(): void
