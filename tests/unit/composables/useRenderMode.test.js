@@ -85,6 +85,19 @@ describe('useRenderMode', () => {
 		expect(a.material.depthWrite).toBe(false)
 	})
 
+	it('still shows a part cut out by a mask in x-ray', () => {
+		const { group, a, red } = model()
+		// What is below the cut-off, of the picture's alpha times the opacity, is not drawn
+		Object.assign(red, { alphaTest: 0.5, opacity: 1 })
+		const rm = useRenderMode()
+		rm.init(group)
+		rm.setMode('xray')
+		expect(a.material.opacity).toBe(0.25)
+		// The same outline: half of what it is drawn at
+		expect(a.material.alphaTest).toBe(0.125)
+		expect(red.alphaTest).toBe(0.5)
+	})
+
 	it('gives every mesh its own material back', () => {
 		const { group, a, b, multi, red } = model()
 		const own = multi.material
