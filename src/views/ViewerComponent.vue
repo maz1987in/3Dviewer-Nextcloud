@@ -427,6 +427,7 @@ export default {
 			cspErrorListener: null, // Listener for CSP errors
 			sizeObserver: null, // Follows the room the picture has
 			fittedAt: null, // Where the last fit put the camera
+			fittedBox: null, // The box of the model it framed
 			lastAnimationTime: 0, // Track time for animation delta
 			// Animation state (for reactivity in Options API)
 			hasAnimations: false,
@@ -1738,11 +1739,11 @@ export default {
 			this.camera.aspect = width / height
 			this.camera.updateProjectionMatrix()
 
-			// A drawing fills the room it was fitted to: fit it again, unless the reader moved it
+			// The model was fitted to the room there was: fit it again, unless the reader moved it.
+			// To the box it was fitted by, as an animation may have moved the model since
 			const distance = this.fittedAt?.distanceTo(this.camera.position)
-			if (isFlatDrawing(this.linkModel) && distance < this.camera.near) {
-				const fit = computeCameraFit(new this._THREE.Box3().setFromObject(toRaw(this.linkModel)), this.camera.fov, { facing: true, aspect: this.camera.aspect })
-				if (fit) this.placeCamera(fit)
+			if (this.fittedBox && distance < this.camera.near) {
+				this.placeCamera(computeCameraFit(this.fittedBox, this.camera.fov, { facing: isFlatDrawing(this.linkModel), aspect: this.camera.aspect }))
 			}
 			// Setting the size clears the picture, and the loop's next frame comes after this one is
 			// shown. Before the loop runs the canvas stays black, under the white text of the progress
@@ -1778,6 +1779,7 @@ export default {
 					logger.error('ViewerComponent', 'Invalid camera position calculated', { center })
 					return
 				}
+				this.fittedBox = markRaw(box)
 				const cameraDistance = this.placeCamera(fit)
 
 				logger.info('ViewerComponent', 'Camera fitted to model', {
@@ -1927,9 +1929,10 @@ export default {
 			this.linkModel = markRaw(object)
 			this.scene.add(object)
 			this.metalReflections.apply(object)
+			this.fittedBox = markRaw(new THREE.Box3().setFromObject(object))
 			const grown = sizeOf(object) / oldSize
 			if (!(grown > 0.5 && grown < 1.5)) {
-				const fit = computeCameraFit(new THREE.Box3().setFromObject(object), this.camera.fov, { facing: isFlatDrawing(object), aspect: this.camera.aspect })
+				const fit = computeCameraFit(this.fittedBox, this.camera.fov, { facing: isFlatDrawing(object), aspect: this.camera.aspect })
 				if (fit) {
 					this.placeCamera(fit)
 				}

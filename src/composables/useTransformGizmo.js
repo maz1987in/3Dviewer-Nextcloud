@@ -109,6 +109,17 @@ export function useTransformGizmo() {
 	}
 
 	/**
+	 * Draw and pick the handles with the camera in use: each projection has its own.
+	 *
+	 * @param {THREE.Camera} camera - The viewer's camera
+	 */
+	const setCamera = (camera) => {
+		if (controls) {
+			controls.camera = camera
+		}
+	}
+
+	/**
 	 * Return the attached object to its transform as loaded. Identity would undo what the
 	 * loader set: the FBX and OBJ rescale, whose factor sourceUnits.js still divides out,
 	 * so readings came out 1/viewerScale too large, and the 3MF Z-up turn.
@@ -154,6 +165,7 @@ export function useTransformGizmo() {
 		init,
 		toggle,
 		setMode,
+		setCamera,
 		rememberTransform,
 		resetTransform,
 		dispose,

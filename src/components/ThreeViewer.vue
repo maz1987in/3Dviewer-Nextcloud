@@ -1423,7 +1423,7 @@ export default {
 				lightingPresets.init(sceneLights)
 
 				// Initialize bookmarks
-				bookmarksComposable.init(camera.camera.value, camera.controls.value)
+				bookmarksComposable.init(() => camera.camera.value, camera.controls.value, camera.toggleCameraProjection)
 
 				// Register camera + scene with the progressive texture scheduler so
 				// any queued textures get re-ordered by frustum visibility before
@@ -3065,13 +3065,17 @@ export default {
 		/**
 		 * The view this viewer is showing, as a link records it.
 		 *
-		 * @param {{position: number[], target: number[]}|null} [at] - another camera place,
-		 *   in this viewer's scene (a bookmark's); the current camera's by default
+		 * @param {{position: number[], target: number[], zoom: (number|undefined), projection: (string|undefined)}|null} [at] -
+		 *   another camera place, in this viewer's scene (a bookmark's); the current camera's by default
 		 * @return {object|null} a ViewState (utils/viewLink.js), null before a model is shown
 		 */
 		const getViewState = (at = null) => captureViewState({
 			camera: at && camera.camera?.value
-				? { position: new THREE.Vector3(...at.position), zoom: camera.camera.value.zoom, isOrthographicCamera: camera.camera.value.isOrthographicCamera }
+				? {
+					position: new THREE.Vector3(...at.position),
+					zoom: at.zoom ?? camera.camera.value.zoom,
+					isOrthographicCamera: at.projection ? at.projection === 'orthographic' : camera.camera.value.isOrthographicCamera,
+				}
 				: camera.camera?.value,
 			controls: at ? { target: new THREE.Vector3(...at.target) } : camera.controls?.value,
 			model: modelRoot.value,
@@ -4881,38 +4885,7 @@ export default {
 						return
 					}
 
-					const center = combinedBox.getCenter(new THREE.Vector3())
-					const size = combinedBox.getSize(new THREE.Vector3())
-					const maxDim = Math.max(size.x, size.y, size.z)
-
-					// Calculate camera distance using FOV-based calculation
-					const fov = camera.camera.value.fov * (Math.PI / 180)
-					const cameraDistance = Math.abs(maxDim / Math.sin(fov / 2)) * 1.2
-
-					// Position camera to view both models at a good angle
-					camera.camera.value.position.set(
-						center.x + cameraDistance * 0.7,
-						center.y + cameraDistance * 0.7,
-						center.z + cameraDistance * 0.7,
-					)
-
-					// Set camera target to center of both models
-					// Don't call controls.update() here as isPositioningCamera flag is set
-					if (camera.controls.value) {
-						camera.controls.value.target.copy(center)
-						// Update camera matrices instead
-						camera.camera.value.updateMatrixWorld(false)
-					}
-
-					logger.info('ThreeViewer', 'Camera positioned for both models', {
-						center: { x: center.x, y: center.y, z: center.z },
-						cameraDistance,
-						cameraPosition: {
-							x: camera.camera.value.position.x,
-							y: camera.camera.value.position.y,
-							z: camera.camera.value.position.z,
-						},
-					})
+					camera.frameBox(combinedBox, 1.45)
 
 					// Reset flag after positioning is complete
 					if (camera.isPositioningCamera !== undefined) {
@@ -5439,20 +5412,8 @@ export default {
 			if (!camera.camera.value || !camera.controls.value) return
 
 			try {
-			// Get current camera position and target
-				const direction = camera.camera.value.position.clone()
-					.sub(camera.controls.value.target)
-
-				// Calculate zoom factor (zoom in = positive delta, zoom out = negative delta)
-				const zoomAmount = delta * 0.2 // Adjust sensitivity
-				const scale = Math.exp(-zoomAmount)
-
-				// Apply zoom by scaling the direction vector
-				direction.multiplyScalar(scale)
-				camera.camera.value.position.copy(camera.controls.value.target).add(direction)
-
-				// Update controls
-				camera.controls.value.update()
+				// Zoom in = positive delta, zoom out = negative delta
+				camera.zoomBy(Math.exp(delta * 0.2)) // Adjust sensitivity
 
 				const currentDistance = camera.getCameraDistance()
 				logger.info('ThreeViewer', 'Camera zoomed from controller', { delta, newDistance: currentDistance })
@@ -5642,6 +5603,14 @@ export default {
 					directionalLight.intensity = newIntensity
 					logger.info('ThreeViewer', 'Directional light intensity updated', { intensity: newIntensity })
 				}
+			}
+		})
+
+		// Orthographic has a camera of its own: what was given the other one follows
+		watch(camera.camera, (active) => {
+			if (active) {
+				transformGizmo.setCamera(toRaw(active))
+				progressiveTexturesComposable.setStreamingContext(active, scene.value)
 			}
 		})
 

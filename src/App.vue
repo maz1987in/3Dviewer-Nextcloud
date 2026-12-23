@@ -922,6 +922,8 @@ export default {
 			const view = bookmark && viewer?.getViewState?.({
 				position: [bookmark.camera.x, bookmark.camera.y, bookmark.camera.z],
 				target: [bookmark.target.x, bookmark.target.y, bookmark.target.z],
+				zoom: bookmark.zoom,
+				projection: bookmark.projection,
 			})
 			// And its parts, when it was saved on this file
 			const parts = bookmark && bookmarkParts(bookmark, this.currentFileId)
@@ -1872,6 +1874,7 @@ export default {
 					this.partsApi?.showAll()
 				}
 				const display = this.$refs.viewer.bookmarksComposable.loadBookmark(index)
+				this.cameraType = this.$refs.viewer.cameraType
 				if (display) {
 					if (display.grid !== undefined) this.grid = display.grid
 					if (display.axes !== undefined) this.axes = display.axes
