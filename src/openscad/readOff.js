@@ -5,8 +5,8 @@
 
 /**
  * The model OpenSCAD writes (OFF, with a colour on each face), as triangles by colour. The
- * viewer's own OFF loader reads other programs' files, whose face colours can't be told
- * from the next face; OpenSCAD writes one face to a line.
+ * viewer's own OFF loader (src/loaders/offText.js) reads other programs' files, which are laid
+ * out in more ways.
  */
 
 import earcut from 'earcut'
@@ -22,7 +22,7 @@ const YELLOW = '249 215 44'
  * @param {Float64Array} points - Every point's x, y and z
  * @return {number[]} The triangles' corners, three to each
  */
-function triangulate(corners, points) {
+export function triangulate(corners, points) {
 	const normal = [0, 0, 0]
 	corners.forEach((corner, i) => {
 		const a = corner * 3

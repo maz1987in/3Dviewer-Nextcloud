@@ -2,6 +2,7 @@ import * as THREE from 'three'
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import { translate as t } from '@nextcloud/l10n'
 import { BaseLoader } from '../BaseLoader.js'
+import { isOffHeader, readOffModel } from '../offText.js'
 import { ERROR_TYPES, isModelError, modelError, noGeometry, unreadable } from '../../utils/error-handler.js'
 
 /**
@@ -12,19 +13,19 @@ import { ERROR_TYPES, isModelError, modelError, noGeometry, unreadable } from '.
  * format is trivial enough that no third-party loader is worth the
  * dependency weight — we parse it here directly.
  *
- * Grammar (whitespace-separated tokens, optional `#` line comments):
- *     [OFF|COFF|NOFF|CNOFF|4OFF|nOFF]
+ * Grammar (one vertex or face to a line, optional `#` comments; read by offText.js):
+ *     [ST][C][N][4]OFF, the C and N in either order
  *     numVerts numFaces numEdges
- *     x y z [r g b [a]]                     (numVerts lines)
- *     n v1 v2 ... vn [r g b [a]]            (numFaces lines)
+ *     x y z [w] [nx ny nz] [r g b [a]] [s t]   (numVerts lines)
+ *     n v1 v2 ... vn [r g b [a]]               (numFaces lines)
  *
  * Support matrix:
- *   ✓ OFF          — plain verts + faces
- *   ✓ COFF         — per-vertex colors (reads 3 or 4 extra floats/ints after xyz)
- *   ~ NOFF / CNOFF — parses but normals ignored (we recompute per face)
- *   ✗ 4OFF         — 4D vertices not supported; w component dropped
- *   ✓ Face colors   — face-line trailing colors applied as per-vertex after triangulation
- *   ✓ Polygons > 3  — fan-triangulated
+ *   ✓ OFF           plain verts + faces
+ *   ✓ COFF          per-vertex colours, 0-255 or 0-1; an alpha is read past, not drawn
+ *   ✓ Face colours  on any of the faces, over a vertex's own
+ *   ~ NOFF / CNOFF  the normals are left out (we recompute per face)
+ *   ~ STOFF, 4OFF   the places on a texture and the w are left out
+ *   ✓ Polygons > 3  cut into triangles
  *
  * Binary OFF ("OFF BINARY" header) is not supported — it's rare in practice
  * and the binary spec is less consistently implemented than the text one.
@@ -56,6 +57,8 @@ class OffLoader extends BaseLoader {
 		const material = this.createMaterial({
 			side: THREE.DoubleSide,
 			vertexColors: hasColors,
+			// The material's own colour multiplies the file's
+			...(hasColors ? { color: 0xffffff } : {}),
 		})
 
 		const mesh = this.createMesh(geometry, material)
@@ -79,125 +82,65 @@ class OffLoader extends BaseLoader {
 	 * @return {{ geometry: THREE.BufferGeometry, hasColors: boolean }}
 	 */
 	parse(text) {
-		const tokens = this.tokenize(text)
-		let cursor = 0
+		const lines = this.contentLines(text)
+		// The header and the counts, which may share a line, and share it with the first vertex
+		let head = []
+		let read = 0
+		while (head.length < 4 && read < lines.length) {
+			head = head.concat(lines[read++].split(/\s+/))
+		}
 
-		const header = tokens[cursor]
-		if (!/^(C|N|CN|4|[2-9])?OFF$/i.test(header)) {
+		const header = head[0]
+		if (!isOffHeader(header)) {
 			throw new Error(`Not an OFF file — header was ${JSON.stringify(header)}`)
 		}
-		cursor++
 		// Optional BINARY keyword follows the header keyword per Geomview spec.
-		if (tokens[cursor] && /^BINARY$/i.test(tokens[cursor])) {
+		if (/^BINARY$/i.test(head[1] ?? '')) {
 			throw modelError(ERROR_TYPES.FORMAT, t('threedviewer', 'Binary OFF files can\'t be opened here. Save the model as a text OFF file.'), 'Binary OFF files are not supported')
 		}
 
-		const perVertexColor = /^C/i.test(header)
-		const numVerts = this.readInt(tokens, cursor++)
-		const numFaces = this.readInt(tokens, cursor++)
-		// numEdges is documented but almost never used; consume and ignore
-		this.readInt(tokens, cursor++)
-
+		// numEdges is documented but almost never used
+		const [numVerts, numFaces] = head.slice(1, 4).map((word, i) => this.toCount(word, i))
+		if (head.length < 4) {
+			throw new Error('OFF parse error: the file ends before its counts')
+		}
 		if (numVerts <= 0 || numFaces <= 0) {
 			throw noGeometry('OFF', `OFF declared empty geometry (${numVerts} verts, ${numFaces} faces)`)
 		}
 
-		// Read vertices. For COFF we also read 3 or 4 trailing color values —
-		// floats in [0,1] or ints in [0,255]; we detect which by probing the
-		// first color tuple.
-		const verts = new Float32Array(numVerts * 3)
-		const vertColors = perVertexColor ? new Float32Array(numVerts * 3) : null
-		let colorIsByte = false
-		for (let i = 0; i < numVerts; i++) {
-			verts[i * 3] = this.readFloat(tokens, cursor++)
-			verts[i * 3 + 1] = this.readFloat(tokens, cursor++)
-			verts[i * 3 + 2] = this.readFloat(tokens, cursor++)
-			if (perVertexColor) {
-				const r = this.readFloat(tokens, cursor++)
-				const g = this.readFloat(tokens, cursor++)
-				const b = this.readFloat(tokens, cursor++)
-				// Alpha is optional — peek the next token: if it looks like a
-				// float in [0,1] on the first vertex, the file uses 4-channel
-				// color; otherwise the fourth slot is the next vertex's X.
-				if (i === 0) {
-					colorIsByte = r > 1 || g > 1 || b > 1
-				}
-				vertColors[i * 3] = colorIsByte ? r / 255 : r
-				vertColors[i * 3 + 1] = colorIsByte ? g / 255 : g
-				vertColors[i * 3 + 2] = colorIsByte ? b / 255 : b
-			}
+		const rest = lines.slice(read)
+		if (head.length > 4) {
+			rest.unshift(head.slice(4).join(' '))
 		}
-
-		// Read faces and build a non-indexed vertex list (fan-triangulated).
-		const positions = []
-		const colors = (perVertexColor) ? [] : null
-		for (let f = 0; f < numFaces; f++) {
-			const n = this.readInt(tokens, cursor++)
-			if (n < 3) throw new Error(`OFF face #${f} has ${n} vertices — must be ≥ 3`)
-			const faceIdx = new Array(n)
-			for (let k = 0; k < n; k++) {
-				faceIdx[k] = this.readInt(tokens, cursor++)
-			}
-			// Optional face color: tokens remaining on this face line may carry
-			// 3 or 4 color values. We can't easily see "line end" from the
-			// tokenizer's flat stream, so we only consume them when the next
-			// `n` doesn't parse as an integer. Since our tokenizer splits on
-			// any whitespace including newlines, this is tricky; we punt on
-			// face colors to avoid mis-parsing. COFF per-vertex colors cover
-			// the common colored-OFF case.
-
-			// Fan-triangulate (v0, vi, vi+1)
-			for (let i = 1; i < n - 1; i++) {
-				const a = faceIdx[0] * 3
-				const b = faceIdx[i] * 3
-				const c = faceIdx[i + 1] * 3
-				positions.push(verts[a], verts[a + 1], verts[a + 2])
-				positions.push(verts[b], verts[b + 1], verts[b + 2])
-				positions.push(verts[c], verts[c + 1], verts[c + 2])
-				if (colors) {
-					colors.push(vertColors[a], vertColors[a + 1], vertColors[a + 2])
-					colors.push(vertColors[b], vertColors[b + 1], vertColors[b + 2])
-					colors.push(vertColors[c], vertColors[c + 1], vertColors[c + 2])
-				}
-			}
-		}
+		const { positions, colours } = readOffModel(header, [numVerts, numFaces], rest)
 
 		const geometry = new THREE.BufferGeometry()
 		geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
-		if (colors) {
-			geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
+		if (colours) {
+			geometry.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3))
 		}
-		return { geometry, hasColors: !!colors }
+		return { geometry, hasColors: !!colours }
 	}
 
 	/**
-	 * Split OFF source into whitespace-delimited tokens, stripping line
-	 * comments that start with `#`.
 	 * @param {string} text - raw file
-	 * @return {string[]}
+	 * @return {string[]} Its lines, without comments (from a `#` on) and blank ones
 	 */
-	tokenize(text) {
-		const out = []
-		for (const line of text.split(/\r?\n/)) {
-			const withoutComment = line.split('#')[0].trim()
-			if (!withoutComment) continue
-			for (const tok of withoutComment.split(/\s+/)) {
-				if (tok) out.push(tok)
-			}
+	contentLines(text) {
+		return text.split(/\r?\n/).map((line) => line.split('#')[0].trim()).filter(Boolean)
+	}
+
+	/**
+	 * @param {string} word - as the file has it
+	 * @param {number} i - which count it is
+	 * @return {number} The count
+	 */
+	toCount(word, i) {
+		const count = parseInt(word, 10)
+		if (Number.isNaN(count)) {
+			throw new Error(`OFF parse error at count ${i}: expected integer, got ${JSON.stringify(word)}`)
 		}
-		return out
-	}
-
-	readInt(tokens, i) {
-		const n = parseInt(tokens[i], 10)
-		if (Number.isNaN(n)) throw new Error(`OFF parse error at token ${i}: expected integer, got ${JSON.stringify(tokens[i])}`)
-		return n
-	}
-
-	readFloat(tokens, i) {
-		const n = parseFloat(tokens[i])
-		if (Number.isNaN(n)) throw new Error(`OFF parse error at token ${i}: expected number, got ${JSON.stringify(tokens[i])}`)
-		return n
+		return count
 	}
 
 }
