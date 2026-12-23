@@ -1614,27 +1614,47 @@ export default {
 			}
 		}
 
+		/**
+		 * Put a grid of this size on the scene, in place of the one there. It is there when
+		 * switched off too, only not drawn, so switching it on has one to show.
+		 *
+		 * @param {number} size - How wide it is
+		 * @param {number} divisions - In how many cells
+		 */
+		const putGrid = (size, divisions) => {
+			if (grid.value) {
+				scene.value.remove(grid.value)
+				grid.value.dispose()
+			}
+			// Custom palette colour wins over the default so user-chosen grid tint applies
+			const palette = themeComposable.getEffectivePalette?.()
+			const gridColor = palette?.gridColor || VIEWER_CONFIG.grid.colorGrid
+			grid.value = markRaw(new THREE.GridHelper(size, divisions, gridColor, gridColor))
+			grid.value.userData.span = [size, divisions]
+			grid.value.material.opacity = VIEWER_CONFIG.grid?.opacity || 1.0
+			grid.value.material.transparent = VIEWER_CONFIG.grid?.transparent || false
+			grid.value.visible = props.showGrid
+			scene.value.add(grid.value)
+		}
+
+		/**
+		 * Put axes of this size on the scene, in place of the ones there, drawn or not as the grid is.
+		 *
+		 * @param {number} size - How long each is
+		 */
+		const putAxes = (size) => {
+			if (axes.value) {
+				scene.value.remove(axes.value)
+				axes.value.dispose()
+			}
+			axes.value = markRaw(new THREE.AxesHelper(size))
+			axes.value.visible = props.showAxes
+			scene.value.add(axes.value)
+		}
+
 		const setupHelpers = () => {
-			// Grid helper - use config values for consistency; custom palette
-			// color wins over the default so user-chosen grid tint applies.
-			if (props.showGrid) {
-				const gridSize = VIEWER_CONFIG.grid?.defaultSize || 10
-				const gridDivisions = VIEWER_CONFIG.grid?.defaultDivisions || 10
-				const palette = themeComposable.getEffectivePalette?.()
-				const gridColor = palette?.gridColor || VIEWER_CONFIG.grid.colorGrid
-
-				grid.value = markRaw(new THREE.GridHelper(gridSize, gridDivisions, gridColor, gridColor))
-				grid.value.material.opacity = VIEWER_CONFIG.grid?.opacity || 1.0
-				grid.value.material.transparent = VIEWER_CONFIG.grid?.transparent || false
-				scene.value.add(grid.value)
-			}
-
-			// Axes helper - use config value for consistency
-			if (props.showAxes) {
-				const axesSize = VIEWER_CONFIG.axes?.size || 5
-				axes.value = markRaw(new THREE.AxesHelper(axesSize))
-				scene.value.add(axes.value)
-			}
+			putGrid(VIEWER_CONFIG.grid?.defaultSize || 10, VIEWER_CONFIG.grid?.defaultDivisions || 10)
+			putAxes(VIEWER_CONFIG.axes?.size || 5)
 		}
 
 		/**
@@ -1642,27 +1662,13 @@ export default {
 		 * without toggling showGrid. Called by the palette watcher below.
 		 */
 		const rebuildGridForPalette = () => {
-			if (!scene.value) return
-			if (grid.value) {
-				scene.value.remove(grid.value)
-				grid.value.geometry?.dispose?.()
-				if (Array.isArray(grid.value.material)) {
-					grid.value.material.forEach(m => m.dispose?.())
-				} else {
-					grid.value.material?.dispose?.()
-				}
-				grid.value = null
+			if (!scene.value || !grid.value) {
+				return
 			}
-			if (props.showGrid) {
-				const gridSize = VIEWER_CONFIG.grid?.defaultSize || 10
-				const gridDivisions = VIEWER_CONFIG.grid?.defaultDivisions || 10
-				const palette = themeComposable.getEffectivePalette?.()
-				const gridColor = palette?.gridColor || VIEWER_CONFIG.grid.colorGrid
-				grid.value = markRaw(new THREE.GridHelper(gridSize, gridDivisions, gridColor, gridColor))
-				grid.value.material.opacity = VIEWER_CONFIG.grid?.opacity || 1.0
-				grid.value.material.transparent = VIEWER_CONFIG.grid?.transparent || false
-				scene.value.add(grid.value)
-			}
+			const { position, quaternion, userData } = grid.value
+			putGrid(...userData.span)
+			grid.value.position.copy(position)
+			grid.value.quaternion.copy(quaternion)
 		}
 
 		/**
@@ -2433,7 +2439,9 @@ export default {
 		 * @param {THREE.Object3D} obj - 3D object to fit grid to
 		 */
 		const updateGridSize = (obj) => {
-			if (!grid.value || !obj) return
+			if (!scene.value || !obj) {
+				return
+			}
 
 			try {
 				const box = new THREE.Box3().setFromObject(obj)
@@ -2476,55 +2484,23 @@ export default {
 					divisions = 100
 				}
 
-				// Calculate grid position (always at y=0)
-				const gridY = 0
-
-				// Update grid. Rebuilt at the model's scale, so the colour has to be given
-				// again — from the palette, the same as when it was first built. A literal
-				// here is what made the grid green whatever the theme said: the setting
-				// applied, and then the first model to load painted over it.
-				scene.value.remove(grid.value)
-				const palette = themeComposable.getEffectivePalette?.()
-				const gridColor = palette?.gridColor || VIEWER_CONFIG.grid.colorGrid
-				grid.value = new THREE.GridHelper(gridSize, divisions, gridColor, gridColor)
-				grid.value.material.opacity = VIEWER_CONFIG.grid.opacity
-				grid.value.material.transparent = VIEWER_CONFIG.grid.transparent
-
-				// Position grid at the origin
-				grid.value.position.set(0, gridY, 0)
+				// Rebuilt at the model's scale, at the origin
+				putGrid(gridSize, divisions)
 				if (isFlatDrawing(obj)) {
 					// Graph paper behind a drawing: a floor would be seen through its lower half
 					grid.value.rotation.x = Math.PI / 2
 					grid.value.position.set(0, box.getCenter(new THREE.Vector3()).y, box.min.z - maxDim * 1e-3)
 				}
 
-				scene.value.add(grid.value)
-
-				// Update axes size and position
-				if (axes.value && props.showAxes) {
-					// Remove old axes
-					scene.value.remove(axes.value)
-
-					// Calculate axes size based on model dimensions (25% of max dimension, minimum 5)
-					const axesSize = Math.max(maxDim * 0.25, 5)
-
-					// Create new axes with appropriate size
-					axes.value = new THREE.AxesHelper(axesSize)
-
-					// Position at origin
-					axes.value.position.set(0, gridY, 0)
-
-					// Add to scene
-					scene.value.add(axes.value)
-				}
+				// Axes a quarter of the model, minimum 5
+				const axesSize = Math.max(maxDim * 0.25, 5)
+				putAxes(axesSize)
 
 				logger.info('ThreeViewer', 'Grid and axes updated', {
 					gridSize,
 					divisions,
 					maxDim,
-					axesSize: axes.value ? Math.max(maxDim * 0.25, 5) : 'not visible',
-					gridPosition: { x: 0, y: gridY, z: 0 },
-					axesPosition: axes.value ? { x: 0, y: gridY, z: 0 } : 'not visible',
+					axesSize,
 				})
 			} catch (error) {
 				logger.error('ThreeViewer', 'Failed to update grid size', error)
