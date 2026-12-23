@@ -60,14 +60,15 @@
 						<NcTextField
 							:id="`setting-${key}-${fieldKey}`"
 							class="setting-input-number"
-							:model-value="getValue(key, fieldKey, field.default)"
+							:model-value="emptied === fieldKey ? '' : getValue(key, fieldKey, field.default)"
 							type="number"
 							:label="field.label"
 							:hide-label="true"
 							:step="field.step || 1"
-							:min="field.min"
-							:max="field.max"
-							@update:model-value="val => updateValue(key, fieldKey, Number(val))" />
+							:min="rangeOf(fieldKey).min"
+							:max="rangeOf(fieldKey).max"
+							@update:model-value="val => typeNumber(key, fieldKey, val)"
+							@change="leaveNumber(key, fieldKey)" />
 					</div>
 
 					<!-- Select Input -->
@@ -99,8 +100,8 @@
 							:id="`setting-${key}-${fieldKey}`"
 							type="range"
 							class="setting-slider"
-							:min="field.min"
-							:max="field.max"
+							:min="rangeOf(fieldKey).min"
+							:max="rangeOf(fieldKey).max"
 							:step="field.step || 0.1"
 							:value="getValue(key, fieldKey, field.default)"
 							@input="e => updateValue(key, fieldKey, Number(e.target.value))">
@@ -257,6 +258,9 @@ import {
 	SLICER_SETTINGS,
 	THUMBNAIL_SETTINGS,
 	CACHE_SETTINGS,
+	SETTING_RANGES,
+	usableSettings,
+	withinRange,
 } from '../config/viewer-config.js'
 import { initCache, clearAll, getCacheStats } from '../utils/dependencyCache.js'
 import { clearSkips } from '../thumbnails/skipList.js'
@@ -289,6 +293,8 @@ export default {
 			clearingCache: false,
 			cacheInfo: null,
 			userSettings: {}, // Holds the user's overrides
+			// The number box standing empty while something else is typed in it
+			emptied: null,
 
 			// Define structure for the UI form
 			configSections: {
@@ -330,24 +336,18 @@ export default {
 							description: this.t('threedviewer', 'In MB. Larger files get a thumbnail when opened in the viewer.'),
 							type: 'number',
 							default: THUMBNAIL_SETTINGS.maxFileSizeMB,
-							min: 1,
-							max: 2048,
 						},
 						'thumbnails.timeoutSeconds': {
 							label: this.t('threedviewer', 'Give up on a file after'),
 							description: this.t('threedviewer', 'In seconds, for downloading and rendering one file.'),
 							type: 'number',
 							default: THUMBNAIL_SETTINGS.timeoutSeconds,
-							min: 5,
-							max: 300,
 						},
 						'thumbnails.folderBudgetMB': {
 							label: this.t('threedviewer', 'Download at most, per folder visit'),
 							description: this.t('threedviewer', 'In MB. Background work stops for that visit once this much has been downloaded.'),
 							type: 'number',
 							default: THUMBNAIL_SETTINGS.folderBudgetMB,
-							min: 50,
-							max: 10000,
 						},
 						'thumbnails.retrySkipped': {
 							type: 'custom-retry-skipped',
@@ -365,8 +365,6 @@ export default {
 							description: this.t('threedviewer', 'Vertical field of view in degrees. Higher values show more of the scene.'),
 							type: 'number',
 							default: CAMERA_SETTINGS.fov,
-							min: 30,
-							max: 120,
 						},
 						'camera.near': {
 							label: this.t('threedviewer', 'Near Clipping Plane'),
@@ -412,8 +410,6 @@ export default {
 							type: 'number',
 							default: GRID_SETTINGS.opacity,
 							step: 0.1,
-							min: 0,
-							max: 1,
 						},
 					},
 				},
@@ -426,8 +422,6 @@ export default {
 							description: this.t('threedviewer', 'Limit FPS to save battery or reduce load (15-120 FPS).'),
 							type: 'number',
 							default: PERFORMANCE_SETTINGS.maxFrameRate,
-							min: 15,
-							max: 120,
 						},
 						'performance.enableShadows': {
 							label: this.t('threedviewer', 'Enable Shadows'),
@@ -465,8 +459,6 @@ export default {
 							type: 'number',
 							default: INTERACTION_SETTINGS.zoomSpeed,
 							step: 0.1,
-							min: 0.1,
-							max: 5.0,
 						},
 						'interaction.panSpeed': {
 							label: this.t('threedviewer', 'Pan Speed'),
@@ -474,8 +466,6 @@ export default {
 							type: 'number',
 							default: INTERACTION_SETTINGS.panSpeed,
 							step: 0.1,
-							min: 0.1,
-							max: 5.0,
 						},
 						'interaction.enableDamping': {
 							label: this.t('threedviewer', 'Smooth Movement'),
@@ -495,8 +485,6 @@ export default {
 							type: 'number',
 							default: ANIMATION_SETTINGS.autoRotate.speed,
 							step: 0.1,
-							min: 0.1,
-							max: 10,
 						},
 					},
 				},
@@ -531,8 +519,6 @@ export default {
 							description: this.t('threedviewer', 'When the cache exceeds this size, the oldest entries are automatically removed.'),
 							type: 'number',
 							default: CACHE_SETTINGS.maxSizeMB,
-							min: 10,
-							max: 1000,
 							step: 10,
 						},
 						'cache.maxFileSizeMB': {
@@ -540,8 +526,6 @@ export default {
 							description: this.t('threedviewer', 'Individual files larger than this will not be cached.'),
 							type: 'number',
 							default: CACHE_SETTINGS.maxFileSizeMB,
-							min: 1,
-							max: 100,
 							step: 1,
 						},
 						'cache.expirationDays': {
@@ -549,8 +533,6 @@ export default {
 							description: this.t('threedviewer', 'Cached entries older than this are automatically removed.'),
 							type: 'number',
 							default: CACHE_SETTINGS.expirationDays,
-							min: 1,
-							max: 90,
 							step: 1,
 						},
 						'cache.clear': {
@@ -613,8 +595,6 @@ export default {
 							type: 'number',
 							default: LIGHTING_SETTINGS.ambient.intensity,
 							step: 0.1,
-							min: 0,
-							max: 5,
 						},
 						'lighting.directional.intensity': {
 							label: this.t('threedviewer', 'Directional Light Intensity'),
@@ -622,8 +602,6 @@ export default {
 							type: 'number',
 							default: LIGHTING_SETTINGS.directional.intensity,
 							step: 0.1,
-							min: 0,
-							max: 5,
 						},
 					},
 				},
@@ -636,8 +614,6 @@ export default {
 							description: this.t('threedviewer', 'Radius of measurement points as a percentage of model size.'),
 							type: 'slider',
 							default: VISUAL_SIZING_SETTINGS.measurement.pointSizePercent,
-							min: 0.5,
-							max: 5.0,
 							step: 0.1,
 						},
 						'visualSizing.measurement.lineThicknessPercent': {
@@ -645,8 +621,6 @@ export default {
 							description: this.t('threedviewer', 'Thickness of measurement lines as a percentage of model size.'),
 							type: 'slider',
 							default: VISUAL_SIZING_SETTINGS.measurement.lineThicknessPercent,
-							min: 0.2,
-							max: 3.0,
 							step: 0.1,
 						},
 						'visualSizing.measurement.labelWidthPercent': {
@@ -654,8 +628,6 @@ export default {
 							description: this.t('threedviewer', 'Width of measurement labels as a percentage of model size.'),
 							type: 'slider',
 							default: VISUAL_SIZING_SETTINGS.measurement.labelWidthPercent,
-							min: 5,
-							max: 40,
 							step: 1,
 						},
 						'visualSizing.annotation.pointSizePercent': {
@@ -663,8 +635,6 @@ export default {
 							description: this.t('threedviewer', 'Radius of annotation points as a percentage of model size.'),
 							type: 'slider',
 							default: VISUAL_SIZING_SETTINGS.annotation.pointSizePercent,
-							min: 0.5,
-							max: 5.0,
 							step: 0.1,
 						},
 						'visualSizing.annotation.labelWidthPercent': {
@@ -672,8 +642,6 @@ export default {
 							description: this.t('threedviewer', 'Width of annotation labels as a percentage of model size.'),
 							type: 'slider',
 							default: VISUAL_SIZING_SETTINGS.annotation.labelWidthPercent,
-							min: 5,
-							max: 40,
 							step: 1,
 						},
 					},
@@ -705,12 +673,8 @@ export default {
 		async fetchSettings() {
 			try {
 				const response = await axios.get(generateUrl('/apps/threedviewer/settings'))
-				let settings = response.data.settings || {}
-				// Ensure settings is an object, not an array (PHP empty array -> JSON [])
-				if (Array.isArray(settings)) {
-					settings = {}
-				}
-				this.userSettings = settings
+				// An object also when PHP sends its empty array
+				this.userSettings = usableSettings(response.data.settings || {})
 			} catch (e) {
 				console.error('Error loading settings', e)
 				showError(this.t('threedviewer', 'Could not load settings'))
@@ -756,8 +720,46 @@ export default {
 			this.userSettings = newSettings
 		},
 
+		/**
+		 * @param {string} key - A setting's path
+		 * @return {{min: (number|undefined), max: (number|undefined)}} From where to where it goes
+		 */
+		rangeOf(key) {
+			const [min, max] = SETTING_RANGES[key] ?? []
+			return { min, max }
+		},
+
+		/**
+		 * A number is being typed. An emptied box takes the setting away, so the default holds
+		 * again; one out of its range is left until the box is, as 45 is typed by way of 4.
+		 *
+		 * @param {string} section - The section it is in
+		 * @param {string} key - The setting's path
+		 * @param {string|number} typed - What the box holds
+		 */
+		typeNumber(section, key, typed) {
+			const number = typed === '' || typed === null ? NaN : Number(typed)
+			this.emptied = Number.isNaN(number) ? key : null
+			this.updateValue(section, key, Number.isNaN(number) ? undefined : number)
+		},
+
+		/**
+		 * The number box was left: an empty one shows the default, another the number as kept.
+		 *
+		 * @param {string} section - The section it is in
+		 * @param {string} key - The setting's path
+		 */
+		leaveNumber(section, key) {
+			this.emptied = null
+			const value = this.getValue(section, key)
+			if (value !== undefined) {
+				this.updateValue(section, key, withinRange(key, value))
+			}
+		},
+
 		async saveSettings() {
 			this.saving = true
+			this.userSettings = usableSettings(this.userSettings)
 			try {
 				await axios.put(generateUrl('/apps/threedviewer/settings'), {
 					settings: this.userSettings,

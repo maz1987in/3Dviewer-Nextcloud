@@ -1157,6 +1157,84 @@ export const TEXTURE_OPTIMIZATION_SETTINGS = {
 }
 
 /**
+ * The numbers a user may choose in the personal settings, and from where to where. The
+ * settings page and the viewer share it: a number the viewer cannot use, such as the
+ * empty field of view an emptied box used to save, showed nothing for every model.
+ * In this file, which both load already: one of its own is one more file for every page.
+ */
+export const SETTING_RANGES = Object.freeze({
+	'thumbnails.maxFileSizeMB': [1, 2048],
+	'thumbnails.timeoutSeconds': [5, 300],
+	'thumbnails.folderBudgetMB': [50, 10000],
+	'camera.fov': [30, 120],
+	'grid.opacity': [0, 1],
+	'performance.maxFrameRate': [15, 120],
+	'interaction.zoomSpeed': [0.1, 5],
+	'interaction.panSpeed': [0.1, 5],
+	'animation.autoRotate.speed': [0.1, 10],
+	'cache.maxSizeMB': [10, 1000],
+	'cache.maxFileSizeMB': [1, 100],
+	'cache.expirationDays': [1, 90],
+	'lighting.ambient.intensity': [0, 5],
+	'lighting.directional.intensity': [0, 5],
+	'visualSizing.measurement.pointSizePercent': [0.5, 5],
+	'visualSizing.measurement.lineThicknessPercent': [0.2, 3],
+	'visualSizing.measurement.labelWidthPercent': [5, 40],
+	'visualSizing.annotation.pointSizePercent': [0.5, 5],
+	'visualSizing.annotation.labelWidthPercent': [5, 40],
+})
+
+/**
+ * @param {string} key - A setting's path, such as `camera.fov`
+ * @param {number} value - The number chosen for it
+ * @return {number} The number, or the nearest one its range has
+ */
+export function withinRange(key, value) {
+	const [min, max] = SETTING_RANGES[key] ?? [-Infinity, Infinity]
+	return Math.min(max, Math.max(min, value))
+}
+
+/**
+ * Saved settings without what cannot be used, so the default stands in for it: a value
+ * that is not there, and a group left with none, which PHP sends as an empty list. A
+ * number out of its range is brought into it.
+ *
+ * @param {object} settings - As saved, or as set on the page
+ * @param {string} [path] - Where in the settings it is
+ * @return {object} A copy to use
+ */
+export function usableSettings(settings, path = '') {
+	const usable = {}
+	for (const [name, value] of Object.entries(settings)) {
+		const key = path + name
+		if (value === null || value === undefined || Number.isNaN(value)) {
+			continue
+		}
+		if (key in SETTING_RANGES) {
+			if (typeof value === 'number') {
+				usable[name] = withinRange(key, value)
+			}
+		} else if (Array.isArray(value) ? value.length === 0 && isGroup(key) : typeof value === 'object') {
+			const group = Array.isArray(value) ? {} : usableSettings(value, `${key}.`)
+			if (Object.keys(group).length > 0) {
+				usable[name] = group
+			}
+		} else {
+			usable[name] = value
+		}
+	}
+	return usable
+}
+
+/**
+ * @param {string} key - A setting's path
+ * @return {boolean} Whether settings are kept under it, rather than a value of its own
+ */
+function isGroup(key) {
+	return Object.keys(SETTING_RANGES).some((setting) => setting.startsWith(`${key}.`))
+}
+
+/**
  * Main viewer configuration object
  */
 export const VIEWER_CONFIG = {

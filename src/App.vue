@@ -318,7 +318,7 @@ import { NcContent, NcAppContent } from '@nextcloud/vue'
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import axios from '@nextcloud/axios'
 import { generateUrl } from '@nextcloud/router'
-import { VIEWER_CONFIG, SLICER_SETTINGS } from './config/viewer-config.js'
+import { VIEWER_CONFIG, SLICER_SETTINGS, usableSettings } from './config/viewer-config.js'
 import { applyCacheConfig } from './utils/dependencyCache.js'
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import { getCurrentUser } from '@nextcloud/auth'
@@ -726,7 +726,7 @@ export default {
 				clearTimeout(timeoutId)
 
 				if (response && response.data) {
-					const settings = response.data.settings || {}
+					const settings = usableSettings(response.data.settings || {})
 
 					// Deep merge settings into VIEWER_CONFIG
 					this.deepMerge(VIEWER_CONFIG, settings)
