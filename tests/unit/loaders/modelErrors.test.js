@@ -243,7 +243,7 @@ describe('FBX', () => {
 		const loader = new FbxLoader()
 		loader.loadFbxStandard = jest.fn().mockRejectedValue(new TypeError('Cannot read properties of undefined (reading \'name\')'))
 
-		await expect(loader.loadFbx61(new TextEncoder().encode('FBXVersion: 6100').buffer, {}, false))
+		await expect(loader.loadFbx61(new TextEncoder().encode('FBXVersion: 6100').buffer, {}))
 			.rejects.toMatchObject({ type: ERROR_TYPES.FORMAT, message: VERSION })
 	})
 
@@ -251,7 +251,7 @@ describe('FBX', () => {
 		const loader = new FbxLoader()
 		loader.loadFbxStandard = jest.fn().mockRejectedValue(noGeometry('FBX'))
 
-		await expect(loader.loadFbx61(new TextEncoder().encode('FBXVersion: 6100').buffer, {}, false))
+		await expect(loader.loadFbx61(new TextEncoder().encode('FBXVersion: 6100').buffer, {}))
 			.rejects.toMatchObject({ type: ERROR_TYPES.EMPTY, message: EMPTY('FBX') })
 	})
 })

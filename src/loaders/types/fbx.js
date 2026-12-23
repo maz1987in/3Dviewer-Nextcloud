@@ -5,27 +5,23 @@ import { translate as t } from '@nextcloud/l10n'
 import { ERROR_TYPES, isModelError, modelError, noGeometry, unreadable } from '../../utils/error-handler.js'
 import { logger } from '../../utils/logger.js'
 
-/**
- * Helper function to convert ArrayBuffer to string
- * @param {ArrayBuffer} buffer - ArrayBuffer to convert
- * @return {string} Decoded string
- */
-function convertArrayBufferToString(buffer) {
-	const uint8Array = new Uint8Array(buffer)
-	let binaryString = ''
-	for (let i = 0; i < uint8Array.length; i++) {
-		binaryString += String.fromCharCode(uint8Array[i])
-	}
-	return binaryString
-}
+// Far past where an ASCII FBX says its version, in the header its first lines open. The
+// whole of a large file as one string is more than a tab has the memory for
+const HEAD_BYTES = 64 * 1024
+// "Kaydara FBX Binary  \0", two bytes more, and the version
+const BINARY_MAGIC = 'Kaydara FBX Binary'
+const BINARY_VERSION_AT = 23
+const ASCII_VERSION = /FBXVersion:\s*(\d+)/i
 
 /**
- * Check if FBX file is ASCII format
- * @param {string} text - FBX file content as string
- * @return {boolean} True if ASCII format
+ * The start of a file as text, a character for each byte, so that a place in one is the
+ * same place in the other.
+ *
+ * @param {ArrayBuffer} buffer - FBX file buffer
+ * @return {string} Its first HEAD_BYTES
  */
-function isFbxFormatASCII(text) {
-	return text.indexOf('FBX') !== -1 && text.indexOf('FBXVersion') !== -1
+function headText(buffer) {
+	return new TextDecoder('latin1').decode(new Uint8Array(buffer, 0, Math.min(buffer.byteLength, HEAD_BYTES)))
 }
 
 /**
@@ -36,43 +32,18 @@ function versionNotRead() {
 }
 
 /**
- * Get FBX version from text
- * @param {string} text - FBX file content as string
- * @return {number} FBX version number
+ * Which version an FBX file is, and whether it is binary
+ *
+ * @param {ArrayBuffer} buffer - FBX file buffer
+ * @return {{ isBinary: boolean, version: number }} The version is 0 where the file does not say
  */
-function getFbxVersion(text) {
-	const versionRegExp = /FBXVersion:\s*(\d+)/i
-	const match = text.match(versionRegExp)
-	if (match) {
-		return parseInt(match[1], 10)
+function detectFbx(buffer) {
+	const head = headText(buffer)
+	if (head.startsWith(BINARY_MAGIC)) {
+		const version = buffer.byteLength < BINARY_VERSION_AT + 4 ? 0 : new DataView(buffer).getUint32(BINARY_VERSION_AT, true)
+		return { isBinary: true, version }
 	}
-	return 0
-}
-
-/**
- * Check if FBX file is binary format
- * @param {ArrayBuffer} buffer - FBX file buffer
- * @return {boolean} True if binary format
- */
-function isFbxFormatBinary(buffer) {
-	// Binary FBX files start with specific magic bytes
-	// Check for FBX binary magic: "Kaydara FBX Binary  \0" (23 bytes)
-	if (buffer.byteLength < 23) return false
-
-	const magic = convertArrayBufferToString(buffer.slice(0, 23))
-	return magic.startsWith('Kaydara FBX Binary')
-}
-
-/**
- * Get FBX version from binary file
- * @param {ArrayBuffer} buffer - FBX file buffer
- * @return {number} FBX version number
- */
-function getFbxVersionBinary(buffer) {
-	const view = new DataView(buffer)
-	// Version is at offset 23 (after 23-byte magic)
-	if (buffer.byteLength < 27) return 0
-	return view.getUint32(23, true) // little-endian
+	return { isBinary: false, version: parseInt(head.match(ASCII_VERSION)?.[1] ?? '0', 10) }
 }
 
 /**
@@ -93,25 +64,14 @@ class FbxLoader extends BaseLoader {
 	 */
 	async loadModel(arrayBuffer, context) {
 
-		// Check FBX version first
-		let fbxVersion = 0
-		let isBinary = false
+		const { isBinary, version } = detectFbx(arrayBuffer)
+		logger.info('FBXLoader', 'Detected FBX file', { isBinary, version })
 
-		// Try to detect format and version
-		const text = convertArrayBufferToString(arrayBuffer)
-		if (isFbxFormatASCII(text)) {
-			fbxVersion = getFbxVersion(text)
-			logger.info('FBXLoader', 'Detected ASCII FBX file', { version: fbxVersion })
-		} else if (isFbxFormatBinary(arrayBuffer)) {
-			isBinary = true
-			fbxVersion = getFbxVersionBinary(arrayBuffer)
-			logger.info('FBXLoader', 'Detected binary FBX file', { version: fbxVersion })
-		}
-
-		// If version is 6.1 (6100), we need to patch the loader
-		if (fbxVersion === 6100) {
+		// An ASCII 6.1 (6100) file is patched to one the loader reads. A binary one is not:
+		// its parts are named and joined otherwise, and the loader says so by its version
+		if (!isBinary && version === 6100) {
 			logger.info('FBXLoader', 'FBX version 6.1 detected, applying compatibility patch')
-			return this.loadFbx61(arrayBuffer, context, isBinary)
+			return this.loadFbx61(arrayBuffer, context)
 		}
 
 		// For other versions, use standard loader
@@ -119,36 +79,28 @@ class FbxLoader extends BaseLoader {
 	}
 
 	/**
-	 * Load FBX 6.1 file by patching the version number
+	 * Load an ASCII FBX 6.1 file by patching the version number
 	 * @param {ArrayBuffer} arrayBuffer - File data
 	 * @param {object} context - Loading context
-	 * @param {boolean} isBinary - Whether file is binary format
 	 * @return {Promise<object>} Load result
 	 */
-	async loadFbx61(arrayBuffer, context, isBinary) {
+	async loadFbx61(arrayBuffer, context) {
 
-		logger.info('FBXLoader', 'Patching FBX 6.1 file to compatible version', { isBinary })
-
-		// Patch the version number before parsing
-		let patchedBuffer
-		if (isBinary) {
-			// For binary files, upgrade version from 6.1 (6100) to 6.4 (6400)
-			// This is the minimum version the loader supports for binary files
-			patchedBuffer = this.patchFbxVersionBinary(arrayBuffer, 6400)
-			logger.info('FBXLoader', 'Patched binary FBX version from 6100 to 6400')
-		} else {
-			// For ASCII files, upgrade version from 6.1 (6100) to 7.0 (7000)
-			// This is the minimum version the loader supports for ASCII files
-			const text = convertArrayBufferToString(arrayBuffer)
-			const patchedText = text.replace(/FBXVersion:\s*6100/gi, 'FBXVersion: 7000')
-			patchedBuffer = new TextEncoder().encode(patchedText).buffer
-			logger.info('FBXLoader', 'Patched ASCII FBX version from 6100 to 7000')
-		}
+		// From 6.1 (6100) to 7.0 (7000), the lowest version the loader reads as ASCII. In the
+		// file's own bytes, so that names outside ASCII stay as it has them
+		const found = headText(arrayBuffer).match(ASCII_VERSION)
+		const version = new TextEncoder().encode('FBXVersion: 7000')
+		const rest = new Uint8Array(arrayBuffer, found.index + found[0].length)
+		const patched = new Uint8Array(found.index + version.length + rest.length)
+		patched.set(new Uint8Array(arrayBuffer, 0, found.index))
+		patched.set(version, found.index)
+		patched.set(rest, found.index + version.length)
+		logger.info('FBXLoader', 'Patched ASCII FBX version from 6100 to 7000')
 
 		// Try to load using standard loader with patched version
 		// Note: FBX 6.1 has structural differences that may cause parsing to fail
 		try {
-			return await this.loadFbxStandard(patchedBuffer, context)
+			return await this.loadFbxStandard(patched.buffer, context)
 		} catch (error) {
 			// Already says why, in the viewer's language
 			if (isModelError(error)) {
@@ -157,7 +109,6 @@ class FbxLoader extends BaseLoader {
 			// If parsing fails, it's likely due to format incompatibility, not just version
 			logger.error('FBXLoader', 'FBX 6.1 file failed to parse after version patch', {
 				error: error.message,
-				isBinary,
 			})
 
 			// Detect specific error patterns that indicate structural incompatibility
@@ -180,22 +131,6 @@ class FbxLoader extends BaseLoader {
 
 			throw modelError(ERROR_TYPES.FORMAT, versionNotRead(), new Error(errorMessage, { cause: error }))
 		}
-	}
-
-	/**
-	 * Patch binary FBX version number
-	 * @param {ArrayBuffer} buffer - Original buffer
-	 * @param {number} newVersion - New version number to set
-	 * @return {ArrayBuffer} Patched buffer
-	 */
-	patchFbxVersionBinary(buffer, newVersion) {
-		const patched = buffer.slice(0) // Copy buffer
-		const view = new DataView(patched)
-		// Version is at offset 23
-		if (patched.byteLength >= 27) {
-			view.setUint32(23, newVersion, true) // little-endian
-		}
-		return patched
 	}
 
 	/**
