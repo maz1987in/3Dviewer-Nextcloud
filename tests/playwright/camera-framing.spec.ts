@@ -41,7 +41,18 @@ const orthographic = async (page: Page) => {
 
 test('a cube is whole on a phone, as it opens, fitted, and after the phone is turned', async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 })
+	// Nextcloud's layout gives the viewer the height of the screen; on this page it has its smallest
+	await page.addInitScript(() => {
+		const sheet = new CSSStyleSheet()
+		sheet.replaceSync('#viewer-wrapper { height: 100vh !important; }')
+		document.adoptedStyleSheets = [sheet]
+	})
 	await openViewer(page, server.url, CUBE, { user: 'alice', openPanel: false })
+	const canvas = await page.evaluate(() => {
+		const { clientWidth: width, clientHeight: height } = (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer.renderer.domElement
+		return { width, height }
+	})
+	expect(canvas.height).toBeGreaterThan(canvas.width * 1.5)
 	expect((await view(page)).x).toBeLessThan(0.95)
 	await page.keyboard.press('f')
 	expect((await view(page)).x).toBeLessThan(0.95)
