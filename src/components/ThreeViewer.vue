@@ -1014,6 +1014,7 @@ import { useAnnotation } from '../composables/useAnnotation.js'
 import { useSharedNotes } from '../composables/useSharedNotes.js'
 import { countByState, expandMentions, isResolved, matchesFilter } from '../utils/noteReview.js'
 import { createNotesApi } from '../utils/notesApi.js'
+import { createCanvasPress } from '../utils/canvasPress.js'
 import { createFileSettingsApi } from '../utils/fileSettingsApi.js'
 import { useFileUnit } from '../composables/useFileUnit.js'
 import { useFileUp } from '../composables/useFileUp.js'
@@ -2635,6 +2636,8 @@ export default {
 			}
 		}
 
+		const canvasPress = createCanvasPress()
+
 		// eslint-disable-next-line no-unused-vars -- Kept for potential future use (event listener setup logic)
 		const setupEventListeners = () => {
 			window.addEventListener('resize', onWindowResize)
@@ -2657,6 +2660,7 @@ export default {
 			if (renderer.value && renderer.value.domElement) {
 				renderer.value.domElement.addEventListener('click', onCanvasClick)
 				renderer.value.domElement.addEventListener('pointerdown', onCanvasPointerDown)
+				renderer.value.domElement.addEventListener('pointermove', canvasPress.move)
 			}
 		}
 
@@ -2691,8 +2695,15 @@ export default {
 		}
 
 		const onCanvasClick = (event) => {
+			const dragged = canvasPress.endedDrag(event)
+
 			// While Print check asks for a face to lay the model on, the click is for it alone
 			if (printCheck.value?.layAt(event, camera.camera.value)) {
+				return
+			}
+
+			// Turning the model places no note or measuring point, and picks nothing
+			if (dragged) {
 				return
 			}
 
@@ -2722,6 +2733,7 @@ export default {
 		}
 
 		const onCanvasPointerDown = (event) => {
+			canvasPress.down(event)
 			partsApi.value?.notePointerDown(event)
 			printCheck.value?.notePointerDown(event)
 		}
@@ -6008,6 +6020,7 @@ export default {
 			if (renderer.value?.domElement) {
 				renderer.value.domElement.removeEventListener('click', onCanvasClick)
 				renderer.value.domElement.removeEventListener('pointerdown', onCanvasPointerDown)
+				renderer.value.domElement.removeEventListener('pointermove', canvasPress.move)
 			}
 
 			metalReflections?.dispose()
