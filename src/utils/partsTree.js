@@ -355,6 +355,17 @@ export function ifcElementOf(record) {
 }
 
 /**
+ * @param {THREE.Object3D} node - A node of a model
+ * @return {boolean} Whether it is a mesh of an IFC element that has not been named from its
+ *   file yet (loaders/ifcStructure.js): neither it nor the group its element's meshes are in
+ */
+export function needsIfcName(node) {
+	const ifc = node.userData?.ifc
+	return Boolean(node.isMesh) && Number.isFinite(ifc?.expressID) && ifc.typeLabel === undefined
+		&& node.parent?.userData?.ifc?.expressID !== ifc.expressID
+}
+
+/**
  * The objects of a Rhino model, by layer: what Parts' "Layers" lists. Rhino3dmLoader puts
  * the file's layer table on the node it marks `objectType: 'File3dm'`, and each object's
  * layer in `userData.attributes.layerIndex`. An object is the outermost node under it

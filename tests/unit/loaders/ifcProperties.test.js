@@ -8,7 +8,7 @@ import { formatValue, measureUnitType, openIfcProperties, propertyRow, unitSymbo
 import { createIfcApi, ifcTypeLabel } from '../../../src/loaders/ifcRuntime.js'
 
 // The WASM build is not loaded here
-jest.mock('web-ifc', () => ({ IfcAPI: class {}, IFCRELCONTAINEDINSPATIALSTRUCTURE: 1, IFCRELDEFINESBYPROPERTIES: 2, IFCRELDEFINESBYTYPE: 3, IFCRELASSOCIATESMATERIAL: 4, IFCUNITASSIGNMENT: 5, IFCPROJECT: 6, IFCRELASSOCIATESCLASSIFICATION: 7, IFCRELASSIGNSTOGROUP: 8, IFCRELASSIGNSTOGROUPBYFACTOR: 9 }))
+jest.mock('web-ifc', () => ({ IfcAPI: class {}, IFCRELCONTAINEDINSPATIALSTRUCTURE: 1, IFCRELDEFINESBYPROPERTIES: 2, IFCRELDEFINESBYTYPE: 3, IFCRELASSOCIATESMATERIAL: 4, IFCUNITASSIGNMENT: 5, IFCPROJECT: 6, IFCRELASSOCIATESCLASSIFICATION: 7, IFCRELASSIGNSTOGROUP: 8, IFCRELASSIGNSTOGROUPBYFACTOR: 9, IFCRELAGGREGATES: 10, IFCRELNESTS: 11 }))
 jest.mock('../../../src/loaders/ifcRuntime.js', () => ({
 	...jest.requireActual('../../../src/loaders/ifcRuntime.js'),
 	createIfcApi: jest.fn(),
