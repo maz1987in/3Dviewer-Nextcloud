@@ -425,6 +425,8 @@ export default {
 			internalFilesList: [], // Store files list for Viewer API
 			showTextureWarning: false, // Show warning if textures fail due to CSP
 			cspErrorListener: null, // Listener for CSP errors
+			sizeObserver: null, // Follows the room the picture has
+			fittedAt: null, // Where the last fit put the camera
 			lastAnimationTime: 0, // Track time for animation delta
 			// Animation state (for reactivity in Options API)
 			hasAnimations: false,
@@ -636,6 +638,7 @@ export default {
 		// Ends a session and lets go of a file that waits for a tap
 		this.viewInAR.dispose()
 		document.removeEventListener('fullscreenchange', this.onFullscreenChange)
+		this.sizeObserver?.disconnect()
 		// Restore console error handler
 		if (this.cspErrorListener && this.cspErrorListener.restore) {
 			this.cspErrorListener.restore()
@@ -1213,6 +1216,8 @@ export default {
 				// Store in composable
 				this.cameraComposable.controls.value = this.controls
 
+				this.followSize()
+
 				// Add lights using composable
 				// Check cancellation before creating lights
 				if (this.loadingCancelled) {
@@ -1692,6 +1697,56 @@ export default {
 		},
 
 		/**
+		 * Put the camera where a fit says.
+		 *
+		 * @param {{position: number[], target: number[]}} fit - From computeCameraFit
+		 * @return {number} How far the camera is from the model
+		 */
+		placeCamera(fit) {
+			const distance = fit.position[2] - fit.target[2]
+			this.camera.position.set(...fit.position)
+			this.camera.lookAt(...fit.target)
+			this.camera.near = distance / 100
+			this.camera.far = distance * 100
+			this.camera.updateProjectionMatrix()
+			this.controls?.target.set(...fit.target)
+			this.controls?.update()
+			this.fittedAt = markRaw(this.camera.position.clone())
+			return distance
+		},
+
+		/**
+		 * Keep the picture as large as the room it has, which changes with the window, a
+		 * phone turned and the Files sidebar.
+		 */
+		followSize() {
+			this.sizeObserver?.disconnect()
+			if (typeof ResizeObserver === 'undefined') return
+			this.sizeObserver = markRaw(new ResizeObserver(() => this.takeSize()))
+			this.sizeObserver.observe(this.$refs.canvas.parentElement)
+		},
+
+		/** Draw at the size of the room there is now; a View in AR session has a size of its own. */
+		takeSize() {
+			const { clientWidth: width, clientHeight: height } = this.$refs.canvas?.parentElement ?? {}
+			if (!width || !height || !this.renderer || !this.camera || this.renderer.xr?.isPresenting) return
+			const { width: oldWidth, height: oldHeight } = this.$refs.canvas.style
+			if (oldWidth === `${width}px` && oldHeight === `${height}px`) return
+			this.renderer.setSize(width, height)
+			this.camera.aspect = width / height
+			this.camera.updateProjectionMatrix()
+
+			// A drawing fills the room it was fitted to: fit it again, unless the reader moved it
+			const distance = this.fittedAt?.distanceTo(this.camera.position)
+			if (isFlatDrawing(this.linkModel) && distance < this.camera.near) {
+				const fit = computeCameraFit(new this._THREE.Box3().setFromObject(toRaw(this.linkModel)), this.camera.fov, { facing: true, aspect: this.camera.aspect })
+				if (fit) this.placeCamera(fit)
+			}
+			// Setting the size clears the picture, and the next frame is only drawn after this one is shown
+			this.drawFrame()
+		},
+
+		/**
 		 * Fit camera to view the entire model
 		 * @param {THREE.Object3D} object - 3D object to fit camera to
 		 * @param {object} THREE - Three.js module
@@ -1720,19 +1775,7 @@ export default {
 					logger.error('ViewerComponent', 'Invalid camera position calculated', { center })
 					return
 				}
-				const cameraDistance = fit.position[2] - fit.target[2]
-
-				this.camera.position.set(...fit.position)
-				this.camera.lookAt(center)
-
-				if (this.controls) {
-					this.controls.target.copy(center)
-					this.controls.update()
-				}
-
-				this.camera.near = cameraDistance / 100
-				this.camera.far = cameraDistance * 100
-				this.camera.updateProjectionMatrix()
+				const cameraDistance = this.placeCamera(fit)
 
 				logger.info('ViewerComponent', 'Camera fitted to model', {
 					size: { x: size.x.toFixed(2), y: size.y.toFixed(2), z: size.z.toFixed(2) },
@@ -1885,13 +1928,7 @@ export default {
 			if (!(grown > 0.5 && grown < 1.5)) {
 				const fit = computeCameraFit(new THREE.Box3().setFromObject(object), this.camera.fov, { facing: isFlatDrawing(object), aspect: this.camera.aspect })
 				if (fit) {
-					const distance = fit.position[2] - fit.target[2]
-					this.camera.position.set(...fit.position)
-					this.camera.near = distance / 100
-					this.camera.far = distance * 100
-					this.camera.updateProjectionMatrix()
-					this.controls?.target.set(...fit.target)
-					this.controls?.update()
+					this.placeCamera(fit)
 				}
 			}
 			this.computeModelStats()
@@ -2311,7 +2348,7 @@ export default {
  */
 .open-in-app-button.open-in-app-button {
 	position: absolute;
-	top: 60px;
+	top: var(--threedviewer-overlay-top, 60px);
 	inset-inline-end: 16px;
 	z-index: 1000;
 	height: var(--tdv-hit-target);
@@ -2351,7 +2388,7 @@ export default {
 /* Animation control button */
 .animation-control-button {
 	position: absolute !important;
-	top: 60px;
+	top: var(--threedviewer-overlay-top, 60px);
 	inset-inline-start: 16px;
 	z-index: 1000;
 	box-shadow: 0 2px 8px rgb(0 0 0 / 30%);
@@ -2474,7 +2511,7 @@ export default {
 /* Bottom-right action buttons — raised above NC footer bar */
 .viewer-bottom-actions {
 	position: absolute;
-	bottom: 56px;
+	bottom: var(--threedviewer-overlay-bottom, 56px);
 	inset-inline-end: 16px;
 	display: flex;
 	flex-wrap: wrap;
@@ -2577,7 +2614,7 @@ a.viewer-action-btn.viewer-action-btn {
 /* What View in AR is doing, or why not, above the buttons */
 .viewer-parts-note {
 	position: absolute;
-	bottom: 56px;
+	bottom: var(--threedviewer-overlay-bottom, 56px);
 	inset-inline-start: 16px;
 	z-index: 1000;
 	display: flex;
@@ -2614,7 +2651,7 @@ a.viewer-action-btn.viewer-action-btn {
 
 .viewer-ar-messages {
 	position: absolute;
-	bottom: 104px;
+	bottom: calc(var(--threedviewer-overlay-bottom, 56px) + 48px);
 	inset-inline-end: 16px;
 	z-index: 1000;
 	display: flex;
@@ -2670,7 +2707,7 @@ a.viewer-action-btn.viewer-action-btn {
 /* Stats panel — positioned above action buttons */
 .viewer-stats-panel {
 	position: absolute;
-	bottom: 108px;
+	bottom: calc(var(--threedviewer-overlay-bottom, 56px) + 52px);
 	inset-inline-end: 16px;
 	background: rgb(0, 0, 0, 0.75);
 	color: #fff;
@@ -2686,7 +2723,7 @@ a.viewer-action-btn.viewer-action-btn {
 /* What an OpenSCAD design offers to change, in the same place */
 .viewer-design-panel {
 	position: absolute;
-	bottom: 108px;
+	bottom: calc(var(--threedviewer-overlay-bottom, 56px) + 52px);
 	inset-inline-end: 16px;
 	z-index: 999;
 	box-sizing: border-box;

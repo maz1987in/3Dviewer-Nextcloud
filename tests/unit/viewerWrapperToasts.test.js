@@ -126,3 +126,11 @@ it('shows a warning on a public link\'s page too', async () => {
 
 	expect(showWarning).toHaveBeenCalledWith('2 textures could not be loaded')
 })
+
+it('is as tall as the room the Viewer gives it, not as the window', () => {
+	// The Viewer's title bar takes some of the window: the rest of a 100vh view was outside what it shows
+	const h = jest.fn()
+	ViewerWrapper.render(h)
+
+	expect(h.mock.calls[0][1].style).toMatchObject({ width: '100%', height: '100%' })
+})
