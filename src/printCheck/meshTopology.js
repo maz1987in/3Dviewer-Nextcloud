@@ -54,7 +54,8 @@ export function isThin(points, a, b, c, thinness) {
  *
  * Left out, and counted: a triangle with a vertex that has a non-finite coordinate or that
  * uses one welded vertex twice or is no thicker than the thinness (degenerate), and a
- * triangle on the same three welded vertices as an earlier one (duplicate).
+ * triangle on the same three welded vertices as an earlier one (duplicate). Two that face
+ * each other may be where two solids touch: see dropOpposites.
  *
  * @param {Float32Array|Float64Array} positions - xyz per vertex
  * @param {?(Uint16Array|Uint32Array)} index - Three vertex indices per triangle, or null
@@ -75,6 +76,9 @@ export function usableTriangles(positions, index, weld, thinness) {
 	while (size < total * 2) { size <<= 1 }
 	const mask = size - 1
 	const slots = new Int32Array(size).fill(-1)
+	// Which ways the triangles found on the same three vertices face, one bit each
+	const facings = new Uint8Array(total)
+	const opposites = []
 	let kept = 0
 	let degenerate = 0
 	let duplicate = 0
@@ -98,6 +102,7 @@ export function usableTriangles(positions, index, weld, thinness) {
 		if (lo > mid) { const s = lo; lo = mid; mid = s }
 		if (mid > hi) { const s = mid; mid = hi; hi = s }
 		if (lo > mid) { const s = lo; lo = mid; mid = s }
+		const facing = (a === lo && b === mid) || (a === mid && b === hi) || (a === hi && b === lo) ? 1 : 2
 		let h = (Math.imul(lo, 73856093) ^ Math.imul(mid, 19349663) ^ Math.imul(hi, 83492791)) & mask
 		let twin = false
 		while (slots[h] !== -1) {
@@ -109,10 +114,16 @@ export function usableTriangles(positions, index, weld, thinness) {
 			h = (h + 1) & mask
 		}
 		if (twin) {
-			duplicate++
-			continue
+			if (facings[slots[h]] & facing) {
+				duplicate++
+				continue
+			}
+			facings[slots[h]] |= facing
+			opposites.push(slots[h], kept)
+		} else {
+			slots[h] = kept
+			facings[kept] = facing
 		}
-		slots[h] = kept
 		sorted[kept * 3] = lo
 		sorted[kept * 3 + 1] = mid
 		sorted[kept * 3 + 2] = hi
@@ -122,7 +133,112 @@ export function usableTriangles(positions, index, weld, thinness) {
 		source[kept] = t
 		kept++
 	}
+	if (opposites.length) {
+		const dropped = dropOpposites(tri.subarray(0, kept * 3), opposites, (v) => representative[v] * 3, positions)
+		let left = 0
+		for (let t = 0; t < kept; t++) {
+			if (!dropped[t]) {
+				tri.copyWithin(left * 3, t * 3, t * 3 + 3)
+				source[left++] = source[t]
+			}
+		}
+		duplicate += kept - left
+		kept = left
+	}
 	return { tri: tri.subarray(0, kept * 3), source: source.subarray(0, kept), degenerate, duplicate }
+}
+
+// Two faces closer in angle than this, a twentieth of a degree, lie on one another
+const FOLDED_COS = Math.cos(1e-3)
+
+/**
+ * What goes of the pairs of triangles that lie on the same three vertices and face each other.
+ *
+ * Where two solids share a face cut into the same triangles, each has its own there, and the
+ * pairs make a patch whose rim has one more face of each solid at every edge. Without the
+ * patch those meet, and the two solids are one. Dropping one triangle of each pair instead
+ * would leave a wall inside that nothing closes. A patch that has more solids at its rim, or
+ * is only the part of a shared face that both cut alike, is left for meshSplit. Any other pair is one face written twice, such as a sheet with a face
+ * for each side, and keeps the first.
+ *
+ * @param {Int32Array} tri - Welded corners, three per triangle
+ * @param {number[]} opposites - The pairs, two triangles each
+ * @param {function(number): number} at - Where a welded vertex is in `positions`
+ * @param {ArrayLike<number>} positions - xyz per vertex
+ * @return {Uint8Array} 1 for each triangle to leave out
+ */
+function dropOpposites(tri, opposites, at, positions) {
+	const dropped = new Uint8Array(tri.length / 3)
+	const edges = buildEdges(tri)
+	// The pairs at each of their edges, and the patches the pairs make across them
+	const pairsAt = new Map()
+	const patch = Array.from({ length: opposites.length / 2 }, (_, i) => i)
+	const find = (i) => {
+		while (patch[i] !== i) {
+			patch[i] = patch[patch[i]]
+			i = patch[i]
+		}
+		return i
+	}
+	const edgesOf = (i) => [0, 1, 2].map((k) => edges.edgeOf[opposites[i * 2] * 3 + k])
+	for (let i = 0; i < patch.length; i++) {
+		for (const e of edgesOf(i)) {
+			const here = pairsAt.get(e)
+			if (here) {
+				here.push(i)
+				patch[find(i)] = find(here[0])
+			} else {
+				pairsAt.set(e, [i])
+			}
+		}
+	}
+	// The other triangles round those edges, by the corner across
+	const paired = new Set(opposites)
+	const across = new Map([...pairsAt.keys()].map((e) => [e, []]))
+	for (let h = 0; h < tri.length; h++) {
+		const t = (h - (h % 3)) / 3
+		if (across.has(edges.edgeOf[h]) && !paired.has(t)) {
+			across.get(edges.edgeOf[h]).push(h)
+		}
+	}
+	// Whether the two others at an edge lie on one another: the shared face goes on there
+	const folded = (e) => {
+		const [p, q] = across.get(e).map((h) => {
+			const t = h - (h % 3)
+			const [a, b, w] = [0, 1, 2].map((k) => at(tri[t + ((h % 3) + k) % 3]))
+			const d = [0, 1, 2].map((k) => positions[b + k] - positions[a + k])
+			const r = [0, 1, 2].map((k) => positions[w + k] - positions[a + k])
+			const share = (r[0] * d[0] + r[1] * d[1] + r[2] * d[2]) / (d[0] * d[0] + d[1] * d[1] + d[2] * d[2])
+			const out = r.map((value, k) => value - share * d[k])
+			const length = Math.hypot(...out)
+			return out.map((value) => value / length)
+		})
+		return p[0] * q[0] + p[1] * q[1] + p[2] * q[2] > FOLDED_COS
+	}
+	const kinds = new Map()
+	for (let i = 0; i < patch.length; i++) {
+		const root = find(i)
+		const kind = kinds.get(root) ?? { rim: 0, joins: true, solids: true }
+		for (const e of edgesOf(i)) {
+			const pairs = pairsAt.get(e).length
+			const others = edges.count[e] - pairs * 2
+			if (pairs === 1) {
+				kind.rim++
+				kind.joins &&= others === 2 && !folded(e)
+				kind.solids &&= others >= 2 && others % 2 === 0
+			} else {
+				kind.joins &&= pairs === 2 && others === 0
+			}
+		}
+		kinds.set(root, kind)
+	}
+	for (let i = 0; i < patch.length; i++) {
+		const { rim, joins, solids } = kinds.get(find(i))
+		const touching = rim > 0 && solids
+		dropped[opposites[i * 2]] = touching && joins ? 1 : 0
+		dropped[opposites[i * 2 + 1]] = !touching || joins ? 1 : 0
+	}
+	return dropped
 }
 
 /**
@@ -286,7 +402,9 @@ export function orientFaces(tri, edges) {
  * which is worth nothing about the centre.
  *
  * A part that comes out negative is inside out, unless it lies inside another part: the
- * wall of a cavity inside a solid is meant to face into the cavity.
+ * wall of a cavity inside a solid is meant to face into the cavity. When every part faces the
+ * other way from what lying inside or outside asks of it, the whole mesh is inside out, and a
+ * hollow's wall is turned with the solid round it.
  *
  * @param {Float64Array|Float32Array} points - xyz of each welded vertex
  * @param {Int32Array} tri - Welded corners, three per triangle
@@ -294,10 +412,11 @@ export function orientFaces(tri, edges) {
  * @param {Int32Array} part - From orientFaces
  * @param {number} parts - How many parts
  * @param {number} extent - The largest side of the model, to tell a flat part from an empty one
+ * @param {?Uint8Array} [open] - 1 for a part with an open edge, whose sign is only a guide
  * @return {{volume: Float64Array, area: Float64Array, insideOut: Uint8Array}} Each part's signed volume, its
  *   surface area, and 1 for those to turn
  */
-export function partVolumes(points, tri, flip, part, parts, extent) {
+export function partVolumes(points, tri, flip, part, parts, extent, open = null) {
 	const triangles = tri.length / 3
 	const centreX = new Float64Array(parts)
 	const centreY = new Float64Array(parts)
@@ -366,6 +485,21 @@ export function partVolumes(points, tri, flip, part, parts, extent) {
 		if (volume[p] < -negligible && !insideAnother(p, points, tri, part, parts, boxes, highest[p], budget)) {
 			insideOut[p] = 1
 		}
+	}
+	if (insideOut.includes(1) && volume.some((value, p) => value > negligible && !open?.[p])) {
+		const reversed = []
+		const wrong = (p) => insideOut[p] === 1
+			|| (volume[p] > negligible && insideAnother(p, points, tri, part, parts, boxes, highest[p], budget) && budget.left >= 0)
+		for (let p = 0; p < parts; p++) {
+			if (Math.abs(volume[p]) <= negligible || open?.[p]) {
+				continue
+			}
+			if (!wrong(p)) {
+				return { volume, area, insideOut }
+			}
+			reversed.push(p)
+		}
+		reversed.forEach((p) => { insideOut[p] = 1 })
 	}
 	return { volume, area, insideOut }
 }

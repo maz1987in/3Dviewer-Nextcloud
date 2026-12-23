@@ -116,7 +116,15 @@ export function inspectMesh({ positions, index = null, millimetresPerUnit = 1, t
 export function topologyOf(points, tri, extent, vertexCount) {
 	const edges = buildEdges(tri)
 	const orientation = orientFaces(tri, edges)
-	const volumes = partVolumes(points, tri, orientation.flip, orientation.part, orientation.parts, extent)
+	const open = new Uint8Array(orientation.parts)
+	if (edges.boundary > 0) {
+		for (let e = 0; e < edges.edges; e++) {
+			if (edges.count[e] === 1) {
+				open[orientation.part[(edges.first[e] - (edges.first[e] % 3)) / 3]] = 1
+			}
+		}
+	}
+	const volumes = partVolumes(points, tri, orientation.flip, orientation.part, orientation.parts, extent, open)
 
 	// The directions the mesh's own edges run in once every face agrees and every part faces out
 	const turned = new Uint8Array(tri.length / 3)
