@@ -64,10 +64,15 @@ A comprehensive 3D model viewer application for Nextcloud that supports multiple
     </td>
   </tr>
   <tr>
-    <td align="center" colspan="2">
+    <td align="center">
       <img src="img/screenshots/09-gcode-by-type.png" alt="A sliced print cut open at layer 62 of 110, its outer walls orange, inner walls yellow, infill red and solid infill purple, with the legend and the layer slider in the tools panel" width="400"/><br/>
       <b>G-code as your slicer shows it</b><br/>
       Walls, infill and supports in their own colours, layer by layer, from PrusaSlicer, OrcaSlicer, Bambu Studio and Cura
+    </td>
+    <td align="center">
+      <img src="img/screenshots/10-dwg-drawing.png" alt="A DWG floor plan of a small house open in the viewer, with its walls, windows, doors, furniture, room names and dimensions, and its layers listed under Parts in the tools panel" width="400"/><br/>
+      <b>DWG and DXF Drawings</b><br/>
+      Open a drawing in the browser, show or hide its layers, and measure it in its own unit
     </td>
   </tr>
 </table>

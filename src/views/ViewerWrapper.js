@@ -23,7 +23,11 @@ export default {
 			ref: 'container',
 			style: {
 				width: '100%',
-				height: '100vh',
+				// The room the Viewer gives a file: the window without its title bar. As tall as
+				// the window, the top and bottom of the picture were outside what it shows.
+				height: '100%',
+				'--threedviewer-overlay-top': '16px',
+				'--threedviewer-overlay-bottom': '12px',
 			},
 		})
 	},
