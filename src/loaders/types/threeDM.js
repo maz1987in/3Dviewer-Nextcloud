@@ -1,8 +1,7 @@
-import { Rhino3dmLoader } from '../three/3DMLoader.js'
+import { RhinoLoader } from '../rhinoLoader.js'
 import { appAssetPath } from '../appAssetPath.js'
 import { BaseLoader } from '../BaseLoader.js'
 import { noGeometry, unreadable } from '../../utils/error-handler.js'
-import { keepInstanceAttributes } from '../rhinoBlocks.js'
 
 /**
  * Rhinoceros 3DM loader.
@@ -16,8 +15,8 @@ import { keepInstanceAttributes } from '../rhinoBlocks.js'
  *
  * The loader handles: meshes, NURBS curves (tessellated to lines), points,
  * SubD objects (approximated), per-layer colors, and basic materials.
- * Rhino blocks (instances) are expanded automatically, and each instance is given the
- * attributes the loader leaves off it (its layer, name, and whether that layer is shown).
+ * What it shows otherwise than three.js's loader does is in RhinoLoader: Rhino blocks
+ * (instances) with their own layer and name, and the blocks inside them.
  */
 /**
  * How long a decode may take before it is treated as a worker that will never answer.
@@ -42,29 +41,6 @@ function toError(reason) {
 	return unreadable('3DM', message ? `3DM decoding failed: ${message}` : String(reason))
 }
 
-/**
- * Rhino3dmLoader, with each block instance it builds given its own attributes.
- */
-class BlockLayerRhino3dmLoader extends Rhino3dmLoader {
-
-	/**
-	 * @param {() => void} onUnmatched - Called when the instances could not be matched
-	 */
-	constructor(onUnmatched) {
-		super()
-		this.onUnmatched = onUnmatched
-	}
-
-	_createGeometry(data) {
-		const object = super._createGeometry(data)
-		if (!keepInstanceAttributes(object, data)) {
-			this.onUnmatched()
-		}
-		return object
-	}
-
-}
-
 class ThreeDMLoader extends BaseLoader {
 
 	constructor() {
@@ -73,8 +49,8 @@ class ThreeDMLoader extends BaseLoader {
 	}
 
 	async loadModel(arrayBuffer, context) {
-		this.loader = new BlockLayerRhino3dmLoader(() => {
-			this.logWarning('3DM block instances could not be matched to the file; they keep no layer')
+		this.loader = new RhinoLoader(() => {
+			this.logWarning('3DM blocks inside blocks were left out: they lead back to themselves, or are too many')
 		})
 		// Point at the bundled rhino3dm assets served by the Nextcloud app.
 		// Trailing slash required — rhino3dm's internal loader appends the

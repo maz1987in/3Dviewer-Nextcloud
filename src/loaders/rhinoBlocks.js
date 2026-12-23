@@ -1,60 +1,69 @@
-import { Matrix4 } from 'three'
+import { Matrix4, Object3D } from 'three'
+
+/** What the blocks inside blocks may come to, since each level multiplies the next. */
+const MAX_DEPTH = 32
+const MAX_NESTED = 100000
 
 /**
- * Gives the block instances Rhino3dmLoader built the attributes it left behind.
+ * Puts a Rhino model's block instances in it, each holding copies of its definition's
+ * objects and, inside it, the blocks its definition places.
  *
- * The loader builds each block instance as a bare Object3D, so the instance's layer, name
- * and whether that layer is shown never reach the model, and Parts' Layers counts a
- * block's objects under the layers inside its definition. The loader adds the instances
- * last: for each InstanceDefinition in the worker's objects, each InstanceReference that
- * places it. They are matched up in that order, and only after each is checked to be a
- * bare Object3D placed where its reference says, holding only objects of its definition;
- * if any is not, nothing is changed. An instance with nothing in it (a block of text, which
- * the worker drops, or of other blocks, which the loader does not put inside it) draws
- * nothing and is left as the loader built it, so Parts does not count it.
+ * Rhino3dmLoader has a step of its own for this, which the app leaves nothing to do
+ * (RhinoLoader): it built an instance as a bare Object3D, without its layer, name or
+ * whether it is shown, and put a block placed inside another block on its own in the model,
+ * once, instead of in each. Here an instance has its attributes and type, as every other
+ * object of the file does.
  *
- * @param {import('three').Object3D} object - What Rhino3dmLoader's _createGeometry returned
+ * An instance with nothing to draw (a block of text, which the worker drops) is left out.
+ *
+ * @param {Object3D} root - The model, its other objects in it
  * @param {object} data - The worker's message it was built from
- * @return {boolean} False when the instances could not be matched and nothing was changed
+ * @param {Map<string, Object3D>} contents - The nodes made for the objects inside
+ *   definitions, by object ID
+ * @return {boolean} False when a part of a crafted file's nesting was left out
  */
-export function keepInstanceAttributes(object, data) {
+export function placeBlocks(root, data, contents) {
 	const objects = Array.isArray(data?.objects) ? data.objects : []
-	const references = objects.filter((obj) => obj.objectType === 'InstanceReference')
-	const placed = []
-	for (const definition of objects) {
-		if (definition.objectType !== 'InstanceDefinition') {
-			continue
+	const layers = Array.isArray(data?.layers) ? data.layers : []
+	const definitions = objects.filter((object) => object.objectType === 'InstanceDefinition')
+	const definitionOf = new Map(definitions.map((definition) => [definition.attributes?.id, definition]))
+	const references = objects.filter((object) => object.objectType === 'InstanceReference')
+	const nestedOf = new Map(references.filter(({ attributes }) => attributes?.isInstanceDefinitionObject).map((reference) => [reference.attributes.id, reference]))
+	let nested = 0
+	let whole = true
+
+	/**
+	 * @param {object} reference - A block instance
+	 * @param {string[]} path - The definitions it is inside, the outermost first
+	 * @return {?Object3D} Its node; null when it has nothing to draw
+	 */
+	const instanceOf = (reference, path) => {
+		const id = reference.geometry?.parentIdefId
+		const xform = reference.geometry?.xform?.array
+		if (!definitionOf.has(id) || xform?.length !== 16) {
+			return null
 		}
-		for (const reference of references) {
-			if (reference.geometry?.parentIdefId === definition.attributes?.id) {
-				placed.push({ reference, inside: new Set(definition.attributes?.objectIds ?? []) })
+		if (path.includes(id) || path.length > MAX_DEPTH || (path.length > 0 && nested > MAX_NESTED)) {
+			whole = false
+			return null
+		}
+		// Counted by the block too: a crafted file may nest blocks that hold nothing
+		nested += path.length > 0 ? 1 : 0
+		const node = new Object3D()
+		for (const objectId of definitionOf.get(id).attributes?.objectIds ?? []) {
+			const inside = nestedOf.has(objectId)
+				? instanceOf(nestedOf.get(objectId), [...path, id])
+				: contents.get(objectId)?.clone(true)
+			if (inside) {
+				node.add(inside)
+				nested += path.length > 0 ? 1 : 0
 			}
 		}
-	}
-	if (placed.length === 0) {
-		return true
-	}
-
-	const built = object.children.slice(-placed.length)
-	const matches = built.length === placed.length && built.every((node, i) => {
-		const { reference, inside } = placed[i]
-		const xform = reference.geometry.xform?.array
-		return node.type === 'Object3D'
-			&& node.userData.attributes === undefined
-			&& xform?.length === 16
-			&& new Matrix4().set(...xform).equals(node.matrix)
-			&& node.children.every((child) => inside.has(child.userData.attributes?.id))
-	})
-	if (!matches) {
-		return false
-	}
-
-	const layers = Array.isArray(data.layers) ? data.layers : []
-	built.forEach((node, i) => {
 		if (node.children.length === 0) {
-			return
+			return null
 		}
-		const { attributes } = placed[i].reference
+		const { attributes } = reference
+		node.applyMatrix4(new Matrix4().set(...xform))
 		node.userData.attributes = attributes
 		node.userData.objectType = 'InstanceReference'
 		if (attributes?.name) {
@@ -62,6 +71,22 @@ export function keepInstanceAttributes(object, data) {
 		}
 		const layer = layers[attributes?.layerIndex]
 		node.visible = layer ? layer.visible : true
-	})
-	return true
+		return node
+	}
+
+	// In the order the loader placed them, which a view link's part numbers rely on: by
+	// definition, then as the file lists the instances
+	const placed = new Map(definitions.map((definition) => [definition.attributes?.id, []]))
+	for (const reference of references) {
+		if (!reference.attributes?.isInstanceDefinitionObject) {
+			placed.get(reference.geometry?.parentIdefId)?.push(reference)
+		}
+	}
+	for (const reference of [...placed.values()].flat()) {
+		const node = instanceOf(reference, [])
+		if (node) {
+			root.add(node)
+		}
+	}
+	return whole
 }

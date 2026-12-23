@@ -1,14 +1,10 @@
 /**
  * A Rhino block instance keeps its own attributes. Rhino3dmLoader builds each instance as a
  * bare Object3D, so its layer, name and whether its layer is shown were lost and Layers
- * counted a block's objects under their definition's layers. keepInstanceAttributes() gives
- * the instances the loader built their attributes back, matched in the order the loader
- * places them, and changes nothing when that order does not hold. Run here against the
- * loader's own _createGeometry, fed what its worker sends.
+ * counted a block's objects under their definition's layers. RhinoLoader places the
+ * instances itself, in the order the loader did. Fed here what the loader's worker sends.
  */
-import { Object3D } from 'three'
-import { Rhino3dmLoader } from '../../../src/loaders/three/3DMLoader.js'
-import { keepInstanceAttributes } from '../../../src/loaders/rhinoBlocks.js'
+import { RhinoLoader } from '../../../src/loaders/rhinoLoader.js'
 import { rhinoLayersOf } from '../../../src/utils/partsTree.js'
 
 const LAYERS = [
@@ -78,17 +74,15 @@ const BLOCKS = [
 
 /**
  * @param {object} data - The worker's message
- * @return {Object3D} The model the loader builds from it
+ * @return {object} The model the loader builds from it
  */
 function build(data) {
-	return new Rhino3dmLoader()._createGeometry(data)
+	return new RhinoLoader()._createGeometry(data)
 }
 
 test('each block instance gets its own attributes, type, name and its layer\'s visibility', () => {
 	const data = message(BLOCKS)
 	const model = build(data)
-
-	expect(keepInstanceAttributes(model, data)).toBe(true)
 
 	const placed = model.children.filter((node) => node.userData.objectType === 'InstanceReference')
 	expect(placed.map((node) => node.userData.attributes.id)).toEqual(['i-chair-1', 'i-chair-2', 'i-crate'])
@@ -102,15 +96,13 @@ test('each block instance gets its own attributes, type, name and its layer\'s v
 test('Layers lists each block once, under its own layer', () => {
 	const data = message(BLOCKS)
 	const model = build(data)
-	keepInstanceAttributes(model, data)
 
 	const layers = rhinoLayersOf(model)
 	expect(layers.map(({ label, nodes }) => [label, nodes.length])).toEqual([['Furniture', 2], ['Stored', 1]])
 })
 
-test('a block with nothing the loader draws is left as the loader built it', () => {
-	// A block of text or of other blocks: the worker drops text, and the loader does not
-	// put a nested block's objects inside the block
+test('a block with nothing the loader draws is left out', () => {
+	// A block of text, which the worker drops
 	const data = message([
 		definitionMesh('m-chair'),
 		instance('i-chair', 'd-chair', 1, 2),
@@ -120,54 +112,26 @@ test('a block with nothing the loader draws is left as the loader built it', () 
 	])
 	const model = build(data)
 
-	expect(keepInstanceAttributes(model, data)).toBe(true)
+	expect(model.children).toHaveLength(1)
 	expect(rhinoLayersOf(model).map(({ label, nodes }) => [label, nodes.length])).toEqual([['Furniture', 1]])
 })
 
-test('instances placed in another order are left as they were, even where they stand alike', () => {
-	const data = message([
-		definitionMesh('m-chair'),
-		definitionMesh('m-crate'),
-		instance('i-chair', 'd-chair', 1, 0),
-		instance('i-crate', 'd-crate', 2, 0),
-		definition('d-chair', ['m-chair']),
-		definition('d-crate', ['m-crate']),
-	])
-	const model = build(data)
-	// The same two instances, at the same spot, in the other order
-	const [chair, crate] = model.children.slice(-2)
-	model.remove(chair, crate)
-	model.add(crate, chair)
-
-	expect(keepInstanceAttributes(model, data)).toBe(false)
-	expect(model.children.filter((node) => node.userData.objectType === 'InstanceReference')).toEqual([])
-})
-
-test('a block turned and scaled is matched by its whole transform', () => {
+test('a block turned and scaled is placed by its whole transform', () => {
 	const turned = instance('i-turned', 'd-chair', 1, 3)
 	turned.geometry.xform.array = [0, -2, 0, 3, 2, 0, 0, 1, 0, 0, 2, 0, 0, 0, 0, 1]
 	const data = message([definitionMesh('m-chair'), turned, definition('d-chair', ['m-chair'])])
 	const model = build(data)
 
-	expect(keepInstanceAttributes(model, data)).toBe(true)
-	expect(model.children.at(-1).userData.attributes.id).toBe('i-turned')
+	const [placed] = model.children
+	expect(placed.userData.attributes.id).toBe('i-turned')
+	placed.updateMatrix()
+	placed.matrix.toArray().forEach((value, i) => expect(value).toBeCloseTo([0, 2, 0, 0, -2, 0, 0, 0, 0, 0, 2, 0, 3, 1, 0, 1][i], 6))
 })
 
-test('a model the loader built otherwise is left as it was', () => {
-	const data = message(BLOCKS)
-	const model = build(data)
-	model.add(new Object3D())
-
-	expect(keepInstanceAttributes(model, data)).toBe(false)
-	expect(model.children.filter((node) => node.userData.objectType === 'InstanceReference')).toEqual([])
-	expect(model.children.every((node) => node.visible)).toBe(true)
-})
-
-test('a model without blocks is left as it was', () => {
+test('a model without blocks has its objects', () => {
 	const data = message([{ ...definitionMesh('m-free'), attributes: { ...definitionMesh('m-free').attributes, isInstanceDefinitionObject: false } }])
 	const model = build(data)
 
-	expect(keepInstanceAttributes(model, data)).toBe(true)
 	expect(model.children).toHaveLength(1)
 	expect(model.children[0].userData.objectType).toBe('Mesh')
 })
