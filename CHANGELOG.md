@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - A drawing opened from Files is shown whole. The preview drew it as tall as the window, and the title bar and the bottom edge hid the rest, on Nextcloud 31 to 35; a tall 3D model could lose its edges the same way. The preview also follows its size now, on every version and on public links and embeds: resizing the window, turning a phone or opening the sidebar cut the picture off or left part of the view empty. A drawing is fitted to the new size, unless you had moved or zoomed it.
+- The progress of a model loading on a public link can be read. It was white text on a white page.
 
 ## [3.27.0] - 2026-12-23
 

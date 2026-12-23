@@ -2317,6 +2317,11 @@ export default {
 	justify-content: center;
 }
 
+/* The progress is white: behind it is the Viewer's dark page in Files, but a public link's white one */
+.threedviewer-wrapper.showing-progress {
+	background: #000;
+}
+
 .threedviewer-canvas {
 	/* Out of the flow: it has the size of the last room, and must not hold a smaller one open */
 	position: absolute;
