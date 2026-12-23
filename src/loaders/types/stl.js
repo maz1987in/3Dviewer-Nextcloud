@@ -45,6 +45,7 @@ class StlLoader extends BaseLoader {
 		// Create material with STL-specific defaults
 		const material = this.createMaterial({
 			side: THREE.DoubleSide, // STL files often need double-sided rendering
+			...this.ownColours(geometry),
 		})
 
 		// Create mesh
@@ -61,6 +62,24 @@ class StlLoader extends BaseLoader {
 
 		// Process the result
 		return this.processModel(mesh, context)
+	}
+
+	/**
+	 * What the material needs to show the colours of a binary STL whose header says it has
+	 * them (`COLOR=`), as Materialise Magics writes
+	 *
+	 * @param {THREE.BufferGeometry} geometry - Parsed geometry
+	 * @return {object} Material options, none for a file without colours
+	 */
+	ownColours(geometry) {
+		// Faces that are all 0 are ones a program left blank, not a black model
+		if (!geometry.hasColors || !geometry.attributes.color.array.some((value) => value > 0)) {
+			return {}
+		}
+		const { alpha } = geometry
+		// An alpha of 0 is one left blank too
+		const seeThrough = alpha > 0 && alpha < 1
+		return { color: 0xffffff, vertexColors: true, ...(seeThrough ? { transparent: true, opacity: alpha } : {}) }
 	}
 
 }

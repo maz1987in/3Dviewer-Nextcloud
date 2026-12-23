@@ -81,6 +81,17 @@ function manySplats(count: number): Buffer {
   return out
 }
 
+/** A binary STL of one red triangle, coloured as Materialise Magics does. */
+function colouredStl(): Buffer {
+  const out = Buffer.alloc(134)
+  out.write('COLOR=')
+  out.set([0, 255, 0, 255], 6)
+  out.writeUInt32LE(1, 80)
+  ;[0, 0, 1, 0, 0, 0, 10, 0, 0, 0, 10, 0].forEach((value, i) => out.writeFloatLE(value, 84 + i * 4))
+  out.writeUInt16LE(31, 84 + 48)
+  return out
+}
+
 /**
  * Samples no fixture covers, made from what node_modules has.
  *
@@ -102,6 +113,7 @@ async function buildGeneratedSamples() {
   generated.set('part-design-no-gui.FCStd', partDesignFcstd(zipSync, cube['PartShape.brp'], assembly, false))
   generated.set('tip-only.FCStd', Buffer.from(zipSync({ 'Pocket.Shape.brp': cube['PartShape.brp'] })))
   generated.set('box.ifc', Buffer.from(BOX_IFC))
+  generated.set('coloured.stl', colouredStl())
   const square = 'v -1 -1 0\nv 1 -1 0\nv 1 1 0\nv -1 1 0\nvt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\nusemtl part\nf 1/1 2/2 3/3 4/4\n'
   for (const [name, maps] of Object.entries({ plain: '', bumped: 'map_Bump -bm 1.000000 normal.png\n', masked: 'map_d mask.png\n' })) {
     generated.set(`${name}.obj`, Buffer.from(`mtllib ${name}.mtl\n${square}`))
@@ -870,6 +882,14 @@ test.describe('thumbnail worker', () => {
       // Half of it, seen at an angle
       expect(masked.covered / plain.covered).toBeGreaterThan(0.35)
       expect(masked.covered / plain.covered).toBeLessThan(0.65)
+    })
+
+    test('an stl is drawn in the colours it holds', async ({ page }) => {
+      await openHarness(page, server.origin, appRoot)
+
+      const { mean: [red, green, blue] } = await renderSample(page, appRoot, { name: 'coloured stl', extension: 'stl', files: [`${GENERATED}coloured.stl`] })
+
+      expect(red).toBeGreaterThan(Math.max(green, blue) * 2)
     })
   })
 
