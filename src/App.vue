@@ -77,6 +77,7 @@
 					:shown-only="slicerShownOnly"
 					:chosenParts="slicerChosen"
 					:hold-model="holdModelForSlicer"
+					:exportUp="exportUp"
 					@close="showSlicerModal = false"
 					@success="onSlicerSuccess"
 					@error="onSlicerError" />
@@ -176,6 +177,7 @@
 					:render-mode="renderMode"
 					:exporting="exporting"
 					:can-save-export="canSaveExport"
+					:exportUp="exportUp"
 					:is-mobile="isMobile"
 					:cache-stats="cacheStats"
 					:custom-palette="customPalette"
@@ -290,6 +292,7 @@
 					@parts-ready="partsApi = $event"
 					@ar-path-changed="arPath = $event"
 					@export-save-changed="canSaveExport = $event"
+					@exportUpChanged="exportUp = $event"
 					@ar-state-changed="arState = $event"
 					@vrStateChanged="webxrActive = $event"
 					@vrSupportChanged="webxrSupported = $event"
@@ -516,6 +519,8 @@ export default {
 			exporting: false,
 			// Whether an export can be saved into the model's folder (ThreeViewer asks the server)
 			canSaveExport: false,
+			// Which way is up in files made for printing, as chosen in Print check
+			exportUp: 'y',
 			// WebXR
 			webxrSupported: false,
 			webxrActive: false,

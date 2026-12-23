@@ -1265,6 +1265,7 @@ OC.L10N.register(
     "Saving the set…" : "Salvando o conjunto…",
     "Saved as the set “{name}”." : "Salvo como o conjunto “{name}”.",
     "The JSON file beside the design holds something else, so the set was not saved in it." : "O arquivo JSON ao lado do projeto contém outra coisa, então o conjunto não foi salvo nele.",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "Não foi possível salvar o conjunto. Verifique se você tem espaço e pode alterar arquivos nesta pasta e tente novamente."
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "Não foi possível salvar o conjunto. Verifique se você tem espaço e pode alterar arquivos nesta pasta e tente novamente.",
+    "STL, PLY and 3MF files, and Send to Slicer, have Z up, as chosen in Print check." : "Os arquivos STL, PLY e 3MF, e Enviar ao fatiador, têm Z para cima, como escolhido em Verificação de impressão."
 },
 "nplurals=3; plural=(n == 0 || n == 1) ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;");

@@ -1265,6 +1265,7 @@ OC.L10N.register(
     "Saving the set…" : "Küme kaydediliyor…",
     "Saved as the set “{name}”." : "“{name}” kümesi olarak kaydedildi.",
     "The JSON file beside the design holds something else, so the set was not saved in it." : "Tasarımın yanındaki JSON dosyası başka bir şey içeriyor, bu yüzden küme ona kaydedilmedi.",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "Küme kaydedilemedi. Boş alanınız olduğunu ve bu klasördeki dosyaları değiştirebildiğinizi denetleyip yeniden deneyin."
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "Küme kaydedilemedi. Boş alanınız olduğunu ve bu klasördeki dosyaları değiştirebildiğinizi denetleyip yeniden deneyin.",
+    "STL, PLY and 3MF files, and Send to Slicer, have Z up, as chosen in Print check." : "STL, PLY ve 3MF dosyalarında ve Dilimleyiciye gönder’de Z yukarıdır; Baskı denetimi’nde seçildiği gibi."
 },
 "nplurals=2; plural=(n > 1);");

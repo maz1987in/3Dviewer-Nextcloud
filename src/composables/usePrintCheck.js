@@ -26,7 +26,7 @@
  * they are first drawn (surfaceOverlay.compileQuietly), so no step stops the page.
  */
 
-import { ref, shallowRef, computed, isRef, toRaw, watch } from 'vue'
+import { ref, shallowRef, shallowReactive, computed, isRef, toRaw, watch } from 'vue'
 import * as THREE from 'three'
 import { bedAxes, fitReport } from '../printCheck/buildVolume.js'
 import { createOverhangMaterial, createFlatMaterial, setOverhangThreshold } from '../printCheck/overhang.js'
@@ -57,7 +57,7 @@ const IDLE_THICKNESS = Object.freeze({ state: 'idle', progress: 0, share: 0, sam
 const IDLE_REPAIR = Object.freeze({ state: 'idle', progress: 0, summary: null, after: null, highlight: true, holeLimit: MAX_HOLE_EDGES })
 
 // The up axis chosen for each file, for this session only
-const upChoices = new Map()
+const upChoices = shallowReactive(new Map())
 
 /**
  * @param {unknown} source - A ref, a getter or a value
@@ -295,6 +295,9 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 	let pressedAt = null
 
 	const fileKey = () => `${read(fileId) ?? ''}:${read(filename) ?? ''}`
+	// Which way is up in the files written of the model: the open file's choice, Print check
+	// open or not, as it is where the person laid the model down
+	const chosenUp = computed(() => upChoices.get(fileKey()) ?? 'y')
 	const volume = () => {
 		const chosen = settings.value
 		if (chosen.printerId === 'custom') {
@@ -1125,7 +1128,7 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 			return null
 		}
 		const { buildRepairedFile: build } = await import('../printCheck/repairedModel.js')
-		return build(repairResult.parts, format, { millimetresPerUnit: read(mmPerUnit) || 1 })
+		return build(repairResult.parts, format, { millimetresPerUnit: read(mmPerUnit) || 1, up: up.value })
 	}
 
 	/**
@@ -1363,6 +1366,7 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 		active,
 		settings,
 		up,
+		chosenUp,
 		kind,
 		fit,
 		overhang,

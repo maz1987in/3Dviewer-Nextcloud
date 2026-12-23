@@ -1126,7 +1126,7 @@ export default {
 	// Declared and never sent is as misleading as sent and never declared: nine of these
 	// named toolbar actions the viewer stopped emitting long ago, and among them sat the
 	// three mode toggles it did send and nothing received.
-	emits: ['model-loaded', 'error', 'measurement-active', 'annotation-active', 'comparison-active', 'print-check-active', 'cycle-performance-mode', 'push-toast', 'loading-state-changed', 'fps-updated', 'animations-initialized', 'view-applied', 'point-cloud-changed', 'splat-changed', 'variant-changed', 'design-changed', 'parts-ready', 'ar-path-changed', 'ar-state-changed', 'vrStateChanged', 'vrSupportChanged', 'export-save-changed'],
+	emits: ['model-loaded', 'error', 'measurement-active', 'annotation-active', 'comparison-active', 'print-check-active', 'cycle-performance-mode', 'push-toast', 'loading-state-changed', 'fps-updated', 'animations-initialized', 'view-applied', 'point-cloud-changed', 'splat-changed', 'variant-changed', 'design-changed', 'parts-ready', 'ar-path-changed', 'ar-state-changed', 'vrStateChanged', 'vrSupportChanged', 'export-save-changed', 'exportUpChanged'],
 	setup(props, { emit }) {
 		// Refs
 		const container = ref(null)
@@ -3400,6 +3400,9 @@ export default {
 			}
 		})
 		watch(printCheckActive, (active) => emit('print-check-active', active))
+		// Which way is up in the files made for printing: as chosen in Print check for this file
+		const exportUp = computed(() => printCheck.value?.chosenUp.value ?? 'y')
+		watch(exportUp, (up) => emit('exportUpChanged', up), { immediate: true })
 		// Comparing and print-checking at once would measure two models as one
 		watch(() => comparison.comparisonMode.value, (comparing) => {
 			if (comparing) {
@@ -4198,7 +4201,7 @@ export default {
 					const onProgress = (step) => {
 						eachPartStep.value = { ...step, bar: (inner) => eachPartPercentage(step, inner) }
 					}
-					const files = await writePartsEach(exportComposable, modelRoot.value, eachParts, { format, base: baseFilename, millimetresPerUnit: modelMillimetresPerUnit.value, shownOnly: onlyShown, onFile, onProgress })
+					const files = await writePartsEach(exportComposable, modelRoot.value, eachParts, { format, base: baseFilename, millimetresPerUnit: modelMillimetresPerUnit.value, up: exportUp.value, shownOnly: onlyShown, onFile, onProgress })
 					// The bar full, for a moment
 					await new Promise((resolve) => setTimeout(resolve, SET_DONE_MS))
 					exported(`${baseFilename}-parts.zip`, files.length, save ? files.length : 0)
@@ -4214,7 +4217,7 @@ export default {
 					break
 				case 'stl':
 					// Millimetres with Z up, as a slicer reads an STL
-					await exportComposable.exportAsSTL(modelRoot.value, baseFilename, { millimetresPerUnit: modelMillimetresPerUnit.value, onFile, shownOnly: onlyShown, chosen })
+					await exportComposable.exportAsSTL(modelRoot.value, baseFilename, { millimetresPerUnit: modelMillimetresPerUnit.value, up: exportUp.value, onFile, shownOnly: onlyShown, chosen })
 					exported(`${baseFilename}.stl`)
 					break
 				case 'obj':
@@ -4233,6 +4236,7 @@ export default {
 					// PLY, 3MF and USDZ carry a real size too: a glTF is in metres, an STL in millimetres
 					await exporters[ext](modelRoot.value, baseFilename, {
 						millimetresPerUnit: modelMillimetresPerUnit.value,
+						up: exportUp.value,
 						onFile,
 						shownOnly: onlyShown,
 						chosen,

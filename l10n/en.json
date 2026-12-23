@@ -802,6 +802,7 @@
     "SETTINGS": "SETTINGS",
     "SLICER & EXPORT": "SLICER & EXPORT",
     "STL (3D Printing)": "STL (3D Printing)",
+    "STL, PLY and 3MF files, and Send to Slicer, have Z up, as chosen in Print check.": "STL, PLY and 3MF files, and Send to Slicer, have Z up, as chosen in Print check.",
     "Save": "Save",
     "Save Controller Position": "Save Controller Position",
     "Save View": "Save View",

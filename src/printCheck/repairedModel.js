@@ -40,11 +40,12 @@ function modelOf(parts) {
  * @param {object} [options] - Options
  * @param {number} [options.millimetresPerUnit] - Millimetres per scene unit: a 3MF records
  *   it, and an STL, which has no unit, is written in millimetres
+ * @param {string} [options.up] - `'z'` when the model's Z axis is up, not the viewer's Y
  * @param {function(number): void} [options.onProgress] - Called with 0 to 1 while a 3MF is written
  * @return {Promise<?{blob: Blob, extension: string}>} The file, or null when the repaired
  *   model has no triangle to write
  */
-export async function buildRepairedFile(parts, format, { millimetresPerUnit = 1, onProgress } = {}) {
+export async function buildRepairedFile(parts, format, { millimetresPerUnit = 1, up = 'y', onProgress } = {}) {
 	const usable = parts.filter((part) => part.index.length >= 3)
 	if (!usable.length) {
 		return null
@@ -53,11 +54,11 @@ export async function buildRepairedFile(parts, format, { millimetresPerUnit = 1,
 	try {
 		if (format === '3mf') {
 			const { build3MF } = await import('../utils/threeMFWriter.js')
-			const file = await build3MF(model, { millimetresPerUnit, onProgress })
+			const file = await build3MF(model, { millimetresPerUnit, up, onProgress })
 			return file ? { blob: new Blob([file], { type: 'model/3mf' }), extension: '3mf' } : null
 		}
 		const { STLExporter } = await import('three/examples/jsm/exporters/STLExporter.js')
-		const bytes = withMillimetres(model, millimetresPerUnit, () => new STLExporter().parse(model, { binary: true }), { zUp: true })
+		const bytes = withMillimetres(model, millimetresPerUnit, () => new STLExporter().parse(model, { binary: true }), { zUp: up !== 'z' })
 		return { blob: new Blob([bytes], { type: 'model/stl' }), extension: 'stl' }
 	} finally {
 		model.children.forEach((mesh) => mesh.geometry.dispose())

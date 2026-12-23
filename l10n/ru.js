@@ -1265,6 +1265,7 @@ OC.L10N.register(
     "Saving the set…" : "Сохранение набора…",
     "Saved as the set “{name}”." : "Сохранено как набор «{name}».",
     "The JSON file beside the design holds something else, so the set was not saved in it." : "JSON-файл рядом с моделью содержит другие данные, поэтому набор в нём не сохранён.",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "Не удалось сохранить набор. Проверьте, есть ли свободное место и можете ли вы изменять файлы в этой папке, затем повторите попытку."
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "Не удалось сохранить набор. Проверьте, есть ли свободное место и можете ли вы изменять файлы в этой папке, затем повторите попытку.",
+    "STL, PLY and 3MF files, and Send to Slicer, have Z up, as chosen in Print check." : "В файлах STL, PLY и 3MF, а также при отправке в слайсер Z направлена вверх, как выбрано в «Проверке печати»."
 },
 "nplurals=4; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : n%10==0 || (n%10>=5 && n%10<=9) || (n%100>=11 && n%100<=14)? 2 : 3);");

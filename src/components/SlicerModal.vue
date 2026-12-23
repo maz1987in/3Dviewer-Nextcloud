@@ -238,6 +238,12 @@ export default {
 			type: Function,
 			default: () => () => {},
 		},
+		// Which way is up in the copy, as chosen in Print check: 'y', turned to the slicer's
+		// Z up, or 'z', written as it is
+		exportUp: {
+			type: String,
+			default: 'y',
+		},
 	},
 
 	emits: ['close', 'success', 'error'],
@@ -368,7 +374,7 @@ export default {
 					const exporter = new STLExporter()
 					exportMessage.value = t('threedviewer', 'Converting to STL format...')
 					await new Promise(resolve => setTimeout(resolve, 100))
-					const result = parseInMillimetres(props.modelObject, props.millimetresPerUnit, (model) => exporter.parse(model, { binary: true }), { shown })
+					const result = parseInMillimetres(props.modelObject, props.millimetresPerUnit, (model) => exporter.parse(model, { binary: true }), { shown, up: props.exportUp })
 					exportMessage.value = t('threedviewer', 'Creating file...')
 					await new Promise(resolve => setTimeout(resolve, 100))
 					// Match useExport.js: STL is a first-class format with a registered MIME.
@@ -378,7 +384,7 @@ export default {
 					const exporter = new OBJExporter()
 					exportMessage.value = t('threedviewer', 'Converting to OBJ format...')
 					await new Promise(resolve => setTimeout(resolve, 100))
-					const result = parseInMillimetres(props.modelObject, props.millimetresPerUnit, (model) => exporter.parse(model), { shown })
+					const result = parseInMillimetres(props.modelObject, props.millimetresPerUnit, (model) => exporter.parse(model), { shown, up: props.exportUp })
 					exportMessage.value = t('threedviewer', 'Creating file...')
 					await new Promise(resolve => setTimeout(resolve, 100))
 					exportedBlob = new Blob([result], { type: 'model/obj' })
@@ -388,7 +394,7 @@ export default {
 					exportMessage.value = t('threedviewer', 'Converting to PLY format...')
 					await new Promise(resolve => setTimeout(resolve, 100))
 					// parse(object, onDone, options): passed second, the options were ignored
-					const result = parseInMillimetres(props.modelObject, props.millimetresPerUnit, (model) => exporter.parse(model, null, { binary: true, littleEndian: true }), { shown })
+					const result = parseInMillimetres(props.modelObject, props.millimetresPerUnit, (model) => exporter.parse(model, null, { binary: true, littleEndian: true }), { shown, up: props.exportUp })
 					exportMessage.value = t('threedviewer', 'Creating file...')
 					await new Promise(resolve => setTimeout(resolve, 100))
 					exportedBlob = new Blob([result], { type: 'application/octet-stream' })
@@ -402,7 +408,7 @@ export default {
 					const release = props.holdModel({ shownOnly: props.shownOnly })
 					let result
 					try {
-						result = await build3MF(props.modelObject, { millimetresPerUnit: props.millimetresPerUnit, scope })
+						result = await build3MF(props.modelObject, { millimetresPerUnit: props.millimetresPerUnit, scope, up: props.exportUp })
 					} finally {
 						release()
 					}

@@ -4,7 +4,7 @@
  */
 import { setCutPlanes } from '../../../src/utils/cutPlanes.js'
 import * as THREE from 'three'
-import { ref, nextTick } from 'vue'
+import { isRef, ref, nextTick } from 'vue'
 import { usePrintCheck } from '../../../src/composables/usePrintCheck.js'
 import { openSurfaceSession, analyzeParts, measureThickness, repairParts } from '../../../src/printCheck/printCheckClient.js'
 import { measureSurface } from '../../../src/printCheck/surfaceMeasures.js'
@@ -73,7 +73,7 @@ function setup({ filename = 'cube.stl', size = 10, fileId = 1, mmPerUnit = () =>
 		controls: () => controls,
 		mmPerUnit,
 		filename: () => filename,
-		fileId: () => fileId,
+		fileId: () => (isRef(fileId) ? fileId.value : fileId),
 		renderer: () => renderer,
 		repairExport,
 	})
@@ -662,7 +662,7 @@ describe('mesh problems and repair', () => {
 	test('the repaired model is written as an STL of its real size, ready to save or download', async () => {
 		useRealMeshWork()
 		checkClosed.mockResolvedValue([OPEN])
-		const { printCheck } = setupOpenCube({ size: 20 })
+		const { printCheck } = setupOpenCube({ size: 20, fileId: 720 })
 		printCheck.open()
 		await flush()
 		expect(await printCheck.buildRepairedFile('stl')).toBeNull()
@@ -1653,5 +1653,58 @@ describe('wall thickness, and the model scaled', () => {
 
 		expect(measureThickness.mock.calls[0][1].signal.aborted).toBe(true)
 		expect(printCheck.thickness.value.state).toBe('idle')
+	})
+})
+
+describe('which way is up, for the files written of the model', () => {
+	test('is the open file\'s choice, kept once Print check has closed, and Y up for another file', () => {
+		const file = ref(701)
+		const { printCheck } = setup({ fileId: file })
+		expect(printCheck.chosenUp.value).toBe('y')
+		printCheck.open()
+		printCheck.setUp('z')
+		expect(printCheck.chosenUp.value).toBe('z')
+		printCheck.close()
+		expect(printCheck.chosenUp.value).toBe('z')
+		file.value = 702
+		expect(printCheck.chosenUp.value).toBe('y')
+	})
+
+	test('a pillar laid on its widest side on the Z up bed is written lying on it', async () => {
+		const { STLExporter } = jest.requireActual('three/examples/jsm/exporters/STLExporter.js')
+		const { STLLoader } = jest.requireActual('three/examples/jsm/loaders/STLLoader.js')
+		const { parseInMillimetres } = jest.requireActual('../../../src/utils/slicerExport.js')
+		const { root, mesh, printCheck } = setup({ fileId: 703 })
+		mesh.geometry = new THREE.BoxGeometry(10, 20, 60)
+		printCheck.open()
+		printCheck.setUp('z')
+		await flush()
+		await printCheck.layBestSide()
+
+		const bytes = parseInMillimetres(root, 1, (model) => new STLExporter().parse(model, { binary: true }), { up: printCheck.chosenUp.value })
+		const geometry = new STLLoader().parse(bytes.buffer)
+		geometry.computeBoundingBox()
+		expect(geometry.boundingBox.getSize(new THREE.Vector3()).z).toBeCloseTo(10, 3)
+	})
+
+	test('goes into the repaired file', async () => {
+		analyze.mockResolvedValue([{ ...CLEAN, fixable: true }])
+		const { positions, index } = { positions: Float32Array.from(new THREE.BoxGeometry(1, 2, 6).attributes.position.array), index: Uint32Array.from(new THREE.BoxGeometry(1, 2, 6).index.array) }
+		repairParts.mockResolvedValue([{ positions, index, patchStart: 12, summary: {}, after: CLEAN, closedReport: CLOSED }])
+		const { printCheck } = setup({ fileId: 704 })
+		printCheck.open()
+		printCheck.setUp('z')
+		await flush()
+		await printCheck.runRepair()
+		const { blob } = await printCheck.buildRepairedFile('stl')
+		const bytes = await new Promise((resolve) => {
+			const reader = new FileReader()
+			reader.onload = () => resolve(reader.result)
+			reader.readAsArrayBuffer(blob)
+		})
+		const { STLLoader } = jest.requireActual('three/examples/jsm/loaders/STLLoader.js')
+		const geometry = new STLLoader().parse(bytes)
+		geometry.computeBoundingBox()
+		expect(geometry.boundingBox.max.z).toBeCloseTo(3, 5)
 	})
 })

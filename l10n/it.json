@@ -1420,7 +1420,8 @@
     "Saving the set…": "Salvataggio del set in corso…",
     "Saved as the set “{name}”.": "Salvato come set «{name}».",
     "The JSON file beside the design holds something else, so the set was not saved in it.": "Il file JSON accanto al progetto contiene altro, quindi il set non è stato salvato al suo interno.",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again.": "Non è stato possibile salvare il set. Controlla di avere spazio e di poter modificare i file in questa cartella, poi riprova."
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again.": "Non è stato possibile salvare il set. Controlla di avere spazio e di poter modificare i file in questa cartella, poi riprova.",
+    "STL, PLY and 3MF files, and Send to Slicer, have Z up, as chosen in Print check.": "I file STL, PLY e 3MF, e Invia allo slicer, hanno Z in alto, come scelto in Controllo di stampa."
   },
   "pluralForm": "nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;"
 }

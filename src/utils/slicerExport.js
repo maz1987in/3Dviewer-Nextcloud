@@ -19,15 +19,18 @@ import { drawnModel } from './drawnMeshes.js'
  * @param {?object} [options.shown] - shownForExport.js's `exportScope`, to write only the parts showing or chosen:
  *   listed before withExportState shows the hidden ones again, left out around `parse`
  *   itself (passed in, so it loads only for such an export)
+ * @param {string} [options.up] - `'z'` for a model whose Z axis is up, as chosen in Print
+ *   check: it is not turned
  * @return {*} What `parse` returns
  */
-export function parseInMillimetres(object, millimetresPerUnit, parse, { shown = null } = {}) {
+export function parseInMillimetres(object, millimetresPerUnit, parse, { shown = null, up = 'y' } = {}) {
 	const write = () => parse(drawnModel(object))
+	const zUp = up !== 'z'
 	if (!shown) {
-		return withExportState(object, () => withMillimetres(object, millimetresPerUnit, write, { zUp: true }))
+		return withExportState(object, () => withMillimetres(object, millimetresPerUnit, write, { zUp }))
 	}
 	const plan = shown.planShownOnly(object)
-	return withExportState(object, () => withMillimetres(object, millimetresPerUnit, () => shown.withPlan(plan, write), { zUp: true }))
+	return withExportState(object, () => withMillimetres(object, millimetresPerUnit, () => shown.withPlan(plan, write), { zUp }))
 }
 
 /**
