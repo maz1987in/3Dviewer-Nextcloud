@@ -1045,6 +1045,7 @@ OC.L10N.register(
     "When the cache exceeds this size, the oldest entries are automatically removed." : "캐시가 이 크기를 초과하면 가장 오래된 항목부터 자동으로 삭제됩니다.",
     "Whether the circular navigation controller is visible when opening a model." : "모델을 열 때 원형 탐색 컨트롤러를 표시할지 여부입니다.",
     "Which way is up" : "위쪽 방향",
+    "Whoever shared this model with you turned downloading off, so it can't be exported, saved or sent to a slicer." : "이 모델을 공유한 사람이 다운로드를 껐으므로 내보내거나 저장하거나 슬라이서로 보낼 수 없습니다.",
     "Width" : "너비",
     "Width (X)" : "너비(X)",
     "Width (mm)" : "너비(mm)",

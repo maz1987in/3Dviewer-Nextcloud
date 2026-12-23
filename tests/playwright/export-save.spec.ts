@@ -23,7 +23,7 @@ async function open(page: Page, viewer?: Parameters<typeof openViewer>[3], model
 	if (await header.getAttribute('aria-expanded') !== 'true') {
 		await header.click()
 	}
-	await expect(panel(page).locator('.export-btn')).toBeEnabled()
+	await expect(panel(page).locator('.export-btn')).toBeEnabled({ enabled: viewer?.canDownload !== false })
 	return result
 }
 
@@ -199,4 +199,28 @@ test('a GLB is in metres, as glTF is: a cube whose unit is the inch, 10 across, 
 
 test('a GLB of a glTF keeps its metres: a triangle 10 across stays 10', async ({ page }) => {
 	expect(await savedGlbWidth(page, { user: 'alice' }, GLTF)).toBeCloseTo(10, 6)
+})
+
+test('a model shared without download is shown, and exports nothing and says why', async ({ page }) => {
+	const puts = await mockFolder(page, 'RGDNVCK')
+	const downloads: string[] = []
+	page.on('download', (download) => downloads.push(download.suggestedFilename()))
+	const { errors } = await open(page, { user: 'alice', canDownload: false })
+
+	const reason = 'Whoever shared this model with you turned downloading off, so it can\'t be exported, saved or sent to a slicer.'
+	await expect(panel(page).getByText(reason)).toBeVisible()
+	const slicer = panel(page).getByRole('button', { name: 'Send to Slicer' })
+	for (const button of [panel(page).locator('.export-btn'), saveButton(page), slicer]) {
+		await expect(button).toHaveAttribute('aria-disabled', 'true')
+		await expect(button).toHaveAccessibleDescription(reason)
+		await button.dispatchEvent('click')
+	}
+	await page.waitForTimeout(500)
+
+	expect(downloads).toEqual([])
+	expect(puts).toEqual([])
+	await expect(page.getByRole('dialog')).toHaveCount(0)
+	// What it looks like may still be saved
+	await expect(panel(page).getByRole('button', { name: /^Screenshot/ })).toBeEnabled()
+	expect(errors).toEqual([])
 })

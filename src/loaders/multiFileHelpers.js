@@ -32,10 +32,12 @@ import {
  * @param {object} options - Additional options
  * @param {boolean} options.useCache - Whether to use cache (default: true)
  * @param {number} options.fileId - File ID for caching
+ * @param {number|string} options.modelId - The model that names the file: its pictures are sent for
+ *   it alone where a share allows no download and Nextcloud (31) does not show them on their own
  * @return {Promise<File>}
  */
 export async function fetchFileFromUrl(url, name, defaultType = 'application/octet-stream', options = {}) {
-	const { useCache = true, fileId = null } = options
+	const { useCache = true, fileId = null, modelId = null } = options
 
 	// Try cache first if enabled and fileId is available
 	if (useCache && fileId && isCacheAvailable()) {
@@ -57,7 +59,10 @@ export async function fetchFileFromUrl(url, name, defaultType = 'application/oct
 
 	// Fetch from network
 	logger.info('MultiFileHelpers', 'Fetching from network', { name, cacheHit: false })
-	const response = await fetch(url)
+	let response = await fetch(url)
+	if (response.status === 403 && modelId && !isPublicShare()) {
+		response = await fetch(`${url}?model=${encodeURIComponent(modelId)}`)
+	}
 
 	if (!response.ok) {
 		throw new Error(`${url} ${response.status} ${response.statusText}`)
@@ -875,7 +880,7 @@ export async function fetchObjDependencies(objContent, baseFilename, fileId, dir
 				return []
 			}
 
-			const file = await fetchFileFromUrl(mtlLocation.url, mtlFilename, 'model/mtl', { fileId: mtlLocation.cacheId })
+			const file = await fetchFileFromUrl(mtlLocation.url, mtlFilename, 'model/mtl', { fileId: mtlLocation.cacheId, modelId: fileId })
 			if (mtlLocation.subdir) {
 				file._relativePath = `${mtlLocation.subdir}/${mtlFilename}`
 			}
@@ -901,7 +906,7 @@ export async function fetchObjDependencies(objContent, baseFilename, fileId, dir
 						return null
 					}
 
-					const texFile = await fetchFileFromUrl(texLocation.url, texFilename, 'application/octet-stream', { fileId: texLocation.cacheId })
+					const texFile = await fetchFileFromUrl(texLocation.url, texFilename, 'application/octet-stream', { fileId: texLocation.cacheId, modelId: fileId })
 					if (exact) {
 						texFile._relativePath = texPath
 					} else if (texLocation.subdir) {
@@ -1007,7 +1012,7 @@ async function fetchDeclaredDependencies(declared, label, fileId, dirPath) {
 			// The loader matches these against the paths written in the model, so the
 			// declared name is kept rather than just the basename.
 			const name = ref.split('/').pop()
-			const file = await fetchFileFromUrl(location.url, name, 'application/octet-stream', { fileId: location.cacheId })
+			const file = await fetchFileFromUrl(location.url, name, 'application/octet-stream', { fileId: location.cacheId, modelId: fileId })
 			if (ref.includes('/')) {
 				file._relativePath = ref
 			} else if (location.subdir) {
@@ -1059,7 +1064,7 @@ export async function fetchGltfDependencies(gltfContent, baseFilename, fileId, d
 				// The loader matches these against the URIs in the document, so the file
 				// keeps the declared name, not just its basename.
 				const name = uri.split('/').pop()
-				const file = await fetchFileFromUrl(location.url, name, 'application/octet-stream', { fileId: location.cacheId })
+				const file = await fetchFileFromUrl(location.url, name, 'application/octet-stream', { fileId: location.cacheId, modelId: fileId })
 				// GLTF URIs already encode the relative path, so use that directly
 				if (uri.includes('/')) {
 					file._relativePath = uri
@@ -1241,7 +1246,7 @@ export async function fetchUsdDependencies(buffer, filename, fileId, dirPath) {
 			return null
 		}
 		if (!downloads.has(location.url)) {
-			downloads.set(location.url, fetchFileFromUrl(location.url, where.split('/').pop(), 'application/octet-stream', { fileId: location.cacheId }))
+			downloads.set(location.url, fetchFileFromUrl(location.url, where.split('/').pop(), 'application/octet-stream', { fileId: location.cacheId, modelId: fileId }))
 		}
 		return ownFile(await downloads.get(location.url), where)
 	}

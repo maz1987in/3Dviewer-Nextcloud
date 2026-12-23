@@ -27,7 +27,7 @@ class FileSettingsHttpTest extends HttpTestCase
         $this->assertSame(200, $saved->getStatusCode());
         $this->assertSame(['canEdit' => true, 'unit' => 'in', 'up' => null], self::json($saved));
 
-        $this->assertSame(['canEdit' => false, 'unit' => 'in', 'up' => null], self::json($this->basic($reader)->get(self::settingsUrl($model->getId()))));
+        $this->assertSame(['canEdit' => false, 'canDownload' => true, 'unit' => 'in', 'up' => null], self::json($this->basic($reader)->get(self::settingsUrl($model->getId()))));
     }
 
     public function testAReadOnlyRecipientCannotSetIt(): void
@@ -109,7 +109,7 @@ class FileSettingsHttpTest extends HttpTestCase
         $saved = $this->basic($owner)->put(self::settingsUrl($scan->getId()), ['json' => ['up' => '+z']]);
         $this->assertSame(['canEdit' => true, 'unit' => null, 'up' => '+z'], self::json($saved));
 
-        $this->assertSame(['canEdit' => false, 'unit' => null, 'up' => '+z'], self::json($this->basic($reader)->get(self::settingsUrl($scan->getId()))));
+        $this->assertSame(['canEdit' => false, 'canDownload' => true, 'unit' => null, 'up' => '+z'], self::json($this->basic($reader)->get(self::settingsUrl($scan->getId()))));
         $this->assertSame(403, $this->basic($reader)->put(self::settingsUrl($scan->getId()), ['json' => ['up' => '-y']])->getStatusCode());
     }
 
@@ -123,7 +123,7 @@ class FileSettingsHttpTest extends HttpTestCase
         $saved = $this->basic($owner)->put(self::settingsUrl($splat->getId()), ['json' => ['up' => '-y']]);
         $this->assertSame(['canEdit' => true, 'unit' => null, 'up' => '-y'], self::json($saved));
 
-        $this->assertSame(['canEdit' => false, 'unit' => null, 'up' => '-y'], self::json($this->basic($reader)->get(self::settingsUrl($splat->getId()))));
+        $this->assertSame(['canEdit' => false, 'canDownload' => true, 'unit' => null, 'up' => '-y'], self::json($this->basic($reader)->get(self::settingsUrl($splat->getId()))));
     }
 
     public function testUpCannotBeSetOnAMesh(): void

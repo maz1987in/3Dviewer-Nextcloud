@@ -1044,6 +1044,7 @@
     "When the cache exceeds this size, the oldest entries are automatically removed.": "Als de cache groter wordt dan deze grootte, worden de oudste items automatisch verwijderd.",
     "Whether the circular navigation controller is visible when opening a model.": "Toont de ronde navigatiebediening bij het openen van een model.",
     "Which way is up": "Bovenkant",
+    "Whoever shared this model with you turned downloading off, so it can't be exported, saved or sent to a slicer.": "Wie dit model met je heeft gedeeld, heeft downloaden uitgeschakeld. Je kunt het dus niet exporteren, opslaan of naar een slicer sturen.",
     "Width": "Breedte",
     "Width (X)": "Breedte (X)",
     "Width (mm)": "Breedte (mm)",

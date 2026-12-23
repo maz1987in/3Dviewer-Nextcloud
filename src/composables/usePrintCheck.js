@@ -205,7 +205,7 @@ function createThicknessMaterial(minimum, clippingPlanes = null) {
  *   before it is first drawn
  * @param {unknown} [viewer.repairExport] - What a repaired file needs: `canSave` (may it be
  *   written next to the model), `userId`, `folder`, `modelName`, `notify(toast)` and
- *   `download(blob, name)`
+ *   `download(blob, name)`; `downloadOff` when whoever shared the model turned that off
  * @return {object} Print check's state and methods
  */
 export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, filename, fileId, renderer = null, repairExport = null }) {
@@ -230,7 +230,7 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 	// A repaired file is saved only where Export's is (a logged-in user who may add files to
 	// the folder) and downloaded wherever Export downloads
 	const canSaveRepaired = computed(() => !!read(repairExport)?.canSave)
-	const repair = computed(() => ({ ...repairState.value, busy: fileBusy.value, canSave: canSaveRepaired.value }))
+	const repair = computed(() => ({ ...repairState.value, busy: fileBusy.value, canSave: canSaveRepaired.value, downloadOff: !!read(repairExport)?.downloadOff }))
 
 	// What open() made, all of it let go of by teardown()
 	let helpers = []
@@ -1081,7 +1081,7 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 	 */
 	const exportRepaired = async (format, { save = false } = {}) => {
 		const context = read(repairExport)
-		if (!repairResult || !context || fileBusy.value || (save && !context.canSave)) {
+		if (!repairResult || !context || fileBusy.value || (save ? !context.canSave : context.downloadOff)) {
 			return
 		}
 		fileBusy.value = true

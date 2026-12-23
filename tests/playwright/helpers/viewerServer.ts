@@ -27,6 +27,8 @@ export type ViewerModel = { id: number, name: string, body: string | Buffer }
  * (default: yes when logged in); `unitSaveStatus` makes a save fail with that status, and
  * `unitGate` holds the unit's answer back until it resolves.
  *
+ * `canDownload: false` is a model whose sharer turned downloading off.
+ *
  * `embed` serves the embed page at /index.php/apps/threedviewer/embed/{publicToken}, as
  * another site frames it, and answers its data route with the model and these links;
  * 'gone' answers it 404, as for a share that may no longer be embedded, and a number
@@ -43,6 +45,7 @@ export type Viewer = {
 	// The name only in the link's `?filename=`, as the Files app's "open in full viewer" link gives it
 	nameInQuery?: boolean, notes?: object[], openPanel?: boolean, lite?: boolean,
 	unit?: string | null, unitCanEdit?: boolean, unitSaveStatus?: number, unitGate?: Promise<void>, up?: string | null,
+	canDownload?: boolean,
 	embed?: { shareUrl: string, downloadUrl: string | null } | 'gone' | number,
 	embedEnabled?: boolean,
 	fileGate?: Promise<void>, loads?: boolean,
@@ -185,7 +188,7 @@ export async function openViewer(page: Page, url: string, model: ViewerModel, vi
 			if ('unit' in body) savedUnit = body.unit
 			if ('up' in body) savedUp = body.up
 		}
-		return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ canEdit, unit: savedUnit, up: savedUp }) })
+		return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ canEdit, canDownload: viewer.canDownload ?? true, unit: savedUnit, up: savedUp }) })
 	})
 
 	if (viewer.embed) {

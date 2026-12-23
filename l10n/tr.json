@@ -1044,6 +1044,7 @@
     "When the cache exceeds this size, the oldest entries are automatically removed.": "Ön bellek bu boyutu aştığında en eski kayıtlar otomatik olarak silinir.",
     "Whether the circular navigation controller is visible when opening a model.": "Bir model açılırken dairesel gezinme denetleyicisinin görüntülenip görüntülenmeyeceği.",
     "Which way is up": "Yukarı yönü",
+    "Whoever shared this model with you turned downloading off, so it can't be exported, saved or sent to a slicer.": "Bu modeli sizinle paylaşan kişi indirmeyi kapattı; bu nedenle model dışa aktarılamaz, kaydedilemez veya dilimleyiciye gönderilemez.",
     "Width": "Genişlik",
     "Width (X)": "Genişlik (X)",
     "Width (mm)": "Genişlik (mm)",

@@ -1227,6 +1227,14 @@
       <code><![CDATA[ReferenceHttpTest]]></code>
     </UnusedClass>
   </file>
+  <file src="tests/http/ShareWithoutDownloadHttpTest.php">
+    <MissingDependency>
+      <code><![CDATA[HttpTestCase]]></code>
+    </MissingDependency>
+    <UnusedClass>
+      <code><![CDATA[ShareWithoutDownloadHttpTest]]></code>
+    </UnusedClass>
+  </file>
   <file src="tests/http/WriteRoutesCsrfHttpTest.php">
     <MissingDependency>
       <code><![CDATA[HttpTestCase]]></code>

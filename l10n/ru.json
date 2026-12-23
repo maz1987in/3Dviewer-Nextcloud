@@ -1044,6 +1044,7 @@
     "When the cache exceeds this size, the oldest entries are automatically removed.": "Когда размер кэша превышает это значение, самые старые записи удаляются автоматически.",
     "Whether the circular navigation controller is visible when opening a model.": "Показывает круглый контроллер навигации при открытии модели.",
     "Which way is up": "Направление вверх",
+    "Whoever shared this model with you turned downloading off, so it can't be exported, saved or sent to a slicer.": "Тот, кто поделился с вами этой моделью, отключил скачивание, поэтому её нельзя экспортировать, сохранить или отправить в слайсер.",
     "Width": "Ширина",
     "Width (X)": "Ширина (X)",
     "Width (mm)": "Ширина (мм)",

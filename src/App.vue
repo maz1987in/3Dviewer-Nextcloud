@@ -176,6 +176,7 @@
 					:render-mode="renderMode"
 					:exporting="exporting"
 					:can-save-export="canSaveExport"
+					:download-off="downloadOff"
 					:is-mobile="isMobile"
 					:cache-stats="cacheStats"
 					:custom-palette="customPalette"
@@ -290,6 +291,7 @@
 					@parts-ready="partsApi = $event"
 					@ar-path-changed="arPath = $event"
 					@export-save-changed="canSaveExport = $event"
+					@download-allowed-changed="downloadOff = !$event"
 					@ar-state-changed="arState = $event"
 					@vrStateChanged="webxrActive = $event"
 					@vrSupportChanged="webxrSupported = $event"
@@ -516,6 +518,8 @@ export default {
 			exporting: false,
 			// Whether an export can be saved into the model's folder (ThreeViewer asks the server)
 			canSaveExport: false,
+			// Whether whoever shared the model turned downloading off (useDownloadAllowed)
+			downloadOff: false,
 			// WebXR
 			webxrSupported: false,
 			webxrActive: false,
@@ -820,7 +824,7 @@ export default {
 		 * @return {boolean} Whether that tool is off for what is open
 		 */
 		isOff(key) {
-			return this.offTools.includes(key)
+			return this.offTools.includes(key) || (key === 'export' && this.downloadOff)
 		},
 
 		/**

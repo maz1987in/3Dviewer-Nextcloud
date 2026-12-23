@@ -178,3 +178,23 @@ it('lists a folder that keeps failing no more often than every lookup did before
 	expect(result.missingFiles.length).toBeGreaterThan(0)
 	expect(listings().filter((folder) => folder === 'models').length).toBeLessThanOrEqual(TEXTURES.length)
 })
+
+it('asks again for a picture as the model\'s, where a share allows no download and pictures are refused on their own', async () => {
+	serve()
+	const answer = global.fetch
+	global.fetch = jest.fn(async (url) => {
+		if (/\/api\/file\/2\d$/.test(url)) {
+			requested.push(url)
+			return { ok: false, status: 403, statusText: 'Forbidden' }
+		}
+		return answer(url)
+	})
+	const { loadModelWithDependencies } = await import('../../../src/loaders/multiFileHelpers.js')
+
+	const result = await loadModelWithDependencies(10, 'models/chair.obj', 'obj', 'models')
+
+	expect(result.missingFiles).toEqual([])
+	expect(requested.filter((url) => url.endsWith('/api/file/20?model=10'))).toHaveLength(1)
+	// Only what was refused is asked for so
+	expect(requested.filter((url) => url.includes('/api/file/11'))).toEqual(['/index.php/apps/threedviewer/api/file/11'])
+})

@@ -1045,6 +1045,7 @@ OC.L10N.register(
     "When the cache exceeds this size, the oldest entries are automatically removed." : "عندما يتجاوز حجم ذاكرة التخزين المؤقت هذا الحد، تُزال أقدم الإدخالات تلقائياً.",
     "Whether the circular navigation controller is visible when opening a model." : "ما إذا كانت وحدة التحكم الدائرية للتنقل ظاهرة عند فتح نموذج.",
     "Which way is up" : "اتجاه الأعلى",
+    "Whoever shared this model with you turned downloading off, so it can't be exported, saved or sent to a slicer." : "أوقف من شارك هذا النموذج معك إمكانية تنزيله، لذا لا يمكن تصديره أو حفظه أو إرساله إلى برنامج التقطيع.",
     "Width" : "العرض",
     "Width (X)" : "العرض (X)",
     "Width (mm)" : "العرض (mm)",

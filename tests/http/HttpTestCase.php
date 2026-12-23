@@ -71,7 +71,8 @@ abstract class HttpTestCase extends TestCase
         return Server::get(IRootFolder::class)->getUserFolder($uid)->newFile($name, "solid t\nendsolid t\n");
     }
 
-    protected function shareWithUser(File $file, string $owner, string $recipient, int $permissions): void
+    /** @param bool $download False as "Allow download" turned off leaves it */
+    protected function shareWithUser(File $file, string $owner, string $recipient, int $permissions, bool $download = true): void
     {
         $manager = Server::get(ShareManager::class);
         $share = $manager->newShare();
@@ -81,6 +82,9 @@ abstract class HttpTestCase extends TestCase
             ->setSharedBy($owner)
             ->setShareOwner($owner)
             ->setPermissions($permissions);
+        if (!$download) {
+            $share->setAttributes($share->newAttributes()->setAttribute('permissions', 'download', false));
+        }
         $manager->createShare($share);
     }
 

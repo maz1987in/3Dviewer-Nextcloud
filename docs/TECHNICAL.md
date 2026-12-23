@@ -110,6 +110,17 @@ GET /apps/threedviewer/file/{id}                   # stream file
 GET /apps/threedviewer/files                       # list files
 ```
 
+**Shares without download** (`DownloadLimit`): a colleague's share can have "Allow download"
+turned off. `GET /apps/threedviewer/api/file/{id}` then answers as Nextcloud's own WebDAV does:
+403 when the share's `canSeeContent()` says no (Nextcloud 32 and later, where the
+administrator may turn off showing such files). Nextcloud 31 has no such setting and refuses
+them all; models are still sent there, as people have always been able to open them, with the
+pictures they name (the client asks for a refused one again with `?model={id}`), and no other
+pictures. `GET /api/file-settings/{id}` has `canDownload`, and where it is false the viewer
+offers no Export, Save next to the model, Send to Slicer, repaired file or design STL
+(`useDownloadAllowed.js`). A file the user also has some other way, with download, is not
+limited. This is about what is offered, not copy protection.
+
 **Public Share Endpoints:**
 ```
 GET /ocs/v2.php/apps/threedviewer/public/file/{token}/{id}

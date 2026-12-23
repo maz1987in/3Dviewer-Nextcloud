@@ -1047,6 +1047,31 @@ export default {
 			return this.chosenUnitLoad
 		},
 
+		/**
+		 * Offer an OpenSCAD design as an STL, unless whoever shared it turned downloading off:
+		 * on a link the page says so, and for a colleague's share the server is asked.
+		 *
+		 * @param {THREE.Object3D} object - The design, drawn
+		 */
+		async offerDesignDownload(object) {
+			this.designDownload = false
+			if (!this.scadDesign || isFlatDrawing(object) || !mayDownload()) {
+				return
+			}
+			const fileId = this.fileid
+			let allowed = true
+			if (!isPublicShare()) {
+				try {
+					allowed = (await createFileSettingsApi({ fileId }).get()).canDownload
+				} catch (error) {
+					logger.warn('ViewerComponent', 'Could not read whether the design may be downloaded', error)
+				}
+			}
+			if (fileId === this.fileid) {
+				this.designDownload = allowed
+			}
+		},
+
 		/** loadChosenUnit's request */
 		async readChosenUnit() {
 			this.chosenUnit = null
@@ -1794,7 +1819,7 @@ export default {
 				this.variants = variantsOf(object)
 				this.designControls.describe(object, this.designPlace())
 				this.designModel.show = (drawn) => this.showRedrawn(drawn, THREE)
-				this.designDownload = mayDownload() && !isFlatDrawing(object)
+				this.offerDesignDownload(object)
 				this.applyLinkedView(box)
 			} catch (error) {
 				logger.error('ViewerComponent', 'Failed to fit camera to model', error)
