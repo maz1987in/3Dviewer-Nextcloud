@@ -16,6 +16,7 @@ import { millimetresPerUnit, viewerScale } from '../utils/sourceUnits.js'
 import { showStandIn, restoreOwnMaterial } from '../utils/materialStandIns.js'
 import { getFileIdByPath, loadModelWithDependencies } from '../loaders/multiFileHelpers.js'
 import { fetchVersion } from '../utils/fileVersions.js'
+import { isComparable } from '../compare/comparableFile.js'
 import { placeOf, putBack } from '../compare/openPlace.js'
 import { isScanExtension } from '../pointclouds/scanExtensions.js'
 import { SCAN_CEILING_BYTES } from '../pointclouds/limits.js'
@@ -148,36 +149,11 @@ export function useComparison() {
 	/**
 	 * Open native Nextcloud file picker to select comparison model
 	 *
-	 * TODO: Currently not working due to Nextcloud file picker API limitations
-	 * The picker opens but file selection is not properly captured.
-	 * This is a known issue with the @nextcloud/dialogs FilePicker API.
-	 *
 	 * @return {Promise<string>} Selected file path
 	 */
 	const openFilePicker = async () => {
 		try {
-			// Supported 3D model mime types
-			const mimeTypes = [
-				'model/gltf-binary',
-				'model/gltf+json',
-				'model/obj',
-				'model/stl',
-				'model/x.fbx',
-				'model/vnd.collada+xml',
-				'model/ply',
-				'application/x-3ds',
-				'application/x-3mf',
-				'model/x3d+xml',
-				'model/vrml',
-				// Scans (lib/Constants/SupportedFormats.php)
-				'application/vnd.las',
-				'application/vnd.laszip',
-				'model/e57',
-				'application/x-pcd',
-				'application/x-xyz-pointcloud',
-			]
-
-			logger.info('useComparison', 'Opening native file picker with mime types', { mimeTypes })
+			logger.info('useComparison', 'Opening native file picker')
 
 			// Build file picker with custom button
 			let selectedNodes = null
@@ -187,7 +163,7 @@ export function useComparison() {
 			const { getFilePickerBuilder } = await import('@nextcloud/dialogs')
 			const picker = getFilePickerBuilder(t('threedviewer', 'Select 3D Model to Compare'))
 				.setMultiSelect(false)
-				.setMimeTypeFilter(mimeTypes)
+				.setFilter(isComparable)
 				.allowDirectories(false)
 				.addButton({
 					label: t('threedviewer', 'Select'),
