@@ -14,8 +14,8 @@ const Z_EPSILON = 1e-4
 /**
  * Group a toolpath's line objects into layers.
  *
- * The loader makes one object for each run of moves at a height. Objects at the same
- * height, one after another, are one layer here, so the slider counts as a slicer does.
+ * The loader makes one object for each layer (gcode/layers.js). Objects at the same height,
+ * one after another, are one layer here, so the slider counts as a slicer does.
  *
  * @param {THREE.Object3D} model - the loaded model
  * @return {Array<{ z: number|null, objects: THREE.Object3D[] }>} layers in print order
@@ -52,8 +52,7 @@ export function useGcodeLayers() {
 	 * The layers shown are always one run, from `shownFrom` to `shownTo` (1-based, and
 	 * empty when `shownFrom > shownTo`). A step changes only the layers that enter or
 	 * leave that run, rather than every layer of the print: a slider dragged across a
-	 * toolpath of tens of thousands of layers (a vase-mode print changes height on every
-	 * move) sends an input event per layer it passes.
+	 * toolpath of thousands of layers sends an input event per layer it passes.
 	 */
 	let shownFrom = 1
 	let shownTo = 0
