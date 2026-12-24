@@ -155,6 +155,55 @@ test('beside a model that is not flat, a drawing can be turned; alone again, it 
 	facing((await view(page)).direction)
 })
 
+test('the transform tool turns a drawing in its plane only, and moves it as any model', async ({ page }) => {
+	await openViewer(page, server.url, PLATE, FULL)
+	const handles = (mode: string) => page.evaluate(async (to) => {
+		const viewer = (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer
+		if (!viewer.transformGizmo.isActive.value) viewer.toggleTransformGizmo()
+		viewer.setTransformMode(to)
+		await new Promise((resolve) => setTimeout(resolve, 500))
+		const names = new Set<string>()
+		viewer.scene.traverse((node: any) => {
+			// The picker's handles are the ones a pointer can take hold of
+			if (node.isTransformControlsGizmo) node.picker[to].children.forEach((handle: any) => handle.visible && names.add(handle.name))
+		})
+		return [...names].sort()
+	}, mode)
+	expect(await handles('rotate')).toEqual(['Z'])
+
+	// Seen from the front, the handle is the upper half of a ring around the drawing's middle
+	const { x, y, reach } = await page.evaluate(() => {
+		const viewer = (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer
+		const camera = viewer.camera.camera.value
+		const rect = viewer.camera.controls.value.domElement.getBoundingClientRect()
+		let size = 0
+		viewer.scene.traverse((node: any) => { if (node.isTransformControlsGizmo) size = node.gizmo.rotate.children[0].scale.x })
+		const place = (at: any) => {
+			at.project(camera)
+			return { x: rect.left + ((at.x + 1) / 2) * rect.width, y: rect.top + ((1 - at.y) / 2) * rect.height }
+		}
+		const middle = place(viewer.modelRoot.position.clone())
+		const top = place(viewer.modelRoot.position.clone().add({ x: 0, y: size / 2, z: 0 }))
+		return { ...middle, reach: middle.y - top.y }
+	})
+	await page.mouse.move(x, y - reach)
+	await page.waitForTimeout(300)
+	await page.mouse.down()
+	await page.mouse.move(x + reach / 2, y - reach, { steps: 4 })
+	await page.mouse.move(x + reach, y - reach / 2, { steps: 4 })
+	await page.mouse.up()
+	const turn = await page.evaluate(() => {
+		const { x: about, y: over, z } = (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer.modelRoot.rotation
+		return { about, over, z }
+	})
+	expect(Math.abs(turn.z)).toBeGreaterThan(0.1)
+	expect(turn.about).toBeCloseTo(0, 6)
+	expect(turn.over).toBeCloseTo(0, 6)
+	facing((await view(page)).direction)
+
+	expect(await handles('translate')).toEqual(expect.arrayContaining(['X', 'Y']))
+})
+
 test.describe('on a phone', () => {
 	test.use({ hasTouch: true, viewport: { width: 412, height: 800 } })
 

@@ -7,6 +7,7 @@
  */
 
 import { ref } from 'vue'
+import { isFlatDrawing } from '../drawings/drawing.js'
 import { logger } from '../utils/logger.js'
 import { MOVED_BY, ownTransformOf, rememberOwnTransform } from '../utils/viewerTransforms.js'
 
@@ -70,6 +71,16 @@ export function useTransformGizmo() {
 	}
 
 	/**
+	 * Offer the turns that suit the attached object. A flat drawing is always looked at from
+	 * the front, so one turned out of its plane would be stuck edge-on or mirrored.
+	 */
+	const limitTurns = () => {
+		const everyWay = mode.value !== 'rotate' || !isFlatDrawing(attachedObject)
+		controls.showX = everyWay
+		controls.showY = everyWay
+	}
+
+	/**
 	 * Toggle the gizmo on/off.
 	 * When turning on, attaches to the model root.
 	 * @param modelRoot
@@ -86,6 +97,7 @@ export function useTransformGizmo() {
 			rememberTransform(modelRoot)
 			controls.attach(modelRoot)
 			attachedObject = modelRoot
+			limitTurns()
 			logger.info('useTransformGizmo', 'Attached', { mode: mode.value })
 		} else {
 			controls.detach()
@@ -104,6 +116,7 @@ export function useTransformGizmo() {
 		mode.value = newMode
 		if (controls) {
 			controls.setMode(newMode)
+			limitTurns()
 			logger.info('useTransformGizmo', 'Mode changed', { mode: newMode })
 		}
 	}
