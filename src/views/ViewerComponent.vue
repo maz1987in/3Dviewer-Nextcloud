@@ -111,15 +111,6 @@
 
 		<!-- Bottom-right action buttons; an embed has its own few -->
 		<div v-if="hasLoaded" class="viewer-bottom-actions">
-			<!-- The notes shared with the model; in words, as a visitor can't guess there are any -->
-			<button v-if="linkNotes.length > 0"
-				type="button"
-				class="viewer-action-btn viewer-ar-btn"
-				:class="{ active: showNotes }"
-				:aria-expanded="showNotes ? 'true' : 'false'"
-				@click.prevent="showNotes = !showNotes; showStats = showDesign = false">
-				{{ t('threedviewer', 'Notes') }} <span>{{ linkNotes.length }}</span>
-			</button>
 			<!-- The looks the file itself offers, such as a product's colours -->
 			<VariantSelect v-if="variants"
 				class="viewer-variant-select"
@@ -134,7 +125,7 @@
 				:class="{ active: showDesign }"
 				:aria-expanded="showDesign ? 'true' : 'false'"
 				aria-controls="viewer-design-panel"
-				@click.prevent="showDesign = !showDesign; showNotes = false">
+				@click.prevent="showDesign = !showDesign">
 				{{ t('threedviewer', 'Customize') }}
 			</button>
 			<button
@@ -191,7 +182,7 @@
 				:aria-expanded="showStats"
 				aria-controls="viewer-stats-panel"
 				:title="t('threedviewer', 'Model info')"
-				@click.prevent="showStats = !showStats; showNotes = false">
+				@click.prevent="showStats = !showStats">
 				<ViewerIcon name="statistics" :size="18" />
 			</button>
 			<button
@@ -265,14 +256,6 @@
 				@save-set="designControls.saveSet"
 				@download="downloadDesign" />
 		</div>
-
-		<LightViewerNotes v-if="hasLoaded && showNotes"
-			ref="notes"
-			:notes="linkNotes"
-			:scene="scene"
-			:model="linkModel"
-			:filename="effectiveFilename"
-			:unit="chosenUnit" />
 
 		<!-- Stats panel overlay -->
 		<div v-if="showStats && modelStats && !(scadDesign && showDesign)"
@@ -367,9 +350,6 @@ import { applyPreviewSettings } from '../utils/previewSettings.js'
 // Only an OpenSCAD design with settings needs these, so they load with the first one
 const ScadControls = defineAsyncComponent(() => import('../components/ScadControls.vue'))
 
-// Only a visitor who asks to see a model's notes needs what draws them
-const LightViewerNotes = defineAsyncComponent(() => import('../components/LightViewerNotes.vue'))
-
 /** How long a View in AR message stays, in ms; an error stays longer, to be read */
 const AR_MESSAGE_MS = { status: 6000, alert: 10000 }
 
@@ -381,7 +361,6 @@ export default {
 		ViewerIcon,
 		VariantSelect,
 		ScadControls,
-		LightViewerNotes,
 		NcProgressBar,
 		NcButton,
 	},
@@ -518,9 +497,6 @@ export default {
 			isAnimationPlaying: false,
 			// Thumbnail setting
 			enableThumbnails: true, // Default to enabled
-			// The notes a visitor with a public link may read, and whether they show
-			linkNotes: [],
-			showNotes: false,
 			savedSettings: null, // The user's own, once they arrive (previewSettings.js)
 			// Stats panel
 			showStats: false,
@@ -1048,9 +1024,7 @@ export default {
 			this.scene.traverse((child) => {
 				// A splat: its splats, and its size from the box that measures it
 				// (splats/loadSplat.js); Spark's renderer in the scene is no part of it
-				if (/^(annotation|measurement)Group$/.test(child.parent?.name)) {
-					// The notes drawn over it are no part of it either
-				} else if (child.userData?.tdvSplat) {
+				if (child.userData?.tdvSplat) {
 					splats += child.userData.tdvSplat.count
 				} else if (child.userData?.tdvBoundsProxy) {
 					box.expandByObject(child)
@@ -1157,8 +1131,6 @@ export default {
 				return
 			}
 			this.clearArMessages()
-			// The model alone goes in the room
-			this.showNotes = false
 			// The size chosen for the file, if it is still being asked for. A second tap
 			// meanwhile is the same press.
 			if (this.arWaiting) {
@@ -1218,29 +1190,6 @@ export default {
 		loadChosenUnit() {
 			this.chosenUnitLoad = this.readChosenUnit()
 			return this.chosenUnitLoad
-		},
-
-		/**
-		 * Ask for the notes shared with the model, on a public link. In Files the full viewer
-		 * shows them, and a frame on another site shows none; a splat has none.
-		 */
-		async loadLinkNotes() {
-			this.linkNotes = []
-			this.showNotes = false
-			const share = getPublicShareContext()
-			if (!share?.token || share.embed || this.linkModel?.userData?.tdvSplat) {
-				return
-			}
-			const load = this.loadSerial
-			try {
-				const { createNotesApi } = await import('../utils/notesApi.js')
-				const { notes } = await createNotesApi({ fileId: this.fileid || share.fileId, shareToken: share.token }).list()
-				if (load === this.loadSerial) {
-					this.linkNotes = notes
-				}
-			} catch (error) {
-				logger.warn('ViewerComponent', 'Could not read the model\'s notes', error)
-			}
 		},
 
 		/**
@@ -1477,7 +1426,6 @@ export default {
 				// Mark as loaded
 				this.hasLoaded = true
 				this.computeModelStats()
-				this.loadLinkNotes()
 
 				// Hide progress and tell Viewer we're done loading
 				this.updateProgress(false)
@@ -2368,7 +2316,6 @@ export default {
 				this.controls.update()
 			}
 
-			this.$refs.notes?.onFrame({ camera: this.camera, controls: this.controls, renderer: this.renderer })
 			this.renderer.render(this.scene, this.camera)
 		},
 

@@ -321,7 +321,7 @@ Adding, changing, resolving, replying to and deleting notes also shows in the Ac
 
 ### Reviewing Notes
 
-Notes work as a review of the model. Everything here is for people who may add notes to it; people who can only view the model, and visitors on a public link, see the same states and threads but cannot change them.
+Notes work as a review of the model. Everything here is for people who may add notes to it; people who can only view the model see the same states and threads but cannot change them. A public link opens the model without its notes.
 
 - **Resolve and reopen.** **Resolve** on a note marks it resolved, with who did it and when; **Reopen** puts it back. Every note starts open, those made before this feature included. A resolved note stays in the list, marked as resolved, and its marker in the scene is hidden. Tick **Show resolved notes in the scene** to draw them dimmed. Measurements and angles are notes too and can be resolved.
 - **Filter.** **All**, **Unresolved** and **Resolved** above the list each show how many notes they hold. A link to a note shows it whatever the filter says.

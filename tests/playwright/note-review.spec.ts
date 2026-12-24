@@ -1,7 +1,7 @@
 /**
  * Note review in the viewer: resolving and reopening, the filter and its counts, replies, and
  * @mentions — against a stand-in for the notes routes, so what is checked is what the viewer
- * sends and what it draws from the answers. What a public link shows is in light-viewer-notes.spec.ts. The server's side of the same is in
+ * sends and what it draws from the answers. The server's side of the same is in
  * tests/http/NoteReviewHttpTest.php and, with real notifications, tests/e2e-nextcloud.
  */
 import { test, expect, type Page, type Route } from '@playwright/test'
