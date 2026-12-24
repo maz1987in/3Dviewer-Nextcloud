@@ -16,11 +16,10 @@
 import { BufferGeometry, BufferAttribute, Group, LineSegments, MeshBasicMaterial } from 'three'
 import { findEdges } from './findEdges.js'
 import { outlinedMeshes, withinEdgeLimits } from './outlinedMeshes.js'
+import { brightness, lightIn, looksDark, mainMaterialIndex } from './surfaceTone.js'
 
 const DARK_LINE = '#16181c'
 const LIGHT_LINE = '#b4b9c2'
-/** A surface darker than this (linear light, 0 to 1) gets light lines: dark ones would not show. */
-const DARK_SURFACE = 0.08
 /** How much nearer to the camera a line is drawn than the surface it lies in, by its distance */
 const NEARER = 0.001
 
@@ -47,25 +46,6 @@ function lineMaterial(colour) {
 	}
 	material.customProgramCacheKey = () => 'tdv-edges'
 	return material
-}
-
-/**
- * @param {THREE.Color} colour - A colour, in linear light
- * @return {number} How bright it looks, 0 to 1
- */
-const brightness = ({ r, g, b }) => 0.2126 * r + 0.7152 * g + 0.0722 * b
-
-/**
- * @param {THREE.Material|THREE.Material[]} material - What a mesh is drawn with now
- * @param {number} behind - How bright the background is
- * @return {boolean} Whether what is seen there is dark
- */
-function looksDark(material, behind) {
-	const shown = Array.isArray(material) ? material[0] : material
-	// A picture, or a colour at each vertex, is taken for a light surface
-	const own = shown?.color?.isColor && !shown.map && !shown.vertexColors ? brightness(shown.color) : 1
-	const cover = shown?.transparent ? shown.opacity : 1
-	return own * cover + behind * (1 - cover) < DARK_SURFACE
 }
 
 /**
@@ -157,9 +137,11 @@ export async function drawModelEdges(scene, root, { signal, limits }) {
 	// draws it: what the model looks like now is followed here
 	group.updateMatrixWorld = () => {
 		const behind = scene.background?.isColor ? brightness(scene.background) : 1
-		for (const { object, mesh } of drawn) {
+		const lit = lightIn(scene)
+		for (const { object, mesh, main } of drawn) {
 			object.visible = isShown(mesh)
-			object.material = looksDark(mesh.material, behind) ? light : dark
+			const shown = Array.isArray(mesh.material) ? mesh.material[main] ?? mesh.material[0] : mesh.material
+			object.material = looksDark(shown, lit, behind) ? light : dark
 			if (mesh.isInstancedMesh) {
 				object.count = mesh.count
 			}
@@ -182,9 +164,10 @@ export async function drawModelEdges(scene, root, { signal, limits }) {
 			if (lines.length === 0) {
 				return
 			}
+			const main = mainMaterialIndex(geometry)
 			for (const mesh of ofShape.get(geometry)) {
 				const object = linesOn(mesh, lines, dark)
-				drawn.push({ object, mesh })
+				drawn.push({ object, mesh, main })
 				group.add(object)
 			}
 		})

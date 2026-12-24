@@ -135,6 +135,57 @@ test('a dark part has light lines, and one drawn over in another shading follows
 	expect(luminance()).toBeLessThan(0.05)
 })
 
+describe('the lines stand out from the part as it is lit', () => {
+	/** Whether a part's lines are light, as they are drawn in this scene now */
+	const lightLines = (shown) => {
+		shown.scene.updateMatrixWorld()
+		return linesIn(shown.scene)[0].material.color.r > 0.3
+	}
+	const grey = () => material({ color: 0x888888 })
+
+	test('light ones on a grey part in little light, and dark ones once there is more', async () => {
+		const mesh = new THREE.Mesh(cube(), grey())
+		const shown = sceneOf(mesh)
+		const main = new THREE.DirectionalLight(0xffffff, 1)
+		shown.scene.add(new THREE.AmbientLight(0x404040, 2), main)
+		await draw(shown)
+		expect(lightLines(shown)).toBe(true)
+		main.intensity = Math.PI
+		expect(lightLines(shown)).toBe(false)
+		main.visible = false
+		expect(lightLines(shown)).toBe(true)
+	})
+
+	test('a shading that needs no light is taken as bright as its colour', async () => {
+		const mesh = new THREE.Mesh(cube(), new THREE.MeshMatcapMaterial({ color: 0x888888 }))
+		const shown = sceneOf(mesh)
+		shown.scene.add(new THREE.AmbientLight(0x404040, 2))
+		await draw(shown)
+		expect(lightLines(shown)).toBe(false)
+		mesh.material = new THREE.MeshNormalMaterial()
+		expect(lightLines(shown)).toBe(false)
+		mesh.material = grey()
+		expect(lightLines(shown)).toBe(true)
+	})
+
+	test('a part of several colours goes by the one most of it has', async () => {
+		const [black, white] = [material({ color: 0 }), material({ color: 0xffffff })]
+		const painted = (materials) => {
+			const shape = cube()
+			shape.clearGroups()
+			shape.addGroup(0, 6, 0)
+			shape.addGroup(6, 30, 1)
+			return new THREE.Mesh(shape, materials)
+		}
+		const mostlyWhite = sceneOf(painted([black, white]))
+		await draw(mostlyWhite)
+		expect(lightLines(mostlyWhite)).toBe(false)
+		const mostlyBlack = sceneOf(painted([white, black]))
+		await draw(mostlyBlack)
+		expect(lightLines(mostlyBlack)).toBe(true)
+	})
+})
+
 test('a posed mesh, one with morph targets and one drawn many times keep their lines on them', async () => {
 	const skinned = new THREE.SkinnedMesh(cube(), material())
 	const count = skinned.geometry.attributes.position.count

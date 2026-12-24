@@ -54,7 +54,9 @@ thousandth of the way nearer to the camera, along the line of sight, so they sta
 on the screen. Moving the surface back instead (`polygonOffset`) would change the model's
 materials.
 
-Dark lines on a light part and light ones on a dark part, by the material's colour.
+Dark lines on a light part and light ones on a dark part, by the colour most of the part has and
+how much light there is (`edges/surfaceTone.js`). A grey part in a dim preset shows nearly black,
+where dark lines are lost.
 
 Compare draws them on both models, except on the see-through ghost of Overlay, which is there to
 be looked through.

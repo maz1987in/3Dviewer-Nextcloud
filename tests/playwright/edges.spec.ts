@@ -146,6 +146,70 @@ test('isolating a part inside another leaves no edges of the one around it', asy
 	expect(errors).toEqual([])
 })
 
+/**
+ * How much each edge between two faces one sees stands out from the faces: the contrast
+ * ratio of its pixels with the line and without, the best near its middle. The outline of
+ * the part is left out, as it stands out from the background anyway.
+ */
+const contrasts = (page: Page, lite: boolean) => page.evaluate((isLite) => {
+	const viewer = isLite
+		? (document.querySelector('#threedviewer-public') as any)._vnode.component.subTree.component.proxy
+		: (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer
+	const { scene } = viewer
+	const renderer = viewer.renderer
+	const camera = isLite ? viewer.camera : viewer.camera.camera.value
+	const group = scene.children.find((child: any) => child.name === 'model-edges')
+	const gl = renderer.getContext()
+	const [width, height] = [gl.drawingBufferWidth, gl.drawingBufferHeight]
+	const picture = (shown: boolean) => {
+		group.visible = shown
+		renderer.render(scene, camera)
+		const pixels = new Uint8Array(width * height * 4)
+		gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+		return pixels
+	}
+	const [without, withThem] = [picture(false), picture(true)]
+	const light = (pixels: Uint8Array, at: number) => [0.2126, 0.7152, 0.0722].reduce((sum, share, i) => {
+		const c = pixels[at + i] / 255
+		return sum + share * (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+	}, 0)
+
+	const line = group.children[0]
+	const { position } = line.geometry.attributes
+	const corner = (i: number) => camera.position.clone().fromBufferAttribute(position, line.geometry.index.getX(i)).applyMatrix4(line.matrixWorld)
+	const ends = Array.from({ length: line.geometry.index.count }, (_, i) => corner(i))
+	const centre = ends.reduce((sum, end) => sum.add(end), camera.position.clone().set(0, 0, 0)).divideScalar(ends.length)
+	const found: number[] = []
+	for (let i = 0; i < ends.length; i += 2) {
+		const middle = ends[i].clone().add(ends[i + 1]).divideScalar(2)
+		const toCamera = camera.position.clone().sub(middle)
+		// The two faces of a cube meeting in an edge face the ways its middle lies from the centre
+		const out = middle.clone().sub(centre).toArray()
+		if (!out.every((n: number, axis: number) => Math.abs(n) < 1e-3 || n * toCamera.toArray()[axis] > 0)) continue
+		const at = middle.project(camera)
+		const [px, py] = [Math.round((at.x + 1) / 2 * width), Math.round((at.y + 1) / 2 * height)]
+		let best = 1
+		for (let y = py - 3; y <= py + 3; y++) {
+			for (let x = px - 3; x <= px + 3; x++) {
+				const [a, b] = [light(without, (y * width + x) * 4), light(withThem, (y * width + x) * 4)]
+				best = Math.max(best, (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05))
+			}
+		}
+		found.push(best)
+	}
+	return found
+}, lite)
+
+for (const lite of [false, true]) {
+	test(`they stand out from a part with no colour of its own, in the ${lite ? 'light' : 'full'} viewer`, async ({ page }) => {
+		await open(page, CUBE_STEP, lite ? { user: null, publicToken: 'share', lite, openPanel: false } : { openPanel: false })
+		await expect.poll(() => edges(page, lite)).toEqual([12])
+		const between = await contrasts(page, lite)
+		expect(between).toHaveLength(3)
+		expect(Math.min(...between)).toBeGreaterThan(1.8)
+	})
+}
+
 /** A square sheet of 2 x cells x cells triangles as a binary STL: more than are worked out on the page. */
 function sheet(cells: number): Buffer {
 	const stl = Buffer.alloc(84 + cells * cells * 100)
