@@ -1331,6 +1331,19 @@ OC.L10N.register(
     "Click the wall or the rim of a round hole or shaft." : "둥근 구멍이나 축의 벽면 또는 가장자리를 클릭하세요.",
     "No round hole or shaft found there. Click its wall or its rim." : "그 위치에서 둥근 구멍이나 축을 찾지 못했습니다. 벽면이나 가장자리를 클릭하세요.",
     "To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre." : "둥근 구멍이나 축의 크기를 읽으려면 지름으로 전환하고 벽면이나 가장자리를 클릭하세요. 그런 다음 중심에서부터 측정할 수 있습니다.",
-    "Snap to corners and edges" : "모서리와 가장자리에 맞추기"
+    "Snap to corners and edges" : "모서리와 가장자리에 맞추기",
+    "Walk" : "둘러보기",
+    "Stop walking" : "둘러보기 끝내기",
+    "Speed" : "속도",
+    "Move forward" : "앞으로 이동",
+    "Move back" : "뒤로 이동",
+    "Move left" : "왼쪽으로 이동",
+    "Move right" : "오른쪽으로 이동",
+    "Move up" : "위로 이동",
+    "Move down" : "아래로 이동",
+    "Look around from inside, and move through the model" : "안에서 주위를 보고 모델 속을 이동합니다",
+    "Drag with one finger to look around, and with two to move." : "한 손가락으로 드래그하면 주위를 보고, 두 손가락으로 드래그하면 이동합니다.",
+    "Drag to look around. Move with {keys} or the arrow keys, {down} and {up} go down and up, and Shift is faster. Esc stops." : "드래그하여 주위를 봅니다. {keys} 또는 화살표 키로 이동하고, {down}와 {up}로 내려가고 올라가며, Shift로 더 빨리 움직입니다. Esc로 끝냅니다.",
+    "For buildings, scans and splats: look around from inside. Drag to look around, and move with W A S D or the arrow keys, Q and E for down and up, and Shift for faster. On a touch screen, one finger looks around and two fingers move. Esc stops." : "건물, 스캔, 스플랫용: 안에서 주위를 둘러봅니다. 드래그하여 주위를 보고, W A S D 또는 화살표 키로 이동하고, Q와 E로 내려가고 올라가며, Shift로 더 빨리 움직입니다. 터치스크린에서는 한 손가락으로 주위를 보고 두 손가락으로 이동합니다. Esc로 끝냅니다."
 },
 "nplurals=1; plural=0;");

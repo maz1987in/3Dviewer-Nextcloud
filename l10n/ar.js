@@ -1331,6 +1331,19 @@ OC.L10N.register(
     "Click the wall or the rim of a round hole or shaft." : "انقر على جدار ثقب مستدير أو عمود مستدير أو على حافته.",
     "No round hole or shaft found there. Click its wall or its rim." : "لم يُعثر على ثقب أو عمود مستدير هناك. انقر على جداره أو حافته.",
     "To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre." : "لقراءة مقاس ثقب أو عمود مستدير، انتقل إلى القطر وانقر على جداره أو حافته. يمكنك بعد ذلك القياس من مركزه.",
-    "Snap to corners and edges" : "الانجذاب إلى الزوايا والحواف"
+    "Snap to corners and edges" : "الانجذاب إلى الزوايا والحواف",
+    "Walk" : "تجوّل",
+    "Stop walking" : "إيقاف التجوّل",
+    "Speed" : "السرعة",
+    "Move forward" : "التحرك إلى الأمام",
+    "Move back" : "التحرك إلى الخلف",
+    "Move left" : "التحرك إلى اليسار",
+    "Move right" : "التحرك إلى اليمين",
+    "Move up" : "التحرك إلى الأعلى",
+    "Move down" : "التحرك إلى الأسفل",
+    "Look around from inside, and move through the model" : "النظر حولك من الداخل والتحرك عبر النموذج",
+    "Drag with one finger to look around, and with two to move." : "اسحب بإصبع واحد للنظر حولك، وبإصبعين للتحرك.",
+    "Drag to look around. Move with {keys} or the arrow keys, {down} and {up} go down and up, and Shift is faster. Esc stops." : "اسحب للنظر حولك. تحرّك بالمفاتيح {keys} أو بمفاتيح الأسهم، و{down} و{up} للنزول والصعود، وShift للإسراع. Esc للإيقاف.",
+    "For buildings, scans and splats: look around from inside. Drag to look around, and move with W A S D or the arrow keys, Q and E for down and up, and Shift for faster. On a touch screen, one finger looks around and two fingers move. Esc stops." : "للمباني والمسوح الضوئية والسبلات: انظر حولك من الداخل. اسحب للنظر حولك، وتحرّك بالمفاتيح W A S D أو بمفاتيح الأسهم، وQ وE للنزول والصعود، وShift للإسراع. على شاشة اللمس، إصبع واحد للنظر حولك وإصبعان للتحرك. Esc للإيقاف."
 },
 "nplurals=6; plural=n==0?0:n==1?1:n==2?2:n%100>=3 && n%100<=10?3:n%100>=11 && n%100<=99?4:5;");

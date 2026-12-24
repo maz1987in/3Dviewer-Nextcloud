@@ -1069,11 +1069,16 @@
 			</div>
 		</div>
 
-		<!-- Circular 3D Controller -->
+		<WalkCard v-if="walker"
+			:walker="walker"
+			:isOffset="toolsPanelOpen && !isMobile"
+			@close="toggleWalk" />
+
+		<!-- Circular 3D Controller: not while walking, as its ring turns the model -->
 		<CircularController
 			:main-camera="camera.camera.value"
 			:main-controls="camera.controls.value"
-			:visible="showController"
+			:visible="showController && !walker"
 			:persist-position="persistControllerPosition"
 			:is-mobile="isMobile"
 			:panOnly="slidesOnly"
@@ -1111,6 +1116,7 @@ import { graphicsError, isModelError } from '../utils/error-handler.js'
 import { useElementHeight } from '../composables/useElementHeight.js'
 import { useComparison, MULTI_FILE_FORMATS } from '../composables/useComparison.js'
 import { useTurntable } from '../composables/useTurntable.js'
+import { useWalk } from '../composables/useWalk.js'
 import { saveFolder } from '../utils/turntable.js'
 import { ExportSaveError, exportSaveErrorMessage } from '../utils/exportErrors.js'
 import { listVersions, formatVersionDate } from '../utils/fileVersions.js'
@@ -1211,6 +1217,8 @@ export default {
 		UndrawnStats: defineAsyncComponent(() => import('./UndrawnStats.vue')),
 		// Loaded the first time someone records a turntable
 		TurntableDialog: defineAsyncComponent(() => import('./TurntableDialog.vue')),
+		// Loaded the first time someone walks through a building or a scan
+		WalkCard: defineAsyncComponent(() => import('./WalkCard.vue')),
 		// Review of a note — its filter, its thread, and the field that offers people to
 		// mention — loads when a notes panel opens
 		NoteReviewBar: defineAsyncComponent(() => import('./NoteReviewBar.vue')),
@@ -1260,7 +1268,7 @@ export default {
 	// Declared and never sent is as misleading as sent and never declared: nine of these
 	// named toolbar actions the viewer stopped emitting long ago, and among them sat the
 	// three mode toggles it did send and nothing received.
-	emits: ['model-loaded', 'error', 'measurement-active', 'annotation-active', 'comparison-active', 'print-check-active', 'cycle-performance-mode', 'push-toast', 'loading-state-changed', 'fps-updated', 'animations-initialized', 'view-applied', 'edgesFitChanged', 'point-cloud-changed', 'splat-changed', 'variant-changed', 'design-changed', 'parts-ready', 'ar-path-changed', 'ar-state-changed', 'cache-stats-changed', 'vrStateChanged', 'vrSupportChanged', 'export-save-changed', 'download-allowed-changed', 'exportUpChanged'],
+	emits: ['model-loaded', 'error', 'measurement-active', 'annotation-active', 'comparison-active', 'print-check-active', 'cycle-performance-mode', 'push-toast', 'loading-state-changed', 'fps-updated', 'animations-initialized', 'view-applied', 'edgesFitChanged', 'point-cloud-changed', 'splat-changed', 'variant-changed', 'design-changed', 'parts-ready', 'ar-path-changed', 'ar-state-changed', 'cache-stats-changed', 'vrStateChanged', 'vrSupportChanged', 'export-save-changed', 'download-allowed-changed', 'exportUpChanged', 'walkChanged'],
 	setup(props, { emit }) {
 		// Refs
 		const container = ref(null)
@@ -2611,6 +2619,7 @@ export default {
 			|| Boolean(animation.mixer.value && animation.isPlaying.value)
 			|| Boolean(comparison.comparisonMixer.value)
 			|| camera.autoRotate.value
+			|| walk.moving()
 			|| Boolean(splatHost?.busy)
 			// A frame left out on purpose would read as a slow one
 			|| slowModel.measuring()
@@ -2669,6 +2678,7 @@ export default {
 				return
 			}
 
+			walk.frame(step)
 			// Update controls
 			camera.updateControls()
 
@@ -3604,6 +3614,24 @@ export default {
 				turntableOpen.value = true
 			}
 		}
+		// Walk: looking around from inside. Whatever else needs the camera ends it
+		const walk = useWalk({
+			camera,
+			modelRoot,
+			millimetresPerUnit: modelMillimetresPerUnit,
+			isComparing: () => comparison.comparisonMode.value,
+			isBusy: () => webxr.isSessionActive.value || viewInAR.state.value === 'active' || turntableOpen.value
+				|| camera.autoRotate.value || camera.cameraType.value === 'orthographic' || transformGizmo.isActive.value,
+			notify,
+			t,
+		})
+		watch([walk.offered, walk.active], ([offered, active]) => emit('walkChanged', { offered, active }), { immediate: true })
+		const toggleCameraProjection = () => {
+			// How large the other view shows the model comes from the point turned round, which Walk keeps close
+			walk.stop()
+			camera.toggleCameraProjection()
+		}
+
 		// "Save next to the model" for an export: only for someone logged in who may add
 		// files to the model's folder, asked once per folder (a read-only share has no C)
 		const canSaveExport = ref(false)
@@ -6174,6 +6202,7 @@ export default {
 			printCheckGone = true
 			printCheck.value?.dispose()
 			turntable.dispose()
+			walk.stop()
 			scadDesign.dispose()
 			versionListing?.abort()
 			renderer.value?.domElement?.removeEventListener('pointermove', onPrintCheckHover)
@@ -6339,6 +6368,8 @@ export default {
 			turntableFolder,
 			turntableModelName,
 			openTurntable,
+			walker: walk.walker,
+			toggleWalk: walk.toggle,
 			onTurntableSaved,
 			onTurntableSaveFailed,
 			onTurntableRecordFailed,
@@ -6464,7 +6495,7 @@ export default {
 			getStageText,
 			formatFileSize,
 			toggleAutoRotate: camera.toggleAutoRotate,
-			toggleCameraProjection: camera.toggleCameraProjection,
+			toggleCameraProjection,
 			resetView,
 			fitToView,
 			getShareableViewLink,

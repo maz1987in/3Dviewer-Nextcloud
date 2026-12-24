@@ -119,6 +119,14 @@ export function useBookmarks() {
 		if (ctrl && bookmark.target) {
 			ctrl.target.set(bookmark.target.x, bookmark.target.y, bookmark.target.z)
 			ctrl.update()
+			// The fit drew from and to what suits its own distance: seen from inside a building,
+			// the walls close by would be missing
+			const distance = cam.position.distanceTo(ctrl.target)
+			if (distance > 0 && !cam.isOrthographicCamera) {
+				cam.near = Math.min(cam.near, distance / 100)
+				cam.far = Math.max(cam.far, distance * 100)
+				cam.updateProjectionMatrix()
+			}
 		}
 
 		logger.info('useBookmarks', 'Bookmark loaded', { name: bookmark.name })

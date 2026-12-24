@@ -1510,7 +1510,20 @@
     "Click the wall or the rim of a round hole or shaft.": "Cliquez sur la paroi ou le bord d’un trou ou d’un arbre rond.",
     "No round hole or shaft found there. Click its wall or its rim.": "Aucun trou ou arbre rond trouvé à cet endroit. Cliquez sur sa paroi ou son bord.",
     "To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre.": "Pour lire la taille d’un trou ou d’un arbre rond, passez à Diamètre et cliquez sur sa paroi ou son bord. Vous pouvez ensuite mesurer depuis son centre.",
-    "Snap to corners and edges": "S’accrocher aux coins et aux arêtes"
+    "Snap to corners and edges": "S’accrocher aux coins et aux arêtes",
+    "Walk": "Visiter",
+    "Stop walking": "Arrêter la visite",
+    "Speed": "Vitesse",
+    "Move forward": "Avancer",
+    "Move back": "Reculer",
+    "Move left": "Aller à gauche",
+    "Move right": "Aller à droite",
+    "Move up": "Monter",
+    "Move down": "Descendre",
+    "Look around from inside, and move through the model": "Regarder autour de soi depuis l’intérieur et se déplacer dans le modèle",
+    "Drag with one finger to look around, and with two to move.": "Faites glisser un doigt pour regarder autour de vous, et deux pour vous déplacer.",
+    "Drag to look around. Move with {keys} or the arrow keys, {down} and {up} go down and up, and Shift is faster. Esc stops.": "Faites glisser pour regarder autour de vous. Déplacez-vous avec {keys} ou les touches fléchées ; {down} et {up} font descendre et monter, et Maj accélère. Échap arrête la visite.",
+    "For buildings, scans and splats: look around from inside. Drag to look around, and move with W A S D or the arrow keys, Q and E for down and up, and Shift for faster. On a touch screen, one finger looks around and two fingers move. Esc stops.": "Pour les bâtiments, les scans et les splats : regardez autour de vous depuis l’intérieur. Faites glisser pour regarder autour de vous et déplacez-vous avec les touches fléchées ou les lettres indiquées sur les boutons, qui servent aussi à descendre et à monter, et Maj pour aller plus vite. Sur un écran tactile, un doigt sert à regarder et deux doigts à se déplacer. Échap arrête la visite."
   },
   "pluralForm": "nplurals=3; plural=(n == 0 || n == 1) ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;"
 }

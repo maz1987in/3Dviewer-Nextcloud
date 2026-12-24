@@ -89,6 +89,16 @@
 									<ViewerIcon class="tool-icon" name="projection" :size="17" />
 									<span class="tool-label">{{ cameraType === 'perspective' ? t('threedviewer', 'Perspective') : t('threedviewer', 'Orthographic') }}</span>
 								</button>
+								<button v-if="walk.offered"
+									class="tool-btn"
+									:class="{ active: walk.active }"
+									:aria-pressed="walk.active ? 'true' : 'false'"
+									:title="t('threedviewer', 'Look around from inside, and move through the model')"
+									@click="emit('toggleWalk')">
+									<ViewerIcon class="tool-icon" name="walk" :size="17" />
+									<span class="tool-label">{{ t('threedviewer', 'Walk') }}</span>
+									<span v-if="walk.active" class="active-badge">{{ t('threedviewer', 'Active') }}</span>
+								</button>
 								<!-- Copies a link that reopens the model as it is shown now: camera,
 								     shading, lighting, cut and exploded view (utils/viewLink.js).
 								     Feedback is surfaced via a toast, not inline. -->
@@ -978,6 +988,8 @@ export default {
 		// View props
 		autoRotate: { type: Boolean, default: false },
 		cameraType: { type: String, default: 'perspective' },
+		// Whether Walk is offered for the model, and whether it is on (useWalk)
+		walk: { type: Object, default: () => ({ offered: false, active: false }) },
 
 		// Scene props
 		grid: { type: Boolean, default: true },
@@ -1112,6 +1124,7 @@ export default {
 		'fit-to-view',
 		'toggle-auto-rotate',
 		'toggle-projection',
+		'toggleWalk',
 		'copy-view-link',
 		'copy-bookmark-link',
 		'copy-public-view-link',

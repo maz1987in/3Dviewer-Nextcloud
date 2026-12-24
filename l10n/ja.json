@@ -1420,7 +1420,20 @@
     "Click the wall or the rim of a round hole or shaft.": "丸い穴または軸の壁面か縁をクリックしてください。",
     "No round hole or shaft found there. Click its wall or its rim.": "そこに丸い穴や軸は見つかりませんでした。壁面か縁をクリックしてください。",
     "To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre.": "丸い穴や軸の大きさを読み取るには、直径に切り替えて壁面か縁をクリックします。その後、中心から測定できます。",
-    "Snap to corners and edges": "角や辺に吸着"
+    "Snap to corners and edges": "角や辺に吸着",
+    "Walk": "ウォーク",
+    "Stop walking": "ウォークを終了",
+    "Speed": "速度",
+    "Move forward": "前へ移動",
+    "Move back": "後ろへ移動",
+    "Move left": "左へ移動",
+    "Move right": "右へ移動",
+    "Move up": "上へ移動",
+    "Move down": "下へ移動",
+    "Look around from inside, and move through the model": "内側から見回し、モデルの中を移動します",
+    "Drag with one finger to look around, and with two to move.": "1 本指でドラッグすると見回し、2 本指でドラッグすると移動します。",
+    "Drag to look around. Move with {keys} or the arrow keys, {down} and {up} go down and up, and Shift is faster. Esc stops.": "ドラッグで見回します。{keys} または矢印キーで移動、{down} と {up} で下と上へ、Shift で速くなります。Esc で終了します。",
+    "For buildings, scans and splats: look around from inside. Drag to look around, and move with W A S D or the arrow keys, Q and E for down and up, and Shift for faster. On a touch screen, one finger looks around and two fingers move. Esc stops.": "建物、スキャン、スプラット向け: 内側から見回せます。ドラッグで見回し、W A S D または矢印キーで移動、Q と E で下と上へ、Shift で速くなります。タッチスクリーンでは 1 本指で見回し、2 本指で移動します。Esc で終了します。"
   },
   "pluralForm": "nplurals=1; plural=0;"
 }

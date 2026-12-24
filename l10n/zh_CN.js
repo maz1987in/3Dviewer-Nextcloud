@@ -1331,6 +1331,19 @@ OC.L10N.register(
     "Click the wall or the rim of a round hole or shaft." : "点击圆孔或圆轴的侧壁或边缘。",
     "No round hole or shaft found there. Click its wall or its rim." : "此处未找到圆孔或圆轴。请点击其侧壁或边缘。",
     "To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre." : "要读取圆孔或圆轴的尺寸，请切换到“直径”，然后点击其侧壁或边缘。之后可以从其中心开始测量。",
-    "Snap to corners and edges" : "吸附到角点和边"
+    "Snap to corners and edges" : "吸附到角点和边",
+    "Walk" : "漫游",
+    "Stop walking" : "停止漫游",
+    "Speed" : "速度",
+    "Move forward" : "向前移动",
+    "Move back" : "向后移动",
+    "Move left" : "向左移动",
+    "Move right" : "向右移动",
+    "Move up" : "向上移动",
+    "Move down" : "向下移动",
+    "Look around from inside, and move through the model" : "从内部环顾四周，并在模型中移动",
+    "Drag with one finger to look around, and with two to move." : "单指拖动可环顾四周，双指拖动可移动。",
+    "Drag to look around. Move with {keys} or the arrow keys, {down} and {up} go down and up, and Shift is faster. Esc stops." : "拖动可环顾四周。使用 {keys} 或方向键移动，{down} 和 {up} 下降和上升，按住 Shift 更快。Esc 停止。",
+    "For buildings, scans and splats: look around from inside. Drag to look around, and move with W A S D or the arrow keys, Q and E for down and up, and Shift for faster. On a touch screen, one finger looks around and two fingers move. Esc stops." : "适用于建筑、扫描和泼溅：从内部环顾四周。拖动可环顾四周，使用 W A S D 或方向键移动，Q 和 E 下降和上升，按住 Shift 更快。在触摸屏上，单指环顾，双指移动。Esc 停止。"
 },
 "nplurals=1; plural=0;");

@@ -1331,6 +1331,19 @@ OC.L10N.register(
     "Click the wall or the rim of a round hole or shaft." : "Haga clic en la pared o el borde de un agujero o eje redondo.",
     "No round hole or shaft found there. Click its wall or its rim." : "No se encontró ningún agujero o eje redondo ahí. Haga clic en su pared o en su borde.",
     "To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre." : "Para conocer el tamaño de un agujero o eje redondo, cambie a Diámetro y haga clic en su pared o en su borde. Después puede medir desde su centro.",
-    "Snap to corners and edges" : "Ajustar a las esquinas y los bordes"
+    "Snap to corners and edges" : "Ajustar a las esquinas y los bordes",
+    "Walk" : "Recorrer",
+    "Stop walking" : "Dejar de recorrer",
+    "Speed" : "Velocidad",
+    "Move forward" : "Avanzar",
+    "Move back" : "Retroceder",
+    "Move left" : "Mover a la izquierda",
+    "Move right" : "Mover a la derecha",
+    "Move up" : "Subir",
+    "Move down" : "Bajar",
+    "Look around from inside, and move through the model" : "Mirar alrededor desde dentro y moverse por el modelo",
+    "Drag with one finger to look around, and with two to move." : "Arrastre con un dedo para mirar alrededor y con dos para moverse.",
+    "Drag to look around. Move with {keys} or the arrow keys, {down} and {up} go down and up, and Shift is faster. Esc stops." : "Arrastre para mirar alrededor. Muévase con {keys} o las teclas de flecha; {down} y {up} bajan y suben, y Mayús va más rápido. Esc termina.",
+    "For buildings, scans and splats: look around from inside. Drag to look around, and move with W A S D or the arrow keys, Q and E for down and up, and Shift for faster. On a touch screen, one finger looks around and two fingers move. Esc stops." : "Para edificios, escaneos y splats: mire alrededor desde dentro. Arrastre para mirar alrededor y muévase con W A S D o las teclas de flecha, Q y E para bajar y subir, y Mayús para ir más rápido. En una pantalla táctil, un dedo mira alrededor y dos dedos mueven. Esc termina."
 },
 "nplurals=2; plural=(n != 1);");

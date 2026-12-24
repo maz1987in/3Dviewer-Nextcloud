@@ -1331,6 +1331,19 @@ OC.L10N.register(
     "Click the wall or the rim of a round hole or shaft." : "Clique na parede ou na borda de um furo ou eixo redondo.",
     "No round hole or shaft found there. Click its wall or its rim." : "Nenhum furo ou eixo redondo encontrado ali. Clique na parede ou na borda dele.",
     "To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre." : "Para ler o tamanho de um furo ou eixo redondo, mude para Diâmetro e clique na parede ou na borda dele. Depois você pode medir a partir do centro dele.",
-    "Snap to corners and edges" : "Encaixar nos cantos e nas arestas"
+    "Snap to corners and edges" : "Encaixar nos cantos e nas arestas",
+    "Walk" : "Percorrer",
+    "Stop walking" : "Parar de percorrer",
+    "Speed" : "Velocidade",
+    "Move forward" : "Mover para a frente",
+    "Move back" : "Mover para trás",
+    "Move left" : "Mover para a esquerda",
+    "Move right" : "Mover para a direita",
+    "Move up" : "Mover para cima",
+    "Move down" : "Mover para baixo",
+    "Look around from inside, and move through the model" : "Olhar ao redor por dentro e se mover pelo modelo",
+    "Drag with one finger to look around, and with two to move." : "Arraste com um dedo para olhar ao redor e com dois para se mover.",
+    "Drag to look around. Move with {keys} or the arrow keys, {down} and {up} go down and up, and Shift is faster. Esc stops." : "Arraste para olhar ao redor. Mova-se com {keys} ou as setas; {down} e {up} descem e sobem, e Shift vai mais rápido. Esc encerra.",
+    "For buildings, scans and splats: look around from inside. Drag to look around, and move with W A S D or the arrow keys, Q and E for down and up, and Shift for faster. On a touch screen, one finger looks around and two fingers move. Esc stops." : "Para edifícios, escaneamentos e splats: olhe ao redor por dentro. Arraste para olhar ao redor e mova-se com W A S D ou as setas, Q e E para descer e subir, e Shift para ir mais rápido. Em uma tela sensível ao toque, um dedo olha ao redor e dois dedos movem. Esc encerra."
 },
 "nplurals=3; plural=(n == 0 || n == 1) ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;");

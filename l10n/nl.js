@@ -1331,6 +1331,19 @@ OC.L10N.register(
     "Click the wall or the rim of a round hole or shaft." : "Klik op de wand of de rand van een rond gat of een ronde as.",
     "No round hole or shaft found there. Click its wall or its rim." : "Daar is geen rond gat of ronde as gevonden. Klik op de wand of de rand ervan.",
     "To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre." : "Om de maat van een rond gat of een ronde as af te lezen, schakel je over op Diameter en klik je op de wand of de rand ervan. Daarna kun je vanaf het middelpunt meten.",
-    "Snap to corners and edges" : "Vastklikken op hoeken en randen"
+    "Snap to corners and edges" : "Vastklikken op hoeken en randen",
+    "Walk" : "Rondlopen",
+    "Stop walking" : "Stoppen met rondlopen",
+    "Speed" : "Snelheid",
+    "Move forward" : "Vooruit bewegen",
+    "Move back" : "Achteruit bewegen",
+    "Move left" : "Naar links bewegen",
+    "Move right" : "Naar rechts bewegen",
+    "Move up" : "Omhoog bewegen",
+    "Move down" : "Omlaag bewegen",
+    "Look around from inside, and move through the model" : "Van binnen rondkijken en door het model bewegen",
+    "Drag with one finger to look around, and with two to move." : "Sleep met één vinger om rond te kijken en met twee om te bewegen.",
+    "Drag to look around. Move with {keys} or the arrow keys, {down} and {up} go down and up, and Shift is faster. Esc stops." : "Sleep om rond te kijken. Beweeg met {keys} of de pijltjestoetsen, {down} en {up} gaan omlaag en omhoog, en met Shift gaat het sneller. Esc stopt.",
+    "For buildings, scans and splats: look around from inside. Drag to look around, and move with W A S D or the arrow keys, Q and E for down and up, and Shift for faster. On a touch screen, one finger looks around and two fingers move. Esc stops." : "Voor gebouwen, scans en splats: kijk van binnen rond. Sleep om rond te kijken en beweeg met W A S D of de pijltjestoetsen, Q en E voor omlaag en omhoog, en Shift voor sneller. Op een aanraakscherm kijk je met één vinger rond en beweeg je met twee vingers. Esc stopt."
 },
 "nplurals=2; plural=(n != 1);");

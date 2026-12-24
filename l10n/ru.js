@@ -1331,6 +1331,19 @@ OC.L10N.register(
     "Click the wall or the rim of a round hole or shaft." : "Щёлкните по стенке или кромке круглого отверстия или вала.",
     "No round hole or shaft found there. Click its wall or its rim." : "Круглое отверстие или вал там не найдены. Щёлкните по стенке или кромке.",
     "To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre." : "Чтобы узнать размер круглого отверстия или вала, переключитесь на «Диаметр» и щёлкните по стенке или кромке. После этого можно измерять от центра.",
-    "Snap to corners and edges" : "Привязка к углам и рёбрам"
+    "Snap to corners and edges" : "Привязка к углам и рёбрам",
+    "Walk" : "Прогулка",
+    "Stop walking" : "Закончить прогулку",
+    "Speed" : "Скорость",
+    "Move forward" : "Вперёд",
+    "Move back" : "Назад",
+    "Move left" : "Влево",
+    "Move right" : "Вправо",
+    "Move up" : "Вверх",
+    "Move down" : "Вниз",
+    "Look around from inside, and move through the model" : "Осмотреться изнутри и перемещаться по модели",
+    "Drag with one finger to look around, and with two to move." : "Проведите одним пальцем, чтобы осмотреться, и двумя, чтобы перемещаться.",
+    "Drag to look around. Move with {keys} or the arrow keys, {down} and {up} go down and up, and Shift is faster. Esc stops." : "Перетаскивайте, чтобы осмотреться. Перемещайтесь клавишами {keys} или стрелками; {down} и {up} — вниз и вверх, Shift — быстрее. Esc завершает прогулку.",
+    "For buildings, scans and splats: look around from inside. Drag to look around, and move with W A S D or the arrow keys, Q and E for down and up, and Shift for faster. On a touch screen, one finger looks around and two fingers move. Esc stops." : "Для зданий, сканов и сплатов: осмотритесь изнутри. Перетаскивайте, чтобы осмотреться, и перемещайтесь клавишами W A S D или стрелками; Q и E — вниз и вверх, Shift — быстрее. На сенсорном экране один палец поворачивает взгляд, а два перемещают. Esc завершает прогулку."
 },
 "nplurals=4; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : n%10==0 || (n%10>=5 && n%10<=9) || (n%100>=11 && n%100<=14)? 2 : 3);");
