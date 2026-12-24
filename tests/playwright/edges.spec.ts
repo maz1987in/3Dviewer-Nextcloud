@@ -114,6 +114,35 @@ test('they go where the part goes, and hide with it', async ({ page }) => {
 	await expect.poll(() => edges(page)).toEqual([])
 })
 
+/** A square sheet of 2 x cells x cells triangles as a binary STL: more than are worked out on the page. */
+function sheet(cells: number): Buffer {
+	const stl = Buffer.alloc(84 + cells * cells * 100)
+	stl.writeUInt32LE(cells * cells * 2, 80)
+	let at = 84
+	for (let x = 0; x < cells; x++) {
+		for (let y = 0; y < cells; y++) {
+			for (const corners of [[[0, 0], [1, 0], [1, 1]], [[0, 0], [1, 1], [0, 1]]]) {
+				corners.forEach(([dx, dy], i) => {
+					stl.writeFloatLE(x + dx, at + 12 + i * 12)
+					stl.writeFloatLE(y + dy, at + 16 + i * 12)
+				})
+				at += 50
+			}
+		}
+	}
+	return stl
+}
+
+test('a large model\'s edges are found by the worker', async ({ page }) => {
+	const workers: string[] = []
+	page.on('worker', (worker) => workers.push(worker.url()))
+	const { errors } = await open(page, { id: 7803, name: 'sheet.stl', body: sheet(120) }, { query: `view=${link({ b: 1 })}` })
+	// The outline of the sheet, a line a cell
+	await expect.poll(() => edges(page), { timeout: 15000 }).toEqual([480])
+	expect(workers.filter((url) => /edges-worker-/.test(url))).toHaveLength(1)
+	expect(errors).toEqual([])
+})
+
 test('an exported part has no edges in it', async ({ page }) => {
 	await open(page, CUBE_STEP)
 	await expect.poll(() => edges(page)).toEqual([12])
