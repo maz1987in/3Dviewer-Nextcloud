@@ -152,6 +152,9 @@ class CompanionAudienceTest extends TestCase
     private function shareWithBob(Node $node, int $permissions): IShare
     {
         $manager = Server::get(ShareManager::class);
+        // Signed in as who shares, as a request would be: the Activity app looks the file up
+        // among the files of who is signed in, and its error keeps the share from being accepted
+        Server::get(IUserSession::class)->setUser($this->alice);
 
         return $manager->createShare($manager->newShare()
             ->setNode($node)
@@ -165,6 +168,7 @@ class CompanionAudienceTest extends TestCase
     private function link(Node $node, IUser $by): string
     {
         $manager = Server::get(ShareManager::class);
+        Server::get(IUserSession::class)->setUser($by);
 
         return $manager->createShare($manager->newShare()
             ->setNode($node)
