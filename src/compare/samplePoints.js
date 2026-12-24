@@ -13,6 +13,7 @@
  */
 
 import * as THREE from 'three'
+import { isDrafting } from '../drawings/drawing.js'
 import { isHelperMesh } from '../utils/modelScaleUtils.js'
 
 /**
@@ -30,7 +31,7 @@ function random(seed) {
 	}
 }
 
-const isOverlay = (object) => object.userData?.viewerOverlay || isHelperMesh(object)
+const isOverlay = (object) => object.userData?.viewerOverlay || isHelperMesh(object) || isDrafting(object)
 
 /**
  * @param {THREE.Object3D} root - The model

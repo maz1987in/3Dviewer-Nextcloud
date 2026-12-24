@@ -1269,6 +1269,17 @@ OC.L10N.register(
     "_%n part is in another file and is not shown_::_%n parts are in other files and are not shown_" : ["%n część znajduje się w innym pliku i nie jest pokazana","%n części znajdują się w innych plikach i nie są pokazane","%n części znajduje się w innych plikach i nie jest pokazanych","%n części znajduje się w innych plikach i nie jest pokazanych"],
     "This FreeCAD document is made of parts kept in other files, which the viewer does not open." : "Ten dokument FreeCAD składa się z części zapisanych w innych plikach, których przeglądarka nie otwiera.",
     "_%n object has no display mesh and is not shown. Open the file in Rhino in a shaded view and save it without “Save small” to include it._::_%n objects have no display mesh and are not shown. Open the file in Rhino in a shaded view and save it without “Save small” to include them._" : ["%n obiekt nie ma siatki wyświetlania i nie jest pokazany. Aby go uwzględnić, otwórz plik w programie Rhino w widoku cieniowanym i zapisz go bez opcji „Save small”.","%n obiekty nie mają siatki wyświetlania i nie są pokazane. Aby je uwzględnić, otwórz plik w programie Rhino w widoku cieniowanym i zapisz go bez opcji „Save small”.","%n obiektów nie ma siatki wyświetlania i nie jest pokazanych. Aby je uwzględnić, otwórz plik w programie Rhino w widoku cieniowanym i zapisz go bez opcji „Save small”.","%n obiektu nie ma siatki wyświetlania i nie jest pokazanych. Aby je uwzględnić, otwórz plik w programie Rhino w widoku cieniowanym i zapisz go bez opcji „Save small”."],
-    "This 3DM file was saved without display meshes, so there is nothing to show. Open it in Rhino in a shaded view and save it without “Save small”." : "Ten plik 3DM zapisano bez siatek wyświetlania, więc nie ma czego pokazać. Otwórz go w programie Rhino w widoku cieniowanym i zapisz bez opcji „Save small”."
+    "This 3DM file was saved without display meshes, so there is nothing to show. Open it in Rhino in a shaded view and save it without “Save small”." : "Ten plik 3DM zapisano bez siatek wyświetlania, więc nie ma czego pokazać. Otwórz go w programie Rhino w widoku cieniowanym i zapisz bez opcji „Save small”.",
+    "This file also holds things that aren't shown here:" : "Ten plik zawiera też elementy, które nie są tu pokazane:",
+    "Other drawings" : "Inne rysunki",
+    "Images" : "Obrazy",
+    "Underlays" : "Podkłady",
+    "Embedded objects" : "Obiekty osadzone",
+    "Solids and surfaces" : "Bryły i powierzchnie",
+    "Dimensions" : "Wymiary",
+    "Tables" : "Tabele",
+    "Construction lines" : "Linie konstrukcyjne",
+    "Tolerances" : "Tolerancje",
+    "Other objects" : "Inne obiekty"
 },
 "nplurals=4; plural=(n==1 ? 0 : (n%10>=2 && n%10<=4) && (n%100<12 || n%100>14) ? 1 : n!=1 && (n%10>=0 && n%10<=1) || (n%10>=5 && n%10<=9) || (n%100>=12 && n%100<=14) ? 2 : 3);");

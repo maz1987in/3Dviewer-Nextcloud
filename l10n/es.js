@@ -1269,6 +1269,17 @@ OC.L10N.register(
     "_%n part is in another file and is not shown_::_%n parts are in other files and are not shown_" : ["%n pieza está en otro archivo y no se muestra","%n piezas están en otros archivos y no se muestran"],
     "This FreeCAD document is made of parts kept in other files, which the viewer does not open." : "Este documento de FreeCAD se compone de piezas guardadas en otros archivos, que el visor no abre.",
     "_%n object has no display mesh and is not shown. Open the file in Rhino in a shaded view and save it without “Save small” to include it._::_%n objects have no display mesh and are not shown. Open the file in Rhino in a shaded view and save it without “Save small” to include them._" : ["%n objeto no tiene malla de visualización y no se muestra. Para incluirlo, abre el archivo en Rhino en una vista sombreada y guárdalo sin «Save small».","%n objetos no tienen malla de visualización y no se muestran. Para incluirlos, abre el archivo en Rhino en una vista sombreada y guárdalo sin «Save small»."],
-    "This 3DM file was saved without display meshes, so there is nothing to show. Open it in Rhino in a shaded view and save it without “Save small”." : "Este archivo 3DM se guardó sin mallas de visualización, así que no hay nada que mostrar. Ábrelo en Rhino en una vista sombreada y guárdalo sin «Save small»."
+    "This 3DM file was saved without display meshes, so there is nothing to show. Open it in Rhino in a shaded view and save it without “Save small”." : "Este archivo 3DM se guardó sin mallas de visualización, así que no hay nada que mostrar. Ábrelo en Rhino en una vista sombreada y guárdalo sin «Save small».",
+    "This file also holds things that aren't shown here:" : "Este archivo también contiene elementos que no se muestran aquí:",
+    "Other drawings" : "Otros dibujos",
+    "Images" : "Imágenes",
+    "Underlays" : "Calcos subyacentes",
+    "Embedded objects" : "Objetos incrustados",
+    "Solids and surfaces" : "Sólidos y superficies",
+    "Dimensions" : "Cotas",
+    "Tables" : "Tablas",
+    "Construction lines" : "Líneas auxiliares",
+    "Tolerances" : "Tolerancias",
+    "Other objects" : "Otros objetos"
 },
 "nplurals=2; plural=(n != 1);");

@@ -10,7 +10,7 @@ import { getBoundingInfo } from '../utils/three-utils.js'
 import { VIEWER_CONFIG } from '../config/viewer-config.js'
 import { displayLengthFactor, formatLength } from '../utils/sourceUnits.js'
 import { withPartsTogether } from '../utils/viewerTransforms.js'
-import { computeMeshStats, getGeometryStats, getMaterials, getTextures } from '../utils/modelMeasures.js'
+import { computeMeshStats, getGeometryStats, getMaterials, getTextures, isNotMeasured, measuredBox } from '../utils/modelMeasures.js'
 
 // Unit scales from measurement config. A scene unit is however many millimetres the
 // model's format says (setModelScale, from utils/sourceUnits.js).
@@ -52,7 +52,7 @@ export function useModelStats() {
 		const perMesh = []
 
 		object3D.traverse((child) => {
-			if (!child.isMesh || !child.geometry || child.userData?.tdvBoundsProxy) return
+			if (!child.isMesh || !child.geometry || isNotMeasured(child)) return
 			// Skip internal helper meshes (TransformControls, annotation markers, etc.)
 			const name = child.name || ''
 			if (name === 'TransformControlsPlane' || name.startsWith('__helper')) return
@@ -136,7 +136,7 @@ export function useModelStats() {
 			const textureInfo = getTextures(object3D)
 
 			// Get bounding box
-			const boundingInfo = getBoundingInfo(object3D)
+			const boundingInfo = getBoundingInfo(object3D, measuredBox(object3D))
 			const volume = calculateVolume(boundingInfo.size)
 
 			// Compute per-mesh stats, then aggregate
@@ -190,6 +190,7 @@ export function useModelStats() {
 				splatCount: splat?.count ?? 0,
 				splatTotal: splat?.total ?? 0,
 				drawing: drawing?.flat ? { layers: drawing.layers, segments: drawing.segments } : null,
+				undrawn: drawing?.undrawn ?? null,
 
 				// Materials
 				materials: materials.slice(0, 10), // Limit to 10 for display

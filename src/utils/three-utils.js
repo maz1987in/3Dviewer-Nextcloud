@@ -201,12 +201,11 @@ export function createGridHelper(size = 10, divisions = 10, options = {}) {
 /**
  * Get comprehensive bounding box information for an object
  * @param {THREE.Object3D} object3D - Object to analyze
- * @param {THREE.Box3} [existingBox] - Optional existing Box3 to reuse
+ * @param {?THREE.Box3} [measured] - Its box, when it is not that of all of the object
  * @return {object} Bounding box information
  */
-export function getBoundingInfo(object3D, existingBox = null) {
-	const box = existingBox || new THREE.Box3()
-	box.setFromObject(object3D)
+export function getBoundingInfo(object3D, measured = null) {
+	const box = measured ?? new THREE.Box3().setFromObject(object3D)
 
 	const size = new THREE.Vector3()
 	const center = new THREE.Vector3()

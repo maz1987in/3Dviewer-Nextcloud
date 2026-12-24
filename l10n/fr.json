@@ -1432,7 +1432,18 @@
       "%n objets n’ont pas de maillage d’affichage et ne sont pas affichés. Pour les inclure, ouvrez le fichier dans Rhino dans une vue ombrée et enregistrez-le sans « Save small ».",
       "%n objets n’ont pas de maillage d’affichage et ne sont pas affichés. Pour les inclure, ouvrez le fichier dans Rhino dans une vue ombrée et enregistrez-le sans « Save small »."
     ],
-    "This 3DM file was saved without display meshes, so there is nothing to show. Open it in Rhino in a shaded view and save it without “Save small”.": "Ce fichier 3DM a été enregistré sans maillages d’affichage : il n’y a donc rien à afficher. Ouvrez-le dans Rhino dans une vue ombrée et enregistrez-le sans « Save small »."
+    "This 3DM file was saved without display meshes, so there is nothing to show. Open it in Rhino in a shaded view and save it without “Save small”.": "Ce fichier 3DM a été enregistré sans maillages d’affichage : il n’y a donc rien à afficher. Ouvrez-le dans Rhino dans une vue ombrée et enregistrez-le sans « Save small ».",
+    "This file also holds things that aren't shown here:": "Ce fichier contient aussi des éléments qui ne sont pas affichés ici :",
+    "Other drawings": "Autres dessins",
+    "Images": "Images",
+    "Underlays": "Calques sous-jacents",
+    "Embedded objects": "Objets incorporés",
+    "Solids and surfaces": "Solides et surfaces",
+    "Dimensions": "Cotes",
+    "Tables": "Tableaux",
+    "Construction lines": "Lignes de construction",
+    "Tolerances": "Tolérances",
+    "Other objects": "Autres objets"
   },
   "pluralForm": "nplurals=3; plural=(n == 0 || n == 1) ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;"
 }

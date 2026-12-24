@@ -108,6 +108,7 @@
 							<span class="tdv-value stat-value">{{ modelStats.meshes }}</span>
 						</div>
 					</template>
+					<UndrawnStats v-if="modelStats.undrawn" :undrawn="modelStats.undrawn" />
 				</div>
 
 				<!-- Materials Section -->
@@ -1087,6 +1088,7 @@ export default {
 		PointCloudStats: defineAsyncComponent(() => import('./PointCloudStats.vue')),
 		SplatStats: defineAsyncComponent(() => import('./SplatStats.vue')),
 		DrawingStats: defineAsyncComponent(() => import('./DrawingStats.vue')),
+		UndrawnStats: defineAsyncComponent(() => import('./UndrawnStats.vue')),
 		// Loaded the first time someone records a turntable
 		TurntableDialog: defineAsyncComponent(() => import('./TurntableDialog.vue')),
 		// Review of a note — its filter, its thread, and the field that offers people to
@@ -6563,7 +6565,9 @@ export default {
 	color: var(--tdv-hud-text);
 }
 
-.stat-row {
+/* Deep, for the rows of a scan, a splat and a drawing, which are components of their own */
+/* stylelint-disable selector-pseudo-class-no-unknown */
+:deep(.stat-row) {
 	display: flex;
 	justify-content: space-between;
 	align-items: center;
@@ -6573,15 +6577,16 @@ export default {
 
 /* The label half of a readout, and the value half. Both follow the panel's surface — they
    have already been white on white once, when the surface changed and they did not. */
-.stat-row span:first-child {
+:deep(.stat-row span:first-child) {
 	color: var(--tdv-hud-text-secondary);
 }
 
-.stat-row .stat-value {
+:deep(.stat-row .stat-value) {
 	font-family: var(--tdv-font-mono);
 	font-weight: var(--tdv-font-weight-medium);
 	color: var(--tdv-hud-text);
 }
+/* stylelint-enable selector-pseudo-class-no-unknown */
 
 .material-list {
 	display: flex;
@@ -6876,7 +6881,8 @@ export default {
 	padding: 12px 16px;
 }
 
-.model-stats-overlay.mobile .stat-row {
+/* stylelint-disable-next-line selector-pseudo-class-no-unknown */
+.model-stats-overlay.mobile :deep(.stat-row) {
 	font-size: 12px;
 }
 

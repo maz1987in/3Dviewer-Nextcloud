@@ -16,11 +16,13 @@
  * Plain module, no DOM and no three.js, so the worker can import it.
  */
 
+import { isDrafting } from '../drawings/drawing.js'
+
 const DEGREES = 180 / Math.PI
 
 /**
  * What Print check measures the model's size on: every mesh, line and point set with
- * vertices, overlays left out, in the order `modelExtentMm` visits them. The meshes among
+ * vertices, overlays and a drawing's text left out, in the order `modelExtentMm` visits them. The meshes among
  * them are the parts `overhangShare` and `modelVolumeAndArea` are given, in the same order.
  *
  * @param {?object} root - The model, a THREE.Object3D
@@ -29,7 +31,7 @@ const DEGREES = 180 / Math.PI
 export function measuredObjects(root) {
 	const objects = []
 	root?.traverse((child) => {
-		if ((child.isMesh || child.isPoints || child.isLine) && child.geometry?.attributes?.position && !child.userData?.viewerOverlay) {
+		if ((child.isMesh || child.isPoints || child.isLine) && child.geometry?.attributes?.position && !child.userData?.viewerOverlay && !isDrafting(child)) {
 			objects.push(child)
 		}
 	})

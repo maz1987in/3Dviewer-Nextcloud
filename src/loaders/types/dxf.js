@@ -79,7 +79,10 @@ export class DxfLoader extends BaseLoader {
 			throw unreadable(this.format, error.message)
 		}
 		if (content.primitives.length === 0) {
-			throw noGeometry(this.format, content.solids ? 'Only ACIS solids, which can\'t be read' : 'No entities to draw')
+			const others = content.undrawn.find(({ kind }) => kind === 'external')
+			throw noGeometry(this.format, content.solids
+				? 'Only ACIS solids, which can\'t be read'
+				: others ? `Only references to other drawings: ${others.names.join(', ')}` : 'No entities to draw')
 		}
 		return this.processModel(buildDrawing(content), context)
 	}

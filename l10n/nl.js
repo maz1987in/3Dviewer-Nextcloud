@@ -1269,6 +1269,17 @@ OC.L10N.register(
     "_%n part is in another file and is not shown_::_%n parts are in other files and are not shown_" : ["%n onderdeel staat in een ander bestand en wordt niet getoond","%n onderdelen staan in andere bestanden en worden niet getoond"],
     "This FreeCAD document is made of parts kept in other files, which the viewer does not open." : "Dit FreeCAD-document bestaat uit onderdelen in andere bestanden, die de viewer niet opent.",
     "_%n object has no display mesh and is not shown. Open the file in Rhino in a shaded view and save it without “Save small” to include it._::_%n objects have no display mesh and are not shown. Open the file in Rhino in a shaded view and save it without “Save small” to include them._" : ["%n object heeft geen weergavemesh en wordt niet getoond. Open het bestand in Rhino in een gearceerde weergave en sla het op zonder ‘Save small’ om het mee te nemen.","%n objecten hebben geen weergavemesh en worden niet getoond. Open het bestand in Rhino in een gearceerde weergave en sla het op zonder ‘Save small’ om ze mee te nemen."],
-    "This 3DM file was saved without display meshes, so there is nothing to show. Open it in Rhino in a shaded view and save it without “Save small”." : "Dit 3DM-bestand is opgeslagen zonder weergavemeshes, dus er is niets om te tonen. Open het in Rhino in een gearceerde weergave en sla het op zonder ‘Save small’."
+    "This 3DM file was saved without display meshes, so there is nothing to show. Open it in Rhino in a shaded view and save it without “Save small”." : "Dit 3DM-bestand is opgeslagen zonder weergavemeshes, dus er is niets om te tonen. Open het in Rhino in een gearceerde weergave en sla het op zonder ‘Save small’.",
+    "This file also holds things that aren't shown here:" : "Dit bestand bevat ook dingen die hier niet worden getoond:",
+    "Other drawings" : "Andere tekeningen",
+    "Images" : "Afbeeldingen",
+    "Underlays" : "Onderlagen",
+    "Embedded objects" : "Ingesloten objecten",
+    "Solids and surfaces" : "Volumes en oppervlakken",
+    "Dimensions" : "Maten",
+    "Tables" : "Tabellen",
+    "Construction lines" : "Constructielijnen",
+    "Tolerances" : "Toleranties",
+    "Other objects" : "Andere objecten"
 },
 "nplurals=2; plural=(n != 1);");

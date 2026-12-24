@@ -1269,6 +1269,17 @@ OC.L10N.register(
     "_%n part is in another file and is not shown_::_%n parts are in other files and are not shown_" : ["부품 %n개가 다른 파일에 있어 표시되지 않습니다"],
     "This FreeCAD document is made of parts kept in other files, which the viewer does not open." : "이 FreeCAD 문서는 뷰어에서 열지 않는 다른 파일에 저장된 부품으로 이루어져 있습니다.",
     "_%n object has no display mesh and is not shown. Open the file in Rhino in a shaded view and save it without “Save small” to include it._::_%n objects have no display mesh and are not shown. Open the file in Rhino in a shaded view and save it without “Save small” to include them._" : ["객체 %n개에 표시용 메시가 없어 표시되지 않습니다. 포함하려면 Rhino의 음영 보기에서 파일을 열고 “Save small” 없이 저장하세요."],
-    "This 3DM file was saved without display meshes, so there is nothing to show. Open it in Rhino in a shaded view and save it without “Save small”." : "이 3DM 파일은 표시용 메시 없이 저장되어 표시할 내용이 없습니다. Rhino의 음영 보기에서 열고 “Save small” 없이 저장하세요."
+    "This 3DM file was saved without display meshes, so there is nothing to show. Open it in Rhino in a shaded view and save it without “Save small”." : "이 3DM 파일은 표시용 메시 없이 저장되어 표시할 내용이 없습니다. Rhino의 음영 보기에서 열고 “Save small” 없이 저장하세요.",
+    "This file also holds things that aren't shown here:" : "이 파일에는 여기에 표시되지 않는 항목도 있습니다:",
+    "Other drawings" : "다른 도면",
+    "Images" : "이미지",
+    "Underlays" : "언더레이",
+    "Embedded objects" : "포함된 개체",
+    "Solids and surfaces" : "솔리드 및 표면",
+    "Dimensions" : "치수",
+    "Tables" : "표",
+    "Construction lines" : "구성선",
+    "Tolerances" : "공차",
+    "Other objects" : "기타 개체"
 },
 "nplurals=1; plural=0;");

@@ -10,6 +10,7 @@ import { useVersionChanges } from '../../../src/composables/useVersionChanges.js
 import { measureChanges } from '../../../src/printCheck/printCheckClient.js'
 import { loadModelByExtension } from '../../../src/loaders/registry.js'
 import { fetchVersion } from '../../../src/utils/fileVersions.js'
+import { buildDrawing } from '../../../src/drawings/buildDrawing.js'
 import { centerObject } from '../../../src/utils/three-utils.js'
 
 jest.mock('@nextcloud/dialogs', () => ({ getFilePickerBuilder: jest.fn() }), { virtual: true })
@@ -276,4 +277,33 @@ test('a size chosen, in millimetres, is the smallest change coloured, whatever t
 	await changes.run(openModel, earlier, null, { toleranceMm: 2 })
 	expect(changes.state.value).toMatchObject({ unchanged: false, automatic: false })
 	expect(changes.state.value.tolerance).toBeCloseTo(2, 9)
+})
+
+test('a terrain from a DXF is compared by its surface, not its survey points or its text', async () => {
+	const at = (z) => [[0, 0, 0], [10, 0, 0], [10, 10, z]]
+	const survey = (z) => {
+		const root = buildDrawing({
+			flat: false,
+			layers: new Map([['TERRAIN', true], ['SURVEY', true]]),
+			unit: 1000,
+			primitives: [
+				{ type: 'TRIANGLE', layer: 'TERRAIN', color: 0xffffff, vertices: at(z) },
+				{ type: 'POINT', layer: 'SURVEY', color: 0xffffff, vertices: [[80, 5, 1]] },
+				{ type: 'TRIANGLE', layer: 'SURVEY', color: 0xffffff, vertices: [[80, 5, 1], [81, 5, 1], [80, 6, 1]], drafting: true },
+			],
+		})
+		return loadedModel(root)
+	}
+	const openModel = survey(5)
+	const { changes, comparison, earlier } = await compare(openModel, survey(4))
+	answerAll(1)
+
+	await changes.run(openModel, earlier)
+
+	expect(changes.state.value.state).toBe('done')
+	const [current, before] = measureChanges.mock.calls[0]
+	expect([current, before].map((parts) => parts.map(({ positions }) => positions.length))).toEqual([[9], [9]])
+	const { original, comparison: compared } = comparison.computeDiffStats(openModel, 'survey.dxf')
+	expect([original, compared]).toMatchObject([{ faces: 1, meshes: 1, points: 0 }, { faces: 1, meshes: 1, points: 0 }])
+	expect(original.bbox.x).toBeCloseTo(10)
 })

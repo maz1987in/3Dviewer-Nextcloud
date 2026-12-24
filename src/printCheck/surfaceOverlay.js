@@ -19,6 +19,7 @@
  */
 
 import * as THREE from 'three'
+import { isDrafting } from '../drawings/drawing.js'
 
 /**
  * Whether an object and every ancestor are visible.
@@ -121,7 +122,7 @@ export function createSurfaceOverlay(scene, source, material, extraAttributes = 
 export function createOverlaySet(scene, root, makeMaterial, attributesFor = () => ({}), { held = false } = {}) {
 	const meshes = []
 	root.traverse((child) => {
-		if (child.isMesh && child.geometry?.attributes?.position && !child.userData?.viewerOverlay) {
+		if (child.isMesh && child.geometry?.attributes?.position && !child.userData?.viewerOverlay && !isDrafting(child)) {
 			meshes.push(child)
 		}
 	})

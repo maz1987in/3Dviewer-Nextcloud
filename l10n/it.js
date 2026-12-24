@@ -1269,6 +1269,17 @@ OC.L10N.register(
     "_%n part is in another file and is not shown_::_%n parts are in other files and are not shown_" : ["%n parte si trova in un altro file e non viene mostrata","%n parti si trovano in altri file e non vengono mostrate","%n parti si trovano in altri file e non vengono mostrate"],
     "This FreeCAD document is made of parts kept in other files, which the viewer does not open." : "Questo documento FreeCAD è composto da parti salvate in altri file, che il visualizzatore non apre.",
     "_%n object has no display mesh and is not shown. Open the file in Rhino in a shaded view and save it without “Save small” to include it._::_%n objects have no display mesh and are not shown. Open the file in Rhino in a shaded view and save it without “Save small” to include them._" : ["%n oggetto non ha una mesh di visualizzazione e non viene mostrato. Per includerlo, apri il file in Rhino in una vista ombreggiata e salvalo senza “Save small”.","%n oggetti non hanno una mesh di visualizzazione e non vengono mostrati. Per includerli, apri il file in Rhino in una vista ombreggiata e salvalo senza “Save small”.","%n oggetti non hanno una mesh di visualizzazione e non vengono mostrati. Per includerli, apri il file in Rhino in una vista ombreggiata e salvalo senza “Save small”."],
-    "This 3DM file was saved without display meshes, so there is nothing to show. Open it in Rhino in a shaded view and save it without “Save small”." : "Questo file 3DM è stato salvato senza mesh di visualizzazione, quindi non c’è nulla da mostrare. Aprilo in Rhino in una vista ombreggiata e salvalo senza “Save small”."
+    "This 3DM file was saved without display meshes, so there is nothing to show. Open it in Rhino in a shaded view and save it without “Save small”." : "Questo file 3DM è stato salvato senza mesh di visualizzazione, quindi non c’è nulla da mostrare. Aprilo in Rhino in una vista ombreggiata e salvalo senza “Save small”.",
+    "This file also holds things that aren't shown here:" : "Questo file contiene anche elementi che qui non vengono mostrati:",
+    "Other drawings" : "Altri disegni",
+    "Images" : "Immagini",
+    "Underlays" : "Sottofondi",
+    "Embedded objects" : "Oggetti incorporati",
+    "Solids and surfaces" : "Solidi e superfici",
+    "Dimensions" : "Quote",
+    "Tables" : "Tabelle",
+    "Construction lines" : "Linee di costruzione",
+    "Tolerances" : "Tolleranze",
+    "Other objects" : "Altri oggetti"
 },
 "nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;");

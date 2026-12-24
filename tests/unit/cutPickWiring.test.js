@@ -19,6 +19,6 @@ test('Print check\'s thickness reading is of the wall drawn', () => {
 })
 
 test('Changes reads the surface or the coloured point drawn', () => {
-	expect(CHANGES).toContain('const hit = firstDrawn(raycaster.intersectObject(openRoot, true), (candidate) => candidate.object.isMesh && !candidate.object.userData?.viewerOverlay)')
+	expect(CHANGES).toContain('const hit = firstDrawn(raycaster.intersectObject(openRoot, true), (candidate) => candidate.object.isMesh && !candidate.object.userData?.viewerOverlay && !isDrafting(candidate.object))')
 	expect(CHANGES).toContain('const hit = firstDrawn(raycaster.intersectObjects(coloured, false))')
 })

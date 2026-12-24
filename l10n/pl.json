@@ -1473,7 +1473,18 @@
       "%n obiektów nie ma siatki wyświetlania i nie jest pokazanych. Aby je uwzględnić, otwórz plik w programie Rhino w widoku cieniowanym i zapisz go bez opcji „Save small”.",
       "%n obiektu nie ma siatki wyświetlania i nie jest pokazanych. Aby je uwzględnić, otwórz plik w programie Rhino w widoku cieniowanym i zapisz go bez opcji „Save small”."
     ],
-    "This 3DM file was saved without display meshes, so there is nothing to show. Open it in Rhino in a shaded view and save it without “Save small”.": "Ten plik 3DM zapisano bez siatek wyświetlania, więc nie ma czego pokazać. Otwórz go w programie Rhino w widoku cieniowanym i zapisz bez opcji „Save small”."
+    "This 3DM file was saved without display meshes, so there is nothing to show. Open it in Rhino in a shaded view and save it without “Save small”.": "Ten plik 3DM zapisano bez siatek wyświetlania, więc nie ma czego pokazać. Otwórz go w programie Rhino w widoku cieniowanym i zapisz bez opcji „Save small”.",
+    "This file also holds things that aren't shown here:": "Ten plik zawiera też elementy, które nie są tu pokazane:",
+    "Other drawings": "Inne rysunki",
+    "Images": "Obrazy",
+    "Underlays": "Podkłady",
+    "Embedded objects": "Obiekty osadzone",
+    "Solids and surfaces": "Bryły i powierzchnie",
+    "Dimensions": "Wymiary",
+    "Tables": "Tabele",
+    "Construction lines": "Linie konstrukcyjne",
+    "Tolerances": "Tolerancje",
+    "Other objects": "Inne obiekty"
   },
   "pluralForm": "nplurals=4; plural=(n==1 ? 0 : (n%10>=2 && n%10<=4) && (n%100<12 || n%100>14) ? 1 : n!=1 && (n%10>=0 && n%10<=1) || (n%10>=5 && n%10<=9) || (n%100>=12 && n%100<=14) ? 2 : 3);"
 }

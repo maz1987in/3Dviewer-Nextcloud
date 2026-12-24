@@ -10,6 +10,7 @@ import { NothingToExportError } from '../utils/exportErrors.js'
 import { buildUsdz, hasSurfaces, inMetres } from '../utils/usdz.js'
 import { withExportState, withMillimetres } from '../utils/ownDisplayState.js'
 import { showsViewerValues, giveOwnMaterialCopies } from '../utils/viewerMaterialProps.js'
+import { holdsDrafting } from '../drawings/drawing.js'
 import { logger } from '../utils/logger.js'
 
 /**
@@ -40,14 +41,17 @@ export function getGeometryStats(object) {
  *
  * @param {boolean} shownOnly - Only the parts showing
  * @param {?THREE.Object3D[]} chosen - Only these parts, with all under them; null for all
+ * @param {?THREE.Object3D} [shape] - The model, for a format of shapes alone: the text,
+ *   dimensions and points in one from a DXF would be loose flat pieces of it, and are left out
  * @return {Promise<?object>} Its `exportScope`, or null for an export of the whole model
  */
-async function loadShown(shownOnly, chosen) {
-	if (!shownOnly && !chosen) {
+async function loadShown(shownOnly, chosen, shape = null) {
+	const drafting = !holdsDrafting(shape)
+	if (!shownOnly && !chosen && drafting) {
 		return null
 	}
 	const { exportScope } = await import('../utils/shownForExport.js')
-	return exportScope({ shown: Boolean(shownOnly), chosen: chosen ?? null })
+	return exportScope({ shown: Boolean(shownOnly), chosen: chosen ?? null, drafting })
 }
 
 /**
@@ -302,7 +306,7 @@ export function useExport() {
 			// The model as an export writes it, for exactly this synchronous call: a
 			// render mode's stand-ins come off and exploded parts go back together, as
 			// placed with the gizmo and posed by its animation
-			const shown = await loadShown(shownOnly, chosen)
+			const shown = await loadShown(shownOnly, chosen, object)
 			// In millimetres with Z up, as a slicer reads it
 			const result = writeSync(object, shown, 'STL', () => withMillimetres(object, millimetresPerUnit, () => exporter.parse(object, { binary: true }), { zUp: true }))
 
@@ -367,7 +371,7 @@ export function useExport() {
 			// Parse returns a string
 			// OBJ names each part's material; write the model's own, not a stand-in's, and
 			// its parts together, not where Exploded view moved them
-			const shown = await loadShown(shownOnly, chosen)
+			const shown = await loadShown(shownOnly, chosen, object)
 			const result = writeSync(object, shown, 'OBJ', () => exporter.parse(object))
 
 			exportProgress.value = { stage: t('threedviewer', 'Creating text file…'), percentage: 70 }
@@ -406,6 +410,7 @@ export function useExport() {
 	 * @param {Function} spec.produce - async (object, progress, shown) => file contents; may
 	 *   call progress(0..1) as it goes; `shown` is shownForExport.js with `shownOnly`
 	 * @param {boolean} [spec.points] - The format holds point clouds as well as meshes
+	 * @param {boolean} [spec.asSeen] - It is for looking at: a DXF's text goes in with its shape
 	 * @param {Function} [spec.onFile] - async (blob, filename) => void, given the file
 	 *   instead of it being downloaded
 	 * @param {?THREE.Object3D[]} [spec.chosen] - Only these parts are written
@@ -414,11 +419,11 @@ export function useExport() {
 	 * @return {Promise<void>}
 	 * @throws {NothingToExportError} When the model has nothing the format can hold
 	 */
-	const runExport = async ({ label, object, filename, extension, mimeType, produce, points = false, onFile, shownOnly = false, chosen = null }) => {
+	const runExport = async ({ label, object, filename, extension, mimeType, produce, points = false, asSeen = false, onFile, shownOnly = false, chosen = null }) => {
 		if (!object) {
 			throw new Error('No object provided for export')
 		}
-		const shown = await loadShown(shownOnly, chosen)
+		const shown = await loadShown(shownOnly, chosen, asSeen ? null : object)
 		const check = () => hasSurfaces(object, { points })
 		if (!(shown ? shown.withShownOnly(object, check) : check())) {
 			const error = new NothingToExportError(label)
@@ -554,6 +559,7 @@ export function useExport() {
 		shownOnly,
 		chosen,
 		label: 'USDZ',
+		asSeen: true,
 		object,
 		filename,
 		extension: 'usdz',

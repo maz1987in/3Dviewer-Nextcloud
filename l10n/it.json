@@ -1432,7 +1432,18 @@
       "%n oggetti non hanno una mesh di visualizzazione e non vengono mostrati. Per includerli, apri il file in Rhino in una vista ombreggiata e salvalo senza “Save small”.",
       "%n oggetti non hanno una mesh di visualizzazione e non vengono mostrati. Per includerli, apri il file in Rhino in una vista ombreggiata e salvalo senza “Save small”."
     ],
-    "This 3DM file was saved without display meshes, so there is nothing to show. Open it in Rhino in a shaded view and save it without “Save small”.": "Questo file 3DM è stato salvato senza mesh di visualizzazione, quindi non c’è nulla da mostrare. Aprilo in Rhino in una vista ombreggiata e salvalo senza “Save small”."
+    "This 3DM file was saved without display meshes, so there is nothing to show. Open it in Rhino in a shaded view and save it without “Save small”.": "Questo file 3DM è stato salvato senza mesh di visualizzazione, quindi non c’è nulla da mostrare. Aprilo in Rhino in una vista ombreggiata e salvalo senza “Save small”.",
+    "This file also holds things that aren't shown here:": "Questo file contiene anche elementi che qui non vengono mostrati:",
+    "Other drawings": "Altri disegni",
+    "Images": "Immagini",
+    "Underlays": "Sottofondi",
+    "Embedded objects": "Oggetti incorporati",
+    "Solids and surfaces": "Solidi e superfici",
+    "Dimensions": "Quote",
+    "Tables": "Tabelle",
+    "Construction lines": "Linee di costruzione",
+    "Tolerances": "Tolleranze",
+    "Other objects": "Altri oggetti"
   },
   "pluralForm": "nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;"
 }

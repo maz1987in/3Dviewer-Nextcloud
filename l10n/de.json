@@ -1391,7 +1391,18 @@
       "%n Objekt hat kein Anzeigenetz und wird nicht angezeigt. Damit es enthalten ist, die Datei in Rhino in einer schattierten Ansicht öffnen und ohne „Save small“ speichern.",
       "%n Objekte haben kein Anzeigenetz und werden nicht angezeigt. Damit sie enthalten sind, die Datei in Rhino in einer schattierten Ansicht öffnen und ohne „Save small“ speichern."
     ],
-    "This 3DM file was saved without display meshes, so there is nothing to show. Open it in Rhino in a shaded view and save it without “Save small”.": "Diese 3DM-Datei wurde ohne Anzeigenetze gespeichert, deshalb gibt es nichts anzuzeigen. Die Datei in Rhino in einer schattierten Ansicht öffnen und ohne „Save small“ speichern."
+    "This 3DM file was saved without display meshes, so there is nothing to show. Open it in Rhino in a shaded view and save it without “Save small”.": "Diese 3DM-Datei wurde ohne Anzeigenetze gespeichert, deshalb gibt es nichts anzuzeigen. Die Datei in Rhino in einer schattierten Ansicht öffnen und ohne „Save small“ speichern.",
+    "This file also holds things that aren't shown here:": "Diese Datei enthält auch Dinge, die hier nicht angezeigt werden:",
+    "Other drawings": "Andere Zeichnungen",
+    "Images": "Bilder",
+    "Underlays": "Unterlagen",
+    "Embedded objects": "Eingebettete Objekte",
+    "Solids and surfaces": "Volumenkörper und Flächen",
+    "Dimensions": "Bemaßungen",
+    "Tables": "Tabellen",
+    "Construction lines": "Konstruktionslinien",
+    "Tolerances": "Toleranzen",
+    "Other objects": "Andere Objekte"
   },
   "pluralForm": "nplurals=2; plural=(n != 1);"
 }

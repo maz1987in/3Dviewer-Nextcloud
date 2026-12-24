@@ -1269,6 +1269,17 @@ OC.L10N.register(
     "_%n part is in another file and is not shown_::_%n parts are in other files and are not shown_" : ["%n 个部件位于其他文件中，未显示"],
     "This FreeCAD document is made of parts kept in other files, which the viewer does not open." : "此 FreeCAD 文档由保存在其他文件中的部件组成，查看器不会打开这些文件。",
     "_%n object has no display mesh and is not shown. Open the file in Rhino in a shaded view and save it without “Save small” to include it._::_%n objects have no display mesh and are not shown. Open the file in Rhino in a shaded view and save it without “Save small” to include them._" : ["%n 个对象没有显示网格，未显示。要包含这些对象，请在 Rhino 的着色视图中打开文件，并在不勾选“Save small”的情况下保存。"],
-    "This 3DM file was saved without display meshes, so there is nothing to show. Open it in Rhino in a shaded view and save it without “Save small”." : "此 3DM 文件保存时没有显示网格，因此没有可显示的内容。请在 Rhino 的着色视图中打开它，并在不勾选“Save small”的情况下保存。"
+    "This 3DM file was saved without display meshes, so there is nothing to show. Open it in Rhino in a shaded view and save it without “Save small”." : "此 3DM 文件保存时没有显示网格，因此没有可显示的内容。请在 Rhino 的着色视图中打开它，并在不勾选“Save small”的情况下保存。",
+    "This file also holds things that aren't shown here:" : "此文件还包含此处未显示的内容：",
+    "Other drawings" : "其他图纸",
+    "Images" : "图像",
+    "Underlays" : "参考底图",
+    "Embedded objects" : "嵌入对象",
+    "Solids and surfaces" : "实体和曲面",
+    "Dimensions" : "标注",
+    "Tables" : "表格",
+    "Construction lines" : "构造线",
+    "Tolerances" : "公差",
+    "Other objects" : "其他对象"
 },
 "nplurals=1; plural=0;");

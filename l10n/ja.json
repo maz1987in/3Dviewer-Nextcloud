@@ -1350,7 +1350,18 @@
     "_%n object has no display mesh and is not shown. Open the file in Rhino in a shaded view and save it without “Save small” to include it._::_%n objects have no display mesh and are not shown. Open the file in Rhino in a shaded view and save it without “Save small” to include them._": [
       "%n個のオブジェクトには表示用メッシュがないため表示されていません。表示するには、Rhinoのシェーディング表示でファイルを開き、「Save small」を使わずに保存してください。"
     ],
-    "This 3DM file was saved without display meshes, so there is nothing to show. Open it in Rhino in a shaded view and save it without “Save small”.": "この3DMファイルは表示用メッシュなしで保存されているため、表示できるものがありません。Rhinoのシェーディング表示で開き、「Save small」を使わずに保存してください。"
+    "This 3DM file was saved without display meshes, so there is nothing to show. Open it in Rhino in a shaded view and save it without “Save small”.": "この3DMファイルは表示用メッシュなしで保存されているため、表示できるものがありません。Rhinoのシェーディング表示で開き、「Save small」を使わずに保存してください。",
+    "This file also holds things that aren't shown here:": "このファイルには、ここに表示されないものも含まれています：",
+    "Other drawings": "他の図面",
+    "Images": "画像",
+    "Underlays": "アンダーレイ",
+    "Embedded objects": "埋め込みオブジェクト",
+    "Solids and surfaces": "ソリッドとサーフェス",
+    "Dimensions": "寸法",
+    "Tables": "表",
+    "Construction lines": "構築線",
+    "Tolerances": "公差",
+    "Other objects": "その他のオブジェクト"
   },
   "pluralForm": "nplurals=1; plural=0;"
 }

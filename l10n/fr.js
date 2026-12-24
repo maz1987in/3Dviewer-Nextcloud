@@ -1269,6 +1269,17 @@ OC.L10N.register(
     "_%n part is in another file and is not shown_::_%n parts are in other files and are not shown_" : ["%n pièce se trouve dans un autre fichier et n’est pas affichée","%n pièces se trouvent dans d’autres fichiers et ne sont pas affichées","%n pièces se trouvent dans d’autres fichiers et ne sont pas affichées"],
     "This FreeCAD document is made of parts kept in other files, which the viewer does not open." : "Ce document FreeCAD est composé de pièces enregistrées dans d’autres fichiers, que la visionneuse n’ouvre pas.",
     "_%n object has no display mesh and is not shown. Open the file in Rhino in a shaded view and save it without “Save small” to include it._::_%n objects have no display mesh and are not shown. Open the file in Rhino in a shaded view and save it without “Save small” to include them._" : ["%n objet n’a pas de maillage d’affichage et n’est pas affiché. Pour l’inclure, ouvrez le fichier dans Rhino dans une vue ombrée et enregistrez-le sans « Save small ».","%n objets n’ont pas de maillage d’affichage et ne sont pas affichés. Pour les inclure, ouvrez le fichier dans Rhino dans une vue ombrée et enregistrez-le sans « Save small ».","%n objets n’ont pas de maillage d’affichage et ne sont pas affichés. Pour les inclure, ouvrez le fichier dans Rhino dans une vue ombrée et enregistrez-le sans « Save small »."],
-    "This 3DM file was saved without display meshes, so there is nothing to show. Open it in Rhino in a shaded view and save it without “Save small”." : "Ce fichier 3DM a été enregistré sans maillages d’affichage : il n’y a donc rien à afficher. Ouvrez-le dans Rhino dans une vue ombrée et enregistrez-le sans « Save small »."
+    "This 3DM file was saved without display meshes, so there is nothing to show. Open it in Rhino in a shaded view and save it without “Save small”." : "Ce fichier 3DM a été enregistré sans maillages d’affichage : il n’y a donc rien à afficher. Ouvrez-le dans Rhino dans une vue ombrée et enregistrez-le sans « Save small ».",
+    "This file also holds things that aren't shown here:" : "Ce fichier contient aussi des éléments qui ne sont pas affichés ici :",
+    "Other drawings" : "Autres dessins",
+    "Images" : "Images",
+    "Underlays" : "Calques sous-jacents",
+    "Embedded objects" : "Objets incorporés",
+    "Solids and surfaces" : "Solides et surfaces",
+    "Dimensions" : "Cotes",
+    "Tables" : "Tableaux",
+    "Construction lines" : "Lignes de construction",
+    "Tolerances" : "Tolérances",
+    "Other objects" : "Autres objets"
 },
 "nplurals=3; plural=(n == 0 || n == 1) ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;");

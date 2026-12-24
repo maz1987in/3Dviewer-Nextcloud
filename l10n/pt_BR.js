@@ -1269,6 +1269,17 @@ OC.L10N.register(
     "_%n part is in another file and is not shown_::_%n parts are in other files and are not shown_" : ["%n peça está em outro arquivo e não é exibida","%n peças estão em outros arquivos e não são exibidas","%n peças estão em outros arquivos e não são exibidas"],
     "This FreeCAD document is made of parts kept in other files, which the viewer does not open." : "Este documento do FreeCAD é composto de peças salvas em outros arquivos, que o visualizador não abre.",
     "_%n object has no display mesh and is not shown. Open the file in Rhino in a shaded view and save it without “Save small” to include it._::_%n objects have no display mesh and are not shown. Open the file in Rhino in a shaded view and save it without “Save small” to include them._" : ["%n objeto não tem malha de exibição e não é mostrado. Para incluí-lo, abra o arquivo no Rhino em uma vista sombreada e salve-o sem “Save small”.","%n objetos não têm malha de exibição e não são mostrados. Para incluí-los, abra o arquivo no Rhino em uma vista sombreada e salve-o sem “Save small”.","%n objetos não têm malha de exibição e não são mostrados. Para incluí-los, abra o arquivo no Rhino em uma vista sombreada e salve-o sem “Save small”."],
-    "This 3DM file was saved without display meshes, so there is nothing to show. Open it in Rhino in a shaded view and save it without “Save small”." : "Este arquivo 3DM foi salvo sem malhas de exibição, então não há nada para mostrar. Abra-o no Rhino em uma vista sombreada e salve-o sem “Save small”."
+    "This 3DM file was saved without display meshes, so there is nothing to show. Open it in Rhino in a shaded view and save it without “Save small”." : "Este arquivo 3DM foi salvo sem malhas de exibição, então não há nada para mostrar. Abra-o no Rhino em uma vista sombreada e salve-o sem “Save small”.",
+    "This file also holds things that aren't shown here:" : "Este arquivo também contém itens que não são mostrados aqui:",
+    "Other drawings" : "Outros desenhos",
+    "Images" : "Imagens",
+    "Underlays" : "Bases subjacentes",
+    "Embedded objects" : "Objetos incorporados",
+    "Solids and surfaces" : "Sólidos e superfícies",
+    "Dimensions" : "Cotas",
+    "Tables" : "Tabelas",
+    "Construction lines" : "Linhas de construção",
+    "Tolerances" : "Tolerâncias",
+    "Other objects" : "Outros objetos"
 },
 "nplurals=3; plural=(n == 0 || n == 1) ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;");

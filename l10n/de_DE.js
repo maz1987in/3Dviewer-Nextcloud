@@ -1269,6 +1269,17 @@ OC.L10N.register(
     "_%n part is in another file and is not shown_::_%n parts are in other files and are not shown_" : ["%n Teil liegt in einer anderen Datei und wird nicht angezeigt","%n Teile liegen in anderen Dateien und werden nicht angezeigt"],
     "This FreeCAD document is made of parts kept in other files, which the viewer does not open." : "Dieses FreeCAD-Dokument besteht aus Teilen in anderen Dateien, die der Viewer nicht öffnet.",
     "_%n object has no display mesh and is not shown. Open the file in Rhino in a shaded view and save it without “Save small” to include it._::_%n objects have no display mesh and are not shown. Open the file in Rhino in a shaded view and save it without “Save small” to include them._" : ["%n Objekt hat kein Anzeigenetz und wird nicht angezeigt. Damit es enthalten ist, die Datei in Rhino in einer schattierten Ansicht öffnen und ohne „Save small“ speichern.","%n Objekte haben kein Anzeigenetz und werden nicht angezeigt. Damit sie enthalten sind, die Datei in Rhino in einer schattierten Ansicht öffnen und ohne „Save small“ speichern."],
-    "This 3DM file was saved without display meshes, so there is nothing to show. Open it in Rhino in a shaded view and save it without “Save small”." : "Diese 3DM-Datei wurde ohne Anzeigenetze gespeichert, deshalb gibt es nichts anzuzeigen. Die Datei in Rhino in einer schattierten Ansicht öffnen und ohne „Save small“ speichern."
+    "This 3DM file was saved without display meshes, so there is nothing to show. Open it in Rhino in a shaded view and save it without “Save small”." : "Diese 3DM-Datei wurde ohne Anzeigenetze gespeichert, deshalb gibt es nichts anzuzeigen. Die Datei in Rhino in einer schattierten Ansicht öffnen und ohne „Save small“ speichern.",
+    "This file also holds things that aren't shown here:" : "Diese Datei enthält auch Dinge, die hier nicht angezeigt werden:",
+    "Other drawings" : "Andere Zeichnungen",
+    "Images" : "Bilder",
+    "Underlays" : "Unterlagen",
+    "Embedded objects" : "Eingebettete Objekte",
+    "Solids and surfaces" : "Volumenkörper und Flächen",
+    "Dimensions" : "Bemaßungen",
+    "Tables" : "Tabellen",
+    "Construction lines" : "Konstruktionslinien",
+    "Tolerances" : "Toleranzen",
+    "Other objects" : "Andere Objekte"
 },
 "nplurals=2; plural=(n != 1);");

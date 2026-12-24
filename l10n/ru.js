@@ -1269,6 +1269,17 @@ OC.L10N.register(
     "_%n part is in another file and is not shown_::_%n parts are in other files and are not shown_" : ["%n деталь находится в другом файле и не показана","%n детали находятся в других файлах и не показаны","%n деталей находятся в других файлах и не показаны","%n детали находятся в других файлах и не показаны"],
     "This FreeCAD document is made of parts kept in other files, which the viewer does not open." : "Этот документ FreeCAD состоит из деталей, сохранённых в других файлах, которые просмотрщик не открывает.",
     "_%n object has no display mesh and is not shown. Open the file in Rhino in a shaded view and save it without “Save small” to include it._::_%n objects have no display mesh and are not shown. Open the file in Rhino in a shaded view and save it without “Save small” to include them._" : ["%n объект без сетки отображения не показан. Чтобы его увидеть, откройте файл в Rhino в тонированном виде и сохраните без «Save small».","%n объекта без сетки отображения не показаны. Чтобы их увидеть, откройте файл в Rhino в тонированном виде и сохраните без «Save small».","%n объектов без сетки отображения не показаны. Чтобы их увидеть, откройте файл в Rhino в тонированном виде и сохраните без «Save small».","%n объекта без сетки отображения не показаны. Чтобы их увидеть, откройте файл в Rhino в тонированном виде и сохраните без «Save small»."],
-    "This 3DM file was saved without display meshes, so there is nothing to show. Open it in Rhino in a shaded view and save it without “Save small”." : "Этот файл 3DM сохранён без сеток отображения, поэтому показать нечего. Откройте его в Rhino в тонированном виде и сохраните без «Save small»."
+    "This 3DM file was saved without display meshes, so there is nothing to show. Open it in Rhino in a shaded view and save it without “Save small”." : "Этот файл 3DM сохранён без сеток отображения, поэтому показать нечего. Откройте его в Rhino в тонированном виде и сохраните без «Save small».",
+    "This file also holds things that aren't shown here:" : "В этом файле есть и то, что здесь не показано:",
+    "Other drawings" : "Другие чертежи",
+    "Images" : "Изображения",
+    "Underlays" : "Подложки",
+    "Embedded objects" : "Внедрённые объекты",
+    "Solids and surfaces" : "Тела и поверхности",
+    "Dimensions" : "Размеры",
+    "Tables" : "Таблицы",
+    "Construction lines" : "Вспомогательные линии",
+    "Tolerances" : "Допуски",
+    "Other objects" : "Другие объекты"
 },
 "nplurals=4; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : n%10==0 || (n%10>=5 && n%10<=9) || (n%100>=11 && n%100<=14)? 2 : 3);");
