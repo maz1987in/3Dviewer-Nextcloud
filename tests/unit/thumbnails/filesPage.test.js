@@ -1,4 +1,5 @@
 import { getCurrentUser } from '@nextcloud/auth'
+import { emit } from '@nextcloud/event-bus'
 import { createBackgroundQueue } from '../../../src/thumbnails/backgroundQueue.js'
 import { loadModelForBackground } from '../../../src/thumbnails/backgroundLoad.js'
 import { loadModelWithDependencies } from '../../../src/loaders/multiFileHelpers.js'
@@ -62,7 +63,7 @@ beforeEach(() => {
 	navigate('/index.php/apps/files/files?dir=/models')
 	getCurrentUser.mockReturnValue({ uid: 'alice' })
 	loadThumbnailSettings.mockResolvedValue({ ...SETTINGS })
-	createBackgroundQueue.mockImplementation(() => ({ setFolder: jest.fn(), stop: jest.fn(), idle: jest.fn() }))
+	createBackgroundQueue.mockImplementation(() => ({ setFolder: jest.fn(), filesChanged: jest.fn(), stop: jest.fn(), idle: jest.fn() }))
 	global.URL.createObjectURL = jest.fn(() => 'blob:thumb')
 	global.URL.revokeObjectURL = jest.fn()
 })
@@ -421,6 +422,36 @@ describe('startFilesThumbnails', () => {
 		table.rows[0].setAttribute('data-cy-files-list-row-fileid', '11')
 		await Promise.resolve()
 		expect(document.querySelector('img.threedviewer-thumbnail')?.dataset.fileid).toBe('11')
+	})
+
+	test('a replaced file loses the thumbnail of its old version, and the queue is told', async () => {
+		jest.useFakeTimers()
+		const table = filesList([{ id: 21 }, { id: 22 }])
+		await startFilesThumbnails()
+		const { onThumbnail } = createBackgroundQueue.mock.calls[0][0]
+		const queue = createBackgroundQueue.mock.results[0].value
+		onThumbnail(21, new Blob(['png']), 'old')
+		onThumbnail(22, new Blob(['png']), 'same')
+		queue.setFolder.mockClear()
+
+		// Uploading over it announces the file as created; the other was only made a favourite
+		emit('files:node:created', { fileid: 21, attributes: { etag: 'new' } })
+		emit('files:node:updated', { fileid: 22, attributes: { etag: 'same', favorite: 1 } })
+
+		const icon = (row) => table.rows[row].querySelector('.files-list__row-icon-preview-container')
+		expect(table.rows[0].querySelector('img.threedviewer-thumbnail')).toBeNull()
+		expect(icon(0).style.display).toBe('')
+		expect(table.rows[1].querySelector('img.threedviewer-thumbnail')).not.toBeNull()
+		expect(queue.filesChanged).toHaveBeenCalledWith(new Map([[21, 'new']]))
+
+		// Its row rendered again does not bring the old one back, and the queue gets the file
+		table.rows[0].setAttribute('data-cy-files-list-row-fileid', '23')
+		await settle()
+		table.rows[0].setAttribute('data-cy-files-list-row-fileid', '21')
+		await settle()
+		expect(table.rows[0].querySelector('img.threedviewer-thumbnail')).toBeNull()
+		jest.advanceTimersByTime(500)
+		expect(queue.setFolder).toHaveBeenCalledWith('files:/models', [21, 22], expect.any(Set))
 	})
 
 	test('a thumbnail made for a row that is not rendered shows once it is', async () => {

@@ -322,7 +322,7 @@ describe('createBackgroundQueue', () => {
 
 		expect(deps.skips.markSkipped).not.toHaveBeenCalled()
 		expect(deps.onThumbnail).toHaveBeenCalledTimes(1)
-		expect(deps.onThumbnail).toHaveBeenCalledWith(2, PNG)
+		expect(deps.onThumbnail).toHaveBeenCalledWith(2, PNG, 'etag-2')
 		expect(loadedIds(deps.load)).toEqual([1, 2])
 	})
 
@@ -400,7 +400,7 @@ describe('createBackgroundQueue', () => {
 		await queue.idle()
 
 		expect(deps.api.uploadThumbnail).toHaveBeenCalledWith(1, 'etag-1', PNG)
-		expect(deps.onThumbnail).toHaveBeenCalledWith(1, PNG)
+		expect(deps.onThumbnail).toHaveBeenCalledWith(1, PNG, 'etag-1')
 		expect(deps.onThumbnail.mock.invocationCallOrder[0]).toBeGreaterThan(deps.api.uploadThumbnail.mock.invocationCallOrder[0])
 	})
 
@@ -600,6 +600,49 @@ describe('createBackgroundQueue', () => {
 
 			// On screen first in each group; the budget runs out on the server's
 			expect(loadedIds(deps.load)).toEqual([5, 4, 2, 1])
+		})
+	})
+
+	describe('files replaced in the open folder', () => {
+		it('a new version is made a thumbnail for in the same visit', async () => {
+			const { queue, deps, table } = setup({ statuses: { 1: status(1), 2: status(2) } })
+			queue.setFolder('/models', [1, 2], new Set())
+			await queue.idle()
+
+			table.set(1, status(1, { etag: 'etag-1-new' }))
+			queue.filesChanged(new Map([[1, 'etag-1-new'], [2, 'etag-2']]))
+			queue.setFolder('/models', [1, 2], new Set())
+			await queue.idle()
+
+			expect(loadedIds(deps.load)).toEqual([1, 2, 1])
+			expect(deps.api.uploadThumbnail).toHaveBeenLastCalledWith(1, 'etag-1-new', PNG)
+			expect(deps.onThumbnail).toHaveBeenLastCalledWith(1, PNG, 'etag-1-new')
+		})
+
+		it('one replaced while it is processed is taken again after, and one still waiting is taken once', async () => {
+			const { queue, deps, table } = setup({ statuses: { 1: status(1), 2: status(2, { hasThumbnail: true }) } })
+			deps.api.uploadThumbnail.mockResolvedValueOnce('stale')
+			deps.load.mockImplementationOnce(async () => {
+				table.set(1, status(1, { etag: 'etag-1-new' }))
+				table.set(2, status(2, { etag: 'etag-2-new' }))
+				queue.filesChanged(new Map([[1, 'etag-1-new'], [2, 'etag-2-new']]))
+				queue.setFolder('/models', [1, 2], new Set())
+				return { mainFile: fakeFile(MB) }
+			})
+
+			queue.setFolder('/models', [1, 2], new Set())
+			await queue.idle()
+
+			expect(deps.api.uploadThumbnail.mock.calls.map(([, etag]) => etag)).toEqual(['etag-1', 'etag-1-new', 'etag-2-new'])
+		})
+
+		it('files it was never given, and a page without a visit, are left alone', async () => {
+			const { queue, deps } = setup({ statuses: { 1: status(1) } })
+			expect(() => queue.filesChanged(new Map([[1, 'x']]))).not.toThrow()
+			queue.setFolder('/models', [], new Set())
+			queue.filesChanged(new Map([[1, 'x']]))
+			await queue.idle()
+			expect(deps.api.fetchStatus).not.toHaveBeenCalled()
 		})
 	})
 

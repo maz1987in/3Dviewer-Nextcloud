@@ -88,7 +88,8 @@ const RECHECK_BATCH = 20
  * @property {() => number} [env.now] - Current time in ms; defaults to Date.now
  * @property {(cb: () => void, ms: number) => (() => void)} [env.setTimer] - Calls `cb` after
  *   `ms` and returns a cancel function; defaults to setTimeout
- * @property {(fileId: number, blob: Blob) => void} [onThumbnail] - Told about each stored thumbnail
+ * @property {(fileId: number, blob: Blob, etag: string) => void} [onThumbnail] - Told about each
+ *   stored thumbnail and the version it is of
  */
 
 /**
@@ -165,7 +166,7 @@ function untilAborted(promise, signal) {
 
 /**
  * @param {BackgroundQueueDeps} deps - Everything the queue talks to
- * @return {{setFolder: (folderKey: string, fileIds: number[], visibleIds?: Set<number>) => void, stop: () => void, idle: () => Promise<void>}}
+ * @return {{setFolder: (folderKey: string, fileIds: number[], visibleIds?: Set<number>) => void, filesChanged: (versions: Map<number, string>) => void, stop: () => void, idle: () => Promise<void>}}
  *   The queue
  */
 export function createBackgroundQueue(deps) {
@@ -454,7 +455,7 @@ export function createBackgroundQueue(deps) {
 		// answers 'stale' and the next visit renders the new version
 		const outcome = await api.uploadThumbnail(id, status.etag, blob)
 		if (outcome === 'stored') {
-			deps.onThumbnail?.(id, blob)
+			deps.onThumbnail?.(id, blob, status.etag)
 		} else if (outcome !== 'exists') {
 			logger.info('backgroundQueue', 'Thumbnail not stored', { fileId: id, outcome })
 		}
@@ -666,6 +667,18 @@ export function createBackgroundQueue(deps) {
 		tail = tail.then(() => runVisit(v))
 	}
 
+	/**
+	 * Drop what is known of a file, so the visit takes it as one it has not seen.
+	 *
+	 * @param {Visit} v - The visit
+	 * @param {number} id - File id
+	 */
+	const forget = (v, id) => {
+		v.known.delete(id)
+		v.statuses.delete(id)
+		v.pending = v.pending.filter((each) => each !== id)
+	}
+
 	return {
 		/**
 		 * Point the queue at the folder being shown. A new folder ends the current visit,
@@ -700,6 +713,22 @@ export function createBackgroundQueue(deps) {
 			}
 			enqueue(visit, fileIds ?? [], visibleIds)
 			ensureRunning(visit)
+		},
+
+		/**
+		 * Take the files that have a new version as not seen before, so the next `setFolder`
+		 * that lists them gets them their thumbnail in the same visit. One being processed is
+		 * finished first; the server turns its upload down as stale.
+		 *
+		 * @param {Map<number, string>} versions - The files' current ETags, by file id
+		 */
+		filesChanged(versions) {
+			for (const [id, etag] of versions) {
+				const status = visit?.statuses.get(id)
+				if (status && status.etag !== etag) {
+					forget(visit, id)
+				}
+			}
 		},
 
 		/**

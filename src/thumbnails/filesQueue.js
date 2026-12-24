@@ -17,6 +17,7 @@
 import { getCurrentUser } from '@nextcloud/auth'
 import { loadModelForBackground } from './backgroundLoad.js'
 import { createBackgroundQueue } from './backgroundQueue.js'
+import { watchFileVersions } from './fileChanges.js'
 import { isSkipped, markSkipped } from './skipList.js'
 import { uploadModelStats } from '../stats/statsApi.js'
 import { fetchStatus, uploadThumbnail } from './thumbnailApi.js'
@@ -30,11 +31,14 @@ import { probeWorkerRendering, renderInWorker } from './workerRenderer.js'
  *
  * @param {object} options - What the page provides
  * @param {import('./backgroundQueue.js').BackgroundQueueDeps['env']} options.env - Pause, resume and idle
- * @param {(fileId: number, blob: Blob) => void} options.onThumbnail - Told about each stored thumbnail
+ * @param {(fileId: number, blob: Blob, etag: string) => void} options.onThumbnail - Told about
+ *   each stored thumbnail and the version it is of
+ * @param {(versions: Map<number, string>) => void} options.onVersions - Told the current ETag of
+ *   files that changed, by file id, once the queue knows
  * @return {Promise<?ReturnType<typeof createBackgroundQueue>>} The queue, or null when
  *   thumbnails are not made in the background
  */
-export async function createFilesQueue({ env, onThumbnail }) {
+export async function createFilesQueue({ env, onThumbnail, onVersions }) {
 	if (!getCurrentUser()) {
 		return null
 	}
@@ -42,7 +46,7 @@ export async function createFilesQueue({ env, onThumbnail }) {
 	if (!settings.background) {
 		return null
 	}
-	return createBackgroundQueue({
+	const queue = createBackgroundQueue({
 		settings,
 		api: { fetchStatus, uploadThumbnail, uploadModelStats },
 		load: loadModelForBackground,
@@ -52,4 +56,9 @@ export async function createFilesQueue({ env, onThumbnail }) {
 		env,
 		onThumbnail,
 	})
+	watchFileVersions((versions) => {
+		queue.filesChanged(versions)
+		onVersions(versions)
+	})
+	return queue
 }
