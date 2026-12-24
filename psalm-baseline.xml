@@ -1363,6 +1363,14 @@
       <code><![CDATA[ServerEnvironmentTest]]></code>
     </UnusedClass>
   </file>
+  <file src="tests/integration/SlicerTempFilesTest.php">
+    <UndefinedClass>
+      <code><![CDATA[TestCase]]></code>
+    </UndefinedClass>
+    <UnusedClass>
+      <code><![CDATA[SlicerTempFilesTest]]></code>
+    </UnusedClass>
+  </file>
   <file src="tests/integration/ThumbnailStatusQueriesTest.php">
     <UndefinedClass>
       <code><![CDATA[TestCase]]></code>
@@ -1379,6 +1387,12 @@
   <file src="tests/stubs/Files_Sharing_BeforeTemplateRenderedEvent.php">
     <PossiblyUnusedMethod>
       <code><![CDATA[__construct]]></code>
+    </PossiblyUnusedMethod>
+  </file>
+  <file src="tests/stubs/Files_Trashbin_MoveToTrashEvent.php">
+    <PossiblyUnusedMethod>
+      <code><![CDATA[__construct]]></code>
+      <code><![CDATA[shouldMoveToTrashBin]]></code>
     </PossiblyUnusedMethod>
   </file>
   <file src="tests/unit/Activity/NoteActivityPublisherTest.php">
@@ -1643,6 +1657,14 @@
     </UndefinedClass>
     <UnusedClass>
       <code><![CDATA[RenderReferenceListenerTest]]></code>
+    </UnusedClass>
+  </file>
+  <file src="tests/unit/Listener/SlicerTempTrashListenerTest.php">
+    <UndefinedClass>
+      <code><![CDATA[TestCase]]></code>
+    </UndefinedClass>
+    <UnusedClass>
+      <code><![CDATA[SlicerTempTrashListenerTest]]></code>
     </UnusedClass>
   </file>
   <file src="tests/unit/Listener/ThumbnailInvalidationListenerTest.php">

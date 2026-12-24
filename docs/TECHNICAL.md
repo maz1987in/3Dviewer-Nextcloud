@@ -1420,6 +1420,7 @@ An exported file is stored in the user's Nextcloud storage (`.3dviewer_temp/`) a
 | **File expiry** | 24 hours, checked on every access and upload | Files older than `MAX_TEMP_FILE_AGE` are deleted |
 | **Background cleanup** | Cron job every 6 hours | `CleanupTempFiles` deletes expired files + shares |
 | **Frontend cleanup** | Auto-delete after 2 minutes on successful send | `setTimeout(() => fetch(DELETE), 120000)` |
+| **No trash** | A deleted copy does not go to Deleted files | `SlicerTempTrashListener`, for `<time>_<name>` in `.3dviewer_temp` only |
 | **Unique filenames** | Timestamp prefix prevents collision | `time() . '_' . $filename` |
 | **Logging** | All operations logged with user, size, MIME, errors | Via `LoggerInterface` |
 
