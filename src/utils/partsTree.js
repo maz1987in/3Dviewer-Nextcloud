@@ -11,7 +11,8 @@
  * A row's children are made when it is expanded (`childrenOf`), the number of parts under
  * every node is counted once in a single pass, and a chain of nodes that each hold exactly
  * one other (a CAD export's "Assembly > Sub-assembly > Body > Mesh") is one row, so the
- * tree starts at the first place there is a choice.
+ * tree starts at the first place there is a choice. An IFC element made of others ends such
+ * a chain (isIfcWhole).
  *
  * Hiding sets `visible` on the part's own node, so it stays hidden through render modes
  * (which change materials) and Exploded view (which changes positions), and it is recorded
@@ -146,6 +147,21 @@ export function chainLabel(labels) {
  */
 
 /**
+ * An IFC roof, stair or assembly has a type and properties of its own, so it needs a row of
+ * its own even over one piece. Only an element has a `globalId`: a storey is no whole.
+ *
+ * @param {THREE.Object3D} node - A node of a model
+ * @return {boolean} Whether it is an IFC element with other elements in it
+ */
+function isIfcWhole(node) {
+	const own = node.userData?.ifc
+	return Boolean(own?.globalId) && node.children.some((child) => {
+		const piece = child.userData?.ifc
+		return Boolean(piece?.globalId) && piece.expressID !== own.expressID
+	})
+}
+
+/**
  * The tree of a model's parts.
  *
  * @param {THREE.Object3D} root - The model
@@ -188,7 +204,7 @@ export function createPartsModel(root) {
 	let container = root
 	for (;;) {
 		const only = partChildren(container)
-		if (only.length === 1 && partChildren(only[0]).length > 0) {
+		if (only.length === 1 && partChildren(only[0]).length > 0 && !isIfcWhole(only[0])) {
 			container = only[0]
 		} else {
 			break
@@ -198,7 +214,7 @@ export function createPartsModel(root) {
 	const makeRecord = (node, index, parent) => {
 		const chain = [node]
 		let tail = node
-		for (let next = partChildren(tail); next.length === 1; next = partChildren(tail)) {
+		for (let next = partChildren(tail); next.length === 1 && !isIfcWhole(tail); next = partChildren(tail)) {
 			tail = next[0]
 			chain.push(tail)
 		}
@@ -352,6 +368,17 @@ export function ifcElementOf(record) {
 		}
 	}
 	return null
+}
+
+/**
+ * @param {THREE.Object3D} node - A node of a model
+ * @return {boolean} Whether it is a mesh of an IFC element that has not been named from its
+ *   file yet (loaders/ifcStructure.js): neither it nor the group its element's meshes are in
+ */
+export function needsIfcName(node) {
+	const ifc = node.userData?.ifc
+	return Boolean(node.isMesh) && Number.isFinite(ifc?.expressID) && ifc.typeLabel === undefined
+		&& node.parent?.userData?.ifc?.expressID !== ifc.expressID
 }
 
 /**

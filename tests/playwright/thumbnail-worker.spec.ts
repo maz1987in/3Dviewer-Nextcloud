@@ -3,6 +3,7 @@ import http from 'http'
 import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
+import { png } from './helpers/companions'
 
 /*
  * The background thumbnail worker, run for real: the built bundle, a module Worker, an
@@ -80,6 +81,17 @@ function manySplats(count: number): Buffer {
   return out
 }
 
+/** A binary STL of one red triangle, coloured as Materialise Magics does. */
+function colouredStl(): Buffer {
+  const out = Buffer.alloc(134)
+  out.write('COLOR=')
+  out.set([0, 255, 0, 255], 6)
+  out.writeUInt32LE(1, 80)
+  ;[0, 0, 1, 0, 0, 0, 10, 0, 0, 0, 10, 0].forEach((value, i) => out.writeFloatLE(value, 84 + i * 4))
+  out.writeUInt16LE(31, 84 + 48)
+  return out
+}
+
 /**
  * Samples no fixture covers, made from what node_modules has.
  *
@@ -101,6 +113,17 @@ async function buildGeneratedSamples() {
   generated.set('part-design-no-gui.FCStd', partDesignFcstd(zipSync, cube['PartShape.brp'], assembly, false))
   generated.set('tip-only.FCStd', Buffer.from(zipSync({ 'Pocket.Shape.brp': cube['PartShape.brp'] })))
   generated.set('box.ifc', Buffer.from(BOX_IFC))
+  generated.set('coloured.stl', colouredStl())
+  const square = 'v -1 -1 0\nv 1 -1 0\nv 1 1 0\nv -1 1 0\nvt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\nusemtl part\nf 1/1 2/2 3/3 4/4\n'
+  for (const [name, maps] of Object.entries({ plain: '', bumped: 'map_Bump -bm 1.000000 normal.png\n', masked: 'map_d mask.png\n', top: 'map_d top.png\n', bottom: 'map_d bottom.png\n', alpha: 'map_d alpha.png\n' })) {
+    generated.set(`${name}.obj`, Buffer.from(`mtllib ${name}.mtl\n${square}`))
+    generated.set(`${name}.mtl`, Buffer.from(`newmtl part\nKd 0.4 0.4 0.4\n${maps}`))
+  }
+  generated.set('normal.png', png(16, [128, 128, 255]))
+  generated.set('mask.png', png(64, (x) => (x < 32 ? [255, 255, 255] : [0, 0, 0])))
+  generated.set('top.png', png(64, (x, y) => (y < 32 ? [255, 255, 255] : [0, 0, 0])))
+  generated.set('bottom.png', png(64, (x, y) => (y < 32 ? [0, 0, 0] : [255, 255, 255])))
+  generated.set('alpha.png', png(64, (x, y) => [10, 30, 10, y < 32 ? 255 : 0]))
   generated.set('many.splat', manySplats(520_000))
   generated.set('triangle.glb', gltfToGlb(fs.readFileSync(path.join(PROJECT_ROOT, FIXTURES, 'triangle.gltf'), 'utf8')))
   generated.set('outside.gltf', Buffer.from(JSON.stringify(gltfNamingOutsideFiles())))
@@ -407,6 +430,15 @@ Connections:  {
 <IndexedFaceSet coordIndex="0 1 2 -1" solid="false"><Coordinate point="0 0 0 1 0 0 0 1 0"/></IndexedFaceSet>
 </Shape></Scene></X3D>
 `,
+  // Solids, numbers with commas, colours on faces, and copies, which the worker's own parser reads too
+  'copies.x3d': `<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Interchange" version="3.3"><Scene>
+<Transform DEF="Part"><Shape DEF="Block"><Appearance><Material diffuseColor="0.8, 0.05, 0.05"/></Appearance><Box size="1 1 1"/></Shape></Transform>
+<Transform translation="2, 0, 0"><Shape USE="Block"/></Transform>
+<Transform translation="4 0 0"><Transform USE="Part"/></Transform>
+<Transform translation="0 2 0"><Shape><IndexedTriangleSet colorPerVertex="false" index="0 1 2 0 2 3"><Coordinate point="-0.5 -0.5 0, 4.5 -0.5 0, 4.5 0.5 0, -0.5 0.5 0"/><Color color="0.8 0.05 0.05, 0.8 0.05 0.05"/></IndexedTriangleSet></Shape></Transform>
+</Scene></X3D>
+`,
   'triangle.dae': `<?xml version="1.0" encoding="utf-8"?>
 <COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">
 <asset><up_axis>Y_UP</up_axis></asset>
@@ -533,6 +565,7 @@ const SAMPLES: Sample[] = [
   { name: 'vrml', extension: 'vrml', files: [`${GENERATED}triangle.vrml`] },
   // The XML formats, parsed with the worker's own DOMParser
   { name: 'x3d', extension: 'x3d', files: [`${GENERATED}triangle.x3d`] },
+  { name: 'x3d copies', extension: 'x3d', files: [`${GENERATED}copies.x3d`] },
   { name: 'dae', extension: 'dae', files: [`${GENERATED}triangle.dae`] },
   { name: 'amf', extension: 'amf', files: [`${GENERATED}triangle.amf`] },
   { name: '3mf', extension: '3mf', files: [`${GENERATED}triangle.3mf`] },
@@ -836,6 +869,37 @@ test.describe('thumbnail worker', () => {
       expect(withMap.ok && withoutMap.ok).toBe(true)
       expect(withMap.colours).toBeGreaterThan(withoutMap.colours)
     })
+
+    test('an obj\'s flat normal map changes nothing, and its mask cuts it out', async ({ page }) => {
+      await openHarness(page, server.origin, appRoot)
+      const drawn = (name: string, ...pictures: string[]) => renderSample(page, appRoot, {
+        name, extension: 'obj', files: [`${name}.obj`, `${name}.mtl`, ...pictures].map(file => GENERATED + file),
+      })
+
+      const plain = await drawn('plain')
+      const bumped = await drawn('bumped', 'normal.png')
+      const masked = await drawn('masked', 'mask.png')
+
+      expect(bumped.covered).toBe(plain.covered)
+      expect(Math.abs(bumped.mean[0] - plain.mean[0])).toBeLessThan(6)
+      // Half of it, seen at an angle
+      expect(masked.covered / plain.covered).toBeGreaterThan(0.35)
+      expect(masked.covered / plain.covered).toBeLessThan(0.65)
+
+      // A mask in the picture's alpha cuts out what a grey one does, the same way up. Seen
+      // from above, the two halves of a square are not of one size
+      const [top, bottom, alpha] = [await drawn('top', 'top.png'), await drawn('bottom', 'bottom.png'), await drawn('alpha', 'alpha.png')]
+      expect(alpha.covered).toBe(top.covered)
+      expect(bottom.covered).not.toBe(top.covered)
+    })
+
+    test('an stl is drawn in the colours it holds', async ({ page }) => {
+      await openHarness(page, server.origin, appRoot)
+
+      const { mean: [red, green, blue] } = await renderSample(page, appRoot, { name: 'coloured stl', extension: 'stl', files: [`${GENERATED}coloured.stl`] })
+
+      expect(red).toBeGreaterThan(Math.max(green, blue) * 2)
+    })
   })
 
   test.describe('every model format is measured in the worker', () => {
@@ -907,6 +971,19 @@ test.describe('thumbnail worker', () => {
       expect(stats).toMatchObject({ kind: 'mesh', parts: 2, unit: { mm: 10, changeable: false } })
       expect(stats.size.map((length: number) => Math.round(length * 1000) / 1000)).toEqual([10, 5, 10])
       expect(stats.textures).toBe(1)
+    })
+
+    test('an x3d counts its copies as parts', async ({ page }) => {
+      await openHarness(page, server.origin, appRoot)
+      const sample = SAMPLES.find(s => s.name === 'x3d copies')
+
+      const { stats } = await measureSample(page, appRoot, sample)
+      const outcome = await renderSample(page, appRoot, sample)
+
+      expect(stats).toMatchObject({ kind: 'mesh', parts: 4, triangles: 3 * 12 + 2 })
+      expect(stats.size).toEqual([5, 3, 1])
+      // Every one of them red
+      expect(outcome.mean[0]).toBeGreaterThan(Math.max(outcome.mean[1], outcome.mean[2]) * 2)
     })
 
     test('a loose usd stage is measured with the layers it references, in its unit, with their texture', async ({ page }) => {

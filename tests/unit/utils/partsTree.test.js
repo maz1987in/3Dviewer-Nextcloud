@@ -248,6 +248,32 @@ describe('the tree', () => {
 		expect(ifcElementOf(row)).toEqual({ expressID: 26 })
 		expect(ifcElementOf(model.topLevel()[1])).toBeNull()
 	})
+
+	it('gives an IFC element made of others a row of its own, however few they are', () => {
+		const element = (node, expressID) => {
+			node.userData.ifc = { expressID, globalId: `G${expressID}` }
+			return node
+		}
+		const slab = element(mesh('Slab A'), 101)
+		const roof = element(group('Main roof', slab), 100)
+		const storey = group('Level 1', roof)
+		storey.userData.ifc = { expressID: 17, name: 'Level 1' }
+
+		const model = createPartsModel(group('Scene', storey))
+		const [row] = model.topLevel()
+		expect(row.tail).toBe(roof)
+		expect(ifcElementOf(row).expressID).toBe(100)
+		expect(model.childrenOf(row).map((child) => child.head)).toEqual([slab])
+		// A mesh picked in the view is the slab, not the roof
+		expect(model.pathTo(slab).map((record) => record.tail)).toEqual([roof, slab])
+
+		// A whole that is all a model has, and a wall that is one only in name: its own meshes
+		const post = element(mesh('Post'), 102)
+		const frame = createPartsModel(group('Scene', element(group('Frame', slab, post), 100)))
+		expect(frame.topLevel().map((record) => record.label)).toEqual(['Frame'])
+		const wall = createPartsModel(group('Scene', element(group('Wall', mesh('Wall (1/2)'), mesh('Wall (2/2)')), 26)))
+		expect(wall.topLevel().map((record) => record.label)).toEqual(['Wall (1/2)', 'Wall (2/2)'])
+	})
 })
 
 describe('hiding and isolating', () => {

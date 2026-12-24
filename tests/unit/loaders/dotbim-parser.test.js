@@ -83,6 +83,46 @@ describe('dotbim parser', () => {
 		expect(a.material.color.getHex()).toBe(0xff6432)
 	})
 
+	test('a mesh and a color used by many elements are held once', () => {
+		const element = MINIMAL_DOC.elements[0]
+		const elements = Array.from({ length: 100 }, (_, i) => ({ ...element, vector: { x: i, y: 0, z: 0 }, guid: `guid-${i}`, info: { Name: `${i}` } }))
+		const { group } = makeLoader().build({ ...MINIMAL_DOC, elements })
+
+		expect(new Set(group.children.map((mesh) => mesh.geometry)).size).toBe(1)
+		expect(new Set(group.children.map((mesh) => mesh.material)).size).toBe(1)
+		expect(new Set(group.children.map((mesh) => mesh.position.x)).size).toBe(100)
+		expect(group.children[42].userData.dotbim).toEqual({ guid: 'guid-42', type: 'Plate', info: { Name: '42' } })
+	})
+
+	test('an element with face colors leaves the mesh it shares as it is', () => {
+		const [plain, other] = MINIMAL_DOC.elements
+		const { group } = makeLoader().build({
+			...MINIMAL_DOC,
+			elements: [plain, { ...plain, face_colors: [255, 0, 0, 255, 0, 255, 0, 255] }, other],
+		})
+		const [first, coloured, last] = group.children
+
+		expect(coloured.geometry).not.toBe(first.geometry)
+		expect(last.geometry).toBe(first.geometry)
+		expect(first.geometry.attributes.color).toBeUndefined()
+		expect(first.geometry.index.count).toBe(6)
+		expect(coloured.material).not.toBe(first.material)
+	})
+
+	test('face colors are the file\'s, not multiplied by the element\'s', () => {
+		const { group } = makeLoader().build({
+			...MINIMAL_DOC,
+			elements: [{ ...MINIMAL_DOC.elements[0], face_colors: [128, 0, 255, 255, 0, 128, 0, 255] }],
+		})
+		const [{ geometry, material }] = group.children
+		expect(material.color.getHex()).toBe(0xffffff)
+		expect(material.vertexColors).toBe(true)
+		// 128 on a screen is 0.216 of the light, which is what three.js works in
+		const corner = (i) => Array.from(geometry.attributes.color.array.slice(3 * i, 3 * i + 3), (value) => Math.round(value * 1000) / 1000)
+		expect(corner(0)).toEqual([0.216, 0, 1])
+		expect(corner(3)).toEqual([0, 0.216, 0])
+	})
+
 	test('element with a<255 is rendered transparent', () => {
 		const { group } = makeLoader().build(MINIMAL_DOC)
 		const [, b] = group.children

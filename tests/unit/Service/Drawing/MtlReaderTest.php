@@ -107,7 +107,7 @@ class MtlReaderTest extends DrawingTestCase
     public function testWhatTheBrowserIgnoresChangesNothing(): void
     {
         $plain = self::read("newmtl m\nKd 0.5 0.5 0.5\n")['m'];
-        $more = self::read("# Blender MTL File\n\nnewmtl m\nKa 1 1 1\nKd 0.5 0.5 0.5\nKe 1 0 0\nNi 1.45\nd 1.000000\nTr 0\nillum 2\nmap_d alpha.png\nrefl env.png\nkd 0 0 0\n")['m'];
+        $more = self::read("# Blender MTL File\n\nnewmtl m\nKa 1 1 1\nKd 0.5 0.5 0.5\nKe 1 0 0\nNi 1.45\nd 1.000000\nTr 0\nillum 2\nmap_Ka a.png\nmap_Ke glow.png\nrefl env.png\nkd 0 0 0\n")['m'];
 
         self::assertEquals($plain, $more);
     }
@@ -189,13 +189,31 @@ class MtlReaderTest extends DrawingTestCase
         self::assertRgb([1.0, 1.0, 1.0], self::read("map_Kd wood.png\nd 0.1\nnewmtl m\n")['m']->color);
     }
 
-    public function testMapsTheBrowserNeverLoadsAreIgnored(): void
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function mapsTheBrowserDraws(): array
     {
-        // It loads bump and specular maps only beside a texture line
-        $materials = self::read("newmtl wood\nKd 0.5 0.5 0.5\nbump wood.png\nmap_Bump wood.png\nmap_bump wood.png\nmap_Ks shine.png\nmap_Ns shine.png\nmap_Ka a.png\nmap_d d.png\n");
+        return [
+            'a bump map' => ['bump n.png'],
+            'a bump map, as map_Bump' => ['map_Bump n.png'],
+            'a bump map, as map_bump' => ['map_bump n.png'],
+            // As Blender writes it
+            'a bump map with options' => ['map_Bump -bm 1.000000 n.png'],
+            'a specular map' => ['map_Ks s.png'],
+            'a shininess map' => ['map_Ns s.png'],
+            'a mask' => ['map_d leaf.png'],
+            "a mask that is the texture's own" => ["map_Kd t.png\nmap_d t.png"],
+        ];
+    }
 
-        self::assertRgb([0.5, 0.5, 0.5], $materials['wood']->color);
-        self::assertNull($materials['wood']->maps);
+    #[DataProvider('mapsTheBrowserDraws')]
+    public function testAMapNotDrawnHereRefusesTheLibrary(string $lines): void
+    {
+        $asked = [];
+        self::assertNull(self::textured("newmtl m\nKd 0.5 0.5 0.5\n{$lines}\n", $asked));
+        self::assertNull(self::textured("newmtl a\nmap_Kd t.png\nnewmtl b\n{$lines}\n", $asked));
+        self::assertSame([], $asked);
     }
 
     /**
@@ -279,21 +297,10 @@ class MtlReaderTest extends DrawingTestCase
     }
 
     #[RequiresPhpExtension('gd')]
-    public function testABumpMapWithOptionsIsNeverFound(): void
-    {
-        // The browser looks for a file named "-bm 1.0 normal.png"
-        $asked = [];
-        $materials = self::textured("newmtl m\nmap_Kd t.png\nmap_Bump -bm 1.0 normal.png\nmap_Ks -o 1 1 shine.png\nbump\n", $asked);
-
-        self::assertNotNull($materials);
-        self::assertSame(['t.png'], $asked);
-    }
-
-    #[RequiresPhpExtension('gd')]
     public function testOtherMapsOfOtherNamesOrAfterItChangeNothing(): void
     {
         $asked = [];
-        $materials = self::textured("newmtl a\nmap_Ka ao/wood.png\nmap_Kd t.png\nmap_d t.png\nmap_Ka x/t.png\n", $asked);
+        $materials = self::textured("newmtl a\nmap_Ka ao/wood.png\nmap_Kd t.png\nrefl t.png\nmap_Ka x/t.png\n", $asked);
 
         self::assertNotNull($materials);
         self::assertSame(['t.png'], $asked);
@@ -333,7 +340,7 @@ class MtlReaderTest extends DrawingTestCase
     public static function texturesTheBrowserFindsOtherwise(): array
     {
         return [
-            // Looked for by the whole line, which names no file
+            // Tiled as they say, which is not done here
             'options' => ["newmtl m\nmap_Kd -s 1 1 1 t.png\n"],
             'a percent sign' => ["newmtl m\nmap_Kd my%20t.png\n"],
             'a drive' => ["newmtl m\nmap_Kd C:/textures/t.png\n"],
@@ -345,20 +352,10 @@ class MtlReaderTest extends DrawingTestCase
             'one name in two folders' => ["newmtl a\nmap_Kd x/t.png\nnewmtl b\nmap_Kd y/t.png\n"],
             'one name in two cases' => ["newmtl a\nmap_Kd t.png\nnewmtl b\nmap_Kd T.png\n"],
             'one name with a backslash' => ["newmtl a\nmap_Kd t.png\nnewmtl b\nmap_Kd x\\t.png\n"],
-            // Loaded beside a texture line, and not drawn here
-            'a bump map' => ["newmtl m\nmap_Kd t.png\nbump n.png\n"],
-            'a bump map, as map_Bump' => ["newmtl m\nmap_Kd t.png\nmap_Bump n.png\n"],
-            'a bump map, as map_bump' => ["newmtl m\nmap_Kd t.png\nmap_bump n.png\n"],
-            'a specular map' => ["newmtl m\nmap_Kd t.png\nmap_Ks s.png\n"],
-            'a shininess map' => ["newmtl m\nmap_Kd t.png\nmap_Ns s.png\n"],
-            'a bump map of another material' => ["newmtl a\nmap_Kd t.png\nnewmtl b\nbump n.png\n"],
-            'a bump map beside an empty texture line' => ["newmtl m\nmap_Kd\nbump n.png\n"],
-            // Its name after the folder is found
-            'a bump map with options and a folder' => ["newmtl m\nmap_Kd t.png\nmap_Bump -bm 1 maps/n.png\n"],
             // The thumbnail fetches every map's picture in turn, and takes the first of a name
             'another map of the name before it' => ["newmtl a\nmap_Ka ao/t.png\nnewmtl b\nmap_Kd t.png\n"],
-            'another map of the name in another case' => ["newmtl a\nmap_d maps/T.png\nnewmtl b\nmap_Kd maps/t.png\n"],
-            'a bump map of the name, with options' => ["newmtl a\nbump -bm 1 x/t.png\nnewmtl b\nmap_Kd t.png\n"],
+            'another map of the name in another case' => ["newmtl a\nmap_Ka maps/T.png\nnewmtl b\nmap_Kd maps/t.png\n"],
+            'another map of the name, with options' => ["newmtl a\nmap_Ke -s 2 2 x/t.png\nnewmtl b\nmap_Kd t.png\n"],
             'a reflection of the name' => ["newmtl a\nrefl -type sphere x/t.png\nnewmtl b\nmap_Kd t.png\n"],
             'a map of the name before any material' => ["map_Ka x/t.png\nnewmtl b\nmap_Kd t.png\n"],
             'a map of the name in a material named again' => ["newmtl b\nmap_Ka x/t.png\nnewmtl b\nmap_Kd t.png\n"],

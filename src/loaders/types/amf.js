@@ -35,6 +35,9 @@ class AmfLoader extends BaseLoader {
 			throw noGeometry('AMF', 'No valid geometry found in AMF file')
 		}
 
+		// Z is the way a print is built up, as in STL and 3MF; three.js has Y up
+		group.rotation.x = -Math.PI / 2
+
 		this.logInfo('AMF model loaded successfully', {
 			children: group.children.length,
 		})

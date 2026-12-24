@@ -1265,6 +1265,10 @@ OC.L10N.register(
     "Saving the set…" : "正在儲存參數集…",
     "Saved as the set “{name}”." : "已另存為參數集「{name}」。",
     "The JSON file beside the design holds something else, so the set was not saved in it." : "設計旁的 JSON 檔案包含其他內容，因此未將參數集儲存到其中。",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "無法儲存參數集。請確認您有足夠的空間且可以變更此資料夾中的檔案，然後再試一次。"
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "無法儲存參數集。請確認您有足夠的空間且可以變更此資料夾中的檔案，然後再試一次。",
+    "_%n part is in another file and is not shown_::_%n parts are in other files and are not shown_" : ["%n 個零件位於其他檔案中，未顯示"],
+    "This FreeCAD document is made of parts kept in other files, which the viewer does not open." : "此 FreeCAD 文件由儲存在其他檔案中的零件組成，檢視器不會開啟這些檔案。",
+    "_%n object has no display mesh and is not shown. Open the file in Rhino in a shaded view and save it without “Save small” to include it._::_%n objects have no display mesh and are not shown. Open the file in Rhino in a shaded view and save it without “Save small” to include them._" : ["%n 個物件沒有顯示網格，未顯示。若要包含這些物件，請在 Rhino 的著色檢視中開啟檔案，並在不勾選「Save small」的情況下儲存。"],
+    "This 3DM file was saved without display meshes, so there is nothing to show. Open it in Rhino in a shaded view and save it without “Save small”." : "此 3DM 檔案儲存時沒有顯示網格，因此沒有可顯示的內容。請在 Rhino 的著色檢視中開啟它，並在不勾選「Save small」的情況下儲存。"
 },
 "nplurals=1; plural=0;");

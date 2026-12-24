@@ -3,9 +3,8 @@
  *
  * three's FBXLoader turns an image embedded in a Video node's Content into a blob: URL
  * (binary FBX) or a data: URL (ASCII FBX) and loads the texture from it, through the
- * loading manager's URL modifier. Looked up by name, such a URL matched no companion and
- * the texture got the 1x1 placeholder, so an FBX with embedded textures rendered
- * untextured in the viewer and in the background worker.
+ * loading manager. Looked up by name, such a URL matched no companion, so an FBX with
+ * embedded textures rendered untextured in the viewer and in the background worker.
  */
 
 import FbxLoader from '../../../src/loaders/types/fbx.js'
@@ -13,8 +12,6 @@ import FbxLoader from '../../../src/loaders/types/fbx.js'
 jest.mock('../../../src/utils/logger.js', () => ({
 	logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() },
 }))
-
-const PLACEHOLDER_PREFIX = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAf'
 
 describe('FbxLoader.resolveTextureUrl', () => {
 	const loader = new FbxLoader()
@@ -51,7 +48,7 @@ describe('FbxLoader.resolveTextureUrl', () => {
 			.toBe('data:image/png;base64,R1JBSU4=')
 	})
 
-	it('still gives a named texture that was not shipped the placeholder', () => {
-		expect(loader.resolveTextureUrl('missing.png', new Map(), []).startsWith(PLACEHOLDER_PREFIX)).toBe(true)
+	it('says so for a named texture that was not shipped', () => {
+		expect(loader.resolveTextureUrl('missing.png', new Map(), [])).toBeNull()
 	})
 })

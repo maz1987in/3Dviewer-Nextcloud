@@ -102,6 +102,7 @@ describe('a file with no geometry', () => {
 		['OBJ', ObjLoader, '# nothing but a comment\n'],
 		['OBJ', ObjLoader, '   \n'],
 		['OFF', OffLoader, 'OFF\n0 0 0\n'],
+		['OFF', OffLoader, 'OFF\n3 1 0\n0 0 0\n1 0 0\n0 1 0\n2 0 1\n'],
 		['X3D', X3dLoader, '<X3D><Scene></Scene></X3D>'],
 		['X3D', X3dLoader, '<X3D></X3D>'],
 		['dotbim', DotbimLoader, '{"meshes":[],"elements":[]}'],
@@ -133,7 +134,7 @@ describe('a file that cannot be read', () => {
 		['STL', StlLoader, 'solid x\n'],
 		['OFF', OffLoader, 'this is not an OFF file\n'],
 		['OFF', OffLoader, 'OFF\n3 1 0\n0 0 0\n1 0 0\nx 1 0\n3 0 1 2\n'],
-		['OFF', OffLoader, 'OFF\n3 1 0\n0 0 0\n1 0 0\n0 1 0\n2 0 1\n'],
+		['OFF', OffLoader, 'OFF\n3 1 0\n0 0 0\n1 0 0\n0 1 0\n3 0 1 9\n'],
 		['dotbim', DotbimLoader, 'not json at all'],
 		['dotbim', DotbimLoader, '{}'],
 		['X3D', X3dLoader, '<X3D><Scene>'],
@@ -243,7 +244,7 @@ describe('FBX', () => {
 		const loader = new FbxLoader()
 		loader.loadFbxStandard = jest.fn().mockRejectedValue(new TypeError('Cannot read properties of undefined (reading \'name\')'))
 
-		await expect(loader.loadFbx61(new TextEncoder().encode('FBXVersion: 6100').buffer, {}, false))
+		await expect(loader.loadFbx61(new TextEncoder().encode('FBXVersion: 6100').buffer, {}))
 			.rejects.toMatchObject({ type: ERROR_TYPES.FORMAT, message: VERSION })
 	})
 
@@ -251,7 +252,7 @@ describe('FBX', () => {
 		const loader = new FbxLoader()
 		loader.loadFbxStandard = jest.fn().mockRejectedValue(noGeometry('FBX'))
 
-		await expect(loader.loadFbx61(new TextEncoder().encode('FBXVersion: 6100').buffer, {}, false))
+		await expect(loader.loadFbx61(new TextEncoder().encode('FBXVersion: 6100').buffer, {}))
 			.rejects.toMatchObject({ type: ERROR_TYPES.EMPTY, message: EMPTY('FBX') })
 	})
 })

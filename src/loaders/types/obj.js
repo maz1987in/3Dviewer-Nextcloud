@@ -1,6 +1,7 @@
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js'
 import { MTLLoader } from 'three/examples/jsm/loaders/MTLLoader.js'
 import { BaseLoader, companionLoadingManager, requestedFileNames } from '../BaseLoader.js'
+import { loadMtlMaps, MTL_MAPS, readMtlMap } from '../mtlMaps.js'
 import { noGeometry } from '../../utils/error-handler.js'
 import { logger } from '../../utils/logger.js'
 import { decodeTextFromBuffer } from '../../utils/fileHelpers.js'
@@ -167,20 +168,11 @@ class ObjLoader extends BaseLoader {
 					side: THREE.DoubleSide,
 					transparent: false,
 					opacity: 1.0,
-					map: null,
-					normalMap: null,
-					specularMap: null,
 				})
 				materials[materialName] = currentMaterial
-			} else if (currentMaterial && command === 'map_Kd') {
-				currentMaterial._mapPath = restOfLine
-				currentMaterial.map = null
-			} else if (currentMaterial && (command === 'map_Bump' || command === 'bump' || command === 'map_bump')) {
-				currentMaterial._normalMapPath = restOfLine
-				currentMaterial.normalMap = null
-			} else if (currentMaterial && (command === 'map_Ks' || command === 'map_Ns')) {
-				currentMaterial._specularMapPath = restOfLine
-				currentMaterial.specularMap = null
+				currentMaterial._maps = {}
+			} else if (currentMaterial && MTL_MAPS.has(command)) {
+				currentMaterial._maps[MTL_MAPS.get(command)] = readMtlMap(restOfLine)
 			} else if (currentMaterial && command === 'Kd') {
 				currentMaterial.color.setRGB(...mtlColor(parts, 1.0))
 			} else if (currentMaterial && command === 'Ks') {
@@ -209,7 +201,7 @@ class ObjLoader extends BaseLoader {
 		// exactly 0 0 0 is what some exporters write beside a texture, and was read
 		// as white before zeros were read as zeros, so it shows the texture too.
 		for (const mat of Object.values(materials)) {
-			if (mat._mapPath) {
+			if (mat._maps.colour?.path) {
 				const lum = mat.color.r * 0.299 + mat.color.g * 0.587 + mat.color.b * 0.114
 				if (lum > 0.05 || lum === 0) {
 					mat.color.setRGB(1, 1, 1)
@@ -400,106 +392,27 @@ class ObjLoader extends BaseLoader {
 
 						// Load textures for materials (only for manual parser - native parser handles this in setupCustomTextureLoader)
 						if (materials.materials && Object.keys(materials.materials).length > 0) {
-							// Check if this was parsed manually (has _mapPath property) or natively (textures are already loaded or will be loaded async)
-							// Need to check ALL materials, not just the first one - some materials might not have textures
-							const isManualParser = Object.values(materials.materials).some(mat => mat._mapPath !== undefined)
+							// Set by the manual parser alone; the native one's are loaded already or will be
+							const isManualParser = Object.values(materials.materials).some(mat => mat._maps !== undefined)
 
 							if (isManualParser) {
 								// Processing materials with textures from manual parser
 								const customTextureLoader = this.createTextureLoader(additionalFiles)
+								const load = (path) => this.loadTextureFromDependencies(path, customTextureLoader, additionalFiles, THREE)
 
-								if (progressive) {
-									// Progressive mode: Set placeholders, textures will load in background
-									for (const [materialName, material] of Object.entries(materials.materials)) {
-										// Set a placeholder color while a colour texture loads. A material
-										// with only a bump or specular map keeps its colour, black included
-										if (material._mapPath) {
-											// Keep color or use default gray
-											if (!material.color || material.color.getHex() === 0x000000) {
-												material.color.setHex(0xcccccc)
-											}
-										}
-
-										// Load textures in background (non-blocking)
-										if (material._mapPath) {
-											this.loadTextureFromDependencies(material._mapPath, customTextureLoader, additionalFiles, THREE)
-												.then(texture => {
-													material.map = texture || null
-													material.needsUpdate = true
-												})
-												.catch(error => logger.warn('OBJLoader', 'Progressive texture load failed:', materialName, error))
-											delete material._mapPath
-										}
-
-										if (material._normalMapPath) {
-											this.loadTextureFromDependencies(material._normalMapPath, customTextureLoader, additionalFiles, THREE)
-												.then(texture => {
-													material.normalMap = texture || null
-													material.needsUpdate = true
-												})
-												.catch(error => logger.warn('OBJLoader', 'Progressive normal map load failed:', materialName, error))
-											delete material._normalMapPath
-										}
-
-										if (material._specularMapPath) {
-											this.loadTextureFromDependencies(material._specularMapPath, customTextureLoader, additionalFiles, THREE)
-												.then(texture => {
-													material.specularMap = texture || null
-													material.needsUpdate = true
-												})
-												.catch(error => logger.warn('OBJLoader', 'Progressive specular map load failed:', materialName, error))
-											delete material._specularMapPath
-										}
+								for (const [materialName, material] of Object.entries(materials.materials)) {
+									const maps = material._maps
+									delete material._maps
+									// Set a placeholder color while a colour texture loads. A material
+									// with only a bump or specular map keeps its colour, black included
+									if (progressive && maps.colour?.path && material.color.getHex() === 0x000000) {
+										material.color.setHex(0xcccccc)
 									}
-
-									logger.info('OBJLoader', 'Progressive texture loading initiated for manual parser materials')
-								} else {
-									// Synchronous mode: Load textures before displaying (original behavior)
-									for (const [materialName, material] of Object.entries(materials.materials)) {
-										// Handle diffuse texture (map_Kd) - path stored in _mapPath
-										if (material._mapPath) {
-											try {
-												const texture = await this.loadTextureFromDependencies(material._mapPath, customTextureLoader, additionalFiles, THREE)
-												material.map = texture || null
-												if (texture) {
-													material.needsUpdate = true // Ensure material updates to show texture
-												}
-												delete material._mapPath // Clean up temporary property
-											} catch (error) {
-												logger.warn('OBJLoader', ' Failed to load diffuse texture for:', materialName, error)
-												material.map = null
-												delete material._mapPath
-											}
-										}
-
-										// Handle normal map (bump map)
-										if (material._normalMapPath) {
-											try {
-												const texture = await this.loadTextureFromDependencies(material._normalMapPath, customTextureLoader, additionalFiles, THREE)
-												material.normalMap = texture || null
-												delete material._normalMapPath
-											} catch (error) {
-												logger.warn('OBJLoader', ' Failed to load normal map for:', materialName, error)
-												material.normalMap = null
-												delete material._normalMapPath
-											}
-										}
-
-										// Handle specular map
-										if (material._specularMapPath) {
-											try {
-												const texture = await this.loadTextureFromDependencies(material._specularMapPath, customTextureLoader, additionalFiles, THREE)
-												material.specularMap = texture || null
-												if (texture) {
-													material.needsUpdate = true
-												}
-												delete material._specularMapPath
-											} catch (error) {
-												logger.warn('OBJLoader', ' Failed to load specular map for:', materialName, error)
-												material.specularMap = null
-												delete material._specularMapPath
-											}
-										}
+									const loading = loadMtlMaps(material, maps, load)
+										.catch(error => logger.warn('OBJLoader', ' Failed to load the maps of:', materialName, error))
+									// Progressive mode shows the model first, and its textures as they come
+									if (!progressive) {
+										await loading
 									}
 								}
 							}

@@ -17,12 +17,14 @@ const IMAGE = /\.(png|jpe?g|gif|bmp|tga|tiff?|webp|avif|ktx2|dds|exr|hdr|psd)$/i
  *   null when nothing is missing
  */
 export function missingFilesToast(missingFiles, missingTextures) {
-	// Each once: a 3DS texture its lookup missed, its loader misses too, perhaps in another case
+	// Each once: a texture its lookup missed, its loader misses too, perhaps in another case
+	// and without the folder the model names it in
 	const seen = new Set()
-	const missing = [...(missingFiles ?? []), ...(missingTextures ?? [])].filter((name) => {
-		const key = String(name).toLowerCase()
-		return !seen.has(key) && seen.add(key)
-	})
+	const isNew = (key) => !seen.has(key) && seen.add(key)
+	const bareName = (name) => String(name).toLowerCase().split(/[/\\]/).pop()
+	const missing = (missingFiles ?? []).filter((name) => isNew(String(name).toLowerCase()))
+	missing.forEach((name) => seen.add(bareName(name)))
+	missing.push(...(missingTextures ?? []).filter((name) => isNew(bareName(name))))
 	if (missing.length === 0) {
 		return null
 	}

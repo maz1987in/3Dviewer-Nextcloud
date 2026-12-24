@@ -15,8 +15,9 @@
 
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import { translate as t } from '@nextcloud/l10n'
-import { IFCPROJECT, IFCRELASSIGNSTOGROUP, IFCRELASSIGNSTOGROUPBYFACTOR, IFCRELASSOCIATESCLASSIFICATION, IFCRELASSOCIATESMATERIAL, IFCRELCONTAINEDINSPATIALSTRUCTURE, IFCRELDEFINESBYPROPERTIES, IFCRELDEFINESBYTYPE, IFCUNITASSIGNMENT } from 'web-ifc'
+import { IFCPROJECT, IFCRELAGGREGATES, IFCRELASSIGNSTOGROUP, IFCRELASSIGNSTOGROUPBYFACTOR, IFCRELASSOCIATESCLASSIFICATION, IFCRELASSOCIATESMATERIAL, IFCRELCONTAINEDINSPATIALSTRUCTURE, IFCRELDEFINESBYPROPERTIES, IFCRELDEFINESBYTYPE, IFCRELNESTS, IFCUNITASSIGNMENT } from 'web-ifc'
 import { createIfcApi, ifcTypeLabel } from './ifcRuntime.js'
+import { wholesOf } from './ifcWholes.js'
 import { searchable } from '../utils/partSearch.js'
 
 /** A model with more property sets or properties than this is read to here only. */
@@ -626,34 +627,64 @@ export async function openIfcProperties(file) {
 		return own
 	}
 
+	/**
+	 * @return {Map<number, number>} From each piece to what it is a piece of, as the file's
+	 *   relations say: those that make something of its pieces before those that only nest them
+	 */
+	const piecesOf = () => {
+		const pieceOf = new Map()
+		for (const type of [IFCRELNESTS, IFCRELAGGREGATES]) {
+			try {
+				const relations = api.GetLineIDsWithType(modelID, type)
+				for (let i = 0; i < relations.size(); i++) {
+					const relation = api.GetLine(modelID, relations.get(i), false)
+					const whole = relation?.RelatingObject?.value
+					if (Number.isFinite(whole)) {
+						refs(relation.RelatedObjects).forEach((piece) => pieceOf.set(piece, whole))
+					}
+				}
+			} catch { /* without them its elements are listed on their own */ }
+		}
+		return pieceOf
+	}
+
 	return {
 		/**
 		 * The name, type and global ID of each element, and which storey, building or space
 		 * contains it. One relation lists many elements, so the containers are a handful of
-		 * lines, not one per element.
+		 * lines, not one per element. An element none of them contains may be a piece of one
+		 * that is, such as a curtain wall's panel: what those are pieces of is described too.
 		 *
 		 * @param {Iterable<number>} expressIDs - The elements the model drew
-		 * @return {{elements: Map<number, object>, containerOf: Map<number, number>, containers: Map<number, object>}} The elements,
-		 *   the container of each, and each container's name and type
+		 * @return {{elements: Map<number, object>, containerOf: Map<number, number>, containers: Map<number, object>, wholeOf: Map<number, number>}} The elements,
+		 *   the container of each, each container's name and type, and what each piece is a
+		 *   piece of, itself among the elements
 		 */
 		describe(expressIDs) {
 			const elements = new Map()
 			const containerOf = new Map()
 			const containers = new Map()
 			if (!open) {
-				return { elements, containerOf, containers }
+				return { elements, containerOf, containers, wholeOf: new Map() }
 			}
-			for (const expressID of expressIDs) {
+			const addElement = (expressID, line) => elements.set(expressID, {
+				expressID,
+				typeLabel: typeLabelOf(expressID),
+				name: typeof line?.Name?.value === 'string' ? line.Name.value : '',
+				globalId: typeof line?.GlobalId?.value === 'string' ? line.GlobalId.value : '',
+			})
+			const addContainer = (expressID, line) => containers.set(expressID, {
+				expressID,
+				typeLabel: typeLabelOf(expressID),
+				name: line?.Name?.value || line?.LongName?.value || typeLabelOf(expressID),
+			})
+			const drawn = [...expressIDs]
+			for (const expressID of drawn) {
 				let line = null
 				try {
 					line = api.GetLine(modelID, expressID, false)
 				} catch { /* a line it cannot read is listed by its type */ }
-				elements.set(expressID, {
-					expressID,
-					typeLabel: typeLabelOf(expressID),
-					name: typeof line?.Name?.value === 'string' ? line.Name.value : '',
-					globalId: typeof line?.GlobalId?.value === 'string' ? line.GlobalId.value : '',
-				})
+				addElement(expressID, line)
 			}
 			try {
 				const relations = api.GetLineIDsWithType(modelID, IFCRELCONTAINEDINSPATIALSTRUCTURE)
@@ -664,12 +695,7 @@ export async function openIfcProperties(file) {
 						continue
 					}
 					if (!containers.has(container)) {
-						const line = api.GetLine(modelID, container, false)
-						containers.set(container, {
-							expressID: container,
-							typeLabel: typeLabelOf(container),
-							name: line?.Name?.value || line?.LongName?.value || typeLabelOf(container),
-						})
+						addContainer(container, api.GetLine(modelID, container, false))
 					}
 					for (const element of relation.RelatedElements ?? []) {
 						containerOf.set(element.value, container)
@@ -678,7 +704,30 @@ export async function openIfcProperties(file) {
 			} catch {
 				// Without the spatial structure the elements are listed flat
 			}
-			return { elements, containerOf, containers }
+			if (drawn.every((expressID) => containerOf.has(expressID))) {
+				return { elements, containerOf, containers, wholeOf: new Map() }
+			}
+			const kinds = new Map()
+			const kindOf = (expressID) => {
+				if (!kinds.has(expressID)) {
+					let line = null
+					try {
+						line = api.GetLine(modelID, expressID, false)
+					} catch { /* what it cannot read holds nothing */ }
+					// Of what has pieces, only places and the project have a long name
+					let kind = line?.LongName === undefined ? 'whole' : 'place'
+					if (!line || line.UnitsInContext !== undefined) {
+						kind = 'none'
+					} else if (kind === 'place') {
+						addContainer(expressID, line)
+					} else {
+						addElement(expressID, line)
+					}
+					kinds.set(expressID, kind)
+				}
+				return kinds.get(expressID)
+			}
+			return { elements, containerOf, containers, wholeOf: wholesOf(drawn, containerOf, piecesOf(), kindOf) }
 		},
 
 		async read(expressID) {

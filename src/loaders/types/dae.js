@@ -84,9 +84,11 @@ class DaeLoader extends BaseLoader {
 			throw noGeometry('DAE', 'No scene found in DAE file')
 		}
 
-		// DAE (Collada) uses Z-up coordinate system by specification
-		// Rotate to Y-up (Three.js standard) by rotating -90° around X-axis
-		daeScene.rotation.x = -Math.PI / 2
+		// The file says which way is up, and is Y-up, as three.js is, when it does not.
+		// ColladaLoader turns a Z-up scene itself, but not one with a space around the value,
+		// nor an X-up one, whose right is -Y
+		const upAxis = text.match(/<up_axis>\s*([XYZ]_UP)\s*<\/up_axis>/)?.[1]
+		daeScene.rotation.set(upAxis === 'Z_UP' ? -Math.PI / 2 : 0, 0, upAxis === 'X_UP' ? Math.PI / 2 : 0)
 
 		// Access animations through scene.animations (new way) to avoid deprecation warning
 		// Do not access collada.animations directly as it triggers deprecation warnings

@@ -99,6 +99,9 @@ export function useRenderMode() {
 		const xray = original.clone()
 		xray.transparent = true
 		xray.opacity = XRAY_OPACITY * (original.opacity ?? 1)
+		// A mask's cut-off is compared with the picture's alpha times the opacity: left as it
+		// was, it would cut away the whole part
+		xray.alphaTest = XRAY_OPACITY * (original.alphaTest ?? 0)
 		xray.depthWrite = false
 		xray.side = DoubleSide
 		return xray

@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace OCA\ThreeDViewer\Service\Drawing;
 
 /**
- * STL, binary and text: triangles and nothing else.
+ * STL, binary and text: triangles and nothing else. One with colours of its own is left to
+ * the browser.
  */
 final class StlReader implements IMeshReader
 {
@@ -15,6 +16,10 @@ final class StlReader implements IMeshReader
     /** Bytes before a binary STL's triangles, and bytes of one. */
     private const HEADER_SIZE = 84;
     private const TRIANGLE_SIZE = 50;
+
+    /** What the header of a binary STL with colours holds, and in how many of its bytes three looks for it. */
+    private const COLOURED = 'COLOR=';
+    private const COLOURED_WITHIN = 76;
 
     public function accepts(string $head): bool
     {
@@ -33,6 +38,10 @@ final class StlReader implements IMeshReader
             $header = unpack('Vcount', $bytes, self::HEADER_SIZE - 4);
             $count = $header === false ? 0 : (int) $header['count'];
             if ($count > 0 && $length >= self::HEADER_SIZE + $count * self::TRIANGLE_SIZE) {
+                if (str_contains(substr($bytes, 0, self::COLOURED_WITHIN), self::COLOURED)) {
+                    return null;
+                }
+
                 // After the normal, which is worked out from the corners instead: many files leave it 0
                 return new Mesh([new Part($bytes, $count, $surface, stride: self::TRIANGLE_SIZE, offset: self::HEADER_SIZE + 12)], true);
             }
