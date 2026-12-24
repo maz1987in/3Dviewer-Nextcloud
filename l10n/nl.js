@@ -61,6 +61,7 @@ OC.L10N.register(
     "Align {percent}%" : "Uitlijnen {percent}%",
     "Aligned as saved: half the points within {size}" : "Uitgelijnd zoals opgeslagen: de helft van de punten binnen {size}",
     "Aligned: half the points within {size}" : "Uitgelijnd: de helft van de punten binnen {size}",
+    "Aligned: half the points within {size}, 95% within {most}" : "Uitgelijnd: de helft van de punten binnen {size}, 95% binnen {most}",
     "All" : "Alle",
     "All Files" : "Alle bestanden",
     "All formats supported: {formats}" : "Alle ondersteunde formaten: {formats}",

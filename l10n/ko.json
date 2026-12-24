@@ -60,6 +60,7 @@
     "Align {percent}%": "정렬 {percent}%",
     "Aligned as saved: half the points within {size}": "저장된 대로 정렬됨: 점의 절반이 {size} 이내",
     "Aligned: half the points within {size}": "정렬됨: 점의 절반이 {size} 이내",
+    "Aligned: half the points within {size}, 95% within {most}": "정렬됨: 점의 절반이 {size} 이내, 95%가 {most} 이내",
     "All": "전체",
     "All Files": "모든 파일",
     "All formats supported: {formats}": "지원되는 모든 형식: {formats}",

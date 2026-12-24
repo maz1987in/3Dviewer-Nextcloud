@@ -61,6 +61,7 @@ OC.L10N.register(
     "Align {percent}%" : "Wyrównywanie {percent}%",
     "Aligned as saved: half the points within {size}" : "Wyrównano zgodnie z zapisem: połowa punktów w odległości do {size}",
     "Aligned: half the points within {size}" : "Wyrównano: połowa punktów w odległości do {size}",
+    "Aligned: half the points within {size}, 95% within {most}" : "Wyrównano: połowa punktów w odległości do {size}, 95% w odległości do {most}",
     "All" : "Wszystkie",
     "All Files" : "Wszystkie pliki",
     "All formats supported: {formats}" : "Wszystkie obsługiwane formaty: {formats}",

@@ -60,6 +60,7 @@
     "Align {percent}%": "Alinear {percent} %",
     "Aligned as saved: half the points within {size}": "Alineado como se guardó: la mitad de los puntos a menos de {size}",
     "Aligned: half the points within {size}": "Alineado: la mitad de los puntos a menos de {size}",
+    "Aligned: half the points within {size}, 95% within {most}": "Alineado: la mitad de los puntos a menos de {size}, el 95 % a menos de {most}",
     "All": "Todas",
     "All Files": "Todos los archivos",
     "All formats supported: {formats}": "Todos los formatos compatibles: {formats}",

@@ -60,6 +60,7 @@
     "Align {percent}%": "Совмещение {percent} %",
     "Aligned as saved: half the points within {size}": "Выровнено, как сохранено: половина точек в пределах {size}",
     "Aligned: half the points within {size}": "Выровнено: половина точек в пределах {size}",
+    "Aligned: half the points within {size}, 95% within {most}": "Выровнено: половина точек в пределах {size}, 95 % в пределах {most}",
     "All": "Все",
     "All Files": "Все файлы",
     "All formats supported: {formats}": "Все поддерживаемые форматы: {formats}",

@@ -565,7 +565,9 @@
 			<p v-if="aligned && alignMedianMm !== null" class="diff-aligned">
 				{{ alignmentSaved
 					? t('threedviewer', 'Aligned as saved: half the points within {size}', { size: changeLength(alignMedianMm) })
-					: t('threedviewer', 'Aligned: half the points within {size}', { size: changeLength(alignMedianMm) }) }}
+					: (alignMostMm !== null
+						? t('threedviewer', 'Aligned: half the points within {size}, 95% within {most}', { size: changeLength(alignMedianMm), most: changeLength(alignMostMm) })
+						: t('threedviewer', 'Aligned: half the points within {size}', { size: changeLength(alignMedianMm) })) }}
 				<button v-if="alignmentCanSave"
 					type="button"
 					class="diff-aligned-action"
@@ -6155,6 +6157,7 @@ export default {
 			comparisonSource: comparison.comparisonSource,
 			aligned: comparison.aligned,
 			alignMedianMm: comparison.alignMedianMm,
+			alignMostMm: comparison.alignMostMm,
 			alignProgress,
 			toggleAlign,
 			alignmentSaved,

@@ -98,6 +98,8 @@ export function useComparison() {
 	const aligned = ref(false)
 	// How close the fit is: the median gap, in millimetres
 	const alignMedianMm = ref(null)
+	// And the gap 95 % of its points are within, for a fit just found to a model with a surface
+	const alignMostMm = ref(null)
 	// The fit as the worker gave it, from the compared model's millimetres to the open one's,
 	// and its median: what is saved with the model, and laid again by applyAlignment
 	const alignmentFit = ref(null)
@@ -1440,6 +1442,7 @@ export function useComparison() {
 		alignedRoot = null
 		aligned.value = false
 		alignMedianMm.value = null
+		alignMostMm.value = null
 		alignmentFit.value = null
 	}
 
@@ -1598,8 +1601,9 @@ export function useComparison() {
 	 * @param {number[]} matrix - The fit, column-major, in millimetres
 	 * @param {number} median - Its median gap, in millimetres
 	 * @param {number} openMmPerUnit - Millimetres in one scene unit of the open model
+	 * @param {?number} [most] - The gap 95 % of its points are within, where known
 	 */
-	const layFit = (open, root, matrix, median, openMmPerUnit) => {
+	const layFit = (open, root, matrix, median, openMmPerUnit, most = null) => {
 		const { openScale, comparedScale } = scalesOf(open, root, openMmPerUnit)
 		alignment = new THREE.Matrix4().makeScale(1 / openScale, 1 / openScale, 1 / openScale)
 			.multiply(new THREE.Matrix4().fromArray(matrix))
@@ -1607,6 +1611,7 @@ export function useComparison() {
 		alignedRoot = root
 		aligned.value = true
 		alignMedianMm.value = median
+		alignMostMm.value = most
 		alignmentFit.value = { matrix: [...matrix], medianMm: median, openScale }
 	}
 
@@ -1654,7 +1659,7 @@ export function useComparison() {
 			throw new DOMException('The compared model was replaced', 'AbortError')
 		}
 		if (!result.refused) {
-			layFit(open, root, result.matrix, result.median, openMmPerUnit)
+			layFit(open, root, result.matrix, result.median, openMmPerUnit, result.most)
 		}
 		return { median: result.median, inliers: result.inliers, refused: result.refused }
 	}
@@ -1911,6 +1916,7 @@ export function useComparison() {
 		overlayActive: readonly(overlayActive),
 		aligned: readonly(aligned),
 		alignMedianMm: readonly(alignMedianMm),
+		alignMostMm: readonly(alignMostMm),
 		alignmentFit: readonly(alignmentFit),
 		comparisonFileId: readonly(comparisonFileId),
 		loadingComparison: readonly(loadingComparison),

@@ -61,6 +61,7 @@ OC.L10N.register(
     "Align {percent}%" : "Hizalanıyor %{percent}",
     "Aligned as saved: half the points within {size}" : "Kaydedildiği gibi hizalandı: noktaların yarısı en fazla {size} sapmayla",
     "Aligned: half the points within {size}" : "Hizalandı: noktaların yarısı en fazla {size} sapmayla",
+    "Aligned: half the points within {size}, 95% within {most}" : "Hizalandı: noktaların yarısı en fazla {size}, %95'i en fazla {most} sapmayla",
     "All" : "Tümü",
     "All Files" : "Tüm dosyalar",
     "All formats supported: {formats}" : "Desteklenen tüm biçimler: {formats}",

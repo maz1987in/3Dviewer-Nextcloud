@@ -61,6 +61,7 @@ OC.L10N.register(
     "Align {percent}%" : "对齐 {percent}%",
     "Aligned as saved: half the points within {size}" : "已按保存的方式对齐：半数点的偏差在 {size} 以内",
     "Aligned: half the points within {size}" : "已对齐：半数点的偏差在 {size} 以内",
+    "Aligned: half the points within {size}, 95% within {most}" : "已对齐：半数点的偏差在 {size} 以内，95% 在 {most} 以内",
     "All" : "全部",
     "All Files" : "全部文件",
     "All formats supported: {formats}" : "支持的所有格式：{formats}",

@@ -61,6 +61,7 @@ OC.L10N.register(
     "Align {percent}%" : "Alignement {percent} %",
     "Aligned as saved: half the points within {size}" : "Aligné comme enregistré : la moitié des points à moins de {size}",
     "Aligned: half the points within {size}" : "Aligné : la moitié des points à moins de {size}",
+    "Aligned: half the points within {size}, 95% within {most}" : "Aligné : la moitié des points à moins de {size}, 95 % à moins de {most}",
     "All" : "Toutes",
     "All Files" : "Tous les fichiers",
     "All formats supported: {formats}" : "Tous les formats pris en charge : {formats}",

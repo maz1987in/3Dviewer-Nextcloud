@@ -60,6 +60,7 @@
     "Align {percent}%": "位置合わせ{percent}%",
     "Aligned as saved: half the points within {size}": "保存どおりに位置合わせ済み：半数の点が{size}以内",
     "Aligned: half the points within {size}": "位置合わせ済み：半数の点が{size}以内",
+    "Aligned: half the points within {size}, 95% within {most}": "位置合わせ済み：半数の点が{size}以内、95%が{most}以内",
     "All": "すべて",
     "All Files": "すべてのファイル",
     "All formats supported: {formats}": "対応しているすべての形式：{formats}",
