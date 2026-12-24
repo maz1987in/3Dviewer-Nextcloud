@@ -1,0 +1,186 @@
+/**
+ * 3MF projects of Bambu Studio, OrcaSlicer and PrusaSlicer: the parts are drawn in the
+ * colours of their filaments, and volumes that are only helpers are left out.
+ */
+import * as THREE from 'three'
+import { ThreeMfLoader } from '../../../src/loaders/types/threeMF.js'
+import { computeMeshStats } from '../../../src/utils/modelMeasures.js'
+import { bambuProject, BOX_TRIANGLES, boxes, prusaProject } from './fixtures/slicerProjects.js'
+import { threeMF } from './fixtures/unitFixtures.js'
+
+jest.mock('@nextcloud/router', () => ({
+	generateFilePath: (app, type, file) => `/custom_apps/${app}/${type}/${file}`,
+	imagePath: (app, p) => `/custom_apps/${app}/img/${p}`,
+}))
+
+const load = async (file, filename = 'project.3mf') => (await new ThreeMfLoader()
+	.loadModel(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength), { filename })).object3D
+
+const meshesOf = (object) => {
+	const meshes = []
+	object.traverse((child) => child.isMesh && meshes.push(child))
+	return meshes
+}
+const hex = (material) => '#' + material.color.getHexString().toUpperCase()
+const colours = (object) => meshesOf(object).map((mesh) => hex(mesh.material))
+const sizeOf = (object) => {
+	object.updateMatrixWorld(true)
+	return new THREE.Box3().setFromObject(object, true).getSize(new THREE.Vector3()).toArray().map((n) => Math.round(n * 1000) / 1000)
+}
+
+const box = boxes([{}])
+const block = boxes([{ at: [-10, -10, -10], size: 30 }])
+
+describe('a Bambu Studio or OrcaSlicer project', () => {
+	it('draws each part in its filament and leaves out the helper volumes', async () => {
+		const object = await load(bambuProject([{
+			settings: { name: 'Badge', extruder: 1 },
+			volumes: [
+				{ mesh: box, settings: { name: 'Body' } },
+				{ mesh: boxes([{ at: [10, 0, 0] }]), settings: { name: 'Text &amp; frame', extruder: 2 } },
+				{ mesh: block, subtype: 'modifier_part' },
+				{ mesh: block, subtype: 'support_blocker' },
+				{ mesh: block, subtype: 'support_enforcer' },
+				{ mesh: block, subtype: 'negative_part' },
+			],
+		}]))
+		expect(colours(object)).toEqual(['#E03030', '#2050D0'])
+		expect(sizeOf(object)).toEqual([20, 10, 10])
+		// The names the slicer shows, for the Parts panel
+		expect(object.children[0].name).toBe('Badge')
+		expect(object.children[0].children.map((part) => part.name)).toEqual(['Body', 'Text & frame'])
+	})
+
+	it('takes a part\'s own filament before its object\'s, and the first for one that is not there', async () => {
+		const object = await load(bambuProject([
+			{ settings: { extruder: 2 }, volumes: [{ mesh: box }, { mesh: box, settings: { extruder: 1 } }, { mesh: box, settings: { extruder: 0 } }] },
+			{ settings: { extruder: 9 }, volumes: [{ mesh: box }] },
+			{ volumes: [{ mesh: box }] },
+		]))
+		expect(colours(object)).toEqual(['#2050D0', '#E03030', '#2050D0', '#E03030', '#E03030'])
+	})
+
+	it('keeps the filament of each of two objects made of the same mesh', async () => {
+		// The second object's component is the first's volume, as they are saved when they share it
+		const resources = (path, id) => `<component p:path="/${path}" objectid="${id}"/>`
+		const project = bambuProject([{ volumes: [{ mesh: box }] }], {
+			files: {
+				'3D/3dmodel.model': '<model xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:p="http://schemas.microsoft.com/3dmanufacturing/production/2015/06"><resources>'
+					+ `<object id="2"><components>${resources('3D/Objects/object_1.model', 1)}</components></object>`
+					+ `<object id="3"><components>${resources('3D/Objects/object_1.model', 1)}${resources('3D/Objects/object_1.model', 1)}</components></object>`
+					+ '</resources><build><item objectid="2"/><item objectid="3"/><item objectid="2"/></build></model>',
+				'Metadata/model_settings.config': '<config><object id="2"><part id="1" subtype="normal_part"/></object>'
+					+ '<object id="3"><metadata key="extruder" value="2"/><part id="1" subtype="normal_part"/><part id="1" subtype="modifier_part"/></object></config>',
+			},
+		})
+		const object = await load(project)
+		expect(colours(object)).toEqual(['#E03030', '#2050D0', '#E03030'])
+		const [first, , copy] = meshesOf(object)
+		expect(copy.geometry).toBe(first.geometry)
+		expect(copy.material).toBe(first.material)
+	})
+
+	it('shows everything when there is no part among the volumes', async () => {
+		const object = await load(bambuProject([{ volumes: [{ mesh: box, subtype: 'modifier_part' }, { mesh: block, subtype: 'support_blocker' }] }]))
+		expect(meshesOf(object)).toHaveLength(2)
+	})
+
+	it('leaves the helpers out of a project without its filament colours', async () => {
+		const object = await load(bambuProject([{ volumes: [{ mesh: box }, { mesh: block, subtype: 'modifier_part' }] }], { colours: null }))
+		expect(colours(object)).toEqual(['#FFFFFF'])
+	})
+
+	it('keeps the colours a part has by the 3MF standard', async () => {
+		const object = await load(bambuProject([{
+			volumes: [
+				{ mesh: box, resources: '<basematerials id="50"><base name="Green" displaycolor="#00FF00"/></basematerials>', attributes: ' pid="50" pindex="0"' },
+				{ mesh: box, settings: { extruder: 2 } },
+			],
+		}]))
+		expect(colours(object)).toEqual(['#00FF00', '#2050D0'])
+	})
+
+	it('lifts a filament too dark to show its shape, and no other', async () => {
+		const volumes = [1, 2, 3, 4].map((extruder) => ({ mesh: box, settings: { extruder } }))
+		const object = await load(bambuProject([{ volumes }], { colours: ['#000000', '#161620', '#0A2989', '#FFFFFF'] }))
+		expect(colours(object)).toEqual(['#404040', '#363640', '#0A2989', '#FFFFFF'])
+	})
+
+	it.each([
+		['settings that are not XML', { 'Metadata/model_settings.config': '<config><object id="' }, ['#E03030', '#E03030']],
+		['project settings that are not JSON', { 'Metadata/project_settings.config': '{"filament_colour": [' }, ['#FFFFFF']],
+		['colours that are none', { 'Metadata/project_settings.config': '{"filament_colour": ["red", 7, null]}' }, ['#FFFFFF']],
+		['colours that are no list', { 'Metadata/project_settings.config': 'null' }, ['#FFFFFF']],
+	])('opens one with %s', async (_, files, expected) => {
+		const object = await load(bambuProject([{ volumes: [{ mesh: box }, { mesh: block, subtype: 'modifier_part' }] }], { files }))
+		expect(colours(object)).toEqual(expected)
+	})
+})
+
+describe('a PrusaSlicer project', () => {
+	const last = BOX_TRIANGLES - 1
+	const volumes = (...list) => list.map((settings, i) => ({ first: i * BOX_TRIANGLES, last: i * BOX_TRIANGLES + last, settings }))
+
+	it('divides an object\'s mesh into its volumes, each in its filament, without the helpers', async () => {
+		const object = await load(prusaProject([{
+			settings: { name: 'Badge', extruder: 2 },
+			boxes: [{}, { at: [-10, -10, -10], size: 30 }, { at: [10, 0, 0] }, { at: [-10, -10, -10], size: 30 }],
+			volumes: volumes(
+				{ name: 'Body', volume_type: 'ModelPart' },
+				{ name: 'Infill', volume_type: 'ParameterModifier' },
+				{ name: 'Text', volume_type: 'ModelPart', extruder: 3 },
+				{ name: 'Old modifier', modifier: 1 },
+			),
+		}]))
+		const meshes = meshesOf(object)
+		expect(meshes.map((mesh) => mesh.name)).toEqual(['Body', 'Text'])
+		expect(colours(object)).toEqual(['#DB5182', '#3EC0FF'])
+		expect(sizeOf(object)).toEqual([20, 10, 10])
+		for (const mesh of meshes) {
+			expect(mesh.geometry.getAttribute('position').count).toBe(8)
+			expect(computeMeshStats(mesh)).toMatchObject({ watertight: true, surfaceArea: 600 })
+			expect(computeMeshStats(mesh).volume).toBeCloseTo(1000, 6)
+		}
+	})
+
+	it('prefers the colour set for the extruder to the filament\'s', async () => {
+		const object = await load(prusaProject([
+			{ boxes: [{}], volumes: volumes({ volume_type: 'ModelPart' }) },
+			{ settings: { extruder: 2 }, boxes: [{}], volumes: volumes({ volume_type: 'ModelPart' }) },
+		], { config: '; extruder_colour = "";#112299\n; filament_colour = #FF8000;#DB5182' }))
+		expect(colours(object)).toEqual(['#FF8000', '#112299'])
+	})
+
+	it('shows everything when there is no part among the volumes', async () => {
+		const object = await load(prusaProject([{ boxes: [{}, {}], volumes: volumes({ volume_type: 'SupportBlocker' }, { volume_type: 'NegativeVolume' }) }]))
+		expect(meshesOf(object).reduce((sum, mesh) => sum + mesh.geometry.index.count / 3, 0)).toBe(2 * BOX_TRIANGLES)
+	})
+
+	it('draws the triangles no volume has, and leaves an object whose volumes make no sense whole', async () => {
+		const object = await load(prusaProject([
+			{ settings: { extruder: 2 }, boxes: [{}, { at: [10, 0, 0] }], volumes: volumes({ volume_type: 'ModelPart', extruder: 1 }) },
+			{ boxes: [{}], volumes: [{ first: 0, last: 400, settings: { volume_type: 'ParameterModifier' } }] },
+		]))
+		expect(colours(object)).toEqual(['#FF8000', '#DB5182', '#FF8000'])
+		expect(sizeOf(object)).toEqual([50, 10, 10])
+	})
+
+	it('keeps the colours an object has by the 3MF standard', async () => {
+		const object = await load(prusaProject([{
+			resources: '<basematerials id="50"><base name="Green" displaycolor="#00FF00"/></basematerials>',
+			attributes: ' pid="50" pindex="0"',
+			boxes: [{}],
+			volumes: volumes({ volume_type: 'ModelPart' }),
+		}]))
+		expect(colours(object)).toEqual(['#00FF00'])
+	})
+})
+
+it('leaves other 3MF files as they were', async () => {
+	expect(colours(await load(threeMF('millimeter')))).toEqual(['#FFFFFF'])
+	// "other" is a kind of object the standard allows for anything; only the slicer says helper
+	const other = bambuProject([{ volumes: [{ mesh: box }, { mesh: box, subtype: 'modifier_part' }] }], {
+		files: { 'Metadata/model_settings.config': null, 'Metadata/project_settings.config': null },
+	})
+	expect(colours(await load(other))).toEqual(['#FFFFFF', '#FFFFFF'])
+})
