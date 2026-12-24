@@ -15,6 +15,7 @@ use OCP\Files\IUserFolder;
 use OCP\ICache;
 use OCP\ICacheFactory;
 use OCP\IUserSession;
+use OCP\Lock\LockedException;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -237,14 +238,9 @@ class FileIndexServiceTest extends TestCase
         $service->removeFile($fileId, $userId);
     }
 
-    public function testReindexUserClearsAndRebuildsIndex(): void
+    public function testReindexUserIndexesEveryModel(): void
     {
         $userId = 'testuser';
-
-        // Mock clearing existing index
-        $this->fileIndexMapper->expects($this->once())
-            ->method('deleteByUser')
-            ->with($userId);
 
         // Mock folder structure - need to mock Folder interface properly
         $file1 = $this->createMock(File::class);
@@ -298,5 +294,119 @@ class FileIndexServiceTest extends TestCase
         );
 
         $service->reindexUser($userId);
+    }
+
+    /** What a re-index does to a user's list: everything it wrote or removed, by path */
+    private array $written = [];
+    private array $removed = [];
+
+    /**
+     * Re-index a home.
+     *
+     * @param array<string, mixed> $home Name => size of a model, contents of a folder, or
+     *                                   an exception reading the folder throws
+     * @param array<string, int> $listed Path => size of the models in the index before
+     */
+    private function reindex(array $home, array $listed): void
+    {
+        $rows = [];
+        foreach ($listed as $path => $size) {
+            $folder = dirname($path) === '.' ? '' : dirname($path);
+            $rows[] = FileIndex::fromRow([
+                'id' => count($rows) + 1, 'file_id' => crc32($path), 'user_id' => 'testuser', 'name' => basename($path),
+                'path' => $path, 'folder_path' => $folder, 'folder_path_hash' => hash('sha256', $folder), 'extension' => 'stl',
+                'mtime' => 1609459200, 'size' => $size, 'year' => 2021, 'month' => 1, 'indexed_at' => 1609459200,
+            ]);
+        }
+        $this->fileIndexMapper->method('getFilesByUser')->willReturn($rows);
+        $this->fileIndexMapper->method('getByFileId')->willReturn(null);
+        $write = function (FileIndex $row): FileIndex {
+            $this->written[] = $row->getPath();
+
+            return $row;
+        };
+        $this->fileIndexMapper->method('insert')->willReturnCallback($write);
+        $this->fileIndexMapper->method('update')->willReturnCallback($write);
+        $this->fileIndexMapper->method('deleteStale')->willReturnCallback(function (array $rows): int {
+            $this->removed = array_map(static fn (FileIndex $row): string => $row->getPath(), $rows);
+
+            return count($rows);
+        });
+        // The list must never be emptied first: a run that stops half way would leave it so
+        $this->fileIndexMapper->expects($this->never())->method('deleteByUser');
+        $this->rootFolder = $this->createMock(IRootFolder::class);
+        $this->rootFolder->method('getUserFolder')->willReturn($this->folder('/testuser/files', $home, IUserFolder::class));
+        $this->modelFileSupport->method('isSupported')->willReturnCallback(static fn (string $ext): bool => $ext === 'stl');
+
+        (new FileIndexService(
+            $this->fileIndexMapper,
+            $this->rootFolder,
+            $this->userSession,
+            $this->modelFileSupport,
+            $this->cacheFactory,
+            $this->logger,
+            $this->createMock(\OCP\IAppConfig::class),
+            $this->createMock(\OCP\BackgroundJob\IJobList::class),
+        ))->reindexUser('testuser');
+    }
+
+    /** @param class-string<Folder> $type */
+    private function folder(string $path, array $contents, string $type = Folder::class): Folder
+    {
+        $folder = $this->createMock($type);
+        $folder->method('getPath')->willReturn($path);
+        $folder->method('getName')->willReturn(basename($path));
+        $folder->method('nodeExists')->willReturn(false);
+        $nodes = [];
+        foreach ($contents as $name => $content) {
+            if (is_array($content)) {
+                $nodes[] = $this->folder("$path/$name", $content);
+            } elseif ($content instanceof \Throwable) {
+                $broken = $this->createMock(Folder::class);
+                $broken->method('getPath')->willReturn("$path/$name");
+                $broken->method('getName')->willReturn($name);
+                $broken->method('getDirectoryListing')->willThrowException($content);
+                $nodes[] = $broken;
+            } else {
+                $file = $this->createMock(File::class);
+                $file->method('getPath')->willReturn("$path/$name");
+                $file->method('getName')->willReturn($name);
+                $file->method('getExtension')->willReturn('stl');
+                $file->method('getId')->willReturn(crc32(substr("$path/$name", strlen('/testuser/files/'))));
+                $file->method('getSize')->willReturn($content);
+                $file->method('getMTime')->willReturn(1609459200);
+                $nodes[] = $file;
+            }
+        }
+        $folder->method('getDirectoryListing')->willReturn($nodes);
+
+        return $folder;
+    }
+
+    public function testAReindexRemovesOnlyWhatIsGone(): void
+    {
+        $this->reindex(['lib' => ['same.stl' => 5, 'new.stl' => 5]], ['lib/same.stl' => 5, 'lib/gone.stl' => 5, 'old/gone.stl' => 5]);
+
+        $this->assertSame(['lib/new.stl'], $this->written);
+        $this->assertSame(['lib/gone.stl', 'old/gone.stl'], $this->removed);
+    }
+
+    public function testAReindexUpdatesAModelThatChanged(): void
+    {
+        $this->reindex(['part.stl' => 9], ['part.stl' => 5]);
+
+        $this->assertSame(['part.stl'], $this->written);
+        $this->assertSame([], $this->removed);
+    }
+
+    /** A storage that is down, say: its models are still there, and come back with it. */
+    public function testAReindexKeepsTheModelsOfAFolderItCannotRead(): void
+    {
+        $this->reindex(
+            ['nas' => ['down' => new LockedException('nas/down')], 'lib' => []],
+            ['nas/down/a.stl' => 5, 'nas/down/deep/b.stl' => 5, 'nas/downtown/c.stl' => 5, 'lib/gone.stl' => 5],
+        );
+
+        $this->assertSame(['nas/downtown/c.stl', 'lib/gone.stl'], $this->removed);
     }
 }

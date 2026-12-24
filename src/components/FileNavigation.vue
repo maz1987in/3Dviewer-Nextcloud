@@ -161,8 +161,9 @@ export default {
 
 				this.updateDataFromResponse(response.data)
 
-				// If no files found and we haven't triggered indexing yet, trigger it automatically
-				if (this.hasNoFiles && !this.indexTriggered && !this.indexing) {
+				// If no files found and we haven't triggered indexing yet, trigger it automatically.
+				// No favorites says nothing about the index: most people have starred no model.
+				if (this.hasNoFiles && this.currentSort !== 'favorites' && !this.indexTriggered && !this.indexing) {
 					await this.triggerIndexing()
 				}
 			} catch (error) {

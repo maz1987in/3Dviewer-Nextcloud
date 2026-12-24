@@ -10,6 +10,7 @@ use OCA\ThreeDViewer\BackgroundJob\IndexFolderJob;
 use OCA\ThreeDViewer\Db\FileIndex;
 use OCA\ThreeDViewer\Db\FileIndexMapper;
 use OCP\BackgroundJob\IJobList;
+use OCP\DB\Exception;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
@@ -111,8 +112,9 @@ class FileIndexService
     /**
      * @param bool $checkFolders Whether to apply the skip rules to the file's folders; a
      *                           re-index applied them on its way down
+     * @param ?IndexPass $pass The re-index this is part of: only what changed is written
      */
-    private function indexModel(File $file, string $userId, bool $checkFolders): void
+    private function indexModel(File $file, string $userId, bool $checkFolders, ?IndexPass $pass = null): void
     {
         try {
             $extension = strtolower($file->getExtension());
@@ -150,7 +152,10 @@ class FileIndexService
             }
 
             // Check if already indexed
-            $existing = $this->fileIndexMapper->getByFileId($file->getId(), $userId);
+            if ($pass !== null && $pass->hasMet($file->getId())) {
+                return;
+            }
+            $existing = $pass !== null ? $pass->meet($file->getId()) : $this->fileIndexMapper->getByFileId($file->getId(), $userId);
             $fileIndex = $existing ?? new FileIndex();
 
             // Extract year and month from mtime
@@ -179,14 +184,25 @@ class FileIndexService
             $fileIndex->setSize($file->getSize());
             $fileIndex->setYear($year);
             $fileIndex->setMonth($month);
+            if ($pass !== null && $existing !== null && $fileIndex->getUpdatedFields() === []) {
+                return;
+            }
             $fileIndex->setIndexedAt(time());
 
             if ($existing !== null) {
                 $this->fileIndexMapper->update($fileIndex);
             } else {
-                $this->fileIndexMapper->insert($fileIndex);
+                try {
+                    $this->fileIndexMapper->insert($fileIndex);
+                } catch (Exception $e) {
+                    // Listed meanwhile by another request: an upload during a re-index, say
+                    if ($e->getReason() !== Exception::REASON_UNIQUE_CONSTRAINT_VIOLATION) {
+                        throw $e;
+                    }
+                }
             }
         } catch (\Throwable $e) {
+            $pass?->couldNotRead(dirname($file->getPath()));
             $this->logger->error('Failed to index file: ' . $e->getMessage(), [
                 'file_id' => $file->getId(),
                 'user_id' => $userId,
@@ -435,7 +451,8 @@ class FileIndexService
     }
 
     /**
-     * Reindex all files for a user.
+     * Reindex all files for a user: list what is new, update what changed, and take out
+     * what is gone. What was listed stays listed until then (see IndexPass).
      *
      * Tracks progress in the distributed cache so a parallel GET /api/files/index-status
      * request can show a progress bar while the POST /api/files/index request blocks.
@@ -443,9 +460,6 @@ class FileIndexService
     public function reindexUser(string $userId): void
     {
         try {
-            // Clear existing index
-            $this->fileIndexMapper->deleteByUser($userId);
-
             // Get user folder
             $userFolder = $this->userFolder($userId);
 
@@ -467,7 +481,10 @@ class FileIndexService
             ]);
 
             // Recursively index all 3D files
-            $this->indexFolder($userFolder, $userId);
+            $pass = new IndexPass($this->fileIndexMapper->getFilesByUser($userId), $userFolder->getPath());
+            $budget = null;
+            $this->indexFolder($userFolder, $userId, $budget, $pass);
+            $this->fileIndexMapper->deleteStale($pass->gone());
 
             // Mark done (keep a non-active snapshot for a minute so UI can read final state)
             $this->setProgress($userId, [
@@ -568,9 +585,10 @@ class FileIndexService
      *
      * @param int|null $budget How many more folders and models may be indexed, counted down
      *                         across the whole walk; null for no limit
+     * @param ?IndexPass $pass The re-index this is part of
      * @return bool False when the budget ran out before the folder was done
      */
-    private function indexFolder(Folder $folder, string $userId, ?int &$budget = null): bool
+    private function indexFolder(Folder $folder, string $userId, ?int &$budget = null, ?IndexPass $pass = null): bool
     {
         try {
             $folderName = $folder->getName();
@@ -607,14 +625,15 @@ class FileIndexService
                         if ($budget !== null && --$budget < 0) {
                             return false;
                         }
-                        $this->indexModel($node, $userId, false);
+                        $this->indexModel($node, $userId, false, $pass);
                         $this->bumpProgress($userId);
                     }
-                } elseif ($node instanceof Folder && !$this->indexFolder($node, $userId, $budget)) {
+                } elseif ($node instanceof Folder && !$this->indexFolder($node, $userId, $budget, $pass)) {
                     return false;
                 }
             }
         } catch (\Throwable $e) {
+            $pass?->couldNotRead($folder->getPath());
             $this->logger->error('Failed to index folder: ' . $e->getMessage(), [
                 'folder_path' => $folder->getPath(),
                 'user_id' => $userId,

@@ -314,6 +314,48 @@ class FileIndexMapper extends QBMapper
     }
 
     /**
+     * Delete entries a look through the user's files didn't meet, but for those a file
+     * event has changed since they were read: that model was moved while the look went on.
+     *
+     * @param FileIndex[] $rows As they were read
+     * @return int How many were deleted
+     * @psalm-suppress PossiblyUnusedReturnValue
+     */
+    public function deleteStale(array $rows): int
+    {
+        $deleted = 0;
+        // Oracle takes at most 1000 values in a list
+        foreach (array_chunk($rows, 1000) as $chunk) {
+            $read = [];
+            foreach ($chunk as $row) {
+                $read[$row->getId()] = [$row->getPath(), $row->getIndexedAt()];
+            }
+            $qb = $this->db->getQueryBuilder();
+            $qb->select('*')
+                ->from($this->getTableName())
+                ->where($qb->expr()->in('id', $qb->createNamedParameter(array_keys($read), IQueryBuilder::PARAM_INT_ARRAY)));
+            /** @var FileIndex[] $now */
+            $now = $this->findEntities($qb);
+            $ids = [];
+            foreach ($now as $row) {
+                if ($read[$row->getId()] === [$row->getPath(), $row->getIndexedAt()]) {
+                    $ids[] = $row->getId();
+                }
+            }
+            if ($ids === []) {
+                continue;
+            }
+
+            $qb = $this->db->getQueryBuilder();
+            $qb->delete($this->getTableName())
+                ->where($qb->expr()->in('id', $qb->createNamedParameter($ids, IQueryBuilder::PARAM_INT_ARRAY)));
+            $deleted += $qb->executeStatement();
+        }
+
+        return $deleted;
+    }
+
+    /**
      * @return string[] Every user with a model in the index
      */
     public function getIndexedUserIds(): array

@@ -634,13 +634,12 @@ class FileController extends BaseController
      * The models of the home itself, which the folder tree leaves out.
      *
      * @param \OCA\ThreeDViewer\Db\FileIndex[] $files
-     * @return list<array<string, mixed>>
      */
     private function homeFiles(array $files, array $favoriteFileIds): array
     {
         $home = [];
         foreach ($files as $file) {
-            if ($file->getFolderPath() === '' && $this->modelFileSupport->isModel(strtolower($file->getExtension() ?? ''))) {
+            if ($file->getFolderPath() === '' && $this->modelFileSupport->isModel($file->getExtension())) {
                 $home[] = $this->formatFileIndex($file, $favoriteFileIds);
             }
         }

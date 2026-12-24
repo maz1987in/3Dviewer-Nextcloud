@@ -91,3 +91,15 @@ test('models in the home folder alone are not "no files", and start no indexing'
 	expect(requests).not.toContain('POST /files/index')
 	expect(shown(navigation).files).toEqual([HOME_MODEL])
 })
+
+test('Favorites with no starred model re-indexes nothing', async () => {
+	await open('Favorites')
+
+	expect(requests.filter((request) => request.startsWith('POST'))).toEqual([])
+})
+
+test('a view with nothing in it indexes the files, once, and reads the list again', async () => {
+	await open('By Added Date')
+
+	expect(requests).toEqual(['GET /files/list?sort=date', 'POST /files/index', 'GET /files/list?sort=date'])
+})

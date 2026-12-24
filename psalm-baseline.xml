@@ -1267,6 +1267,14 @@
       <code><![CDATA[FileIndexFollowsMovesTest]]></code>
     </UnusedClass>
   </file>
+  <file src="tests/integration/FileIndexRefreshTest.php">
+    <UndefinedClass>
+      <code><![CDATA[TestCase]]></code>
+    </UndefinedClass>
+    <UnusedClass>
+      <code><![CDATA[FileIndexRefreshTest]]></code>
+    </UnusedClass>
+  </file>
   <file src="tests/integration/FileIndexSkipsHiddenTest.php">
     <UndefinedClass>
       <code><![CDATA[TestCase]]></code>
