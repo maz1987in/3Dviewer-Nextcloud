@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import occtimportjs from 'occt-import-js'
 import { appAssetPath } from './appAssetPath.js'
+import { faceOfVertices, rememberFaces } from './brepFaces.js'
 import { trianglesByColour } from './occtColours.js'
 import { noGeometry, unreadable } from '../utils/error-handler.js'
 import { logger } from '../utils/logger.js'
@@ -164,6 +165,7 @@ function buildMesh(occMesh, index, loaderName, materialOf) {
 	}
 	if (!normArr) geometry.computeVertexNormals()
 	geometry.computeBoundingBox()
+	rememberFaces(geometry, faceOfVertices(occMesh, posArr.length / 3))
 
 	const drawn = runs.map((run) => materialOf(run.colour))
 	const mesh = new THREE.Mesh(geometry, drawn.length === 1 ? drawn[0] : drawn)
