@@ -222,6 +222,9 @@ const BUDGETS = [
   // OpenSCAD's worker: its JavaScript, the ZIP reader and what turns its output into
   // triangles. 78 KB raw. OpenSCAD itself is openscad/*.wasm, not built here.
   { pattern: /^openscad-worker-[\w-]+\.mjs$/, name: 'openscad-worker', maxRaw: 90000, maxGzip: 32000 },
+  // The worker that finds a model's edges: src/edges/featureEdges.js and what it welds
+  // vertices with, and nothing of three.js.
+  { pattern: /^edges-worker-[\w-]+\.mjs$/, name: 'edges-worker', maxRaw: 6000, maxGzip: 3000 },
   // Spark (@sparkjsdev/spark 2.4.0), the Gaussian splat renderer, with its WebAssembly and
   // workers inlined. Loaded only when a splat opens, and by the thumbnail worker for one.
   // 2,698,993 B raw / 950,652 B gzip (page) and 2,672,666 / 944,150 (worker) when added,
