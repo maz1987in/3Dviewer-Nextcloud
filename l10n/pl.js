@@ -1314,6 +1314,11 @@ OC.L10N.register(
     "Apply the theme from these settings" : "Użyj motywu z tych ustawień",
     "In this browser, the full 3D Viewer uses another theme, chosen in its tools: {theme}." : "W tej przeglądarce pełny 3D Viewer używa innego motywu, wybranego w jego narzędziach: {theme}.",
     "Only Rhino (.3dm) models have shadows. Without them, large ones draw faster." : "Tylko modele programu Rhino (.3dm) mają cienie. Bez nich duże modele są rysowane szybciej.",
-    "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer." : "Podgląd otwierany z aplikacji Pliki używa twojego motywu, pola widzenia, jakości tekstur, szybkości powiększania i przesuwania, płynnego ruchu i oświetlenia. Siatka, kontroler kamery, automatyczny obrót i pozostałe ustawienia wyświetlania działają tylko w pełnym 3D Viewer."
+    "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer." : "Podgląd otwierany z aplikacji Pliki używa twojego motywu, pola widzenia, jakości tekstur, szybkości powiększania i przesuwania, płynnego ruchu i oświetlenia. Siatka, kontroler kamery, automatyczny obrót i pozostałe ustawienia wyświetlania działają tylko w pełnym 3D Viewer.",
+    "Shown at its real size." : "Pokazano w rzeczywistym rozmiarze.",
+    "Not shown at its real size: the scale is {scale}." : "Nie pokazano w rzeczywistym rozmiarze: skala wynosi {scale}.",
+    "Left stick: move. Right stick: turn." : "Lewy drążek: ruch. Prawy drążek: obrót.",
+    "Stick: move and turn." : "Drążek: ruch i obrót.",
+    "Press B or Y to leave VR." : "Naciśnij B lub Y, aby wyjść z VR."
 },
 "nplurals=4; plural=(n==1 ? 0 : (n%10>=2 && n%10<=4) && (n%100<12 || n%100>14) ? 1 : n!=1 && (n%10>=0 && n%10<=1) || (n%10>=5 && n%10<=9) || (n%100>=12 && n%100<=14) ? 2 : 3);");

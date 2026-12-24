@@ -1314,6 +1314,11 @@ OC.L10N.register(
     "Apply the theme from these settings" : "Usar o tema destas configurações",
     "In this browser, the full 3D Viewer uses another theme, chosen in its tools: {theme}." : "Neste navegador, o 3D Viewer completo usa outro tema, escolhido em suas ferramentas: {theme}.",
     "Only Rhino (.3dm) models have shadows. Without them, large ones draw faster." : "Só os modelos do Rhino (.3dm) têm sombras. Sem elas, os modelos grandes são desenhados mais rápido.",
-    "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer." : "A pré-visualização que abre a partir de Arquivos usa seu tema, campo de visão, qualidade de textura, velocidade do zoom e da panorâmica, movimento suave e iluminação. A grade, o controle da câmera, a rotação automática e as demais configurações de visualização se aplicam apenas no 3D Viewer completo."
+    "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer." : "A pré-visualização que abre a partir de Arquivos usa seu tema, campo de visão, qualidade de textura, velocidade do zoom e da panorâmica, movimento suave e iluminação. A grade, o controle da câmera, a rotação automática e as demais configurações de visualização se aplicam apenas no 3D Viewer completo.",
+    "Shown at its real size." : "Exibido em tamanho real.",
+    "Not shown at its real size: the scale is {scale}." : "Não exibido em tamanho real: a escala é {scale}.",
+    "Left stick: move. Right stick: turn." : "Analógico esquerdo: mover. Analógico direito: girar.",
+    "Stick: move and turn." : "Analógico: mover e girar.",
+    "Press B or Y to leave VR." : "Pressione B ou Y para sair da RV."
 },
 "nplurals=3; plural=(n == 0 || n == 1) ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;");

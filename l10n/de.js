@@ -1314,6 +1314,11 @@ OC.L10N.register(
     "Apply the theme from these settings" : "Thema aus diesen Einstellungen verwenden",
     "In this browser, the full 3D Viewer uses another theme, chosen in its tools: {theme}." : "In diesem Browser verwendet der vollständige 3D Viewer ein anderes Thema, das in seinen Werkzeugen gewählt wurde: {theme}.",
     "Only Rhino (.3dm) models have shadows. Without them, large ones draw faster." : "Nur Modelle aus Rhino (.3dm) haben Schatten. Ohne sie werden große Modelle schneller dargestellt.",
-    "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer." : "Die Vorschau, die sich aus Dateien öffnet, verwendet dein Thema, dein Sichtfeld, deine Texturqualität, deine Zoom- und Verschiebegeschwindigkeit, die sanfte Bewegung und deine Beleuchtung. Raster, Kamera-Controller, automatische Drehung und die übrigen Anzeigeeinstellungen gelten nur im vollständigen 3D Viewer."
+    "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer." : "Die Vorschau, die sich aus Dateien öffnet, verwendet dein Thema, dein Sichtfeld, deine Texturqualität, deine Zoom- und Verschiebegeschwindigkeit, die sanfte Bewegung und deine Beleuchtung. Raster, Kamera-Controller, automatische Drehung und die übrigen Anzeigeeinstellungen gelten nur im vollständigen 3D Viewer.",
+    "Shown at its real size." : "In Originalgröße dargestellt.",
+    "Not shown at its real size: the scale is {scale}." : "Nicht in Originalgröße dargestellt: Der Maßstab ist {scale}.",
+    "Left stick: move. Right stick: turn." : "Linker Stick: bewegen. Rechter Stick: drehen.",
+    "Stick: move and turn." : "Stick: bewegen und drehen.",
+    "Press B or Y to leave VR." : "Drücke B oder Y, um VR zu beenden."
 },
 "nplurals=2; plural=(n != 1);");

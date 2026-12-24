@@ -1314,6 +1314,11 @@ OC.L10N.register(
     "Apply the theme from these settings" : "Utiliser le thème de ces paramètres",
     "In this browser, the full 3D Viewer uses another theme, chosen in its tools: {theme}." : "Dans ce navigateur, le 3D Viewer complet utilise un autre thème, choisi dans ses outils : {theme}.",
     "Only Rhino (.3dm) models have shadows. Without them, large ones draw faster." : "Seuls les modèles Rhino (.3dm) ont des ombres. Sans elles, les grands modèles s’affichent plus vite.",
-    "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer." : "L’aperçu qui s’ouvre depuis Fichiers utilise votre thème, votre champ de vision, la qualité des textures, les vitesses de zoom et de panoramique, le mouvement fluide et l’éclairage. La grille, le contrôleur de caméra, la rotation automatique et les autres paramètres d’affichage ne s’appliquent que dans le 3D Viewer complet."
+    "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer." : "L’aperçu qui s’ouvre depuis Fichiers utilise votre thème, votre champ de vision, la qualité des textures, les vitesses de zoom et de panoramique, le mouvement fluide et l’éclairage. La grille, le contrôleur de caméra, la rotation automatique et les autres paramètres d’affichage ne s’appliquent que dans le 3D Viewer complet.",
+    "Shown at its real size." : "Affiché à taille réelle.",
+    "Not shown at its real size: the scale is {scale}." : "Non affiché à taille réelle : l’échelle est de {scale}.",
+    "Left stick: move. Right stick: turn." : "Joystick gauche : se déplacer. Joystick droit : tourner.",
+    "Stick: move and turn." : "Joystick : se déplacer et tourner.",
+    "Press B or Y to leave VR." : "Appuyez sur B ou Y pour quitter la RV."
 },
 "nplurals=3; plural=(n == 0 || n == 1) ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;");

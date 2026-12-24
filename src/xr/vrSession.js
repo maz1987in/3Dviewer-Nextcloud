@@ -7,6 +7,7 @@
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import { translate as t } from '@nextcloud/l10n'
 import { logger } from '../utils/logger.js'
+import { createVrView } from './vrView.js'
 
 /**
  * Request an immersive VR session and give it the renderer's frames. Once the session ends,
@@ -20,9 +21,11 @@ import { logger } from '../utils/logger.js'
  * @param {(time: number) => void} options.frame - Draws one frame; the headset calls it while in VR
  * @param {() => void} options.onEnd - Called once the session has ended
  * @param {THREE.Camera} [options.camera] - The viewer's camera, put back where it was once the session ends
+ * @param {object} [options.view] - What the person sees and walks round: the viewer's `scene`,
+ *   and `model()`, `millimetresPerUnit()` and `guides()` (vrView.js)
  * @return {Promise<{session: XRSession}|{failed: string}>} The running session, or what to tell the person
  */
-export async function startVrSession({ renderer, xr, frame, onEnd, camera = null }) {
+export async function startVrSession({ renderer, xr, frame, onEnd, camera = null, view = null }) {
 	const notStarted = t('threedviewer', 'VR could not start. Check that the headset is connected, then try again.')
 
 	let xrSession
@@ -72,10 +75,22 @@ export async function startVrSession({ renderer, xr, frame, onEnd, camera = null
 	}
 	xrSession.addEventListener('end', onEarlyEnd)
 
+	const vrView = view && createVrView({
+		renderer,
+		camera,
+		...view,
+		leave: () => xrSession.end().catch((err) => logger.warn('useWebXR', 'Failed to end VR session cleanly', err)),
+	})
+
 	// Set before the session, so three.js's own `sessionstart` handler stops the loop it
 	// runs on the page's frames: only the headset's frames are drawn while in VR
-	renderer.setAnimationLoop((time) => {
-		if (renderer.xr.isPresenting) {
+	renderer.setAnimationLoop((time, xrFrame) => {
+		if (!renderer.xr.isPresenting) {
+			return
+		}
+		if (vrView) {
+			vrView.frame(time, xrFrame, frame)
+		} else {
 			frame(time)
 		}
 	})
@@ -100,6 +115,7 @@ export async function startVrSession({ renderer, xr, frame, onEnd, camera = null
 		// the page's frames would never be drawn again
 		renderer.xr.isPresenting = false
 		renderer.setAnimationLoop(null)
+		vrView?.end()
 		putCameraBack()
 		onEnd()
 		return { failed: notStarted }
@@ -110,6 +126,7 @@ export async function startVrSession({ renderer, xr, frame, onEnd, camera = null
 	const ended = () => {
 		renderer.xr.removeEventListener('sessionend', ended)
 		renderer.setAnimationLoop(null)
+		vrView?.end()
 		putCameraBack()
 		onEnd()
 	}
