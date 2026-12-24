@@ -98,6 +98,22 @@ export function markSkipped(fileId, etag, { temporary = false } = {}) {
 }
 
 /**
+ * Take this version of the file off the skip list, as if it was never on it.
+ *
+ * @param {number} fileId - Nextcloud file id
+ * @param {string} etag - Version of the file
+ */
+export function unmarkSkipped(fileId, etag) {
+	try {
+		const skips = readSkips()
+		delete skips[entryKey(fileId, etag)]
+		window.localStorage.setItem(STORAGE_KEY, JSON.stringify(skips))
+	} catch (e) {
+		// Storage unavailable: nothing was kept
+	}
+}
+
+/**
  * Empty the skip list so every file is tried again.
  */
 export function clearSkips() {

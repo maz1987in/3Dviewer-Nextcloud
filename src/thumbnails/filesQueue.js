@@ -18,7 +18,7 @@ import { getCurrentUser } from '@nextcloud/auth'
 import { loadModelForBackground } from './backgroundLoad.js'
 import { createBackgroundQueue } from './backgroundQueue.js'
 import { watchFileVersions } from './fileChanges.js'
-import { isSkipped, markSkipped } from './skipList.js'
+import { isSkipped, markSkipped, unmarkSkipped } from './skipList.js'
 import { uploadModelStats } from '../stats/statsApi.js'
 import { fetchStatus, uploadThumbnail } from './thumbnailApi.js'
 import { loadThumbnailSettings } from './thumbnailSettings.js'
@@ -52,12 +52,12 @@ export async function createFilesQueue({ env, onThumbnail, onVersions }) {
 		load: loadModelForBackground,
 		render: renderInWorker,
 		probe: probeWorkerRendering,
-		skips: { isSkipped, markSkipped },
+		skips: { isSkipped, markSkipped, unmarkSkipped },
 		env,
 		onThumbnail,
 	})
-	watchFileVersions((versions) => {
-		queue.filesChanged(versions)
+	watchFileVersions((versions, names) => {
+		queue.filesChanged(versions, names)
 		onVersions(versions)
 	})
 	return queue

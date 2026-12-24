@@ -28,8 +28,8 @@ export function bareEtag(etag) {
  * Most events change something else about a file (a favourite, a tag, a share) or repeat
  * the list as it is, and are not reported.
  *
- * @param {(versions: Map<number, string>) => void} onVersions - Given the current ETag,
- *   without quotes, by file id
+ * @param {(versions: Map<number, string>, names: Set<string>) => void} onVersions - Given the
+ *   current ETag, without quotes, by file id, and the files' names
  */
 export function watchFileVersions(onVersions) {
 	/** @type {Map<number, string>} */
@@ -37,16 +37,18 @@ export function watchFileVersions(onVersions) {
 
 	const look = (nodes) => {
 		const versions = new Map()
+		const names = new Set()
 		for (const node of nodes) {
 			const id = Number(node?.fileid ?? node?.id)
 			const etag = bareEtag(node?.attributes?.etag ?? node?.attributes?.getetag)
 			if (id > 0 && etag !== '' && seen.get(id) !== etag) {
 				seen.set(id, etag)
 				versions.set(id, etag)
+				names.add(String(node.basename ?? ''))
 			}
 		}
 		if (versions.size > 0) {
-			onVersions(versions)
+			onVersions(versions, names)
 		}
 	}
 

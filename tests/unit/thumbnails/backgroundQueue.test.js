@@ -94,6 +94,7 @@ function setup({ statuses = {}, settings = {} } = {}) {
 		skips: {
 			isSkipped: jest.fn((id, etag) => skipped.has(`${id}:${etag}`)),
 			markSkipped: jest.fn((id, etag) => skipped.add(`${id}:${etag}`)),
+			unmarkSkipped: jest.fn((id, etag) => skipped.delete(`${id}:${etag}`)),
 		},
 		env: {
 			isPaused: jest.fn(() => state.paused),
@@ -1211,6 +1212,43 @@ describe('createBackgroundQueue', () => {
 			expect(deps.render).toHaveBeenCalledTimes(1)
 			expect(deps.render.mock.calls[0][0].extension).toBe('glb')
 			expect(deps.api.uploadThumbnail.mock.calls.map(([id]) => id)).toEqual([2])
+		})
+
+		describe('while they are being uploaded', () => {
+			const without = (...names) => async () => ({ mainFile: fakeFile(MB, 'chair.obj'), missingFiles: names })
+
+			it('the model is tried again in the same visit once the file it lacked is there', async () => {
+				const { queue, deps } = setup({ statuses: { 1: status(1, { name: 'chair.obj' }) } })
+				deps.load.mockImplementationOnce(without('textures/Wood.png', 'metal.png'))
+				queue.setFolder('/models', [1], new Set())
+				await queue.idle()
+
+				// Another file says nothing about it
+				queue.filesChanged(new Map([[7, 'e7']]), new Set(['readme.md']))
+				queue.setFolder('/models', [1], new Set())
+				await queue.idle()
+				expect(loadedIds(deps.load)).toEqual([1])
+
+				queue.filesChanged(new Map([[8, 'e8']]), new Set(['wood.png']))
+				queue.setFolder('/models', [1], new Set())
+				await queue.idle()
+				expect(loadedIds(deps.load)).toEqual([1, 1])
+				expect(deps.api.uploadThumbnail).toHaveBeenCalledWith(1, 'etag-1', PNG)
+			})
+
+			it('is tried again three times at most, since each try downloads it', async () => {
+				const { queue, deps } = setup({ statuses: { 1: status(1, { name: 'chair.obj' }) } })
+				deps.load.mockImplementation(without('wood.png'))
+
+				for (let i = 0; i < 6; i++) {
+					queue.setFolder('/models', [1], new Set())
+					await queue.idle()
+					queue.filesChanged(new Map([[8, `e${i}`]]), new Set(['wood.png']))
+				}
+
+				expect(deps.load).toHaveBeenCalledTimes(4)
+				expect(deps.api.uploadThumbnail).not.toHaveBeenCalled()
+			})
 		})
 
 		it('a glTF whose .bin did not fit takes the budget path: no worker, no skip, no breaker count', async () => {

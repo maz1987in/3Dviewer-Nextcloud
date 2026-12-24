@@ -1,4 +1,4 @@
-import { isSkipped, markSkipped, clearSkips } from '../../../src/thumbnails/skipList.js'
+import { isSkipped, markSkipped, unmarkSkipped, clearSkips } from '../../../src/thumbnails/skipList.js'
 
 const KEY = 'threedviewer:thumbnailSkips'
 
@@ -13,6 +13,16 @@ describe('skip list', () => {
 		expect(isSkipped(7, 'etag-a')).toBe(true)
 		expect(isSkipped(7, 'etag-b')).toBe(false)
 		expect(isSkipped(8, 'etag-a')).toBe(false)
+	})
+
+	test('unmarkSkipped takes one version off the list', () => {
+		markSkipped(7, 'e', { temporary: true })
+		markSkipped(8, 'e')
+
+		unmarkSkipped(7, 'e')
+
+		expect(isSkipped(7, 'e')).toBe(false)
+		expect(isSkipped(8, 'e')).toBe(true)
 	})
 
 	test('clearSkips empties the list', () => {
@@ -104,6 +114,7 @@ describe('skip list', () => {
 		Object.defineProperty(window, 'localStorage', { value: throwing, configurable: true })
 		try {
 			expect(() => markSkipped(1, 'a')).not.toThrow()
+			expect(() => unmarkSkipped(1, 'a')).not.toThrow()
 			expect(() => clearSkips()).not.toThrow()
 			expect(() => isSkipped(1, 'a')).not.toThrow()
 			expect(isSkipped(1, 'a')).toBe(false)

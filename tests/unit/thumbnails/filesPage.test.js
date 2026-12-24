@@ -435,14 +435,14 @@ describe('startFilesThumbnails', () => {
 		queue.setFolder.mockClear()
 
 		// Uploading over it announces the file as created; the other was only made a favourite
-		emit('files:node:created', { fileid: 21, attributes: { etag: 'new' } })
+		emit('files:node:created', { fileid: 21, basename: 'part.stl', attributes: { etag: 'new' } })
 		emit('files:node:updated', { fileid: 22, attributes: { etag: 'same', favorite: 1 } })
 
 		const icon = (row) => table.rows[row].querySelector('.files-list__row-icon-preview-container')
 		expect(table.rows[0].querySelector('img.threedviewer-thumbnail')).toBeNull()
 		expect(icon(0).style.display).toBe('')
 		expect(table.rows[1].querySelector('img.threedviewer-thumbnail')).not.toBeNull()
-		expect(queue.filesChanged).toHaveBeenCalledWith(new Map([[21, 'new']]))
+		expect(queue.filesChanged).toHaveBeenCalledWith(new Map([[21, 'new']]), new Set(['part.stl']))
 
 		// Its row rendered again does not bring the old one back, and the queue gets the file
 		table.rows[0].setAttribute('data-cy-files-list-row-fileid', '23')

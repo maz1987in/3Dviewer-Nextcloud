@@ -60,6 +60,9 @@ const STATUS_MAX_AGE_MS = 2000
 // How many files are asked about again at once: those next in line, since the answer for one
 // far down would be old again by its turn
 const RECHECK_BATCH = 20
+// How often in one visit a model is tried again because a file it lacked arrived. Each try
+// downloads the model, and it may lack several
+const MAX_COMPANION_RETRIES = 3
 
 /** @typedef {import('./thumbnailApi.js').ThumbnailStatus} ThumbnailStatus */
 
@@ -81,6 +84,7 @@ const RECHECK_BATCH = 20
  * @property {object} skips - The per-browser skip list
  * @property {(fileId: number, etag: string) => boolean} skips.isSkipped - See skipList.js
  * @property {(fileId: number, etag: string, options?: {temporary?: boolean}) => void} skips.markSkipped - See skipList.js
+ * @property {(fileId: number, etag: string) => void} [skips.unmarkSkipped] - See skipList.js
  * @property {object} env - The page around the queue
  * @property {() => boolean} env.isPaused - True while work should wait (e.g. hidden tab)
  * @property {(cb: () => void) => void} env.onResume - Calls `cb` once work may go on
@@ -137,6 +141,14 @@ function extensionOf(name) {
 }
 
 /**
+ * @param {string} path - A file's name, or a path to it as a model writes one
+ * @return {string} The name alone, lower case
+ */
+function nameKey(path) {
+	return String(path).split(/[/\\]/).pop().toLowerCase()
+}
+
+/**
  * Wait for a promise, but give up as soon as the signal fires.
  *
  * @template T
@@ -166,7 +178,7 @@ function untilAborted(promise, signal) {
 
 /**
  * @param {BackgroundQueueDeps} deps - Everything the queue talks to
- * @return {{setFolder: (folderKey: string, fileIds: number[], visibleIds?: Set<number>) => void, filesChanged: (versions: Map<number, string>) => void, stop: () => void, idle: () => Promise<void>}}
+ * @return {{setFolder: (folderKey: string, fileIds: number[], visibleIds?: Set<number>) => void, filesChanged: (versions: Map<number, string>, names?: Set<string>) => void, stop: () => void, idle: () => Promise<void>}}
  *   The queue
  */
 export function createBackgroundQueue(deps) {
@@ -185,6 +197,9 @@ export function createBackgroundQueue(deps) {
 	 * @property {number[]} pending - Ids waiting to be processed, in order
 	 * @property {Map<number, ThumbnailStatus>} statuses - Status by id, as last fetched
 	 * @property {Map<number, number>} askedAt - When each status was asked for
+	 * @property {Map<number, {etag: string, lacks: string, tries: number}>} incomplete - Models
+	 *   skipped for a companion that was not there: the version, the companion's name, and how
+	 *   often it has been looked for
 	 * @property {number} budget - Bytes this visit may still download
 	 * @property {boolean} ended - No more work will be done for this visit
 	 * @property {boolean} running - A loop is working on this visit
@@ -547,6 +562,9 @@ export function createBackgroundQueue(deps) {
 				// first thumbnail
 				logger.info('backgroundQueue', 'Declared companions not found', { fileId: id, missingFiles })
 				skips.markSkipped(id, status.etag, { temporary: true })
+				// The first is the one that was looked for; the rest were not, once it was missing
+				const tries = (v.incomplete.get(id)?.tries ?? 0) + 1
+				v.incomplete.set(id, { etag: status.etag, lacks: nameKey(missingFiles[0]), tries })
 				return null
 			}
 			return { mainFile, dependencies }
@@ -703,6 +721,7 @@ export function createBackgroundQueue(deps) {
 					pending: [],
 					statuses: new Map(),
 					askedAt: new Map(),
+					incomplete: new Map(),
 					budget: settings.folderBudgetMB * BYTES_PER_MB,
 					ended: false,
 					running: false,
@@ -720,12 +739,23 @@ export function createBackgroundQueue(deps) {
 		 * that lists them gets them their thumbnail in the same visit. One being processed is
 		 * finished first; the server turns its upload down as stale.
 		 *
+		 * So is a model skipped because it lacked one of them: a folder's files arrive in any
+		 * order, and the model is often there before its textures.
+		 *
 		 * @param {Map<number, string>} versions - The files' current ETags, by file id
+		 * @param {Set<string>} [names] - The files' names
 		 */
-		filesChanged(versions) {
+		filesChanged(versions, names = new Set()) {
 			for (const [id, etag] of versions) {
 				const status = visit?.statuses.get(id)
 				if (status && status.etag !== etag) {
+					forget(visit, id)
+				}
+			}
+			const arrived = new Set([...names].map(nameKey))
+			for (const [id, { etag, lacks, tries }] of visit?.incomplete ?? []) {
+				if (arrived.has(lacks) && tries <= MAX_COMPANION_RETRIES) {
+					skips.unmarkSkipped?.(id, etag)
 					forget(visit, id)
 				}
 			}

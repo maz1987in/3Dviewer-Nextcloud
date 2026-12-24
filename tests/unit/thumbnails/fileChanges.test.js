@@ -16,7 +16,10 @@ test('an upload over a file reports its new version, without the quotes', () => 
 	emit('files:node:created', node(1, '"aaa"'))
 	emit('files:node:created', node(1, '"bbb"'))
 
-	expect(onVersions.mock.calls).toEqual([[new Map([[1, 'aaa']])], [new Map([[1, 'bbb']])]])
+	expect(onVersions.mock.calls).toEqual([
+		[new Map([[1, 'aaa']]), new Set(['1.stl'])],
+		[new Map([[1, 'bbb']]), new Set(['1.stl'])],
+	])
 })
 
 test('a change that is not of the content is not reported', () => {
@@ -35,7 +38,7 @@ test('a list fetched again reports the files that changed in it, once', () => {
 	const again = [node(3, '"a"'), node(4, '"b"')]
 	emit('files:list:updated', { contents: again })
 	emit('files:list:updated', { contents: again })
-	expect(onVersions.mock.calls).toEqual([[new Map([[4, 'b']])]])
+	expect(onVersions.mock.calls).toEqual([[new Map([[4, 'b']]), new Set(['4.stl'])]])
 })
 
 test('files without an id or a version are left out', () => {
