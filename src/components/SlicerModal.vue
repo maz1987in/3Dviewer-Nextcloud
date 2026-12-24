@@ -169,6 +169,7 @@ import { useSlicerIntegration } from '../composables/useSlicerIntegration.js'
 import { useFocusTrap } from '../composables/useFocusTrap.js'
 import { logger } from '../utils/logger.js'
 import { uploadTempFile, deleteTempFile } from '../utils/slicerApi.js'
+import { holdsDrafting } from '../drawings/drawing.js'
 import { parseInMillimetres, sendsFileAsIs, sendFormat, hasSurface, sentName } from '../utils/slicerExport.js'
 
 export default {
@@ -343,10 +344,11 @@ export default {
 		 * @param {string} format - Export format ('stl', 'obj', 'ply' or '3mf')
 		 * @return {Promise<Blob>} Exported blob
 		 */
-		// What leaves out the parts not showing or not chosen, loaded only when some are to be
-		const loadShown = async () => (props.shownOnly || props.chosenParts
+		// What leaves out the parts not showing or not chosen, and the text, dimensions and points
+		// in a DXF, which are nothing to print; loaded only when some are to be
+		const loadShown = async () => (props.shownOnly || props.chosenParts || holdsDrafting(props.modelObject)
 			// The model's own nodes, not proxies of them, which would match none of it
-			? (await import('../utils/shownForExport.js')).exportScope({ shown: props.shownOnly, chosen: props.chosenParts && toRaw(props.chosenParts).map((node) => toRaw(node)) })
+			? (await import('../utils/shownForExport.js')).exportScope({ shown: props.shownOnly, chosen: props.chosenParts && toRaw(props.chosenParts).map((node) => toRaw(node)), drafting: false })
 			: null)
 
 		const exportModel = async (format = 'stl') => {

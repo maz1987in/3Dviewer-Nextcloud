@@ -27,3 +27,22 @@ export function drawingOf(root) {
  * @return {boolean} Whether it is a drawing in one plane, to be looked at from the front
  */
 export const isFlatDrawing = (root) => drawingOf(root)?.flat === true
+
+/**
+ * @param {THREE.Object3D} object - An object of a model
+ * @return {boolean} Whether it is text, a dimension, a hatch or survey points that lie in a
+ *   model from a DXF: shown with it, and no part of its shape (buildDrawing.js)
+ */
+export const isDrafting = (object) => object.userData?.tdvDrafting === true
+
+/**
+ * @param {?THREE.Object3D} root - A loaded model
+ * @return {boolean} Whether any of it is such
+ */
+export function holdsDrafting(root) {
+	let found = false
+	root?.traverse?.((child) => {
+		found ||= isDrafting(child)
+	})
+	return found
+}

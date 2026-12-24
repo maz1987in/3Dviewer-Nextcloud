@@ -152,10 +152,11 @@ export function buildDrawing({ primitives, lineTypes = new Map(), flat, layers, 
 		// Only a line has a line type
 		const found = type === 'POLYLINE' && lineType !== null ? lineTypes.get(lineType) : null
 		const pattern = canDash(found) ? found : null
-		const surface = type === 'TRIANGLE' && !flat && !drafting
-		const key = `${type}:${color}:${pattern ? lineType : ''}:${surface}`
+		// Of a model's text, dimensions and survey points, which are no part of its shape
+		const beside = !flat && (drafting || type === 'POINT')
+		const key = `${type}:${color}:${pattern ? lineType : ''}:${beside}`
 		if (!kinds.has(key)) {
-			kinds.set(key, { type, color, pattern, surface, runs: [] })
+			kinds.set(key, { type, color, pattern, beside, runs: [] })
 		}
 		kinds.get(key).runs.push(vertices)
 		segments += type === 'POLYLINE' ? vertices.length - 1 : 0
@@ -168,7 +169,8 @@ export function buildDrawing({ primitives, lineTypes = new Map(), flat, layers, 
 		group.name = name
 		// Switched off in the file; the Parts panel switches it on
 		group.visible = layers.get(name) ?? true
-		for (const { type, color, pattern, surface, runs } of kinds.values()) {
+		for (const { type, color, pattern, beside, runs } of kinds.values()) {
+			const surface = type === 'TRIANGLE' && !flat && !beside
 			const geometry = new BufferGeometry()
 			geometry.setAttribute('position', new BufferAttribute(coordinates(runs, type, from), 3))
 			const material = materialFor(type, color, flat, surface, pattern)
@@ -188,8 +190,8 @@ export function buildDrawing({ primitives, lineTypes = new Map(), flat, layers, 
 			if (!surface) {
 				followBackground(object, color)
 			}
-			if (!flat && type === 'TRIANGLE' && !surface) {
-				// Text and arrowheads: not to be measured with the model (utils/modelMeasures.js)
+			if (beside) {
+				// Not to be measured, compared or printed with the model (drawing.js's isDrafting)
 				object.userData.tdvDrafting = true
 			}
 			object.userData.tdvDrawn = type

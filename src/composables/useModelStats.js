@@ -10,7 +10,7 @@ import { getBoundingInfo } from '../utils/three-utils.js'
 import { VIEWER_CONFIG } from '../config/viewer-config.js'
 import { displayLengthFactor, formatLength } from '../utils/sourceUnits.js'
 import { withPartsTogether } from '../utils/viewerTransforms.js'
-import { computeMeshStats, getGeometryStats, getMaterials, getTextures, isNotMeasured } from '../utils/modelMeasures.js'
+import { computeMeshStats, getGeometryStats, getMaterials, getTextures, isNotMeasured, measuredBox } from '../utils/modelMeasures.js'
 
 // Unit scales from measurement config. A scene unit is however many millimetres the
 // model's format says (setModelScale, from utils/sourceUnits.js).
@@ -132,7 +132,7 @@ export function useModelStats() {
 			const textureInfo = getTextures(object3D)
 
 			// Get bounding box
-			const boundingInfo = getBoundingInfo(object3D)
+			const boundingInfo = getBoundingInfo(object3D, measuredBox(object3D))
 			const volume = calculateVolume(boundingInfo.size)
 
 			// Compute per-mesh stats, then aggregate

@@ -39,6 +39,7 @@ import { createCloudChangesOverlay, disposeCloudChangesOverlay, LEFT_OUT_NAME } 
 import { withPartsTogether } from '../utils/viewerTransforms.js'
 import { firstDrawn, isHelperMesh } from '../utils/modelScaleUtils.js'
 import { comparisonModelRoot, originOf } from './useComparison.js'
+import { isDrafting } from '../drawings/drawing.js'
 import { logger } from '../utils/logger.js'
 
 export { ADDED_COLOR, REMOVED_COLOR }
@@ -54,7 +55,7 @@ const read = (source) => toRaw(isRef(source) ? source.value : (typeof source ===
 const IDLE = Object.freeze({ state: 'idle', progress: 0, tolerance: 0, automatic: true, largestAdded: 0, largestRemoved: 0, unchanged: false, scanMesh: false, farMm: null, leftOut: 0 })
 
 /**
- * A model's meshes, the ones a tool draws over it left out.
+ * A model's meshes, the ones a tool draws over it and a drawing's text left out.
  *
  * @param {THREE.Object3D} root - The model
  * @return {THREE.Mesh[]} Its meshes, in a fixed order
@@ -62,7 +63,7 @@ const IDLE = Object.freeze({ state: 'idle', progress: 0, tolerance: 0, automatic
 function meshesOf(root) {
 	const meshes = []
 	root.traverse((child) => {
-		if (child.isMesh && child.geometry?.attributes?.position && !child.userData?.viewerOverlay && !isHelperMesh(child)) {
+		if (child.isMesh && child.geometry?.attributes?.position && !child.userData?.viewerOverlay && !isHelperMesh(child) && !isDrafting(child)) {
 			meshes.push(child)
 		}
 	})
@@ -70,7 +71,7 @@ function meshesOf(root) {
 }
 
 /**
- * A model's point clouds, the ones a tool draws over it left out.
+ * A model's point clouds, the ones a tool draws over it and a drawing's points left out.
  *
  * @param {THREE.Object3D} root - The model
  * @return {THREE.Points[]} Its clouds, in a fixed order
@@ -78,7 +79,7 @@ function meshesOf(root) {
 function cloudsOf(root) {
 	const clouds = []
 	root.traverse((child) => {
-		if (child.isPoints && child.geometry?.attributes?.position && !child.userData?.viewerOverlay) {
+		if (child.isPoints && child.geometry?.attributes?.position && !child.userData?.viewerOverlay && !isDrafting(child)) {
 			clouds.push(child)
 		}
 	})
@@ -633,7 +634,7 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 				{ held: true })
 			colours = set
 			startHover(() => {
-				const hit = firstDrawn(raycaster.intersectObject(openRoot, true), (candidate) => candidate.object.isMesh && !candidate.object.userData?.viewerOverlay)
+				const hit = firstDrawn(raycaster.intersectObject(openRoot, true), (candidate) => candidate.object.isMesh && !candidate.object.userData?.viewerOverlay && !isDrafting(candidate.object))
 				return hit ? changeAt(hit) : null
 			})
 			// Shown once its shader is compiled, as Print check's colours are

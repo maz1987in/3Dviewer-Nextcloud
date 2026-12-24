@@ -12,6 +12,7 @@
  */
 
 import * as THREE from 'three'
+import { isDrafting } from '../drawings/drawing.js'
 import { withPartsTogether } from '../utils/viewerTransforms.js'
 
 /**
@@ -45,7 +46,7 @@ export function modelExtentMm(root, axes, mmPerUnit) {
 		root.updateMatrixWorld(true)
 		root.traverse((child) => {
 			const position = child.geometry?.attributes?.position
-			if (!(child.isMesh || child.isPoints || child.isLine) || !position || child.userData?.viewerOverlay) {
+			if (!(child.isMesh || child.isPoints || child.isLine) || !position || child.userData?.viewerOverlay || isDrafting(child)) {
 				return
 			}
 			for (let i = 0; i < position.count; i++) {

@@ -9,6 +9,7 @@ import { AnimationMixer, LoopRepeat } from 'three'
 import { generateUrl } from '@nextcloud/router'
 import { loadModelByExtension } from '../loaders/registry.js'
 import { MULTI_FILE_FORMATS } from '../config/viewer-config.js'
+import { isDrafting } from '../drawings/drawing.js'
 import { logger } from '../utils/logger.js'
 import { disposeObject } from '../utils/three-utils.js'
 import { isHelperMesh } from '../utils/modelScaleUtils.js'
@@ -1428,7 +1429,10 @@ export function useComparison() {
 		}
 
 		root.traverse((child) => {
-			if (child?.isPoints && child.geometry) {
+			if (!child || isDrafting(child)) {
+				return
+			}
+			if (child.isPoints && child.geometry) {
 				points += child.userData?.tdvPointCloud?.total ?? child.geometry.attributes?.position?.count ?? 0
 				tmpBox.setFromObject(child)
 				if (!tmpBox.isEmpty()) {
@@ -1436,7 +1440,7 @@ export function useComparison() {
 				}
 				return
 			}
-			if (!child || !child.isMesh || !child.geometry) return
+			if (!child.isMesh || !child.geometry) return
 			if (isHelperMesh(child)) return
 
 			meshes++

@@ -12,20 +12,39 @@
  */
 
 import * as THREE from 'three'
+import { holdsDrafting, isDrafting } from '../drawings/drawing.js'
 
 // Skip watertightness detection above this triangle count per mesh (edge map is O(n))
 export const WATERTIGHT_MAX_TRIANGLES = 500000
 
 /**
  * Whether an object of the scene graph is there for something else than the model's shape: a
- * splat's invisible bounds box (splats/loadSplat.js), or the text and arrowheads lying in a
- * model that came from a DXF (drawings/buildDrawing.js).
+ * splat's invisible bounds box (splats/loadSplat.js), or the text, dimensions and points lying
+ * in a model that came from a DXF (drawings/buildDrawing.js).
  *
  * @param {THREE.Object3D} child - An object of a model
  * @return {boolean} True for one that is not measured
  */
 export function isNotMeasured(child) {
-	return Boolean(child.userData?.tdvBoundsProxy || child.userData?.tdvDrafting)
+	return Boolean(child.userData?.tdvBoundsProxy || isDrafting(child))
+}
+
+/**
+ * @param {THREE.Object3D} root - A model
+ * @return {THREE.Box3} Its extent in the world, without the text, dimensions and points that
+ *   lie in one from a DXF
+ */
+export function measuredBox(root) {
+	const box = new THREE.Box3()
+	if (!holdsDrafting(root)) {
+		return box.setFromObject(root)
+	}
+	root.traverse((child) => {
+		if (child.geometry && !isDrafting(child)) {
+			box.expandByObject(child)
+		}
+	})
+	return box
 }
 
 /**

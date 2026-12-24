@@ -42,6 +42,7 @@ import { PRINTERS, MATERIALS, NEAR_THIN_FACTOR, BED_EPSILON_MM } from '../printC
 import { MOVED_BY, rememberOwnTransform, withPartsTogether } from '../utils/viewerTransforms.js'
 import { isHelperMesh, raycastHit } from '../utils/modelScaleUtils.js'
 import { layOnFace } from '../printCheck/layOnFace.js'
+import { isDrafting } from '../drawings/drawing.js'
 import { logger } from '../utils/logger.js'
 
 const FIT_COLOUR = 0x9e9e9e
@@ -65,7 +66,7 @@ const upChoices = new Map()
 const read = (source) => toRaw(isRef(source) ? source.value : (typeof source === 'function' ? source() : source))
 
 /**
- * The parts of a model Print check measures: its meshes, overlays left out.
+ * The parts of a model Print check measures: its meshes, overlays and a drawing's text left out.
  *
  * @param {?THREE.Object3D} root - The model
  * @return {THREE.Mesh[]} The meshes, in a fixed order
@@ -73,7 +74,7 @@ const read = (source) => toRaw(isRef(source) ? source.value : (typeof source ===
 function partsOf(root) {
 	const meshes = []
 	root?.traverse((child) => {
-		if (child.isMesh && child.geometry?.attributes?.position && !child.userData?.viewerOverlay) {
+		if (child.isMesh && child.geometry?.attributes?.position && !child.userData?.viewerOverlay && !isDrafting(child)) {
 			meshes.push(child)
 		}
 	})
@@ -1164,7 +1165,7 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 			return true
 		}
 		const hit = raycastHit(event, view, root, {
-			filterMesh: (mesh) => mesh.isMesh && !mesh.userData?.viewerOverlay && !isHelperMesh(mesh),
+			filterMesh: (mesh) => mesh.isMesh && !mesh.userData?.viewerOverlay && !isHelperMesh(mesh) && !isDrafting(mesh),
 			useCache: false,
 			maxDistance: Infinity,
 		})

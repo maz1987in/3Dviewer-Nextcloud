@@ -282,7 +282,7 @@ import { useScreenshot } from '../composables/useScreenshot.js'
 import { logger } from '../utils/logger.js'
 import { createErrorState, downloadError, graphicsError, isModelError, outOfMemory } from '../utils/error-handler.js'
 import { computeCameraFit } from '../thumbnails/cameraFit.js'
-import { isFlatDrawing } from '../drawings/drawing.js'
+import { isDrafting, isFlatDrawing } from '../drawings/drawing.js'
 import { buildViewUrl, cameraFromScene, cameraToScene, isUsableCamera, takeViewFromUrl, viewerLinkBase } from '../utils/viewLink.js'
 import { copyText } from '../utils/clipboard.js'
 import { showVariant, variantMaterials, variantsOf } from '../utils/materialVariants.js'
@@ -880,8 +880,8 @@ export default {
 				} else if (child.userData?.tdvBoundsProxy) {
 					box.expandByObject(child)
 					hasGeometry = true
-				} else if (child.name === 'tdv-spark') {
-					// Spark's renderer
+				} else if (child.name === 'tdv-spark' || isDrafting(child)) {
+					// Spark's renderer, or text and points that lie in a model from a DXF
 				} else if (child.isPoints && child.geometry) {
 					// A scan: its points, and its size
 					vertices += child.geometry.attributes.position?.count ?? 0
