@@ -1440,7 +1440,7 @@ Delete (DELETE /api/slicer/temp/{fileId})
   → Authenticate → Verify file in temp folder → Delete shares → Delete file
 
 Cleanup (cron, every 6h)
-  → For each user → Scan .3dviewer_temp/ → Delete files > 24h old + their shares
+  → Find the users with a file > 24h old in .3dviewer_temp/ (file cache) → Delete those files + their shares
 ```
 
 ### CORS

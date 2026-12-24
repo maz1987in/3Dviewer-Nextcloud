@@ -6,12 +6,18 @@ namespace OCA\ThreeDViewer\Tests\Integration;
 
 use OCA\Files_Trashbin\Trash\ITrashItem;
 use OCA\Files_Trashbin\Trash\ITrashManager;
+use OCA\ThreeDViewer\Cron\CleanupTempFiles;
+use OCA\ThreeDViewer\Db\SlicerTempFolders;
+use OCP\Constants;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
+use OCP\Files\Node;
 use OCP\IUser;
 use OCP\IUserManager;
 use OCP\IUserSession;
 use OCP\Server;
+use OCP\Share\IManager;
+use OCP\Share\IShare;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -76,5 +82,53 @@ class SlicerTempFilesTest extends TestCase
         $this->home->newFolder('lib')->newFolder('.3dviewer_temp')->newFile('1766480000_deep.stl', 'solid')->delete();
 
         $this->assertSame(['1766480000_deep.stl', '1766480000_part.stl', 'mine.stl'], $this->trashed());
+    }
+
+    /**
+     * Cron deletes what a closed browser left behind. It ran through every account on the
+     * server for that, and setting up one's files makes a home folder where there was none.
+     */
+    public function testTheCleanUpGoesOnlyToThoseWithACopyThatHasExpired(): void
+    {
+        $temp = $this->home->newFolder('.3dviewer_temp');
+        $expired = $temp->newFile('1766480000_old.stl', 'solid');
+        $expired->touch(time() - 90000);
+        $temp->newFile('1766480000_new.stl', 'solid');
+        $shares = Server::get(IManager::class);
+        $shares->createShare($shares->newShare()
+            ->setNode($expired)
+            ->setShareType(IShare::TYPE_LINK)
+            ->setSharedBy($this->user->getUID())
+            ->setPermissions(Constants::PERMISSION_READ));
+        $newcomer = Server::get(IUserManager::class)->createUser('tdv-it-' . bin2hex(random_bytes(6)), self::PASSWORD);
+        $this->assertInstanceOf(IUser::class, $newcomer);
+
+        try {
+            $this->assertDirectoryDoesNotExist($newcomer->getHome());
+            Server::get(IUserSession::class)->setUser(null);
+            \OC_Util::tearDownFS();
+
+            $job = Server::get(CleanupTempFiles::class);
+            (new \ReflectionMethod($job, 'run'))->invoke($job, null);
+
+            $this->assertDirectoryDoesNotExist($newcomer->getHome());
+            $this->asUser($this->user);
+            $left = $this->home->get('.3dviewer_temp');
+            $this->assertInstanceOf(Folder::class, $left);
+            $this->assertSame(['1766480000_new.stl'], array_map(static fn (Node $node): string => $node->getName(), $left->getDirectoryListing()));
+            $this->assertSame([], $shares->getSharesBy($this->user->getUID(), IShare::TYPE_LINK));
+            $this->assertSame([], $this->trashed());
+        } finally {
+            $newcomer->delete();
+        }
+    }
+
+    public function testNobodyIsVisitedForACopyThatIsStillInUse(): void
+    {
+        $this->home->newFolder('.3dviewer_temp')->newFile('1766480000_new.stl', 'solid');
+        $folders = Server::get(SlicerTempFolders::class);
+
+        $this->assertNotContains($this->user->getUID(), $folders->ownersOfFilesBefore(time() - 86400));
+        $this->assertContains($this->user->getUID(), $folders->ownersOfFilesBefore(time() + 60));
     }
 }
