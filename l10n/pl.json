@@ -704,7 +704,7 @@
     "Public link": "Link publiczny",
     "Quality": "Jakość",
     "Quick actions": "Szybkie akcje",
-    "Quick-switch between 5 lighting setups: Default, Studio, Outdoor, Dramatic, and Flat. Each adjusts ambient, directional, and point lights.": "Szybko przełączaj między 5 ustawieniami oświetlenia: Default, Studio, Outdoor, Dramatic i Flat. Każde dostosowuje światło otoczenia, kierunkowe i punktowe.",
+    "Change the light on the model: Default suits any model, Studio is soft light from the front, Outdoor is a high sun, Dramatic is strong light from the side that brings out relief, and Flat lights every face about the same, to compare colours.": "Zmień światło padające na model: Domyślne pasuje do każdego modelu, Studyjne to miękkie światło z przodu, Na zewnątrz to wysoko stojące słońce, Dramatyczne to mocne światło z boku, które uwydatnia relief, a Równomierne oświetla każdą ścianę mniej więcej tak samo, aby porównać kolory.",
     "Radius of annotation points as a percentage of model size.": "Promień punktów adnotacji jako procent rozmiaru modelu.",
     "Radius of measurement points as a percentage of model size.": "Promień punktów pomiaru jako procent rozmiaru modelu.",
     "Rate 3D Viewer": "Oceń 3D Viewer",

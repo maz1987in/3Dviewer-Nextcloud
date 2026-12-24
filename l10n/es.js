@@ -705,7 +705,7 @@ OC.L10N.register(
     "Public link" : "Enlace público",
     "Quality" : "Calidad",
     "Quick actions" : "Acciones rápidas",
-    "Quick-switch between 5 lighting setups: Default, Studio, Outdoor, Dramatic, and Flat. Each adjusts ambient, directional, and point lights." : "Cambie rápidamente entre 5 ajustes de iluminación: Default, Studio, Outdoor, Dramatic y Flat. Cada uno ajusta las luces ambiental, direccional y puntuales.",
+    "Change the light on the model: Default suits any model, Studio is soft light from the front, Outdoor is a high sun, Dramatic is strong light from the side that brings out relief, and Flat lights every face about the same, to compare colours." : "Cambia la luz sobre el modelo: Predeterminada sirve para cualquier modelo, Estudio es una luz suave de frente, Exterior un sol alto, Dramática una luz fuerte lateral que resalta el relieve, y Uniforme ilumina todas las caras casi por igual, para comparar colores.",
     "Radius of annotation points as a percentage of model size." : "Radio de los puntos de anotación como porcentaje del tamaño del modelo.",
     "Radius of measurement points as a percentage of model size." : "Radio de los puntos de medición como porcentaje del tamaño del modelo.",
     "Rate 3D Viewer" : "Valorar 3D Viewer",

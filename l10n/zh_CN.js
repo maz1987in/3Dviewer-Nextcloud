@@ -705,7 +705,7 @@ OC.L10N.register(
     "Public link" : "公开链接",
     "Quality" : "质量",
     "Quick actions" : "快捷操作",
-    "Quick-switch between 5 lighting setups: Default, Studio, Outdoor, Dramatic, and Flat. Each adjusts ambient, directional, and point lights." : "在 5 种光照设置之间快速切换：Default、Studio、Outdoor、Dramatic 和 Flat。每种设置都会调整环境光、平行光和点光源。",
+    "Change the light on the model: Default suits any model, Studio is soft light from the front, Outdoor is a high sun, Dramatic is strong light from the side that brings out relief, and Flat lights every face about the same, to compare colours." : "更改模型上的光照：“默认”适合任何模型，“影棚”是来自正面的柔光，“户外”是高处的太阳，“戏剧”是突出凹凸的侧面强光，“平光”让每个面的亮度大致相同，便于比较颜色。",
     "Radius of annotation points as a percentage of model size." : "标注点的半径，以模型尺寸的百分比表示。",
     "Radius of measurement points as a percentage of model size." : "测量点的半径，以模型尺寸的百分比表示。",
     "Rate 3D Viewer" : "为 3D Viewer 评分",

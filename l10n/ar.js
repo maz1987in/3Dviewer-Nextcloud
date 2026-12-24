@@ -705,7 +705,7 @@ OC.L10N.register(
     "Public link" : "رابط عام",
     "Quality" : "الجودة",
     "Quick actions" : "إجراءات سريعة",
-    "Quick-switch between 5 lighting setups: Default, Studio, Outdoor, Dramatic, and Flat. Each adjusts ambient, directional, and point lights." : "التبديل السريع بين 5 إعدادات إضاءة: Default وStudio وOutdoor وDramatic وFlat. يضبط كل منها الإضاءة المحيطة والاتجاهية والنقطية.",
+    "Change the light on the model: Default suits any model, Studio is soft light from the front, Outdoor is a high sun, Dramatic is strong light from the side that brings out relief, and Flat lights every face about the same, to compare colours." : "غيّر الإضاءة على النموذج: «افتراضي» يناسب أي نموذج، و«استوديو» ضوء ناعم من الأمام، و«خارجي» شمس عالية، و«درامي» ضوء قوي من الجانب يُبرز النقوش، و«مسطح» يضيء كل الأوجه بالقدر نفسه تقريبًا لمقارنة الألوان.",
     "Radius of annotation points as a percentage of model size." : "نصف قطر نقاط التعليقات التوضيحية كنسبة مئوية من حجم النموذج.",
     "Radius of measurement points as a percentage of model size." : "نصف قطر نقاط القياس كنسبة مئوية من حجم النموذج.",
     "Rate 3D Viewer" : "تقييم 3D Viewer",

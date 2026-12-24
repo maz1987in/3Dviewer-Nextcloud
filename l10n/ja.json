@@ -704,7 +704,7 @@
     "Public link": "公開リンク",
     "Quality": "品質",
     "Quick actions": "クイックアクション",
-    "Quick-switch between 5 lighting setups: Default, Studio, Outdoor, Dramatic, and Flat. Each adjusts ambient, directional, and point lights.": "5種類のライティング設定（Default、Studio、Outdoor、Dramatic、Flat）をすばやく切り替えます。それぞれ環境光、平行光源、点光源を調整します。",
+    "Change the light on the model: Default suits any model, Studio is soft light from the front, Outdoor is a high sun, Dramatic is strong light from the side that brings out relief, and Flat lights every face about the same, to compare colours.": "モデルに当たる光を変えます。「デフォルト」はどのモデルにも合い、「スタジオ」は正面からの柔らかい光、「屋外」は高い位置の太陽、「ドラマチック」は凹凸を際立たせる横からの強い光、「フラット」は色を比べるためにすべての面をほぼ均一に照らします。",
     "Radius of annotation points as a percentage of model size.": "注釈点の半径を、モデルサイズに対する割合で指定します。",
     "Radius of measurement points as a percentage of model size.": "計測点の半径を、モデルサイズに対する割合で指定します。",
     "Rate 3D Viewer": "3D Viewerを評価",

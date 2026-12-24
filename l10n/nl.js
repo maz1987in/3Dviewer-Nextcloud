@@ -705,7 +705,7 @@ OC.L10N.register(
     "Public link" : "Openbare link",
     "Quality" : "Kwaliteit",
     "Quick actions" : "Snelle acties",
-    "Quick-switch between 5 lighting setups: Default, Studio, Outdoor, Dramatic, and Flat. Each adjusts ambient, directional, and point lights." : "Wissel snel tussen 5 belichtingsopstellingen: Default, Studio, Outdoor, Dramatic en Flat. Elke opstelling past het omgevingslicht, het gerichte licht en de puntlichten aan.",
+    "Change the light on the model: Default suits any model, Studio is soft light from the front, Outdoor is a high sun, Dramatic is strong light from the side that brings out relief, and Flat lights every face about the same, to compare colours." : "Verander het licht op het model: Standaard past bij elk model, Studio is zacht licht van voren, Buiten is een hoge zon, Dramatisch is sterk licht van opzij dat reliëf laat uitkomen, en Gelijkmatig verlicht elk vlak ongeveer even sterk, om kleuren te vergelijken.",
     "Radius of annotation points as a percentage of model size." : "Straal van annotatiepunten als percentage van de modelgrootte.",
     "Radius of measurement points as a percentage of model size." : "Straal van meetpunten als percentage van de modelgrootte.",
     "Rate 3D Viewer" : "3D Viewer beoordelen",
