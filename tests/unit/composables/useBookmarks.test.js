@@ -77,3 +77,37 @@ describe('the camera in use, not the one the viewer started with', () => {
 		expect(cameras.orthographic.zoom).toBe(3)
 	})
 })
+
+describe('how near and how far is drawn', () => {
+	const load = (camera, target) => {
+		const bookmarks = useBookmarks()
+		bookmarks.init(() => camera, { target: new THREE.Vector3(), update: jest.fn() })
+		bookmarks.bookmarks.value = [{ name: 'Room', camera: { x: 0, y: 2, z: 0 }, target, display: {} }]
+		bookmarks.loadBookmark(0)
+	}
+
+	test('a view saved inside a building draws the walls beside it, after the whole was shown', () => {
+		// Fitted from 150 m away; the point looked at is 5 m ahead
+		const camera = new THREE.PerspectiveCamera(75, 1, 1.5, 15000)
+		load(camera, { x: 0, y: 2, z: -5 })
+		expect(camera.near).toBeCloseTo(0.05)
+		expect(camera.far).toBe(15000)
+		expect(camera.projectionMatrix.elements[14]).toBeCloseTo(-2 * camera.far * camera.near / (camera.far - camera.near), 6)
+	})
+
+	test('a view from far off is drawn whole after one close up', () => {
+		const camera = new THREE.PerspectiveCamera(75, 1, 0.01, 100)
+		load(camera, { x: 0, y: 2, z: -150 })
+		expect(camera.near).toBe(0.01)
+		expect(camera.far).toBe(15000)
+	})
+
+	test('an orthographic view keeps its range, and a bookmark on its target is left alone', () => {
+		const flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 1.5, 15000)
+		load(flat, { x: 0, y: 2, z: -5 })
+		expect([flat.near, flat.far]).toEqual([1.5, 15000])
+		const camera = new THREE.PerspectiveCamera(75, 1, 1.5, 15000)
+		load(camera, { x: 0, y: 2, z: 0 })
+		expect(camera.near).toBe(1.5)
+	})
+})
