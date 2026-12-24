@@ -7147,6 +7147,11 @@ export default {
 	white-space: nowrap;
 }
 
+/* A long name gives way, not the button */
+.comparison-loading .comparison-btn {
+	flex-shrink: 0;
+}
+
 .comparison-buttons {
 	display: flex;
 	gap: 4px;

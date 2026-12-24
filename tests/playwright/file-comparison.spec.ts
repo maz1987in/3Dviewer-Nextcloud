@@ -231,14 +231,17 @@ test('a file that cannot be opened is named, with the reason when there is one, 
 test('while a file loads, its name and a way out are shown; leaving says nothing', async ({ page }) => {
 	let arrive = () => {}
 	const hold = new Promise<void>((resolve) => { arrive = resolve })
-	const slow = 'slow.stl'
+	const slow = 'slow-to-arrive-part-of-an-assembly-with-a-long-name-revision-12.stl'
 	await mockFiles(page, [{ name: slow, id: 7301, body: stlBox([0, 0, 0], [10, 10, 10]), hold }])
 	await openViewer(page, server.url, { id: 6001, name: 'plate.stl', body: stlBox([0, 0, 0], [60, 40, 20]) })
 
 	await pick(page, slow)
 	const loading = page.locator('.comparison-loading')
 	await expect(loading).toContainText(slow)
-	await loading.getByRole('button', { name: 'Cancel' }).click()
+	// A long name is shortened, not the way out
+	const cancel = loading.getByRole('button', { name: 'Cancel' })
+	expect(await cancel.evaluate((button) => button.scrollWidth - button.clientWidth)).toBe(0)
+	await cancel.click()
 
 	await expect(loading).toHaveCount(0)
 	arrive()
