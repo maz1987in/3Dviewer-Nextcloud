@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { renderThumbnail, EmptyModelError } from '../../../src/thumbnails/renderThumbnail.js'
-import { LIGHTING_PRESETS } from '../../../src/config/lightingPresets.js'
+import { THUMBNAIL_LIGHTS } from '../../../src/config/lightingPresets.js'
 import { attachSpark } from '../../../src/splats/sparkHost.js'
 
 jest.mock('../../../src/splats/sparkHost.js', () => ({ attachSpark: jest.fn() }))
@@ -109,21 +109,22 @@ describe('renderThumbnail', () => {
 		expect(mockRenderers[0].dispose).toHaveBeenCalled()
 	})
 
-	it('renders with the viewer camera and the default lighting preset, strong enough to show a surface in its own colour', async () => {
+	it('renders with the viewer camera and the same lights for all, strong enough to show a surface in its own colour', async () => {
 		await renderThumbnail(cube(), { canvas: domCanvas() })
 
 		const camera = mockRenderers[0].render.mock.calls[0][1]
 		const children = mockRenderers[0].renderedChildren
 		expect(camera.fov).toBe(75)
 		expect(camera.aspect).toBe(1)
-		const preset = LIGHTING_PRESETS.default
+		const { ambient: { intensity }, directional: main, point: back } = THUMBNAIL_LIGHTS
+		expect([intensity, main, back.intensity]).toEqual([2, { intensity: 1, x: 10, y: 10, z: 5 }, 0.5])
 		const ambient = children.find(c => c.isAmbientLight)
 		const directional = children.find(c => c.isDirectionalLight)
 		const point = children.find(c => c.isPointLight)
-		expect(ambient.intensity).toBe(preset.ambient.intensity * Math.PI)
-		expect(directional.intensity).toBe(preset.directional.intensity * Math.PI)
-		expect(directional.position.toArray()).toEqual([preset.directional.x, preset.directional.y, preset.directional.z])
-		expect(point.intensity).toBe(preset.point.intensity * Math.PI)
+		expect(ambient.intensity).toBe(intensity * Math.PI)
+		expect(directional.intensity).toBe(main.intensity * Math.PI)
+		expect(directional.position.toArray()).toEqual([main.x, main.y, main.z])
+		expect(point.intensity).toBe(back.intensity * Math.PI)
 	})
 
 	it('uses a custom field of view', async () => {

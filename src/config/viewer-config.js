@@ -3,7 +3,7 @@
  */
 import { imagePath as routerImagePath } from '@nextcloud/router'
 import { DEFAULT_CAMERA_FOV } from './cameraDefaults.js'
-import { LIGHT_LAYOUT } from './lightingPresets.js'
+import { LIGHTING_PRESETS } from './lightingPresets.js'
 
 /**
  * Format icon URL. Empty in the thumbnail worker, which loads this module through the
@@ -1023,38 +1023,17 @@ export const CONTROLLER_SETTINGS = {
 }
 
 /**
- * Lighting configuration
+ * Lighting configuration: the numbers the personal settings start from, which are the Default
+ * preset's
  */
 export const LIGHTING_SETTINGS = {
 	ambient: {
-		color: LIGHT_LAYOUT.ambientColor,
-		intensity: 2.0,
+		intensity: LIGHTING_PRESETS.default.ambient.intensity,
 	},
 	directional: {
-		color: LIGHT_LAYOUT.directionalColor,
-		intensity: 1.0,
-		position: { x: 10, y: 10, z: 5 },
+		intensity: LIGHTING_PRESETS.default.directional.intensity,
 		castShadow: true,
 		shadowMapSize: 2048,
-		shadowCameraNear: 0.5,
-		shadowCameraFar: 50,
-		shadowCameraLeft: -10,
-		shadowCameraRight: 10,
-		shadowCameraTop: 10,
-		shadowCameraBottom: -10,
-	},
-	point: {
-		enabled: true,
-		color: LIGHT_LAYOUT.pointColor,
-		intensity: 0.5,
-		distance: LIGHT_LAYOUT.pointDistance,
-		position: { ...LIGHT_LAYOUT.pointPosition },
-	},
-	hemisphere: {
-		enabled: false,
-		skyColor: 0x87CEEB,
-		groundColor: 0x362D1D,
-		intensity: 0.3,
 	},
 }
 

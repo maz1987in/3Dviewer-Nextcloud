@@ -63,7 +63,8 @@ A cube of the grey an STL opens in (`#888888`) and the white body of a truck, in
   None of them takes a white surface past white.
 - Metals reflect their room at the strength the thumbnails use, 0.25 for 0.35, now that the
   lamps are as strong as there.
-- The demo scene loses the three lamps it had to make up for the dim ones.
+- The demo scene keeps its own three weak lamps: it is seen from the front only, and is all
+  blue and teal, which they do not take past its colours.
 - The thumbnails keep their light, which the server's own drawing copies. It is now a constant
   of its own, as Default is no longer the same.
 
@@ -76,6 +77,7 @@ number chosen to make up for the dark from one chosen for its look.
 ## Out of scope
 
 - Edges drawn over the shading.
-- Shadows. The setting is there, but nothing casts any.
+- Shadows. Only Rhino models have them. They get a bias, or the stronger light shows the moiré
+  rings of a surface that shades itself.
 - Thumbnails, and the light of View in AR, which has lights of its own.
 - Drawings, point clouds, splats and G-code, which are not lit.
