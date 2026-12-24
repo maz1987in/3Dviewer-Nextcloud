@@ -10,7 +10,7 @@
 
 /** `$PDMODE` of points drawn as a dot, and of points not drawn at all. */
 const DOT = 0
-const NOTHING = 1
+export const NOTHING = 1
 
 /**
  * Settle the header's variables that dxf-viewer reads another way than CAD programs do.

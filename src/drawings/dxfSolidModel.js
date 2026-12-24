@@ -16,6 +16,7 @@
 import { Matrix4, Vector3 } from 'three'
 import { OcsBasis } from 'dxf-viewer/src/math/Ocs.js'
 import { inItsPlane } from './draftingInSpace.js'
+import { NOTHING } from './dxfConventions.js'
 import { alongSpline } from './splines.js'
 import { hasWidth } from './widePolyline.js'
 
@@ -286,6 +287,7 @@ function colorOf(entity, layer, from) {
  */
 export function* readModel(dxf) {
 	const layers = dxf.tables?.layer?.layers ?? {}
+	const pointsShown = dxf.header?.$PDMODE !== NOTHING
 	const blocks = new Map(Object.values(dxf.blocks ?? {}).map((block) => [block.name, block]))
 	const inserts = new Map([dxf, ...blocks.values()].flatMap(({ entities }) => entities ?? []).filter(({ type }) => type === 'INSERT').map((insert) => [insert.handle, insert]))
 	const layerOf = (entity, from) => {
@@ -357,7 +359,7 @@ export function* readModel(dxf) {
 					drawn++
 				}
 			}
-			for (const vertices of (shape.points ?? []).map((p) => [place(p)]).filter(usable)) {
+			for (const vertices of (pointsShown ? shape.points ?? [] : []).map((p) => [place(p)]).filter(usable)) {
 				yield { type: 'POINT', layer, color, vertices }
 				drawn++
 			}

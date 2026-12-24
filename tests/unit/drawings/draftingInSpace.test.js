@@ -124,6 +124,14 @@ test('wires in space with a multileader\'s note stay a model', async () => {
 	expect(extent(model.primitives.filter(({ drafting }) => !drafting))[2]).toEqual([0, 20])
 })
 
+test('points the file says not to show aren\'t shown', async () => {
+	const point = [0, 'POINT', 8, '0', 10, 7, 20, 8, 30, 0.5]
+	const model = await read({ header: [9, '$PDMODE', 70, 1], blocks: [CHAIR], entities: [insert('CHAIR', [0, 0]), point] })
+
+	expect(model.flat).toBe(false)
+	expect(ofType(model.primitives, 'POINT')).toEqual([])
+})
+
 test('is legible, not lit, and not counted among the model\'s surfaces', async () => {
 	const root = buildDrawing(await read({ blocks: [CHAIR], entities: [insert('CHAIR', [0, 0]), text('KITCHEN', [5, 5])] }))
 	const materials = {}
