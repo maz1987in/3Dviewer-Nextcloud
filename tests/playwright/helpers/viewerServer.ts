@@ -101,10 +101,19 @@ function html({ model, viewer }: { model: ViewerModel, viewer: Viewer }) {
 
 /**
  * Start a server for the build.
+ *
+ * @param onPatch - Told the body of each PATCH the page sends, for what is sent as a page goes, past Playwright's routes
  */
-export function startServer(): Promise<{ url: string, close: () => Promise<void> }> {
+export function startServer(onPatch?: (body: string) => void): Promise<{ url: string, close: () => Promise<void> }> {
 	return new Promise((resolve) => {
-		const server = http.createServer((req, res) => {
+		const server = http.createServer(async (req, res) => {
+			if (onPatch && req.method === 'PATCH') {
+				let body = ''
+				for await (const chunk of req) body += chunk
+				onPatch(body)
+				res.end('{}')
+				return
+			}
 			const requestUrl = new URL(req.url || '/', 'http://x')
 			const embedded = requestUrl.pathname.startsWith(EMBED_PATH)
 			if (requestUrl.pathname === '/' || embedded) {

@@ -68,9 +68,9 @@ test('Overlay from a link only for a pair it is offered for, as its button is', 
 
 test('the link\'s camera is put at once, after one fit, drops the fits still waiting for a frame, and leaves a camera the reader moved', () => {
 	const open = block('function openLinkedComparison(view) {')
-	expect(open).toMatch(/camera: \(\) => \{(\s*\/\/[^\n]*)*\s*linkCameraPlaced\+\+\s*if \(linkedCameraMoved\(\)\) \{\s*return\s*\}(\s*\/\/[^\n]*)*\s*fitCameraToModels\([^\n]*\{ now: true \}\)\s*applyLinkedCamera\(view,[^\n]*\s*linkedCameraMoved = cameraMoved\(camera\)/)
+	expect(open).toMatch(/camera: \(\) => \{(?:\s*\/\/[^\n]*\n)*\s*linkCameraPlaced\+\+\s*if \(linkedCameraMoved\(\)\) \{\s*return\s*\}(?:\s*\/\/[^\n]*\n)*\s*fitCameraToModels\([^\n]*\{ now: true \}\)\s*applyLinkedCamera\(view,[^\n]*\s*linkedCameraMoved = cameraMoved\(camera\)/)
 	const fit = block('const fitCameraToModels = (model1, model2, { now = false } = {}) => {')
-	expect(fit).toMatch(/const placed = linkCameraPlaced\s*const frame = \(\) => \{(\s*\/\/[^\n]*)*\s*if \(!comparison\.comparisonModel\.value \|\| placed !== linkCameraPlaced\) \{\s*return/)
+	expect(fit).toMatch(/const placed = linkCameraPlaced\s*const frame = \(\) => \{(?:\s*\/\/[^\n]*\n)*\s*if \(!comparison\.comparisonModel\.value \|\| placed !== linkCameraPlaced\) \{\s*return/)
 })
 
 test('a size from a link is never kept as the reader\'s own: only the size typed is', () => {

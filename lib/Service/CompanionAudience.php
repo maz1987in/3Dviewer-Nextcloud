@@ -177,7 +177,7 @@ class CompanionAudience
         if (!$folder->getStorage()->instanceOfStorage(IHomeStorage::class)) {
             return true;
         }
-        /** @var array{users?: list<string>, remote?: bool, public?: bool, mail?: list<string>} $audience */
+        /** @var array{users?: string[], remote?: bool, public?: bool, mail?: string[]} $audience */
         $audience = $this->shareManager->getAccessList($folder);
 
         return array_diff($audience['users'] ?? [''], [$this->ownerOf($folder)]) !== []

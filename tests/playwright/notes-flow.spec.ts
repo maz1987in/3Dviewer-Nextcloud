@@ -3,8 +3,6 @@
  * written, against a stand-in for the notes routes.
  */
 import { test, expect, type Page } from '@playwright/test'
-import http from 'http'
-import type { AddressInfo } from 'net'
 import { startServer, stlCube } from './helpers/viewerServer'
 import { annotation, distance, middle, openWithNotes, reply, turnOn, type Sent } from './helpers/notesServer'
 
@@ -192,20 +190,8 @@ test.describe('what was written', () => {
 	/** A server that keeps the texts it hears: what a page sends as it goes is past Playwright's routes by then */
 	const listening = async () => {
 		const heard: string[] = []
-		const front = http.createServer(async (req, res) => {
-			if (req.method === 'PATCH') {
-				let body = ''
-				for await (const chunk of req) body += chunk
-				heard.push(JSON.parse(body).payload.text)
-				res.end('{}')
-				return
-			}
-			const answer = await fetch(new URL(req.url ?? '/', server.url))
-			res.writeHead(answer.status, { 'Content-Type': answer.headers.get('content-type') ?? '' })
-			res.end(Buffer.from(await answer.arrayBuffer()))
-		})
-		await new Promise<void>((resolve) => { front.listen(0, '127.0.0.1', resolve) })
-		return { front, heard, url: `http://127.0.0.1:${(front.address() as AddressInfo).port}/` }
+		const front = await startServer((body) => heard.push(JSON.parse(body).payload.text))
+		return { front, heard, url: front.url }
 	}
 
 	test('just before the page is left is saved', async ({ page }) => {
@@ -216,7 +202,7 @@ test.describe('what was written', () => {
 		expect(texts(sent)).toEqual([])
 		await page.goto('about:blank')
 		await expect.poll(() => [...heard, ...texts(sent)]).toEqual(['Hole is 6 mm'])
-		front.close()
+		await front.close()
 	})
 
 	test('while an earlier save is still under way is saved when the page is left', async ({ page }) => {
@@ -236,7 +222,7 @@ test.describe('what was written', () => {
 		await page.waitForTimeout(1000)
 		await page.goto('about:blank')
 		await expect.poll(() => [...held, ...heard]).toContain('Hole is 6 mm, reamed to H7')
-		front.close()
+		await front.close()
 	})
 
 	test('and refused once another file is open is still told of', async ({ page }) => {

@@ -45,7 +45,7 @@ final class DownloadLimit
         }
 
         // Since Nextcloud 32; the administrator's setting for shares without download
-        return method_exists($share, 'canSeeContent') ? (bool) $share->canSeeContent() : null;
+        return method_exists($share, 'canSeeContent') ? $share->canSeeContent() === true : null;
     }
 
     /**

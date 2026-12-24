@@ -58,7 +58,7 @@ class OrphanThumbnails
      * The files that have thumbnails: each has a folder named by its id. Read from the file
      * cache, as the app data's own API lists files but not folders.
      *
-     * @return list<int>
+     * @return int[]
      */
     private function fileIds(): array
     {
@@ -85,8 +85,8 @@ class OrphanThumbnails
     }
 
     /**
-     * @param list<int> $fileIds
-     * @return list<int> Those in the file cache
+     * @param int[] $fileIds
+     * @return int[] Those in the file cache
      */
     private function existing(array $fileIds): array
     {
@@ -98,6 +98,6 @@ class OrphanThumbnails
         $ids = array_map('intval', $result->fetchAll(\PDO::FETCH_COLUMN));
         $result->closeCursor();
 
-        return array_values($ids);
+        return $ids;
     }
 }

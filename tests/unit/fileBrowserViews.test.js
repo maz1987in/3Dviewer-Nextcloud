@@ -110,6 +110,7 @@ describe('models in the home folder itself', () => {
 		'vue-material-design-icons/File.vue': icon,
 		'vue-material-design-icons/FileCode.vue': icon,
 		'vue-material-design-icons/Calendar.vue': icon,
+		'vue-material-design-icons/Home.vue': icon,
 		'./FileBrowser/FolderHierarchy.vue': { default: { props: ['folder'], template: '<div class="folder">{{ folder.name }}</div>' } },
 		'@nextcloud/axios': { default: { get: async () => ({ data: { settings: {} } }) } },
 		'@nextcloud/router': { generateUrl: (path) => path },

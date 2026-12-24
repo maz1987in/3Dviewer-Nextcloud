@@ -51,7 +51,7 @@ class SlicerTempFolders
         return array_map('strval', array_keys($owners));
     }
 
-    /** @return list<int> */
+    /** @return int[] */
     private function storages(): array
     {
         $qb = $this->db->getQueryBuilder();
@@ -64,8 +64,8 @@ class SlicerTempFolders
      * Not joined to the storages, and without the time of the files: a database could then
      * choose to go through the whole file cache, or every old file in it.
      *
-     * @param list<int> $storages
-     * @return list<int> File ids of the folders, one a storage at most
+     * @param int[] $storages
+     * @return int[] File ids of the folders, one a storage at most
      */
     private function folders(array $storages): array
     {
@@ -79,8 +79,8 @@ class SlicerTempFolders
     }
 
     /**
-     * @param list<int> $folders
-     * @return list<int> Those of them with such a file
+     * @param int[] $folders
+     * @return int[] Those of them with such a file
      */
     private function withFilesBefore(array $folders, int $time): array
     {
@@ -93,13 +93,13 @@ class SlicerTempFolders
         return $this->ids($qb);
     }
 
-    /** @return list<int> */
+    /** @return int[] */
     private function ids(IQueryBuilder $qb): array
     {
         $result = $qb->executeQuery();
         $ids = array_map('intval', $result->fetchAll(\PDO::FETCH_COLUMN));
         $result->closeCursor();
 
-        return array_values($ids);
+        return $ids;
     }
 }
