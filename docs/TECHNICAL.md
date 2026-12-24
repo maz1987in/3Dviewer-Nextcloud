@@ -1232,7 +1232,7 @@ All 3D model format definitions are centralized in `lib/Constants/SupportedForma
 - **PLY**: ply → `types/ply.js` (model/ply)
 - **COLLADA**: dae → `types/dae.js` (model/vnd.collada+xml)
 - **FBX**: fbx → `types/fbx.js` (model/x.fbx)
-- **3MF**: 3mf → `types/threeMF.js` (model/3mf). A project of Bambu Studio, OrcaSlicer or PrusaSlicer is then drawn as the slicer shows it (`slicerParts.js`): each part in its filament's colour and by its name, without modifiers, support blockers and enforcers, and negative parts. `slicerProject.js` reads the slicer's settings from the archive. See [the spec](superpowers/specs/2026-12-24-slicer-3mf-projects-design.md)
+- **3MF**: 3mf → `types/threeMF.js` (model/3mf). A project of Bambu Studio, OrcaSlicer or PrusaSlicer is then drawn as the slicer shows it (`slicerParts.js`): each part in its filament's colour and by its name, without modifiers, support blockers and enforcers, and negative parts. `slicerProject.js` reads the slicer's settings from the archive, and `slicerPaint.js` the faces painted with the multi-material brush, whose triangles are cut where the paint ends without opening a closed mesh. See [the spec](superpowers/specs/2026-12-24-slicer-3mf-projects-design.md)
 - **DXF**: dxf → `types/dxf.js` (application/dxf), see [DXF Drawings](#dxf-drawings)
 - **DWG**: dwg → `types/dwg.js` (application/acad), turned into DXF first, see [DXF Drawings](#dxf-drawings)
 - **OpenSCAD**: scad → `types/scad.js` (application/x-openscad), see [OpenSCAD Designs](#openscad-designs)

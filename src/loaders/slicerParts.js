@@ -1,6 +1,7 @@
 /**
  * Draws a slicer's 3MF project as the slicer shows it: each part in the colour of its
- * filament and by its name, without the volumes that are only helpers.
+ * filament, or those its faces are painted with, and by its name, without the volumes that
+ * are only helpers.
  *
  * three's loader has built the scene by then, from the 3MF standard alone. The scene has the
  * shape of the file, an object of the plate for each `<item>` and a group for each
@@ -9,10 +10,11 @@
 
 import { BufferAttribute, BufferGeometry, Color, Loader, Mesh, SRGBColorSpace } from 'three'
 import { strFromU8, unzipSync } from 'three/examples/jsm/libs/fflate.module.js'
+import { paintGeometry, readTriangles } from './slicerPaint.js'
 import { readSlicerProject } from './slicerProject.js'
 
 /** The brightest channel of a colour is at least this, or a part's shape can't be seen in it */
-const DARKEST = 0x40 / 255
+const DARKEST = 0x5a / 255
 
 /** How deep components nest; an object can't hold itself, but a damaged file may say so */
 const MAX_DEPTH = 32
@@ -20,7 +22,7 @@ const MAX_DEPTH = 32
 // A start tag of the elements that make the scene. No `<` can be in one, so a match never
 // reads past the next tag.
 const STRUCTURE_TAG = /<(\/?)(object|component|item|mesh)(\s(?:[^<>"']|"[^"<]*"|'[^'<]*')*)?>/g
-const TRIANGLE_TAG = /<triangle\s/g
+const PAINTED = /paint_color|mmu_segmentation/
 
 /**
  * @typedef {object} ModelPart
@@ -28,7 +30,9 @@ const TRIANGLE_TAG = /<triangle\s/g
  * @property {Map<string, {components: Array<{path: string, id: string}>, mesh: ?number}>} objects -
  *   By id: what each places, or where in the text its mesh begins
  * @property {Array<{path: string, id: string}>} items - What is on its plate
- * @property {Map<number, number>} triangles - How many a mesh has, by where it begins
+ * @property {boolean} painted - Whether it may have painted triangles
+ * @property {Map<number, ReturnType<typeof readTriangles>>} triangles - Those read, by where
+ *   their mesh begins
  */
 
 /**
@@ -89,7 +93,7 @@ function readStructure(text, path) {
 			}
 		}
 	}
-	return { text, objects, items, triangles: new Map() }
+	return { text, objects, items, painted: PAINTED.test(text), triangles: new Map() }
 }
 
 /**
@@ -184,21 +188,6 @@ function findLeaves(root, modelPart, rootPath, project) {
 	}
 	items.forEach((item, i) => visit(root.children[i], item, { name: '', extruder: 0, volumes: [] }, undefined, 0))
 	return { leaves, names }
-}
-
-/**
- * @param {ModelPart} part - A model part
- * @param {number} mesh - Where in its text a mesh begins
- * @return {number} How many triangles it has
- */
-function countTriangles({ text }, mesh) {
-	const end = text.indexOf('</mesh>', mesh)
-	let count = 0
-	TRIANGLE_TAG.lastIndex = mesh
-	while (TRIANGLE_TAG.exec(text) && (end === -1 || TRIANGLE_TAG.lastIndex < end)) {
-		count++
-	}
-	return count
 }
 
 /**
@@ -327,15 +316,17 @@ export function applySlicerProject(root, bytes, rootPath) {
 	// Told apart first and changed after, so that a file that turns out to have another
 	// shape is shown as three made it
 	for (const leaf of leaves) {
-		const [mesh] = leaf.node.children
+		const { node, part, mesh } = leaf
 		// Colours by the 3MF standard come before the slicer's
-		leaf.plain = leaf.node.children.every((one) => one.material?.name === Loader.DEFAULT_MATERIAL_NAME)
-		const count = mesh?.geometry.index ? mesh.geometry.index.count / 3 : 0
+		leaf.plain = node.children.every((one) => one.material?.name === Loader.DEFAULT_MATERIAL_NAME)
+		const count = (node.children[0]?.geometry.index?.count ?? 0) / 3
+		const triangles = leaf.plain && node.children.length === 1 && (leaf.runs.length > 0 || part.painted)
+			? once(part.triangles, mesh, () => readTriangles(part.text, mesh))
+			: null
 		// Two model parts may use an id twice, and three then takes the later object for both
-		const whole = leaf.plain && leaf.node.children.length === 1
-			&& leaf.runs.length > 0
-			&& once(leaf.part.triangles, leaf.mesh, () => countTriangles(leaf.part, leaf.mesh)) === count
-		leaf.runs = whole ? coveringRuns(leaf.runs, count) : []
+		const same = triangles?.count === count
+		leaf.runs = same && leaf.runs.length > 0 ? coveringRuns(leaf.runs, count) : []
+		leaf.codes = same ? triangles.codes : new Map()
 	}
 	const isPart = ({ volume, runs }) => (runs.length > 0 ? runs.some((run) => !run.helper) : !volume.helper)
 	// Nothing but helpers: better those than nothing
@@ -343,9 +334,10 @@ export function applySlicerProject(root, bytes, rootPath) {
 
 	const materials = new Map()
 	const extracted = new Map()
-	const colourOf = (extruder) => project.colours[extruder - 1] ?? project.colours[0] ?? null
+	const paintings = new Map()
+	const { colours } = project
 	const materialFor = (mesh, extruder) => {
-		const colour = colourOf(extruder)
+		const colour = colours[extruder - 1] ?? colours[0] ?? null
 		return colour === null
 			? mesh.material
 			: once(materials, `${colour} ${mesh.material.flatShading}`, () => {
@@ -355,7 +347,30 @@ export function applySlicerProject(root, bytes, rootPath) {
 			})
 	}
 
-	for (const { node, volume, settings, runs, plain } of leaves) {
+	/**
+	 * Gives a mesh its filament's colour, and its painted faces theirs.
+	 *
+	 * @param {Mesh} mesh - A part, changed
+	 * @param {number} extruder - Its filament
+	 * @param {Map<number, string>} codes - The codes of the painted triangles it was read with
+	 * @param {number} first - The number of its first triangle among those
+	 */
+	const colourMesh = (mesh, extruder, codes, first) => {
+		const own = extruder > colours.length ? 1 : Math.max(extruder, 1)
+		// Copies of an object share their geometry, so they share the painted one too
+		const painted = codes.size > 0 && colours.length > 0
+			? once(paintings, `${mesh.geometry.uuid} ${own}`, () => paintGeometry(mesh.geometry, codes, { own, filaments: colours.length, first }))
+			: null
+		if (!painted) {
+			mesh.material = materialFor(mesh, own)
+			return
+		}
+		const materials = painted.extruders.map((one) => materialFor(mesh, one))
+		mesh.geometry = painted.geometry
+		mesh.material = materials.length === 1 ? materials[0] : materials
+	}
+
+	for (const { node, volume, settings, runs, plain, codes } of leaves) {
 		if (!showAll && !isPart({ volume, runs })) {
 			takeOut(node, root)
 			continue
@@ -370,14 +385,15 @@ export function applySlicerProject(root, bytes, rootPath) {
 			node.clear()
 			for (const run of kept) {
 				const geometry = once(extracted, `${mesh.geometry.uuid} ${run.first}`, () => extractTriangles(mesh.geometry, run.first, run.last))
-				const piece = new Mesh(geometry, materialFor(mesh, run.extruder || extruder))
+				const piece = new Mesh(geometry, mesh.material)
+				colourMesh(piece, run.extruder || extruder, codes, run.first)
 				giveName(piece, run.name)
 				node.add(piece)
 			}
 			continue
 		}
 		for (const mesh of node.children) {
-			mesh.material = materialFor(mesh, kept[0]?.extruder || extruder)
+			colourMesh(mesh, kept[0]?.extruder || extruder, codes, 0)
 			giveName(mesh, kept[0]?.name || volume.name)
 		}
 	}

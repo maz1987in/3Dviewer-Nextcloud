@@ -80,6 +80,38 @@ describe('a Bambu Studio or OrcaSlicer project', () => {
 		expect(copy.material).toBe(first.material)
 	})
 
+	it('draws painted faces in the filaments they are painted with, on one mesh', async () => {
+		// The top whole in filament 3, a spot on one half of the front in 2
+		const painted = boxes([{ paint: { 2: '0C', 3: '0C', 4: '48443' } }])
+		const project = bambuProject([{ volumes: [{ mesh: painted, settings: { name: 'Body' } }, { mesh: box }] }], {
+			colours: ['#E03030', '#2050D0', '#000000'],
+			copies: '<item objectid="3" transform="1 0 0 0 1 0 0 0 1 0 40 0"/>',
+		})
+		const object = await load(project)
+		const [body, plain, copy] = meshesOf(object)
+		expect(body.name).toBe('Body')
+		expect(body.material.map(hex)).toEqual(['#E03030', '#2050D0', '#5A5A5A'])
+		expect(body.material[0]).toBe(plain.material)
+		expect(body.geometry.groups).toHaveLength(3)
+		expect(computeMeshStats(body)).toMatchObject({ watertight: true, surfaceArea: 600 })
+		expect(copy.geometry).toBe(body.geometry)
+	})
+
+	it('leaves out a helper beside painted parts, painted or not', async () => {
+		const painted = boxes([{ paint: { 0: '8' } }])
+		const object = await load(bambuProject([{
+			volumes: [{ mesh: painted }, { mesh: block, subtype: 'modifier_part' }, { mesh: painted, subtype: 'negative_part' }, { mesh: box, settings: { extruder: 2 } }],
+		}]))
+		expect(meshesOf(object).map((mesh) => [mesh.material].flat().map(hex))).toEqual([['#E03030', '#2050D0'], ['#2050D0']])
+	})
+
+	it('draws a part painted all over in the one filament, and paint the project has no filament for in its own', async () => {
+		const all = Object.fromEntries(Array.from({ length: BOX_TRIANGLES }, (_, i) => [i, '8']))
+		const object = await load(bambuProject([{ volumes: [{ mesh: boxes([{ paint: all }]) }, { mesh: boxes([{ paint: { 0: '1C', 1: 'what' } }]) }] }]))
+		expect(colours(object)).toEqual(['#2050D0', '#E03030'])
+		expect(meshesOf(object)[0].geometry.groups).toEqual([])
+	})
+
 	it('shows everything when there is no part among the volumes', async () => {
 		const object = await load(bambuProject([{ volumes: [{ mesh: box, subtype: 'modifier_part' }, { mesh: block, subtype: 'support_blocker' }] }]))
 		expect(meshesOf(object)).toHaveLength(2)
@@ -103,7 +135,7 @@ describe('a Bambu Studio or OrcaSlicer project', () => {
 	it('lifts a filament too dark to show its shape, and no other', async () => {
 		const volumes = [1, 2, 3, 4].map((extruder) => ({ mesh: box, settings: { extruder } }))
 		const object = await load(bambuProject([{ volumes }], { colours: ['#000000', '#161620', '#0A2989', '#FFFFFF'] }))
-		expect(colours(object)).toEqual(['#404040', '#363640', '#0A2989', '#FFFFFF'])
+		expect(colours(object)).toEqual(['#5A5A5A', '#50505A', '#0A2989', '#FFFFFF'])
 	})
 
 	it.each([
@@ -140,6 +172,23 @@ describe('a PrusaSlicer project', () => {
 			expect(mesh.geometry.getAttribute('position').count).toBe(8)
 			expect(computeMeshStats(mesh)).toMatchObject({ watertight: true, surfaceArea: 600 })
 			expect(computeMeshStats(mesh).volume).toBeCloseTo(1000, 6)
+		}
+	})
+
+	it('draws the painted faces of each volume', async () => {
+		const object = await load(prusaProject([{
+			boxes: [{ paint: { 0: '8' } }, { at: [-10, -10, -10], size: 30, paint: { 1: '8' } }, { at: [10, 0, 0], paint: { 2: '0C', 5: '441' } }],
+			volumes: volumes({ volume_type: 'ModelPart' }, { volume_type: 'ParameterModifier' }, { volume_type: 'ModelPart', extruder: 2 }),
+		}]))
+		expect(meshesOf(object).map((mesh) => mesh.material.map(hex))).toEqual([['#FF8000', '#DB5182'], ['#DB5182', '#FF8000', '#3EC0FF']])
+		const text = meshesOf(object)[1]
+		// The triangle with the paint of filament 3 is the top's
+		text.geometry.computeBoundingBox()
+		expect(text.geometry.boundingBox.min.x).toBe(10)
+		const top = text.geometry.groups[2]
+		expect(top.count).toBe(3)
+		for (let i = top.start; i < top.start + top.count; i++) {
+			expect(text.geometry.getAttribute('position').getZ(text.geometry.index.getX(i))).toBe(10)
 		}
 	})
 
