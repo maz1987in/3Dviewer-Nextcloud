@@ -1419,6 +1419,13 @@
     ],
     "This 3DM file was saved without display meshes, so there is nothing to show. Open it in Rhino in a shaded view and save it without “Save small”.": "Questo file 3DM è stato salvato senza mesh di visualizzazione, quindi non c’è nulla da mostrare. Aprilo in Rhino in una vista ombreggiata e salvalo senza “Save small”.",
     "This file also holds things that aren't shown here:": "Questo file contiene anche elementi che qui non vengono mostrati:",
+    "Sheets": "Fogli",
+    "This drawing has no model to show, only sheets laid out for printing, which can't be shown here.": "Questo disegno non contiene alcun modello da mostrare, ma solo fogli impaginati per la stampa, che qui non possono essere mostrati.",
+    "_This drawing also has %n sheet laid out for printing, which isn't shown here._::_This drawing also has %n sheets laid out for printing, which aren't shown here._": [
+      "Questo disegno contiene anche %n foglio impaginato per la stampa, che qui non viene mostrato.",
+      "Questo disegno contiene anche %n fogli impaginati per la stampa, che qui non vengono mostrati.",
+      "Questo disegno contiene anche %n fogli impaginati per la stampa, che qui non vengono mostrati."
+    ],
     "Other drawings": "Altri disegni",
     "Images": "Immagini",
     "Underlays": "Sottofondi",

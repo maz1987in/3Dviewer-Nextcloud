@@ -208,13 +208,25 @@
 
 		<!--
 			A view link that hides some parts says so: this viewer has no Parts panel to show
-			what is hidden, so the note is the way back to the whole model.
+			what is hidden, so the note is the way back to the whole model. A drawing says that
+			it has sheets as well, so that a title block isn't looked for in vain.
 		-->
-		<div v-if="hasLoaded && partsHidden" class="viewer-parts-note" role="status">
-			<span>{{ t('threedviewer', 'Some parts are hidden in this view') }}</span>
-			<button type="button" class="viewer-parts-show-all" @click.prevent="showAllParts">
-				{{ t('threedviewer', 'Show all') }}
-			</button>
+		<div class="viewer-notes">
+			<div v-if="hasLoaded && partsHidden" class="viewer-parts-note" role="status">
+				<span>{{ t('threedviewer', 'Some parts are hidden in this view') }}</span>
+				<button type="button" class="viewer-parts-show-all" @click.prevent="showAllParts">
+					{{ t('threedviewer', 'Show all') }}
+				</button>
+			</div>
+			<div v-if="hasLoaded && sheetsNote && !sheetsNoteDismissed" class="viewer-sheets-note" role="status">
+				<span>{{ sheetsNote }}</span>
+				<button type="button"
+					class="viewer-note-dismiss"
+					:aria-label="t('threedviewer', 'Dismiss')"
+					@click.prevent="sheetsNoteDismissed = true">
+					<ViewerIcon name="close" :size="16" />
+				</button>
+			</div>
 		</div>
 
 		<!--
@@ -321,8 +333,9 @@ import { useScreenshot } from '../composables/useScreenshot.js'
 import { logger } from '../utils/logger.js'
 import { createErrorState, downloadError, graphicsError, isModelError, outOfMemory } from '../utils/error-handler.js'
 import { computeCameraFit } from '../thumbnails/cameraFit.js'
-import { isDrafting, isFlatDrawing } from '../drawings/drawing.js'
+import { isDrafting, isFlatDrawing, sheetsNotShown } from '../drawings/drawing.js'
 import { steerAsDrawing, steerAsModel, stopGliding } from '../drawings/drawingControls.js'
+import { sheetsNote } from '../drawings/sheetsNote.js'
 import { downloadVersion, versionOf } from '../utils/openedVersion.js'
 import { buildViewUrl, cameraFromScene, cameraToScene, isUsableCamera, takeViewFromUrl, viewerLinkBase } from '../utils/viewLink.js'
 import { copyText } from '../utils/clipboard.js'
@@ -459,6 +472,7 @@ export default {
 			partsHidden: false,
 			linkParts: null,
 			showLinkedParts: null,
+			sheetsNoteDismissed: false,
 			linkCopied: false,
 			linkStatus: '',
 			scene: null,
@@ -602,6 +616,11 @@ export default {
 			return offToolsFor({ pointCloud: data?.tdvPointCloud, splat: data?.tdvSplat, drawing: isFlatDrawing(this.linkModel) }).includes('ar')
 		},
 
+		/** What there is to say of a drawing's sheets, if it has any that aren't shown */
+		sheetsNote() {
+			return sheetsNote(sheetsNotShown(this.linkModel))
+		},
+
 		arBusy() {
 			return isArBusy(this.arState)
 		},
@@ -695,6 +714,7 @@ export default {
 				logger.info('ViewerComponent', 'File changed, reloading viewer', { newId, oldId })
 				this.hasLoaded = false
 				this.loadFailure = null
+				this.sheetsNoteDismissed = false
 				this.initViewer()
 			}
 		},
@@ -703,6 +723,7 @@ export default {
 		version(newVersion, oldVersion) {
 			if (newVersion?.url !== oldVersion?.url) {
 				this.hasLoaded = false
+				this.sheetsNoteDismissed = false
 				this.initViewer()
 			}
 		},
@@ -2924,16 +2945,33 @@ a.viewer-action-btn.viewer-action-btn {
 	cursor: default;
 }
 
-/* What View in AR is doing, or why not, above the buttons */
-.viewer-parts-note {
+/* What is not shown of the model, in the corner across from the buttons */
+.viewer-notes {
 	position: absolute;
 	bottom: var(--threedviewer-overlay-bottom, 56px);
 	inset-inline-start: 16px;
-	z-index: 1000;
+
+	/* Under the panels that open from the buttons, which it can meet on a phone */
+	z-index: 998;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 6px;
+	max-width: min(360px, calc(100% - 32px));
+}
+
+/* Above the buttons in the other corner, where there is no room beside them */
+@media (max-width: 768px) {
+	.viewer-notes {
+		bottom: calc(var(--threedviewer-overlay-bottom, 56px) + 52px);
+	}
+}
+
+.viewer-parts-note,
+.viewer-sheets-note {
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	max-width: min(360px, calc(100% - 32px));
 	padding: 6px 6px 6px 12px;
 	border-radius: var(--border-radius-large, 8px);
 	background: rgb(0, 0, 0, 0.75);
@@ -2957,11 +2995,32 @@ a.viewer-action-btn.viewer-action-btn {
 	cursor: pointer;
 }
 
+.viewer-note-dismiss.viewer-note-dismiss {
+	display: flex;
+	flex: 0 0 auto;
+	align-items: center;
+	justify-content: center;
+	width: 32px;
+	min-width: 32px;
+	height: 32px;
+	min-height: 32px;
+	margin: 0;
+	padding: 0;
+	border: none;
+	border-radius: var(--border-radius, 6px);
+	background: transparent;
+	color: inherit;
+	cursor: pointer;
+}
+
+.viewer-note-dismiss.viewer-note-dismiss:hover,
+.viewer-note-dismiss.viewer-note-dismiss:focus-visible,
 .viewer-parts-show-all.viewer-parts-show-all:hover,
 .viewer-parts-show-all.viewer-parts-show-all:focus-visible {
 	background: rgb(255 255 255 / 15%);
 }
 
+/* What View in AR is doing, or why not, above the buttons */
 .viewer-ar-messages {
 	position: absolute;
 	bottom: calc(var(--threedviewer-overlay-bottom, 56px) + 48px);
@@ -2996,6 +3055,11 @@ a.viewer-action-btn.viewer-action-btn {
 /* No Nextcloud footer under a frame's viewer */
 .is-embed .viewer-bottom-actions {
 	bottom: 16px;
+}
+
+/* Clear of "Open in Nextcloud" and the buttons, both lower here */
+.is-embed .viewer-notes {
+	bottom: 64px;
 }
 
 .viewer-embed-open {

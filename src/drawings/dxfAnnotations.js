@@ -60,7 +60,7 @@ function pointsOf(groups, code) {
 }
 
 const along = (p, way, distance) => ({ x: p.x + way.x * distance, y: p.y + way.y * distance, z: p.z + way.z * distance })
-const handleOf = (value) => String(value ?? '').trim().toUpperCase()
+export const handleOf = (value) => String(value ?? '').trim().toUpperCase()
 
 /**
  * @param {object} dxf - The parsed file

@@ -1337,6 +1337,11 @@
     ],
     "This 3DM file was saved without display meshes, so there is nothing to show. Open it in Rhino in a shaded view and save it without “Save small”.": "此 3DM 文件保存时没有显示网格，因此没有可显示的内容。请在 Rhino 的着色视图中打开它，并在不勾选“Save small”的情况下保存。",
     "This file also holds things that aren't shown here:": "此文件还包含此处未显示的内容：",
+    "Sheets": "打印布局",
+    "This drawing has no model to show, only sheets laid out for printing, which can't be shown here.": "此图纸中没有可显示的模型，只有用于打印的布局，无法在此处显示。",
+    "_This drawing also has %n sheet laid out for printing, which isn't shown here._::_This drawing also has %n sheets laid out for printing, which aren't shown here._": [
+      "此图纸还包含 %n 个用于打印的布局，此处未显示。"
+    ],
     "Other drawings": "其他图纸",
     "Images": "图像",
     "Underlays": "参考底图",

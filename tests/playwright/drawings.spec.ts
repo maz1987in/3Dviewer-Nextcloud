@@ -64,6 +64,69 @@ test('a drawing says what of it isn\'t shown, each kind on a row of its own', as
 	expect(errors).toEqual([])
 })
 
+/** A DXF's block for a sheet with these entities on it. */
+const sheet = (name: string, inside: string[]) => ['0', 'BLOCK', '8', '0', '2', name, '70', '0', '10', '0', '20', '0', '30', '0', '3', name, ...inside, '0', 'ENDBLK', '8', '0'].join('\n')
+const revision = ['0', 'TEXT', '8', '0', '10', '0', '20', '0', '40', '5', '1', 'REV C'].join('\n')
+const viewport = ['0', 'VIEWPORT', '8', '0', '67', '1', '10', '5', '20', '4', '40', '12', '41', '9', '68', '1', '69', '1'].join('\n')
+/** A drawing (a rectangle in its model) with these sheets. */
+const withSheets = (sheets: string[], drawing = rectangle(4, [viewport])) => drawing.replace('0\nSECTION\n2\nENTITIES', ['0', 'SECTION', '2', 'BLOCKS', ...sheets, '0', 'ENDSEC', '0', 'SECTION', '2', 'ENTITIES'].join('\n'))
+const TWO_SHEETS = withSheets([sheet('*Paper_Space0', [revision]), sheet('*Paper_Space1', [revision, viewport])])
+const TWO_ARENT_SHOWN = 'This drawing also has 2 sheets laid out for printing, which aren\'t shown here.'
+const VISITOR = { user: null, publicToken: 'sheets', lite: true }
+
+test('a drawing says how many sheets it has that aren\'t shown, and nothing of empty ones', async ({ page }) => {
+	const { errors } = await open(page, { id: 8811, name: 'plan.dxf', body: TWO_SHEETS })
+	const section = page.locator('#panel-section-drawing')
+	await expect(section).toContainText(TWO_ARENT_SHOWN)
+	await panel(page).getByRole('button', { name: /^Model Statistics/ }).click()
+	await expect(page.locator('.model-stats-overlay .stat-row', { hasText: 'Sheets:' })).toContainText('2')
+	expect(errors).toEqual([])
+
+	await open(page, { id: 8812, name: 'empty-sheets.dxf', body: withSheets([sheet('*Paper_Space0', [viewport])]) })
+	await expect(section).toContainText('Not available for drawings')
+	await expect(section).not.toContainText('sheet')
+	await expect(page.locator('.toast .msg')).toHaveText('Loaded empty-sheets.dxf')
+})
+
+test('says so as it opens too, with the tools panel closed', async ({ page }) => {
+	await page.route('**/apps/threedviewer/settings', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ settings: {} }) }))
+	const { errors } = await openViewer(page, server.url, { id: 8813, name: 'plan.dxf', body: TWO_SHEETS }, { user: 'alice', openPanel: false })
+
+	const said = page.locator('.toast .msg')
+	await expect(said).toHaveCount(1)
+	await expect(said).toContainText('Loaded plan.dxf')
+	await expect(said).toContainText(TWO_ARENT_SHOWN)
+	expect(errors).toEqual([])
+})
+
+test('the light viewer says so on the drawing, until it is dismissed', async ({ page }) => {
+	const { errors } = await openViewer(page, server.url, { id: 8814, name: 'plan.dxf', body: TWO_SHEETS }, VISITOR)
+	const note = page.locator('.viewer-sheets-note')
+	await expect(note).toContainText(TWO_ARENT_SHOWN)
+
+	// On a phone it is clear of the buttons in the other corner
+	await page.setViewportSize({ width: 390, height: 780 })
+	const [low, buttons] = [(await note.boundingBox())!, (await page.locator('.viewer-bottom-actions').boundingBox())!]
+	expect(low.y + low.height).toBeLessThanOrEqual(buttons.y)
+
+	await note.getByRole('button', { name: 'Dismiss' }).click()
+	await expect(note).toHaveCount(0)
+	expect(errors).toEqual([])
+})
+
+test('the light viewer says nothing of empty sheets', async ({ page }) => {
+	await openViewer(page, server.url, { id: 8815, name: 'empty-sheets.dxf', body: withSheets([sheet('*Paper_Space0', [viewport])]) }, VISITOR)
+	await expect(page.locator('[aria-controls="viewer-stats-panel"]')).toBeVisible()
+	await expect(page.locator('.viewer-sheets-note')).toHaveCount(0)
+})
+
+test('a drawing with nothing but sheets that can\'t be shown says that in the error box', async ({ page }) => {
+	const nothing = ['0', 'SECTION', '2', 'ENTITIES', '0', 'ENDSEC', '0', 'EOF', ''].join('\n')
+	await openViewer(page, server.url, { id: 8816, name: 'sheets.dxf', body: withSheets([sheet('*Paper_Space0', [revision])], nothing) }, { ...VISITOR, loads: false })
+
+	await expect(page.locator('.threedviewer-wrapper')).toContainText('This drawing has no model to show, only sheets laid out for printing, which can\'t be shown here.')
+})
+
 test('a label and a survey point beside a cube are seen with it, and are none of its size or faces', async ({ page }) => {
 	const at = (corners: number[][]) => ['0', '3DFACE', '8', 'CUBE', ...corners.flatMap(([x, y, z], i) => [10 + i, x, 20 + i, y, 30 + i, z])].join('\n')
 	const cube = [

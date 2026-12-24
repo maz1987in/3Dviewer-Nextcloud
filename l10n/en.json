@@ -858,6 +858,7 @@
     "Share link": "Share link",
     "Shared annotations and measurements could not be loaded.": "Shared annotations and measurements could not be loaded.",
     "Shared with everyone who can open this model": "Shared with everyone who can open this model",
+    "Sheets": "Sheets",
     "Show": "Show",
     "Show Axes": "Show Axes",
     "Show Controller by Default": "Show Controller by Default",
@@ -968,6 +969,7 @@
     "This browser could not start 3D graphics.": "This browser could not start 3D graphics.",
     "This design calls itself too many times to be drawn in a browser.": "This design calls itself too many times to be drawn in a browser.",
     "This design has settings you can change. Open Tools to try them.": "This design has settings you can change. Open Tools to try them.",
+    "This drawing has no model to show, only sheets laid out for printing, which can't be shown here.": "This drawing has no model to show, only sheets laid out for printing, which can't be shown here.",
     "This element has no properties in the file.": "This element has no properties in the file.",
     "This file also holds things that aren't shown here:": "This file also holds things that aren't shown here:",
     "This file could not be found.": "This file could not be found.",
@@ -1235,6 +1237,10 @@
     "_The model uses more files than the viewer opens for one model; at least %n was not loaded_::_The model uses more files than the viewer opens for one model; at least %n were not loaded_": [
       "The model uses more files than the viewer opens for one model; at least %n was not loaded",
       "The model uses more files than the viewer opens for one model; at least %n were not loaded"
+    ],
+    "_This drawing also has %n sheet laid out for printing, which isn't shown here._::_This drawing also has %n sheets laid out for printing, which aren't shown here._": [
+      "This drawing also has %n sheet laid out for printing, which isn't shown here.",
+      "This drawing also has %n sheets laid out for printing, which aren't shown here."
     ],
     "_Turned {count} face the right way_::_Turned {count} faces the right way_": [
       "Turned {count} face the right way",

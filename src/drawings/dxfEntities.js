@@ -15,7 +15,7 @@
 import log from 'loglevel'
 import { MTextFormatParser } from 'dxf-viewer/src/MTextFormatParser.js'
 import DxfParser from 'dxf-viewer/src/parser/DxfParser.js'
-import { COMPOUND, drawnAs } from './dxfAnnotations.js'
+import { COMPOUND, drawnAs, handleOf } from './dxfAnnotations.js'
 import { declareLayers, settleHeader } from './dxfConventions.js'
 import { registerReaders } from './dxfReaders.js'
 import { throughFitPoints } from './splines.js'
@@ -103,6 +103,13 @@ function plainText(text) {
 function putInDrawnTerms(holder, dxf) {
 	const undrawn = []
 	holder.entities = holder.entities.flatMap((entity) => {
+		if (entity.type === 'VIEWPORT') {
+			// Not seen itself, and so not missed
+			if (entity.outline) {
+				dxf.viewportOutlines.add(handleOf(entity.outline))
+			}
+			return []
+		}
 		if (COMPOUND.includes(entity.type)) {
 			const drawn = drawnAs(entity, dxf)
 			if (drawn) {
@@ -147,6 +154,7 @@ export function parseDxf(text) {
 	settleHeader(dxf)
 	dxf.entities ??= []
 	dxf.blocks ??= {}
+	dxf.viewportOutlines = new Set()
 	for (const holder of [dxf, ...Object.values(dxf.blocks)]) {
 		if (holder.entities) {
 			putInDrawnTerms(holder, dxf)

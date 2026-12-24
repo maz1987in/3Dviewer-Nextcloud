@@ -1460,6 +1460,14 @@
     ],
     "This 3DM file was saved without display meshes, so there is nothing to show. Open it in Rhino in a shaded view and save it without “Save small”.": "Этот файл 3DM сохранён без сеток отображения, поэтому показать нечего. Откройте его в Rhino в тонированном виде и сохраните без «Save small».",
     "This file also holds things that aren't shown here:": "В этом файле есть и то, что здесь не показано:",
+    "Sheets": "Листы",
+    "This drawing has no model to show, only sheets laid out for printing, which can't be shown here.": "В этом чертеже нет модели для показа, есть только листы, подготовленные для печати, которые нельзя показать здесь.",
+    "_This drawing also has %n sheet laid out for printing, which isn't shown here._::_This drawing also has %n sheets laid out for printing, which aren't shown here._": [
+      "В этом чертеже есть ещё %n лист, подготовленный для печати, который здесь не показан.",
+      "В этом чертеже есть ещё %n листа, подготовленных для печати, которые здесь не показаны.",
+      "В этом чертеже есть ещё %n листов, подготовленных для печати, которые здесь не показаны.",
+      "В этом чертеже есть ещё %n листа, подготовленных для печати, которые здесь не показаны."
+    ],
     "Other drawings": "Другие чертежи",
     "Images": "Изображения",
     "Underlays": "Подложки",

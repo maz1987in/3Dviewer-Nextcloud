@@ -29,6 +29,7 @@ export default {
 	computed: {
 		rows() {
 			const labels = {
+				sheets: this.t('threedviewer', 'Sheets'),
 				external: this.t('threedviewer', 'Other drawings'),
 				images: this.t('threedviewer', 'Images'),
 				underlays: this.t('threedviewer', 'Underlays'),

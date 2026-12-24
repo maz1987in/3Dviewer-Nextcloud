@@ -1419,6 +1419,13 @@
     ],
     "This 3DM file was saved without display meshes, so there is nothing to show. Open it in Rhino in a shaded view and save it without “Save small”.": "Este arquivo 3DM foi salvo sem malhas de exibição, então não há nada para mostrar. Abra-o no Rhino em uma vista sombreada e salve-o sem “Save small”.",
     "This file also holds things that aren't shown here:": "Este arquivo também contém itens que não são mostrados aqui:",
+    "Sheets": "Folhas",
+    "This drawing has no model to show, only sheets laid out for printing, which can't be shown here.": "Este desenho não tem modelo para mostrar, apenas folhas preparadas para impressão, que não podem ser mostradas aqui.",
+    "_This drawing also has %n sheet laid out for printing, which isn't shown here._::_This drawing also has %n sheets laid out for printing, which aren't shown here._": [
+      "Este desenho também tem %n folha preparada para impressão, que não é mostrada aqui.",
+      "Este desenho também tem %n folhas preparadas para impressão, que não são mostradas aqui.",
+      "Este desenho também tem %n folhas preparadas para impressão, que não são mostradas aqui."
+    ],
     "Other drawings": "Outros desenhos",
     "Images": "Imagens",
     "Underlays": "Bases subjacentes",

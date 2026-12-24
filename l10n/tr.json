@@ -1378,6 +1378,12 @@
     ],
     "This 3DM file was saved without display meshes, so there is nothing to show. Open it in Rhino in a shaded view and save it without “Save small”.": "Bu 3DM dosyası görüntü ağları olmadan kaydedilmiş, bu yüzden gösterilecek bir şey yok. Rhino’da gölgeli görünümde açıp “Save small” olmadan kaydedin.",
     "This file also holds things that aren't shown here:": "Bu dosyada burada gösterilmeyen öğeler de var:",
+    "Sheets": "Sayfalar",
+    "This drawing has no model to show, only sheets laid out for printing, which can't be shown here.": "Bu çizimde görüntülenecek bir model yok; yalnızca baskı için hazırlanmış ve burada gösterilemeyen sayfalar var.",
+    "_This drawing also has %n sheet laid out for printing, which isn't shown here._::_This drawing also has %n sheets laid out for printing, which aren't shown here._": [
+      "Bu çizimde baskı için hazırlanmış ve burada gösterilmeyen %n sayfa daha var.",
+      "Bu çizimde baskı için hazırlanmış ve burada gösterilmeyen %n sayfa daha var."
+    ],
     "Other drawings": "Diğer çizimler",
     "Images": "Görüntüler",
     "Underlays": "Altlıklar",
