@@ -23,6 +23,9 @@ const PRINT = { name: 'Print', path: 'Models/Print', files: [PART], children: []
 /** The app with one model open, on a server with a few folders; the browser's view as saved */
 async function openApp(page: Page, view: 'grid' | 'list') {
 	const json = (body: unknown) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
+	// In this browser too: with the server's alone the list replaces the grid once that has answered,
+	// perhaps between two keys, and takes the card with the focus away
+	await page.addInitScript((mode) => localStorage.setItem('threedviewer:fileBrowserView', mode), view)
 	await page.route('**/apps/threedviewer/settings', (route) => route.fulfill(json({ settings: { fileBrowser: { defaultView: view } } })))
 	await page.route('**/apps/threedviewer/api/files/list*', (route) => {
 		const query = new URL(route.request().url()).searchParams
