@@ -50,3 +50,15 @@ Scans, OpenSCAD designs and background thumbnails already run in workers. Openin
 - Unit: the reader's protocol, abort ending the worker, when it falls back and when it doesn't, results the same through the typed arrays as from OCCT's own.
 - Playwright: a STEP file that takes seconds is cancelled while it is read, in the built app, and the page keeps answering meanwhile. The same file opens with workers blocked. FCStd, IGES, BREP and IFC open through the worker with their colours, names and properties.
 - The synthetic STEP and IFC files timed before and after.
+
+## Result
+
+The longest the page went without answering, from the download on, same files, same machine and browser. What is left is building the scene and drawing it for the first time, which takes the same as before.
+
+| File | Before | After |
+|---|---|---|
+| STEP, 700 solids, 4.9 MB | 4.6 to 4.7 s | 0.2 to 0.3 s |
+| STEP, 2,000 solids, 14.4 MB | 30 to 32 s | 0.3 to 0.4 s |
+| IFC, 2,000 walls with two openings each, 5.2 MB | 8.8 to 9.1 s | 0.8 to 0.9 s |
+
+The time until the model shows is about the same. The package grew by 89 KB, 76 KB of it the CAD worker.
