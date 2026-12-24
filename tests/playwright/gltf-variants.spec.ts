@@ -115,7 +115,9 @@ test('a public link copied in the full viewer carries the variant', async ({ pag
 	await page.locator('.slide-out-panel').getByRole('button', { name: /^Copy public link to this view/ }).click()
 	const copied = await page.evaluate(() => navigator.clipboard.readText())
 	expect(copied).toContain('https://cloud.test/s/tok21')
-	expect(Object.keys(linkOf(copied)).sort()).toEqual(['c', 'm'])
+	// The camera, the variant, and whether edges are drawn, which a public page shows too
+	expect(Object.keys(linkOf(copied)).sort()).toEqual(['b', 'c', 'm'])
+	expect(linkOf(copied).b).toBe(0)
 	expect(linkOf(copied).m).toBe(1)
 })
 
