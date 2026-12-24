@@ -132,6 +132,65 @@ test('a link copied inside opens inside', async ({ page }) => {
 	expect(apart(there.direction, here.direction)).toBeLessThan(0.01)
 })
 
+test('a view saved inside opens as it was saved, with the walls beside it, after the whole was shown', async ({ page }) => {
+	await openViewer(page, server.url, HOUSE)
+	await standInDoor(page)
+	await row(page).click()
+	await expect(card(page)).toBeVisible()
+	await walk(page, 'w', 0.8)
+	const here = await view(page)
+	await page.locator('.slide-out-panel').getByRole('button', { name: 'Save View' }).click()
+	await page.keyboard.press('r')
+	await expect(card(page)).toHaveCount(0)
+	expect((await view(page)).near).toBeGreaterThan(0.1)
+	await page.locator('.slide-out-panel').getByRole('button', { name: /^View 1/ }).first().click()
+	await page.waitForTimeout(300)
+	const there = await view(page)
+	expect(apart(there.position, here.position)).toBeLessThan(0.01)
+	expect(there.near).toBeLessThanOrEqual(0.1)
+})
+
+test('left where it was started, or anywhere outside, the model turns and zooms as before', async ({ page }) => {
+	await openViewer(page, server.url, HOUSE)
+	const opening = await view(page)
+	await row(page).click()
+	await expect(card(page)).toBeVisible()
+	// From the speed too, where the tools panel would otherwise take Escape
+	await card(page).getByRole('slider', { name: 'Speed' }).focus()
+	await page.keyboard.press('ArrowRight')
+	await page.keyboard.press('Escape')
+	await expect(card(page)).toHaveCount(0)
+	await expect(page.locator('.slide-out-panel')).toBeVisible()
+	expect((await view(page)).ahead).toBeCloseTo(opening.ahead, 3)
+
+	await row(page).click()
+	await expect(card(page)).toBeVisible()
+	await walk(page, 's', 0.5)
+	await page.keyboard.press('Escape')
+	await expect(card(page)).toHaveCount(0)
+	const left = await view(page)
+	expect(left.ahead).toBeGreaterThan(opening.ahead * 0.8)
+	await drag(page, { x: 200, y: 0 })
+	const turned = await view(page)
+	expect(turned.ahead).toBeCloseTo(left.ahead, 2)
+	if (process.env.WALK_SHOTS) await page.screenshot({ path: `${process.env.WALK_SHOTS}/outside.png` })
+})
+
+test('the orthographic view chosen while walking shows the model as large as it was', async ({ page }) => {
+	await openViewer(page, server.url, HOUSE)
+	const projection = page.locator('.slide-out-panel').getByRole('button', { name: /^(Perspective|Orthographic)/ })
+	const zoom = () => page.evaluate(() => (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer.camera.camera.value.zoom)
+	await projection.click()
+	await page.waitForTimeout(300)
+	const usual = await zoom()
+	await projection.click()
+	await row(page).click()
+	await expect(card(page)).toBeVisible()
+	await projection.click()
+	await expect(card(page)).toHaveCount(0)
+	expect(await zoom() / usual).toBeCloseTo(1, 1)
+})
+
 test('Reset view ends it, and what else uses the camera is turned off to start it', async ({ page }) => {
 	await openViewer(page, server.url, HOUSE)
 	const opening = await view(page)
@@ -188,6 +247,20 @@ test('the card: buttons to hold, a step by the keyboard, the speed, and the focu
 	await card(page).getByRole('button', { name: 'Stop walking' }).click()
 	await expect(card(page)).toHaveCount(0)
 	await expect(row(page)).toBeFocused()
+})
+
+test('on a French keyboard the same places walk, and the card shows what is on them', async ({ page }) => {
+	await page.addInitScript(() => Object.defineProperty(navigator, 'keyboard', {
+		value: { getLayoutMap: async () => new Map([['KeyW', 'z'], ['KeyA', 'q'], ['KeyS', 's'], ['KeyD', 'd'], ['KeyQ', 'a'], ['KeyE', 'e']]) },
+	}))
+	await openViewer(page, server.url, HOUSE)
+	await standInDoor(page)
+	await row(page).click()
+	await expect(card(page)).toContainText('Move with Z Q S D or the arrow keys, A and E go down and up')
+	const door = await view(page)
+	await walk(page, 'z')
+	expect((await view(page)).position[2]).toBeLessThan(door.position[2] - 0.2)
+	if (process.env.WALK_SHOTS) await page.screenshot({ path: `${process.env.WALK_SHOTS}/french.png` })
 })
 
 test('is offered for an IFC model and not for a small part', async ({ page }) => {
@@ -249,20 +322,6 @@ test.describe('on a phone', () => {
 		await nextcloudPage(page)
 		await openViewer(page, server.url, HOUSE)
 		await row(page).click()
-test('on a French keyboard the same places walk, and the card shows what is on them', async ({ page }) => {
-	await page.addInitScript(() => Object.defineProperty(navigator, 'keyboard', {
-		value: { getLayoutMap: async () => new Map([['KeyW', 'z'], ['KeyA', 'q'], ['KeyS', 's'], ['KeyD', 'd'], ['KeyQ', 'a'], ['KeyE', 'e']]) },
-	}))
-	await openViewer(page, server.url, HOUSE)
-	await standInDoor(page)
-	await row(page).click()
-	await expect(card(page)).toContainText('Move with Z Q S D or the arrow keys, A and E go down and up')
-	const door = await view(page)
-	await walk(page, 'z')
-	expect((await view(page)).position[2]).toBeLessThan(door.position[2] - 0.2)
-	if (process.env.WALK_SHOTS) await page.screenshot({ path: `${process.env.WALK_SHOTS}/french.png` })
-})
-
 		await expect(card(page)).toBeVisible()
 		expect(await covered(page, '.walk-card button')).toEqual([])
 		const edge = (await card(page).boundingBox())!

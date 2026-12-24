@@ -87,10 +87,10 @@ export function createWalker({ camera, controls, element, box, millimetresPerUni
 
 	stopGliding(controls)
 	controls.enabled = false
-	if (camera.near > near) {
-		camera.near = near
-		camera.updateProjectionMatrix()
-	}
+	// The fit, or a link to a detail, set both for its own distance
+	camera.near = Math.min(camera.near, near)
+	camera.far = Math.max(camera.far, size * 100)
+	camera.updateProjectionMatrix()
 
 	const ahead = controls.target.clone().sub(camera.position)
 	let yaw = Math.atan2(-ahead.x, -ahead.z)
@@ -98,6 +98,7 @@ export function createWalker({ camera, controls, element, box, millimetresPerUni
 	const forward = new Vector3()
 	const sideways = new Vector3()
 	const put = { position: new Vector3(), target: new Vector3() }
+	const began = { position: camera.position.clone(), target: controls.target.clone(), forward: new Vector3() }
 
 	/** Look the way one is turned, and note where that leaves the camera. */
 	const look = () => {
@@ -110,6 +111,7 @@ export function createWalker({ camera, controls, element, box, millimetresPerUni
 		put.target.copy(controls.target)
 	}
 	look()
+	began.forward.copy(forward)
 
 	/** Whether something else has moved the camera since; the controls' update rounds a little. */
 	const wasMoved = () => camera.position.distanceTo(put.position) > reach / 1000
@@ -236,11 +238,29 @@ export function createWalker({ camera, controls, element, box, millimetresPerUni
 	const heard = { pointerdown: onPointerDown, pointermove: onPointerMove, pointerup: onPointerUp, pointercancel: onPointerUp, wheel: onWheel, contextmenu: onContextMenu }
 	Object.entries(heard).forEach(([type, listener]) => element.addEventListener(type, listener, { passive: false }))
 
+	/**
+	 * What a drag turns round, and the wheel goes towards, from here on. The point a little ahead
+	 * suits a room; from outside, the model would swing out of view round it.
+	 */
+	const turnRound = () => {
+		if (camera.position.distanceTo(began.position) < reach / 1000 && forward.distanceTo(began.forward) < 1e-3) {
+			controls.target.copy(began.target)
+			return
+		}
+		const middle = box.getCenter(new Vector3()).sub(camera.position).dot(forward)
+		if (!box.containsPoint(camera.position) && middle > reach) {
+			controls.target.copy(camera.position).addScaledVector(forward, middle)
+		}
+	}
+
 	const leave = () => {
 		if (left) {
 			return
 		}
 		left = true
+		if (!wasMoved()) {
+			turnRound()
+		}
 		letGo()
 		window.removeEventListener('keydown', onKeyDown, true)
 		window.removeEventListener('keyup', onKeyUp, true)
@@ -262,6 +282,7 @@ export function createWalker({ camera, controls, element, box, millimetresPerUni
 		get moving() {
 			return keys.size > 0 || buttons.size > 0
 		},
+		letters,
 		pressed,
 		press: (direction) => buttons.add(direction),
 		release: (direction) => buttons.delete(direction),
@@ -282,7 +303,6 @@ export function createWalker({ camera, controls, element, box, millimetresPerUni
 			const share = seconds * (running ? RUN : 1) / Math.max(1, Math.hypot(...ways))
 			go(...ways.map((way) => way * share))
 		},
-		letters,
 		leave,
 	}
 }

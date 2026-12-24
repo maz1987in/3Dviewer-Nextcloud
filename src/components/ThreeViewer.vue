@@ -3600,6 +3600,11 @@ export default {
 			t,
 		})
 		watch([walk.offered, walk.active], ([offered, active]) => emit('walkChanged', { offered, active }), { immediate: true })
+		const toggleCameraProjection = () => {
+			// How large the other view shows the model comes from the point turned round, which Walk keeps close
+			walk.stop()
+			camera.toggleCameraProjection()
+		}
 
 		// "Save next to the model" for an export: only for someone logged in who may add
 		// files to the model's folder, asked once per folder (a read-only share has no C)
@@ -6425,7 +6430,7 @@ export default {
 			getStageText,
 			formatFileSize,
 			toggleAutoRotate: camera.toggleAutoRotate,
-			toggleCameraProjection: camera.toggleCameraProjection,
+			toggleCameraProjection,
 			resetView,
 			fitToView,
 			getShareableViewLink,

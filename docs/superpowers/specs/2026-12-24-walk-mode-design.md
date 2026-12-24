@@ -17,7 +17,8 @@ room and looking round is the natural way to look at such a file, and there is n
   can only point or only tab.
 - A speed that suits the model, and a control to change it.
 - Leaving with Escape, the card's close button or the switch. The view stays where it is, and
-  a drag turns the model again, round a point a little ahead.
+  a drag turns the model again: round a point a little ahead when inside it, and round its
+  middle when outside.
 - No bytes for anyone who does not start it, beyond the switch.
 
 ## When it is offered
@@ -51,13 +52,22 @@ while two models are compared.
 - **W goes the way one looks**, up and down included, so one can fly in from the opening view
   and go up a staircase. A and D stay level, and Q and E go straight down and up.
 - **What a drag does**: the model goes with the pointer, as when it is turned.
-- **Near plane**: a fit puts it at a hundredth of the camera's distance, which from outside a
-  house cuts away the walls one stands beside. Walk brings it to 10 cm or less, and it stays
-  there until the next fit.
-- **Keys**: by the letter on the key, as the card shows them; on a keyboard with no Latin
-  letters, by the key's place. They go before the tools' own shortcuts (S is Statistics) only
-  while walking, never while typing, in a dialog or with Ctrl, Alt or Cmd, and the arrow keys
-  are left to a list or a slider that has the focus. Keys not used here keep their tools.
+- **What it turns round afterwards**: left where it was started, what it turned round before.
+  Left inside the model's box, the point a little ahead. Left outside, the box's middle, as far
+  as that is along the view: round a point close by, the model would swing out of view and the
+  wheel would only creep.
+- **Near and far plane**: a fit puts the near one at a hundredth of the camera's distance, which
+  from outside a house cuts away the walls one stands beside. Walk brings it to 10 cm or less,
+  and it stays there until the next fit. A bookmark brings both to what suits its own distance,
+  so one saved inside opens with the walls beside it. A link to a detail puts the far one close,
+  so Walk moves it out to a hundred times the model's size.
+- **Keys**: W A S D, Q and E, or what is on those keys on another keyboard (Z Q S D, A and E on a
+  French one), as the card shows them. Only some browsers can say what that is; in the others,
+  and on a keyboard with no Latin letters, they are the letters W A S D, Q and E, or their
+  places. What the card shows is what works, and the arrow keys work everywhere. They go before
+  the tools' own shortcuts (S is Statistics) only while walking, never while typing, in a dialog
+  or with Ctrl, Alt or Cmd, and the arrow keys are left to a list or a slider that has the focus.
+  Keys not used here keep their tools.
 - **What ends it**: anything else that moves the camera (Reset view, Fit to view, a bookmark, a
   note's card), found by comparing the camera with where the last step left it rather than
   listed one by one, and left where it was put. Also comparing, VR, AR, recording a turntable,
@@ -72,6 +82,7 @@ while two models are compared.
 - `composables/useWalk.js`: on, off and what ends it, for ThreeViewer. In the viewer's chunk;
   loads the next two when Walk is started.
 - `walk/walker.js`: the camera, pointers and keys; no Vue.
+- `walk/letters.js`: what is on the keys one walks by.
 - `walk/pace.js`: speed, target distance and near plane from the model's size.
 - `components/WalkCard.vue`: the card.
 

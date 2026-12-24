@@ -316,6 +316,53 @@ describe('leaving', () => {
 		expect(camera.position.distanceTo(controls.target)).toBeCloseTo(1, 5)
 	})
 
+	it('put back where it started, everything is as it was before', () => {
+		const { camera, controls } = start({ from: [0, 5, 30] })
+		const at = camera.position.clone()
+		const looked = looking(camera)
+		frames(controls, 1)
+		walker.leave()
+		controls.update()
+		expect(controls.target.toArray()).toEqual([0, 2, 0])
+		expect(camera.position.distanceTo(at)).toBeLessThan(1e-6)
+		expect(looking(camera).distanceTo(looked)).toBeLessThan(1e-6)
+	})
+
+	it('outside the model, a drag turns it round its middle, as far as that is along the view', () => {
+		const { camera, controls, element } = start({ from: [0, 3, 40] })
+		walker.step('back')
+		pointer(element, 'pointerdown', 500, 400)
+		pointer(element, 'pointermove', 520, 400)
+		pointer(element, 'pointerup', 520, 400)
+		const at = camera.position.clone()
+		const direction = looking(camera)
+		walker.leave()
+		controls.update()
+		expect(camera.position.distanceTo(at)).toBeLessThan(1e-6)
+		expect(looking(camera).distanceTo(direction)).toBeLessThan(1e-6)
+		const middle = new THREE.Vector3(0, 3, 0)
+		expect(controls.target.distanceTo(middle)).toBeLessThan(4)
+		expect(controls.target.clone().sub(at).normalize().dot(direction)).toBeCloseTo(1, 6)
+	})
+
+	it('outside and turned away from the model, a drag turns round the point a little ahead', () => {
+		const { camera, controls, element } = start({ from: [0, 3, 40] })
+		pointer(element, 'pointerdown', 0, 400)
+		pointer(element, 'pointermove', 1000, 400)
+		walker.leave()
+		expect(looking(camera).z).toBeCloseTo(1)
+		expect(camera.position.distanceTo(controls.target)).toBeCloseTo(1, 5)
+	})
+
+	it('draws the model from wherever one has walked to, also after a link to a detail', () => {
+		const { camera, controls } = start()
+		walker.leave()
+		camera.far = 17
+		walker = createWalker({ camera, controls, element: controls.domElement, box: new THREE.Box3(new THREE.Vector3(-10, 0, -10), new THREE.Vector3(10, 6, 10)), millimetresPerUnit: 1000, letters: LETTERS, onEnd: ends })
+		expect(camera.far).toBe(2000)
+		expect(camera.projectionMatrix.elements[14]).toBeCloseTo(-2 * camera.far * camera.near / (camera.far - camera.near), 6)
+	})
+
 	it('draws walls 10 cm away while walking and after, as the view does not change', () => {
 		const { camera } = start()
 		expect(camera.near).toBeLessThanOrEqual(0.1)
