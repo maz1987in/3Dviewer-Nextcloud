@@ -15,8 +15,9 @@
  * A file is marked skipped only for what would happen again on the next visit: running
  * out of time, a model with nothing to draw, a download the server refuses (4xx), a
  * model the loader cannot parse, a model that names a URL outside the files it was handed
- * (refused by the worker), a companion the model declares that cannot be found, or a
- * model that with its companions needs more than a whole folder budget.
+ * (refused by the worker), or a model that with its companions needs more than a whole
+ * folder budget. A companion the model declares that cannot be found skips it for a while
+ * only: the folder may be one that files are still being uploaded to.
  * Failures of the browser or the network (no WebGL in a worker, a worker that will not
  * start or crashes, a network error or a 5xx) never skip a file. A one-time capability
  * probe before the first download, and a breaker after BREAKER_LIMIT failures of that
@@ -79,7 +80,7 @@ const RECHECK_BATCH = 20
  *   it the browser is assumed able
  * @property {object} skips - The per-browser skip list
  * @property {(fileId: number, etag: string) => boolean} skips.isSkipped - See skipList.js
- * @property {(fileId: number, etag: string) => void} skips.markSkipped - See skipList.js
+ * @property {(fileId: number, etag: string, options?: {temporary?: boolean}) => void} skips.markSkipped - See skipList.js
  * @property {object} env - The page around the queue
  * @property {() => boolean} env.isPaused - True while work should wait (e.g. hidden tab)
  * @property {(cb: () => void) => void} env.onResume - Calls `cb` once work may go on
@@ -541,9 +542,10 @@ export function createBackgroundQueue(deps) {
 				return null
 			}
 			if (missingFiles.length > 0) {
-				// The viewer looks further for them and makes the first thumbnail
+				// Still uploading, or gone; the viewer looks further for them and makes the
+				// first thumbnail
 				logger.info('backgroundQueue', 'Declared companions not found', { fileId: id, missingFiles })
-				skips.markSkipped(id, status.etag)
+				skips.markSkipped(id, status.etag, { temporary: true })
 				return null
 			}
 			return { mainFile, dependencies }

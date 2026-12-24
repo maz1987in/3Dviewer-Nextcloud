@@ -1162,8 +1162,9 @@ describe('createBackgroundQueue', () => {
 			queue.setFolder('/models', [1, 2], new Set())
 			await queue.idle()
 
-			// The viewer, which also searches the folder's subfolders, makes the first thumbnail
-			expect(deps.skips.markSkipped.mock.calls).toEqual([[1, 'etag-1']])
+			// For now: it may still be uploading. The viewer, which also searches the folder's
+			// subfolders, makes the first thumbnail of one that really is not there
+			expect(deps.skips.markSkipped.mock.calls).toEqual([[1, 'etag-1', { temporary: true }]])
 			expect(deps.render).toHaveBeenCalledTimes(1)
 			expect(deps.render.mock.calls[0][0].extension).toBe('glb')
 			expect(deps.api.uploadThumbnail.mock.calls.map(([id]) => id)).toEqual([2])
