@@ -80,9 +80,11 @@ export class DxfLoader extends BaseLoader {
 		}
 		if (content.primitives.length === 0) {
 			const others = content.undrawn.find(({ kind }) => kind === 'external')
+			const sheets = content.undrawn.find(({ kind }) => kind === 'sheets')
+			const nothing = sheets ? `Only sheets laid out for printing, which can't be shown (${sheets.count})` : 'No entities to draw'
 			throw noGeometry(this.format, content.solids
 				? 'Only ACIS solids, which can\'t be read'
-				: others ? `Only references to other drawings: ${others.names.join(', ')}` : 'No entities to draw')
+				: others ? `Only references to other drawings: ${others.names.join(', ')}` : nothing)
 		}
 		return this.processModel(buildDrawing(content), context)
 	}

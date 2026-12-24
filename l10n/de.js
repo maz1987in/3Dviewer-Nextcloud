@@ -1267,6 +1267,8 @@ OC.L10N.register(
     "The JSON file beside the design holds something else, so the set was not saved in it." : "Die JSON-Datei neben dem Entwurf enthält etwas anderes, daher wurde der Satz nicht darin gespeichert.",
     "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "Der Satz konnte nicht gespeichert werden. Prüfe, ob du genug Speicherplatz hast und Dateien in diesem Ordner ändern darfst, und versuche es erneut.",
     "This file also holds things that aren't shown here:" : "Diese Datei enthält auch Dinge, die hier nicht angezeigt werden:",
+    "Sheets" : "Blätter",
+    "_This drawing also has %n sheet laid out for printing, which isn't shown here._::_This drawing also has %n sheets laid out for printing, which aren't shown here._" : ["Diese Zeichnung enthält auch %n für den Druck angelegtes Blatt, das hier nicht angezeigt wird.","Diese Zeichnung enthält auch %n für den Druck angelegte Blätter, die hier nicht angezeigt werden."],
     "Other drawings" : "Andere Zeichnungen",
     "Images" : "Bilder",
     "Underlays" : "Unterlagen",

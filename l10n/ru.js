@@ -1267,6 +1267,8 @@ OC.L10N.register(
     "The JSON file beside the design holds something else, so the set was not saved in it." : "JSON-файл рядом с моделью содержит другие данные, поэтому набор в нём не сохранён.",
     "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "Не удалось сохранить набор. Проверьте, есть ли свободное место и можете ли вы изменять файлы в этой папке, затем повторите попытку.",
     "This file also holds things that aren't shown here:" : "В этом файле есть и то, что здесь не показано:",
+    "Sheets" : "Листы",
+    "_This drawing also has %n sheet laid out for printing, which isn't shown here._::_This drawing also has %n sheets laid out for printing, which aren't shown here._" : ["В этом чертеже есть ещё %n лист, подготовленный для печати, который здесь не показан.","В этом чертеже есть ещё %n листа, подготовленных для печати, которые здесь не показаны.","В этом чертеже есть ещё %n листов, подготовленных для печати, которые здесь не показаны.","В этом чертеже есть ещё %n листа, подготовленных для печати, которые здесь не показаны."],
     "Other drawings" : "Другие чертежи",
     "Images" : "Изображения",
     "Underlays" : "Подложки",

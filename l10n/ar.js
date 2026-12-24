@@ -1267,6 +1267,8 @@ OC.L10N.register(
     "The JSON file beside the design holds something else, so the set was not saved in it." : "يحتوي ملف JSON المجاور للتصميم على محتوى آخر، لذلك لم تُحفظ المجموعة فيه.",
     "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "تعذّر حفظ المجموعة. تأكد من توفر مساحة كافية ومن أنه يمكنك تغيير الملفات في هذا المجلد، ثم حاول مرة أخرى.",
     "This file also holds things that aren't shown here:" : "يحتوي هذا الملف أيضًا على عناصر لا تُعرض هنا:",
+    "Sheets" : "أوراق",
+    "_This drawing also has %n sheet laid out for printing, which isn't shown here._::_This drawing also has %n sheets laid out for printing, which aren't shown here._" : ["لا يحتوي هذا الرسم على أوراق أخرى معدّة للطباعة.","يحتوي هذا الرسم أيضًا على ورقة واحدة معدّة للطباعة لا تُعرض هنا.","يحتوي هذا الرسم أيضًا على ورقتين معدّتين للطباعة لا تُعرضان هنا.","يحتوي هذا الرسم أيضًا على %n أوراق معدّة للطباعة لا تُعرض هنا.","يحتوي هذا الرسم أيضًا على %n ورقة معدّة للطباعة لا تُعرض هنا.","يحتوي هذا الرسم أيضًا على %n ورقة معدّة للطباعة لا تُعرض هنا."],
     "Other drawings" : "رسومات أخرى",
     "Images" : "صور",
     "Underlays" : "ملفات خلفية مرجعية",

@@ -10,11 +10,17 @@
  * often as the block is placed.
  */
 
+import { EXTERNAL, sheetsLeftOut } from './sheets.js'
+
 /** Solids and surfaces kept in ACIS, a modeller's own format that nothing here can read. */
 export const ACIS_ENTITIES = ['3DSOLID', 'BODY', 'REGION', 'SURFACE', 'PLANESURFACE', 'EXTRUDEDSURFACE', 'LOFTEDSURFACE', 'REVOLVEDSURFACE', 'SWEPTSURFACE', 'NURBSURFACE']
 
-/** Each kind and the entities of it, in the order they are listed. Other drawings are inserts. */
+/**
+ * Each kind and the entities of it, in the order they are listed. Other drawings are inserts,
+ * and sheets are counted in sheets.js.
+ */
 const KINDS = [
+	['sheets', []],
 	['external', []],
 	['images', ['IMAGE']],
 	['underlays', ['PDFUNDERLAY', 'DWFUNDERLAY', 'DGNUNDERLAY']],
@@ -32,13 +38,10 @@ export const UNDRAWN_KINDS = KINDS.map(([kind]) => kind)
 
 const kindOf = (type) => KINDS.find(([, types]) => types.includes(type))?.[0] ?? 'other'
 
-/** A block's flag for being another file's drawing. */
-const EXTERNAL = 4
-
 /**
  * @typedef {object} Undrawn
- * @property {string} kind - `external`, `images`, `underlays`, `embedded`, `solids`,
- *   `dimensions`, `tables`, `construction`, `tolerances` or `other`
+ * @property {string} kind - `sheets`, `external`, `images`, `underlays`, `embedded`,
+ *   `solids`, `dimensions`, `tables`, `construction`, `tolerances` or `other`
  * @property {number} count - How many of them
  * @property {string[]} [names] - The files' names, for other drawings
  */
@@ -46,12 +49,14 @@ const EXTERNAL = 4
 /**
  * @param {object} dxf - The parsed file, its entities that aren't drawn set apart as `undrawn`
  *   beside the ones that are, in the file and in its blocks (dxfEntities.js)
- * @param {boolean} modelOnly - Leave out what is on the printed sheets
+ * @param {boolean} modelOnly - Whether what is on the printed sheets isn't drawn: it is told as
+ *   sheets, and not thing by thing
  * @return {Undrawn[]} What isn't drawn of it, kind by kind
  */
 export function undrawnOf(dxf, modelOnly) {
 	const layers = dxf.tables?.layer?.layers ?? {}
-	const seen = ({ hidden, inPaperSpace, layer }) => !hidden && !(modelOnly && inPaperSpace) && !layers[layer]?.frozen && layers[layer]?.visible !== false
+	const visible = ({ hidden, layer }) => !hidden && !layers[layer]?.frozen && layers[layer]?.visible !== false
+	const seen = (entity) => visible(entity) && !(modelOnly && entity.inPaperSpace)
 	const files = new Set()
 	const known = new Map()
 
@@ -84,6 +89,10 @@ export function undrawnOf(dxf, modelOnly) {
 	const counts = tally(dxf)
 	if (files.size > 0) {
 		counts.set('external', files.size)
+	}
+	const sheets = sheetsLeftOut(dxf, modelOnly, visible)
+	if (sheets > 0) {
+		counts.set('sheets', sheets)
 	}
 	return KINDS.filter(([kind]) => counts.has(kind)).map(([kind]) => ({
 		kind,

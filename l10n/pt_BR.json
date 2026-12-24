@@ -1422,6 +1422,12 @@
     "The JSON file beside the design holds something else, so the set was not saved in it.": "O arquivo JSON ao lado do projeto contém outra coisa, então o conjunto não foi salvo nele.",
     "The set could not be saved. Check that you have space and can change files in this folder, then try again.": "Não foi possível salvar o conjunto. Verifique se você tem espaço e pode alterar arquivos nesta pasta e tente novamente.",
     "This file also holds things that aren't shown here:": "Este arquivo também contém itens que não são mostrados aqui:",
+    "Sheets": "Folhas",
+    "_This drawing also has %n sheet laid out for printing, which isn't shown here._::_This drawing also has %n sheets laid out for printing, which aren't shown here._": [
+      "Este desenho também tem %n folha preparada para impressão, que não é mostrada aqui.",
+      "Este desenho também tem %n folhas preparadas para impressão, que não são mostradas aqui.",
+      "Este desenho também tem %n folhas preparadas para impressão, que não são mostradas aqui."
+    ],
     "Other drawings": "Outros desenhos",
     "Images": "Imagens",
     "Underlays": "Bases subjacentes",

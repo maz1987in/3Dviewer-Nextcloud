@@ -146,6 +146,7 @@
 					:point-cloud="pointCloud"
 					:splat="splat"
 					:drawing="drawing"
+					:sheets="modelMeta?.sheets ?? 0"
 					:parts-available="modelLoaded && !isGcodeModel"
 					:parts="partsApi"
 					:off-tools="offTools"

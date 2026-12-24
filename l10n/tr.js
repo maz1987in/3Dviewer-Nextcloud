@@ -1267,6 +1267,8 @@ OC.L10N.register(
     "The JSON file beside the design holds something else, so the set was not saved in it." : "Tasarımın yanındaki JSON dosyası başka bir şey içeriyor, bu yüzden küme ona kaydedilmedi.",
     "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "Küme kaydedilemedi. Boş alanınız olduğunu ve bu klasördeki dosyaları değiştirebildiğinizi denetleyip yeniden deneyin.",
     "This file also holds things that aren't shown here:" : "Bu dosyada burada gösterilmeyen öğeler de var:",
+    "Sheets" : "Sayfalar",
+    "_This drawing also has %n sheet laid out for printing, which isn't shown here._::_This drawing also has %n sheets laid out for printing, which aren't shown here._" : ["Bu çizimde baskı için hazırlanmış ve burada gösterilmeyen %n sayfa daha var.","Bu çizimde baskı için hazırlanmış ve burada gösterilmeyen %n sayfa daha var."],
     "Other drawings" : "Diğer çizimler",
     "Images" : "Görüntüler",
     "Underlays" : "Altlıklar",

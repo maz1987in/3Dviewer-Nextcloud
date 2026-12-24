@@ -870,6 +870,7 @@
     "Share link": "Share link",
     "Shared annotations and measurements could not be loaded.": "Shared annotations and measurements could not be loaded.",
     "Shared with everyone who can open this model": "Shared with everyone who can open this model",
+    "Sheets": "Sheets",
     "Show": "Show",
     "Show Axes": "Show Axes",
     "Show Controller by Default": "Show Controller by Default",
@@ -1232,6 +1233,10 @@
     "_The model uses more files than the viewer opens for one model; at least %n was not loaded_::_The model uses more files than the viewer opens for one model; at least %n were not loaded_": [
       "The model uses more files than the viewer opens for one model; at least %n was not loaded",
       "The model uses more files than the viewer opens for one model; at least %n were not loaded"
+    ],
+    "_This drawing also has %n sheet laid out for printing, which isn't shown here._::_This drawing also has %n sheets laid out for printing, which aren't shown here._": [
+      "This drawing also has %n sheet laid out for printing, which isn't shown here.",
+      "This drawing also has %n sheets laid out for printing, which aren't shown here."
     ],
     "_Turned {count} face the right way_::_Turned {count} faces the right way_": [
       "Turned {count} face the right way",

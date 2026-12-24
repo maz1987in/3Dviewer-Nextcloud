@@ -1267,6 +1267,8 @@ OC.L10N.register(
     "The JSON file beside the design holds something else, so the set was not saved in it." : "デザインの横にある JSON ファイルには別の内容が入っているため、セットは保存されませんでした。",
     "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "セットを保存できませんでした。空き容量と、このフォルダーのファイルを変更する権限があることを確認してから、もう一度お試しください。",
     "This file also holds things that aren't shown here:" : "このファイルには、ここに表示されないものも含まれています：",
+    "Sheets" : "印刷用シート",
+    "_This drawing also has %n sheet laid out for printing, which isn't shown here._::_This drawing also has %n sheets laid out for printing, which aren't shown here._" : ["この図面には、ここに表示されない印刷用シートも%n枚含まれています。"],
     "Other drawings" : "他の図面",
     "Images" : "画像",
     "Underlays" : "アンダーレイ",

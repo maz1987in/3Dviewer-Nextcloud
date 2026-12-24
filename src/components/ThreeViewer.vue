@@ -987,7 +987,7 @@
 <script>
 import { ref, shallowRef, reactive, markRaw, toRaw, onMounted, onBeforeUnmount, watch, computed, nextTick, defineAsyncComponent } from 'vue'
 import { disposeSplat } from '../splats/disposeSplat.js'
-import { isFlatDrawing } from '../drawings/drawing.js'
+import { isFlatDrawing, sheetsNotShown } from '../drawings/drawing.js'
 import { disposeObject } from '../utils/three-utils.js'
 import ViewerIcon from './ViewerIcon.vue'
 import * as THREE from 'three'
@@ -2162,6 +2162,7 @@ export default {
 						pointCloud: cloud ? { ...pointCloudSummary(cloud), ...pointCloud.value } : null,
 						splat: splatMeta ? { ...splatSummary(splatMeta), ...splat.value } : null,
 						drawing: isFlatDrawing(modelRoot.value),
+						sheets: sheetsNotShown(modelRoot.value),
 						variants: variantsOf(modelRoot.value),
 						toolpath: modelRoot.value.name === 'GCodeToolpath'
 							? { features: featuresIn(modelRoot.value), plate: slicedPlate?.plate ?? null, plates: slicedPlate?.plates ?? [] }

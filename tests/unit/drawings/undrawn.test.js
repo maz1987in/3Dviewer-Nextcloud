@@ -37,7 +37,11 @@ test('counts each kind, and what it doesn\'t know as other', async () => {
 test('leaves out what isn\'t seen in the file\'s own program either', async () => {
 	const layers = [layer('0'), layer('OFF', -1), [0, 'LAYER', 2, 'FROZEN', 70, 1, 62, 7, 6, 'CONTINUOUS']]
 
-	expect(await undrawn({ layers, entities: [thing('VIEWPORT'), thing('WIPEOUT'), thing('LIGHT'), thing('IMAGE', 'OFF'), thing('IMAGE', 'FROZEN'), thing('IMAGE', '0', 60, 1), thing('IMAGE', '0', 67, 1)] })).toEqual([])
+	expect(await undrawn({ layers, entities: [thing('VIEWPORT'), thing('WIPEOUT'), thing('LIGHT'), thing('IMAGE', 'OFF'), thing('IMAGE', 'FROZEN'), thing('IMAGE', '0', 60, 1)] })).toEqual([])
+})
+
+test('tells of what is on a sheet as the sheet, not thing by thing', async () => {
+	expect(await undrawn({ entities: [thing('IMAGE'), thing('IMAGE', '0', 67, 1)] })).toEqual([{ kind: 'sheets', count: 1 }, { kind: 'images', count: 1 }])
 })
 
 test('counts what is in a block each time it is placed, and not in one that isn\'t', async () => {

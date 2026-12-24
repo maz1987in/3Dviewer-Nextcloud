@@ -1344,6 +1344,10 @@
     "The JSON file beside the design holds something else, so the set was not saved in it.": "디자인 옆의 JSON 파일에 다른 내용이 들어 있어 세트를 저장하지 않았습니다.",
     "The set could not be saved. Check that you have space and can change files in this folder, then try again.": "세트를 저장할 수 없습니다. 공간이 충분하고 이 폴더의 파일을 변경할 수 있는지 확인한 후 다시 시도하십시오.",
     "This file also holds things that aren't shown here:": "이 파일에는 여기에 표시되지 않는 항목도 있습니다:",
+    "Sheets": "인쇄용 시트",
+    "_This drawing also has %n sheet laid out for printing, which isn't shown here._::_This drawing also has %n sheets laid out for printing, which aren't shown here._": [
+      "이 도면에는 여기에 표시되지 않는 인쇄용 시트도 %n개 있습니다."
+    ],
     "Other drawings": "다른 도면",
     "Images": "이미지",
     "Underlays": "언더레이",

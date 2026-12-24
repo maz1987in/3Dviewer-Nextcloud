@@ -29,6 +29,12 @@ export function drawingOf(root) {
 export const isFlatDrawing = (root) => drawingOf(root)?.flat === true
 
 /**
+ * @param {?THREE.Object3D} root - A loaded model
+ * @return {number} How many sheets with something on them its file has that aren't shown
+ */
+export const sheetsNotShown = (root) => drawingOf(root)?.undrawn?.find(({ kind }) => kind === 'sheets')?.count ?? 0
+
+/**
  * @param {THREE.Object3D} object - An object of a model
  * @return {boolean} Whether it is text, a dimension, a hatch or survey points that lie in a
  *   model from a DXF: shown with it, and no part of its shape (buildDrawing.js)

@@ -1267,6 +1267,8 @@ OC.L10N.register(
     "The JSON file beside the design holds something else, so the set was not saved in it." : "Het JSON-bestand naast het ontwerp bevat iets anders, dus de set is er niet in opgeslagen.",
     "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "De set kon niet worden opgeslagen. Controleer of je genoeg ruimte hebt en bestanden in deze map kunt wijzigen, en probeer het dan opnieuw.",
     "This file also holds things that aren't shown here:" : "Dit bestand bevat ook dingen die hier niet worden getoond:",
+    "Sheets" : "Bladen",
+    "_This drawing also has %n sheet laid out for printing, which isn't shown here._::_This drawing also has %n sheets laid out for printing, which aren't shown here._" : ["Deze tekening bevat ook %n blad dat is opgemaakt om te printen en hier niet wordt getoond.","Deze tekening bevat ook %n bladen die zijn opgemaakt om te printen en hier niet worden getoond."],
     "Other drawings" : "Andere tekeningen",
     "Images" : "Afbeeldingen",
     "Underlays" : "Onderlagen",

@@ -212,7 +212,7 @@
 							</div>
 						</section>
 
-						<!-- DRAWING Section: the tools that are off for a flat drawing -->
+						<!-- DRAWING Section: a flat drawing's sheets, and the tools that are off for it -->
 						<section v-if="drawing" class="panel-section">
 							<button class="section-header"
 								:aria-expanded="sections.drawing"
@@ -226,7 +226,7 @@
 							</button>
 							<!-- v-show: the gated controls are described by lines inside, open or not -->
 							<div v-show="sections.drawing" id="panel-section-drawing" class="section-content">
-								<DrawingControls />
+								<DrawingControls :sheets="sheets" />
 							</div>
 						</section>
 
@@ -1037,6 +1037,8 @@ export default {
 		splat: { type: Object, default: null },
 		// Whether it is a flat drawing (ThreeViewer's model-loaded drawing)
 		drawing: { type: Boolean, default: false },
+		// How many of its sheets aren't shown (ThreeViewer's model-loaded sheets)
+		sheets: { type: Number, default: 0 },
 		// Whether the model is one with parts to list: not a toolpath, which has layers
 		partsAvailable: { type: Boolean, default: false },
 		// usePartsTree's API, or null until the viewer has loaded it

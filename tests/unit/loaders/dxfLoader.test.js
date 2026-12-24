@@ -95,3 +95,13 @@ test('a file that only places other drawings names them', async () => {
 	expect(error.type).toBe(ERROR_TYPES.EMPTY)
 	expect(String(error.cause?.message ?? error.cause)).toContain('other drawings: Site plan.dwg')
 })
+
+test('a file with nothing but sheets that can\'t be shown says so', async () => {
+	const { block, dxfFile, line } = require('../helpers/dxfFile.js')
+	const bytesOf = dxfFile({ blocks: [block('*Paper_Space0', [line([0, 0], [1, 0])]), block('*Paper_Space1', [line([0, 0], [1, 0])])], entities: [] })
+
+	const error = await new DxfLoader().loadModel(bytesOf, {}).catch((e) => e)
+
+	expect(error.type).toBe(ERROR_TYPES.EMPTY)
+	expect(String(error.cause?.message ?? error.cause)).toContain('Only sheets laid out for printing, which can\'t be shown (2)')
+})

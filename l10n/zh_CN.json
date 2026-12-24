@@ -1344,6 +1344,10 @@
     "The JSON file beside the design holds something else, so the set was not saved in it.": "设计旁边的 JSON 文件包含其他内容，因此未将参数集保存到其中。",
     "The set could not be saved. Check that you have space and can change files in this folder, then try again.": "无法保存参数集。请检查是否有足够空间以及是否可以更改此文件夹中的文件，然后重试。",
     "This file also holds things that aren't shown here:": "此文件还包含此处未显示的内容：",
+    "Sheets": "打印布局",
+    "_This drawing also has %n sheet laid out for printing, which isn't shown here._::_This drawing also has %n sheets laid out for printing, which aren't shown here._": [
+      "此图纸还包含 %n 个用于打印的布局，此处未显示。"
+    ],
     "Other drawings": "其他图纸",
     "Images": "图像",
     "Underlays": "参考底图",

@@ -64,6 +64,24 @@ test('a drawing says what of it isn\'t shown, each kind on a row of its own', as
 	expect(errors).toEqual([])
 })
 
+test('a drawing says how many sheets it has that aren\'t shown, and nothing of empty ones', async ({ page }) => {
+	const sheet = (name: string, inside: string[]) => ['0', 'BLOCK', '8', '0', '2', name, '70', '0', '10', '0', '20', '0', '30', '0', '3', name, ...inside, '0', 'ENDBLK', '8', '0'].join('\n')
+	const revision = ['0', 'TEXT', '8', '0', '10', '0', '20', '0', '40', '5', '1', 'REV C'].join('\n')
+	const viewport = ['0', 'VIEWPORT', '8', '0', '67', '1', '10', '5', '20', '4', '40', '12', '41', '9', '68', '1', '69', '1'].join('\n')
+	const withSheets = (sheets: string[]) => rectangle(4, [viewport]).replace('0\nSECTION\n2\nENTITIES', ['0', 'SECTION', '2', 'BLOCKS', ...sheets, '0', 'ENDSEC', '0', 'SECTION', '2', 'ENTITIES'].join('\n'))
+
+	const { errors } = await open(page, { id: 8811, name: 'plan.dxf', body: withSheets([sheet('*Paper_Space0', [revision]), sheet('*Paper_Space1', [revision, viewport])]) })
+	const section = page.locator('#panel-section-drawing')
+	await expect(section).toContainText('This drawing also has 2 sheets laid out for printing, which aren\'t shown here.')
+	await panel(page).getByRole('button', { name: /^Model Statistics/ }).click()
+	await expect(page.locator('.model-stats-overlay .stat-row', { hasText: 'Sheets:' })).toContainText('2')
+	expect(errors).toEqual([])
+
+	await open(page, { id: 8812, name: 'empty-sheets.dxf', body: withSheets([sheet('*Paper_Space0', [viewport])]) })
+	await expect(section).toContainText('Not available for drawings')
+	await expect(section).not.toContainText('sheet')
+})
+
 test('a label and a survey point beside a cube are seen with it, and are none of its size or faces', async ({ page }) => {
 	const at = (corners: number[][]) => ['0', '3DFACE', '8', 'CUBE', ...corners.flatMap(([x, y, z], i) => [10 + i, x, 20 + i, y, 30 + i, z])].join('\n')
 	const cube = [
