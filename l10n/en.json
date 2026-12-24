@@ -1382,6 +1382,7 @@
     "{user} resolved a note on {file}": "{user} resolved a note on {file}",
     "Δ": "Δ",
     "−Y up": "−Y up",
-    "−Z up": "−Z up"
+    "−Z up": "−Z up",
+    "Hold {key} and scroll to zoom": "Hold {key} and scroll to zoom"
   }
 }

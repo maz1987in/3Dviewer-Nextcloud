@@ -1267,6 +1267,7 @@ OC.L10N.register(
     "The JSON file beside the design holds something else, so the set was not saved in it." : "Il file JSON accanto al progetto contiene altro, quindi il set non è stato salvato al suo interno.",
     "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "Non è stato possibile salvare il set. Controlla di avere spazio e di poter modificare i file in questa cartella, poi riprova.",
     "Arrow keys turn the model, Shift and the arrow keys move it, + and - zoom, and Home shows all of it." : "I tasti freccia ruotano il modello, Maiusc e i tasti freccia lo spostano, + e - regolano lo zoom e Home lo mostra per intero.",
-    "Arrow keys move the drawing, + and - zoom, and Home shows all of it." : "I tasti freccia spostano il disegno, + e - regolano lo zoom e Home lo mostra per intero."
+    "Arrow keys move the drawing, + and - zoom, and Home shows all of it." : "I tasti freccia spostano il disegno, + e - regolano lo zoom e Home lo mostra per intero.",
+    "Hold {key} and scroll to zoom" : "Tieni premuto {key} e scorri per lo zoom"
 },
 "nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;");

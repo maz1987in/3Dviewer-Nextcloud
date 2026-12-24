@@ -13,9 +13,10 @@
 			@blur="keysSteer = false"
 			@keydown="onCanvasKey" />
 
-		<!-- The keys, for whoever came to the picture with them; a screen reader has them in its name -->
-		<p v-if="keysSteer" class="viewer-hint" aria-hidden="true">
-			{{ keysHelp }}
+		<!-- The keys, for whoever came to the picture with them; a screen reader has them in its name.
+			Or how the wheel zooms, once it scrolled the page around a frame -->
+		<p v-if="keysSteer || wheelHint" class="viewer-hint" aria-hidden="true">
+			{{ keysSteer ? keysHelp : wheelHint }}
 		</p>
 
 		<!-- Progress bar for loading states -->
@@ -315,6 +316,7 @@ import { disposeObject } from '../utils/three-utils.js'
 import { disposeSplat } from '../splats/disposeSplat.js'
 import { sidesOf, sizeNote } from '../utils/sizeOrder.js'
 import { steerByKey } from '../utils/viewKeys.js'
+import { shareScrolling, shareSwipes } from '../utils/framedScrolling.js'
 import { defaultDisplayUnit, displayLengthFactor, isUnitChangeable, millimetresPerFileUnit, millimetresPerUnit } from '../utils/sourceUnits.js'
 import { MULTI_FILE_FORMATS, VIEWER_CONFIG } from '../config/viewer-config.js'
 import { useViewInAR } from '../composables/useViewInAR.js'
@@ -450,6 +452,7 @@ export default {
 			loadSerial: 0,
 			// The picture was reached with the keyboard, whose arrows then steer it
 			keysSteer: false,
+			wheelHint: null, // How the wheel zooms in a frame, for a moment; '' once it was said
 			// Where the file of the earlier version shown is (utils/openedVersion.js), else ''
 			versionPath: '',
 			animationFrameId: null, // Track animation frame for cleanup
@@ -710,6 +713,7 @@ export default {
 		this.designControls.dispose()
 		this.dropSplatHost()
 		clearTimeout(this.linkCopiedTimer)
+		clearTimeout(this.wheelHintTimer)
 		clearTimeout(this.arMessageTimers?.status)
 		clearTimeout(this.arMessageTimers?.alert)
 		// Ends a session and lets go of a file that waits for a tap
@@ -794,6 +798,9 @@ export default {
 
 		onFullscreenChange() {
 			this.isFullscreen = Boolean(document.fullscreenElement)
+			if (this.embed && this.controls) {
+				shareSwipes(this.renderer.domElement)
+			}
 		},
 
 		/**
@@ -1284,6 +1291,9 @@ export default {
 				// Setup controls
 				this.controls = markRaw(new OrbitControls(this.camera, this.renderer.domElement))
 				this.controls.enableDamping = true
+				if (this.embed) {
+					shareScrolling(this.renderer.domElement, () => this.sayWheelZooms())
+				}
 
 				// Store in composable
 				this.cameraComposable.controls.value = this.controls
@@ -1803,6 +1813,16 @@ export default {
 		 */
 		onCanvasFocus(event) {
 			this.keysSteer = event.target.matches(':focus-visible')
+		},
+
+		/** The wheel scrolled the page around the frame: say once how it zooms. */
+		sayWheelZooms() {
+			if (this.wheelHint === null) {
+				this.wheelHint = this.t('threedviewer', 'Hold {key} and scroll to zoom', { key: /mac/i.test(navigator.platform) ? '⌘' : 'Ctrl' })
+				this.wheelHintTimer = setTimeout(() => {
+					this.wheelHint = ''
+				}, 3000)
+			}
 		},
 
 		/**

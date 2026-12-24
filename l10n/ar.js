@@ -1267,6 +1267,7 @@ OC.L10N.register(
     "The JSON file beside the design holds something else, so the set was not saved in it." : "يحتوي ملف JSON المجاور للتصميم على محتوى آخر، لذلك لم تُحفظ المجموعة فيه.",
     "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "تعذّر حفظ المجموعة. تأكد من توفر مساحة كافية ومن أنه يمكنك تغيير الملفات في هذا المجلد، ثم حاول مرة أخرى.",
     "Arrow keys turn the model, Shift and the arrow keys move it, + and - zoom, and Home shows all of it." : "مفاتيح الأسهم تدير النموذج، وShift مع مفاتيح الأسهم تحركه، و+ و- للتكبير والتصغير، وHome يعرضه كاملًا.",
-    "Arrow keys move the drawing, + and - zoom, and Home shows all of it." : "مفاتيح الأسهم تحرك الرسم، و+ و- للتكبير والتصغير، وHome يعرضه كاملًا."
+    "Arrow keys move the drawing, + and - zoom, and Home shows all of it." : "مفاتيح الأسهم تحرك الرسم، و+ و- للتكبير والتصغير، وHome يعرضه كاملًا.",
+    "Hold {key} and scroll to zoom" : "اضغط مع الاستمرار على {key} ومرّر للتكبير أو التصغير"
 },
 "nplurals=6; plural=n==0?0:n==1?1:n==2?2:n%100>=3 && n%100<=10?3:n%100>=11 && n%100<=99?4:5;");

@@ -106,3 +106,104 @@ test('a splat embeds', async ({ page }) => {
 	expect(policy).toEqual([])
 	expect(errors).toEqual([])
 })
+
+test.describe('in a page that scrolls', () => {
+	/** A long page of another site with the model in a frame, as the embed code makes it */
+	async function openHost(page: Page, model: { id: number, name: string, body: string | Buffer } = MODEL) {
+		// The app's requests from the frame are answered as for the embed page alone
+		await openViewer(page, server.url, model, EMBED)
+		const address = page.url()
+		await page.route('**/host.html', (route) => route.fulfill({
+			contentType: 'text/html',
+			body: `<!doctype html><meta name="viewport" content="width=device-width"><body style="margin:0;height:4000px"><div style="height:120px">Above</div><iframe src="${address}" style="display:block;border:0;width:100%;height:480px" allowfullscreen></iframe>`,
+		}))
+		await page.goto(`${server.url}/host.html`)
+		const frame = page.frameLocator('iframe')
+		await expect(frame.locator('.viewer-bottom-actions')).toBeVisible({ timeout: 20000 })
+		return frame
+	}
+	const scrolled = (page: Page) => page.evaluate(() => window.scrollY)
+	/** The camera's distance and direction, in the frame */
+	const camera = (page: Page) => page.frames()[1].evaluate(() => {
+		const viewer = (document.querySelector('#threedviewer-public') as any)._vnode.component.subTree.component.proxy
+		return { distance: viewer.camera.position.distanceTo(viewer.controls.target), azimuth: viewer.controls.getAzimuthalAngle(), y: viewer.controls.target.y }
+	})
+
+	test('the wheel scrolls the page past the model, and zooms with Ctrl or in full screen', async ({ page }) => {
+		const frame = await openHost(page)
+		const before = await camera(page)
+		await page.mouse.move(640, 360)
+
+		await page.mouse.wheel(0, 100)
+		await expect.poll(() => scrolled(page)).toBeGreaterThan(50)
+		expect((await camera(page)).distance).toBeCloseTo(before.distance, 4)
+		await expect(frame.locator('.viewer-hint')).toHaveText(/^Hold (Ctrl|⌘) and scroll to zoom$/)
+
+		const there = await scrolled(page)
+		await page.keyboard.down('Control')
+		await page.mouse.wheel(0, 100)
+		await page.keyboard.up('Control')
+		await expect.poll(async () => (await camera(page)).distance).toBeGreaterThan(before.distance * 1.01)
+		expect(await scrolled(page)).toBe(there)
+
+		// Said once, not each time the reader scrolls past
+		await expect(frame.locator('.viewer-hint')).toHaveCount(0, { timeout: 8000 })
+		await page.mouse.wheel(0, 20)
+		await page.waitForTimeout(300)
+		await expect(frame.locator('.viewer-hint')).toHaveCount(0)
+
+		await frame.getByRole('button', { name: 'Full screen' }).click()
+		await expect(frame.getByRole('button', { name: 'Full screen' })).toHaveAttribute('aria-pressed', 'true')
+		await expect(frame.locator('canvas')).toHaveCSS('touch-action', 'none')
+		const large = await camera(page)
+		await page.mouse.move(640, 360)
+		await page.mouse.wheel(0, 100)
+		await expect.poll(async () => (await camera(page)).distance).toBeGreaterThan(large.distance * 1.01)
+	})
+
+	test.describe('on a phone', () => {
+		test.use({ viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true })
+
+		/** Move fingers over the screen as a browser hears them, scrolling included */
+		async function swipe(page: Page, from: { x: number, y: number }[], step: (i: number, finger: number) => { x: number, y: number }) {
+			const touch = await page.context().newCDPSession(page)
+			await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: from })
+			for (let i = 1; i <= 10; i++) {
+				await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: from.map(({ x, y }, finger) => ({ x: x + step(i, finger).x, y: y + step(i, finger).y })) })
+				await page.waitForTimeout(16)
+			}
+			await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+			await page.waitForTimeout(500)
+		}
+
+		test('a swipe up scrolls the page, one sideways turns the model, and two fingers zoom', async ({ page }) => {
+			await openHost(page)
+			const before = await camera(page)
+
+			await swipe(page, [{ x: 195, y: 300 }], (i) => ({ x: 0, y: -20 * i }))
+			const there = await scrolled(page)
+			expect(there).toBeGreaterThan(100)
+
+			await swipe(page, [{ x: 100, y: 200 }], (i) => ({ x: 15 * i, y: 3 * i }))
+			expect(await scrolled(page)).toBe(there)
+			const turned = await camera(page)
+			expect(Math.abs(turned.azimuth - before.azimuth)).toBeGreaterThan(0.2)
+
+			await swipe(page, [{ x: 180, y: 200 }, { x: 210, y: 200 }], (i, finger) => ({ x: (finger ? 6 : -6) * i, y: -4 * i }))
+			expect(await scrolled(page)).toBe(there)
+			expect((await camera(page)).distance).toBeLessThan(turned.distance * 0.9)
+		})
+
+		test('two fingers move a drawing up and down', async ({ page }) => {
+			await openHost(page, { id: 7502, name: 'plate.dxf', body: fs.readFileSync('tests/fixtures/drawings/plate.dxf') })
+			const before = await camera(page)
+
+			await swipe(page, [{ x: 150, y: 350 }, { x: 240, y: 350 }], (i) => ({ x: 0, y: -12 * i }))
+
+			expect(await scrolled(page)).toBe(0)
+			const after = await camera(page)
+			expect(after.y).toBeLessThan(before.y)
+			expect(after.distance / before.distance).toBeCloseTo(1, 1)
+		})
+	})
+})

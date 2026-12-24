@@ -1267,6 +1267,7 @@ OC.L10N.register(
     "The JSON file beside the design holds something else, so the set was not saved in it." : "디자인 옆의 JSON 파일에 다른 내용이 들어 있어 세트를 저장하지 않았습니다.",
     "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "세트를 저장할 수 없습니다. 공간이 충분하고 이 폴더의 파일을 변경할 수 있는지 확인한 후 다시 시도하십시오.",
     "Arrow keys turn the model, Shift and the arrow keys move it, + and - zoom, and Home shows all of it." : "화살표 키는 모델을 회전하고, Shift와 화살표 키는 이동하며, +와 -는 확대/축소하고, Home은 전체를 표시합니다.",
-    "Arrow keys move the drawing, + and - zoom, and Home shows all of it." : "화살표 키는 도면을 이동하고, +와 -는 확대/축소하며, Home은 전체를 표시합니다."
+    "Arrow keys move the drawing, + and - zoom, and Home shows all of it." : "화살표 키는 도면을 이동하고, +와 -는 확대/축소하며, Home은 전체를 표시합니다.",
+    "Hold {key} and scroll to zoom" : "확대/축소하려면 {key} 키를 누른 채 스크롤하십시오"
 },
 "nplurals=1; plural=0;");

@@ -1267,6 +1267,7 @@ OC.L10N.register(
     "The JSON file beside the design holds something else, so the set was not saved in it." : "Het JSON-bestand naast het ontwerp bevat iets anders, dus de set is er niet in opgeslagen.",
     "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "De set kon niet worden opgeslagen. Controleer of je genoeg ruimte hebt en bestanden in deze map kunt wijzigen, en probeer het dan opnieuw.",
     "Arrow keys turn the model, Shift and the arrow keys move it, + and - zoom, and Home shows all of it." : "Pijltjestoetsen draaien het model, Shift met de pijltjestoetsen verplaatst het, + en - zoomen, en Home toont het helemaal.",
-    "Arrow keys move the drawing, + and - zoom, and Home shows all of it." : "Pijltjestoetsen verplaatsen de tekening, + en - zoomen, en Home toont hem helemaal."
+    "Arrow keys move the drawing, + and - zoom, and Home shows all of it." : "Pijltjestoetsen verplaatsen de tekening, + en - zoomen, en Home toont hem helemaal.",
+    "Hold {key} and scroll to zoom" : "Houd {key} ingedrukt en scrol om te zoomen"
 },
 "nplurals=2; plural=(n != 1);");

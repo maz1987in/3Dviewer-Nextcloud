@@ -1461,7 +1461,8 @@
     "The JSON file beside the design holds something else, so the set was not saved in it.": "JSON-файл рядом с моделью содержит другие данные, поэтому набор в нём не сохранён.",
     "The set could not be saved. Check that you have space and can change files in this folder, then try again.": "Не удалось сохранить набор. Проверьте, есть ли свободное место и можете ли вы изменять файлы в этой папке, затем повторите попытку.",
     "Arrow keys turn the model, Shift and the arrow keys move it, + and - zoom, and Home shows all of it.": "Клавиши со стрелками вращают модель, Shift и клавиши со стрелками сдвигают её, + и - меняют масштаб, а Home показывает её целиком.",
-    "Arrow keys move the drawing, + and - zoom, and Home shows all of it.": "Клавиши со стрелками сдвигают чертёж, + и - меняют масштаб, а Home показывает его целиком."
+    "Arrow keys move the drawing, + and - zoom, and Home shows all of it.": "Клавиши со стрелками сдвигают чертёж, + и - меняют масштаб, а Home показывает его целиком.",
+    "Hold {key} and scroll to zoom": "Удерживайте {key} и прокручивайте, чтобы изменить масштаб"
   },
   "pluralForm": "nplurals=4; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : n%10==0 || (n%10>=5 && n%10<=9) || (n%100>=11 && n%100<=14)? 2 : 3);"
 }
