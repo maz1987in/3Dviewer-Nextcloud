@@ -75,9 +75,21 @@ A comprehensive 3D model viewer application for Nextcloud that supports multiple
       Open a drawing in the browser, show or hide its layers, and measure it in its own unit
     </td>
   </tr>
+  <tr>
+    <td align="center">
+      <img src="img/screenshots/11-measuring.png" alt="A STEP bearing flange with its edges drawn, the diameters of its bore and two of its holes measured, and 40 mm between the centres of the two holes" width="400"/><br/>
+      <b>Edges and Measuring</b><br/>
+      <sub>CAD files show their edges; measuring snaps to corners, edges and hole centres</sub>
+    </td>
+    <td align="center">
+      <img src="img/screenshots/12-walk.png" alt="Inside the living room of an IFC house: a sofa, a bookcase and garden doors, with the Walk card's direction buttons and speed at the bottom right" width="400"/><br/>
+      <b>Walk</b><br/>
+      <sub>Look around a building, a scan or a splat from inside</sub>
+    </td>
+  </tr>
 </table>
 
-<sub>Car Concept by Eric Chadwick, © 2024 Darmstadt Graphics Group GmbH, from the <a href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept">Khronos glTF Sample Assets</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</sub>
+<sub>Car Concept by Eric Chadwick, © 2024 Darmstadt Graphics Group GmbH, from the <a href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept">Khronos glTF Sample Assets</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. The potted plant is <a href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/DiffuseTransmissionPlant">Diffuse Transmission Plant</a>, from the same collection and under the same licence.</sub>
 
 ## 📚 Documentation
 
