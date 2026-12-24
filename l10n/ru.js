@@ -1311,6 +1311,19 @@ OC.L10N.register(
     "Apply the theme from these settings" : "Использовать тему из этих настроек",
     "In this browser, the full 3D Viewer uses another theme, chosen in its tools: {theme}." : "В этом браузере полный 3D Viewer использует другую тему, выбранную в его инструментах: {theme}.",
     "Only Rhino (.3dm) models have shadows. Without them, large ones draw faster." : "Тени есть только у моделей Rhino (.3dm). Без них большие модели отображаются быстрее.",
-    "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer." : "Предпросмотр, который открывается из приложения «Файлы», использует вашу тему, поле зрения, качество текстур, скорость масштабирования и сдвига, плавное движение и освещение. Сетка, контроллер камеры, автовращение и остальные параметры просмотра действуют только в полном 3D Viewer."
+    "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer." : "Предпросмотр, который открывается из приложения «Файлы», использует вашу тему, поле зрения, качество текстур, скорость масштабирования и сдвига, плавное движение и освещение. Сетка, контроллер камеры, автовращение и остальные параметры просмотра действуют только в полном 3D Viewer.",
+    "Walk" : "Прогулка",
+    "Stop walking" : "Закончить прогулку",
+    "Speed" : "Скорость",
+    "Move forward" : "Вперёд",
+    "Move back" : "Назад",
+    "Move left" : "Влево",
+    "Move right" : "Вправо",
+    "Move up" : "Вверх",
+    "Move down" : "Вниз",
+    "Look around from inside, and move through the model" : "Осмотреться изнутри и перемещаться по модели",
+    "Drag with one finger to look around, and with two to move." : "Проведите одним пальцем, чтобы осмотреться, и двумя, чтобы перемещаться.",
+    "Drag to look around. Move with W A S D or the arrow keys, Q and E go down and up, and Shift is faster. Esc stops." : "Перетаскивайте, чтобы осмотреться. Перемещайтесь клавишами W A S D или стрелками; Q и E — вниз и вверх, Shift — быстрее. Esc завершает прогулку.",
+    "For buildings, scans and splats: look around from inside. Drag to look around, and move with W A S D or the arrow keys, Q and E for down and up, and Shift for faster. On a touch screen, one finger looks around and two fingers move. Esc stops." : "Для зданий, сканов и сплатов: осмотритесь изнутри. Перетаскивайте, чтобы осмотреться, и перемещайтесь клавишами W A S D или стрелками; Q и E — вниз и вверх, Shift — быстрее. На сенсорном экране один палец поворачивает взгляд, а два перемещают. Esc завершает прогулку."
 },
 "nplurals=4; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : n%10==0 || (n%10>=5 && n%10<=9) || (n%100>=11 && n%100<=14)? 2 : 3);");

@@ -1398,7 +1398,20 @@
     "Apply the theme from these settings": "이 설정의 테마 사용",
     "In this browser, the full 3D Viewer uses another theme, chosen in its tools: {theme}.": "이 브라우저에서 전체 3D Viewer는 도구에서 선택한 다른 테마를 사용합니다: {theme}",
     "Only Rhino (.3dm) models have shadows. Without them, large ones draw faster.": "Rhino(.3dm) 모델에만 그림자가 있습니다. 그림자가 없으면 큰 모델이 더 빨리 그려집니다.",
-    "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer.": "파일에서 열리는 미리보기에는 테마, 시야각, 텍스처 품질, 확대/축소 및 화면 이동 속도, 부드러운 이동, 조명 설정이 적용됩니다. 그리드, 카메라 컨트롤러, 자동 회전 및 기타 보기 설정은 전체 3D Viewer에서만 적용됩니다."
+    "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer.": "파일에서 열리는 미리보기에는 테마, 시야각, 텍스처 품질, 확대/축소 및 화면 이동 속도, 부드러운 이동, 조명 설정이 적용됩니다. 그리드, 카메라 컨트롤러, 자동 회전 및 기타 보기 설정은 전체 3D Viewer에서만 적용됩니다.",
+    "Walk": "둘러보기",
+    "Stop walking": "둘러보기 끝내기",
+    "Speed": "속도",
+    "Move forward": "앞으로 이동",
+    "Move back": "뒤로 이동",
+    "Move left": "왼쪽으로 이동",
+    "Move right": "오른쪽으로 이동",
+    "Move up": "위로 이동",
+    "Move down": "아래로 이동",
+    "Look around from inside, and move through the model": "안에서 주위를 보고 모델 속을 이동합니다",
+    "Drag with one finger to look around, and with two to move.": "한 손가락으로 드래그하면 주위를 보고, 두 손가락으로 드래그하면 이동합니다.",
+    "Drag to look around. Move with W A S D or the arrow keys, Q and E go down and up, and Shift is faster. Esc stops.": "드래그하여 주위를 봅니다. W A S D 또는 화살표 키로 이동하고, Q와 E로 내려가고 올라가며, Shift로 더 빨리 움직입니다. Esc로 끝냅니다.",
+    "For buildings, scans and splats: look around from inside. Drag to look around, and move with W A S D or the arrow keys, Q and E for down and up, and Shift for faster. On a touch screen, one finger looks around and two fingers move. Esc stops.": "건물, 스캔, 스플랫용: 안에서 주위를 둘러봅니다. 드래그하여 주위를 보고, W A S D 또는 화살표 키로 이동하고, Q와 E로 내려가고 올라가며, Shift로 더 빨리 움직입니다. 터치스크린에서는 한 손가락으로 주위를 보고 두 손가락으로 이동합니다. Esc로 끝냅니다."
   },
   "pluralForm": "nplurals=1; plural=0;"
 }

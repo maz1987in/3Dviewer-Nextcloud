@@ -1311,6 +1311,19 @@ OC.L10N.register(
     "Apply the theme from these settings" : "Thema uit deze instellingen gebruiken",
     "In this browser, the full 3D Viewer uses another theme, chosen in its tools: {theme}." : "In deze browser gebruikt de volledige 3D Viewer een ander thema, gekozen in het gereedschap van de viewer: {theme}.",
     "Only Rhino (.3dm) models have shadows. Without them, large ones draw faster." : "Alleen Rhino-modellen (.3dm) hebben schaduwen. Zonder schaduwen worden grote modellen sneller getekend.",
-    "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer." : "Het voorbeeld dat vanuit Bestanden opent, gebruikt je thema, gezichtsveld, textuurkwaliteit, zoom- en pansnelheid, vloeiende beweging en belichting. Het raster, de camerabediening, automatisch draaien en de andere weergave-instellingen gelden alleen in de volledige 3D Viewer."
+    "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer." : "Het voorbeeld dat vanuit Bestanden opent, gebruikt je thema, gezichtsveld, textuurkwaliteit, zoom- en pansnelheid, vloeiende beweging en belichting. Het raster, de camerabediening, automatisch draaien en de andere weergave-instellingen gelden alleen in de volledige 3D Viewer.",
+    "Walk" : "Rondlopen",
+    "Stop walking" : "Stoppen met rondlopen",
+    "Speed" : "Snelheid",
+    "Move forward" : "Vooruit bewegen",
+    "Move back" : "Achteruit bewegen",
+    "Move left" : "Naar links bewegen",
+    "Move right" : "Naar rechts bewegen",
+    "Move up" : "Omhoog bewegen",
+    "Move down" : "Omlaag bewegen",
+    "Look around from inside, and move through the model" : "Van binnen rondkijken en door het model bewegen",
+    "Drag with one finger to look around, and with two to move." : "Sleep met één vinger om rond te kijken en met twee om te bewegen.",
+    "Drag to look around. Move with W A S D or the arrow keys, Q and E go down and up, and Shift is faster. Esc stops." : "Sleep om rond te kijken. Beweeg met W A S D of de pijltjestoetsen, Q en E gaan omlaag en omhoog, en met Shift gaat het sneller. Esc stopt.",
+    "For buildings, scans and splats: look around from inside. Drag to look around, and move with W A S D or the arrow keys, Q and E for down and up, and Shift for faster. On a touch screen, one finger looks around and two fingers move. Esc stops." : "Voor gebouwen, scans en splats: kijk van binnen rond. Sleep om rond te kijken en beweeg met W A S D of de pijltjestoetsen, Q en E voor omlaag en omhoog, en Shift voor sneller. Op een aanraakscherm kijk je met één vinger rond en beweeg je met twee vingers. Esc stopt."
 },
 "nplurals=2; plural=(n != 1);");

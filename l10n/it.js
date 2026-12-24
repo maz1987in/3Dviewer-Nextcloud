@@ -1311,6 +1311,19 @@ OC.L10N.register(
     "Apply the theme from these settings" : "Usa il tema di queste impostazioni",
     "In this browser, the full 3D Viewer uses another theme, chosen in its tools: {theme}." : "In questo browser, il 3D Viewer completo usa un altro tema, scelto nei suoi strumenti: {theme}.",
     "Only Rhino (.3dm) models have shadows. Without them, large ones draw faster." : "Solo i modelli Rhino (.3dm) hanno ombre. Senza, quelli grandi vengono disegnati più velocemente.",
-    "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer." : "L'anteprima che si apre da File usa il tuo tema, il campo visivo, la qualità delle texture, la velocità di zoom e di panoramica, il movimento fluido e l'illuminazione. La griglia, il controller della telecamera, la rotazione automatica e le altre impostazioni di visualizzazione valgono solo nel 3D Viewer completo."
+    "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer." : "L'anteprima che si apre da File usa il tuo tema, il campo visivo, la qualità delle texture, la velocità di zoom e di panoramica, il movimento fluido e l'illuminazione. La griglia, il controller della telecamera, la rotazione automatica e le altre impostazioni di visualizzazione valgono solo nel 3D Viewer completo.",
+    "Walk" : "Cammina",
+    "Stop walking" : "Smetti di camminare",
+    "Speed" : "Velocità",
+    "Move forward" : "Vai avanti",
+    "Move back" : "Vai indietro",
+    "Move left" : "Vai a sinistra",
+    "Move right" : "Vai a destra",
+    "Move up" : "Vai in alto",
+    "Move down" : "Vai in basso",
+    "Look around from inside, and move through the model" : "Guardati intorno dall'interno e muoviti nel modello",
+    "Drag with one finger to look around, and with two to move." : "Trascina con un dito per guardarti intorno e con due per muoverti.",
+    "Drag to look around. Move with W A S D or the arrow keys, Q and E go down and up, and Shift is faster. Esc stops." : "Trascina per guardarti intorno. Muoviti con W A S D o i tasti freccia; Q ed E fanno scendere e salire, e Maiusc va più veloce. Esc termina.",
+    "For buildings, scans and splats: look around from inside. Drag to look around, and move with W A S D or the arrow keys, Q and E for down and up, and Shift for faster. On a touch screen, one finger looks around and two fingers move. Esc stops." : "Per edifici, scansioni e splat: guardati intorno dall'interno. Trascina per guardarti intorno e muoviti con W A S D o i tasti freccia, Q ed E per scendere e salire, e Maiusc per andare più veloce. Su un touchscreen, un dito serve per guardarsi intorno e due dita per muoversi. Esc termina."
 },
 "nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;");

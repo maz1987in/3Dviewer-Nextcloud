@@ -116,6 +116,13 @@
 									<p>{{ t('threedviewer', 'Toggle between Perspective (realistic depth) and Orthographic (parallel lines) camera modes.') }}</p>
 								</div>
 							</div>
+							<div class="help-item">
+								<ViewerIcon class="help-icon" name="walk" :size="18" />
+								<div class="help-text">
+									<h4>{{ t('threedviewer', 'Walk') }}</h4>
+									<p>{{ t('threedviewer', 'For buildings, scans and splats: look around from inside. Drag to look around, and move with W A S D or the arrow keys, Q and E for down and up, and Shift for faster. On a touch screen, one finger looks around and two fingers move. Esc stops.') }}</p>
+								</div>
+							</div>
 						</div>
 					</section>
 

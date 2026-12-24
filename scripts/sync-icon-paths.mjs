@@ -93,6 +93,10 @@ export const ICONS = {
 	transform: 'AxisArrow',
 	vr: 'Glasses',
 	ar: 'AugmentedReality',
+	// Walk, and its card's ways to move, each turned the way it goes
+	walk: 'Walk',
+	arrow: 'ArrowUp',
+	ascend: 'ChevronDoubleUp',
 }
 
 const PACKAGE = resolve(process.cwd(), 'node_modules/vue-material-design-icons')

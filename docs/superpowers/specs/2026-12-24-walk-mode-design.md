@@ -64,6 +64,7 @@ while two models are compared.
   Auto-Rotate, the orthographic view, moving the model, and another file. Starting it turns
   Auto-Rotate, the orthographic view and the move handles off.
 - The 3D controller is hidden while walking: its ring turns the model.
+- **When its code cannot be loaded**, a message says so and nothing else changes.
 
 ## Parts
 

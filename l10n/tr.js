@@ -1311,6 +1311,19 @@ OC.L10N.register(
     "Apply the theme from these settings" : "Bu ayarlardaki temayı kullan",
     "In this browser, the full 3D Viewer uses another theme, chosen in its tools: {theme}." : "Bu tarayıcıda tam 3D Viewer, kendi araçlarında seçilen başka bir temayı kullanıyor: {theme}.",
     "Only Rhino (.3dm) models have shadows. Without them, large ones draw faster." : "Yalnızca Rhino (.3dm) modellerinin gölgeleri vardır. Gölgeler olmadan büyük modeller daha hızlı çizilir.",
-    "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer." : "Dosyalar uygulamasından açılan ön izleme temanızı, görüş alanınızı, doku kalitenizi, yakınlaştırma ve kaydırma hızınızı, yumuşak hareket ve aydınlatma ayarlarınızı kullanır. Izgara, kamera denetleyicisi, otomatik döndürme ve diğer görüntüleme ayarları yalnızca tam 3D Viewer içinde geçerlidir."
+    "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer." : "Dosyalar uygulamasından açılan ön izleme temanızı, görüş alanınızı, doku kalitenizi, yakınlaştırma ve kaydırma hızınızı, yumuşak hareket ve aydınlatma ayarlarınızı kullanır. Izgara, kamera denetleyicisi, otomatik döndürme ve diğer görüntüleme ayarları yalnızca tam 3D Viewer içinde geçerlidir.",
+    "Walk" : "Gezin",
+    "Stop walking" : "Gezinmeyi bitir",
+    "Speed" : "Hız",
+    "Move forward" : "İleri git",
+    "Move back" : "Geri git",
+    "Move left" : "Sola git",
+    "Move right" : "Sağa git",
+    "Move up" : "Yukarı çık",
+    "Move down" : "Aşağı in",
+    "Look around from inside, and move through the model" : "İçeriden etrafa bakın ve modelin içinde ilerleyin",
+    "Drag with one finger to look around, and with two to move." : "Etrafa bakmak için tek parmakla, ilerlemek için iki parmakla sürükleyin.",
+    "Drag to look around. Move with W A S D or the arrow keys, Q and E go down and up, and Shift is faster. Esc stops." : "Etrafa bakmak için sürükleyin. W A S D veya ok tuşlarıyla ilerleyin; Q ve E aşağı iner ve yukarı çıkar, Shift hızlandırır. Esc bitirir.",
+    "For buildings, scans and splats: look around from inside. Drag to look around, and move with W A S D or the arrow keys, Q and E for down and up, and Shift for faster. On a touch screen, one finger looks around and two fingers move. Esc stops." : "Binalar, taramalar ve splatlar için: içeriden etrafa bakın. Etrafa bakmak için sürükleyin; W A S D veya ok tuşlarıyla ilerleyin, aşağı inip yukarı çıkmak için Q ve E, hızlanmak için Shift tuşunu kullanın. Dokunmatik ekranda tek parmak etrafa bakar, iki parmak ilerletir. Esc bitirir."
 },
 "nplurals=2; plural=(n > 1);");

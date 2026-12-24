@@ -1311,6 +1311,19 @@ OC.L10N.register(
     "Apply the theme from these settings" : "この設定のテーマを使用",
     "In this browser, the full 3D Viewer uses another theme, chosen in its tools: {theme}." : "このブラウザーでは、フル機能の3D Viewerは、そのツールで選択された別のテーマを使用しています：{theme}",
     "Only Rhino (.3dm) models have shadows. Without them, large ones draw faster." : "影が付くのはRhino（.3dm）モデルだけです。影をなくすと、大きなモデルの描画が速くなります。",
-    "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer." : "「ファイル」から開くプレビューには、テーマ、視野角、テクスチャの品質、ズームとパンの速度、スムーズな移動、ライティングの設定が使われます。グリッド、カメラコントローラー、自動回転、その他の表示設定は、フル機能の3D Viewerでのみ適用されます。"
+    "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer." : "「ファイル」から開くプレビューには、テーマ、視野角、テクスチャの品質、ズームとパンの速度、スムーズな移動、ライティングの設定が使われます。グリッド、カメラコントローラー、自動回転、その他の表示設定は、フル機能の3D Viewerでのみ適用されます。",
+    "Walk" : "ウォーク",
+    "Stop walking" : "ウォークを終了",
+    "Speed" : "速度",
+    "Move forward" : "前へ移動",
+    "Move back" : "後ろへ移動",
+    "Move left" : "左へ移動",
+    "Move right" : "右へ移動",
+    "Move up" : "上へ移動",
+    "Move down" : "下へ移動",
+    "Look around from inside, and move through the model" : "内側から見回し、モデルの中を移動します",
+    "Drag with one finger to look around, and with two to move." : "1 本指でドラッグすると見回し、2 本指でドラッグすると移動します。",
+    "Drag to look around. Move with W A S D or the arrow keys, Q and E go down and up, and Shift is faster. Esc stops." : "ドラッグで見回します。W A S D または矢印キーで移動、Q と E で下と上へ、Shift で速くなります。Esc で終了します。",
+    "For buildings, scans and splats: look around from inside. Drag to look around, and move with W A S D or the arrow keys, Q and E for down and up, and Shift for faster. On a touch screen, one finger looks around and two fingers move. Esc stops." : "建物、スキャン、スプラット向け: 内側から見回せます。ドラッグで見回し、W A S D または矢印キーで移動、Q と E で下と上へ、Shift で速くなります。タッチスクリーンでは 1 本指で見回し、2 本指で移動します。Esc で終了します。"
 },
 "nplurals=1; plural=0;");

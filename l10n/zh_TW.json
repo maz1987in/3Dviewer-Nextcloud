@@ -1398,7 +1398,20 @@
     "Apply the theme from these settings": "使用此設定中的佈景主題",
     "In this browser, the full 3D Viewer uses another theme, chosen in its tools: {theme}.": "在此瀏覽器中，完整的 3D Viewer 使用在其工具中選擇的另一個佈景主題：{theme}。",
     "Only Rhino (.3dm) models have shadows. Without them, large ones draw faster.": "只有 Rhino（.3dm）模型有陰影。不顯示陰影時，大型模型繪製得更快。",
-    "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer.": "從「檔案」開啟的預覽會使用您的佈景主題、視野、紋理品質、縮放和平移速度、平滑移動與光照設定。格線、相機控制器、自動旋轉及其他檢視設定僅在完整的 3D Viewer 中生效。"
+    "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer.": "從「檔案」開啟的預覽會使用您的佈景主題、視野、紋理品質、縮放和平移速度、平滑移動與光照設定。格線、相機控制器、自動旋轉及其他檢視設定僅在完整的 3D Viewer 中生效。",
+    "Walk": "漫遊",
+    "Stop walking": "停止漫遊",
+    "Speed": "速度",
+    "Move forward": "向前移動",
+    "Move back": "向後移動",
+    "Move left": "向左移動",
+    "Move right": "向右移動",
+    "Move up": "向上移動",
+    "Move down": "向下移動",
+    "Look around from inside, and move through the model": "從內部環顧四周，並在模型中移動",
+    "Drag with one finger to look around, and with two to move.": "單指拖曳可環顧四周，雙指拖曳可移動。",
+    "Drag to look around. Move with W A S D or the arrow keys, Q and E go down and up, and Shift is faster. Esc stops.": "拖曳可環顧四周。使用 W A S D 或方向鍵移動，Q 和 E 下降和上升，按住 Shift 更快。Esc 停止。",
+    "For buildings, scans and splats: look around from inside. Drag to look around, and move with W A S D or the arrow keys, Q and E for down and up, and Shift for faster. On a touch screen, one finger looks around and two fingers move. Esc stops.": "適用於建築、掃描與潑濺：從內部環顧四周。拖曳可環顧四周，使用 W A S D 或方向鍵移動，Q 和 E 下降和上升，按住 Shift 更快。在觸控螢幕上，單指環顧，雙指移動。Esc 停止。"
   },
   "pluralForm": "nplurals=1; plural=0;"
 }

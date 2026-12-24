@@ -116,6 +116,7 @@
 				<!-- Slide-Out Tool Panel -->
 				<SlideOutToolPanel
 					ref="toolsPanel"
+					:walk="walk"
 					@panel-opened="toolsPanelOpen = true"
 					@panel-closed="toolsPanelOpen = false"
 					:auto-rotate="autoRotate"
@@ -197,6 +198,7 @@
 					@fit-to-view="onFitToView"
 					@toggle-auto-rotate="onToggleAutoRotate"
 					@toggle-projection="onToggleProjection"
+					@toggleWalk="onToggleWalk"
 					@copy-view-link="onCopyViewLink"
 					@copy-bookmark-link="onCopyBookmarkLink"
 					@copy-public-view-link="onCopyPublicViewLink"
@@ -284,6 +286,7 @@
 					:performance-mode="performanceMode"
 					@vue:mounted="onViewerMounted"
 					@measurement-active="measurementMode = $event"
+					@walkChanged="walk = $event"
 					@annotation-active="annotationMode = $event"
 					@comparison-active="comparisonMode = $event"
 					@print-check-active="printCheckActive = $event"
@@ -408,6 +411,8 @@ export default {
 			autoRotate: false,
 			autoRotateSpeed: 2.0,
 			cameraType: 'perspective',
+			// Whether Walk is offered for what is open, and on (useWalk)
+			walk: { offered: false, active: false },
 			// Lighting
 			ambientLightIntensity: VIEWER_CONFIG.lighting.ambient.intensity,
 			directionalLightIntensity: VIEWER_CONFIG.lighting.directional.intensity,
@@ -607,6 +612,7 @@ export default {
 		annotationMode(on) { this.makeRoomForTool(on) },
 		comparisonMode(on) { this.makeRoomForTool(on) },
 		printCheckActive(on) { this.makeRoomForTool(on) },
+		'walk.active': function(on) { this.makeRoomForTool(on) },
 		grid() { this.savePrefs() },
 		axes() { this.savePrefs() },
 		wireframe() { this.savePrefs() },
@@ -979,6 +985,22 @@ export default {
 			if (this.$refs.viewer?.cameraType) {
 				this.cameraType = this.$refs.viewer.cameraType
 			}
+		},
+
+		/** Walk needs the camera to itself, in perspective: what else uses it is turned off first. */
+		onToggleWalk() {
+			if (!this.walk.active) {
+				if (this.autoRotate) {
+					this.onToggleAutoRotate()
+				}
+				if (this.cameraType === 'orthographic') {
+					this.onToggleProjection()
+				}
+				if (this.transformGizmoActive) {
+					this.onToggleTransformGizmo()
+				}
+			}
+			this.$refs.viewer?.toggleWalk?.()
 		},
 		/**
 		 * Copy a link that reopens this file as it is shown now (utils/viewLink.js).
