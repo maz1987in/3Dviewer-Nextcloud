@@ -1128,6 +1128,7 @@ import { reportOf } from '../openscad/designs.js'
 import { problemsToast } from '../openscad/problemsToast.js'
 import { showVariant, variantsOf } from '../utils/materialVariants.js'
 import { createMetalReflections } from '../utils/metalReflections.js'
+import { createViewerLights, setAmbientIntensity, setDirectionalIntensity } from '../utils/viewerLights.js'
 import { buildViewUrl, captureViewState, cameraToScene, isUsableCamera, takeViewFromUrl } from '../utils/viewLink.js'
 import { comparisonFailed } from '../compare/comparisonFailed.js'
 import { cameraMoved, framePair, rememberClipping } from '../compare/pairCamera.js'
@@ -1240,6 +1241,8 @@ export default {
 		const splat = ref(null)
 		let splatHost = null
 		let metalReflections = null
+		// Ambient, main and fill (utils/viewerLights.js); null until the scene is there
+		let viewerLights = null
 		let unmounted = false
 		const dropSplatHost = () => {
 			splatHost?.dispose()
@@ -1560,10 +1563,8 @@ export default {
 					return
 				}
 
-				// Initialize lighting presets (pass lights array from scene)
-				// lights are stored in the scene's children; collect them after setupScene
-				const sceneLights = scene.value.children.filter(c => c.isLight)
-				lightingPresets.init(sceneLights)
+				// Initialize lighting presets
+				lightingPresets.init(viewerLights)
 
 				// Initialize bookmarks
 				bookmarksComposable.init(() => camera.camera.value, camera.controls.value, camera.toggleCameraProjection)
@@ -1719,45 +1720,18 @@ export default {
 		}
 
 		const setupLighting = () => {
-		// Ambient light - use props with config as fallback defaults
-			const lightingConfig = VIEWER_CONFIG.lighting
-			const ambientLight = new THREE.AmbientLight(
-				lightingConfig.ambient.color,
-				props.ambientLightIntensity,
-			)
-			scene.value.add(ambientLight)
-
-			// Directional light - use props with config as fallback defaults
-			const directionalLight = new THREE.DirectionalLight(
-				lightingConfig.directional.color,
-				props.directionalLightIntensity,
-			)
-			directionalLight.position.set(
-				lightingConfig.directional.position.x,
-				lightingConfig.directional.position.y,
-				lightingConfig.directional.position.z,
-			)
-			directionalLight.castShadow = lightingConfig.directional.castShadow
-			if (directionalLight.castShadow) {
-				directionalLight.shadow.mapSize.width = lightingConfig.directional.shadowMapSize
-				directionalLight.shadow.mapSize.height = lightingConfig.directional.shadowMapSize
-			}
-			scene.value.add(directionalLight)
-
-			// Point light - use config values
-			if (lightingConfig.point.enabled) {
-				const pointLight = new THREE.PointLight(
-					lightingConfig.point.color,
-					lightingConfig.point.intensity,
-					lightingConfig.point.distance,
-				)
-				pointLight.position.set(
-					lightingConfig.point.position.x,
-					lightingConfig.point.position.y,
-					lightingConfig.point.position.z,
-				)
-				scene.value.add(pointLight)
-			}
+			const { castShadow, shadowMapSize } = VIEWER_CONFIG.lighting.directional
+			viewerLights = createViewerLights({
+				ambientIntensity: props.ambientLightIntensity,
+				directionalIntensity: props.directionalLightIntensity,
+			})
+			const [, main] = viewerLights
+			main.castShadow = castShadow
+			main.shadow.mapSize.set(shadowMapSize, shadowMapSize)
+			// Without it a surface shades itself in moiré rings. Not a normalBias, which puts a
+			// surface that faces away, as many of Rhino's do, wholly in its own shadow.
+			main.shadow.bias = -0.0001
+			scene.value.add(...viewerLights)
 		}
 
 		/**
@@ -5803,23 +5777,17 @@ export default {
 
 		// Watch for ambient light intensity changes
 		watch(() => props.ambientLightIntensity, (newIntensity) => {
-			if (scene.value) {
-				const ambientLight = scene.value.children.find(child => child.isAmbientLight)
-				if (ambientLight) {
-					ambientLight.intensity = newIntensity
-					logger.info('ThreeViewer', 'Ambient light intensity updated', { intensity: newIntensity })
-				}
+			if (viewerLights) {
+				setAmbientIntensity(viewerLights, newIntensity)
+				logger.info('ThreeViewer', 'Ambient light intensity updated', { intensity: newIntensity })
 			}
 		})
 
 		// Watch for directional light intensity changes
 		watch(() => props.directionalLightIntensity, (newIntensity) => {
-			if (scene.value) {
-				const directionalLight = scene.value.children.find(child => child.isDirectionalLight)
-				if (directionalLight) {
-					directionalLight.intensity = newIntensity
-					logger.info('ThreeViewer', 'Directional light intensity updated', { intensity: newIntensity })
-				}
+			if (viewerLights) {
+				setDirectionalIntensity(viewerLights, newIntensity)
+				logger.info('ThreeViewer', 'Directional light intensity updated', { intensity: newIntensity })
 			}
 		})
 

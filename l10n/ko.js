@@ -705,7 +705,7 @@ OC.L10N.register(
     "Public link" : "공개 링크",
     "Quality" : "품질",
     "Quick actions" : "빠른 작업",
-    "Quick-switch between 5 lighting setups: Default, Studio, Outdoor, Dramatic, and Flat. Each adjusts ambient, directional, and point lights." : "5가지 조명 설정(Default, Studio, Outdoor, Dramatic, Flat)을 빠르게 전환합니다. 각 설정은 주변광, 방향광, 점광원을 조정합니다.",
+    "Change the light on the model: Default suits any model, Studio is soft light from the front, Outdoor is a high sun, Dramatic is strong light from the side that brings out relief, and Flat lights every face about the same, to compare colours." : "모델에 비치는 빛을 바꿉니다. '기본'은 모든 모델에 어울리고, '스튜디오'는 앞에서 비추는 부드러운 빛, '야외'는 높이 뜬 태양, '극적'은 요철을 돋보이게 하는 옆에서의 강한 빛이며, '균일'은 색상을 비교할 수 있도록 모든 면을 거의 똑같이 비춥니다.",
     "Radius of annotation points as a percentage of model size." : "주석 점의 반지름을 모델 크기에 대한 백분율로 지정합니다.",
     "Radius of measurement points as a percentage of model size." : "측정점의 반지름을 모델 크기에 대한 백분율로 지정합니다.",
     "Rate 3D Viewer" : "3D Viewer 평가",

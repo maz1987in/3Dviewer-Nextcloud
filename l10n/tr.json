@@ -704,7 +704,7 @@
     "Public link": "Herkese açık bağlantı",
     "Quality": "Kalite",
     "Quick actions": "Hızlı işlemler",
-    "Quick-switch between 5 lighting setups: Default, Studio, Outdoor, Dramatic, and Flat. Each adjusts ambient, directional, and point lights.": "5 aydınlatma düzeni arasında hızlıca geçiş yapın: Default, Studio, Outdoor, Dramatic ve Flat. Her biri ortam, yönlü ve nokta ışıklarını ayarlar.",
+    "Change the light on the model: Default suits any model, Studio is soft light from the front, Outdoor is a high sun, Dramatic is strong light from the side that brings out relief, and Flat lights every face about the same, to compare colours.": "Modelin üzerindeki ışığı değiştirin: Varsayılan her modele uyar, Stüdyo önden gelen yumuşak ışıktır, Dış mekan yüksekteki güneştir, Dramatik kabartmaları ortaya çıkaran güçlü yan ışıktır, Düz ise renkleri karşılaştırmak için her yüzü yaklaşık aynı aydınlatır.",
     "Radius of annotation points as a percentage of model size.": "Açıklama noktalarının model boyutunun yüzdesi olarak yarıçapı.",
     "Radius of measurement points as a percentage of model size.": "Ölçüm noktalarının model boyutunun yüzdesi olarak yarıçapı.",
     "Rate 3D Viewer": "3D Viewer uygulamasını değerlendir",

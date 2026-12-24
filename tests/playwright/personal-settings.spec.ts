@@ -63,7 +63,9 @@ async function openPreview(page: Page) {
 	await page.waitForSelector('.viewer-bottom-actions', { timeout: 30000 })
 	return page.evaluate(() => {
 		const { scene, camera, controls } = (window as any).preview
-		return { background: scene.background.getHexString(), fov: camera.fov, zoomSpeed: controls.zoomSpeed, damping: controls.enableDamping, ambient: scene.children.find((c: any) => c.isAmbientLight).intensity }
+		// In the settings' own number: the light itself is in three's units (src/utils/viewerLights.js)
+		const ambient = Math.round(scene.children.find((c: any) => c.isAmbientLight).intensity / (0.9 * Math.PI) * 100) / 100
+		return { background: scene.background.getHexString(), fov: camera.fov, zoomSpeed: controls.zoomSpeed, damping: controls.enableDamping, ambient }
 	})
 }
 
@@ -82,7 +84,7 @@ test('the preview in Files looks as the settings say', async ({ page }) => {
 	expect(height.top - height.bottom).toBeGreaterThan(1)
 })
 
-test('the preview in Files looks as it always did with nothing saved', async ({ page }) => {
+test('the preview in Files has a look of its own with nothing saved', async ({ page }) => {
 	await settings(page, [])
 	expect(await openPreview(page)).toEqual({ background: 'f0f0f0', fov: 75, zoomSpeed: 1, damping: true, ambient: 2 })
 })

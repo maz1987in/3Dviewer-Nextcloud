@@ -324,7 +324,7 @@
 								<ViewerIcon class="help-icon" name="hint" :size="18" />
 								<div class="help-text">
 									<h4>{{ t('threedviewer', 'Lighting Presets') }}</h4>
-									<p>{{ t('threedviewer', 'Quick-switch between 5 lighting setups: Default, Studio, Outdoor, Dramatic, and Flat. Each adjusts ambient, directional, and point lights.') }}</p>
+									<p>{{ t('threedviewer', 'Change the light on the model: Default suits any model, Studio is soft light from the front, Outdoor is a high sun, Dramatic is strong light from the side that brings out relief, and Flat lights every face about the same, to compare colours.') }}</p>
 								</div>
 							</div>
 							<div class="help-item">

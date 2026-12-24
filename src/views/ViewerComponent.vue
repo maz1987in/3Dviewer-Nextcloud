@@ -1442,14 +1442,7 @@ export default {
 				this.updateProgress(true, 30, this.t('threedviewer', 'Setting up lighting...'), '', false)
 
 				// Use composable for lighting setup
-				this.sceneComposable.setupLighting({
-					ambientColor: 0x404040,
-					ambientIntensity: 2,
-					directionalColor: 0xffffff,
-					directionalIntensity: 1,
-					directionalPosition: { x: 1, y: 1, z: 1 },
-					directionalShadows: false, // Match our original settings
-				})
+				this.sceneComposable.setupLighting()
 				this.applySettings(this.camera)
 
 				// Load model

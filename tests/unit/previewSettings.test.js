@@ -6,12 +6,15 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { VIEWER_CONFIG } from '../../src/config/viewer-config.js'
 import { applyPreviewSettings } from '../../src/utils/previewSettings.js'
+import { createViewerLights } from '../../src/utils/viewerLights.js'
+
+const [{ intensity: AMBIENT }, { intensity: DIRECTIONAL }] = createViewerLights({ ambientIntensity: 1, directionalIntensity: 1 })
 
 /** The preview as ViewerComponent makes it */
 function preview() {
 	const scene = new THREE.Scene()
 	scene.background = new THREE.Color(0xf0f0f0)
-	scene.add(new THREE.AmbientLight(0x404040, 2), new THREE.DirectionalLight(0xffffff, 1))
+	scene.add(...createViewerLights())
 	const camera = new THREE.PerspectiveCamera(75, 1, 0.1, 1000)
 	const controls = new OrbitControls(camera, document.createElement('div'))
 	controls.enableDamping = true
@@ -25,8 +28,9 @@ const look = ({ scene, camera, controls }) => ({
 	zoomSpeed: controls.zoomSpeed,
 	panSpeed: controls.panSpeed,
 	damping: controls.enableDamping,
-	ambient: scene.children.find((c) => c.isAmbientLight).intensity,
-	directional: scene.children.find((c) => c.isDirectionalLight).intensity,
+	// In the numbers of the settings
+	ambient: scene.children.find((c) => c.isAmbientLight).intensity / AMBIENT,
+	directional: scene.children.find((c) => c.isDirectionalLight).intensity / DIRECTIONAL,
 	textures: VIEWER_CONFIG.textureOptimization.quality,
 })
 const applied = (settings) => {
@@ -60,7 +64,7 @@ test.each([
 	['the automatic theme', { theme: { mode: 'auto' } }],
 	['settings of the full viewer alone', { grid: { visible: true }, performance: { enableAntialiasing: false }, animation: { autoRotate: { enabled: true } } }],
 	['values that are none', { theme: { mode: 'sepia' }, camera: { fov: null }, interaction: { zoomSpeed: 'fast', enableDamping: null }, lighting: { ambient: [] }, textureOptimization: { quality: 'toString' } }],
-])('with %s saved, the preview looks as it always did', (_label, settings) => {
+])('with %s saved, the preview has its own look', (_label, settings) => {
 	expect(applied(settings)).toEqual(OWN)
 })
 

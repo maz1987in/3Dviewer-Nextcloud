@@ -9,6 +9,7 @@ import { disposeObject } from '../utils/three-utils.js'
 import { logger } from '../utils/logger.js'
 import { throttle } from '../utils/mathHelpers.js'
 import { clearRaycastCache } from '../utils/modelScaleUtils.js'
+import { createViewerLights } from '../utils/viewerLights.js'
 import { VIEWER_CONFIG } from '../config/viewer-config.js'
 
 export function useScene() {
@@ -104,7 +105,7 @@ export function useScene() {
 
 	/**
 	 * Setup scene lighting
-	 * @param {object} options - Lighting options
+	 * @param {object} options - Lighting options, see createViewerLights
 	 */
 	const setupLighting = (options = {}) => {
 		if (!scene.value) return
@@ -113,76 +114,12 @@ export function useScene() {
 		lights.value.forEach(light => {
 			scene.value.remove(toRaw(light))
 		})
-		lights.value = []
-
-		// Use config values with optional overrides
-		const lightingConfig = VIEWER_CONFIG.lighting
-
-		// Ambient light
-		const ambientLight = new THREE.AmbientLight(
-			options.ambientColor ?? lightingConfig.ambient.color,
-			options.ambientIntensity ?? lightingConfig.ambient.intensity,
-		)
-		scene.value.add(ambientLight)
-		lights.value.push(ambientLight)
-
-		// Directional light
-		const directionalLight = new THREE.DirectionalLight(
-			options.directionalColor ?? lightingConfig.directional.color,
-			options.directionalIntensity ?? lightingConfig.directional.intensity,
-		)
-		directionalLight.position.set(
-			options.directionalPosition?.x ?? lightingConfig.directional.position.x,
-			options.directionalPosition?.y ?? lightingConfig.directional.position.y,
-			options.directionalPosition?.z ?? lightingConfig.directional.position.z,
-		)
-		directionalLight.castShadow = options.directionalShadows ?? lightingConfig.directional.castShadow
-
-		if (directionalLight.castShadow) {
-			directionalLight.shadow.mapSize.width = options.shadowMapSize ?? lightingConfig.directional.shadowMapSize
-			directionalLight.shadow.mapSize.height = options.shadowMapSize ?? lightingConfig.directional.shadowMapSize
-			directionalLight.shadow.camera.near = options.shadowCameraNear ?? lightingConfig.directional.shadowCameraNear
-			directionalLight.shadow.camera.far = options.shadowCameraFar ?? lightingConfig.directional.shadowCameraFar
-			directionalLight.shadow.camera.left = options.shadowCameraLeft ?? lightingConfig.directional.shadowCameraLeft
-			directionalLight.shadow.camera.right = options.shadowCameraRight ?? lightingConfig.directional.shadowCameraRight
-			directionalLight.shadow.camera.top = options.shadowCameraTop ?? lightingConfig.directional.shadowCameraTop
-			directionalLight.shadow.camera.bottom = options.shadowCameraBottom ?? lightingConfig.directional.shadowCameraBottom
-		}
-
-		scene.value.add(directionalLight)
-		lights.value.push(directionalLight)
-
-		// Point light
-		if (options.pointLight !== false && lightingConfig.point.enabled) {
-			const pointLight = new THREE.PointLight(
-				options.pointColor ?? lightingConfig.point.color,
-				options.pointIntensity ?? lightingConfig.point.intensity,
-				options.pointDistance ?? lightingConfig.point.distance,
-			)
-			pointLight.position.set(
-				options.pointPosition?.x ?? lightingConfig.point.position.x,
-				options.pointPosition?.y ?? lightingConfig.point.position.y,
-				options.pointPosition?.z ?? lightingConfig.point.position.z,
-			)
-			scene.value.add(pointLight)
-			lights.value.push(pointLight)
-		}
-
-		// Hemisphere light
-		if (options.hemisphereLight || lightingConfig.hemisphere.enabled) {
-			const hemisphereLight = new THREE.HemisphereLight(
-				options.hemisphereSkyColor ?? lightingConfig.hemisphere.skyColor,
-				options.hemisphereGroundColor ?? lightingConfig.hemisphere.groundColor,
-				options.hemisphereIntensity ?? lightingConfig.hemisphere.intensity,
-			)
-			scene.value.add(hemisphereLight)
-			lights.value.push(hemisphereLight)
-		}
-
-		logger.info('useScene', 'Lighting setup complete', {
-			lightCount: lights.value.length,
-			shadows: directionalLight.castShadow,
+		lights.value = createViewerLights(options)
+		lights.value.forEach(light => {
+			scene.value.add(toRaw(light))
 		})
+
+		logger.info('useScene', 'Lighting setup complete', { lightCount: lights.value.length })
 	}
 
 	/**
@@ -227,10 +164,6 @@ export function useScene() {
 				let helper = null
 				if (rawLight instanceof THREE.DirectionalLight) {
 					helper = new THREE.DirectionalLightHelper(rawLight, 1)
-				} else if (rawLight instanceof THREE.PointLight) {
-					helper = new THREE.PointLightHelper(rawLight, 1)
-				} else if (rawLight instanceof THREE.HemisphereLight) {
-					helper = new THREE.HemisphereLightHelper(rawLight, 1)
 				}
 
 				if (helper) {

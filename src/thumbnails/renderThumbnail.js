@@ -6,7 +6,7 @@
 /**
  * Fixed-look thumbnail renderer. Every thumbnail, whether made in the viewer or in a
  * background worker, goes through here so they all look the same: transparent
- * background, the default lighting preset and the viewer's default camera framing.
+ * background, the same lights and the viewer's default camera framing.
  *
  * Runs in a Web Worker as well as on the main thread, so it must not touch `document`
  * or `window`, and imports only plain-data config modules (not viewer-config.js) and
@@ -23,7 +23,7 @@ import {
 	WebGLRenderer,
 } from 'three'
 import { DEFAULT_CAMERA_FOV } from '../config/cameraDefaults.js'
-import { LIGHT_LAYOUT, LIGHTING_PRESETS } from '../config/lightingPresets.js'
+import { LIGHT_LAYOUT, THUMBNAIL_LIGHTS } from '../config/lightingPresets.js'
 import { createMetalReflections } from '../utils/metalReflections.js'
 import { isFlatDrawing } from '../drawings/drawing.js'
 import { withOwnDisplayState } from '../utils/ownDisplayState.js'
@@ -36,38 +36,30 @@ export { EmptyModelError }
 const DEFAULT_SIZE = 512
 const PNG = 'image/png'
 /**
- * How much stronger the lights are than the viewer's. Three's lights are in physical units,
- * where a white surface facing a light of intensity 1 shows 1/π of it. In the viewer's scene
- * that is a matter of taste; a small picture of a plain grey model all but vanished on the
- * dark theme. At π, a surface facing the light shows its own colour. MeshRenderer.php draws
- * the server's thumbnails under the same light.
+ * How much stronger the lights are than their numbers. Three's lights are in physical units,
+ * where a white surface facing a light of intensity 1 shows 1/π of it. At π, a surface facing
+ * the light shows its own colour. MeshRenderer.php draws the server's thumbnails under the
+ * same light.
  */
 const LIGHT_STRENGTH = Math.PI
 
 /**
- * How bright the room metals reflect is. Under lamps this strong a brighter one turns a white
- * model flat, and to glTF a model that names no material is white metal. MeshRenderer.php has
- * the same room.
- */
-const REFLECTION_STRENGTH = 0.25
-
-/**
- * Add the default lighting preset to a scene.
+ * Add the thumbnails' lights to a scene.
  *
  * @param {THREE.Scene} scene - Scene to light
  */
 function addDefaultLights(scene) {
-	const preset = LIGHTING_PRESETS.default
+	const { ambient, directional, point } = THUMBNAIL_LIGHTS
 
-	scene.add(new AmbientLight(LIGHT_LAYOUT.ambientColor, preset.ambient.intensity * LIGHT_STRENGTH))
+	scene.add(new AmbientLight(LIGHT_LAYOUT.ambientColor, ambient.intensity * LIGHT_STRENGTH))
 
-	const directional = new DirectionalLight(LIGHT_LAYOUT.directionalColor, preset.directional.intensity * LIGHT_STRENGTH)
-	directional.position.set(preset.directional.x, preset.directional.y, preset.directional.z)
-	scene.add(directional)
+	const main = new DirectionalLight(LIGHT_LAYOUT.directionalColor, directional.intensity * LIGHT_STRENGTH)
+	main.position.set(directional.x, directional.y, directional.z)
+	scene.add(main)
 
-	const point = new PointLight(LIGHT_LAYOUT.pointColor, preset.point.intensity * LIGHT_STRENGTH, LIGHT_LAYOUT.pointDistance)
-	point.position.set(LIGHT_LAYOUT.pointPosition.x, LIGHT_LAYOUT.pointPosition.y, LIGHT_LAYOUT.pointPosition.z)
-	scene.add(point)
+	const back = new PointLight(LIGHT_LAYOUT.directionalColor, point.intensity * LIGHT_STRENGTH, point.distance)
+	back.position.set(point.x, point.y, point.z)
+	scene.add(back)
 }
 
 /**
@@ -142,7 +134,7 @@ export async function renderThumbnail(object3D, { canvas, size = DEFAULT_SIZE, f
 	const originalParent = object3D.parent
 	const originalIndex = originalParent ? originalParent.children.indexOf(object3D) : -1
 	const scene = new Scene()
-	const reflections = createMetalReflections(REFLECTION_STRENGTH)
+	const reflections = createMetalReflections()
 	let moved = false
 	// A splat is drawn by Spark, after its sort for the camera (splats/sparkHost.js)
 	const splat = Boolean(object3D.userData?.tdvSplat)
@@ -198,7 +190,7 @@ export async function renderThumbnail(object3D, { canvas, size = DEFAULT_SIZE, f
 			camera.updateMatrixWorld()
 
 			if (!splat) {
-				// Dimmer than the viewer's, which a live model gets back
+				// The room of a renderer of its own; a live model gets the viewer's back
 				const takeAway = reflections.apply(object3D)
 				try {
 					if (facing) {

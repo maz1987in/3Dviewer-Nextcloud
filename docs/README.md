@@ -350,7 +350,7 @@ Switch between camera projection modes:
 - **Toggle control**: Can be hidden/shown as needed
 
 #### Lighting
-- **Multi-light setup**: Ambient + directional + hemisphere lights
+- **Multi-light setup**: A main light, a weaker one from the other side, and ambient light; see `src/utils/viewerLights.js`
 - **Shadow mapping**: Enabled for realistic depth perception
 - **Performance aware**: Adjusts based on device capabilities
 

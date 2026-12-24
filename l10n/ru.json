@@ -704,7 +704,7 @@
     "Public link": "Общедоступная ссылка",
     "Quality": "Качество",
     "Quick actions": "Быстрые действия",
-    "Quick-switch between 5 lighting setups: Default, Studio, Outdoor, Dramatic, and Flat. Each adjusts ambient, directional, and point lights.": "Быстрое переключение между 5 схемами освещения: Default, Studio, Outdoor, Dramatic и Flat. Каждая настраивает рассеянный, направленный и точечный свет.",
+    "Change the light on the model: Default suits any model, Studio is soft light from the front, Outdoor is a high sun, Dramatic is strong light from the side that brings out relief, and Flat lights every face about the same, to compare colours.": "Меняет свет на модели: «По умолчанию» подходит для любой модели, «Студия» — мягкий свет спереди, «Улица» — высокое солнце, «Драматичное» — сильный свет сбоку, который подчёркивает рельеф, а «Ровное» освещает все грани примерно одинаково, чтобы сравнивать цвета.",
     "Radius of annotation points as a percentage of model size.": "Радиус точек аннотаций в процентах от размера модели.",
     "Radius of measurement points as a percentage of model size.": "Радиус точек измерений в процентах от размера модели.",
     "Rate 3D Viewer": "Оценить 3D Viewer",

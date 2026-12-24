@@ -8,6 +8,7 @@
  */
 
 import { THEME_SETTINGS, usableSettings, VIEWER_CONFIG } from '../config/viewer-config.js'
+import { setAmbientIntensity, setDirectionalIntensity } from './viewerLights.js'
 
 const QUALITIES = ['original', 'high', 'medium', 'low']
 
@@ -17,7 +18,7 @@ const QUALITIES = ['original', 'high', 'medium', 'low']
  *
  * @param {object} settings - The user's saved settings
  * @param {object} viewer - What they are applied to
- * @param {object} viewer.scene - THREE.Scene, with its lights directly in it
+ * @param {object} viewer.scene - THREE.Scene, with createViewerLights' directly in it
  * @param {?object} viewer.camera - THREE.PerspectiveCamera; null once it was placed for the
  *   field of view it has
  * @param {object} viewer.controls - Its OrbitControls
@@ -41,12 +42,12 @@ export function applyPreviewSettings(settings, { scene, camera, controls }) {
 		controls.enableDamping = interaction.enableDamping
 	}
 
-	for (const child of scene.children) {
-		if (child.isAmbientLight) {
-			child.intensity = lighting?.ambient?.intensity ?? child.intensity
-		} else if (child.isDirectionalLight) {
-			child.intensity = lighting?.directional?.intensity ?? child.intensity
-		}
+	const lights = scene.children.filter((child) => child.isLight)
+	if (lighting?.ambient?.intensity !== undefined) {
+		setAmbientIntensity(lights, lighting.ambient.intensity)
+	}
+	if (lighting?.directional?.intensity !== undefined) {
+		setDirectionalIntensity(lights, lighting.directional.intensity)
 	}
 
 	// Read where a loader's textures are made (textureOptimizer.js). Files stays open for

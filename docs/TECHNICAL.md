@@ -277,9 +277,8 @@ this.scene = new THREE.Scene();
 this.camera = new THREE.PerspectiveCamera(75, aspect, 0.1, 1000);
 this.renderer = new THREE.WebGLRenderer({ antialias: true });
 
-// Lighting setup
-const ambientLight = new THREE.AmbientLight(0x404040, 0.6);
-const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+// Lighting setup, the same in both viewers (utils/viewerLights.js): ambient, main and fill
+scene.add(...createViewerLights({ ambientIntensity, directionalIntensity }));
 ```
 
 **Model Loading:**
@@ -779,7 +778,7 @@ const {
   fog,                // ref<THREE.Fog | null>
   grid,               // ref<THREE.GridHelper | null>
   axes,               // ref<THREE.AxesHelper | null>
-  lights,             // ref<{ ambient, directional, hemisphere }>
+  lights,             // ref<[ambient, main, fill]>
   helpers,            // ref<{ directional }>
   
   // Methods
