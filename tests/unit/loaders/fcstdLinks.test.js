@@ -7,6 +7,7 @@
  */
 import { Box3, Vector3 } from 'three'
 import FcstdLoader from '../../../src/loaders/types/fcstd.js'
+import { facesOf } from '../../../src/loaders/brepFaces.js'
 import { getOcct } from '../../../src/loaders/occt-runtime.js'
 import { fileProperties } from '../../../src/utils/fileProperties.js'
 import { documentXml, fcstd, guiDocumentXml, occtBox, placementXml } from '../helpers/freecadDocument.js'
@@ -117,7 +118,10 @@ test('a shape linked many times is read once', async () => {
 
 	expect(read).toHaveBeenCalledTimes(1)
 	expect(placed(object3D).map(([, [x]]) => x)).toEqual([0, 20, 40, 60])
-	expect(new Set(object3D.children.map((body) => body.children[0].geometry)).size).toBe(1)
+	const shapes = new Set(object3D.children.map((body) => body.children[0].geometry))
+	expect(shapes.size).toBe(1)
+	// Its faces, whose borders are drawn as its edges
+	expect(facesOf([...shapes][0])).not.toBeNull()
 })
 
 test('a document of nothing but links does not draw the hidden originals and steps', async () => {

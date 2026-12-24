@@ -7,6 +7,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { flatResult, readOcct } from '../../../src/cad/occtReader.js'
+import { facesOf } from '../../../src/loaders/brepFaces.js'
 import { buildGroupFromOccResult } from '../../../src/loaders/occt-runtime.js'
 import { occtBox } from '../helpers/freecadDocument.js'
 
@@ -27,6 +28,7 @@ const drawn = (root) => {
 		normal: [...node.geometry.attributes.normal.array],
 		index: [...node.geometry.index.array],
 		groups: node.geometry.groups,
+		faces: [...facesOf(node.geometry)],
 		colours: [node.material].flat().map((material) => material.color.toArray()),
 	}))
 	return meshes
@@ -43,7 +45,9 @@ it('holds every number in a typed array, and lists each buffer once to hand over
 	expect(mesh.index).toBeInstanceOf(Uint16Array)
 	expect(mesh.runs).toEqual([{ colour: RED, count: 30 }, { colour: BLUE, count: 6 }])
 	expect([...mesh.index.slice(-6)]).toEqual(box.meshes[0].index.array.slice(12, 18))
-	expect(transfer).toEqual([mesh.position.buffer, mesh.index.buffer])
+	// Each corner's face, for the edges between them
+	expect(mesh.faceOf).toBeInstanceOf(Uint32Array)
+	expect(transfer).toEqual([mesh.position.buffer, mesh.index.buffer, mesh.faceOf.buffer])
 	// Nothing of OCCT's own lists is left to be copied
 	expect(JSON.stringify(result)).not.toContain('brep_faces')
 })
@@ -86,6 +90,7 @@ it('draws the same model from what it sends as from what OCCT gave', async () =>
 
 	const before = drawn(buildGroupFromOccResult(occt.ReadStepFile(bytes, null), 'test', 'STEP'))
 	expect(before.length).toBeGreaterThan(5)
+	before.forEach(({ faces }) => expect(Math.max(...faces)).toBeGreaterThan(1))
 	expect(drawn(buildGroupFromOccResult(sent, 'test', 'STEP'))).toEqual(before)
 	// Handed over, not copied
 	expect(result.meshes[0].position).toHaveLength(0)

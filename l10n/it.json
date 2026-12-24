@@ -1498,7 +1498,10 @@
     "Not shown at its real size: the scale is {scale}.": "Non mostrato a grandezza reale: la scala è {scale}.",
     "Left stick: move. Right stick: turn.": "Levetta sinistra: spostati. Levetta destra: girati.",
     "Stick: move and turn.": "Levetta: spostati e girati.",
-    "Press B or Y to leave VR.": "Premi B o Y per uscire dalla VR."
+    "Press B or Y to leave VR.": "Premi B o Y per uscire dalla VR.",
+    "Edges": "Spigoli",
+    "Draw the outlines of each part over its shading. CAD files (STEP, IGES, BREP and FreeCAD) open with them.": "Disegna i contorni di ogni parte sopra la sua ombreggiatura. I file CAD (STEP, IGES, BREP e FreeCAD) si aprono con i contorni visibili.",
+    "This model is too large for its edges to be drawn.": "Questo modello è troppo grande per disegnarne gli spigoli."
   },
   "pluralForm": "nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;"
 }

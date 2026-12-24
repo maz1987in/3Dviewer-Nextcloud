@@ -1408,7 +1408,10 @@
     "Not shown at its real size: the scale is {scale}.": "未按实际尺寸显示：比例为 {scale}。",
     "Left stick: move. Right stick: turn.": "左摇杆：移动。右摇杆：转向。",
     "Stick: move and turn.": "摇杆：移动和转向。",
-    "Press B or Y to leave VR.": "按 B 或 Y 退出 VR。"
+    "Press B or Y to leave VR.": "按 B 或 Y 退出 VR。",
+    "Edges": "边线",
+    "Draw the outlines of each part over its shading. CAD files (STEP, IGES, BREP and FreeCAD) open with them.": "在着色之上绘制每个零件的轮廓线。CAD 文件（STEP、IGES、BREP 和 FreeCAD）打开时会显示轮廓线。",
+    "This model is too large for its edges to be drawn.": "此模型过大，无法绘制其边线。"
   },
   "pluralForm": "nplurals=1; plural=0;"
 }

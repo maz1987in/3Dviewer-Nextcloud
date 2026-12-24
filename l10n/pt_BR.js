@@ -1319,6 +1319,9 @@ OC.L10N.register(
     "Not shown at its real size: the scale is {scale}." : "Não exibido em tamanho real: a escala é {scale}.",
     "Left stick: move. Right stick: turn." : "Analógico esquerdo: mover. Analógico direito: girar.",
     "Stick: move and turn." : "Analógico: mover e girar.",
-    "Press B or Y to leave VR." : "Pressione B ou Y para sair da RV."
+    "Press B or Y to leave VR." : "Pressione B ou Y para sair da RV.",
+    "Edges" : "Arestas",
+    "Draw the outlines of each part over its shading. CAD files (STEP, IGES, BREP and FreeCAD) open with them." : "Desenha os contornos de cada peça sobre o sombreamento. Arquivos CAD (STEP, IGES, BREP e FreeCAD) abrem com eles.",
+    "This model is too large for its edges to be drawn." : "Este modelo é grande demais para que suas arestas sejam desenhadas."
 },
 "nplurals=3; plural=(n == 0 || n == 1) ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;");

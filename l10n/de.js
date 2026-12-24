@@ -1319,6 +1319,9 @@ OC.L10N.register(
     "Not shown at its real size: the scale is {scale}." : "Nicht in Originalgröße dargestellt: Der Maßstab ist {scale}.",
     "Left stick: move. Right stick: turn." : "Linker Stick: bewegen. Rechter Stick: drehen.",
     "Stick: move and turn." : "Stick: bewegen und drehen.",
-    "Press B or Y to leave VR." : "Drücke B oder Y, um VR zu beenden."
+    "Press B or Y to leave VR." : "Drücke B oder Y, um VR zu beenden.",
+    "Edges" : "Kanten",
+    "Draw the outlines of each part over its shading. CAD files (STEP, IGES, BREP and FreeCAD) open with them." : "Zeichnet die Umrisse jedes Teils über seine Schattierung. CAD-Dateien (STEP, IGES, BREP und FreeCAD) werden damit geöffnet.",
+    "This model is too large for its edges to be drawn." : "Dieses Modell ist zu groß, um seine Kanten zu zeichnen."
 },
 "nplurals=2; plural=(n != 1);");

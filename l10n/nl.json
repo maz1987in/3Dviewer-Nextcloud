@@ -1453,7 +1453,10 @@
     "Not shown at its real size: the scale is {scale}.": "Niet op ware grootte weergegeven: de schaal is {scale}.",
     "Left stick: move. Right stick: turn.": "Linkerstick: bewegen. Rechterstick: draaien.",
     "Stick: move and turn.": "Stick: bewegen en draaien.",
-    "Press B or Y to leave VR.": "Druk op B of Y om VR af te sluiten."
+    "Press B or Y to leave VR.": "Druk op B of Y om VR af te sluiten.",
+    "Edges": "Randen",
+    "Draw the outlines of each part over its shading. CAD files (STEP, IGES, BREP and FreeCAD) open with them.": "Tekent de omtrek van elk onderdeel over de schaduwweergave. CAD-bestanden (STEP, IGES, BREP en FreeCAD) worden hiermee geopend.",
+    "This model is too large for its edges to be drawn.": "Dit model is te groot om de randen te tekenen."
   },
   "pluralForm": "nplurals=2; plural=(n != 1);"
 }

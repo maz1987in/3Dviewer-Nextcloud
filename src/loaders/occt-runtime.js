@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { flatMesh } from '../cad/occtReader.js'
+import { rememberFaces } from './brepFaces.js'
 import { noGeometry, unreadable } from '../utils/error-handler.js'
 import { logger } from '../utils/logger.js'
 
@@ -139,6 +140,7 @@ function buildMesh(occMesh, index, loaderName, materialOf) {
 	}
 	if (!flat.normal) geometry.computeVertexNormals()
 	geometry.computeBoundingBox()
+	rememberFaces(geometry, flat.faceOf)
 
 	const drawn = flat.runs.map((run) => materialOf(run.colour))
 	const mesh = new THREE.Mesh(geometry, drawn.length === 1 ? drawn[0] : drawn)

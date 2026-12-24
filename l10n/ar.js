@@ -1319,6 +1319,9 @@ OC.L10N.register(
     "Not shown at its real size: the scale is {scale}." : "غير معروض بحجمه الحقيقي: المقياس {scale}.",
     "Left stick: move. Right stick: turn." : "العصا اليسرى: التحرك. العصا اليمنى: الدوران.",
     "Stick: move and turn." : "العصا: التحرك والدوران.",
-    "Press B or Y to leave VR." : "اضغط على B أو Y للخروج من الواقع الافتراضي."
+    "Press B or Y to leave VR." : "اضغط على B أو Y للخروج من الواقع الافتراضي.",
+    "Edges" : "الحواف",
+    "Draw the outlines of each part over its shading. CAD files (STEP, IGES, BREP and FreeCAD) open with them." : "رسم حدود كل جزء فوق تظليله. تُفتح ملفات CAD (‏STEP وIGES وBREP وFreeCAD) والحواف ظاهرة فيها.",
+    "This model is too large for its edges to be drawn." : "هذا النموذج أكبر من أن تُرسم حوافه."
 },
 "nplurals=6; plural=n==0?0:n==1?1:n==2?2:n%100>=3 && n%100<=10?3:n%100>=11 && n%100<=99?4:5;");

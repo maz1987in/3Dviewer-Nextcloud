@@ -48,6 +48,7 @@ export const ICONS = {
 	recenter: 'CrosshairsGps',
 	rotateMode: 'Autorenew',
 	wireframe: 'VectorSquare',
+	edges: 'CubeOutline',
 	animationPause: 'Pause',
 	animationPlay: 'Play',
 	autoRotate: 'Autorenew',

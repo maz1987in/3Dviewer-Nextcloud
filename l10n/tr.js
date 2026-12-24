@@ -1319,6 +1319,9 @@ OC.L10N.register(
     "Not shown at its real size: the scale is {scale}." : "Gerçek boyutunda gösterilmiyor: ölçek {scale}.",
     "Left stick: move. Right stick: turn." : "Sol çubuk: hareket et. Sağ çubuk: dön.",
     "Stick: move and turn." : "Çubuk: hareket et ve dön.",
-    "Press B or Y to leave VR." : "VR kipinden çıkmak için B veya Y düğmesine basın."
+    "Press B or Y to leave VR." : "VR kipinden çıkmak için B veya Y düğmesine basın.",
+    "Edges" : "Kenarlar",
+    "Draw the outlines of each part over its shading. CAD files (STEP, IGES, BREP and FreeCAD) open with them." : "Her parçanın ana hatlarını gölgelendirmesinin üzerine çizer. CAD dosyaları (STEP, IGES, BREP ve FreeCAD) bunlarla açılır.",
+    "This model is too large for its edges to be drawn." : "Bu model, kenarları çizilemeyecek kadar büyük."
 },
 "nplurals=2; plural=(n > 1);");

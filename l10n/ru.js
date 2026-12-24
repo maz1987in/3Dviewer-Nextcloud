@@ -1319,6 +1319,9 @@ OC.L10N.register(
     "Not shown at its real size: the scale is {scale}." : "Показано не в реальном размере: масштаб {scale}.",
     "Left stick: move. Right stick: turn." : "Левый стик: движение. Правый стик: поворот.",
     "Stick: move and turn." : "Стик: движение и поворот.",
-    "Press B or Y to leave VR." : "Нажмите B или Y, чтобы выйти из VR."
+    "Press B or Y to leave VR." : "Нажмите B или Y, чтобы выйти из VR.",
+    "Edges" : "Рёбра",
+    "Draw the outlines of each part over its shading. CAD files (STEP, IGES, BREP and FreeCAD) open with them." : "Рисует контуры каждой детали поверх её закраски. Файлы САПР (STEP, IGES, BREP и FreeCAD) открываются с ними.",
+    "This model is too large for its edges to be drawn." : "Эта модель слишком велика, чтобы нарисовать её рёбра."
 },
 "nplurals=4; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : n%10==0 || (n%10>=5 && n%10<=9) || (n%100>=11 && n%100<=14)? 2 : 3);");

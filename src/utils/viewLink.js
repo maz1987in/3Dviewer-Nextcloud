@@ -75,6 +75,8 @@ const isVector = (v) => Array.isArray(v) && v.length === 3 && v.every((n) => isN
  * @property {{position: number[], target: number[], zoom: number, projection: ('perspective'|'orthographic')}} [camera] - missing from a link that only names a note
  * @property {string} [renderMode] - one of RENDER_MODES
  * @property {boolean} [wireframe]
+ * @property {boolean} [edges] - whether the model's edges are drawn; missing from an older link,
+ *   which leaves it to the reader's own choice
  * @property {string} [lighting] - a key of LIGHTING_PRESETS
  * @property {number} [variant] - the number of the model's variant showing (utils/materialVariants.js);
  *   left out for the file's own look
@@ -141,6 +143,9 @@ export function encodeView(view) {
 	}
 	if (view.renderMode !== undefined) out.r = view.renderMode
 	if (view.wireframe !== undefined) out.w = view.wireframe ? 1 : 0
+	if (view.edges !== undefined) {
+		out.b = view.edges ? 1 : 0
+	}
 	if (view.lighting !== undefined) out.l = view.lighting
 	if (view.variant !== undefined) out.m = view.variant
 	if (view.clipping) {
@@ -337,6 +342,9 @@ export function decodeView(raw) {
 
 	if (RENDER_MODES.includes(data.r)) view.renderMode = data.r
 	if (data.w === 0 || data.w === 1) view.wireframe = data.w === 1
+	if (data.b === 0 || data.b === 1) {
+		view.edges = data.b === 1
+	}
 	if (typeof data.l === 'string' && Object.prototype.hasOwnProperty.call(LIGHTING_PRESETS, data.l)) view.lighting = data.l
 	if (Number.isInteger(data.m) && data.m >= 0 && data.m < MAX_VARIANTS) view.variant = data.m
 	const clipping = decodeClipping(data.k)
@@ -496,6 +504,7 @@ export function isUsableCamera(position, target, box) {
  * @param {object} [state.model] - the model's root object, which the camera is held relative to
  * @param {string} state.renderMode
  * @param {boolean} state.wireframe
+ * @param {boolean} [state.edges] - whether the model's edges are drawn
  * @param {string} state.lightingPreset
  * @param {?number} [state.variant] - the number of the model's variant showing; null for the file's own look
  * @param {{isActive: boolean, mode: string, axis: string, position: number, flipped: boolean, boxOffsets: object}} state.clipping
@@ -509,13 +518,16 @@ export function isUsableCamera(position, target, box) {
  * @param {?object} [state.design] - an OpenSCAD design's settings that differ from the file
  * @return {ViewState|null} null without a camera
  */
-export function captureViewState({ camera, controls, model, renderMode, wireframe, lightingPreset, variant = null, clipping, exploded, highlightedNoteId, pointCloud = null, parts = null, chosen = null, comparison = null, design = null }) {
+export function captureViewState({ camera, controls, model, renderMode, wireframe, edges, lightingPreset, variant = null, clipping, exploded, highlightedNoteId, pointCloud = null, parts = null, chosen = null, comparison = null, design = null }) {
 	if (!camera?.position || !controls?.target) return null
 	const view = {
 		camera: cameraFromScene(camera, controls, model),
 		renderMode,
 		wireframe: !!wireframe,
 		lighting: lightingPreset,
+	}
+	if (edges !== undefined) {
+		view.edges = edges
 	}
 	if (variant !== null) view.variant = variant
 	if (clipping?.isActive) {
@@ -547,11 +559,11 @@ export function captureViewState({ camera, controls, model, renderMode, wirefram
  * of a view is about.
  *
  * @param {ViewState} view
- * @return {ViewState} its camera, its variant, its hidden parts and a design's settings,
+ * @return {ViewState} its camera, its edges, its variant, its hidden parts and a design's settings,
  *   which a public page has a Customize panel for
  */
-export function publicView({ camera, variant, parts, design }) {
-	return { camera, ...(variant !== undefined ? { variant } : {}), ...(parts ? { parts } : {}), ...(design ? { design } : {}) }
+export function publicView({ camera, edges, variant, parts, design }) {
+	return { camera, ...(edges !== undefined ? { edges } : {}), ...(variant !== undefined ? { variant } : {}), ...(parts ? { parts } : {}), ...(design ? { design } : {}) }
 }
 
 /**

@@ -1543,7 +1543,10 @@
     "Not shown at its real size: the scale is {scale}.": "Nie pokazano w rzeczywistym rozmiarze: skala wynosi {scale}.",
     "Left stick: move. Right stick: turn.": "Lewy drążek: ruch. Prawy drążek: obrót.",
     "Stick: move and turn.": "Drążek: ruch i obrót.",
-    "Press B or Y to leave VR.": "Naciśnij B lub Y, aby wyjść z VR."
+    "Press B or Y to leave VR.": "Naciśnij B lub Y, aby wyjść z VR.",
+    "Edges": "Krawędzie",
+    "Draw the outlines of each part over its shading. CAD files (STEP, IGES, BREP and FreeCAD) open with them.": "Rysuje kontury każdej części na jej cieniowaniu. Pliki CAD (STEP, IGES, BREP i FreeCAD) otwierają się z konturami.",
+    "This model is too large for its edges to be drawn.": "Ten model jest za duży, aby narysować jego krawędzie."
   },
   "pluralForm": "nplurals=4; plural=(n==1 ? 0 : (n%10>=2 && n%10<=4) && (n%100<12 || n%100>14) ? 1 : n!=1 && (n%10>=0 && n%10<=1) || (n%10>=5 && n%10<=9) || (n%100>=12 && n%100<=14) ? 2 : 3);"
 }

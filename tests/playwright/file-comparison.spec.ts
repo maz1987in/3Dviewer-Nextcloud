@@ -249,3 +249,31 @@ test('while a file loads, its name and a way out are shown; leaving says nothing
 	await expect(page.locator('.toast.error').filter({ hasText: slow })).toHaveCount(0)
 	await expect(page.locator('.comparison-controls')).toHaveCount(0)
 })
+
+/** How many models have their edges drawn (src/edges/modelEdges.js). */
+const outlined = (page: Page) => page.evaluate(() => {
+	const viewer = (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer
+	return viewer.scene.children.filter((child: any) => child.name === 'model-edges').length
+})
+
+test('with Edges on, the compared model has its edges too, but not as Overlay\'s ghost', async ({ page }) => {
+	await mockFiles(page, [{ name: 'other.stl', id: 7801, body: stlBox([0, 0, 0], [50, 40, 20]) }])
+	const { errors } = await openViewer(page, server.url, { id: 6001, name: 'plate.stl', body: stlBox([0, 0, 0], [60, 40, 20]) })
+	await page.locator('.slide-out-panel').getByRole('switch', { name: 'Edges', exact: true }).click()
+	await expect.poll(() => outlined(page)).toBe(1)
+
+	await pick(page, 'other.stl')
+	await expect(page.locator('.diff-table')).toBeVisible()
+	await expect.poll(() => outlined(page)).toBe(2)
+	// Laid on this one, the other file is shown as Overlay's ghost
+	await page.getByRole('button', { name: 'Align' }).click()
+	const overlay = page.getByRole('button', { name: 'Overlay' })
+	await expect(overlay).toHaveAttribute('aria-pressed', 'true', { timeout: 15000 })
+	await expect.poll(() => outlined(page)).toBe(1)
+	await overlay.click()
+	await expect.poll(() => outlined(page)).toBe(2)
+
+	await comparisonButton(page).click()
+	await expect.poll(() => outlined(page)).toBe(1)
+	expect(errors).toEqual([])
+})

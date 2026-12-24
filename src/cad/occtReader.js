@@ -3,6 +3,7 @@
  * from. Plain data in and out, and no three.js: the CAD worker runs this, as does the page
  * where no worker will start.
  */
+import { faceOfVertices } from '../loaders/brepFaces.js'
 import { paintResult, trianglesByColour } from '../loaders/occtColours.js'
 import { readProducts } from '../loaders/stepProducts.js'
 import { logger } from '../utils/logger.js'
@@ -53,7 +54,7 @@ function productsOf(bytes) {
 export function flatResult(read) {
 	const meshes = Array.isArray(read?.meshes) ? read.meshes.map(flatMesh) : []
 	const transfer = meshes
-		.flatMap(({ position, normal, index }) => [position, normal, index])
+		.flatMap(({ position, normal, index, faceOf }) => [position, normal, index, faceOf])
 		.filter(Boolean)
 		.map((array) => array.buffer)
 	return { result: { success: Boolean(read?.success), root: read?.root ?? null, meshes }, transfer }
@@ -61,14 +62,14 @@ export function flatResult(read) {
 
 /**
  * @param {object} mesh - A mesh as OCCT returns it
- * @return {{name: string, position: ?Float32Array, normal: ?Float32Array, index: ?(Uint16Array|Uint32Array), runs: {colour: ?number[], count: number}[]}}
- *   Its points, null when it has none; and its triangles' corners in one run a colour, with
- *   how many corners each run has
+ * @return {{name: string, position: ?Float32Array, normal: ?Float32Array, index: ?(Uint16Array|Uint32Array), faceOf: ?Uint32Array, runs: {colour: ?number[], count: number}[]}}
+ *   Its points, null when it has none; the face each is on (faceOfVertices); and its
+ *   triangles' corners in one run a colour, with how many corners each run has
  */
 export function flatMesh(mesh) {
 	const position = mesh.attributes?.position?.array
 	if (!position?.length) {
-		return { name: mesh.name, position: null, normal: null, index: null, runs: [] }
+		return { name: mesh.name, position: null, normal: null, index: null, faceOf: null, runs: [] }
 	}
 	const normal = mesh.attributes.normal?.array
 	const corners = mesh.index?.array
@@ -88,6 +89,7 @@ export function flatMesh(mesh) {
 		position: Float32Array.from(position),
 		normal: normal?.length === position.length ? Float32Array.from(normal) : null,
 		index,
+		faceOf: faceOfVertices(mesh, position.length / 3),
 		runs: runs.map(({ colour, index: { length } }) => ({ colour, count: length })),
 	}
 }

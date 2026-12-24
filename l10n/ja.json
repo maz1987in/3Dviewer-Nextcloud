@@ -1408,7 +1408,10 @@
     "Not shown at its real size: the scale is {scale}.": "実寸ではありません。縮尺は{scale}です。",
     "Left stick: move. Right stick: turn.": "左スティック：移動。右スティック：回転。",
     "Stick: move and turn.": "スティック：移動と回転。",
-    "Press B or Y to leave VR.": "BまたはYを押すとVRを終了します。"
+    "Press B or Y to leave VR.": "BまたはYを押すとVRを終了します。",
+    "Edges": "エッジ",
+    "Draw the outlines of each part over its shading. CAD files (STEP, IGES, BREP and FreeCAD) open with them.": "各パーツの輪郭線を陰影の上に描画します。CADファイル（STEP、IGES、BREP、FreeCAD）は輪郭線付きで開きます。",
+    "This model is too large for its edges to be drawn.": "このモデルは大きすぎるため、エッジを描画できません。"
   },
   "pluralForm": "nplurals=1; plural=0;"
 }

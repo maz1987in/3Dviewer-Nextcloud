@@ -1408,7 +1408,10 @@
     "Not shown at its real size: the scale is {scale}.": "실제 크기가 아닙니다. 축척은 {scale}입니다.",
     "Left stick: move. Right stick: turn.": "왼쪽 스틱: 이동. 오른쪽 스틱: 회전.",
     "Stick: move and turn.": "스틱: 이동 및 회전.",
-    "Press B or Y to leave VR.": "VR을 종료하려면 B 또는 Y를 누르십시오."
+    "Press B or Y to leave VR.": "VR을 종료하려면 B 또는 Y를 누르십시오.",
+    "Edges": "모서리",
+    "Draw the outlines of each part over its shading. CAD files (STEP, IGES, BREP and FreeCAD) open with them.": "각 부품의 윤곽선을 음영 위에 그립니다. CAD 파일(STEP, IGES, BREP, FreeCAD)은 윤곽선이 표시된 상태로 열립니다.",
+    "This model is too large for its edges to be drawn.": "이 모델은 너무 커서 모서리를 그릴 수 없습니다."
   },
   "pluralForm": "nplurals=1; plural=0;"
 }
