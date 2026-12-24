@@ -586,7 +586,7 @@ class FileController extends BaseController
         // First, add all folders that contain files
         foreach ($files as $file) {
             $folderPath = $file->getFolderPath();
-            if (empty($folderPath)) {
+            if ($folderPath === '') {
                 // Root level files - we don't show root as a folder (see homeFiles)
                 continue;
             } else {
@@ -596,7 +596,7 @@ class FileController extends BaseController
                 $currentPath = '';
 
                 foreach ($pathParts as $part) {
-                    if (empty($part)) {
+                    if ($part === '') {
                         continue;
                     }
                     $currentPath = $currentPath === '' ? $part : $currentPath . '/' . $part;
@@ -623,7 +623,7 @@ class FileController extends BaseController
             }
 
             $folderPath = $file->getFolderPath();
-            if (empty($folderPath)) {
+            if ($folderPath === '') {
                 // Root level files - skip (we don't show root as a folder)
                 continue;
             } else {
@@ -663,7 +663,7 @@ class FileController extends BaseController
      */
     private function addFileToFolder(array &$tree, string $folderPath, array $file): void
     {
-        if (empty($folderPath)) {
+        if ($folderPath === '') {
             // Root files - we don't add them to tree anymore
             return;
         }
@@ -674,7 +674,7 @@ class FileController extends BaseController
         $index = 0;
 
         foreach ($pathParts as $part) {
-            if (empty($part)) {
+            if ($part === '') {
                 $index++;
                 continue;
             }

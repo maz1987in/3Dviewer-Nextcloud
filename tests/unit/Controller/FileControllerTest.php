@@ -317,13 +317,14 @@ class FileControllerTest extends TestCase
     }
 
     /** @param array<string, string> $params */
-    private function listing(array $params): mixed
+    private function listing(array $params, \OCA\ThreeDViewer\Db\FileIndex ...$more): mixed
     {
         $this->request->method('getParam')->willReturnCallback(static fn (string $key, mixed $default = null): mixed => $params[$key] ?? $default);
         $this->fileIndexMapper->method('getFilesByUser')->willReturn([
             self::indexed(1, '', 'home.stl'),
             self::indexed(2, 'parts', 'gear.stl'),
             self::indexed(3, '', 'home.png'),
+            ...$more,
         ]);
 
         return (new FileController(
@@ -350,6 +351,17 @@ class FileControllerTest extends TestCase
         $this->assertSame(['parts'], array_column($data['folders'], 'path'));
         $this->assertSame(['home.stl'], array_column($data['files'], 'name'));
         $this->assertSame('', $data['files'][0]['folder_path']);
+    }
+
+    /** PHP takes the name for nothing at all. */
+    public function testAFolderNamedZeroIsInTheTree(): void
+    {
+        $folders = $this->listing(['sort' => 'folders'], self::indexed(4, '0', 'zero.stl'), self::indexed(5, '0/0', 'deep.stl'));
+
+        $this->assertSame(['parts', '0'], array_column($folders, 'path'));
+        $this->assertSame(['zero.stl'], array_column($folders[1]['files'], 'name'));
+        $this->assertSame(['0/0'], array_column($folders[1]['children'], 'path'));
+        $this->assertSame(['deep.stl'], array_column($folders[1]['children'][0]['files'], 'name'));
     }
 
     /** What other clients read since the first version */
