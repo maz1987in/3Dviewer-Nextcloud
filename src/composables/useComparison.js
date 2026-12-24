@@ -242,7 +242,8 @@ export function useComparison() {
 	 * @param {string} filename - Its name
 	 * @param {string} extension - Its lower-case extension
 	 * @param {?string} dirPath - The folder it is in
-	 * @param {AbortSignal} signal - Ends the downloads when the comparison is cancelled
+	 * @param {AbortSignal} signal - Ends the downloads when the comparison is cancelled: it then
+	 *   rejects, and the file is not fetched again on its own
 	 * @return {Promise<?{mainFile: File, dependencies: File[]}>} Null for a single-file
 	 *   format, or when the supporting files could not be gathered
 	 */

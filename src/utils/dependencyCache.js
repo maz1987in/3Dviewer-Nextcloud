@@ -27,14 +27,18 @@ let cacheStats = {
 const sizes = new Map()
 let sizesBeingRead = null
 
+/** How the keys began while entries had no version: none of those is of use any more. */
+const UNVERSIONED_PREFIX = 'dep_'
+
 /**
- * Generate cache key from file ID and filename
+ * Generate cache key from file ID and filename. The version is not part of it, so that a
+ * file's newer content takes the place of the older.
  * @param {number} fileId - File ID
  * @param {string} filename - Filename
  * @return {string} Cache key
  */
 export function generateCacheKey(fileId, filename) {
-	return `dep_${fileId}_${filename.toLowerCase()}`
+	return `file_${fileId}_${filename.toLowerCase()}`
 }
 
 /**
@@ -175,9 +179,10 @@ export async function initCache() {
 /**
  * Get cached entry
  * @param {string} cacheKey - Cache key
+ * @param {string} version - The file's version on the server now: an entry of another is of no use
  * @return {Promise<object|null>} Cached entry or null
  */
-export async function getCached(cacheKey) {
+export async function getCached(cacheKey, version) {
 	if (!cacheEnabled || !isInitialized) {
 		return null
 	}
@@ -193,6 +198,13 @@ export async function getCached(cacheKey) {
 				const entry = request.result
 
 				if (!entry) {
+					cacheStats.misses++
+					resolve(null)
+					return
+				}
+
+				if (entry.version !== version) {
+					logger.info('DependencyCache', 'Cache entry is of another version', { cacheKey })
 					cacheStats.misses++
 					resolve(null)
 					return
@@ -268,7 +280,7 @@ export async function setCached(cacheKey, data, options = {}) {
 			size: data.size,
 			timestamp: now,
 			expiresAt,
-			etag: data.etag || null,
+			version: data.version,
 		}
 
 		// Check cache size limit
@@ -339,8 +351,8 @@ export async function removeCached(cacheKey) {
 }
 
 /**
- * Clear expired cache entries
- * @return {Promise<number>} Number of entries removed
+ * Clear expired cache entries, and those kept before entries had a version
+ * @return {Promise<number>} Number of expired entries removed
  */
 export async function clearExpired() {
 	if (!cacheEnabled || !isInitialized) {
@@ -352,6 +364,8 @@ export async function clearExpired() {
 		const now = Date.now()
 		const tx = database.transaction(['dependencies'], 'readwrite')
 		const store = tx.objectStore('dependencies')
+		// Told by their keys, so that none has to be read to find out
+		store.delete(window.IDBKeyRange.bound(UNVERSIONED_PREFIX, `${UNVERSIONED_PREFIX}\uffff`))
 		const index = store.index('expiresAt')
 		// Only those already expired: a cursor over the rest would read all their bytes
 		const request = index.openCursor(window.IDBKeyRange.upperBound(now, true))

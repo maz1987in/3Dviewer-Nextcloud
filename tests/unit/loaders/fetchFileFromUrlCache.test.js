@@ -1,7 +1,7 @@
 /**
  * Files served from the dependency cache are marked, so a thumbnail capture can refuse
- * them: the cache is keyed by file id and name, not version, and a thumbnail is kept for
- * good once stored.
+ * them: the cache knows a file's version by its date and size only, and a thumbnail is kept
+ * for good once stored.
  */
 import { fetchFileFromUrl } from '../../../src/loaders/multiFileHelpers.js'
 import { getCached } from '../../../src/utils/dependencyCache.js'
@@ -28,7 +28,7 @@ describe('fetchFileFromUrl', () => {
 		getCached.mockResolvedValue({ data: new ArrayBuffer(4), mimeType: 'model/mtl', expired: false })
 		global.fetch = jest.fn()
 
-		const file = await fetchFileFromUrl('/file/7', 'chair.mtl', 'model/mtl', { fileId: 7 })
+		const file = await fetchFileFromUrl('/file/7', 'chair.mtl', 'model/mtl', { fileId: 7, version: '1000-4' })
 
 		expect(file._fromCache).toBe(true)
 		expect(global.fetch).not.toHaveBeenCalled()
@@ -42,7 +42,7 @@ describe('fetchFileFromUrl', () => {
 			arrayBuffer: async () => new ArrayBuffer(4),
 		}))
 
-		const file = await fetchFileFromUrl('/file/7', 'chair.mtl', 'model/mtl', { fileId: 7 })
+		const file = await fetchFileFromUrl('/file/7', 'chair.mtl', 'model/mtl', { fileId: 7, version: '1000-4' })
 
 		expect(file._fromCache).toBeUndefined()
 	})

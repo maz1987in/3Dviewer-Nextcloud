@@ -24,6 +24,8 @@ export function usePerformance() {
 	const shadows = ref(true)
 	const pixelRatio = ref(1)
 	const maxPixelRatio = ref(2)
+	// Whether Auto draws less sharply than it chose for this device (reduceAutoQuality)
+	const autoQualityReduced = ref(false)
 	const lodEnabled = ref(true)
 	const frustumCulling = ref(true)
 	const occlusionCulling = ref(false)
@@ -183,6 +185,17 @@ export function usePerformance() {
 		})
 	}
 
+	const applyLowSettings = () => {
+		antialias.value = false
+		shadows.value = false
+		pixelRatio.value = 0.5
+		lodEnabled.value = true
+		frustumCulling.value = true
+		occlusionCulling.value = false
+		targetFPS.value = 30
+		autoOptimize.value = false
+	}
+
 	/**
 	 * Set performance mode
 	 * @param {string} mode - Performance mode ('low', 'balanced', 'high', 'ultra', 'auto')
@@ -202,18 +215,12 @@ export function usePerformance() {
 		}
 
 		performanceMode.value = mode
+		autoQualityReduced.value = false
 
 		// Apply mode-specific settings
 		switch (mode) {
 		case 'low':
-			antialias.value = false
-			shadows.value = false
-			pixelRatio.value = 0.5
-			lodEnabled.value = true
-			frustumCulling.value = true
-			occlusionCulling.value = false
-			targetFPS.value = 30
-			autoOptimize.value = false
+			applyLowSettings()
 			break
 		case 'balanced':
 			antialias.value = true
@@ -341,6 +348,27 @@ export function usePerformance() {
 			pixelRatio: renderer.getPixelRatio(),
 			shadows: renderer.shadowMap.enabled,
 		})
+	}
+
+	/**
+	 * Draw one step less sharply in Auto, for a model that draws slowly: first a pixel ratio
+	 * of 1, then what Low has. The mode stays Auto, and choosing any mode undoes it.
+	 *
+	 * @param {THREE.WebGLRenderer} renderer - WebGL renderer
+	 * @return {boolean} False when there is no lower step, or the mode is not Auto
+	 */
+	const reduceAutoQuality = (renderer) => {
+		if (performanceMode.value !== 'auto' || pixelRatio.value <= 0.5) {
+			return false
+		}
+		if (pixelRatio.value > 1) {
+			pixelRatio.value = 1
+		} else {
+			applyLowSettings()
+		}
+		autoQualityReduced.value = true
+		applyPerformanceSettings(renderer)
+		return true
 	}
 
 	/**
@@ -716,6 +744,7 @@ export function usePerformance() {
 		shadows,
 		pixelRatio,
 		maxPixelRatio,
+		autoQualityReduced,
 		lodEnabled,
 		frustumCulling,
 		occlusionCulling,
@@ -748,6 +777,7 @@ export function usePerformance() {
 		// Methods
 		initPerformance,
 		setPerformanceMode,
+		reduceAutoQuality,
 		applyPerformanceSettings,
 		startPerformanceMonitoring,
 		updatePerformanceMetrics,

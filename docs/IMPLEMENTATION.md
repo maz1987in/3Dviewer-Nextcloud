@@ -389,7 +389,7 @@ Implemented IndexedDB-based caching for multi-file model dependencies to improve
 
 #### Cache Architecture
 - **Storage**: IndexedDB for persistent client-side storage
-- **Key Strategy**: File path + modification time for cache invalidation
+- **Key Strategy**: File id + filename, with the modification time and size compared on read for cache invalidation
 - **Size Management**: Configurable limits with LRU eviction
 - **Expiration**: Automatic cleanup of expired entries
 
@@ -401,20 +401,9 @@ Implemented IndexedDB-based caching for multi-file model dependencies to improve
 #### Technical Implementation
 ```javascript
 // Cache operations
-const getCachedFile = async (path, mtime) => {
-  const key = `${path}:${mtime}`
-  const cached = await db.get(key)
-  return cached && !isExpired(cached) ? cached.data : null
-}
-
-const setCachedFile = async (path, mtime, data) => {
-  const key = `${path}:${mtime}`
-  await db.put(key, {
-    data,
-    timestamp: Date.now(),
-    size: data.byteLength
-  })
-}
+const key = generateCacheKey(fileId, filename)
+const cached = await getCached(key, version) // null for another version, or an expired one
+await setCached(key, { fileId, filename, data, mimeType, size, version })
 ```
 
 ### Performance Impact

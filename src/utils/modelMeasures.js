@@ -13,7 +13,7 @@
 
 import * as THREE from 'three'
 
-// Skip watertightness detection above this triangle count per mesh (edge map is O(n))
+// Skip watertightness detection above this triangle count per mesh (24 bytes a triangle)
 export const WATERTIGHT_MAX_TRIANGLES = 500000
 
 /**
@@ -193,7 +193,8 @@ export const computeMeshStats = (mesh) => {
 	const matrix = mesh.matrixWorld
 
 	const index = geo.index
-	const triCount = index ? index.count / 3 : pos.count / 3
+	// Whole triangles, as they are drawn: a file can end in the middle of one
+	const triCount = Math.floor((index ? index.count : pos.count) / 3)
 
 	const vA = new THREE.Vector3()
 	const vB = new THREE.Vector3()
@@ -205,13 +206,15 @@ export const computeMeshStats = (mesh) => {
 	let area = 0
 	let signedVolume = 0
 
-	// Edge map for watertightness — only meaningful for indexed geometry
-	// and only built when mesh is below the size cap.
+	// Edges for watertightness — only meaningful for indexed geometry
+	// and only listed when mesh is below the size cap. One number an edge, the same from
+	// either side: sorted, an edge's uses are neighbours, which counts them several times
+	// faster than a map of a large mesh's edges would.
 	const canCheckWatertight = !!index && triCount <= WATERTIGHT_MAX_TRIANGLES
-	const edgeMap = canCheckWatertight ? new Map() : null
+	const edges = canCheckWatertight ? new Float64Array(triCount * 3) : null
+	let edgeCount = 0
 	const addEdge = (u, v) => {
-		const key = u < v ? `${u}|${v}` : `${v}|${u}`
-		edgeMap.set(key, (edgeMap.get(key) || 0) + 1)
+		edges[edgeCount++] = u < v ? u * pos.count + v : v * pos.count + u
 	}
 
 	for (let i = 0; i < triCount; i++) {
@@ -240,7 +243,7 @@ export const computeMeshStats = (mesh) => {
 		cross.crossVectors(vB, vC)
 		signedVolume += vA.dot(cross) / 6
 
-		if (edgeMap) {
+		if (edges) {
 			addEdge(iA, iB)
 			addEdge(iB, iC)
 			addEdge(iC, iA)
@@ -250,12 +253,17 @@ export const computeMeshStats = (mesh) => {
 	result.surfaceArea = area
 	result.volume = Math.abs(signedVolume)
 
-	if (edgeMap) {
+	if (edges) {
+		edges.sort()
 		let boundary = 0
 		let nonManifold = 0
-		for (const count of edgeMap.values()) {
-			if (count === 1) boundary++
-			else if (count > 2) nonManifold++
+		for (let start = 0, end; start < edgeCount; start = end) {
+			end = start + 1
+			while (end < edgeCount && edges[end] === edges[start]) {
+				end++
+			}
+			if (end - start === 1) boundary++
+			else if (end - start > 2) nonManifold++
 		}
 		result.boundaryEdges = boundary
 		result.nonManifoldEdges = nonManifold
