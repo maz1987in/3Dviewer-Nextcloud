@@ -12,7 +12,8 @@
 import { parseDxf } from './dxfEntities.js'
 import { isModel, readModel } from './dxfSolidModel.js'
 import { drawingFonts } from './drawingFonts.js'
-import { LineTypeScene, readLineTypedPrimitives } from './lineTypes.js'
+import { DrawingScene } from './drawingScene.js'
+import { readLineTypedPrimitives } from './lineTypes.js'
 import { readDxfText } from './dxfText.js'
 
 /** `$INSUNITS`, in millimetres per unit; a file that names none has 0, or no value. */
@@ -46,7 +47,7 @@ const CURVES = Object.freeze({ arcTessellationAngle: 5 * Math.PI / 180, minArcTe
  *   lines and triangles, and the pattern of each line type they are drawn in
  */
 async function layOut(dxf, modelOnly, fonts) {
-	const scene = new LineTypeScene({ sceneOptions: { ...CURVES, suppressPaperSpace: modelOnly } })
+	const scene = new DrawingScene({ sceneOptions: { ...CURVES, suppressPaperSpace: modelOnly } })
 	await scene.Build(dxf, fonts && fonts.map((font) => async () => font))
 	const primitives = [...readLineTypedPrimitives(scene)]
 	const lineTypes = new Map()

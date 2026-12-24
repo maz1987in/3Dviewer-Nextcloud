@@ -15,6 +15,7 @@ import { CatmullRomCurve3, Vector3 } from 'three'
 import log from 'loglevel'
 import { MTextFormatParser } from 'dxf-viewer/src/MTextFormatParser.js'
 import DxfParser from 'dxf-viewer/src/parser/DxfParser.js'
+import Attribute from 'dxf-viewer/src/parser/entities/attribute.js'
 import Polyline from 'dxf-viewer/src/parser/entities/polyline.js'
 import { declareLayers, settleHeader } from './dxfConventions.js'
 
@@ -66,6 +67,37 @@ class MeshPolyline {
 
 }
 MeshPolyline.ForEntityName = 'POLYLINE'
+
+/**
+ * ATTRIB, read up to the text object that one of several lines holds (group 101): the
+ * object's groups have the attribute's codes and other meanings.
+ */
+class PlainAttribute {
+
+	constructor() {
+		this.reader = new Attribute()
+	}
+
+	parseEntity(scanner, curr) {
+		const next = scanner.next
+		scanner.next = function() {
+			let group = next.call(this)
+			if (group.code === 101) {
+				while (group.code !== 0) {
+					group = next.call(this)
+				}
+			}
+			return group
+		}
+		try {
+			return this.reader.parseEntity(scanner, curr)
+		} finally {
+			delete scanner.next
+		}
+	}
+
+}
+PlainAttribute.ForEntityName = 'ATTRIB'
 
 /**
  * An INSERT of rows and columns, as one insert for each copy.
@@ -158,6 +190,7 @@ function inDrawnTerms(entities) {
 export function parseDxf(text) {
 	const parser = new DxfParser()
 	parser.registerEntityHandler(MeshPolyline)
+	parser.registerEntityHandler(PlainAttribute)
 	const dxf = parser.parseSync(text)
 	if (!dxf?.entities && !dxf?.blocks) {
 		throw new Error('No ENTITIES section')
