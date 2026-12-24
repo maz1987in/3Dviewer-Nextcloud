@@ -43,18 +43,21 @@ read well either way.
 
 - Fits asked for before the link's camera is set, and still waiting for their frame, are dropped.
   So the camera needs no frames to pass first, and no frame shows Overlay's framing.
+- The fit is made once, in the same step, before the link's camera: a link does not hold how far
+  an orthographic camera draws, and the fit sets it.
 - It is set after Overlay and before Changes, which moves no camera.
 - A link whose camera cannot be used keeps the fit, as before.
 
 ### 4. The splat formats
 
 `.ksplat` and `.sog` in the README and `appinfo/info.xml`, and pictures for the four splat formats like
-those of the other types. The counts already include them.
+those of the other types. The counts left them out: 50 extensions, 36 formats.
 
 ### 5. Again as WebM
 
 - When recording as MP4 fails, or gives nothing, the turn is recorded again in the next format
-  that is not MP4, and the page remembers it: the next video starts in that one.
+  that is not MP4, and the page remembers it: the next video as large starts in that one. A
+  smaller one tries MP4 again, since an encoder often fails for the size.
 - Only for the recorder's own failures. One stopped by the reader or by hiding the page, or a
   frame that cannot be drawn, ends as before.
 - Without WebM either, the error is shown as before.

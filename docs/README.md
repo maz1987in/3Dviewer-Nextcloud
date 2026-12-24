@@ -33,7 +33,7 @@ A comprehensive 3D model viewer application for Nextcloud that supports multiple
 ## ✨ Features
 
 ### Core Capabilities
-- **Multi-format support**: 48 extensions across 34 formats, from meshes (GLB, GLTF, OBJ, STL, PLY, FBX, 3MF, USDZ, USD…) to CAD (STEP, IGES, BREP, FreeCAD) and DXF and DWG drawings, OpenSCAD designs, BIM (IFC, dotbim, Rhino 3DM), G-code, point clouds (LAS, LAZ, E57, PCD, XYZ) and Gaussian splats; the full list is in the [main README](../README.md#-supported-formats)
+- **Multi-format support**: 50 extensions across 36 formats, from meshes (GLB, GLTF, OBJ, STL, PLY, FBX, 3MF, USDZ, USD…) to CAD (STEP, IGES, BREP, FreeCAD) and DXF and DWG drawings, OpenSCAD designs, BIM (IFC, dotbim, Rhino 3DM), G-code, point clouds (LAS, LAZ, E57, PCD, XYZ) and Gaussian splats; the full list is in the [main README](../README.md#-supported-formats)
 - **Dynamic grid system**: Automatically adapts to model size and position
 - **Model comparison**: Load a second model or an earlier version of the file, position side-by-side or overlay it, align it on the open model, and colour where they differ; scans compare too, with each other or with their CAD model
 - **Measurement and annotations**: Distance and angle measurements and text notes, saved with the model as shared notes
