@@ -19,7 +19,12 @@
 						:title="item.label"
 						:href="index < breadcrumbItems.length - 1 ? `#breadcrumb-${index}` : null"
 						:disable-drop="true"
-						@click="handleBreadcrumbClick(index, item, $event)" />
+						@click="handleBreadcrumbClick(index, item, $event)">
+						<!-- Drawn in the text's colour: Nextcloud's own is a picture for the page's theme -->
+						<template v-if="index === 0" #icon>
+							<HomeIcon :size="20" />
+						</template>
+					</NcBreadcrumb>
 				</NcBreadcrumbs>
 				<!-- View Toggle (always show in breadcrumb area) -->
 				<div v-if="showViewToggle" class="view-toggle">
@@ -443,6 +448,7 @@ import { NcEmptyContent, NcBreadcrumbs, NcBreadcrumb } from '@nextcloud/vue'
 import FileIcon from 'vue-material-design-icons/File.vue'
 import FileTypeIcon from 'vue-material-design-icons/FileCode.vue'
 import CalendarIcon from 'vue-material-design-icons/Calendar.vue'
+import HomeIcon from 'vue-material-design-icons/Home.vue'
 import FolderHierarchy from './FileBrowser/FolderHierarchy.vue'
 import axios from '@nextcloud/axios'
 import { generateUrl } from '@nextcloud/router'
@@ -459,6 +465,7 @@ export default {
 		FileIcon,
 		FileTypeIcon,
 		CalendarIcon,
+		HomeIcon,
 		FolderHierarchy,
 	},
 	props: {
@@ -1319,7 +1326,9 @@ export default {
 	/* The path is Nextcloud's own buttons, in the page's colours: with the viewer's theme set
 	   to the other one, the folder's name was as dark as what it lies on */
 	--color-main-text: var(--tdv-color-text);
+	--color-text-maxcontrast: var(--tdv-color-text-secondary);
 	--color-background-hover: var(--tdv-color-hover-bg);
+	--color-background-dark: var(--tdv-color-hover-bg);
 
 	border-bottom: 1px solid var(--tdv-color-border);
 	background: var(--tdv-color-surface-sunken);
