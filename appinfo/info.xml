@@ -8,7 +8,7 @@
 
 **Why people use it**
 
-- 📂 **Every common 3D format.** 34 formats and 48 file extensions: GLB/glTF, OBJ, STL, 3MF, FBX, PLY, USDZ/USD, STEP, IGES, IFC, Rhino 3DM, FreeCAD, DXF and DWG drawings, OpenSCAD, point clouds, splats, G-code and more.
+- 📂 **Every common 3D format.** 36 formats and 50 file extensions: GLB/glTF, OBJ, STL, 3MF, FBX, PLY, USDZ/USD, STEP, IGES, IFC, Rhino 3DM, FreeCAD, DXF and DWG drawings, OpenSCAD, point clouds, splats, G-code and more.
 - 🖼️ **Thumbnails in Files.** Models get a preview while you browse a folder, and a 3D tab in the sidebar shows their size, triangles, parts and materials.
 - 🔗 **Share and embed.** Public links open in the viewer, link previews show in Talk, Text, Deck and Collectives, and an admin can allow embedding a model on another website.
 - 📝 **Review with your team.** Notes and measurements are saved with the model, with replies, @mentions, notifications and resolve/reopen.
@@ -23,7 +23,7 @@
 - **Drawings:** DXF and DWG, with their layers, text, dimensions and hatches; measuring snaps to corners and the centres of circles
 - **BIM and architecture:** IFC, dotbim (.bim), Rhino (.3dm)
 - **Scans:** LAS, LAZ, E57, PCD, XYZ and PLY point clouds, coloured by colour, height, intensity or classification
-- **Gaussian splats:** .splat, .spz and splat .ply, the photo-real captures phone apps make
+- **Gaussian splats:** .splat, .spz, .ksplat, .sog and splat .ply, the photo-real captures phone apps make
 - **G-code:** .gcode, .bgcode, .gco, .nc, .acode, .g, .gx, .g3drem, .makerbot, .thing, drawn as toolpaths layer by layer, in a slicer's colours, and sliced .gcode.3mf with every plate
 - **Compression:** Draco geometry and KTX2/Basis textures
 

@@ -300,7 +300,7 @@
 			</template>
 			<div class="stats-row">
 				<span class="stats-label">{{ t('threedviewer', 'Size') }}</span>
-				<span class="stats-value">{{ sizeText }}</span>
+				<span class="stats-value"><bdi dir="ltr">{{ sizeText }}</bdi></span>
 			</div>
 			<p class="stats-note">
 				{{ sizeNote }}

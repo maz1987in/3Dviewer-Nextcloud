@@ -22,6 +22,7 @@
  */
 
 import { Matrix4 } from 'three'
+import { withOwnPlace } from '../compare/openPlace.js'
 import { withOwnMaterials } from './materialStandIns.js'
 import { withOwnVariant } from './materialVariants.js'
 import { withViewerHiddenShown } from './viewerHidden.js'
@@ -47,19 +48,20 @@ export function withOwnDisplayState(root, fn) {
 /**
  * Run `fn` with the model as an export writes it. Every format agrees on this: the
  * model's own materials, in the variant showing, and its parts together however Exploded view has moved them,
- * but placed where the user put it with the transform gizmo and in the pose its
- * animation is in. STL, OBJ and PLY, and Send to Slicer's copies of them, are written
+ * but placed where the user put it with the transform gizmo, not where Compare stands it
+ * beside another model, and in the pose its animation is in. STL, OBJ and PLY, and Send to Slicer's copies of them, are written
  * inside this; GLB, USDZ and 3MF are written asynchronously, so the viewer sets the
  * render mode and the explosion aside for them instead (`useRenderMode` and
  * `useExplodedView`'s `suspend`), and GLB and USDZ write a copy with the materials' own
- * values (`exportInput` in useExport.js), which comes to the same.
+ * values (`exportInput` in useExport.js), which comes to the same. Compare's shift is taken
+ * off for those where each reads the model (`withOwnPlace`), so nothing moves on screen.
  *
  * @param {THREE.Object3D} root - The model
  * @param {Function} fn - A single synchronous exporter `parse()`
  * @return {*} What `fn` returns
  */
 export function withExportState(root, fn) {
-	return withOwnMaterials(root, () => withOwnMaterialProps(root, () => withViewerHiddenShown(root, () => withPartsTogether(root, fn))))
+	return withOwnMaterials(root, () => withOwnMaterialProps(root, () => withViewerHiddenShown(root, () => withOwnPlace(root, () => withPartsTogether(root, fn)))))
 }
 
 // Three.js is Y-up; STL and every slicer are Z-up: (x, y, z) → (x, −z, y). A turn, not

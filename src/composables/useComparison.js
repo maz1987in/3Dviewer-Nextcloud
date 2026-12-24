@@ -775,7 +775,7 @@ export function useComparison() {
 		const open = toRaw(root)
 		// Hidden with the comparison bar's button, it is shown again all the same
 		const visible = openPlace?.root === open ? openPlace.visible : open.visible
-		openPlace = { ...placeOf(open), visible }
+		openPlace = Object.assign(placeOf(open), { visible })
 	}
 
 	/**

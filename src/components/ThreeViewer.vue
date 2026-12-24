@@ -1130,7 +1130,7 @@ import { showVariant, variantsOf } from '../utils/materialVariants.js'
 import { createMetalReflections } from '../utils/metalReflections.js'
 import { buildViewUrl, captureViewState, cameraToScene, isUsableCamera, takeViewFromUrl } from '../utils/viewLink.js'
 import { comparisonFailed } from '../compare/comparisonFailed.js'
-import { framePair, rememberClipping } from '../compare/pairCamera.js'
+import { cameraMoved, framePair, rememberClipping } from '../compare/pairCamera.js'
 import { linkedComparison, comparedPath, applyLinkedComparison } from '../utils/linkedComparison.js'
 import { firstDrawn } from '../utils/modelScaleUtils.js'
 import { useLightingPresets } from '../composables/useLightingPresets.js'
@@ -4035,7 +4035,9 @@ export default {
 			const value = diffLength(millimetres)
 			const size = Math.abs(value)
 			const sign = signed && size > 0 ? (value > 0 ? '+' : '−') : ''
-			return `${sign}${displayNumber(changeDigits(size))} ${statsUnitSuffix.value}`
+			const written = `${sign}${displayNumber(changeDigits(size))} ${statsUnitSuffix.value}`
+			// Set in a sentence: marked left to right, a right-to-left one leaves the sign before the number
+			return sign ? `\u2066${written}\u2069` : written
 		}
 
 		// The key's size field reads and writes the panel's unit
@@ -5006,17 +5008,21 @@ export default {
 			}
 		}
 
+		// Counts the comparisons view links opened: a fit asked for before a link's camera was put is dropped
+		let linkCameraPlaced = 0
+
 		/**
 		 * Point the camera at two models together: the open one and the comparison model.
 		 * @param {THREE.Object3D} model1 - The open model
 		 * @param {THREE.Object3D} model2 - The comparison model
+		 * @param {object} [options] - Options
+		 * @param {boolean} [options.now] - At once, not after the current render cycle
 		 */
-		const fitCameraToModels = (model1, model2) => {
-			// Fit function callback
-			// Use requestAnimationFrame to defer camera updates until after current render cycle
-			requestAnimationFrame(() => {
+		const fitCameraToModels = (model1, model2, { now = false } = {}) => {
+			const placed = linkCameraPlaced
+			const frame = () => {
 				// Compare left meanwhile: the camera is back where it was
-				if (!comparison.comparisonModel.value) {
+				if (!comparison.comparisonModel.value || placed !== linkCameraPlaced) {
 					return
 				}
 				try {
@@ -5065,7 +5071,13 @@ export default {
 						camera.isPositioningCamera.value = false
 					}
 				}
-			})
+			}
+			// Use requestAnimationFrame to defer camera updates until after current render cycle
+			if (now) {
+				frame()
+			} else {
+				requestAnimationFrame(frame)
+			}
 		}
 
 		// Compare's Align: where the compared model fits the open one. Its progress while it
@@ -5259,8 +5271,9 @@ export default {
 		 * Open the comparison a view link names, once its model is shown: an earlier version
 		 * among the file's, or another file where the reader keeps it, if they can read it
 		 * (the status the thumbnails use names only those). Laid where its saved fit puts it,
-		 * Overlay and Changes as the link says, with the link's sizes for this comparison only,
-		 * and the link's camera last. In the full viewer, for someone signed in.
+		 * Overlay as the link says, then Changes with the link's sizes for this comparison only.
+		 * The link's camera is put once it is loaded, and again after Overlay's fit. In the full
+		 * viewer, for someone signed in.
 		 *
 		 * @param {object} view - A ViewState with `comparison`
 		 * @return {?Promise<boolean>} Whether it was opened; null when it cannot be here
@@ -5273,6 +5286,8 @@ export default {
 			}
 			// Whether the link entered comparison mode, which only it then leaves
 			let entered = false
+			// Whether the reader has moved the camera since the link's was put: then it is theirs
+			let linkedCameraMoved = () => false
 			const stillOpen = () => {
 				if (modelRoot.value !== root) {
 					throw new DOMException('Another model was opened', 'AbortError')
@@ -5332,10 +5347,16 @@ export default {
 				},
 				changesOffered: () => changesAvailable.value,
 				showChanges: () => toggleChanges(),
-				camera: async () => {
-					// Overlay and a saved fit fit the camera to the models a frame later
-					await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+				camera: () => {
+					// Those that loading, Overlay and a saved fit asked for would come a frame later
+					linkCameraPlaced++
+					if (linkedCameraMoved()) {
+						return
+					}
+					// The fit first, for what a link does not hold: how far an orthographic camera draws
+					fitCameraToModels(modelRoot.value, comparison.comparisonModel.value, { now: true })
 					applyLinkedCamera(view, new THREE.Box3().setFromObject(modelRoot.value ?? root))
+					linkedCameraMoved = cameraMoved(camera)
 				},
 				fail: (error) => {
 					logger.warn('ThreeViewer', 'Could not open the comparison in a view link', error)
@@ -7476,6 +7497,15 @@ export default {
 	color: var(--tdv-hud-text-secondary);
 }
 
+/* Numbers run left to right in every language, so a difference keeps its sign before it */
+.comparison-diff-overlay .diff-table td:not(:first-child) {
+	direction: ltr;
+}
+
+[dir="rtl"] .comparison-diff-overlay .diff-table td:not(:first-child) {
+	text-align: start;
+}
+
 .comparison-diff-overlay .diff-table thead th {
 	font-weight: 600;
 	font-size: 10px;
@@ -7895,7 +7925,10 @@ export default {
 	font-size: var(--tdv-font-size-secondary);
 }
 
+/* Left to right in every language: right to left, the commas would turn it into (z, y, x) */
 .point-coords {
+	direction: ltr;
+	unicode-bidi: isolate;
 	color: var(--tdv-hud-text);
 	font-family: var(--tdv-font-mono);
 	font-size: var(--tdv-font-size-label);

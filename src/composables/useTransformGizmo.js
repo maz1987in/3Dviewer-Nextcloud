@@ -7,6 +7,7 @@
  */
 
 import { ref } from 'vue'
+import { placeReset } from '../compare/openPlace.js'
 import { isFlatDrawing } from '../drawings/drawing.js'
 import { logger } from '../utils/logger.js'
 import { MOVED_BY, ownTransformOf, rememberOwnTransform } from '../utils/viewerTransforms.js'
@@ -154,6 +155,7 @@ export function useTransformGizmo() {
 			attachedObject.scale.set(1, 1, 1)
 		}
 		attachedObject.updateMatrixWorld?.(true)
+		placeReset(attachedObject)
 		onMoved?.()
 		logger.info('useTransformGizmo', 'Transform reset')
 	}

@@ -114,6 +114,35 @@ test('records 4 s at 720p and downloads an MP4, or a WebM where the browser reco
 	expect(errors).toEqual([])
 })
 
+test('a browser that says it records MP4 and cannot gives a WebM of the whole turn', async ({ page }) => {
+	await page.addInitScript(() => {
+		const Real = window.MediaRecorder
+		const tried: string[] = (window as any).__recorded = []
+		window.MediaRecorder = class extends Real {
+			constructor(stream: MediaStream, options: MediaRecorderOptions) {
+				super(stream, options.mimeType!.startsWith('video/mp4') ? { mimeType: 'video/webm' } : options)
+				tried.push(options.mimeType!)
+				if (options.mimeType!.startsWith('video/mp4')) {
+					// As an encoder failing on its first frames does
+					this.start = () => { super.start(); setTimeout(() => { this.dispatchEvent(new Event('error')); super.stop() }, 300) }
+				}
+			}
+			static isTypeSupported(type: string) { return type.startsWith('video/mp4') || Real.isTypeSupported(type) }
+		}
+	})
+	const { errors } = await open(page)
+	const before = await viewerState(page)
+	await recordFourSeconds(page)
+	await expect(dialog(page)).toContainText('Recorded as WebM')
+	expect(await page.evaluate(() => (window as any).__recorded)).toEqual(['video/mp4;codecs=avc1', expect.stringMatching(/^video\/webm/)])
+	expect((await viewerState(page)).canvas).toEqual(before.canvas)
+
+	const [download] = await Promise.all([page.waitForEvent('download'), dialog(page).getByRole('button', { name: 'Download' }).click()])
+	expect(download.suggestedFilename()).toBe('cube-turntable.webm')
+	expect([...fs.readFileSync((await download.path())!).subarray(0, 4)]).toEqual([0x1A, 0x45, 0xDF, 0xA3])
+	expect(errors).toEqual([])
+})
+
 test('after recording, the canvas size, the camera and the controls are as before', async ({ page }) => {
 	await open(page)
 	const before = await viewerState(page)

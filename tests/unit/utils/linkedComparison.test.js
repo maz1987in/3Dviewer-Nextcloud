@@ -65,16 +65,16 @@ describe('applyLinkedComparison', () => {
 	}
 	const linked = { source: 'version', id: '1765000000', overlay: true, changes: true, toleranceMm: 0.2, farMm: 20 }
 
-	test('loads and places it, waits for the saved fit, then Overlay, the sizes, Changes, and the link\'s camera last', async () => {
+	test('loads and places it with the link\'s camera, waits for the saved fit, then Overlay and the camera again, and Changes, which may take long, last', async () => {
 		const { order, steps: s } = steps()
 		await expect(applyLinkedComparison(linked, s)).resolves.toBe(true)
-		expect(order).toEqual([['load', linked], 'savedFit', 'overlay', ['setSizes', { toleranceMm: 0.2, farMm: 20 }], 'showChanges', 'camera'])
+		expect(order).toEqual([['load', linked], 'camera', 'savedFit', 'overlay', 'camera', ['setSizes', { toleranceMm: 0.2, farMm: 20 }], 'showChanges'])
 	})
 
 	test('without Overlay or Changes, only the comparison and the camera', async () => {
 		const { order, steps: s } = steps()
 		await applyLinkedComparison({ ...linked, overlay: false, changes: false }, s)
-		expect(order).toEqual([['load', { ...linked, overlay: false, changes: false }], 'savedFit', 'camera'])
+		expect(order).toEqual([['load', { ...linked, overlay: false, changes: false }], 'camera', 'savedFit', 'camera'])
 	})
 
 	test('Changes not offered (another file with no saved fit) opens the comparison without it', async () => {
@@ -83,6 +83,16 @@ describe('applyLinkedComparison', () => {
 		expect(order).not.toContain('showChanges')
 		expect(order).not.toContainEqual(expect.arrayContaining(['setSizes']))
 		expect(order[order.length - 1]).toBe('camera')
+	})
+
+	test('the link\'s camera is put before the answer about a saved fit, which may take long', async () => {
+		let answer
+		const { order, steps: s } = steps({ savedFit: () => new Promise((resolve) => { answer = resolve }) })
+		const applied = applyLinkedComparison(linked, s)
+		await new Promise((resolve) => setTimeout(resolve, 0))
+		expect(order).toEqual([['load', linked], 'camera', 'savedFit'])
+		answer()
+		await expect(applied).resolves.toBe(true)
 	})
 
 	test('a saved fit that cannot be asked for does not stop the rest', async () => {
@@ -108,7 +118,7 @@ describe('applyLinkedComparison', () => {
 	test('Overlay is left off for a pair it is not offered for, another file not aligned', async () => {
 		const { order, steps: s } = steps({ overlayOffered: false, offered: false })
 		await expect(applyLinkedComparison(linked, s)).resolves.toBe(true)
-		expect(order).toEqual([['load', linked], 'savedFit', 'camera'])
+		expect(order).toEqual([['load', linked], 'camera', 'savedFit', 'camera'])
 	})
 
 	test('settles only once the camera is put back, after the fits waiting for a frame', async () => {
@@ -116,10 +126,12 @@ describe('applyLinkedComparison', () => {
 		const { steps: s } = steps({ camera: () => new Promise((resolve) => { placed = resolve }) })
 		let settled = false
 		const applied = applyLinkedComparison(linked, s).then(() => { settled = true })
-		await new Promise((resolve) => setTimeout(resolve, 0))
-		expect(s.camera).toHaveBeenCalled()
-		expect(settled).toBe(false)
-		placed()
+		for (const times of [1, 2]) {
+			await new Promise((resolve) => setTimeout(resolve, 0))
+			expect(s.camera).toHaveBeenCalledTimes(times)
+			expect(settled).toBe(false)
+			placed()
+		}
 		await applied
 		expect(settled).toBe(true)
 	})
