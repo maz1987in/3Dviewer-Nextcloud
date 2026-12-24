@@ -726,7 +726,14 @@
 						{{ t('threedviewer', 'Clear all') }}
 					</button>
 				</div>
-				<p class="canvas-panel-hint">
+				<!-- Opened by a note link: for reading, until the user asks to measure -->
+				<button v-if="notePlacementHeld"
+					type="button"
+					class="canvas-panel-outline"
+					@click="notePlacementHeld = false">
+					{{ t('threedviewer', 'Add measurements') }}
+				</button>
+				<p v-else class="canvas-panel-hint">
 					{{ measurementMode === 'angle'
 						? t('threedviewer', 'Click three points on the model; the second is the corner.')
 						: t('threedviewer', 'Click two points on the model to measure.') }}
@@ -745,12 +752,21 @@
 						v-show="noteMatches(m)"
 						:key="m.id"
 						:data-note-id="m.meta?.noteId ?? null"
-						class="canvas-panel-card measurement-item">
+						:data-item-id="m.id"
+						:class="{ 'is-highlighted': isHighlightedNote(m) }"
+						class="canvas-panel-card measurement-item"
+						tabindex="-1"
+						@click="onNoteCardClick(m)">
 						<div class="canvas-panel-card-header">
 							<!-- Distances and angles are numbered separately -->
-							<span class="canvas-panel-card-title">{{ m.type === 'angle'
-								? t('threedviewer', 'Angle {number}', { number: measurementNumber.get(m.id) })
-								: `${t('threedviewer', 'Measurement')} ${measurementNumber.get(m.id)}` }}</span>
+							<span class="canvas-panel-card-title">{{ measurementTitle(m) }}</span>
+							<button type="button"
+								class="tdv-btn tdv-btn--icon canvas-panel-link"
+								:aria-label="t('threedviewer', 'Show on the model: {name}', { name: measurementTitle(m) })"
+								:title="t('threedviewer', 'Show on the model')"
+								@click.stop="showNoteOnModel(m)">
+								<ViewerIcon name="recenter" :size="16" />
+							</button>
 							<button v-if="canChangeNote(m)"
 								type="button"
 								class="tdv-btn tdv-btn--icon canvas-panel-delete"
@@ -758,7 +774,7 @@
 									? t('threedviewer', 'Delete angle {number}', { number: measurementNumber.get(m.id) })
 									: t('threedviewer', 'Delete measurement {number}', { number: measurementNumber.get(m.id) })"
 								:title="t('threedviewer', 'Delete')"
-								@click="deleteMeasurement(m.id)">
+								@click="deleteMeasurement(m)">
 								<ViewerIcon name="delete" :size="16" />
 							</button>
 						</div>
@@ -878,12 +894,20 @@
 						v-show="noteMatches(annotation)"
 						:key="annotation.id"
 						:data-note-id="annotation.meta?.noteId ?? null"
+						:data-item-id="annotation.id"
 						:class="{ 'is-highlighted': isHighlightedNote(annotation) }"
 						class="canvas-panel-card annotation-item"
 						tabindex="-1"
-						@click="onAnnotationCardClick(annotation)">
+						@click="onNoteCardClick(annotation)">
 						<div class="canvas-panel-card-header">
 							<span class="canvas-panel-card-title">{{ t('threedviewer', 'Annotation') }} {{ index + 1 }}</span>
+							<button type="button"
+								class="tdv-btn tdv-btn--icon canvas-panel-link"
+								:aria-label="t('threedviewer', 'Show on the model: {name}', { name: `${t('threedviewer', 'Annotation')} ${index + 1}` })"
+								:title="t('threedviewer', 'Show on the model')"
+								@click.stop="showNoteOnModel(annotation)">
+								<ViewerIcon name="recenter" :size="16" />
+							</button>
 							<button v-if="isSharedNote(annotation)"
 								type="button"
 								class="tdv-btn tdv-btn--icon canvas-panel-link"
@@ -897,7 +921,7 @@
 								class="tdv-btn tdv-btn--icon canvas-panel-delete"
 								:aria-label="t('threedviewer', 'Delete annotation {number}', { number: index + 1 })"
 								:title="t('threedviewer', 'Delete')"
-								@click="deleteAnnotation(annotation.id)">
+								@click="deleteAnnotation(annotation)">
 								<ViewerIcon name="delete" :size="16" />
 							</button>
 						</div>
@@ -917,6 +941,36 @@
 								{{ t('threedviewer', 'Discard') }}
 							</button>
 						</div>
+						<!-- The text typed into it stays in the field below until this is answered -->
+						<template v-if="annotation.meta?.saveState === 'gone'">
+							<p class="canvas-panel-hint">
+								{{ t('threedviewer', 'This note has been deleted, so your change was not saved.') }}
+							</p>
+							<div class="canvas-panel-actions">
+								<button type="button" class="canvas-panel-outline" @click="sharedNotes.saveAsNew('annotation', annotation)">
+									{{ t('threedviewer', 'Save as a new note') }}
+								</button>
+								<button type="button" class="canvas-panel-danger" @click="sharedNotes.discard('annotation', annotation)">
+									{{ t('threedviewer', 'Discard') }}
+								</button>
+							</div>
+						</template>
+						<template v-if="annotation.meta?.saveState === 'conflict'">
+							<p class="canvas-panel-hint">
+								{{ t('threedviewer', 'Somebody else has changed this note, so your change was not saved.') }}
+							</p>
+							<p class="note-theirs">
+								{{ expandMentions(annotation.meta.theirs.text, annotation.meta.theirs.mentions) }}
+							</p>
+							<div class="canvas-panel-actions">
+								<button type="button" class="canvas-panel-outline" @click="sharedNotes.keepMine(annotation)">
+									{{ t('threedviewer', 'Keep mine') }}
+								</button>
+								<button type="button" class="canvas-panel-outline" @click="sharedNotes.useTheirs(annotation)">
+									{{ t('threedviewer', 'Use theirs') }}
+								</button>
+							</div>
+						</template>
 						<!--
 							`:value` and an event, not `v-model`: `annotations` is exposed by the
 							composable through `readonly()`, and a `v-model` writes into a proxy
@@ -1012,8 +1066,13 @@ import { getCurrentUser } from '@nextcloud/auth'
 import { measurementNumbers, useMeasurement } from '../composables/useMeasurement.js'
 import { useAnnotation } from '../composables/useAnnotation.js'
 import { useSharedNotes } from '../composables/useSharedNotes.js'
+import { useNoteFocus } from '../composables/useNoteFocus.js'
 import { countByState, expandMentions, isResolved, matchesFilter } from '../utils/noteReview.js'
 import { createNotesApi } from '../utils/notesApi.js'
+import { guardUnsavedNotes } from '../utils/unsavedNotesGuard.js'
+import { createCanvasPress } from '../utils/canvasPress.js'
+import { fitToScreen } from '../utils/markerScale.js'
+import { deletionQuestion } from '../utils/noteDeletion.js'
 import { createFileSettingsApi } from '../utils/fileSettingsApi.js'
 import { useFileUnit } from '../composables/useFileUnit.js'
 import { useFileUp } from '../composables/useFileUp.js'
@@ -1198,6 +1257,18 @@ export default {
 			notify,
 			t,
 		})
+		const stopGuardingNotes = guardUnsavedNotes(sharedNotes)
+		// The notes list's filter
+		const noteFilter = ref('all')
+		// The note a link points at, set when one is opened from a link
+		const noteFocus = useNoteFocus({
+			annotation,
+			measurement,
+			sharedNotes,
+			filter: noteFilter,
+			container: () => container.value,
+		})
+		const { highlightedNoteId, placementHeld: notePlacementHeld, isHighlighted: isHighlightedNote, onCardClick: onNoteCardClick } = noteFocus
 		const performance = usePerformance()
 		// The overlay's mode chip, named as the tools panel names the same modes.
 		const performanceModeLabel = computed(() => {
@@ -1870,8 +1941,7 @@ export default {
 						fileUp.reset()
 					}
 					// A note a link marked belonged to the previous model
-					highlightedNoteId.value = null
-					notePlacementHeld.value = false
+					noteFocus.end()
 					scene.value.add(modelRoot.value)
 					metalReflections.apply(modelRoot.value)
 					// A splat is drawn by Spark, with this viewer's renderer (splats/sparkHost.js).
@@ -2196,7 +2266,7 @@ export default {
 								.catch((e) => { logger.warn('ThreeViewer', 'Which way is up not applied', e) })
 							: null
 						sharedNotes.load(createNotesApi({ fileId, shareToken: share?.token ?? null }), { ready: turned })
-							.then(() => { if (linkedNote) focusLinkedNote(linkedNote) })
+							.then(() => { if (linkedNote) noteFocus.focusLinked(linkedNote) })
 							.catch((e) => {
 								logger.warn('ThreeViewer', 'Loading notes failed', e)
 							})
@@ -2530,13 +2600,25 @@ export default {
 
 		/**
 		 * Update billboard text labels to always face the camera
-		 * This ensures text remains readable from any viewing angle
+		 * This ensures text remains readable from any viewing angle. Markers and labels
+		 * are sized to the screen here too.
 		 */
 		const updateBillboards = () => {
 			if (!scene.value || !camera.camera.value) return
 
+			// The canvas as it is on the page: a video or a picture taken larger shows the
+			// markers as large in it as they are here
+			const presenting = renderer.value?.xr?.isPresenting
+			if (!presenting) camera.camera.value.updateMatrixWorld()
+			const view = {
+				camera: camera.camera.value,
+				height: presenting ? 0 : renderer.value?.domElement?.clientHeight ?? 0,
+				target: camera.controls.value?.target ?? camera.camera.value.position,
+			}
+
 			// Traverse scene and update all billboard-marked meshes
 			scene.value.traverse((object) => {
+				fitToScreen(object, view)
 				if (object.userData && object.userData.isBillboard === true) {
 					// Make the text mesh face the camera
 					object.lookAt(camera.camera.value.position)
@@ -2635,6 +2717,8 @@ export default {
 			}
 		}
 
+		const canvasPress = createCanvasPress()
+
 		// eslint-disable-next-line no-unused-vars -- Kept for potential future use (event listener setup logic)
 		const setupEventListeners = () => {
 			window.addEventListener('resize', onWindowResize)
@@ -2657,6 +2741,7 @@ export default {
 			if (renderer.value && renderer.value.domElement) {
 				renderer.value.domElement.addEventListener('click', onCanvasClick)
 				renderer.value.domElement.addEventListener('pointerdown', onCanvasPointerDown)
+				renderer.value.domElement.addEventListener('pointermove', canvasPress.move)
 			}
 		}
 
@@ -2691,8 +2776,15 @@ export default {
 		}
 
 		const onCanvasClick = (event) => {
+			const dragged = canvasPress.endedDrag(event)
+
 			// While Print check asks for a face to lay the model on, the click is for it alone
 			if (printCheck.value?.layAt(event, camera.camera.value)) {
+				return
+			}
+
+			// Turning the model places no note or measuring point, and picks nothing
+			if (dragged) {
 				return
 			}
 
@@ -2702,15 +2794,8 @@ export default {
 				return
 			}
 
-			// Handle measurement clicks
-			if (measurement.isActive.value) {
-				measurement.handleClick(event, camera.camera.value)
-			}
-
-			// Handle annotation clicks
-			if (annotation.isActive.value && !notePlacementHeld.value) {
-				annotation.handleClick(event, camera.camera.value)
-			}
+			// Handle measurement and annotation clicks
+			noteFocus.onModelClick(event, camera.camera.value, canvasPress.byTouch())
 
 			// A click on a part chooses it in the Parts panel, while the panel's list is on
 			// screen and no tool is using clicks
@@ -2722,6 +2807,7 @@ export default {
 		}
 
 		const onCanvasPointerDown = (event) => {
+			canvasPress.down(event)
 			partsApi.value?.notePointerDown(event)
 			printCheck.value?.notePointerDown(event)
 		}
@@ -2920,12 +3006,6 @@ export default {
 				logger.warn('ThreeViewer', 'Could not load the parts panel', error)
 			}
 		}
-
-		// The shared note a link points at, set when one is opened from a link or copied
-		const highlightedNoteId = ref(null)
-		// While a note link has the Annotations panel open for reading, a click on the
-		// model places nothing until the user asks to add notes
-		const notePlacementHeld = ref(false)
 
 		/**
 		 * Put the camera where a view link says, in the projection it names. The link holds
@@ -3243,31 +3323,24 @@ export default {
 
 		/**
 		 * Whether a note is shared and saved, so a link can name it: a private note's id
-		 * is not one anyone else can open, and an unsaved one has none yet.
+		 * is not one anyone else can open, an unsaved one has none yet, and one somebody has
+		 * deleted has none any more.
 		 *
 		 * @param {object} note - an annotation
 		 * @return {boolean}
 		 */
-		const isSharedNote = (note) => Number.isSafeInteger(note?.meta?.noteId) && note.meta.noteId > 0
+		const isSharedNote = (note) => Number.isSafeInteger(note?.meta?.noteId) && note.meta.noteId > 0 && note.meta.saveState !== 'gone'
 
 		// Whether a note has a thread to show: a saved note that is resolved or has replies, or
 		// any saved note to someone who may reply to it
 		const hasThread = (note) => isSharedNote(note) && (notesCanEdit.value || isResolved(note) || (note.meta?.replies?.length ?? 0) > 0)
 
-		// The notes list's filter, and what each choice would show
-		const noteFilter = ref('all')
+		// What each choice of the notes list's filter would show
 		const noteCounts = computed(() => countByState([...annotation.annotations.value, ...measurement.measurements.value]))
 		const noteMatches = (note) => matchesFilter(note, noteFilter.value)
 
 		// A note nobody can change shows its text with the people it mentions by name
 		const annotationFieldValue = (note) => (canChangeNote(note) ? note.text : expandMentions(note.text, note.meta?.mentions))
-
-		const isHighlightedNote = (note) => highlightedNoteId.value !== null && note?.meta?.noteId === highlightedNoteId.value
-
-		// Working on another note ends the highlight a link gave one
-		const onAnnotationCardClick = (note) => {
-			if (!isHighlightedNote(note)) highlightedNoteId.value = null
-		}
 
 		/**
 		 * Copy a link to the view as it is now, pointing at one note.
@@ -3289,28 +3362,10 @@ export default {
 			}
 		}
 
-		/**
-		 * Open Annotations on the note a link names, highlighted and focused. A note that
-		 * has been deleted, or isn't shared, is skipped: the link still opens the view.
-		 *
-		 * @param {number} noteId
-		 */
-		const focusLinkedNote = async (noteId) => {
-			const linked = annotation.annotations.value.find((a) => a.meta?.noteId === noteId)
-			if (!linked) return
-			if (!annotation.isActive.value) toggleAnnotationMode()
-			// The note a link names is shown even if the filter would hide it: with its thread, and its marker
-			if (!matchesFilter(linked, noteFilter.value)) noteFilter.value = 'all'
-			highlightedNoteId.value = noteId
-			notePlacementHeld.value = true
-			await nextTick()
-			const card = container.value?.querySelector(`.annotation-item[data-note-id="${noteId}"]`)
-			card?.scrollIntoView?.({ block: 'nearest' })
-			card?.focus()
-		}
-
 		// Advanced feature methods
 		const toggleMeasurementMode = () => {
+			// The person's own choice of tool, which a note link's hold on clicks ends with
+			noteFocus.end()
 			// If turning measurement ON, turn annotation OFF
 			if (!measurement.isActive.value) {
 				if (annotation.isActive.value) {
@@ -3331,14 +3386,20 @@ export default {
 			measurement.setUnit(selectedUnit)
 		}
 
-		const deleteMeasurement = (measurementId) => {
-			measurement.deleteMeasurement(measurementId)
+		const mayDeleteNote = (item) => {
+			const question = deletionQuestion(item, getCurrentUser()?.uid)
+			return !question || window.confirm(question)
+		}
+
+		const deleteMeasurement = (item) => {
+			if (mayDeleteNote(item)) measurement.deleteMeasurement(item.id)
 		}
 
 		const closeMeasurementPanel = () => toggleMeasurementMode()
 		const closeAnnotationPanel = () => toggleAnnotationMode()
 
 		const toggleAnnotationMode = () => {
+			noteFocus.end()
 		// If turning annotation ON, turn measurement OFF
 			if (!annotation.isActive.value) {
 				if (measurement.isActive.value) {
@@ -3361,14 +3422,7 @@ export default {
 		 * copy behind. Both happened. One watcher per mode says what is true.
 		 */
 		watch(() => measurement.isActive.value, (active) => emit('measurement-active', active))
-		watch(() => annotation.isActive.value, (active) => {
-			emit('annotation-active', active)
-			// However the panel closes, what a link marked in it ends with it
-			if (!active) {
-				highlightedNoteId.value = null
-				notePlacementHeld.value = false
-			}
-		})
+		watch(() => annotation.isActive.value, (active) => emit('annotation-active', active))
 		watch(() => comparison.comparisonMode.value, (active) => emit('comparison-active', active))
 
 		const printCheckActive = computed(() => printCheck.value?.active.value ?? false)
@@ -3972,13 +4026,19 @@ export default {
 		 */
 		// Each measurement's number in the panel, distances and angles counted apart
 		const measurementNumber = computed(() => measurementNumbers(measurement.measurements.value))
+		const measurementTitle = (m) => (m.type === 'angle'
+			? t('threedviewer', 'Angle {number}', { number: measurementNumber.value.get(m.id) })
+			: `${t('threedviewer', 'Measurement')} ${measurementNumber.value.get(m.id)}`)
 
 		const canChangeNote = (item) => notesCanEdit.value || item.meta?.saveState === 'local'
 
 		const noteStateLabel = (item) => {
 			switch (item.meta?.saveState) {
 			case 'saving': return t('threedviewer', 'Saving…')
-			case 'failed': return t('threedviewer', 'Not saved')
+			case 'failed':
+			case 'gone':
+			case 'conflict':
+				return t('threedviewer', 'Not saved')
 			case 'local': return t('threedviewer', 'Not saved')
 			case 'private': return t('threedviewer', 'Private, not shared')
 			default: return ''
@@ -4422,8 +4482,8 @@ export default {
 			return modelRoot.value
 		}
 
-		const deleteAnnotation = (annotationId) => {
-			annotation.deleteAnnotation(annotationId)
+		const deleteAnnotation = (item) => {
+			if (mayDeleteNote(item)) annotation.deleteAnnotation(item.id)
 		}
 
 		const updateAnnotationText = (annotationId, newText) => {
@@ -5365,6 +5425,16 @@ export default {
 			animate()
 		}
 
+		// From a note's card to its place: the view moves there and keeps its direction and
+		// distance, at once for whoever asked for less motion
+		const showNoteOnModel = (item) => {
+			const point = noteFocus.highlightForView(item)
+			if (!camera.camera.value || !camera.controls.value) return
+			const from = camera.camera.value.position.clone().sub(camera.controls.value.target)
+			const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+			animateCameraToPosition(from.add(point), point, still ? 1 : 500)
+		}
+
 		/**
 		 * Handle controller rotation event
 		 * @param root0
@@ -5983,6 +6053,7 @@ export default {
 			sharedNotes.flush().catch((e) => {
 				logger.warn('ThreeViewer', 'Flushing notes failed', e)
 			})
+			stopGuardingNotes()
 
 			// End any active VR session and stop the XR-driven loop
 			if (webxr.isSessionActive.value) {
@@ -6012,6 +6083,7 @@ export default {
 			if (renderer.value?.domElement) {
 				renderer.value.domElement.removeEventListener('click', onCanvasClick)
 				renderer.value.domElement.removeEventListener('pointerdown', onCanvasPointerDown)
+				renderer.value.domElement.removeEventListener('pointermove', canvasPress.move)
 			}
 
 			metalReflections?.dispose()
@@ -6262,7 +6334,10 @@ export default {
 			noteCounts,
 			noteMatches,
 			annotationFieldValue,
-			onAnnotationCardClick,
+			expandMentions,
+			onNoteCardClick,
+			showNoteOnModel,
+			measurementTitle,
 			copyNoteLink,
 			toggleMeasurementMode,
 			handleUnitChange,
@@ -7579,6 +7654,11 @@ export default {
 	cursor: pointer;
 }
 
+/* Alone in the panel's column, a full list below would squeeze it flat */
+.canvas-panel-content > .canvas-panel-outline {
+	flex-shrink: 0;
+}
+
 .canvas-panel-outline.canvas-panel-outline:hover:not(:disabled),
 .canvas-panel-outline.canvas-panel-outline:focus:not(:disabled),
 .canvas-panel-outline.canvas-panel-outline:focus-visible:not(:disabled) {
@@ -7647,12 +7727,12 @@ export default {
 
 /* The note a link pointed at: drawn in the HUD's own foreground, and focused when the
    panel opens on it, so a keyboard user starts from it too */
-.annotation-item.is-highlighted {
+.canvas-panel-card.is-highlighted {
 	border-color: var(--tdv-hud-text);
 	box-shadow: inset 0 0 0 1px var(--tdv-hud-text);
 }
 
-.annotation-item:focus-visible {
+.canvas-panel-card:focus-visible {
 	outline: 2px solid var(--tdv-hud-text);
 	outline-offset: 2px;
 }
@@ -7663,7 +7743,9 @@ export default {
 	justify-content: space-between;
 }
 
+/* The card's buttons keep together at the other end */
 .canvas-panel-card-title {
+	margin-inline-end: auto;
 	color: var(--tdv-hud-text-secondary);
 	font-size: var(--tdv-font-size-secondary);
 	font-weight: var(--tdv-font-weight-bold);
@@ -7700,6 +7782,16 @@ export default {
 	display: flex;
 	flex-direction: column;
 	gap: 10px;
+}
+
+/* What somebody else wrote in a note meanwhile, to choose between it and the text in the field */
+.note-theirs {
+	margin: 0;
+	padding-inline-start: 10px;
+	border-inline-start: 2px solid var(--tdv-hud-border);
+	color: var(--tdv-hud-text);
+	font-size: var(--tdv-font-size-body);
+	overflow-wrap: anywhere;
 }
 
 /* The reading is what the panel is for, so it is the largest thing in the card. */

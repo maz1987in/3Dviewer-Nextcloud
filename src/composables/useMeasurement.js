@@ -15,6 +15,7 @@ import {
 import { displayLengthFactor, formatLength } from '../utils/sourceUnits.js'
 import { applyMarkerLook } from '../utils/noteReview.js'
 import { createPointFollowers } from '../utils/pointFollowers.js'
+import { labelLimit, lineLimit, pointLimit } from '../utils/markerScale.js'
 
 // Unit conversion factors from config
 const UNIT_SCALES = VIEWER_CONFIG.measurement.unitScales
@@ -24,7 +25,7 @@ const DEFAULT_UNIT = VIEWER_CONFIG.measurement.defaultUnit
 const MEASUREMENT_SIZING = (VIEWER_CONFIG.visualSizing && VIEWER_CONFIG.visualSizing.measurement) || {
 	pointSizePercent: 1.5,
 	lineThicknessPercent: 0.8,
-	labelWidthPercent: 20,
+	labelHeightPercent: 4,
 }
 
 // Distance takes two clicks; angle takes three, the middle one being the vertex
@@ -565,6 +566,7 @@ export function useMeasurement() {
 		const sphere = new THREE.Mesh(geometry, material)
 		sphere.position.copy(point)
 		sphere.name = `measurementPoint_${points.value.length}`
+		sphere.userData.limit = pointLimit(pointRadius, MEASUREMENT_SIZING.pointSizePercent ?? 1.5)
 		sphere.renderOrder = 999
 
 		measurementGroup.value.add(sphere)
@@ -684,6 +686,7 @@ export function useMeasurement() {
 		)
 		cylinder.renderOrder = 997
 		cylinder.name = `measurementLine_${id}`
+		cylinder.userData.limit = { ...lineLimit(lineRadius, MEASUREMENT_SIZING.lineThicknessPercent ?? 0.8), line: true }
 
 		measurementGroup.value.add(cylinder)
 		return cylinder
@@ -722,6 +725,12 @@ export function useMeasurement() {
 			// Kept for the in-place texture update when a unit changes.
 			textMesh.userData.originalFontSize = fontSize
 			textMesh.userData.originalCanvasHeight = canvasHeight
+			// Over the line, whose middle moves with the model
+			textMesh.userData.limit = {
+				...labelLimit(textMesh.userData.labelHeight, basePercent),
+				anchor: position,
+				above: lineLimit(markerSize(MEASUREMENT_SIZING.lineThicknessPercent, 0.8, 0.625, 1.875), MEASUREMENT_SIZING.lineThicknessPercent ?? 0.8),
+			}
 
 			measurementGroup.value.add(textMesh)
 			return textMesh

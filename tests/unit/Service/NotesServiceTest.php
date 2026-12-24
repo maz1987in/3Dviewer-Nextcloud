@@ -10,6 +10,7 @@ use OCA\ThreeDViewer\Db\NoteReply;
 use OCA\ThreeDViewer\Db\NoteReplyMapper;
 use OCA\ThreeDViewer\Service\AnnotationsService;
 use OCA\ThreeDViewer\Service\Exception\InvalidNoteException;
+use OCA\ThreeDViewer\Service\Exception\NoteConflictException;
 use OCA\ThreeDViewer\Service\Exception\NoteLimitException;
 use OCA\ThreeDViewer\Service\NoteAccess;
 use OCA\ThreeDViewer\Service\NoteAccessResult;
@@ -126,6 +127,58 @@ class NotesServiceTest extends TestCase
 
         $this->assertStringContainsString('"new"', $note->getPayload());
         $this->assertSame(1_800_000_000, $note->getUpdatedAt());
+    }
+
+    public function testAnEditThatStartedFromAnOlderTextIsRefusedAndWritesNothing(): void
+    {
+        $stored = $this->note(5, 'annotation', '{"space":"model","point":{"x":0,"y":0,"z":0},"text":"Rewritten by Anna"}');
+        $this->mapper->method('findInFile')->willReturn($stored);
+        $this->mapper->expects($this->never())->method('update');
+        $this->db->expects($this->once())->method('rollBack');
+
+        try {
+            $this->service->update(7, 5, $this->annotation('Two!'), 'Two');
+            $this->fail('The edit was taken');
+        } catch (NoteConflictException $e) {
+            $this->assertSame($stored, $e->getNote());
+        }
+        $this->assertStringContainsString('Rewritten by Anna', $stored->getPayload());
+    }
+
+    /**
+     * The row is held before it is read: two edits at the same moment would otherwise both
+     * read the text they started from.
+     */
+    public function testAnEditFromTheTextAsItIsIsSavedWithTheRowHeldSinceBeforeItWasRead(): void
+    {
+        $steps = [];
+        $this->db->method('beginTransaction')->willReturnCallback(function () use (&$steps) {
+            $steps[] = 'begin';
+        });
+        $this->db->method('commit')->willReturnCallback(function () use (&$steps) {
+            $steps[] = 'commit';
+        });
+        $this->mapper->expects($this->once())->method('hold')->with(5)->willReturnCallback(function () use (&$steps) {
+            $steps[] = 'hold';
+        });
+        $this->mapper->method('findInFile')->willReturnCallback(function () use (&$steps) {
+            $steps[] = 'read';
+
+            return $this->note(5, 'annotation', '{"text":"Two"}');
+        });
+
+        $note = $this->service->update(7, 5, $this->annotation('Two!'), 'Two');
+
+        $this->assertStringContainsString('"Two!"', $note->getPayload());
+        $this->assertSame(['begin', 'hold', 'read', 'commit'], $steps);
+    }
+
+    /** The answer to the first try was lost on its way: the text is what was asked for already. */
+    public function testTheSameEditSentAgainIsNoConflict(): void
+    {
+        $this->mapper->method('findInFile')->willReturn($this->note(5, 'annotation', '{"text":"Two!"}'));
+
+        $this->assertSame(5, $this->service->update(7, 5, $this->annotation('Two!'), 'Two')->getId());
     }
 
     public function testSerializeHidesTheAuthorWhenAsked(): void
@@ -511,6 +564,12 @@ class NotesServiceTest extends TestCase
         $this->assertStringNotContainsString('bob', $json);
         $this->assertStringNotContainsString('Bob', $json);
         $this->assertStringNotContainsString('alice', $json);
+    }
+
+    /** @return array<string, mixed> */
+    private function annotation(string $text): array
+    {
+        return ['space' => 'model', 'point' => ['x' => 0, 'y' => 0, 'z' => 0], 'text' => $text];
     }
 
     private function note(int $id, string $type, string $payload): Note

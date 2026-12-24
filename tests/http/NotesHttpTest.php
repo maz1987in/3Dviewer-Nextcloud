@@ -61,6 +61,27 @@ class NotesHttpTest extends HttpTestCase
         $this->assertSame('New', self::json($response)['payload']['text']);
     }
 
+    public function testAnEditFromATextSomebodyElseChangedIsRefusedAndTheirTextStays(): void
+    {
+        $owner = $this->newUser();
+        $editor = $this->newUser();
+        $model = $this->newModel($owner);
+        $this->shareWithUser($model, $owner, $editor, Constants::PERMISSION_READ | Constants::PERMISSION_UPDATE);
+        $noteId = self::json($this->basic($owner)->post(self::notesUrl($model->getId()), ['json' => self::annotation('Two')]))['id'];
+        $url = self::notesUrl($model->getId(), $noteId);
+        $edit = fn (string $text, string $from) => ['json' => ['payload' => self::annotation($text)['payload'], 'baseText' => $from]];
+
+        $this->assertSame(200, $this->basic($owner)->patch($url, $edit('Two, agreed', 'Two'))->getStatusCode());
+        $refused = $this->basic($editor)->patch($url, $edit('Two!', 'Two'));
+
+        $this->assertSame(409, $refused->getStatusCode());
+        $this->assertSame('note_changed', self::json($refused)['code']);
+        $this->assertSame('Two, agreed', self::json($refused)['note']['payload']['text']);
+        $this->assertSame('Two, agreed', self::json($this->basic($editor)->get(self::notesUrl($model->getId())))['notes'][0]['payload']['text']);
+        // Knowing what is there, it is saved
+        $this->assertSame(200, $this->basic($editor)->patch($url, $edit('Two!', 'Two, agreed'))->getStatusCode());
+    }
+
     public function testDeleteAnswers204WithAnEmptyBody(): void
     {
         $owner = $this->newUser();

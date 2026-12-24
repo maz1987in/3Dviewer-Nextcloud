@@ -33,11 +33,13 @@ function fakeTool(kind) {
 		userEditText: (item, text) => { item.text = text; hooks.changed?.(item) },
 		deleteAnnotation: remove,
 		deleteMeasurement: remove,
-		annotations: { value: items },
-		measurements: { value: items },
+		// Read-only views, as the real tools hand out: an entry read from one is not the entry itself
+		annotations: { value: readonly(items) },
+		measurements: { value: readonly(items) },
 		looks: new Map(),
 		setMarkerLook(id, look) { this.looks.set(id, look) },
 		setLabelFormatter(fn) { this.labelFormatter = fn },
+		updateAnnotationText: (id, text) => { items.find(x => x.id === id).text = text },
 		refreshAnnotationLabel: jest.fn(),
 		userDelete: (item) => remove(item.id),
 		clearAllAnnotations: ({ silent = false } = {}) => { [...items].forEach(i => remove(i.id, { silent })) },
@@ -244,7 +246,7 @@ test('text edits are saved once, after typing stops', async () => {
 	await flushPromises()
 
 	expect(api.update).toHaveBeenCalledTimes(1)
-	expect(api.update).toHaveBeenCalledWith(100, { space: 'model', point: { x: 0, y: 0, z: 0 }, text: 'Abc' })
+	expect(api.update).toHaveBeenCalledWith(100, { space: 'model', point: { x: 0, y: 0, z: 0 }, text: 'Abc' }, expect.anything())
 })
 
 /** Review focus: typing before the first save answers must not lose the text. */
@@ -260,7 +262,7 @@ test('text typed during the first save is sent afterwards', async () => {
 	await flushPromises()
 	await notes.flush()
 
-	expect(api.update).toHaveBeenCalledWith(55, expect.objectContaining({ text: 'Typed early' }))
+	expect(api.update).toHaveBeenCalledWith(55, expect.objectContaining({ text: 'Typed early' }), expect.anything())
 })
 
 /** Review focus: deleting mid-save must not leave an orphan on the server. */
@@ -376,7 +378,7 @@ test('text typed during the first save across a model switch is sent to the mode
 	await flushPromises()
 	await notes.flush()
 
-	expect(apiA.update).toHaveBeenCalledWith(55, { space: 'model', point: { x: 0, y: 0, z: 0 }, text: 'Typed early' })
+	expect(apiA.update).toHaveBeenCalledWith(55, { space: 'model', point: { x: 0, y: 0, z: 0 }, text: 'Typed early' }, expect.anything())
 	expect(apiB.update).not.toHaveBeenCalled()
 })
 
@@ -392,7 +394,7 @@ test('a pending debounced edit at switch time is sent to the model it was typed 
 	await notes.load(apiB)
 	await flushPromises()
 
-	expect(apiA.update).toHaveBeenCalledWith(100, { space: 'model', point: { x: 0, y: 0, z: 0 }, text: 'Ab' })
+	expect(apiA.update).toHaveBeenCalledWith(100, { space: 'model', point: { x: 0, y: 0, z: 0 }, text: 'Ab' }, expect.anything())
 	expect(apiB.update).not.toHaveBeenCalled()
 })
 
@@ -412,7 +414,7 @@ test('a text edit saved after a model switch converts through the model the note
 	await notes.load(apiB)
 	await flushPromises()
 
-	expect(apiA.update).toHaveBeenCalledWith(100, { space: 'model', point: { x: 1, y: 0, z: 0 }, text: 'Ab' })
+	expect(apiA.update).toHaveBeenCalledWith(100, { space: 'model', point: { x: 1, y: 0, z: 0 }, text: 'Ab' }, expect.anything())
 	expect(apiB.update).not.toHaveBeenCalled()
 })
 
@@ -592,6 +594,26 @@ describe('note review', () => {
 		expect(measurement.looks.get(resolvedMeasurement.id)).toBe('hidden')
 	})
 
+	test('a resolved note that is pointed at shows its marker, dimmed, until another is', async () => {
+		const { annotation, measurement, notes } = await loaded([annotationNote(1, resolvedNote), measurementNote(2, resolvedNote)])
+		const [note] = annotation.items
+		const [distance] = measurement.items
+
+		notes.pointAt(note.id)
+		expect(annotation.looks.get(note.id)).toBe('dim')
+		expect(measurement.looks.get(distance.id)).toBe('hidden')
+
+		notes.pointAt(distance.id)
+		expect(annotation.looks.get(note.id)).toBe('hidden')
+		expect(measurement.looks.get(distance.id)).toBe('dim')
+
+		// The switch for all of them neither hides it nor is changed by it
+		notes.setShowResolved(false)
+		expect(measurement.looks.get(distance.id)).toBe('dim')
+		notes.pointAt(null)
+		expect(measurement.looks.get(distance.id)).toBe('hidden')
+	})
+
 	test('the label in the scene shows a mentioned person by name', async () => {
 		const { annotation } = await loaded([annotationNote(1, { payload: { space: 'model', point: { x: 0, y: 0, z: 0 }, text: 'Ask @sara' }, mentions: { sara: 'Sara Ahmed' } })])
 
@@ -764,7 +786,7 @@ describe('a note after the model is moved', () => {
 		await new Promise(resolve => setTimeout(resolve, TEXT_SAVE_DEBOUNCE_MS + 20))
 		await flushPromises()
 
-		expect(api.update).toHaveBeenCalledWith(100, { space: 'model', point: { x: 1, y: 0, z: 0 }, text: 'Ab' })
+		expect(api.update).toHaveBeenCalledWith(100, { space: 'model', point: { x: 1, y: 0, z: 0 }, text: 'Ab' }, expect.anything())
 	})
 
 	test('a text edit of a loaded note keeps the place it was stored at', async () => {
@@ -779,7 +801,7 @@ describe('a note after the model is moved', () => {
 		await new Promise(resolve => setTimeout(resolve, TEXT_SAVE_DEBOUNCE_MS + 20))
 		await flushPromises()
 
-		expect(api.update).toHaveBeenCalledWith(5, { space: 'model', point: { x: 2, y: 3, z: 4 }, text: 'Ab' })
+		expect(api.update).toHaveBeenCalledWith(5, { space: 'model', point: { x: 2, y: 3, z: 4 }, text: 'Ab' }, expect.anything())
 	})
 
 	test('a retried angle keeps its three points, corner in the middle', async () => {
@@ -810,7 +832,7 @@ describe('a note after the model is moved', () => {
 		await new Promise(resolve => setTimeout(resolve, TEXT_SAVE_DEBOUNCE_MS + 20))
 		await flushPromises()
 
-		expect(api.update).toHaveBeenLastCalledWith(6, { space: 'model', point: { x: 2, y: 0, z: 0 }, text: 'Ab' })
+		expect(api.update).toHaveBeenLastCalledWith(6, { space: 'model', point: { x: 2, y: 0, z: 0 }, text: 'Ab' }, expect.anything())
 	})
 
 	test('a retried save keeps the place the measurement was taken at', async () => {
@@ -840,7 +862,7 @@ test('a pre-3.6 note in scene space, edited with no model to convert through, st
 	await new Promise(resolve => setTimeout(resolve, TEXT_SAVE_DEBOUNCE_MS + 20))
 	await flushPromises()
 
-	expect(api.update).toHaveBeenCalledWith(6, { space: 'scene', point: { x: 5, y: 6, z: 7 }, text: 'Ab' })
+	expect(api.update).toHaveBeenCalledWith(6, { space: 'scene', point: { x: 5, y: 6, z: 7 }, text: 'Ab' }, expect.anything())
 })
 
 /*
@@ -1005,7 +1027,7 @@ describe('leave', () => {
 		notes.leave()
 		await flushPromises()
 
-		expect(api.update).toHaveBeenCalledWith(100, { space: 'model', point: { x: 1, y: 0, z: 0 }, text: 'Ab' })
+		expect(api.update).toHaveBeenCalledWith(100, { space: 'model', point: { x: 1, y: 0, z: 0 }, text: 'Ab' }, expect.anything())
 		expect(annotation.items).toHaveLength(0)
 		expect(notify).not.toHaveBeenCalled()
 	})
@@ -1140,4 +1162,331 @@ test('a pre-3.6 note is converted from its stored point, though it was drawn els
 	await flushPromises()
 
 	expect(api.update).toHaveBeenCalledWith(5, { space: 'model', point: { x: 2, y: 0, z: 0 }, text: 'Old' })
+})
+
+describe('text that could not be saved', () => {
+	const stored = (id, text) => ({ id, type: 'annotation', payload: { space: 'model', point: { x: 0, y: 0, z: id }, text }, author: { uid: 'bob', displayName: 'Bob' } })
+	const gone = () => Object.assign(new Error('Request failed with status code 404'), { response: { status: 404, data: { error: 'Not found' } } })
+	const typed = async (annotation, item, text) => {
+		annotation.userEditText(item, text)
+		await jest.advanceTimersByTimeAsync(TEXT_SAVE_DEBOUNCE_MS)
+	}
+	const opened = async (overrides) => {
+		const parts = setup()
+		const api = fakeApi({ list: jest.fn().mockResolvedValue({ canEdit: true, notes: [stored(1, 'One'), stored(2, 'Two')], private: [] }), ...overrides })
+		await parts.notes.load(api)
+		return { ...parts, api }
+	}
+
+	beforeEach(() => jest.useFakeTimers())
+	afterEach(() => jest.useRealTimers())
+
+	test('is still reported after another note was saved, until it is saved too', async () => {
+		const update = jest.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue({})
+		const { annotation, notes } = await opened({ update })
+		const [one, two] = annotation.items
+
+		await typed(annotation, one, 'One!')
+		expect(notes.status.value).toBe('error')
+		await typed(annotation, two, 'Two!')
+		expect(two.meta.saveState).toBe('saved')
+		expect(notes.status.value).toBe('error')
+		expect(notes.hasUnsaved.value).toBe(true)
+
+		await notes.retry('annotation', one)
+		expect(notes.status.value).toBe('saved')
+		expect(notes.hasUnsaved.value).toBe(false)
+	})
+
+	test('is no longer reported once its note is discarded or deleted', async () => {
+		const { annotation, notes } = await opened({ create: jest.fn().mockRejectedValue(new Error('offline')) })
+		const added = annotation.userAdd({ point: new THREE.Vector3(), text: 'New' })
+		await jest.advanceTimersByTimeAsync(0)
+		expect(notes.status.value).toBe('error')
+		notes.discard('annotation', added)
+		expect(notes.status.value).toBe('saved')
+
+		const other = annotation.userAdd({ point: new THREE.Vector3(), text: 'New' })
+		await jest.advanceTimersByTimeAsync(0)
+		expect(notes.status.value).toBe('error')
+		annotation.userDelete(other)
+		expect(notes.status.value).toBe('saved')
+	})
+
+	test('of a note deleted meanwhile says so, and can be saved as a new note where it was', async () => {
+		const { annotation, notes, api, notify } = await opened({ update: jest.fn().mockRejectedValue(gone()) })
+		const [one] = annotation.items
+		one.meta.replies = [{ id: 5 }]
+
+		await typed(annotation, one, 'One!')
+		expect(one.meta.saveState).toBe('gone')
+		expect(one.text).toBe('One!')
+		expect(notes.status.value).toBe('error')
+		expect(notify.mock.calls[0][0].message).not.toContain('Retry')
+
+		// Typing on is kept, and not sent to a note that is not there
+		await typed(annotation, one, 'One more')
+		expect(api.update).toHaveBeenCalledTimes(1)
+
+		await notes.saveAsNew('annotation', readonly(one))
+		expect(api.create).toHaveBeenCalledWith('annotation', { space: 'model', point: { x: 0, y: 0, z: 1 }, text: 'One more' })
+		expect(one.meta).toMatchObject({ noteId: 100, saveState: 'saved', author: { uid: 'alice' }, replies: [] })
+		expect(notes.status.value).toBe('saved')
+	})
+
+	test('of a note deleted meanwhile is dropped without asking the server to delete it again', async () => {
+		const { annotation, api } = await opened({ update: jest.fn().mockRejectedValue(gone()) })
+		const [one] = annotation.items
+		await typed(annotation, one, 'One!')
+		annotation.userDelete(one)
+		expect(api.remove).not.toHaveBeenCalled()
+	})
+
+	test.each([
+		['a save', async ({ annotation }) => { const [one] = annotation.items; await typed(annotation, one, 'One!'); return one }],
+		['its first save', async ({ annotation }) => annotation.userAdd({ point: new THREE.Vector3(), text: 'New' })],
+	])('of a note deleted during %s that then fails is not still being saved', async (_what, start) => {
+		let refuse
+		const held = jest.fn().mockImplementation(() => new Promise((resolve, reject) => { refuse = () => reject(gone()) }))
+		const parts = await opened({ update: held, create: held })
+		const item = await start(parts)
+		expect(parts.notes.status.value).toBe('saving')
+		parts.annotation.userDelete(item)
+		refuse()
+		await jest.advanceTimersByTimeAsync(0)
+		expect(parts.notes.status.value).toBe('saved')
+		expect(parts.notify).not.toHaveBeenCalled()
+	})
+
+	test('and is still waiting when the page is left goes in a request that outlives the page', async () => {
+		const { annotation, notes, api } = await opened()
+		const [one] = annotation.items
+		annotation.userEditText(one, 'One!')
+		notes.sendWaiting()
+		expect(api.update).toHaveBeenCalledWith(1, { space: 'model', point: { x: 0, y: 0, z: 1 }, text: 'One!' }, { baseText: 'One', leaving: true })
+		await jest.advanceTimersByTimeAsync(TEXT_SAVE_DEBOUNCE_MS)
+		expect(api.update).toHaveBeenCalledTimes(1)
+	})
+})
+
+test('deleting a note somebody else has deleted already is no failure', async () => {
+	const { annotation, notes, notify } = setup()
+	await notes.load(fakeApi({
+		list: jest.fn().mockResolvedValue({ canEdit: true, notes: [{ id: 1, type: 'annotation', payload: { space: 'model', point: { x: 0, y: 0, z: 0 }, text: 'One' } }], private: [] }),
+		remove: jest.fn().mockRejectedValue(Object.assign(new Error('404'), { response: { status: 404 } })),
+	}))
+	annotation.userDelete(annotation.items[0])
+	await new Promise((resolve) => setTimeout(resolve, 0))
+	expect(notify).not.toHaveBeenCalled()
+})
+
+test('a reply being written is kept with its note, and goes with the model', async () => {
+	const { annotation, notes } = setup()
+	const list = jest.fn().mockResolvedValue({ canEdit: true, notes: [{ id: 1, type: 'annotation', payload: { space: 'model', point: { x: 0, y: 0, z: 0 }, text: 'One' } }], private: [] })
+	await notes.load(fakeApi({ list }))
+	notes.threadDraft(readonly(annotation.items[0])).text = 'Half a rep'
+	expect(notes.threadDraft(readonly(annotation.items[0])).text).toBe('Half a rep')
+	await notes.load(fakeApi({ list }))
+	expect(notes.threadDraft(annotation.items[0]).text).toBe('')
+})
+
+describe('a text somebody else changed meanwhile', () => {
+	const point = { x: 0, y: 0, z: 0 }
+	const say = (text) => ({ space: 'model', point, text })
+	const conflict = (text) => Object.assign(new Error('409'), { response: { status: 409, data: { code: 'note_changed', note: { id: 1, payload: say(text), mentions: {} } } } })
+	/** A server that refuses an edit from another text than it has, as NotesService::update does */
+	const opened = async () => {
+		const parts = setup()
+		const server = { text: 'Two' }
+		const api = fakeApi({
+			list: jest.fn().mockResolvedValue({ canEdit: true, notes: [{ id: 1, type: 'annotation', payload: say('Two') }], private: [] }),
+			update: jest.fn().mockImplementation(async (id, payload, { baseText } = {}) => {
+				if (baseText !== undefined && server.text !== baseText && server.text !== payload.text) throw conflict(server.text)
+				server.text = payload.text
+				return { id }
+			}),
+		})
+		await parts.notes.load(api)
+		const [item] = parts.annotation.items
+		const typed = async (text) => {
+			parts.annotation.userEditText(item, text)
+			await jest.advanceTimersByTimeAsync(TEXT_SAVE_DEBOUNCE_MS)
+		}
+		return { ...parts, api, server, item, typed }
+	}
+
+	beforeEach(() => jest.useFakeTimers())
+	afterEach(() => jest.useRealTimers())
+
+	test('is not overwritten: both texts are kept, and the person is told', async () => {
+		const { server, item, typed, notes, notify, api } = await opened()
+		server.text = 'Rewritten by Anna'
+		await typed('Two!')
+
+		expect(server.text).toBe('Rewritten by Anna')
+		expect(item.text).toBe('Two!')
+		expect(item.meta).toMatchObject({ saveState: 'conflict', theirs: { text: 'Rewritten by Anna' } })
+		expect(notes.status.value).toBe('error')
+		expect(notes.hasUnsaved.value).toBe(true)
+		expect(notify).toHaveBeenCalledTimes(1)
+
+		// Typing on waits for the choice
+		await typed('Two!!')
+		expect(api.update).toHaveBeenCalledTimes(1)
+	})
+
+	test('Keep mine saves the text as it is typed by then', async () => {
+		const { server, item, typed, notes } = await opened()
+		server.text = 'Rewritten by Anna'
+		await typed('Two!')
+		await typed('Two, as Anna says')
+		await notes.keepMine(readonly(item))
+
+		expect(server.text).toBe('Two, as Anna says')
+		expect(item.meta).toMatchObject({ saveState: 'saved', theirs: null })
+		expect(notes.status.value).toBe('saved')
+	})
+
+	test('Keep mine asks again when it was changed once more', async () => {
+		const { server, item, typed, notes } = await opened()
+		server.text = 'Rewritten by Anna'
+		await typed('Two!')
+		server.text = 'And by Omar'
+		await notes.keepMine(item)
+		expect(server.text).toBe('And by Omar')
+		expect(item.meta).toMatchObject({ saveState: 'conflict', theirs: { text: 'And by Omar' } })
+	})
+
+	test('Use theirs takes it, and the next edit starts from it', async () => {
+		const { server, item, typed, notes, api } = await opened()
+		server.text = 'Rewritten by Anna'
+		await typed('Two!')
+		notes.useTheirs(readonly(item))
+
+		expect(item.text).toBe('Rewritten by Anna')
+		expect(item.meta).toMatchObject({ saveState: 'saved', theirs: null })
+		expect(notes.status.value).toBe('saved')
+		expect(api.update).toHaveBeenCalledTimes(1)
+
+		await typed('Rewritten by Anna, and me')
+		expect(server.text).toBe('Rewritten by Anna, and me')
+	})
+
+	test('one\'s own saves never conflict, though the server is slower than the typing', async () => {
+		const { server, item, typed, api, annotation } = await opened()
+		const waiting = []
+		const answer = api.update.getMockImplementation()
+		api.update.mockImplementation((...args) => new Promise((resolve, reject) => {
+			waiting.push(() => answer(...args).then(resolve, reject))
+		}))
+		await typed('Two a')
+		await typed('Two ab')
+		await typed('Two abc')
+		// One at a time, and what was typed meanwhile in one go after it
+		expect(waiting).toHaveLength(1)
+		waiting.shift()()
+		await jest.advanceTimersByTimeAsync(0)
+		expect(waiting).toHaveLength(1)
+		waiting.shift()()
+		await jest.advanceTimersByTimeAsync(0)
+		expect(waiting).toHaveLength(0)
+		expect(server.text).toBe('Two abc')
+		expect(item.meta.saveState).toBe('saved')
+		expect(annotation.items).toHaveLength(1)
+	})
+
+	test('one\'s own save whose answer was lost is not somebody else\'s', async () => {
+		const { server, item, typed, api } = await opened()
+		const answer = api.update.getMockImplementation()
+		api.update.mockImplementationOnce(async (...args) => {
+			await answer(...args)
+			throw new Error('Network Error')
+		})
+		await typed('Two a')
+		expect(server.text).toBe('Two a')
+		expect(item.meta.saveState).toBe('failed')
+		await typed('Two ab')
+		expect(server.text).toBe('Two ab')
+		expect(item.meta.saveState).toBe('saved')
+	})
+
+	test('a page left while a save is under way sends what was typed since, whatever that save did', async () => {
+		const { typed, api, annotation, item, notes } = await opened()
+		api.update.mockImplementation(() => new Promise(() => {}))
+		await typed('Two a')
+		notes.sendWaiting()
+		expect(api.update).toHaveBeenLastCalledWith(1, say('Two a'), { baseText: 'Two', leaving: true })
+		annotation.userEditText(item, 'Two ab')
+		notes.sendWaiting()
+		expect(api.update).toHaveBeenLastCalledWith(1, say('Two ab'), { baseText: undefined, leaving: true })
+	})
+
+	test('a page left while newer text waits for the save under way sends that text, once', async () => {
+		const { typed, api, notes } = await opened()
+		api.update.mockImplementation(() => new Promise(() => {}))
+		await typed('Two a')
+		await typed('Two a and b')
+		expect(api.update).toHaveBeenCalledTimes(1)
+		// A page that closes is hidden first, then put away
+		notes.sendWaiting()
+		notes.sendWaiting()
+		expect(api.update).toHaveBeenCalledTimes(2)
+		expect(api.update).toHaveBeenLastCalledWith(1, say('Two a and b'), { baseText: undefined, leaving: true })
+	})
+
+	test('a page only hidden while a save is under way goes on saving after it, one at a time', async () => {
+		const { server, item, typed, api, notes } = await opened()
+		const waiting = []
+		const answer = api.update.getMockImplementation()
+		api.update.mockImplementation((...args) => new Promise((resolve, reject) => {
+			waiting.push(() => answer(...args).then(resolve, reject))
+		}))
+		await typed('Two a')
+		notes.sendWaiting()
+		await typed('Two ab')
+		expect(waiting).toHaveLength(2)
+		waiting.shift()()
+		await jest.advanceTimersByTimeAsync(0)
+		expect(waiting).toHaveLength(1)
+		waiting.shift()()
+		await jest.advanceTimersByTimeAsync(0)
+		expect(api.update).toHaveBeenLastCalledWith(1, say('Two ab'), { baseText: 'Two a', leaving: false })
+		waiting.shift()()
+		await jest.advanceTimersByTimeAsync(0)
+		expect(server.text).toBe('Two ab')
+		expect(item.meta.saveState).toBe('saved')
+		expect(notes.status.value).toBe('saved')
+	})
+
+	test('a page hidden after an answer was lost still gets the text saved', async () => {
+		const { server, typed, api, annotation, item, notes } = await opened()
+		const answer = api.update.getMockImplementation()
+		api.update.mockImplementationOnce(async (...args) => {
+			await answer(...args)
+			throw new Error('Network Error')
+		})
+		await typed('Two a')
+		annotation.userEditText(item, 'Two ab')
+		notes.sendWaiting()
+		await jest.advanceTimersByTimeAsync(0)
+		expect(server.text).toBe('Two ab')
+		expect(notes.status.value).toBe('saved')
+	})
+
+	test.each([
+		['changed', () => conflict('Rewritten by Anna'), 'Somebody else has changed this note, so your change was not saved.'],
+		['deleted', () => Object.assign(new Error('404'), { response: { status: 404 } }), 'This note has been deleted, so your change was not saved.'],
+	])('one %s meanwhile, refused once another file is open, is said with what was typed', async (_what, refusal, reason) => {
+		const { api, annotation, item, notes, notify } = await opened()
+		api.update.mockRejectedValue(refusal())
+		item.meta.mentions = { bob: 'Bob' }
+		annotation.userEditText(item, 'Two, says @"bob"')
+		notes.leave()
+		await jest.advanceTimersByTimeAsync(0)
+
+		expect(notify).toHaveBeenCalledTimes(1)
+		expect(notify).toHaveBeenCalledWith({ type: 'error', title: 'Change not saved', message: `${reason}\nTwo, says @Bob`, timeout: 0 })
+		// The file open by then has nothing to do with it
+		expect(notes.status.value).toBe('idle')
+	})
 })
