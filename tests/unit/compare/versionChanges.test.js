@@ -17,6 +17,9 @@ function partOf(geometry, matrix = null) {
 const box = (w, h = w, d = w) => new THREE.BoxGeometry(w, h, d)
 const at = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z)
 
+/** The changes at the model's own vertices, without those it was cut at (versionChangesSurface.test.js) */
+const own = (values, part) => values.subarray(0, part.positions.length / 3)
+
 test('the same model twice has not changed anywhere', () => {
 	const { distance, largestAdded, largestRemoved } = measureChanges([partOf(box(10))], [partOf(box(10))])
 	expect(distance).toHaveLength(1)
@@ -29,7 +32,7 @@ test('the same model twice has not changed anywhere', () => {
 
 test('a larger version stands outside the earlier one: added, as far as each corner moved', () => {
 	const { distance, largestAdded, largestRemoved } = measureChanges([partOf(box(12))], [partOf(box(10))])
-	for (const value of distance[0]) {
+	for (const value of own(distance[0], partOf(box(12)))) {
 		// Every vertex of a box is a corner: (6,6,6) is √3 from (5,5,5)
 		expect(value).toBeCloseTo(Math.sqrt(3), 5)
 	}
@@ -39,10 +42,11 @@ test('a larger version stands outside the earlier one: added, as far as each cor
 
 test('a smaller version sits inside the earlier one: removed', () => {
 	const { distance, largestAdded, largestRemoved } = measureChanges([partOf(box(8))], [partOf(box(10))])
-	for (const value of distance[0]) {
+	for (const value of own(distance[0], partOf(box(8)))) {
 		expect(value).toBeCloseTo(-1, 5)
 	}
-	expect(largestRemoved).toBeCloseTo(1, 5)
+	// The earlier corner is √3 from the nearest of the open version, as when it grows
+	expect(largestRemoved).toBeCloseTo(Math.sqrt(3), 5)
 	expect(largestAdded).toBe(0)
 })
 
@@ -88,8 +92,8 @@ test('an STL, without an index, measures the same as the indexed model', () => {
 	const current = partOf(box(12).toNonIndexed())
 	const earlier = partOf(box(10).toNonIndexed())
 	const { distance } = measureChanges([current], [earlier])
-	expect(distance[0]).toHaveLength(36)
-	for (const value of distance[0]) {
+	expect(own(distance[0], current)).toHaveLength(36)
+	for (const value of own(distance[0], current)) {
 		expect(value).toBeCloseTo(Math.sqrt(3), 5)
 	}
 })
@@ -102,7 +106,7 @@ test('a boss added on top shows as added, and the rest of the model as unchanged
 	}
 	// The boss runs from y = 5 to 7: its top is 2 above the earlier top, its bottom on it
 	const positions = current[1].positions
-	for (let v = 0; v < distance[1].length; v++) {
+	for (let v = 0; v < positions.length / 3; v++) {
 		const y = positions[v * 3 + 1]
 		expect(distance[1][v]).toBeCloseTo(y - 5, 5)
 	}

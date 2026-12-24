@@ -204,7 +204,9 @@ const BUDGETS = [
   // grey (src/compare/versionChanges.js), 180,130 B raw / 55.9 KB gzip with them. 57000 gzip
   // once the SPDX headers of its 15 files are legal comments (`/*!`, from eslint-config 9.1),
   // which the minifier keeps: 1.6 KB raw, about 0.2 KB gzip, 56.6 KB gzip on CI.
-  { pattern: /^print-check-worker-[\w-]+\.mjs$/, name: 'print-check-worker', maxRaw: 184000, maxGzip: 57000 },
+  // 191000 and 59500 for Changes measured between a mesh's vertices and in both directions,
+  // which cuts the faces finer to do it (src/compare/fineCut.js): 187,350 B raw / 58.3 KB gzip.
+  { pattern: /^print-check-worker-[\w-]+\.mjs$/, name: 'print-check-worker', maxRaw: 191000, maxGzip: 59500 },
   // The point-cloud worker's entry: it picks a reader for the file and sends the points
   // back. Each reader is a chunk of its own, loaded for its format only.
   { pattern: /^point-cloud-worker-[\w-]+\.mjs$/, name: 'point-cloud-worker', maxRaw: 40000, maxGzip: 14000 },

@@ -279,3 +279,113 @@ test('a size chosen, in millimetres, is the smallest change coloured, whatever t
 	expect(changes.state.value).toMatchObject({ unchanged: false, automatic: false })
 	expect(changes.state.value.tolerance).toBeCloseTo(2, 9)
 })
+
+describe('what the faces between the vertices, and the earlier surface, show', () => {
+	const { measureChanges: measure } = jest.requireActual('../../../src/compare/versionChanges.js')
+	/** The worker's own measuring. */
+	const answerTruly = () => measureChanges.mockImplementation((current, earlier, { tolerance }) => Promise.resolve(measure(current, earlier, { tolerance })))
+	const drawnOf = (scene, ...models) => {
+		const drawn = extras(scene, ...models)
+		return { colours: drawn.filter((object) => object.name !== 'tdv-changes-gone'), gone: drawn.find((object) => object.name === 'tdv-changes-gone') }
+	}
+	/** A cube of 10 whose top is 2 lower than the earlier one's: every corner is on the old surface. */
+	const lower = () => {
+		const geometry = new THREE.BoxGeometry(10, 8, 10)
+		geometry.translate(5, 4, 5)
+		return new THREE.Mesh(geometry, new THREE.MeshStandardMaterial())
+	}
+	const reach = (object) => new THREE.Box3().setFromObject(object, true)
+
+	test('a part cut finer for its colours is drawn on itself, moved as it is, and let go of whole', async () => {
+		const mesh = lower()
+		mesh.scale.setScalar(2)
+		mesh.rotation.set(0, 0.4, 0)
+		const openModel = loadedModel(mesh)
+		const before = cube([0, 0, 0], 10)
+		before.scale.copy(mesh.scale)
+		before.rotation.copy(mesh.rotation)
+		const { scene, changes, earlier } = await compare(openModel, loadedModel(before))
+		answerTruly()
+
+		await changes.run(openModel, earlier)
+		changes.sync()
+
+		const { colours: [colours] } = drawnOf(scene, openModel, earlier)
+		const { position, change, normal } = colours.geometry.attributes
+		expect(position.count).toBeGreaterThan(mesh.geometry.attributes.position.count)
+		expect(change.count).toBe(position.count)
+		expect(normal).toBeUndefined()
+		expect(colours.geometry.index).not.toBe(mesh.geometry.index)
+		expect(mesh.geometry.index.count).toBe(36)
+		expect(reach(colours).min.distanceTo(reach(mesh).min)).toBeLessThan(1e-4)
+		expect(reach(colours).max.distanceTo(reach(mesh).max)).toBeLessThan(1e-4)
+
+		const indexes = []
+		colours.geometry.addEventListener('dispose', () => indexes.push(colours.geometry.index))
+		changes.clear()
+		// Still there as it is disposed, so that its buffer goes too
+		expect(indexes).toEqual([expect.objectContaining({ isBufferAttribute: true })])
+		expect(mesh.geometry.attributes.position).toBeDefined()
+	})
+
+	test('what was taken away is drawn where it was, moves and hides with the model, and goes with the colours', async () => {
+		const openModel = loadedModel(lower())
+		const { scene, changes, earlier } = await compare(openModel, loadedModel(cube([0, 0, 0], 10)))
+		answerTruly()
+		await changes.run(openModel, earlier)
+		changes.sync()
+
+		expect(changes.state.value).toMatchObject({ state: 'done', unchanged: false })
+		expect(changes.state.value.largestRemoved).toBeCloseTo(2, 3)
+		const { gone } = drawnOf(scene, openModel, earlier)
+		expect(gone.userData.viewerOverlay).toBe(true)
+		const top = reach(openModel).max.y
+		expect(reach(gone).max.y).toBeCloseTo(top + 2, 3)
+
+		openModel.position.y += 7
+		openModel.updateMatrixWorld(true)
+		openModel.visible = false
+		changes.sync()
+		expect(reach(gone).max.y).toBeCloseTo(top + 9, 3)
+		expect(gone.visible).toBe(false)
+
+		changes.clear()
+		expect(extras(scene, openModel, earlier)).toHaveLength(0)
+	})
+
+	test('the change at a point is that of the piece it is in, not the whole face\'s corners', async () => {
+		const mesh = lower()
+		const openModel = loadedModel(mesh)
+		const { changes, earlier } = await compare(openModel, loadedModel(cube([0, 0, 0], 10)))
+		answerTruly()
+		await changes.run(openModel, earlier)
+
+		const { max, min } = reach(mesh)
+		const down = (x, z) => new THREE.Raycaster(new THREE.Vector3(x, 100, z), new THREE.Vector3(0, -1, 0)).intersectObject(mesh)[0]
+		// In the middle of the top the old top is 2 away; near its side, the side is nearer
+		expect(changes.changeAt(down((min.x + max.x) / 2 + 0.3, (min.z + max.z) / 2))).toBeCloseTo(-2, 3)
+		expect(changes.changeAt(down(max.x - 1, (min.z + max.z) / 2))).toBeCloseTo(-1, 3)
+	})
+
+	test('pointing at what was taken away reads how far it stood off', async () => {
+		const openModel = loadedModel(cube([0, 0, 0], 10))
+		const { scene, comparison, earlier } = await compare(openModel, loadedModel(cube([0, 0, 0], 10), cube([20, 0, 0], 4)))
+		const canvas = document.createElement('canvas')
+		canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100 })
+		const placed = openModel.localToWorld(new THREE.Vector3(22, 2, 2))
+		const camera = new THREE.PerspectiveCamera(20, 1, 0.1, 1000)
+		camera.position.copy(placed).add(new THREE.Vector3(0, 0, 60))
+		camera.lookAt(placed)
+		camera.updateMatrixWorld(true)
+		const changes = useVersionChanges({ scene: () => scene, camera: () => camera, renderer: () => ({ domElement: canvas }), mmPerUnit: () => 1 })
+		answerTruly()
+		await changes.run(openModel, comparison.comparisonModel.value ?? earlier)
+		changes.sync()
+
+		canvas.dispatchEvent(new MouseEvent('pointermove', { clientX: 50, clientY: 50 }))
+		await new Promise((resolve) => setTimeout(resolve, 50))
+		// The separate part's near face, 10 to 14 from the cube
+		expect(changes.hoverMm.value).toBeLessThan(-9.9)
+		expect(changes.hoverMm.value).toBeGreaterThan(-14.1)
+	})
+})

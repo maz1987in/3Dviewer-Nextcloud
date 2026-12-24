@@ -147,19 +147,22 @@ export function repairParts(parts, { millimetresPerUnit, signal, onProgress }) {
 }
 
 /**
- * How far each vertex of the open version of a model is from an earlier version's surface
+ * What changed between the open version of a model and an earlier one
  * (compare/versionChanges.measureChanges), off the page's thread.
  *
  * @param {Array<{positions: Float32Array, index: ?Uint32Array}>} current - The open
  *   version's parts, in the space both versions share
  * @param {Array<{positions: Float32Array, index: ?Uint32Array}>} earlier - The earlier
  *   version's parts, in the same space
- * @param {object} [options] - `signal`, `onProgress` (in vertices)
- * @return {Promise<{distance: Float32Array[], largestAdded: number, largestRemoved: number}>}
- *   A signed distance per vertex of each part of `current`, positive where material was added
+ * @param {object} [options] - Options
+ * @param {number} [options.tolerance] - The smallest change that counts, in that space's units
+ * @param {AbortSignal} [options.signal] - Stops it, and ends the worker
+ * @param {function(number, number): void} [options.onProgress] - Progress, `(done, total)`, in points
+ * @return {Promise<{distance: Float32Array[], cut: Array<?object>, gone: ?object, largestAdded: number, largestRemoved: number}>}
+ *   measureChanges' result
  */
-export function measureChanges(current, earlier, { signal, onProgress } = {}) {
-	return run('changes', [...current, ...earlier], { signal, onProgress, extra: { split: current.length } })
+export function measureChanges(current, earlier, { tolerance, signal, onProgress } = {}) {
+	return run('changes', [...current, ...earlier], { signal, onProgress, extra: { split: current.length, tolerance } })
 }
 
 /**

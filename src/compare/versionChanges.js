@@ -13,6 +13,12 @@
  * few microseconds and a model of a million vertices takes seconds. This runs in the
  * print-check worker, the one place three-mesh-bvh is loaded.
  *
+ * The faces are measured between their vertices too (compare/fineCut.js), and the earlier
+ * surface against the open one the same way: a CAD part's vertices can all lie on its earlier
+ * faces when a hole is drilled through them, and a boss or a part taken away has left nothing
+ * on the open one to measure. What of the earlier surface is off the open one comes back to be
+ * drawn where it was.
+ *
  * Which side a vertex is on comes from the earlier surface's facing at the nearest point:
  * the triangle's own normal inside a triangle, and on an edge or a corner the angle-weighted
  * normals of its corners, blended there. A face's own normal alone would give the wrong
@@ -24,6 +30,7 @@ import * as THREE from 'three'
 import { MeshBVH } from 'three-mesh-bvh'
 import { measureBounds, weldTolerance, weldVertices } from '../printCheck/meshWeld.js'
 import { chosenTolerance, colourRange } from './cloudChanges.js'
+import { EXTRA_POINTS, measureFinely } from './fineCut.js'
 
 // Changes smaller than this share of the model's diagonal are not shown: two exports of the
 // same CAD model differ by about that much where curves are cut into triangles
@@ -210,7 +217,66 @@ function surfaceOf(parts) {
 }
 
 /**
- * Measure how far each vertex of the open version is from the earlier version.
+ * The pieces of a surface that are off the other one, as one geometry.
+ *
+ * @param {Array<{positions: Float32Array, index: ?(Uint16Array|Uint32Array)}>} parts - Its parts
+ * @param {Array<{positions: Float32Array, distance: Float32Array, cut: ?object}>} measured - Them,
+ *   from measureFinely
+ * @param {number} tolerance - A piece is off it with a corner further than this
+ * @return {?{positions: Float32Array, index: Uint32Array, change: Float32Array}} Those pieces,
+ *   with the change at each vertex as the open version has it: negative outside the open
+ *   surface, where material was taken away. Null when there are none
+ */
+function piecesOff(parts, measured, tolerance) {
+	const kept = []
+	let vertices = 0
+	let corners = 0
+	measured.forEach(({ positions, distance, cut }, p) => {
+		const index = cut?.index ?? parts[p].index
+		const numbers = new Int32Array(distance.length).fill(-1)
+		const faces = []
+		let count = 0
+		const total = index ? index.length : distance.length
+		for (let i = 0; i + 2 < total; i += 3) {
+			const face = [0, 1, 2].map((k) => (index ? index[i + k] : i + k))
+			if (face.some((v) => Math.abs(distance[v]) > tolerance)) {
+				for (const v of face) {
+					if (numbers[v] < 0) {
+						numbers[v] = count++
+					}
+					faces.push(numbers[v])
+				}
+			}
+		}
+		kept.push({ positions, distance, numbers, faces, count })
+		vertices += count
+		corners += faces.length
+	})
+	if (corners === 0) {
+		return null
+	}
+	const positions = new Float32Array(vertices * 3)
+	const change = new Float32Array(vertices)
+	const index = new Uint32Array(corners)
+	let before = 0
+	let c = 0
+	for (const part of kept) {
+		part.numbers.forEach((number, v) => {
+			if (number >= 0) {
+				positions.set(part.positions.subarray(v * 3, v * 3 + 3), (before + number) * 3)
+				change[before + number] = -part.distance[v]
+			}
+		})
+		for (const number of part.faces) {
+			index[c++] = before + number
+		}
+		before += part.count
+	}
+	return { positions, index, change }
+}
+
+/**
+ * Measure what changed between the open version and the earlier one.
  *
  * Both are given in the same space, placed as the Overlay places them, so a part that did
  * not change lies on its earlier self.
@@ -220,56 +286,64 @@ function surfaceOf(parts) {
  * @param {Array<{positions: Float32Array, index: ?(Uint16Array|Uint32Array)}>} earlier - The
  *   earlier version's parts, measured against as one surface
  * @param {object} [options] - Options
+ * @param {?number} [options.tolerance] - The smallest change that counts, in the parts' units;
+ *   none for the open version's own, at a millimetre a unit
  * @param {function(number, number): void} [options.onProgress] - Called as `(done, total)` in
- *   vertices, at most every 2% of the work
- * @return {{distance: Float32Array[], largestAdded: number, largestRemoved: number}} Per part of
- *   `current`, a signed distance per vertex in its units (Infinity when there is no earlier
- *   surface); and the furthest any vertex moved out and in, both 0 or more
+ *   points, at most every 2% of the work
+ * @return {{distance: Float32Array[], cut: Array<?object>, gone: ?object, largestAdded: number, largestRemoved: number}}
+ *   Per part of `current`, a signed distance in its units (Infinity when there is no earlier
+ *   surface) for each vertex and then for each it was cut at, and how it was cut
+ *   (compare/fineCut.js), null where it was not; the pieces of the earlier surface that are off
+ *   the open one (piecesOff); and the furthest either surface is outside and inside the other,
+ *   both 0 or more
  */
-export function measureChanges(current, earlier, { onProgress = null } = {}) {
-	const distance = current.map((part) => new Float32Array(Math.floor(part.positions.length / 3)))
-	const total = distance.reduce((sum, values) => sum + values.length, 0)
-	const surface = surfaceOf(earlier)
-	if (!surface) {
-		distance.forEach((values) => values.fill(Infinity))
-		onProgress?.(total, total)
-		return { distance, largestAdded: total > 0 ? Infinity : 0, largestRemoved: 0 }
-	}
-	const { signedDistance } = surface
+export function measureChanges(current, earlier, { tolerance = null, onProgress = null } = {}) {
+	const verticesOf = (parts) => parts.reduce((sum, part) => sum + Math.floor(part.positions.length / 3), 0)
+	const open = surfaceOf(current)
+	const before = surfaceOf(earlier)
+	const nowhere = { signedDistance: () => Infinity, diagonal: 0 }
+	const smallest = tolerance ?? changeTolerance(open?.diagonal ?? 0, 1)
 
+	const total = verticesOf(current) + verticesOf(earlier) + 2 * EXTRA_POINTS
 	const step = Math.max(1, Math.floor(total / 50))
 	let done = 0
+	let told = 0
+	const tell = (points) => {
+		done = points
+		if (onProgress && (done - told >= step || done === total)) {
+			told = done
+			onProgress(done, total)
+		}
+	}
+	const onPoint = () => tell(Math.min(done + 1, total - 1))
+
+	// With nothing to measure against, there is no change to look for between the vertices
+	const measured = measureFinely(current, (before ?? nowhere).signedDistance, { diagonal: before ? open?.diagonal ?? 0 : 0, tolerance: smallest, onPoint })
+	tell(Math.min(verticesOf(current) + EXTRA_POINTS, total - 1))
+	const measuredBefore = measureFinely(earlier, (open ?? nowhere).signedDistance, { diagonal: open ? before?.diagonal ?? 0 : 0, tolerance: smallest, onPoint })
+	tell(total)
+
 	let largestAdded = 0
 	let largestRemoved = 0
-	current.forEach((part, p) => {
-		const values = distance[p]
-		// A vertex repeated at the same place (every corner of an STL) is measured once
-		const partBounds = measureBounds(part.positions)
-		const joined = weldVertices(part.positions, weldTolerance(partBounds), partBounds)
-		const measured = new Float32Array(joined.count).fill(NaN)
-		for (let v = 0; v < values.length; v++) {
-			const id = joined.ids[v]
-			if (id < 0) {
-				values[v] = 0
-			} else {
-				if (Number.isNaN(measured[id])) {
-					const r = joined.representative[id] * 3
-					measured[id] = signedDistance(part.positions[r], part.positions[r + 1], part.positions[r + 2])
-				}
-				values[v] = measured[id]
-				if (values[v] > largestAdded) {
-					largestAdded = values[v]
-				} else if (-values[v] > largestRemoved) {
-					largestRemoved = -values[v]
-				}
-			}
-			done++
-			if (onProgress && (done % step === 0 || done === total)) {
-				onProgress(done, total)
-			}
+	for (const { distance } of measured) {
+		for (const value of distance) {
+			largestAdded = Math.max(largestAdded, value)
+			largestRemoved = Math.max(largestRemoved, -value)
 		}
-	})
-	return { distance, largestAdded, largestRemoved }
+	}
+	for (const { distance } of measuredBefore) {
+		for (const value of distance) {
+			largestAdded = Math.max(largestAdded, -value)
+			largestRemoved = Math.max(largestRemoved, value)
+		}
+	}
+	return {
+		distance: measured.map((part) => part.distance),
+		cut: measured.map((part) => part.cut),
+		gone: piecesOff(earlier, measuredBefore, smallest),
+		largestAdded,
+		largestRemoved,
+	}
 }
 
 /**
