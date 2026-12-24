@@ -1450,6 +1450,7 @@
     "Centre": "Centre",
     "Click the wall or the rim of a round hole or shaft.": "Click the wall or the rim of a round hole or shaft.",
     "No round hole or shaft found there. Click its wall or its rim.": "No round hole or shaft found there. Click its wall or its rim.",
-    "To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre.": "To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre."
+    "To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre.": "To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre.",
+    "Snap to corners and edges": "Snap to corners and edges"
   }
 }

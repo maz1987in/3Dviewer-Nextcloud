@@ -1319,6 +1319,7 @@ OC.L10N.register(
     "Centre" : "中心",
     "Click the wall or the rim of a round hole or shaft." : "丸い穴または軸の壁面か縁をクリックしてください。",
     "No round hole or shaft found there. Click its wall or its rim." : "そこに丸い穴や軸は見つかりませんでした。壁面か縁をクリックしてください。",
-    "To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre." : "丸い穴や軸の大きさを読み取るには、直径に切り替えて壁面か縁をクリックします。その後、中心から測定できます。"
+    "To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre." : "丸い穴や軸の大きさを読み取るには、直径に切り替えて壁面か縁をクリックします。その後、中心から測定できます。",
+    "Snap to corners and edges" : "角や辺に吸着"
 },
 "nplurals=1; plural=0;");

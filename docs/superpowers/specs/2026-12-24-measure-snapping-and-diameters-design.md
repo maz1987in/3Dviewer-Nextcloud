@@ -37,7 +37,8 @@ is what a machined or printed part is mostly asked for.
   colour. It is looked for at most once a frame; where a look takes longer than 8 ms, once the
   pointer rests.
 - **Free point: Shift.** Alt+click is taken by some Linux window managers and Ctrl+click opens the
-  context menu on a Mac.
+  context menu on a Mac. A finger has no Shift, and sees no marker before it taps: on a device with
+  a touch screen the panel has a box, "Snap to corners and edges", to turn snapping off.
 - **Notes do not snap.** A note is about a place on a surface, and its marker beside an edge is
   often meant.
 

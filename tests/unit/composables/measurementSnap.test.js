@@ -94,6 +94,23 @@ describe('a click near a corner', () => {
 		expect(free[0]).toBeLessThan(9.99)
 	})
 
+	it('is a free point with snapping turned off, for a finger that holds no Shift', () => {
+		const cam = camera()
+		const { measurement, scene, place } = setup(new THREE.Mesh(new THREE.BoxGeometry(20, 20, 20), new THREE.MeshBasicMaterial()))
+		const near = clickNear([10, 10, 10], cam, -3, 4)
+		measurement.previewSnap(near, cam)
+		expect(scene.getObjectByName('measurementSnap')).toBeDefined()
+		measurement.setSnapping(false)
+		expect(measurement.snapping.value).toBe(false)
+		// What was marked under the pointer is no longer what a click picks
+		expect(scene.getObjectByName('measurementSnap')).toBeUndefined()
+		measurement.previewSnap(near, cam)
+		expect(scene.getObjectByName('measurementSnap')).toBeUndefined()
+		expect(place(near, cam, true)).not.toEqual([10, 10, 10])
+		measurement.setSnapping(true)
+		expect(place(near, cam, true)).toEqual([10, 10, 10])
+	})
+
 	it('reaches further for a finger', () => {
 		const cam = camera([0, 0, 60])
 		const { place } = setup(box())

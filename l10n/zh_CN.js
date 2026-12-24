@@ -1319,6 +1319,7 @@ OC.L10N.register(
     "Centre" : "中心",
     "Click the wall or the rim of a round hole or shaft." : "点击圆孔或圆轴的侧壁或边缘。",
     "No round hole or shaft found there. Click its wall or its rim." : "此处未找到圆孔或圆轴。请点击其侧壁或边缘。",
-    "To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre." : "要读取圆孔或圆轴的尺寸，请切换到“直径”，然后点击其侧壁或边缘。之后可以从其中心开始测量。"
+    "To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre." : "要读取圆孔或圆轴的尺寸，请切换到“直径”，然后点击其侧壁或边缘。之后可以从其中心开始测量。",
+    "Snap to corners and edges" : "吸附到角点和边"
 },
 "nplurals=1; plural=0;");

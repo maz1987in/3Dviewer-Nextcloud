@@ -751,6 +751,13 @@
 						{{ t('threedviewer', 'Clear all') }}
 					</button>
 				</div>
+				<!-- Only where there is a touch screen: a mouse has Shift, and what is marked under it -->
+				<label v-if="isSurfaceModel && measurementMode !== 'diameter' && !notePlacementHeld" class="measurement-snap">
+					<input type="checkbox"
+						:checked="measurementSnapping"
+						@change="measurement.setSnapping($event.target.checked)">
+					{{ t('threedviewer', 'Snap to corners and edges') }}
+				</label>
 				<!-- Opened by a note link: for reading, until the user asks to measure -->
 				<button v-if="notePlacementHeld"
 					type="button"
@@ -6271,6 +6278,7 @@ export default {
 			measurements: measurement.measurements,
 			measurementMode: measurement.mode,
 			measurementRoundMissed: measurement.roundMissed,
+			measurementSnapping: measurement.snapping,
 			measurementNumber,
 
 			// Annotation
@@ -7973,6 +7981,23 @@ export default {
 	flex: 1;
 	height: 32px;
 	padding: 0 12px;
+}
+
+.measurement-snap {
+	display: none;
+	flex-shrink: 0;
+	align-items: center;
+	gap: 8px;
+	color: var(--tdv-hud-text);
+	font-size: var(--tdv-font-size-secondary);
+	cursor: pointer;
+}
+
+@media (any-pointer: coarse) {
+	.measurement-snap {
+		display: flex;
+		min-height: 34px;
+	}
 }
 
 .annotation-text-input {

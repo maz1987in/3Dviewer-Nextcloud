@@ -1450,7 +1450,8 @@
     "Centre": "Middelpunt",
     "Click the wall or the rim of a round hole or shaft.": "Klik op de wand of de rand van een rond gat of een ronde as.",
     "No round hole or shaft found there. Click its wall or its rim.": "Daar is geen rond gat of ronde as gevonden. Klik op de wand of de rand ervan.",
-    "To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre.": "Om de maat van een rond gat of een ronde as af te lezen, schakel je over op Diameter en klik je op de wand of de rand ervan. Daarna kun je vanaf het middelpunt meten."
+    "To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre.": "Om de maat van een rond gat of een ronde as af te lezen, schakel je over op Diameter en klik je op de wand of de rand ervan. Daarna kun je vanaf het middelpunt meten.",
+    "Snap to corners and edges": "Vastklikken op hoeken en randen"
   },
   "pluralForm": "nplurals=2; plural=(n != 1);"
 }

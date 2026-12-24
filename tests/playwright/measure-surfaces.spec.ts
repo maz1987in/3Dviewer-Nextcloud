@@ -76,6 +76,8 @@ test('an edge clicked near both its ends reads its real length, its corner marke
 	const { errors } = await openMeasuring(page)
 	const overlay = page.locator('.measurement-overlay')
 	await expect(overlay.getByTitle('Hold Shift to place a point freely.')).toHaveText('Click two points on the model to measure.')
+	// For a mouse that is Shift, and the panel covers no more of the model than it has to
+	await expect(overlay.getByLabel('Snap to corners and edges')).toBeHidden()
 
 	const [ax, ay] = await seenAt(page, [0, 0, 5])
 	const [bx, by] = await seenAt(page, [60, 0, 5])
@@ -168,6 +170,29 @@ test.describe('with a finger', () => {
 		await page.touchscreen.tap(bx - 11, by - 8)
 		await expect(page.locator('.measurement-distance')).toHaveText('60.000 mm')
 		expect(await marker(page)).toBeNull()
+		expect(errors).toEqual([])
+	})
+	test('a tap is a free point once snapping is turned off, which the panel shows', async ({ page }, info) => {
+		const { errors } = await openMeasuring(page)
+		const overlay = page.locator('.measurement-overlay')
+		const snap = overlay.getByLabel('Snap to corners and edges')
+		await expect(snap).toBeChecked()
+		await page.screenshot({ path: info.outputPath('snap-toggle.png') })
+		await overlay.getByText('Snap to corners and edges').tap()
+		await expect(snap).not.toBeChecked()
+
+		// Beside two corners 60 apart, where a tap reaches them otherwise
+		const near: [number, number][] = [await seenAt(page, [1.5, 1.5, 5]), await seenAt(page, [58.5, 1.5, 5])]
+		const distances = overlay.locator('.measurement-distance')
+		for (const at of near) await page.touchscreen.tap(...at)
+		await expect(distances).toHaveCount(1)
+		expect(Math.abs(parseFloat(await distances.innerText()) - 57)).toBeLessThan(0.5)
+		await snap.check()
+		for (const at of near) await page.touchscreen.tap(...at)
+		await expect(distances.last()).toHaveText('60.000 mm')
+		// A hole's size is read from the hole, with nothing to snap to
+		await overlay.getByRole('button', { name: 'Diameter', exact: true }).tap()
+		await expect(snap).toBeHidden()
 		expect(errors).toEqual([])
 	})
 })

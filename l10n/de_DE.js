@@ -1319,6 +1319,7 @@ OC.L10N.register(
     "Centre" : "Mittelpunkt",
     "Click the wall or the rim of a round hole or shaft." : "Klicken Sie auf die Wand oder den Rand einer runden Bohrung oder Welle.",
     "No round hole or shaft found there. Click its wall or its rim." : "Dort wurde keine runde Bohrung oder Welle gefunden. Klicken Sie auf ihre Wand oder ihren Rand.",
-    "To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre." : "Um die Größe einer runden Bohrung oder Welle abzulesen, wechseln Sie zu Durchmesser und klicken Sie auf ihre Wand oder ihren Rand. Danach können Sie von ihrem Mittelpunkt aus messen."
+    "To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre." : "Um die Größe einer runden Bohrung oder Welle abzulesen, wechseln Sie zu Durchmesser und klicken Sie auf ihre Wand oder ihren Rand. Danach können Sie von ihrem Mittelpunkt aus messen.",
+    "Snap to corners and edges" : "An Ecken und Kanten einrasten"
 },
 "nplurals=2; plural=(n != 1);");

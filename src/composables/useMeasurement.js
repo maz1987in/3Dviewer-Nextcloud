@@ -181,6 +181,9 @@ export function useMeasurement() {
 	// The last click for a diameter was on nothing round
 	const roundMissed = ref(false)
 
+	// Whether points go to the corners and edges near them; Shift is not there for a finger
+	const snapping = ref(true)
+
 	// Visual elements. Kept out of reactive state: the scene holds the real objects, and
 	// a proxy of one is a different object as far as `remove` is concerned.
 	const measurementGroup = shallowRef(null)
@@ -511,7 +514,7 @@ export function useMeasurement() {
 
 	/**
 	 * Handle mouse click for point selection: the corner or edge near it, or the centre of a
-	 * diameter, unless Shift asks for the point itself. For a diameter, one click is all.
+	 * diameter, unless Shift, or snapping turned off, asks for the point itself. For a diameter, one click is all.
 	 *
 	 * @param {MouseEvent} event - the click
 	 * @param {THREE.Camera} camera - what the model is seen through
@@ -535,7 +538,7 @@ export function useMeasurement() {
 				}
 				return
 			}
-			const snapped = event.shiftKey ? null : snapToSurface(event, camera, sceneRef.value, { filterMesh: isMeasurable, touch, centres: markedCentres() })
+			const snapped = event.shiftKey || !snapping.value ? null : snapToSurface(event, camera, sceneRef.value, { filterMesh: isMeasurable, touch, centres: markedCentres() })
 			const point = snapped?.point ?? raycastIntersection(event, camera, sceneRef.value, {
 				filterMesh: isMeasurable,
 				recursive: true,
@@ -668,13 +671,25 @@ export function useMeasurement() {
 	 * @param {THREE.Camera} camera - what the model is seen through
 	 */
 	const previewSnap = (event, camera) => {
-		const snapped = isActive.value && mode.value !== 'diameter' && sceneRef.value && !event.shiftKey
+		const snapped = isActive.value && snapping.value && mode.value !== 'diameter' && sceneRef.value && !event.shiftKey
 			? snapToSurface(event, camera, sceneRef.value, { filterMesh: isMeasurable, centres: markedCentres() })
 			: null
 		if (snapped) {
 			// Larger than a point: it is there only while the pointer is
 			snapMarker.show(snapped, () => markerSize(MEASUREMENT_SIZING.pointSizePercent, 1.5, 0.666, 2) * 4)
 		} else {
+			snapMarker.hide()
+		}
+	}
+
+	/**
+	 * Turn snapping to corners and edges on or off.
+	 *
+	 * @param {boolean} on - whether points snap
+	 */
+	const setSnapping = (on) => {
+		snapping.value = on
+		if (!on) {
 			snapMarker.hide()
 		}
 	}
@@ -991,6 +1006,7 @@ export function useMeasurement() {
 		unitChosen: readonly(unitChosen),
 		mode: readonly(mode),
 		roundMissed: readonly(roundMissed),
+		snapping: readonly(snapping),
 		modelScale: readonly(modelScale),
 		visualScale: readonly(visualScale),
 
@@ -1009,6 +1025,7 @@ export function useMeasurement() {
 		toggleMeasurement,
 		handleClick,
 		previewSnap,
+		setSnapping,
 		clearSnapPreview: snapMarker.hide,
 		setNoteHooks,
 		setMarkerLook,

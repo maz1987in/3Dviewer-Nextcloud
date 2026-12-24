@@ -1319,6 +1319,7 @@ OC.L10N.register(
     "Centre" : "중심",
     "Click the wall or the rim of a round hole or shaft." : "둥근 구멍이나 축의 벽면 또는 가장자리를 클릭하세요.",
     "No round hole or shaft found there. Click its wall or its rim." : "그 위치에서 둥근 구멍이나 축을 찾지 못했습니다. 벽면이나 가장자리를 클릭하세요.",
-    "To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre." : "둥근 구멍이나 축의 크기를 읽으려면 지름으로 전환하고 벽면이나 가장자리를 클릭하세요. 그런 다음 중심에서부터 측정할 수 있습니다."
+    "To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre." : "둥근 구멍이나 축의 크기를 읽으려면 지름으로 전환하고 벽면이나 가장자리를 클릭하세요. 그런 다음 중심에서부터 측정할 수 있습니다.",
+    "Snap to corners and edges" : "모서리와 가장자리에 맞추기"
 },
 "nplurals=1; plural=0;");

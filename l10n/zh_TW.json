@@ -1406,7 +1406,8 @@
     "Centre": "中心",
     "Click the wall or the rim of a round hole or shaft.": "點擊圓孔或圓軸的側壁或邊緣。",
     "No round hole or shaft found there. Click its wall or its rim.": "此處找不到圓孔或圓軸。請點擊其側壁或邊緣。",
-    "To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre.": "若要讀取圓孔或圓軸的尺寸，請切換到「直徑」，然後點擊其側壁或邊緣。之後可以從其中心開始測量。"
+    "To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre.": "若要讀取圓孔或圓軸的尺寸，請切換到「直徑」，然後點擊其側壁或邊緣。之後可以從其中心開始測量。",
+    "Snap to corners and edges": "吸附到角點和邊"
   },
   "pluralForm": "nplurals=1; plural=0;"
 }

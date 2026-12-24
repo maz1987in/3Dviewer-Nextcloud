@@ -1319,6 +1319,7 @@ OC.L10N.register(
     "Centre" : "Centro",
     "Click the wall or the rim of a round hole or shaft." : "Fai clic sulla parete o sul bordo di un foro o di un albero rotondo.",
     "No round hole or shaft found there. Click its wall or its rim." : "Nessun foro o albero rotondo trovato in quel punto. Fai clic sulla sua parete o sul suo bordo.",
-    "To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre." : "Per leggere la misura di un foro o di un albero rotondo, passa a Diametro e fai clic sulla sua parete o sul suo bordo. Potrai poi misurare dal suo centro."
+    "To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre." : "Per leggere la misura di un foro o di un albero rotondo, passa a Diametro e fai clic sulla sua parete o sul suo bordo. Potrai poi misurare dal suo centro.",
+    "Snap to corners and edges" : "Aggancia agli angoli e agli spigoli"
 },
 "nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;");

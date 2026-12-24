@@ -1319,6 +1319,7 @@ OC.L10N.register(
     "Centre" : "Центр",
     "Click the wall or the rim of a round hole or shaft." : "Щёлкните по стенке или кромке круглого отверстия или вала.",
     "No round hole or shaft found there. Click its wall or its rim." : "Круглое отверстие или вал там не найдены. Щёлкните по стенке или кромке.",
-    "To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre." : "Чтобы узнать размер круглого отверстия или вала, переключитесь на «Диаметр» и щёлкните по стенке или кромке. После этого можно измерять от центра."
+    "To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre." : "Чтобы узнать размер круглого отверстия или вала, переключитесь на «Диаметр» и щёлкните по стенке или кромке. После этого можно измерять от центра.",
+    "Snap to corners and edges" : "Привязка к углам и рёбрам"
 },
 "nplurals=4; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : n%10==0 || (n%10>=5 && n%10<=9) || (n%100>=11 && n%100<=14)? 2 : 3);");

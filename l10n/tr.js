@@ -1319,6 +1319,7 @@ OC.L10N.register(
     "Centre" : "Merkez",
     "Click the wall or the rim of a round hole or shaft." : "Yuvarlak bir deliğin veya milin duvarına ya da kenarına tıklayın.",
     "No round hole or shaft found there. Click its wall or its rim." : "Orada yuvarlak bir delik veya mil bulunamadı. Duvarına ya da kenarına tıklayın.",
-    "To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre." : "Yuvarlak bir deliğin veya milin ölçüsünü okumak için Çap’a geçin ve duvarına ya da kenarına tıklayın. Ardından merkezinden ölçüm yapabilirsiniz."
+    "To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre." : "Yuvarlak bir deliğin veya milin ölçüsünü okumak için Çap’a geçin ve duvarına ya da kenarına tıklayın. Ardından merkezinden ölçüm yapabilirsiniz.",
+    "Snap to corners and edges" : "Köşelere ve kenarlara tuttur"
 },
 "nplurals=2; plural=(n > 1);");
