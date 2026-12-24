@@ -22,6 +22,7 @@ export function settleHeader(dxf) {
 	if (!header) {
 		return
 	}
+	const written = { ...header }
 	// The base angle is only how angles are written in dialogs: those in the file are measured
 	// from the X axis whatever it is, and dxf-viewer adds it, in degrees, to their radians
 	delete header.$ANGBASE
@@ -30,6 +31,10 @@ export function settleHeader(dxf) {
 	const mode = header.$PDMODE ?? DOT
 	if (mode !== DOT && mode !== NOTHING && !(header.$PDSIZE > 0)) {
 		header.$PDMODE = DOT
+	}
+	if (written.$ANGBASE || written.$PDMODE !== header.$PDMODE) {
+		// For where the drawing was before this was put right (asBefore.js)
+		dxf.headerBefore = written
 	}
 }
 

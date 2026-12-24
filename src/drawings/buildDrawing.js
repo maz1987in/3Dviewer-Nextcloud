@@ -30,6 +30,7 @@ import {
 } from 'three'
 import { drawingCurves, recordCurves } from './curveCentres.js'
 import { canDash, dashedMaterial, lineDistances } from './dashedLines.js'
+import { extentOf } from './extent.js'
 import { legibleColor, luminanceOf } from './legibleColor.js'
 
 const WHITE = 0xffffff
@@ -127,29 +128,6 @@ function coordinates(runs, type, origin) {
 }
 
 /**
- * @param {object[]} primitives - Points, lines and triangles
- * @return {{middle: number[], size: number}} The middle of what they cover, and its
- *   longest side
- */
-function extentOf(primitives) {
-	const low = [Infinity, Infinity, Infinity]
-	const high = [-Infinity, -Infinity, -Infinity]
-	for (const { vertices } of primitives) {
-		for (const vertex of vertices) {
-			for (let axis = 0; axis < 3; axis++) {
-				const value = vertex[axis] ?? 0
-				low[axis] = Math.min(low[axis], value)
-				high[axis] = Math.max(high[axis], value)
-			}
-		}
-	}
-	return {
-		middle: low.map((value, axis) => (value + high[axis]) / 2),
-		size: Math.max(...high.map((value, axis) => value - low[axis])),
-	}
-}
-
-/**
  * How far a vertex dxf-viewer gives may be from where the file has it: they come as 32-bit
  * numbers, good to 7 digits of the drawing's size.
  */
@@ -159,8 +137,10 @@ const VERTEX_PRECISION = 1e-6
  * @param {import('./readDxf.js').DxfContent} content - What the file holds, not empty
  * @return {THREE.Group} The model, its account of itself in `userData.tdvDrawing`
  */
-export function buildDrawing({ primitives, lineTypes = new Map(), flat, layers, unit, undrawn = [] }) {
-	const { middle: origin, size } = extentOf(primitives)
+export function buildDrawing({ primitives, lineTypes = new Map(), flat, layers, unit, undrawn = [], origin = null }) {
+	const { middle, size } = extentOf(primitives)
+	// Everything saved with the drawing is measured from here
+	const from = origin ?? middle
 	const byLayer = new Map()
 	let segments = 0
 	for (const { type, layer, color, vertices, lineType = null, drafting = false } of primitives) {
@@ -190,7 +170,7 @@ export function buildDrawing({ primitives, lineTypes = new Map(), flat, layers, 
 		group.visible = layers.get(name) ?? true
 		for (const { type, color, pattern, surface, runs } of kinds.values()) {
 			const geometry = new BufferGeometry()
-			geometry.setAttribute('position', new BufferAttribute(coordinates(runs, type, origin), 3))
+			geometry.setAttribute('position', new BufferAttribute(coordinates(runs, type, from), 3))
 			const material = materialFor(type, color, flat, surface, pattern)
 			if (material.isLineDashedMaterial) {
 				geometry.setAttribute('lineDistance', lineDistances(runs))
@@ -218,7 +198,7 @@ export function buildDrawing({ primitives, lineTypes = new Map(), flat, layers, 
 				// curve that it never snaps to (utils/modelScaleUtils.js)
 				const { centres, inner } = drawingCurves(runs, size * VERTEX_PRECISION)
 				if (centres.length > 0) {
-					recordCurves(object, { centres: coordinates(centres.map((centre) => [centre]), 'POINT', origin), inner })
+					recordCurves(object, { centres: coordinates(centres.map((centre) => [centre]), 'POINT', from), inner })
 				}
 			}
 			group.add(object)

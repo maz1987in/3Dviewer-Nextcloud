@@ -16,6 +16,12 @@ const MITRE_LIMIT = 4
 const MAX_DASHES = 20000
 
 /**
+ * @param {object} polyline - A POLYLINE or LWPOLYLINE entity
+ * @return {boolean} Whether any of it has a width
+ */
+export const hasWidth = (polyline) => [polyline, ...polyline.vertices ?? []].some(({ width, startWidth, endWidth }) => width > 0 || startWidth > 0 || endWidth > 0)
+
+/**
  * @typedef {object} Strip
  * @property {{x: number, y: number}} a - Where it starts
  * @property {{x: number, y: number}} b - Where it ends

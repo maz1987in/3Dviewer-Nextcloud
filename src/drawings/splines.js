@@ -66,10 +66,11 @@ function stepsOf(points) {
 
 /**
  * @param {object} spline - A SPLINE entity, or a spline edge of a HATCH
+ * @param {?number} [each] - Segments each span is drawn in, whatever it turns
  * @return {Vector3[]} Points along it; its control or fit points when they are too few for a
  *   curve of its degree
  */
-export function alongSpline(spline) {
+export function alongSpline(spline, each = null) {
 	const degree = spline.degreeOfSplineCurve
 	const points = (spline.controlPoints ?? []).map(point)
 	const count = points.length
@@ -89,7 +90,7 @@ export function alongSpline(spline) {
 		if (!(to > from)) {
 			continue
 		}
-		const steps = degree === 1 ? 1 : stepsOf(points.slice(span - degree, span + 1))
+		const steps = each ?? (degree === 1 ? 1 : stepsOf(points.slice(span - degree, span + 1)))
 		for (let i = drawn.length ? 1 : 0; i <= steps; i++) {
 			drawn.push(splinePoint(curve, span, i === steps ? to : from + (to - from) * i / steps))
 		}

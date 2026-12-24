@@ -113,6 +113,17 @@ test('leaders and dimensions at several heights don\'t make a model of a drawing
 	expect(drawing.flat).toBe(true)
 })
 
+test('wires in space with a multileader\'s note stay a model', async () => {
+	const pipes = [line([0, 0, 0], [10, 0, 0]), line([10, 0, 0], [10, 0, 10]), line([10, 0, 10], [10, 10, 20])]
+	const note = [0, 'MULTILEADER', 100, 'AcDbEntity', 8, '0', 100, 'AcDbMLeader', 170, 1, 300, 'CONTEXT_DATA{', 140, 1, 41, 1, 290, 1, 304, 'PIPE', 12, 14, 22, 0, 32, 5, 171, 1,
+		302, 'LEADER{', 10, 13, 20, 0, 30, 5, 304, 'LEADER_LINE{', 10, 10, 20, 0, 30, 5, 305, '}', 303, '}', 301, '}']
+	const model = await read({ entities: [...pipes, note] })
+
+	expect(model.flat).toBe(false)
+	expect(extent(drafted(model).filter(({ type }) => type === 'TRIANGLE'))[2]).toEqual([5, 5])
+	expect(extent(model.primitives.filter(({ drafting }) => !drafting))[2]).toEqual([0, 20])
+})
+
 test('is legible, not lit, and not counted among the model\'s surfaces', async () => {
 	const root = buildDrawing(await read({ blocks: [CHAIR], entities: [insert('CHAIR', [0, 0]), text('KITCHEN', [5, 5])] }))
 	const materials = {}

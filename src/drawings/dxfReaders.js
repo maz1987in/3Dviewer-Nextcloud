@@ -95,16 +95,25 @@ class PlainAttribute {
 	}
 
 	parseEntity(scanner, curr) {
-		return readSeeing(this.reader, scanner, curr, (group, at, next) => {
+		const start = scanner._pointer
+		let embeds = false
+		const entity = readSeeing(this.reader, scanner, curr, (group, at, next) => {
 			if (group.code !== 101) {
 				return group
 			}
+			embeds = true
 			let after = next()
 			while (after.code !== 0) {
 				after = next()
 			}
 			return after
 		})
+		if (embeds && !scanner.isEOF()) {
+			// As it was read with the object's groups, for where the drawing was then (asBefore.js)
+			scanner._pointer = start
+			entity.whole = this.reader.parseEntity(scanner, curr)
+		}
+		return entity
 	}
 
 }
@@ -169,7 +178,7 @@ class WeightedHatch {
 WeightedHatch.ForEntityName = 'HATCH'
 
 /**
- * TRACE, which is a SOLID by another name.
+ * TRACE, which is a SOLID by another name. `later`, as for the dimensions below: see asBefore.js.
  */
 class Trace {
 
@@ -178,7 +187,7 @@ class Trace {
 	}
 
 	parseEntity(scanner, curr) {
-		return { ...this.reader.parseEntity(scanner, curr), type: 'SOLID' }
+		return { ...this.reader.parseEntity(scanner, curr), type: 'SOLID', later: true }
 	}
 
 }
@@ -201,7 +210,7 @@ function blockDimension(name, kind) {
 		}
 
 		parseEntity(scanner, curr) {
-			return { ...this.reader.parseEntity(scanner, curr), type: 'DIMENSION', dimensionType: kind }
+			return { ...this.reader.parseEntity(scanner, curr), type: 'DIMENSION', dimensionType: kind, later: true }
 		}
 
 	}

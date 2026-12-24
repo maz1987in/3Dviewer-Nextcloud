@@ -17,6 +17,7 @@ import { Matrix4, Vector3 } from 'three'
 import { OcsBasis } from 'dxf-viewer/src/math/Ocs.js'
 import { inItsPlane } from './draftingInSpace.js'
 import { alongSpline } from './splines.js'
+import { hasWidth } from './widePolyline.js'
 
 /** Entities that only a drawing holds. */
 const DRAFTING = new Set(['TEXT', 'MTEXT', 'DIMENSION', 'HATCH', 'ATTRIB', 'ATTDEF'])
@@ -116,8 +117,7 @@ function bulged(vertices, closed, z) {
  * @return {object} That, and the area it covers when it has a width
  */
 function withArea(entity, shape) {
-	const wide = [entity, ...entity.vertices ?? []].some(({ width, startWidth, endWidth }) => width > 0 || startWidth > 0 || endWidth > 0)
-	return wide ? { ...shape, laid: inItsPlane(entity, shape.frame) } : shape
+	return hasWidth(entity) ? { ...shape, laid: inItsPlane(entity, shape.frame) } : shape
 }
 
 /**
@@ -381,6 +381,13 @@ export function* readModel(dxf) {
 }
 
 /**
+ * @param {object[]} primitives - What a file holds (`readModel`)
+ * @return {object[]} The lines and triangles of the model itself: a dimension or a leader is
+ *   no part of it, and points alone are a survey's
+ */
+export const shapeIn = (primitives) => primitives.filter(({ type, drafting }) => !drafting && (type === 'TRIANGLE' || type === 'POLYLINE'))
+
+/**
  * Whether a file holds a model in space rather than a drawing: surfaces that aren't flat,
  * or only lines and these not flat. Drafts often carry a stray height (a line snapped to
  * something above, spot heights of a survey), and drawn as a model would lose their text.
@@ -403,8 +410,7 @@ export function isModel(dxf, primitives) {
 		}
 		return high[2] - low[2] > FLAT_SHARE * Math.max(high[0] - low[0], high[1] - low[1], high[2] - low[2])
 	}
-	// A dimension or a leader is no part of a model, and points alone are a survey's
-	const solid = primitives.filter(({ type, drafting }) => !drafting && (type === 'TRIANGLE' || type === 'POLYLINE'))
+	const solid = shapeIn(primitives)
 	if (spread(solid.filter(({ type }) => type === 'TRIANGLE'))) {
 		return true
 	}
