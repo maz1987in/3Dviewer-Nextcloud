@@ -1,6 +1,6 @@
 <template>
 	<NcSettingsSection
-		:title="t('threedviewer', '3D Viewer Configuration')"
+		:name="t('threedviewer', '3D Viewer Configuration')"
 		:description="t('threedviewer', 'Customize your 3D viewing experience. These settings apply only to you.')"
 		:doc-url="docUrl">
 		<div v-if="loading" class="loading-spinner">
@@ -14,7 +14,6 @@
 					<img :src="logoUrl" alt="3D Viewer Logo">
 				</div>
 				<div class="header-content">
-					<h2>{{ t('threedviewer', '3D Viewer') }}</h2>
 					<p>{{ t('threedviewer', 'Configure your personal viewing preferences') }}</p>
 				</div>
 			</div>
@@ -152,18 +151,6 @@
 							{{ t('threedviewer', 'Re-index now') }}
 						</NcButton>
 					</div>
-					<div v-if="indexProgress" class="index-progress-row">
-						<NcProgressBar :value="indexProgress.percent" :max="100" size="medium" />
-						<span class="index-progress-text">
-							<template v-if="indexProgress.total > 0">
-								{{ indexProgress.processed }} / {{ indexProgress.total }}
-								({{ indexProgress.percent }}%)
-							</template>
-							<template v-else>
-								{{ t('threedviewer', 'Scanning…') }}
-							</template>
-						</span>
-					</div>
 
 					<!-- Custom Clear Cache Field -->
 					<div v-else-if="field.type === 'custom-clear-cache'" class="setting-row">
@@ -200,6 +187,20 @@
 							</template>
 							{{ t('threedviewer', 'Retry skipped files') }}
 						</NcButton>
+					</div>
+
+					<!-- How far the re-indexing is. Last: a v-if among the rows above ends their chain -->
+					<div v-if="indexProgress && field.type === 'custom-reindex'" class="index-progress-row">
+						<NcProgressBar :value="indexProgress.percent" :max="100" size="medium" />
+						<span class="index-progress-text">
+							<template v-if="indexProgress.total > 0">
+								{{ indexProgress.processed }} / {{ indexProgress.total }}
+								({{ indexProgress.percent }}%)
+							</template>
+							<template v-else>
+								{{ t('threedviewer', 'Scanning…') }}
+							</template>
+						</span>
 					</div>
 				</div>
 			</div>
@@ -897,13 +898,6 @@ export default {
 	/* Handle dark mode for the dark icon if necessary, though app-dark is usually for light mode */
 
 	/* filter: invert(1) in dark mode if needed, but usually we trust the theme */
-}
-
-.header-content h2 {
-	margin-bottom: 8px;
-	font-size: 24px;
-	font-weight: bold;
-	color: var(--tdv-color-text);
 }
 
 .header-content p {
