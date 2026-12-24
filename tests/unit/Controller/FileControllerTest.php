@@ -7,6 +7,7 @@ namespace OCA\ThreeDViewer\Tests\Unit\Controller;
 use OCA\ThreeDViewer\Controller\FileController;
 use OCA\ThreeDViewer\Db\FileIndexMapper;
 use OCA\ThreeDViewer\Service\FileIndexService;
+use OCA\ThreeDViewer\Service\ModelDependencyResolver;
 use OCA\ThreeDViewer\Service\ModelFileSupport;
 use OCA\ThreeDViewer\Service\PathLocator;
 use OCA\ThreeDViewer\Service\ResponseBuilder;
@@ -17,15 +18,31 @@ use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
 use OCP\Files\IUserFolder;
+use OCP\Files\Mount\IMountPoint;
+use OCP\Files\Storage\ISharedStorage;
+use OCP\Files\Storage\IStorage;
 use OCP\ICache;
 use OCP\ICacheFactory;
 use OCP\IRequest;
 use OCP\ITagManager;
 use OCP\IUser;
 use OCP\IUserSession;
+use OCP\Share\IAttributes;
+use OCP\Share\IShare;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
+
+/**
+ * A share as Nextcloud 32 and later has it.
+ *
+ * @psalm-suppress UnusedClass
+ */
+interface ShareWithContentSetting extends IShare
+{
+    public function canSeeContent(): bool;
+}
 
 class FileControllerTest extends TestCase
 {
@@ -79,6 +96,7 @@ class FileControllerTest extends TestCase
     public function testServeFileSuccess(): void
     {
         $file = $this->createMock(File::class);
+        $file->method('getStorage')->willReturn($this->createMock(IStorage::class));
         $file->method('getId')->willReturn(42);
         $file->method('getName')->willReturn('model.obj');
         $file->method('getMimeType')->willReturn('model/obj');
@@ -104,7 +122,8 @@ class FileControllerTest extends TestCase
             $this->responseBuilder,
             $this->logger,
             $this->cacheFactory,
-            new PathLocator()
+            new PathLocator(),
+            new ModelDependencyResolver(new PathLocator()),
         );
         $response = $controller->serveFile(42);
         $this->assertInstanceOf(StreamResponse::class, $response);
@@ -156,6 +175,7 @@ class FileControllerTest extends TestCase
     private function serveSized(string $name, string $extension, int $size): StreamResponse|\OCP\AppFramework\Http\JSONResponse
     {
         $file = $this->createMock(File::class);
+        $file->method('getStorage')->willReturn($this->createMock(IStorage::class));
         $file->method('getId')->willReturn(42);
         $file->method('getName')->willReturn($name);
         $file->method('getExtension')->willReturn($extension);
@@ -175,10 +195,118 @@ class FileControllerTest extends TestCase
             $this->responseBuilder,
             $this->logger,
             $this->cacheFactory,
-            new PathLocator()
+            new PathLocator(),
+            new ModelDependencyResolver(new PathLocator()),
         );
 
         return $controller->serveFile(42);
+    }
+
+    /**
+     * A share with download off, on a Nextcloud that refuses the content whenever it is (31),
+     * and on one that has a setting for showing it (32 and later).
+     *
+     * @return array<string, array{string, ?bool, bool}> name, canSeeContent(), whether it is sent
+     */
+    public static function withoutDownload(): array
+    {
+        return [
+            'a model, on 31' => ['part.stl', null, true],
+            'a picture, on 31' => ['photo.jpg', null, false],
+            'a model that may be seen' => ['part.stl', true, true],
+            'a picture that may be seen' => ['photo.jpg', true, true],
+            'a model that may not be seen' => ['part.stl', false, false],
+            'a material that may not be seen' => ['part.mtl', false, false],
+        ];
+    }
+
+    #[DataProvider('withoutDownload')]
+    public function testAShareWithoutDownloadSendsWhatNextcloudWould(string $name, ?bool $canSeeContent, bool $sent): void
+    {
+        $file = $this->fileWithoutDownload(42, $name, $canSeeContent);
+        $this->userFolder->method('getById')->with(42)->willReturn([$file]);
+
+        $this->assertSame($sent ? 200 : 403, $this->serve(42)->getStatus());
+    }
+
+    /** The user may have it twice, received from two people. */
+    public function testAFileAlsoReceivedWithDownloadIsSent(): void
+    {
+        $free = $this->createMock(File::class);
+        $free->method('getStorage')->willReturn($this->createMock(IStorage::class));
+        $free->method('getName')->willReturn('photo.jpg');
+        $free->method('getExtension')->willReturn('jpg');
+        $free->method('getSize')->willReturn(10);
+        $this->userFolder->method('getById')->willReturn([$this->fileWithoutDownload(42, 'photo.jpg', null), $free]);
+
+        $this->assertSame(200, $this->serve(42)->getStatus());
+    }
+
+    /** Nextcloud 31 refuses pictures of such a share, and a model would lose its textures. */
+    public function testAPictureIsSentOnThirtyOneForTheModelThatNamesIt(): void
+    {
+        $wood = $this->fileWithoutDownload(42, 'wood.png', null);
+        $photo = $this->fileWithoutDownload(43, 'photo.png', null);
+        $folder = $this->createMock(Folder::class);
+        $folder->method('get')->willReturnMap([['wood.png', $wood], ['photo.png', $photo]]);
+        $model = $this->fileWithoutDownload(7, 'chair.gltf', null);
+        $model->method('getParent')->willReturn($folder);
+        $model->method('fopen')->willReturnCallback(static function () {
+            $stream = fopen('php://memory', 'r+b');
+            fwrite($stream, '{"images":[{"uri":"wood.png"}]}');
+            rewind($stream);
+
+            return $stream;
+        });
+        $this->userFolder->method('getById')->willReturnMap([[42, [$wood]], [43, [$photo]], [7, [$model]]]);
+
+        $this->assertSame(200, $this->serve(42, 7)->getStatus());
+        $this->assertSame(403, $this->serve(43, 7)->getStatus());
+        $this->assertSame(403, $this->serve(42)->getStatus());
+    }
+
+    private function fileWithoutDownload(int $id, string $name, ?bool $canSeeContent): File&MockObject
+    {
+        $attributes = $this->createMock(IAttributes::class);
+        $attributes->method('getAttribute')->with('permissions', 'download')->willReturn(false);
+        $share = $this->createMock($canSeeContent === null ? IShare::class : ShareWithContentSetting::class);
+        $share->method('getAttributes')->willReturn($attributes);
+        if ($canSeeContent !== null) {
+            $share->method('canSeeContent')->willReturn($canSeeContent);
+        } elseif (method_exists(IShare::class, 'canSeeContent')) {
+            $this->markTestSkipped('This Nextcloud tells showing from downloading');
+        }
+        $storage = $this->createMock(ISharedStorage::class);
+        $storage->method('instanceOfStorage')->with(ISharedStorage::class)->willReturn(true);
+        $storage->method('getShare')->willReturn($share);
+        $file = $this->createMock(File::class);
+        $file->method('getId')->willReturn($id);
+        $file->method('getName')->willReturn($name);
+        $file->method('getExtension')->willReturn(pathinfo($name, PATHINFO_EXTENSION));
+        $file->method('getSize')->willReturn(40);
+        $file->method('getStorage')->willReturn($storage);
+        $file->method('getMountPoint')->willReturn($this->createMock(IMountPoint::class));
+
+        return $file;
+    }
+
+    private function serve(int $fileId, int $model = 0): StreamResponse|JSONResponse
+    {
+        return (new FileController(
+            'threedviewer',
+            $this->request,
+            $this->rootFolder,
+            $this->userSession,
+            $this->fileIndexMapper,
+            $this->fileIndexService,
+            $this->createMock(ITagManager::class),
+            $this->modelFileSupport,
+            new ResponseBuilder($this->modelFileSupport),
+            $this->logger,
+            $this->cacheFactory,
+            new PathLocator(),
+            new ModelDependencyResolver(new PathLocator()),
+        ))->serveFile($fileId, $model);
     }
 
     public function testServeFileNotFound(): void
@@ -199,7 +327,8 @@ class FileControllerTest extends TestCase
             $this->responseBuilder,
             $this->logger,
             $this->cacheFactory,
-            new PathLocator()
+            new PathLocator(),
+            new ModelDependencyResolver(new PathLocator()),
         );
         $response = $controller->serveFile(10);
         $this->assertInstanceOf(JSONResponse::class, $response);
@@ -234,7 +363,8 @@ class FileControllerTest extends TestCase
             $this->responseBuilder,
             $this->logger,
             $this->cacheFactory,
-            new PathLocator()
+            new PathLocator(),
+            new ModelDependencyResolver(new PathLocator()),
         );
         $response = $controller->serveFile(11);
         $this->assertInstanceOf(JSONResponse::class, $response);
@@ -285,7 +415,8 @@ class FileControllerTest extends TestCase
             $this->responseBuilder,
             $this->logger,
             $this->cacheFactory,
-            new PathLocator()
+            new PathLocator(),
+            new ModelDependencyResolver(new PathLocator()),
         );
         $structure = (new \ReflectionMethod($controller, 'buildHierarchicalResponse'))->invoke($controller, $files, $sort, 'testuser');
 

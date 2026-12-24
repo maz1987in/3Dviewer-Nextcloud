@@ -1227,6 +1227,14 @@
       <code><![CDATA[ReferenceHttpTest]]></code>
     </UnusedClass>
   </file>
+  <file src="tests/http/ShareWithoutDownloadHttpTest.php">
+    <MissingDependency>
+      <code><![CDATA[HttpTestCase]]></code>
+    </MissingDependency>
+    <UnusedClass>
+      <code><![CDATA[ShareWithoutDownloadHttpTest]]></code>
+    </UnusedClass>
+  </file>
   <file src="tests/http/WriteRoutesCsrfHttpTest.php">
     <MissingDependency>
       <code><![CDATA[HttpTestCase]]></code>
@@ -1241,6 +1249,14 @@
     </UndefinedClass>
     <UnusedClass>
       <code><![CDATA[AlignmentMapperTest]]></code>
+    </UnusedClass>
+  </file>
+  <file src="tests/integration/CompanionAudienceTest.php">
+    <UndefinedClass>
+      <code><![CDATA[TestCase]]></code>
+    </UndefinedClass>
+    <UnusedClass>
+      <code><![CDATA[CompanionAudienceTest]]></code>
     </UnusedClass>
   </file>
   <file src="tests/integration/FileControllerLookupTest.php">
@@ -1353,6 +1369,14 @@
     </UndefinedClass>
     <UnusedClass>
       <code><![CDATA[ServerEnvironmentTest]]></code>
+    </UnusedClass>
+  </file>
+  <file src="tests/integration/SharedFolderLookupTest.php">
+    <UndefinedClass>
+      <code><![CDATA[TestCase]]></code>
+    </UndefinedClass>
+    <UnusedClass>
+      <code><![CDATA[SharedFolderLookupTest]]></code>
     </UnusedClass>
   </file>
   <file src="tests/integration/ThumbnailStatusQueriesTest.php">
@@ -1906,6 +1930,14 @@
     </UndefinedClass>
     <UnusedClass>
       <code><![CDATA[EmbedServiceTest]]></code>
+    </UnusedClass>
+  </file>
+  <file src="tests/unit/Service/CompanionAudienceTest.php">
+    <UndefinedClass>
+      <code><![CDATA[TestCase]]></code>
+    </UndefinedClass>
+    <UnusedClass>
+      <code><![CDATA[CompanionAudienceTest]]></code>
     </UnusedClass>
   </file>
   <file src="tests/unit/Service/EmbeddedThumbnailServiceTest.php">

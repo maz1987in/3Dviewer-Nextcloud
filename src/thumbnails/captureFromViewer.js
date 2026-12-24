@@ -11,7 +11,7 @@
 import { isPublicShare } from '../composables/usePublicShare.js'
 import { logger } from '../utils/logger.js'
 import { EmptyModelError } from './errors.js'
-import { isThumbnailFormat } from './formats.js'
+import { isThumbnailFormat, mayKeepWithCompanions } from './formats.js'
 import { renderThumbnail } from './renderThumbnail.js'
 import { fetchStatus, uploadThumbnail } from './thumbnailApi.js'
 
@@ -132,6 +132,8 @@ async function captureStats({ fileId, extension, object3D, status }) {
  * describes, unless this version already has one or the user cannot store it; and store
  * the numbers measured of it, unless this version has them, under the same rule: someone who
  * can edit the file. A splat, whose thumbnail the background worker makes, is still measured.
+ * Neither is made of a model that names other files where these may be ones that not
+ * everyone who can open the model sees.
  *
  * Never throws: a failed thumbnail must not disturb the viewer.
  *
@@ -143,9 +145,10 @@ async function captureStats({ fileId, extension, object3D, status }) {
  *   - The status that arrived before the model was downloaded (see
  *   `awaitStatusBeforeDownload`), or a promise of it; never fetched again here, so a
  *   model edited since the download is not stored under its newer version
+ * @param {boolean} [options.namesCompanions] - Whether the model names other files
  * @return {Promise<'stored'|'exists'|'skipped'>} What happened to the thumbnail
  */
-export async function captureForCurrentVersion({ fileId, extension, object3D, statuses }) {
+export async function captureForCurrentVersion({ fileId, extension, object3D, statuses, namesCompanions = false }) {
 	if (!isThumbnailFormat(extension)) {
 		return 'skipped'
 	}
@@ -158,6 +161,10 @@ export async function captureForCurrentVersion({ fileId, extension, object3D, st
 		return 'skipped'
 	}
 	if (!status) {
+		return 'skipped'
+	}
+	if (namesCompanions && !mayKeepWithCompanions(status.companions, extension)) {
+		logger.info('captureFromViewer', 'Not everyone who sees the model sees the files it names; nothing is kept of it', { fileId })
 		return 'skipped'
 	}
 
@@ -219,7 +226,8 @@ export function usedCachedFiles(files) {
  * @param {THREE.Object3D} options.object3D - The model this load produced
  * @param {?Map<number, ThumbnailStatus>} options.statuses - From `awaitStatusBeforeDownload`
  *   at the start of the same load; null means nothing to capture
- * @param {?File[]} [options.sourceFiles] - The files the load used, to check for cached ones
+ * @param {?File[]} [options.sourceFiles] - The files the load used, the model itself included,
+ *   to check for cached ones and for a model that names others
  * @param {() => boolean} options.isCurrent - Asked when the delay is over: false when the
  *   load was cancelled or another load or model has replaced this one, which skips the capture
  * @param {number} [options.delayMs] - Delay before capturing
@@ -236,6 +244,7 @@ export function scheduleCapture({ fileId, extension, object3D, statuses, isCurre
 		if (!isCurrent()) {
 			return
 		}
-		captureForCurrentVersion({ fileId, extension, object3D, statuses })
+		const namesCompanions = Boolean(sourceFiles?.some((file) => file?._namesCompanions))
+		captureForCurrentVersion({ fileId, extension, object3D, statuses, namesCompanions })
 	}, delayMs)
 }

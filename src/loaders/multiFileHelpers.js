@@ -48,10 +48,12 @@ import {
  * @param {string} options.version - The file's version (versionOf); not cached without one
  * @param {AbortSignal} options.signal - Stops the download
  * @param {function(number): void} options.onReceived - Told how many more bytes have arrived
+ * @param {number|string} options.modelId - The model that names the file: its pictures are sent for
+ *   it alone where a share allows no download and Nextcloud (31) does not show them on their own
  * @return {Promise<File>}
  */
 export async function fetchFileFromUrl(url, name, defaultType = 'application/octet-stream', options = {}) {
-	const { useCache = true, fileId = null, version, signal, onReceived } = options
+	const { useCache = true, fileId = null, modelId = null, version, signal, onReceived } = options
 	throwIfAborted(signal)
 	const cacheable = useCache && fileId && version && isCacheAvailable()
 
@@ -76,7 +78,10 @@ export async function fetchFileFromUrl(url, name, defaultType = 'application/oct
 
 	// Fetch from network
 	logger.info('MultiFileHelpers', 'Fetching from network', { name, cacheHit: false })
-	const response = await fetch(url, { signal })
+	let response = await fetch(url, { signal })
+	if (response.status === 403 && modelId && !isPublicShare()) {
+		response = await fetch(`${url}?model=${encodeURIComponent(modelId)}`, { signal })
+	}
 
 	if (!response.ok) {
 		throw new Error(`${url} ${response.status} ${response.statusText}`)
@@ -935,7 +940,7 @@ export async function fetchObjDependencies(objContent, baseFilename, fileId, dir
 				return []
 			}
 
-			const file = await fetchFileFromUrl(mtlLocation.url, mtlFilename, 'model/mtl', { fileId: mtlLocation.cacheId, version: mtlLocation.version, ...load })
+			const file = await fetchFileFromUrl(mtlLocation.url, mtlFilename, 'model/mtl', { fileId: mtlLocation.cacheId, version: mtlLocation.version, modelId: fileId, ...load })
 			if (mtlLocation.subdir) {
 				file._relativePath = `${mtlLocation.subdir}/${mtlFilename}`
 			}
@@ -961,7 +966,7 @@ export async function fetchObjDependencies(objContent, baseFilename, fileId, dir
 						return null
 					}
 
-					const texFile = await fetchFileFromUrl(texLocation.url, texFilename, 'application/octet-stream', { fileId: texLocation.cacheId, version: texLocation.version, ...load })
+					const texFile = await fetchFileFromUrl(texLocation.url, texFilename, 'application/octet-stream', { fileId: texLocation.cacheId, version: texLocation.version, modelId: fileId, ...load })
 					if (exact) {
 						texFile._relativePath = texPath
 					} else if (texLocation.subdir) {
@@ -1076,7 +1081,7 @@ async function fetchDeclaredDependencies(declared, label, fileId, dirPath, load)
 			// The loader matches these against the paths written in the model, so the
 			// declared name is kept rather than just the basename.
 			const name = ref.split('/').pop()
-			const file = await fetchFileFromUrl(location.url, name, 'application/octet-stream', { fileId: location.cacheId, version: location.version, ...load })
+			const file = await fetchFileFromUrl(location.url, name, 'application/octet-stream', { fileId: location.cacheId, version: location.version, modelId: fileId, ...load })
 			if (ref.includes('/')) {
 				file._relativePath = ref
 			} else if (location.subdir) {
@@ -1132,7 +1137,7 @@ export async function fetchGltfDependencies(gltfContent, baseFilename, fileId, d
 				// The loader matches these against the URIs in the document, so the file
 				// keeps the declared name, not just its basename.
 				const name = uri.split('/').pop()
-				const file = await fetchFileFromUrl(location.url, name, 'application/octet-stream', { fileId: location.cacheId, version: location.version, ...load })
+				const file = await fetchFileFromUrl(location.url, name, 'application/octet-stream', { fileId: location.cacheId, version: location.version, modelId: fileId, ...load })
 				// GLTF URIs already encode the relative path, so use that directly
 				if (uri.includes('/')) {
 					file._relativePath = uri
@@ -1322,7 +1327,7 @@ export async function fetchUsdDependencies(buffer, filename, fileId, dirPath, lo
 			return null
 		}
 		if (!downloads.has(location.url)) {
-			downloads.set(location.url, fetchFileFromUrl(location.url, where.split('/').pop(), 'application/octet-stream', { fileId: location.cacheId, version: location.version, ...load }))
+			downloads.set(location.url, fetchFileFromUrl(location.url, where.split('/').pop(), 'application/octet-stream', { fileId: location.cacheId, version: location.version, modelId: fileId, ...load }))
 		}
 		return ownFile(await downloads.get(location.url), where)
 	}
@@ -1484,6 +1489,8 @@ async function loadWithDependencies(fileId, filename, extension, dirPath, { sign
 
 	// Fetch dependencies based on format
 	let dependencyResult = { found: [], missing: [] }
+	// Whether it names any, found or not
+	let namesCompanions = false
 	let companionBytes = 0
 	const load = {
 		signal,
@@ -1518,19 +1525,27 @@ async function loadWithDependencies(fileId, filename, extension, dirPath, { sign
 		// find, or, where the parser read nothing, one the model's bytes name. A model that
 		// names none has no texture for the folder's images to be.
 		const namesOne = dependencyResult.missing.length > 0 || namesAnImage(arrayBuffer)
+		namesCompanions = dependencyResult.missing.length > 0
 		if (dependencyResult.found.length === 0 && dependencyResult.embedded.length === 0 && !isPublicShare() && namesOne) {
 			dependencyResult = await fetchFbxDependencies(filename, fileId, dirPath, load)
 		}
 	} else if (isUsdStage(extension)) {
 		dependencyResult = await fetchUsdDependencies(arrayBuffer, mainBasename, fileId, dirPath, load)
 	} else if (extension === 'scad') {
-		const { fetchScadDependencies } = await import('../openscad/fetchCompanions.js')
-		dependencyResult = await fetchScadDependencies(await mainFile.text(), dirPath, load)
+		const [{ fetchScadDependencies }, { scadPathsIn }] = await Promise.all([
+			import('../openscad/fetchCompanions.js'),
+			import('../openscad/scadCompanions.js'),
+		])
+		const design = await mainFile.text()
+		// What is not there is never called missing for a design
+		namesCompanions = scadPathsIn(design).length > 0
+		dependencyResult = await fetchScadDependencies(design, dirPath, load)
 	} else if (extension === 'dae' || extension === 'x3d') {
 		// COLLADA and X3D name their textures, so they resolve by declaration — the
 		// only route open on a public share, where the folder listing needs a session.
 		const xmlText = await mainFile.text()
 		dependencyResult = await fetchXmlDependencies(xmlText, extension, fileId, dirPath, load)
+		namesCompanions = dependencyResult.missing.length > 0
 
 		// Signed in, a document whose declarations resolved to nothing still used to
 		// find its textures by listing the folder. Keep that as a fallback so this is
@@ -1551,6 +1566,9 @@ async function loadWithDependencies(fileId, filename, extension, dirPath, { sign
 	const missingFiles = dependencyResult.missing || []
 	// Named, but not looked for: the model names more files than the viewer fetches for one
 	const skippedFiles = dependencyResult.skipped || []
+	// What is kept of the model for others may not take in files they cannot see
+	// (thumbnails/captureFromViewer.js)
+	mainFile._namesCompanions = namesCompanions || dependencies.length + missingFiles.length + skippedFiles.length > 0
 
 	logger.info('MultiFileHelpers', ' Loaded dependencies:', dependencies.length)
 	if (missingFiles.length > 0) {

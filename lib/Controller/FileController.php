@@ -6,7 +6,9 @@ namespace OCA\ThreeDViewer\Controller;
 
 use OCA\ThreeDViewer\Constants\SupportedFormats;
 use OCA\ThreeDViewer\Db\FileIndexMapper;
+use OCA\ThreeDViewer\Service\DownloadLimit;
 use OCA\ThreeDViewer\Service\FileIndexService;
+use OCA\ThreeDViewer\Service\ModelDependencyResolver;
 use OCA\ThreeDViewer\Service\ModelFileSupport;
 use OCA\ThreeDViewer\Service\PathLocator;
 use OCA\ThreeDViewer\Service\ResponseBuilder;
@@ -16,7 +18,11 @@ use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
 use OCP\AppFramework\Http\JSONResponse;
 use OCP\AppFramework\Http\StreamResponse;
+use OCP\Files\File;
+use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
+use OCP\Files\Node;
+use OCP\Files\NotFoundException;
 use OCP\ICacheFactory;
 use OCP\IRequest;
 use OCP\ITagManager;
@@ -41,7 +47,8 @@ class FileController extends BaseController
         ResponseBuilder $responseBuilder,
         LoggerInterface $logger,
         ICacheFactory $cacheFactory,
-        private readonly PathLocator $pathLocator
+        private readonly PathLocator $pathLocator,
+        private readonly ModelDependencyResolver $dependencies,
     ) {
         parent::__construct($appName, $request, $responseBuilder, $modelFileSupport, $logger, $cacheFactory);
     }
@@ -129,13 +136,19 @@ class FileController extends BaseController
         }
     }
 
+    /** The companions that are pictures, which people open for their own sake too. */
+    private const PICTURE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'tif', 'tiff', 'tga', 'bmp', 'webp'];
+
     /**
      * Serve a 3D file by ID using Nextcloud filesystem API.
+     *
+     * @param int $model The model a texture is asked for, which a share without download on
+     *                   Nextcloud 31 needs: see mayShow()
      */
     #[NoAdminRequired]
     #[NoCSRFRequired]
     #[FrontpageRoute(verb: 'GET', url: '/api/file/{fileId}')]
-    public function serveFile(int $fileId): StreamResponse|JSONResponse
+    public function serveFile(int $fileId, int $model = 0): StreamResponse|JSONResponse
     {
         try {
             // Log route access for debugging
@@ -165,6 +178,10 @@ class FileController extends BaseController
 
             // Get user's folder and find file
             $userFolder = $this->rootFolder->getUserFolder($user->getUID());
+            /**
+             * @var Folder $userFolder as in listFolderWithDependencies()
+             * @psalm-suppress UnnecessaryVarAnnotation
+             */
             $files = $userFolder->getById($fileId);
 
             if (empty($files)) {
@@ -179,19 +196,24 @@ class FileController extends BaseController
                 );
             }
 
-            $file = $files[0];
-            if (!$file instanceof \OCP\Files\File) {
+            $places = array_values(array_filter($files, static fn (Node $node): bool => $node instanceof File));
+            if ($places === []) {
                 $this->logger->warning('FileController::serveFile - Not a file', [
                     'fileId' => $fileId,
-                    'nodeType' => get_class($file),
+                    'nodeType' => get_class($files[0]),
                 ]);
 
                 return $this->responseBuilder->createBadRequestResponse('Not a file');
             }
 
+            $file = DownloadLimit::leastLimited($places);
+            if (!$this->mayShow($file, $userFolder, $model)) {
+                return $this->responseBuilder->createErrorResponse('This file was shared with you without permission to download it', Http::STATUS_FORBIDDEN);
+            }
+
             // Validate file (skip validation for dependency files like bin, png, jpg, etc.)
             $extension = strtolower($file->getExtension());
-            $dependencyExtensions = ['bin', 'png', 'jpg', 'jpeg', 'tif', 'tiff', 'tga', 'bmp', 'webp'];
+            $dependencyExtensions = ['bin', ...self::PICTURE_EXTENSIONS];
 
             if (!in_array($extension, $dependencyExtensions)) {
                 $this->validateFile($file);
@@ -259,6 +281,38 @@ class FileController extends BaseController
 
             return $this->handleException($e);
         }
+    }
+
+    /**
+     * Whether a file's content may be sent, as Nextcloud decides it for a share without
+     * download (DownloadLimit).
+     *
+     * Nextcloud 31 has only the one answer for showing and downloading, and refuses both.
+     * People have opened such models in the viewer all along, so those are still sent there,
+     * with the pictures they name. Any other picture has its own app to be shown in.
+     *
+     * @param int $modelId The model a texture is asked for, 0 for none
+     */
+    private function mayShow(File $file, Folder $userFolder, int $modelId): bool
+    {
+        $allowed = DownloadLimit::allowsViewing($file);
+        if ($allowed !== null || !in_array(strtolower($file->getExtension()), self::PICTURE_EXTENSIONS, true)) {
+            return $allowed ?? true;
+        }
+
+        foreach ($modelId > 0 ? $userFolder->getById($modelId) : [] as $model) {
+            try {
+                if ($model instanceof File
+                    && ModelDependencyResolver::onSameMount($file, $model)
+                    && $this->dependencies->resolve($model, $file->getName())->getId() === $file->getId()) {
+                    return true;
+                }
+            } catch (NotFoundException) {
+                // Not one of its pictures
+            }
+        }
+
+        return false;
     }
 
     /**

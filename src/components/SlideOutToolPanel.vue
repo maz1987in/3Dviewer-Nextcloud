@@ -50,7 +50,7 @@
 							<div v-show="sections.customize" id="panel-section-customize" class="section-content">
 								<ScadControls class="design-settings"
 									:design="scadDesign"
-									:can-download="!drawing"
+									:can-download="!drawing && !downloadOff"
 									@set="(name, value) => emit('set-design-value', { name, value })"
 									@reset="emit('reset-design')"
 									@use-set="(name) => emit('use-design-set', name)"
@@ -718,6 +718,10 @@
 									<ViewerIcon class="tool-icon" name="ar" :size="17" />
 									<span class="tool-label">{{ arLabel }}</span>
 								</button>
+								<!-- A scan, splat or drawing says why itself (the controls that list what is off) -->
+								<p v-if="downloadOff && !offTools.includes('export')" id="tdv-unavailable-export" class="tool-label-small">
+									{{ t('threedviewer', 'Whoever shared this model with you turned downloading off, so it can\'t be exported, saved or sent to a slicer.') }}
+								</p>
 								<!--
 									Choosing a format does not start an export: a change of setting must not
 									have an effect the user was not told of (WCAG 3.2.2). Arrowing through the
@@ -1071,6 +1075,8 @@ export default {
 		exporting: { type: Boolean, default: false },
 		// Whether the logged-in user may add files to the model's folder, for "Save next to the model"
 		canSaveExport: { type: Boolean, default: false },
+		// Whether whoever shared the model turned downloading off, which turns Export off
+		downloadOff: { type: Boolean, default: false },
 
 		// Mobile detection
 		isMobile: { type: Boolean, default: false },
@@ -1264,7 +1270,7 @@ export default {
 		 * @param {string} key - A key of utils/offTools.js
 		 * @return {boolean} Whether that tool is off for what is open
 		 */
-		const off = (key) => props.offTools.includes(key)
+		const off = (key) => props.offTools.includes(key) || (key === 'export' && props.downloadOff)
 
 		/**
 		 * What a control a scan, splat or drawing has turned off carries: it stays in its place, says
@@ -1674,7 +1680,7 @@ export default {
 	text-align: start;
 }
 
-.tool-btn.tool-btn:hover:not(:disabled) {
+.tool-btn.tool-btn:hover:not(:disabled, [aria-disabled="true"]) {
 	background: var(--tdv-color-hover-bg);
 }
 
@@ -1706,7 +1712,9 @@ export default {
 .tool-btn.tool-btn.active .tool-hint {
 	color: inherit;
 }
-.tool-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.tool-btn:disabled,
+.tool-btn[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
 .tool-icon { color: var(--tdv-color-text-secondary); }
 .tool-label { flex: 1; }
 

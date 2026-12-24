@@ -38,6 +38,7 @@ import { parseGltfDependencies, parseMtlTexturePaths, parseObjMaterialFiles, par
 import { foldPath, gatherUsdCompanions, isUsdStage } from '../loaders/usdCompanions.js'
 import { logger } from '../utils/logger.js'
 import { ThumbnailBudgetError, ThumbnailEnvironmentError } from './errors.js'
+import { mayFetchCompanion } from './formats.js'
 
 /** No model needs more companions than this for a thumbnail; the FBX parser caps at the same. */
 const MAX_COMPANIONS = 64
@@ -47,6 +48,9 @@ const MAX_COMPANIONS = 64
  * @property {AbortSignal} [signal] - Stops every request of the load
  * @property {number} [budgetBytes] - Bytes the whole load may download, main file included
  * @property {(bytes: number) => void} [onBytes] - Told about every chunk of file data received
+ * @property {import('./formats.js').CompanionReach} [companions] - Which companions may be
+ *   looked up when what is made of the model is kept for everyone who can open it; the others
+ *   count as not there. All of them unless told otherwise
  */
 
 /**
@@ -183,7 +187,7 @@ function joinPath(dirPath, ref) {
  * @throws {DOMException} An AbortError once the signal fires
  */
 export async function loadModelForBackground(fileId, filename, extension, dirPath, options = {}) {
-	const { signal, budgetBytes = Infinity, onBytes = () => {} } = options
+	const { signal, budgetBytes = Infinity, onBytes = () => {}, companions = 'any' } = options
 	let used = 0
 	const count = (bytes) => {
 		used += bytes
@@ -221,7 +225,8 @@ export async function loadModelForBackground(fileId, filename, extension, dirPat
 			missingFiles.push(ref)
 			return null
 		}
-		const located = await locate(ref, dirPath, signal, exact)
+		// Not even looked for, as a thumbnail made or not would tell whether it is there
+		const located = mayFetchCompanion(companions, ref) ? await locate(ref, dirPath, signal, exact) : null
 		if (!located || !Number.isFinite(located.size) || located.size < 0) {
 			// Not there, or of a size nobody can check against the budget
 			missingFiles.push(ref)

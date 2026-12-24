@@ -1044,6 +1044,7 @@ OC.L10N.register(
     "When the cache exceeds this size, the oldest entries are automatically removed." : "キャッシュがこのサイズを超えると、古いエントリーから自動的に削除されます。",
     "Whether the circular navigation controller is visible when opening a model." : "モデルを開いたときに円形のナビゲーションコントローラーを表示するかどうかを設定します。",
     "Which way is up" : "上方向",
+    "Whoever shared this model with you turned downloading off, so it can't be exported, saved or sent to a slicer." : "このモデルを共有した人がダウンロードを無効にしているため、エクスポート、保存、スライサーへの送信はできません。",
     "Width" : "幅",
     "Width (X)" : "幅(X)",
     "Width (mm)" : "幅(mm)",

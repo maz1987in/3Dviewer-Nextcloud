@@ -25,6 +25,9 @@ use OCP\Files\NotPermittedException;
  * rule a link to any OBJ would become a name-guessing oracle over the owner's folder,
  * because a single-file share exposes one file while its neighbours are not shared at all.
  *
+ * The declaration is only worth something from someone who sees those files: whoever can
+ * edit the model writes it. The callers ask CompanionAudience about that first.
+ *
  * @psalm-suppress PossiblyUnusedMethod Constructed by the DI container.
  */
 class ModelDependencyResolver
@@ -132,6 +135,17 @@ class ModelDependencyResolver
     }
 
     /**
+     * Whether two files are on the same storage and mount, so that whoever is given the
+     * folder of one there is given the other too.
+     */
+    public static function onSameMount(File $one, File $other): bool
+    {
+        return $one->getStorage()->getId() === $other->getStorage()->getId()
+            // A mount may wrap another's storage, and report its id
+            && $one->getMountPoint()->getMountPoint() === $other->getMountPoint()->getMountPoint();
+    }
+
+    /**
      * The material library the browser draws an OBJ with, for its thumbnail: the one the
      * first `mtllib` and a space name, the rest of the line (findMtlReference in
      * src/loaders/types/obj.js), beside the model as resolve() finds it.
@@ -184,9 +198,7 @@ class ModelDependencyResolver
             $library = $this->readableSibling($parent, $path, 'mtl');
             if ($library === null
                 || $library->getSize() > MtlReader::MAX_BYTES
-                || $library->getStorage()->getId() !== $model->getStorage()->getId()
-                // A mount may wrap another's storage, and report its id
-                || $library->getMountPoint()->getMountPoint() !== $model->getMountPoint()->getMountPoint()) {
+                || !self::onSameMount($library, $model)) {
                 return null;
             }
         } catch (NotFoundException|NotPermittedException) {
@@ -233,8 +245,7 @@ class ModelDependencyResolver
             $picture = $this->pathLocator->locate($parent, $path);
             if (!$picture instanceof File
                 || $picture->getSize() > self::MAX_TEXTURE_BYTES
-                || $picture->getStorage()->getId() !== $model->getStorage()->getId()
-                || $picture->getMountPoint()->getMountPoint() !== $model->getMountPoint()->getMountPoint()) {
+                || !self::onSameMount($picture, $model)) {
                 return null;
             }
         } catch (NotFoundException|NotPermittedException) {

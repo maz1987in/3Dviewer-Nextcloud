@@ -24,6 +24,8 @@ const MAX_IDS_PER_REQUEST = 200
  * @property {boolean} hasThumbnail - Whether this version already has a thumbnail
  * @property {boolean} [hasStats] - Whether this version was already measured (for the Files
  *   sidebar's "3D" tab); absent from a server that predates it, which reads as not measured
+ * @property {import('./formats.js').CompanionReach} [companions] - Which of the files the
+ *   model names may show in what is still to be made; none when there is nothing to make
  */
 
 /**

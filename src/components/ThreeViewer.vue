@@ -1015,6 +1015,7 @@ import { useSharedNotes } from '../composables/useSharedNotes.js'
 import { countByState, expandMentions, isResolved, matchesFilter } from '../utils/noteReview.js'
 import { createNotesApi } from '../utils/notesApi.js'
 import { createFileSettingsApi } from '../utils/fileSettingsApi.js'
+import { useDownloadAllowed } from '../composables/useDownloadAllowed.js'
 import { useFileUnit } from '../composables/useFileUnit.js'
 import { useFileUp } from '../composables/useFileUp.js'
 import { applyUp } from '../pointclouds/upAxis.js'
@@ -1129,7 +1130,7 @@ export default {
 	// Declared and never sent is as misleading as sent and never declared: nine of these
 	// named toolbar actions the viewer stopped emitting long ago, and among them sat the
 	// three mode toggles it did send and nothing received.
-	emits: ['model-loaded', 'error', 'measurement-active', 'annotation-active', 'comparison-active', 'print-check-active', 'cycle-performance-mode', 'push-toast', 'loading-state-changed', 'fps-updated', 'animations-initialized', 'view-applied', 'point-cloud-changed', 'splat-changed', 'variant-changed', 'design-changed', 'parts-ready', 'ar-path-changed', 'ar-state-changed', 'cache-stats-changed', 'vrStateChanged', 'vrSupportChanged', 'export-save-changed'],
+	emits: ['model-loaded', 'error', 'measurement-active', 'annotation-active', 'comparison-active', 'print-check-active', 'cycle-performance-mode', 'push-toast', 'loading-state-changed', 'fps-updated', 'animations-initialized', 'view-applied', 'point-cloud-changed', 'splat-changed', 'variant-changed', 'design-changed', 'parts-ready', 'ar-path-changed', 'ar-state-changed', 'cache-stats-changed', 'vrStateChanged', 'vrSupportChanged', 'export-save-changed', 'download-allowed-changed'],
 	setup(props, { emit }) {
 		// Refs
 		const container = ref(null)
@@ -1165,6 +1166,9 @@ export default {
 		const fileUnit = useFileUnit()
 		// Which way is up for a scan, saved with the file like its unit
 		const fileUp = useFileUp()
+		// Whether the model may be exported, or whoever shared it turned downloading off
+		const download = useDownloadAllowed()
+		watch(download.allowed, (allowed) => emit('download-allowed-changed', allowed), { immediate: true })
 		// The file the statistics were last made for, to make them again once a scan turns
 		let statsFile = { filename: '', size: 0 }
 		let unitsFilename = null
@@ -2138,6 +2142,7 @@ export default {
 						// The unit chosen for a file that records none; an answer for a model
 						// since replaced is dropped by useFileUnit
 						const settingsApi = createFileSettingsApi({ fileId, shareToken: share?.token ?? null })
+						download.load(settingsApi)
 						fileUnit.load(settingsApi)
 							.then((changed) => { if (changed) applyChosenUnit() })
 						// Which way is up for a scan or splat; an answer for a model since replaced
@@ -3385,7 +3390,8 @@ export default {
 						// What a repaired file needs to be saved next to the model, or downloaded
 						// as Export does: saved only where Export's save is offered
 						repairExport: () => ({
-							canSave: canSaveExport.value,
+							canSave: canSaveExport.value && download.allowed.value,
+							downloadOff: !download.allowed.value,
 							userId: turntableUserId.value,
 							folder: turntableFolder.value,
 							modelName: turntableModelName.value,
@@ -4075,7 +4081,7 @@ export default {
 		 */
 		const handleExport = async (format, { save = false, shownOnly = false, chosenOnly = false, eachFile = false } = {}) => {
 			// Export saves meshes; a scan is points and a drawing lines (utils/offTools.js)
-			if (pointCloud.value || isFlatDrawing(modelRoot.value)) {
+			if (pointCloud.value || isFlatDrawing(modelRoot.value) || !download.allowed.value) {
 				return
 			}
 			if (save && !canSaveExport.value) {
@@ -4387,7 +4393,7 @@ export default {
 		/** Save the design, drawn as it is now, as an STL. */
 		const downloadDesign = async () => {
 			const { downloadDesignStl } = await import('../openscad/designStl.js')
-			if (modelRoot.value) {
+			if (modelRoot.value && download.allowed.value) {
 				downloadDesignStl(modelRoot.value, statsFile.filename)
 			}
 		}

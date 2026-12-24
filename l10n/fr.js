@@ -1044,6 +1044,7 @@ OC.L10N.register(
     "When the cache exceeds this size, the oldest entries are automatically removed." : "Lorsque le cache dépasse cette taille, les entrées les plus anciennes sont supprimées automatiquement.",
     "Whether the circular navigation controller is visible when opening a model." : "Indique si le contrôleur de navigation circulaire est visible à l’ouverture d’un modèle.",
     "Which way is up" : "Axe vertical",
+    "Whoever shared this model with you turned downloading off, so it can't be exported, saved or sent to a slicer." : "La personne qui a partagé ce modèle avec vous a désactivé le téléchargement ; il ne peut donc pas être exporté, enregistré ni envoyé à un trancheur.",
     "Width" : "Largeur",
     "Width (X)" : "Largeur (X)",
     "Width (mm)" : "Largeur (mm)",

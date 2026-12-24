@@ -1043,6 +1043,7 @@
     "When the cache exceeds this size, the oldest entries are automatically removed.": "快取超過此大小時，將自動移除最舊的項目。",
     "Whether the circular navigation controller is visible when opening a model.": "開啟模型時是否顯示圓形導覽控制器。",
     "Which way is up": "朝上方向",
+    "Whoever shared this model with you turned downloading off, so it can't be exported, saved or sent to a slicer.": "與您分享此模型的人已關閉下載，因此無法匯出、儲存或傳送至切片軟體。",
     "Width": "寬度",
     "Width (X)": "寬度（X）",
     "Width (mm)": "寬度（mm）",

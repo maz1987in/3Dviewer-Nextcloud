@@ -12,12 +12,15 @@ import { UPS } from '../pointclouds/upValues.js'
 /**
  * @param {object} data - A response body
  * @param {boolean} readOnly - Whether the caller is on a public link
- * @return {{canEdit: boolean, unit: ?string, up: ?string}} The answer, with anything unknown dropped
+ * @return {{canEdit: boolean, canDownload: boolean, unit: ?string, up: ?string}} The answer, with
+ *   anything unknown dropped; `canDownload` is false for a file received from someone who turned
+ *   its download off
  */
 function settingsFrom(data, readOnly) {
 	const unit = data?.unit
 	return {
 		canEdit: !readOnly && data?.canEdit === true,
+		canDownload: data?.canDownload !== false,
 		unit: typeof unit === 'string' && Object.hasOwn(FILE_UNITS, unit) ? unit : null,
 		up: UPS.includes(data?.up) ? data.up : null,
 	}
@@ -32,18 +35,26 @@ function settingsFrom(data, readOnly) {
 export function createFileSettingsApi({ fileId, shareToken = null }) {
 	const base = generateUrl('/apps/threedviewer/api/file-settings/{fileId}', { fileId })
 	const readOnly = shareToken !== null
+	// The answer on its way: the unit, the direction and whether the model may be downloaded are
+	// each asked for as it opens
+	let asking = null
+
+	const ask = async () => {
+		if (readOnly) {
+			const url = generateOcsUrl('apps/threedviewer/public/file-settings/{token}/{fileId}', { token: shareToken, fileId })
+			const { data } = await axios.get(url, { headers: { 'OCS-APIRequest': 'true' } })
+			return settingsFrom(data, true)
+		}
+		const { data } = await axios.get(base)
+		return settingsFrom(data, false)
+	}
 
 	return {
 		readOnly,
 
-		async get() {
-			if (readOnly) {
-				const url = generateOcsUrl('apps/threedviewer/public/file-settings/{token}/{fileId}', { token: shareToken, fileId })
-				const { data } = await axios.get(url, { headers: { 'OCS-APIRequest': 'true' } })
-				return settingsFrom(data, true)
-			}
-			const { data } = await axios.get(base)
-			return settingsFrom(data, false)
+		get() {
+			asking ??= ask().finally(() => { asking = null })
+			return asking
 		},
 
 		/**

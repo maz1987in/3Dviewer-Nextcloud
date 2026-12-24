@@ -43,7 +43,7 @@ describe('ViewerComponent capture wiring', () => {
 
 		expect(calls).toHaveLength(2)
 		for (const call of calls) {
-			expect(call).toMatch(/, extension, fileId, statuses(, result\.dependencies)?\)$/)
+			expect(call).toMatch(/, extension, fileId, statuses(, result\.allFiles)?\)$/)
 		}
 	})
 
@@ -66,8 +66,8 @@ describe('ViewerComponent capture wiring', () => {
 		expect(awaited).toBeLessThan(loadModel.indexOf('fetch(buildFileUrl(fileId)'))
 	})
 
-	test('the multi-file capture passes the companions, so a cached one skips it', () => {
-		expect(source).toMatch(/this\.captureThumbnail\(modelResult\.object3D, extension, fileId, statuses, result\.dependencies\)/)
+	test('the multi-file capture passes the files it used, so a cached one skips it', () => {
+		expect(source).toMatch(/this\.captureThumbnail\(modelResult\.object3D, extension, fileId, statuses, result\.allFiles\)/)
 	})
 })
 

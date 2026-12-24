@@ -34,6 +34,7 @@ const BYTES_PER_MB = 1048576
  * @property {boolean} [complete] - With `measured`: every companion the model declares was
  *   there, so the numbers are the model's and may be stored; false when the model went
  *   without a texture or material, which would make a stored count permanently wrong
+ * @property {boolean} [companions] - With `measured`: files the model names count in it
  */
 
 /**
@@ -115,7 +116,12 @@ export async function measureModel({ fileId, name, dir, size }, deps, signal) {
 			},
 			{ timeoutMs: remaining, signal: job.signal },
 		)
-		return { status: 'measured', stats, complete: (loaded.missingFiles ?? []).length === 0 }
+		return {
+			status: 'measured',
+			stats,
+			complete: (loaded.missingFiles ?? []).length === 0,
+			companions: (loaded.dependencies ?? []).length > 0,
+		}
 	} catch (error) {
 		if (signal?.aborted) {
 			return { status: 'aborted' }

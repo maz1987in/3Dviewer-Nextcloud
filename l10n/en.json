@@ -1073,6 +1073,7 @@
     "When the cache exceeds this size, the oldest entries are automatically removed.": "When the cache exceeds this size, the oldest entries are automatically removed.",
     "Whether the circular navigation controller is visible when opening a model.": "Whether the circular navigation controller is visible when opening a model.",
     "Which way is up": "Which way is up",
+    "Whoever shared this model with you turned downloading off, so it can't be exported, saved or sent to a slicer.": "Whoever shared this model with you turned downloading off, so it can't be exported, saved or sent to a slicer.",
     "Width": "Width",
     "Width (X)": "Width (X)",
     "Width (mm)": "Width (mm)",

@@ -1,7 +1,7 @@
 /**
  * Note review in the viewer: resolving and reopening, the filter and its counts, replies, and
  * @mentions — against a stand-in for the notes routes, so what is checked is what the viewer
- * sends and what it draws from the answers. The server's side of the same is in
+ * sends and what it draws from the answers. What a public link shows is in light-viewer-notes.spec.ts. The server's side of the same is in
  * tests/http/NoteReviewHttpTest.php and, with real notifications, tests/e2e-nextcloud.
  */
 import { test, expect, type Page, type Route } from '@playwright/test'
@@ -347,7 +347,8 @@ test.describe('mentions', () => {
 
 		await field.click()
 		await field.pressSequentially('@zzz')
-		await page.waitForTimeout(400)
+		// Asked for a moment after the typing stops, which a busy machine draws out
+		await expect.poll(() => calls.people.at(-1)).toBe('zzz')
 		await expect(card(page, 1).getByRole('option')).toHaveCount(0)
 
 		const before = calls.people.length
@@ -406,28 +407,5 @@ test.describe('who may review', () => {
 		// The filter still works for them
 		await page.locator('.note-filters [data-filter="resolved"]').click()
 		await expect(card(page, 2)).toBeHidden()
-	})
-
-	test('a public link shows states and replies read-only, with no names', async ({ page }) => {
-		const shared = [
-			{ ...resolved(1, 'Hole @someone', { author: null, resolvedBy: null, replies: [{ ...reply(1, 'Done, @someone'), author: null }] }) },
-			{ ...note(2, 'Edge', { author: null }) },
-		]
-		await page.route('**/apps/threedviewer/settings', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ settings: {} }) }))
-		await openViewer(page, server.url, MODEL, { publicToken: 'tok7411', openPanel: false })
-		await page.route(/\/public\/notes\//, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ canEdit: false, notes: shared }) }))
-		await page.evaluate(() => { (window as any).__LOAD_COMPLETE = false })
-		await page.reload()
-		await page.waitForFunction(() => (window as any).__LOAD_COMPLETE === true, null, { timeout: 30000 })
-		await page.click('[aria-label="Toggle tools panel"]')
-		await page.locator('.slide-out-panel').getByRole('button', { name: /^Annotation/ }).click()
-
-		await expect(card(page, 1).locator('.note-thread-badge')).toHaveText('Resolved')
-		await expect(card(page, 1).locator('.note-reply-text')).toHaveText('Done, @someone')
-		await expect(card(page, 1).locator('.note-reply-author')).toHaveCount(0)
-		await expect(page.locator('.note-thread-toggle')).toHaveCount(0)
-		await expect(page.locator('.note-reply-composer')).toHaveCount(0)
-		await expect(card(page, 1).locator('.annotation-text-input')).toHaveValue('Hole @someone')
-		await expect(card(page, 1).locator('.annotation-text-input')).toHaveAttribute('readonly', '')
 	})
 })

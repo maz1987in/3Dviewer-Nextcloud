@@ -28,6 +28,8 @@ class ShareFileService
         private readonly ShareManager $shareManager,
         private readonly ModelFileSupport $support,
         private readonly ModelDependencyResolver $dependencies,
+        private readonly CompanionAudience $audience,
+        private readonly NoteAccess $access,
     ) {
     }
 
@@ -38,15 +40,18 @@ class ShareFileService
      */
     public function getFileFromShare(string $token, ?int $fileId = null): File
     {
-        $share = $this->loadLinkShare($token);
+        return $this->fileOf($this->loadLinkShare($token), $fileId);
+    }
+
+    /**
+     * @throws NotFoundException
+     * @throws UnsupportedFileTypeException
+     */
+    private function fileOf(IShare $share, ?int $fileId): File
+    {
         $node = $share->getNode();
-        if ($fileId !== null) {
-            if ($node instanceof Folder) {
-                $candidate = $this->searchInFolderById($node, $fileId);
-                if ($candidate !== null) {
-                    $node = $candidate;
-                }
-            }
+        if ($fileId !== null && $node instanceof Folder) {
+            $node = $this->fileInFolder($node, $fileId);
         }
         if (!$node instanceof File) {
             throw new NotFoundException('Shared node is not a file');
@@ -63,35 +68,73 @@ class ShareFileService
      * Locate a companion file — material, texture or glTF buffer — that the shared model
      * declares, by the name the client read out of the model.
      *
-     * Both gates matter and they are separate questions: the share must be publicly
-     * readable (here), and the model must actually point at that name
-     * (ModelDependencyResolver).
+     * Three questions, each of its own: the share must be publicly readable and, for a model
+     * shared on its own, whoever chose the names must see the files they name (here); and
+     * the model must actually point at that name (ModelDependencyResolver).
      *
      * @throws NotFoundException
      * @throws UnsupportedFileTypeException
      */
     public function getDependencyFromShare(string $token, int $fileId, string $name): File
     {
-        $model = $this->getFileFromShare($token, $fileId);
+        $share = $this->loadLinkShare($token);
+        $model = $this->fileOf($share, $fileId);
+        if ($share->getNode() instanceof Folder) {
+            // What lies beside the model is shared by the same link
+            return $this->dependencies->resolve($model, $name);
+        }
 
-        return $this->dependencies->resolve($model, $name);
+        $model = $this->asItsSharerHasIt($share, $model);
+        $companion = $this->dependencies->resolve($model, $name);
+        if (!ModelDependencyResolver::onSameMount($companion, $model)) {
+            throw new NotFoundException('Not beside the model');
+        }
+
+        return $companion;
     }
 
     /**
-     * Depth-first search for a file by id inside a folder (small share trees assumed).
-     * @return File|null
+     * A model shared on its own, where the person who made the link has it, for the files
+     * beside it that the link may serve: those that person sees there too.
+     *
+     * getNode() gives the model in its owner's files even when a recipient made the link, and
+     * the names in it are the choice of whoever can edit it. So nothing beside it is served
+     * once someone can edit it without its folder, nor for a link made by someone who has the
+     * model alone.
+     *
+     * @throws NotFoundException
      */
-    private function searchInFolderById(Folder $folder, int $fileId): ?File
+    private function asItsSharerHasIt(IShare $share, File $model): File
     {
-        foreach ($folder->getDirectoryListing() as $child) {
-            if ($child->getId() === $fileId && $child instanceof File) {
-                return $child;
+        if (($share->getPermissions() & Constants::PERMISSION_UPDATE) !== 0 || $this->audience->isEditedAlone($model)) {
+            throw new NotFoundException('The model can be edited without the files beside it');
+        }
+
+        $places = $share->getSharedBy() === $share->getShareOwner()
+            ? [$model]
+            : $this->access->forUser($model->getId(), $share->getSharedBy())->files ?? [];
+        foreach ($places as $place) {
+            if (!CompanionAudience::isSharedAlone($place)) {
+                return $place;
             }
-            if ($child instanceof Folder) {
-                $found = $this->searchInFolderById($child, $fileId);
-                if ($found) {
-                    return $found;
-                }
+        }
+
+        throw new NotFoundException('The files beside the model are not its sharer\'s to share');
+    }
+
+    /**
+     * A file in a shared folder, by its id: one lookup however large the folder is, where
+     * listing it would read every subfolder for each request, and all of them for an id that
+     * is not there.
+     *
+     * The ids of the owner's other files are known to getById() too, so that a file lies in
+     * the folder is checked here as well; what a link shares does not rest on one check.
+     */
+    private function fileInFolder(Folder $folder, int $fileId): ?File
+    {
+        foreach ($folder->getById($fileId) as $node) {
+            if ($node instanceof File && $folder->getRelativePath($node->getPath()) !== null) {
+                return $node;
             }
         }
 

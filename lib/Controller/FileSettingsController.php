@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\ThreeDViewer\Controller;
 
+use OCA\ThreeDViewer\Service\DownloadLimit;
 use OCA\ThreeDViewer\Service\Exception\InvalidFileSettingException;
 use OCA\ThreeDViewer\Service\FileSettingsService;
 use OCA\ThreeDViewer\Service\ModelFileSupport;
@@ -41,6 +42,7 @@ class FileSettingsController extends BaseController
         parent::__construct($appName, $request, $responseBuilder, $modelFileSupport, $logger, $cacheFactory);
     }
 
+    /** `canDownload`: whether the viewer may offer to export the model and send it to a slicer. */
     #[NoAdminRequired]
     #[FrontpageRoute(verb: 'GET', url: '/api/file-settings/{fileId}')]
     public function show(int $fileId): JSONResponse
@@ -50,7 +52,7 @@ class FileSettingsController extends BaseController
             return $this->notFound();
         }
 
-        return new JSONResponse(['canEdit' => $access->canEdit] + $this->settings->settings($fileId));
+        return new JSONResponse(['canEdit' => $access->canEdit, 'canDownload' => DownloadLimit::allowsDownload($access->files)] + $this->settings->settings($fileId));
     }
 
     /**

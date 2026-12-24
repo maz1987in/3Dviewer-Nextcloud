@@ -70,6 +70,7 @@ class ModelDrawingService
     /** @psalm-suppress PossiblyUnusedMethod Constructed by the DI container */
     public function __construct(
         private readonly ModelDependencyResolver $dependencies,
+        private readonly CompanionAudience $audience,
     ) {
     }
 
@@ -127,8 +128,8 @@ class ModelDrawingService
 
     /**
      * An OBJ's reader, with the materials of the library it names and their textures; null
-     * when the library or a texture is not found, or is one the browser draws otherwise
-     * (MtlReader).
+     * when the library or a texture is not found, may not be seen by everyone who can open
+     * the model (CompanionAudience), or is one the browser draws otherwise (MtlReader).
      *
      * @param bool $textured Set to whether a texture was opened
      */
@@ -138,6 +139,10 @@ class ModelDrawingService
             return new ObjReader();
         }
 
+        // The picture is kept for everyone who can open the model
+        if ($this->audience->reach([$file]) === CompanionReach::None) {
+            return null;
+        }
         $library = $this->dependencies->materialLibrary($file, $head);
         $text = $library === null ? null : self::contents($library, MtlReader::MAX_BYTES + 1);
         if ($library === null || $text === null) {

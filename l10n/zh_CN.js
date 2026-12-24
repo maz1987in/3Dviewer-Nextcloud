@@ -1044,6 +1044,7 @@ OC.L10N.register(
     "When the cache exceeds this size, the oldest entries are automatically removed." : "缓存超过此大小时，将自动删除最早的条目。",
     "Whether the circular navigation controller is visible when opening a model." : "打开模型时是否显示圆形导航控制器。",
     "Which way is up" : "向上方向",
+    "Whoever shared this model with you turned downloading off, so it can't be exported, saved or sent to a slicer." : "与您共享此模型的人已关闭下载，因此无法导出、保存或发送到切片软件。",
     "Width" : "宽度",
     "Width (X)" : "宽度（X）",
     "Width (mm)" : "宽度（mm）",

@@ -12,11 +12,15 @@ use OCA\ThreeDViewer\Service\NoteAccess;
 use OCA\ThreeDViewer\Service\NoteAccessResult;
 use OCA\ThreeDViewer\Service\ResponseBuilder;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
+use OCP\Files\File;
+use OCP\Files\Storage\ISharedStorage;
 use OCP\ICache;
 use OCP\ICacheFactory;
 use OCP\IRequest;
 use OCP\IUser;
 use OCP\IUserSession;
+use OCP\Share\IAttributes;
+use OCP\Share\IShare;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -74,21 +78,37 @@ class FileSettingsControllerTest extends TestCase
 
     public function testReadReturnsTheUnitAndTheCallersRights(): void
     {
-        $this->access->method('forUser')->with(7, 'alice')->willReturn(new NoteAccessResult(false, 'model.stl'));
+        $this->access->method('forUser')->with(7, 'alice')->willReturn(new NoteAccessResult(false, 'model.stl', files: [$this->file(null), $this->file(false)]));
         $this->settings->method('settings')->with(7)->willReturn(['unit' => 'in', 'up' => null]);
 
         $response = $this->controller->show(7);
 
         $this->assertSame(200, $response->getStatus());
-        $this->assertSame(['canEdit' => false, 'unit' => 'in', 'up' => null], $response->getData());
+        $this->assertSame(['canEdit' => false, 'canDownload' => true, 'unit' => 'in', 'up' => null], $response->getData());
     }
 
     public function testShowIncludesUp(): void
     {
-        $this->access->method('forUser')->willReturn(new NoteAccessResult(true, 'scan.las'));
+        $this->access->method('forUser')->willReturn(new NoteAccessResult(true, 'scan.las', files: [$this->file(false)]));
         $this->settings->method('settings')->willReturn(['unit' => null, 'up' => '+z']);
 
-        $this->assertSame(['canEdit' => true, 'unit' => null, 'up' => '+z'], $this->controller->show(7)->getData());
+        $this->assertSame(['canEdit' => true, 'canDownload' => false, 'unit' => null, 'up' => '+z'], $this->controller->show(7)->getData());
+    }
+
+    /** @param ?bool $download The share's download permission; null for a file of the user's own */
+    private function file(?bool $download): File
+    {
+        $attributes = $this->createMock(IAttributes::class);
+        $attributes->method('getAttribute')->willReturn($download);
+        $share = $this->createMock(IShare::class);
+        $share->method('getAttributes')->willReturn($attributes);
+        $storage = $this->createMock(ISharedStorage::class);
+        $storage->method('instanceOfStorage')->willReturn($download !== null);
+        $storage->method('getShare')->willReturn($share);
+        $file = $this->createMock(File::class);
+        $file->method('getStorage')->willReturn($storage);
+
+        return $file;
     }
 
     public function testAViewOnlyUserCannotSave(): void

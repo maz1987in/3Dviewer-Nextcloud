@@ -1043,6 +1043,7 @@
     "When the cache exceeds this size, the oldest entries are automatically removed.": "Gdy pamięć podręczna przekroczy ten rozmiar, najstarsze wpisy są automatycznie usuwane.",
     "Whether the circular navigation controller is visible when opening a model.": "Określa, czy okrągły kontroler nawigacji jest widoczny po otwarciu modelu.",
     "Which way is up": "Kierunek w górę",
+    "Whoever shared this model with you turned downloading off, so it can't be exported, saved or sent to a slicer.": "Osoba, która udostępniła ci ten model, wyłączyła pobieranie, więc nie można go wyeksportować, zapisać ani wysłać do slicera.",
     "Width": "Szerokość",
     "Width (X)": "Szerokość (X)",
     "Width (mm)": "Szerokość (mm)",

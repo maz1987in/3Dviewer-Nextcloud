@@ -452,6 +452,17 @@ describe('mesh problems and repair', () => {
 		expect(second.events).toEqual([['repair', ['save', '3mf']], ['repair', ['download', '3mf']]])
 	})
 
+	test('offers no file of a model shared without download, and says why', () => {
+		mount(meshState({
+			problems: { state: 'done', report: report({ fixable: true }) },
+			repair: { state: 'done', progress: 1, summary: SUMMARY, after: report(), highlight: true, holeLimit: 500, downloadOff: true },
+		}))
+		expect(button('Download repaired STL')).toBeUndefined()
+		expect(document.querySelector('#print-check-repair-format')).toBeNull()
+		expect(document.body.textContent).toContain('Whoever shared this model with you turned downloading off')
+		expect(button('Undo repair')).toBeDefined()
+	})
+
 	test('while a file is made its buttons do nothing, and say they are busy', () => {
 		const { events } = mount(meshState({
 			problems: { state: 'done', report: report({ fixable: true }) },

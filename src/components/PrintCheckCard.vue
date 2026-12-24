@@ -284,7 +284,7 @@
 									@change="$emit('repair', 'highlight', $event.target.checked)">
 								<label for="print-check-repair-highlight">{{ t('threedviewer', 'Show what was filled in green') }}</label>
 							</div>
-							<div class="print-check-field">
+							<div v-if="!state.repair.downloadOff" class="print-check-field">
 								<label for="print-check-repair-format">{{ t('threedviewer', 'Repaired file format') }}</label>
 								<select id="print-check-repair-format"
 									v-model="repairFormat"
@@ -310,13 +310,17 @@
 								@click="saveRepaired">
 								{{ t('threedviewer', 'Save repaired {format} next to the model', { format: repairFormat.toUpperCase() }) }}
 							</button>
-							<button type="button"
+							<button v-if="!state.repair.downloadOff"
+								type="button"
 								class="tdv-btn tdv-btn--secondary print-check-run"
 								:aria-disabled="state.repair.busy ? 'true' : null"
 								:aria-busy="state.repair.busy ? 'true' : 'false'"
 								@click="downloadRepaired">
 								{{ t('threedviewer', 'Download repaired {format}', { format: repairFormat.toUpperCase() }) }}
 							</button>
+							<p v-else class="tdv-secondary">
+								{{ t('threedviewer', 'Whoever shared this model with you turned downloading off, so it can\'t be exported, saved or sent to a slicer.') }}
+							</p>
 							<p class="tdv-secondary">
 								{{ t('threedviewer', 'The model on screen and its file are not changed.') }}
 							</p>

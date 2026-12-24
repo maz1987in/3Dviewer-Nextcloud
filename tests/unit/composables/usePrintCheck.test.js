@@ -871,8 +871,8 @@ describe('handing over the repaired file', () => {
 	}
 
 	/** An open cube, with the export context the viewer gives. */
-	function setupExport({ canSave = true } = {}) {
-		const context = { canSave, userId: 'alice', folder: '/models', modelName: 'cube.stl', notify: jest.fn(), download: jest.fn() }
+	function setupExport({ canSave = true, downloadOff = false } = {}) {
+		const context = { canSave, downloadOff, userId: 'alice', folder: '/models', modelName: 'cube.stl', notify: jest.fn(), download: jest.fn() }
 		const result = setup({ repairExport: () => context })
 		const geometry = result.mesh.geometry
 		geometry.setIndex(Array.from(geometry.index.array).slice(0, -6))
@@ -926,6 +926,17 @@ describe('handing over the repaired file', () => {
 		expect(printCheck.repair.value.state).toBe('idle')
 		expect(printCheck.repairAction('cancel')).toBeUndefined()
 		expect(printCheck.repairAction('nonsense')).toBeUndefined()
+	})
+
+	test('a model shared without download gives no file, and the card is told', async () => {
+		useRealMeshWork()
+		const { printCheck, context } = setupExport({ canSave: false, downloadOff: true })
+		printCheck.open()
+		await flush()
+		await printCheck.runRepair()
+		expect(printCheck.repair.value.downloadOff).toBe(true)
+		await printCheck.repairAction('download', 'stl')
+		expect(context.download).not.toHaveBeenCalled()
 	})
 
 	test('saving is only for where Export may save, and the card is told', async () => {

@@ -7,6 +7,7 @@ namespace OCA\ThreeDViewer\Tests\Integration;
 use OCA\ThreeDViewer\Controller\FileController;
 use OCA\ThreeDViewer\Db\FileIndexMapper;
 use OCA\ThreeDViewer\Service\FileIndexService;
+use OCA\ThreeDViewer\Service\ModelDependencyResolver;
 use OCA\ThreeDViewer\Service\ModelFileSupport;
 use OCA\ThreeDViewer\Service\PathLocator;
 use OCA\ThreeDViewer\Service\ResponseBuilder;
@@ -217,6 +218,7 @@ class FileControllerLookupTest extends TestCase
             Server::get(LoggerInterface::class),
             Server::get(ICacheFactory::class),
             Server::get(PathLocator::class),
+            Server::get(ModelDependencyResolver::class),
         );
     }
 }
