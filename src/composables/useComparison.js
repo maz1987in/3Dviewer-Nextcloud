@@ -19,6 +19,7 @@ import { getFileIdByPath, loadModelWithDependencies } from '../loaders/multiFile
 import { fetchVersion } from '../utils/fileVersions.js'
 import { isComparable } from '../compare/comparableFile.js'
 import { placeOf, putBack } from '../compare/openPlace.js'
+import { besideScale } from '../compare/besideScale.js'
 import { isScanExtension } from '../pointclouds/scanExtensions.js'
 import { SCAN_CEILING_BYTES } from '../pointclouds/limits.js'
 
@@ -1012,10 +1013,7 @@ export function useComparison() {
 			// Laid out before (Fit Both), the wrapper still holds where that put it: measured from
 			// there, the model would be moved by the same amount again
 			model2Wrapper.position.set(0, 0, 0)
-			// Another file may be in another unit: a glTF in metres beside an STL in millimetres
-			// would be a speck. A version is in the open file's own
-			const unitRatio = comparisonMillimetresPerUnit / openMmPerUnit
-			model2Wrapper.scale.setScalar(comparisonSource.value !== 'version' && Number.isFinite(unitRatio) && unitRatio > 0 ? unitRatio : 1)
+			model2Wrapper.scale.setScalar(1)
 			model2Wrapper.updateMatrix()
 			model2Wrapper.updateMatrixWorld(true)
 
@@ -1105,6 +1103,16 @@ export function useComparison() {
 			// Calculate sizes and centers (relative to each model's local origin)
 			const size1 = box1.getSize(new THREE.Vector3())
 			const size2 = box2.getSize(new THREE.Vector3())
+			// Another file may be in another unit: a glTF in metres beside an STL in millimetres
+			// would be a speck. A version is in the open file's own
+			if (comparisonSource.value !== 'version') {
+				const scale = besideScale(Math.max(...size1.toArray()), Math.max(...size2.toArray()), comparisonMillimetresPerUnit / openMmPerUnit)
+				// The wrapper is at the origin, so its box grows with it
+				model2Wrapper.scale.setScalar(scale)
+				box2.min.multiplyScalar(scale)
+				box2.max.multiplyScalar(scale)
+				size2.multiplyScalar(scale)
+			}
 			const center1 = box1.getCenter(new THREE.Vector3())
 			const center2 = box2.getCenter(new THREE.Vector3())
 

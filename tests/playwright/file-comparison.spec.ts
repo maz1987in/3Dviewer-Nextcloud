@@ -151,6 +151,69 @@ test('two files with their own coordinates and units stand side by side at their
 	expect(errors).toEqual([])
 })
 
+/** Whether each model, the open one first, is on the screen and inside the camera's clipping range. */
+const drawn = (page: Page) => page.evaluate(() => {
+	const viewer = (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer
+	const wrapper = viewer.scene.children.find((child: any) => child.userData?.comparisonWrapper)
+	const camera = viewer.camera.camera.value ?? viewer.camera.camera
+	camera.updateMatrixWorld()
+	return [viewer.modelRoot, wrapper].map((root: any) => {
+		root.updateMatrixWorld(true)
+		let every = true
+		root.traverse((child: any) => {
+			const position = child.isMesh && child.geometry.attributes.position
+			for (let i = 0; position && i < position.count; i++) {
+				const at = root.position.clone().fromBufferAttribute(position, i).applyMatrix4(child.matrixWorld).project(camera)
+				every &&= [at.x, at.y, at.z].every((value) => value >= -1 && value <= 1)
+			}
+		})
+		return every
+	})
+})
+
+/** The camera's clipping range. */
+const clipping = (page: Page) => page.evaluate(() => {
+	const { near, far } = (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer.camera.camera.value
+	return [near, far]
+})
+
+test('a file far larger than the open one is in view with it, and leaving puts the clipping range back', async ({ page }) => {
+	await mockFiles(page, [
+		{ name: 'house.gltf', id: 7401, body: gltfBox([12, 3, 8]) },
+		{ name: 'numbers.gltf', id: 7402, body: gltfBox([60, 20, 40]) },
+	])
+	const { errors } = await openViewer(page, server.url, { id: 6001, name: 'plate.stl', body: stlBox([0, 0, 0], [60, 40, 20]) })
+	const before = await clipping(page)
+
+	await pick(page, 'house.gltf')
+	await expect(page.locator('.diff-table')).toBeVisible()
+	await expect.poll(() => drawn(page)).toEqual([true, true])
+	expect((await placed(page))[1].size).toEqual([12000, 3000, 8000])
+
+	await comparisonButton(page).click()
+	await expect(page.locator('.diff-table')).toBeHidden()
+	expect(await clipping(page)).toEqual(before)
+
+	// Millimetres written where glTF has metres: a thousand times too large, and shown by its numbers
+	await pick(page, 'numbers.gltf')
+	await expect(page.locator('.diff-table')).toBeVisible()
+	await expect.poll(() => drawn(page)).toEqual([true, true])
+	expect((await placed(page))[1].size).toEqual([60, 20, 40])
+	await expect(page.locator('.diff-table')).toContainText('60000.00')
+	expect(errors).toEqual([])
+})
+
+test('two files are in view together without perspective too', async ({ page }) => {
+	await mockFiles(page, [{ name: 'other.stl', id: 7501, body: stlBox([0, 0, 0], [60, 40, 20]) }])
+	await openViewer(page, server.url, { id: 6001, name: 'plate.stl', body: stlBox([0, 0, 0], [60, 40, 20]) })
+	await page.locator('.slide-out-panel').getByRole('button', { name: 'Perspective' }).click()
+
+	await pick(page, 'other.stl')
+
+	await expect(page.locator('.diff-table')).toBeVisible()
+	await expect.poll(() => drawn(page)).toEqual([true, true])
+})
+
 test('a file that cannot be opened is named, with the reason when there is one, and Compare is left', async ({ page }) => {
 	await mockFiles(page, [{ name: 'broken.stl', id: 7201, status: 500 }, { name: 'secret.stl', id: 7202, status: 403 }])
 	await openViewer(page, server.url, { id: 6001, name: 'plate.stl', body: stlBox([0, 0, 0], [60, 40, 20]) })
@@ -168,17 +231,18 @@ test('a file that cannot be opened is named, with the reason when there is one, 
 test('while a file loads, its name and a way out are shown; leaving says nothing', async ({ page }) => {
 	let arrive = () => {}
 	const hold = new Promise<void>((resolve) => { arrive = resolve })
-	await mockFiles(page, [{ name: 'slow.stl', id: 7301, body: stlBox([0, 0, 0], [10, 10, 10]), hold }])
+	const slow = 'slow.stl'
+	await mockFiles(page, [{ name: slow, id: 7301, body: stlBox([0, 0, 0], [10, 10, 10]), hold }])
 	await openViewer(page, server.url, { id: 6001, name: 'plate.stl', body: stlBox([0, 0, 0], [60, 40, 20]) })
 
-	await pick(page, 'slow.stl')
+	await pick(page, slow)
 	const loading = page.locator('.comparison-loading')
-	await expect(loading).toContainText('slow.stl')
+	await expect(loading).toContainText(slow)
 	await loading.getByRole('button', { name: 'Cancel' }).click()
 
 	await expect(loading).toHaveCount(0)
 	arrive()
 	await page.waitForTimeout(300)
-	await expect(page.locator('.toast.error').filter({ hasText: 'slow.stl' })).toHaveCount(0)
+	await expect(page.locator('.toast.error').filter({ hasText: slow })).toHaveCount(0)
 	await expect(page.locator('.comparison-controls')).toHaveCount(0)
 })

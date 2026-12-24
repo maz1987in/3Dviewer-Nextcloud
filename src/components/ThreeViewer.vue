@@ -1057,6 +1057,7 @@ import { showVariant, variantsOf } from '../utils/materialVariants.js'
 import { createMetalReflections } from '../utils/metalReflections.js'
 import { buildViewUrl, captureViewState, cameraToScene, isUsableCamera, takeViewFromUrl } from '../utils/viewLink.js'
 import { comparisonFailed } from '../compare/comparisonFailed.js'
+import { framePair, rememberClipping } from '../compare/pairCamera.js'
 import { linkedComparison, comparedPath, applyLinkedComparison } from '../utils/linkedComparison.js'
 import { firstDrawn } from '../utils/modelScaleUtils.js'
 import { useLightingPresets } from '../composables/useLightingPresets.js'
@@ -3393,7 +3394,7 @@ export default {
 			const view = camera.camera.value
 			const controls = camera.controls.value
 			cameraBeforeCompare = view && controls
-				? { root: toRaw(modelRoot.value), orthographic: Boolean(view.isOrthographicCamera), position: view.position.clone(), target: controls.target.clone(), zoom: view.zoom }
+				? { root: toRaw(modelRoot.value), orthographic: Boolean(view.isOrthographicCamera), position: view.position.clone(), target: controls.target.clone(), zoom: view.zoom, putClippingBack: rememberClipping([camera.perspectiveCamera.value, camera.orthographicCamera.value]) }
 				: null
 		}
 		watch(() => comparison.comparisonMode.value, (comparing) => {
@@ -3404,6 +3405,7 @@ export default {
 			cameraBeforeCompare = null
 			const view = camera.camera.value
 			if (before.root === toRaw(modelRoot.value) && view) {
+				before.putClippingBack()
 				// The zoom is the projection's own, which may have been switched meanwhile
 				const zoom = before.orthographic === Boolean(view.isOrthographicCamera) ? before.zoom : view.zoom
 				applyCameraState(view, camera.controls.value, { ...before, zoom })
@@ -4921,20 +4923,7 @@ export default {
 						return
 					}
 
-					const center = combinedBox.getCenter(new THREE.Vector3())
-					const size = combinedBox.getSize(new THREE.Vector3())
-					const maxDim = Math.max(size.x, size.y, size.z)
-
-					// Calculate camera distance using FOV-based calculation
-					const fov = camera.camera.value.fov * (Math.PI / 180)
-					const cameraDistance = Math.abs(maxDim / Math.sin(fov / 2)) * 1.2
-
-					// Position camera to view both models at a good angle
-					camera.camera.value.position.set(
-						center.x + cameraDistance * 0.7,
-						center.y + cameraDistance * 0.7,
-						center.z + cameraDistance * 0.7,
-					)
+					const { center, distance } = framePair(camera.camera.value, combinedBox)
 
 					// Set camera target to center of both models
 					// Don't call controls.update() here as isPositioningCamera flag is set
@@ -4946,7 +4935,7 @@ export default {
 
 					logger.info('ThreeViewer', 'Camera positioned for both models', {
 						center: { x: center.x, y: center.y, z: center.z },
-						cameraDistance,
+						distance,
 						cameraPosition: {
 							x: camera.camera.value.position.x,
 							y: camera.camera.value.position.y,

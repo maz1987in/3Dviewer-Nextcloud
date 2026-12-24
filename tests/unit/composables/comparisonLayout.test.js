@@ -90,6 +90,18 @@ test('a file in metres stands beside one in millimetres at its true size, and th
 	expect(sizeOf(comparison.comparisonModel.value)).toEqual(shown)
 })
 
+test('millimetres written into a glTF stand beside the same part by their numbers, and the table keeps its unit', async () => {
+	const open = model([0, 0, 0], [60, 20, 40])
+	const { comparison, fitBoth } = await beside(open, model([0, 0, 0], [60, 20, 45]), { filename: 'same.glb', openMmPerUnit: 1 })
+
+	const shown = [expect.closeTo(60, 3), expect.closeTo(20, 3), expect.closeTo(45, 3)]
+	expect(sizeOf(comparison.comparisonModel.value)).toEqual(shown)
+	expect(comparison.computeDiffStats(open, 'part.stl', 1).comparison.bbox.x).toBeCloseTo(60000, 1)
+
+	fitBoth()
+	expect(sizeOf(comparison.comparisonModel.value)).toEqual(shown)
+})
+
 test('a unit chosen for the open file changes how large the other stands beside it', async () => {
 	const open = model([0, 0, 0], [2, 2, 2])
 	const { comparison, fitBoth } = await beside(open, model([0, 0, 0], [50.8, 50.8, 50.8]), { openMmPerUnit: 1 })
