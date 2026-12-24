@@ -217,7 +217,6 @@
     "Configure camera movement and auto-rotation.": "設定相機移動與自動旋轉。",
     "Configure default camera behavior and properties.": "設定預設的相機行為與屬性。",
     "Configure the file browser display preferences.": "設定檔案瀏覽器的顯示偏好。",
-    "Configure your personal viewing preferences": "設定您的個人檢視偏好",
     "Constituent {n}": "組成成分 {n}",
     "Contact support if the problem persists": "如果問題持續發生，請聯絡支援人員",
     "Contact the file owner for permission": "聯絡檔案擁有者以取得權限",
@@ -386,7 +385,6 @@
     "Failed to prepare file: {error}": "無法準備檔案：{error}",
     "Failed to re-index files": "無法重新索引檔案",
     "Failed to send to slicer: {error}": "無法傳送到切片軟體：{error}",
-    "Far Clipping Plane": "遠裁切面",
     "Favorites": "最愛",
     "Feet": "英尺",
     "Field of View": "視野",
@@ -574,7 +572,6 @@
     "Move the camera to this part": "將相機移至此零件",
     "Move your phone slowly to find the floor.": "請緩慢移動手機以找到地面。",
     "Navigation": "導覽",
-    "Near Clipping Plane": "近裁切面",
     "Network connection failed. Please check your internet connection and try again.": "網路連線失敗。請檢查您的網際網路連線，然後再試一次。",
     "Network error. Please check your connection and try again.": "網路錯誤。請檢查您的連線，然後再試一次。",
     "No": "否",
@@ -613,8 +610,6 @@
     "Nothing removed": "無移除",
     "Nothing removed within {size}": "{size} 範圍內無移除",
     "OBJ (Universal)": "OBJ（通用）",
-    "Objects closer than this distance will not be rendered.": "比此距離更近的物件將不會被渲染。",
-    "Objects further than this distance will not be rendered.": "比此距離更遠的物件將不會被渲染。",
     "Once an admin lists the sites allowed, copy a frame that shows a public link's model on another website.": "管理員列出允許的網站後，您即可複製框架，在其他網站上顯示公開連結的模型。",
     "One site per line, such as https://shop.example.com. Only https addresses are accepted, and http://localhost for testing. Anyone can see this list: browsers are sent it with every embed.": "每行一個網站，例如 https://shop.example.com。僅接受 https 位址，以及供測試用的 http://localhost。任何人都能看到此清單：每次嵌入時都會將其傳送給瀏覽器。",
     "Only people who can edit this file can change this.": "僅能編輯此檔案的使用者可以變更此設定。",
@@ -733,7 +728,6 @@
     "Remember where you moved the controller on the screen.": "記住您將控制器移到螢幕上的位置。",
     "Remove": "移除",
     "Removed, up to {size}": "移除，最多 {size}",
-    "Render dynamic shadows (disabling improves performance).": "渲染動態陰影（停用可提升效能）。",
     "Reopen": "重新開啟",
     "Repair": "修復",
     "Repair cancelled": "已取消修復",
@@ -1400,7 +1394,11 @@
     "View {number}": "檢視 {number}",
     "_%n month_::_%n months_": [
       "%n 個月"
-    ]
+    ],
+    "Apply the theme from these settings": "使用此設定中的佈景主題",
+    "In this browser, the full 3D Viewer uses another theme, chosen in its tools: {theme}.": "在此瀏覽器中，完整的 3D Viewer 使用在其工具中選擇的另一個佈景主題：{theme}。",
+    "Only Rhino (.3dm) models have shadows. Without them, large ones draw faster.": "只有 Rhino（.3dm）模型有陰影。不顯示陰影時，大型模型繪製得更快。",
+    "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer.": "從「檔案」開啟的預覽會使用您的佈景主題、視野、紋理品質、縮放和平移速度、平滑移動與光照設定。格線、相機控制器、自動旋轉及其他檢視設定僅在完整的 3D Viewer 中生效。"
   },
   "pluralForm": "nplurals=1; plural=0;"
 }

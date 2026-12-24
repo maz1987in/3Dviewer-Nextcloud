@@ -1,10 +1,18 @@
 <template>
 	<NcSettingsSection
-		:title="t('threedviewer', '3D Viewer Configuration')"
+		:name="t('threedviewer', '3D Viewer Configuration')"
 		:description="t('threedviewer', 'Customize your 3D viewing experience. These settings apply only to you.')"
 		:doc-url="docUrl">
 		<div v-if="loading" class="loading-spinner">
 			<span class="icon-loading-small" /> {{ t('threedviewer', 'Loading settings...') }}
+		</div>
+
+		<!-- Not the form: it would show the defaults as if they were the user's own -->
+		<div v-else-if="loadFailed" class="load-failed" role="alert">
+			<p>{{ t('threedviewer', 'Could not load settings') }}</p>
+			<NcButton variant="primary" @click="fetchSettings">
+				{{ t('threedviewer', 'Retry') }}
+			</NcButton>
 		</div>
 
 		<div v-else class="threedviewer-settings">
@@ -14,8 +22,7 @@
 					<img :src="logoUrl" alt="3D Viewer Logo">
 				</div>
 				<div class="header-content">
-					<h2>{{ t('threedviewer', '3D Viewer') }}</h2>
-					<p>{{ t('threedviewer', 'Configure your personal viewing preferences') }}</p>
+					<p>{{ t('threedviewer', 'The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer.') }}</p>
 				</div>
 			</div>
 
@@ -153,18 +160,6 @@
 							{{ t('threedviewer', 'Re-index now') }}
 						</NcButton>
 					</div>
-					<div v-if="indexProgress" class="index-progress-row">
-						<NcProgressBar :value="indexProgress.percent" :max="100" size="medium" />
-						<span class="index-progress-text">
-							<template v-if="indexProgress.total > 0">
-								{{ indexProgress.processed }} / {{ indexProgress.total }}
-								({{ indexProgress.percent }}%)
-							</template>
-							<template v-else>
-								{{ t('threedviewer', 'Scanning…') }}
-							</template>
-						</span>
-					</div>
 
 					<!-- Custom Clear Cache Field -->
 					<div v-else-if="field.type === 'custom-clear-cache'" class="setting-row">
@@ -201,6 +196,30 @@
 							</template>
 							{{ t('threedviewer', 'Retry skipped files') }}
 						</NcButton>
+					</div>
+
+					<!-- Otherwise the list shows a theme the viewer does not open in, with no way to choose it -->
+					<div v-if="fieldKey === 'theme.mode' && viewerThemeLabel" class="theme-note">
+						<span class="setting-description">
+							{{ t('threedviewer', 'In this browser, the full 3D Viewer uses another theme, chosen in its tools: {theme}.', { theme: viewerThemeLabel }) }}
+						</span>
+						<NcButton variant="secondary" @click="forgetThemeChoice">
+							{{ t('threedviewer', 'Apply the theme from these settings') }}
+						</NcButton>
+					</div>
+
+					<!-- How far the re-indexing is. Last: a v-if among the rows above ends their chain -->
+					<div v-if="indexProgress && field.type === 'custom-reindex'" class="index-progress-row">
+						<NcProgressBar :value="indexProgress.percent" :max="100" size="medium" />
+						<span class="index-progress-text">
+							<template v-if="indexProgress.total > 0">
+								{{ indexProgress.processed }} / {{ indexProgress.total }}
+								({{ indexProgress.percent }}%)
+							</template>
+							<template v-else>
+								{{ t('threedviewer', 'Scanning…') }}
+							</template>
+						</span>
 					</div>
 				</div>
 			</div>
@@ -251,6 +270,7 @@ import {
 	PERFORMANCE_SETTINGS,
 	CONTROLLER_SETTINGS,
 	THEME_SETTINGS,
+	THEME_CHOICE_KEY,
 	LIGHTING_SETTINGS,
 	ANIMATION_SETTINGS,
 	INTERACTION_SETTINGS,
@@ -287,6 +307,7 @@ export default {
 			docUrl: 'https://github.com/maz1987in/3Dviewer-Nextcloud',
 			logoUrl: imagePath('threedviewer', 'app-dark.svg'),
 			loading: true,
+			loadFailed: false,
 			saving: false,
 			reindexing: false,
 			// Live indexing progress polled from /api/files/index-status while reindexing
@@ -296,6 +317,8 @@ export default {
 			userSettings: {}, // Holds the user's overrides
 			// The number box standing empty while something else is typed in it
 			emptied: null,
+			changedKeys: [], // Settings changed here since the last save
+			viewerTheme: null, // The theme chosen in the viewer's tools, in this browser
 
 			// Define structure for the UI form
 			configSections: {
@@ -367,20 +390,6 @@ export default {
 							type: 'number',
 							default: CAMERA_SETTINGS.fov,
 						},
-						'camera.near': {
-							label: this.t('threedviewer', 'Near Clipping Plane'),
-							description: this.t('threedviewer', 'Objects closer than this distance will not be rendered.'),
-							type: 'number',
-							default: CAMERA_SETTINGS.near,
-							step: 0.1,
-						},
-						'camera.far': {
-							label: this.t('threedviewer', 'Far Clipping Plane'),
-							description: this.t('threedviewer', 'Objects further than this distance will not be rendered.'),
-							type: 'number',
-							default: CAMERA_SETTINGS.far,
-							step: 10,
-						},
 					},
 				},
 				grid: {
@@ -426,7 +435,7 @@ export default {
 						},
 						'performance.enableShadows': {
 							label: this.t('threedviewer', 'Enable Shadows'),
-							description: this.t('threedviewer', 'Render dynamic shadows (disabling improves performance).'),
+							description: this.t('threedviewer', 'Only Rhino (.3dm) models have shadows. Without them, large ones draw faster.'),
 							type: 'boolean',
 							default: PERFORMANCE_SETTINGS.enableShadows,
 						},
@@ -662,7 +671,17 @@ export default {
 			}, // End of configSections
 		}
 	},
+
+	computed: {
+		/** The name of the theme the viewer opens in here, when it is not the one in the list. */
+		viewerThemeLabel() {
+			const { options, default: fallback } = this.configSections.appearance.fields['theme.mode']
+			const chosen = options.find((option) => option.value === this.viewerTheme)
+			return chosen && chosen.value !== this.getValue('appearance', 'theme.mode', fallback) ? chosen.label : null
+		},
+	},
 	mounted() {
+		this.readThemeChoice()
 		this.fetchSettings()
 		this.loadCacheInfo()
 	},
@@ -673,13 +692,15 @@ export default {
 		},
 
 		async fetchSettings() {
+			this.loading = true
+			this.loadFailed = false
 			try {
 				const response = await axios.get(generateUrl('/apps/threedviewer/settings'))
 				// An object also when PHP sends its empty array
 				this.userSettings = usableSettings(response.data.settings || {})
 			} catch (e) {
 				console.error('Error loading settings', e)
-				showError(this.t('threedviewer', 'Could not load settings'))
+				this.loadFailed = true
 			} finally {
 				this.loading = false
 			}
@@ -703,7 +724,8 @@ export default {
 			const keys = path.split('.')
 			const lastKey = keys.pop()
 			const deepObj = keys.reduce((prev, curr) => {
-				if (!prev[curr]) prev[curr] = {}
+				// An empty group comes back from PHP as a list, which would lose the setting
+				if (!prev[curr] || Array.isArray(prev[curr])) prev[curr] = {}
 				return prev[curr]
 			}, obj)
 			deepObj[lastKey] = value
@@ -720,6 +742,29 @@ export default {
 			const newSettings = JSON.parse(JSON.stringify(this.userSettings))
 			this.setNestedValue(newSettings, key, value)
 			this.userSettings = newSettings
+			if (!this.changedKeys.includes(key)) {
+				this.changedKeys.push(key)
+			}
+			if (key === 'theme.mode') {
+				// Save takes the viewer's own choice away
+				this.viewerTheme = null
+			}
+		},
+
+		/**
+		 * What is saved now, with the changes made here over it. The record is saved whole, and
+		 * Print check or another tab may have changed the rest of it since this page read it.
+		 *
+		 * @return {Promise<object>} The settings to save
+		 */
+		async latestWithChanges() {
+			const response = await axios.get(generateUrl('/apps/threedviewer/settings'))
+			const stored = response.data.settings
+			const latest = stored && !Array.isArray(stored) ? stored : {}
+			for (const key of this.changedKeys) {
+				this.setNestedValue(latest, key, this.getNestedValue(this.userSettings, key))
+			}
+			return latest
 		},
 
 		/**
@@ -761,17 +806,42 @@ export default {
 
 		async saveSettings() {
 			this.saving = true
-			this.userSettings = usableSettings(this.userSettings)
+			let changed = []
 			try {
+				this.userSettings = usableSettings(await this.latestWithChanges())
+				changed = this.changedKeys
+				this.changedKeys = []
 				await axios.put(generateUrl('/apps/threedviewer/settings'), {
 					settings: this.userSettings,
 				})
+				if (changed.includes('theme.mode')) {
+					this.forgetThemeChoice()
+				}
 				showSuccess(this.t('threedviewer', 'Settings saved'))
 			} catch (e) {
 				console.error('Error saving settings', e)
+				this.changedKeys = [...new Set([...this.changedKeys, ...changed])]
 				showError(this.t('threedviewer', 'Could not save settings'))
 			} finally {
 				this.saving = false
+			}
+		},
+
+		readThemeChoice() {
+			try {
+				this.viewerTheme = localStorage.getItem(THEME_CHOICE_KEY)
+			} catch (e) {
+				// Storage is blocked, for the viewer too
+			}
+		},
+
+		/** A theme chosen earlier in the viewer's tools would win over the one saved here. */
+		forgetThemeChoice() {
+			this.viewerTheme = null
+			try {
+				localStorage.removeItem(THEME_CHOICE_KEY)
+			} catch (e) {
+				// Storage is blocked, so there was no choice to keep
 			}
 		},
 
@@ -855,6 +925,8 @@ export default {
 			try {
 				await axios.delete(generateUrl('/apps/threedviewer/settings'))
 				this.userSettings = {}
+				this.changedKeys = []
+				this.forgetThemeChoice()
 				showSuccess(this.t('threedviewer', 'Settings reset to defaults'))
 			} catch (e) {
 				console.error('Error resetting settings', e)
@@ -873,6 +945,14 @@ export default {
 	align-items: center;
 	gap: 10px;
 	padding: 20px;
+}
+
+.load-failed {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 12px;
+	margin-top: 16px;
 }
 
 .threedviewer-settings {
@@ -901,13 +981,6 @@ export default {
 	/* Handle dark mode for the dark icon if necessary, though app-dark is usually for light mode */
 
 	/* filter: invert(1) in dark mode if needed, but usually we trust the theme */
-}
-
-.header-content h2 {
-	margin-bottom: 8px;
-	font-size: 24px;
-	font-weight: bold;
-	color: var(--tdv-color-text);
 }
 
 .header-content p {
@@ -1056,6 +1129,15 @@ input[type="color"] {
 	display: flex;
 	align-items: center;
 	gap: 12px;
+	margin-top: 8px;
+}
+
+.theme-note {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px 32px;
 	margin-top: 8px;
 }
 

@@ -223,7 +223,6 @@
     "Configure camera movement and auto-rotation.": "Configure camera movement and auto-rotation.",
     "Configure default camera behavior and properties.": "Configure default camera behavior and properties.",
     "Configure the file browser display preferences.": "Configure the file browser display preferences.",
-    "Configure your personal viewing preferences": "Configure your personal viewing preferences",
     "Constituent {n}": "Constituent {n}",
     "Construction lines": "Construction lines",
     "Contact support if the problem persists": "Contact support if the problem persists",
@@ -400,7 +399,6 @@
     "Failed to prepare file: {error}": "Failed to prepare file: {error}",
     "Failed to re-index files": "Failed to re-index files",
     "Failed to send to slicer: {error}": "Failed to send to slicer: {error}",
-    "Far Clipping Plane": "Far Clipping Plane",
     "Favorites": "Favorites",
     "Feet": "Feet",
     "Field of View": "Field of View",
@@ -591,7 +589,6 @@
     "Move your phone slowly to find the floor.": "Move your phone slowly to find the floor.",
     "Name of the set": "Name of the set",
     "Navigation": "Navigation",
-    "Near Clipping Plane": "Near Clipping Plane",
     "Network connection failed. Please check your internet connection and try again.": "Network connection failed. Please check your internet connection and try again.",
     "Network error. Please check your connection and try again.": "Network error. Please check your connection and try again.",
     "No": "No",
@@ -631,8 +628,6 @@
     "Nothing removed": "Nothing removed",
     "Nothing removed within {size}": "Nothing removed within {size}",
     "OBJ (Universal)": "OBJ (Universal)",
-    "Objects closer than this distance will not be rendered.": "Objects closer than this distance will not be rendered.",
-    "Objects further than this distance will not be rendered.": "Objects further than this distance will not be rendered.",
     "Once an admin lists the sites allowed, copy a frame that shows a public link's model on another website.": "Once an admin lists the sites allowed, copy a frame that shows a public link's model on another website.",
     "One site per line, such as https://shop.example.com. Only https addresses are accepted, and http://localhost for testing. Anyone can see this list: browsers are sent it with every embed.": "One site per line, such as https://shop.example.com. Only https addresses are accepted, and http://localhost for testing. Anyone can see this list: browsers are sent it with every embed.",
     "Only people who can edit this file can change this.": "Only people who can edit this file can change this.",
@@ -757,7 +752,6 @@
     "Remember where you moved the controller on the screen.": "Remember where you moved the controller on the screen.",
     "Remove": "Remove",
     "Removed, up to {size}": "Removed, up to {size}",
-    "Render dynamic shadows (disabling improves performance).": "Render dynamic shadows (disabling improves performance).",
     "Reopen": "Reopen",
     "Repair": "Repair",
     "Repair cancelled": "Repair cancelled",
@@ -1444,6 +1438,10 @@
       "%n months"
     ],
     "units": "units",
-    "vs": "vs"
+    "vs": "vs",
+    "Apply the theme from these settings": "Apply the theme from these settings",
+    "In this browser, the full 3D Viewer uses another theme, chosen in its tools: {theme}.": "In this browser, the full 3D Viewer uses another theme, chosen in its tools: {theme}.",
+    "Only Rhino (.3dm) models have shadows. Without them, large ones draw faster.": "Only Rhino (.3dm) models have shadows. Without them, large ones draw faster.",
+    "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer.": "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer."
   }
 }

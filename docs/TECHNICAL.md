@@ -2014,6 +2014,9 @@ The application provides a comprehensive user-specific configuration system that
 - Configuration defaults are defined in `src/config/viewer-config.js`.
 - The frontend merges user preferences with default settings at runtime.
 - Settings are applied reactively to the `ThreeViewer` component using composables (e.g., `useCamera`, `useTheme`).
+- The light viewer that opens from Files (`ViewerComponent.vue`) follows the theme's background, field of view, texture quality, zoom and pan speed, damping and light levels (`utils/previewSettings.js`), and only where the user saved them: its own look is not the full viewer's defaults. The rest applies in the full viewer alone, as the page says. Public links and embeds read no settings.
+- The theme last chosen in the viewer's tools is kept in the browser and wins over the setting; saving a theme on the settings page takes it away in that browser.
+- `PersonalSettings.vue` reads the record again before it saves, and lays only its own changes over it. If the settings cannot be read, it offers to retry instead of showing the defaults.
 
 ### Thumbnail Generation System
 

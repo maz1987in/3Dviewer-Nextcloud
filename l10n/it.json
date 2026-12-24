@@ -217,7 +217,6 @@
     "Configure camera movement and auto-rotation.": "Configura il movimento della telecamera e la rotazione automatica.",
     "Configure default camera behavior and properties.": "Configura il comportamento e le proprietà predefiniti della telecamera.",
     "Configure the file browser display preferences.": "Configura le preferenze di visualizzazione del browser dei file.",
-    "Configure your personal viewing preferences": "Configura le tue preferenze di visualizzazione personali",
     "Constituent {n}": "Costituente {n}",
     "Contact support if the problem persists": "Contatta il supporto se il problema persiste",
     "Contact the file owner for permission": "Contatta il proprietario del file per ottenere il permesso",
@@ -386,7 +385,6 @@
     "Failed to prepare file: {error}": "Impossibile preparare il file: {error}",
     "Failed to re-index files": "Impossibile reindicizzare i file",
     "Failed to send to slicer: {error}": "Impossibile inviare allo slicer: {error}",
-    "Far Clipping Plane": "Piano di ritaglio lontano",
     "Favorites": "Preferiti",
     "Feet": "Piedi",
     "Field of View": "Campo visivo",
@@ -574,7 +572,6 @@
     "Move the camera to this part": "Sposta la telecamera su questa parte",
     "Move your phone slowly to find the floor.": "Muovi lentamente il telefono per trovare il pavimento.",
     "Navigation": "Navigazione",
-    "Near Clipping Plane": "Piano di ritaglio vicino",
     "Network connection failed. Please check your internet connection and try again.": "Connessione di rete non riuscita. Controlla la connessione a Internet e riprova.",
     "Network error. Please check your connection and try again.": "Errore di rete. Controlla la connessione e riprova.",
     "No": "No",
@@ -613,8 +610,6 @@
     "Nothing removed": "Nessuna rimozione",
     "Nothing removed within {size}": "Nessuna rimozione entro {size}",
     "OBJ (Universal)": "OBJ (universale)",
-    "Objects closer than this distance will not be rendered.": "Gli oggetti più vicini di questa distanza non verranno visualizzati.",
-    "Objects further than this distance will not be rendered.": "Gli oggetti più lontani di questa distanza non verranno visualizzati.",
     "Once an admin lists the sites allowed, copy a frame that shows a public link's model on another website.": "Quando un amministratore avrà elencato i siti consentiti, copia un frame che mostra il modello di un collegamento pubblico su un altro sito web.",
     "One site per line, such as https://shop.example.com. Only https addresses are accepted, and http://localhost for testing. Anyone can see this list: browsers are sent it with every embed.": "Un sito per riga, ad esempio https://shop.example.com. Sono accettati solo indirizzi https, e http://localhost per i test. Chiunque può vedere questo elenco: viene inviato ai browser con ogni incorporamento.",
     "Only people who can edit this file can change this.": "Solo chi può modificare questo file può cambiare questa impostazione.",
@@ -733,7 +728,6 @@
     "Remember where you moved the controller on the screen.": "Ricorda dove hai spostato il controller sullo schermo.",
     "Remove": "Rimuovi",
     "Removed, up to {size}": "Rimosso, fino a {size}",
-    "Render dynamic shadows (disabling improves performance).": "Mostra le ombre dinamiche (disattivarle migliora le prestazioni).",
     "Reopen": "Riapri",
     "Repair": "Ripara",
     "Repair cancelled": "Riparazione annullata",
@@ -1488,7 +1482,11 @@
       "%n mese",
       "%n mesi",
       "%n mesi"
-    ]
+    ],
+    "Apply the theme from these settings": "Usa il tema di queste impostazioni",
+    "In this browser, the full 3D Viewer uses another theme, chosen in its tools: {theme}.": "In questo browser, il 3D Viewer completo usa un altro tema, scelto nei suoi strumenti: {theme}.",
+    "Only Rhino (.3dm) models have shadows. Without them, large ones draw faster.": "Solo i modelli Rhino (.3dm) hanno ombre. Senza, quelli grandi vengono disegnati più velocemente.",
+    "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer.": "L'anteprima che si apre da File usa il tuo tema, il campo visivo, la qualità delle texture, la velocità di zoom e di panoramica, il movimento fluido e l'illuminazione. La griglia, il controller della telecamera, la rotazione automatica e le altre impostazioni di visualizzazione valgono solo nel 3D Viewer completo."
   },
   "pluralForm": "nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;"
 }

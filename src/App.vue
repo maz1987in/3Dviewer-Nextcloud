@@ -278,7 +278,6 @@
 					:zoom-speed="zoomSpeed"
 					:pan-speed="panSpeed"
 					:enable-damping="enableDamping"
-					:enable-shadows="enableShadows"
 					:enable-antialiasing="enableAntialiasing"
 					:enable-thumbnails="enableThumbnails"
 					:performance-mode="performanceMode"
@@ -331,6 +330,7 @@ import { applyCacheConfig } from './utils/dependencyCache.js'
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import { getCurrentUser } from '@nextcloud/auth'
 import { isPublicShare } from './composables/usePublicShare.js'
+import { savedThemeMode } from './composables/useTheme.js'
 import { canRecordVideo } from './utils/turntable.js'
 import { copyText } from './utils/clipboard.js'
 import { buildViewUrl, publicView } from './utils/viewLink.js'
@@ -414,7 +414,6 @@ export default {
 			panSpeed: VIEWER_CONFIG.interaction.panSpeed,
 			enableDamping: VIEWER_CONFIG.interaction.enableDamping,
 			// Performance
-			enableShadows: VIEWER_CONFIG.performance.enableShadows,
 			enableAntialiasing: VIEWER_CONFIG.performance.enableAntialiasing,
 			// Thumbnails
 			enableThumbnails: true,
@@ -747,6 +746,12 @@ export default {
 
 				if (response && response.data) {
 					const settings = usableSettings(response.data.settings || {})
+					// Set by every fit of the camera. The page offered them once, and a saved pair
+					// still cut the model in the orthographic view, with no way left to change it
+					if (settings.camera) {
+						delete settings.camera.near
+						delete settings.camera.far
+					}
 
 					// Deep merge settings into VIEWER_CONFIG
 					this.deepMerge(VIEWER_CONFIG, settings)
@@ -765,9 +770,6 @@ export default {
 						if (typeof settings.animation.autoRotate.enabled === 'boolean') this.autoRotate = settings.animation.autoRotate.enabled
 						if (typeof settings.animation.autoRotate.speed === 'number') this.autoRotateSpeed = settings.animation.autoRotate.speed
 					}
-					if (settings.theme && settings.theme.mode) {
-						this.themeMode = settings.theme.mode
-					}
 					// Lighting
 					if (settings.lighting) {
 						if (settings.lighting.ambient && typeof settings.lighting.ambient.intensity === 'number') {
@@ -783,7 +785,6 @@ export default {
 						if (typeof settings.interaction.enableDamping === 'boolean') this.enableDamping = settings.interaction.enableDamping
 					}
 					if (settings.performance) {
-						if (typeof settings.performance.enableShadows === 'boolean') this.enableShadows = settings.performance.enableShadows
 						if (typeof settings.performance.enableAntialiasing === 'boolean') this.enableAntialiasing = settings.performance.enableAntialiasing
 					}
 					if (settings.thumbnails) {
@@ -801,6 +802,8 @@ export default {
 			} catch (e) {
 				console.error('App: Failed to load settings', e)
 			} finally {
+				// What the viewer opens in, which may not be the setting's
+				this.themeMode = savedThemeMode()
 				this.prefsLoaded = true
 			}
 		},

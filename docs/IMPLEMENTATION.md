@@ -494,7 +494,7 @@ To provide a personalized experience, the application implements a persistent se
 
 2.  **Backend (`SettingsController`)**:
     - `GET /settings`: Retrieves the user's JSON configuration.
-    - `PUT /settings`: Updates the configuration. Merges new values with existing ones.
+    - `PUT /settings`: Replaces the configuration with the one sent. A page that changes some of it reads it again first and sends it whole, with its own changes over it (`PersonalSettings.vue`, `printCheckSettings.js`).
     - `DELETE /settings`: Resets to defaults.
 
 3.  **Frontend (`PersonalSettings.vue`)**:
