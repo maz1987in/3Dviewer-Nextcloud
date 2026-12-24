@@ -161,6 +161,35 @@ test.describe('in a page that scrolls', () => {
 		await expect.poll(async () => (await camera(page)).distance).toBeGreaterThan(large.distance * 1.01)
 	})
 
+	test('Ctrl and the wheel zoom a step at a time while the page around has the focus, and a pinch as before', async ({ page }) => {
+		await openHost(page)
+		// The frame then never hears the Ctrl key go down
+		expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true)
+		await page.mouse.move(640, 360)
+		const settled = async () => {
+			await page.waitForTimeout(500)
+			return (await camera(page)).distance
+		}
+
+		const before = await settled()
+		await page.keyboard.down('Control')
+		await page.mouse.wheel(0, 100)
+		const out = await settled()
+		expect(out / before).toBeGreaterThan(1.03)
+		expect(out / before).toBeLessThan(1.15)
+		await page.mouse.wheel(0, -100)
+		expect(await settled()).toBeCloseTo(before, 3)
+		await page.keyboard.up('Control')
+		expect(await scrolled(page)).toBe(0)
+
+		// What a trackpad sends for one step of a pinch: a small part of a notch, with ctrlKey
+		await page.frames()[1].evaluate(() => {
+			const canvas = document.querySelector('canvas')!
+			canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: 6.4, ctrlKey: true, clientX: 640, clientY: 240, bubbles: true, cancelable: true }))
+		})
+		expect(await settled() / before).toBeCloseTo(0.95 ** -0.64, 3)
+	})
+
 	test.describe('on a phone', () => {
 		test.use({ viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true })
 
