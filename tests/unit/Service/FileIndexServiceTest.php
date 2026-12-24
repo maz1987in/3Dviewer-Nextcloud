@@ -6,6 +6,7 @@ namespace OCA\ThreeDViewer\Tests\Unit\Service;
 
 use OCA\ThreeDViewer\Db\FileIndex;
 use OCA\ThreeDViewer\Db\FileIndexMapper;
+use OCA\ThreeDViewer\Service\FileIndexMarks;
 use OCA\ThreeDViewer\Service\FileIndexService;
 use OCA\ThreeDViewer\Service\ModelFileSupport;
 use OCP\Files\File;
@@ -77,6 +78,7 @@ class FileIndexServiceTest extends TestCase
             $this->logger,
             $this->createMock(\OCP\IAppConfig::class),
             $this->createMock(\OCP\BackgroundJob\IJobList::class),
+            $this->createMock(FileIndexMarks::class),
         );
 
         $service->indexFile($file, 'testuser');
@@ -129,6 +131,7 @@ class FileIndexServiceTest extends TestCase
             $this->logger,
             $this->createMock(\OCP\IAppConfig::class),
             $this->createMock(\OCP\BackgroundJob\IJobList::class),
+            $this->createMock(FileIndexMarks::class),
         );
 
         $service->indexFile($file, $userId);
@@ -175,6 +178,7 @@ class FileIndexServiceTest extends TestCase
             $this->logger,
             $this->createMock(\OCP\IAppConfig::class),
             $this->createMock(\OCP\BackgroundJob\IJobList::class),
+            $this->createMock(FileIndexMarks::class),
         );
 
         $service->indexFile($file, $userId);
@@ -210,6 +214,7 @@ class FileIndexServiceTest extends TestCase
             $this->logger,
             $this->createMock(\OCP\IAppConfig::class),
             $this->createMock(\OCP\BackgroundJob\IJobList::class),
+            $this->createMock(FileIndexMarks::class),
         );
 
         $service->indexFile($file, 'testuser');
@@ -233,6 +238,7 @@ class FileIndexServiceTest extends TestCase
             $this->logger,
             $this->createMock(\OCP\IAppConfig::class),
             $this->createMock(\OCP\BackgroundJob\IJobList::class),
+            $this->createMock(FileIndexMarks::class),
         );
 
         $service->removeFile($fileId, $userId);
@@ -291,6 +297,7 @@ class FileIndexServiceTest extends TestCase
             $this->logger,
             $this->createMock(\OCP\IAppConfig::class),
             $this->createMock(\OCP\BackgroundJob\IJobList::class),
+            $this->createMock(FileIndexMarks::class),
         );
 
         $service->reindexUser($userId);
@@ -299,6 +306,8 @@ class FileIndexServiceTest extends TestCase
     /** What a re-index does to a user's list: everything it wrote or removed, by path */
     private array $written = [];
     private array $removed = [];
+    /** @var (FileIndexMarks&MockObject)|null */
+    private ?FileIndexMarks $marks = null;
 
     /**
      * Re-index a home.
@@ -347,6 +356,7 @@ class FileIndexServiceTest extends TestCase
             $this->logger,
             $this->createMock(\OCP\IAppConfig::class),
             $this->createMock(\OCP\BackgroundJob\IJobList::class),
+            $this->marks ?? $this->createMock(FileIndexMarks::class),
         ))->reindexUser('testuser');
     }
 
@@ -408,5 +418,15 @@ class FileIndexServiceTest extends TestCase
         );
 
         $this->assertSame(['nas/downtown/c.stl', 'lib/gone.stl'], $this->removed);
+    }
+
+    /** Otherwise the next refresh would pass over it, and the home with it. */
+    public function testAFolderThatCouldNotBeReadIsNotMarkedAsLookedThrough(): void
+    {
+        $this->marks = $this->createMock(FileIndexMarks::class);
+        $this->marks->method('of')->willReturnCallback(static fn (Folder $folder): string => 'mark of ' . $folder->getName());
+        $this->marks->expects($this->once())->method('save')->with('testuser', '', ['mark of lib']);
+
+        $this->reindex(['nas' => ['down' => new LockedException('nas/down')], 'lib' => []], []);
     }
 }

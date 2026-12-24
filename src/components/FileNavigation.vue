@@ -66,6 +66,9 @@ import axios from '@nextcloud/axios'
 import { generateUrl } from '@nextcloud/router'
 import { pushAll } from '../utils/arrayHelpers.js'
 
+/** Going from view to view asks for a refresh this often at most, in milliseconds. */
+const REFRESH_INTERVAL = 5 * 60 * 1000
+
 export default {
 	name: 'FileNavigation',
 	components: {
@@ -94,7 +97,7 @@ export default {
 			default: null,
 		},
 	},
-	emits: ['navigate-all', 'navigate-viewer', 'open-sample'],
+	emits: ['navigate-all', 'navigate-viewer', 'open-sample', 'list-refreshed'],
 
 	data() {
 		return {
@@ -107,6 +110,8 @@ export default {
 			favoriteFiles: [],
 			indexing: false,
 			indexTriggered: false,
+			refreshing: false,
+			refreshedAt: 0,
 		}
 	},
 
@@ -144,6 +149,7 @@ export default {
 			await this.loadFiles()
 			// Emit initial navigation with folder/type/date structure
 			this.$emit('navigate-all', this.listing(this.currentSort))
+			this.refresh()
 		}
 	},
 
@@ -151,15 +157,7 @@ export default {
 		async loadFiles() {
 			this.loading = true
 			try {
-				const url = generateUrl('/apps/threedviewer/api/files/list')
-				const response = await axios.get(url, {
-					params: {
-						sort: this.currentSort,
-						...(this.currentSort === 'folders' ? { home: 1 } : {}),
-					},
-				})
-
-				this.updateDataFromResponse(response.data)
+				this.updateDataFromResponse(await this.readList(this.currentSort))
 
 				// If no files found and we haven't triggered indexing yet, trigger it automatically.
 				// No favorites says nothing about the index: most people have starred no model.
@@ -170,6 +168,44 @@ export default {
 				console.error('Failed to load files:', error)
 			} finally {
 				this.loading = false
+			}
+		},
+
+		async readList(sort) {
+			const response = await axios.get(generateUrl('/apps/threedviewer/api/files/list'), {
+				params: {
+					sort,
+					...(sort === 'folders' ? { home: 1 } : {}),
+				},
+			})
+			return response.data
+		},
+
+		/**
+		 * Have the server look for what changed without this user's doing: a colleague's
+		 * files in a shared folder, a new share. The list it had is on screen meanwhile, and
+		 * is read again only when it is another now.
+		 */
+		async refresh() {
+			if (this.refreshing || Date.now() - this.refreshedAt < REFRESH_INTERVAL) {
+				return
+			}
+
+			this.refreshing = true
+			const sort = this.currentSort
+			try {
+				const { data } = await axios.post(generateUrl('/apps/threedviewer/api/files/index'), { onlyChanges: true })
+				this.refreshedAt = Date.now()
+				if (data?.changed) {
+					// Of the view the person is in by now, or was in before opening a model
+					const shown = this.currentSort === 'viewer' ? sort : this.currentSort
+					this.updateDataFromResponse(await this.readList(shown), shown)
+					this.$emit('list-refreshed', this.listing(shown))
+				}
+			} catch (error) {
+				console.error('Failed to refresh the list of files:', error)
+			} finally {
+				this.refreshing = false
 			}
 		},
 
@@ -184,6 +220,7 @@ export default {
 			try {
 				const url = generateUrl('/apps/threedviewer/api/files/index')
 				await axios.post(url)
+				this.refreshedAt = Date.now()
 
 				// Reload files after indexing
 				await this.loadFiles()
@@ -196,8 +233,8 @@ export default {
 			}
 		},
 
-		updateDataFromResponse(data) {
-			switch (this.currentSort) {
+		updateDataFromResponse(data, sort = this.currentSort) {
+			switch (sort) {
 			case 'viewer':
 				// Viewer mode doesn't load files
 				break
@@ -252,6 +289,7 @@ export default {
 			if (this.restoreSortState && this.restoreSortState(mode)) {
 				this.currentSort = mode
 				this.saveSortPreference(mode)
+				this.refresh()
 				return
 			}
 
@@ -263,6 +301,7 @@ export default {
 
 			// Emit navigation event with folder/type/date structure for main content
 			this.$emit('navigate-all', this.listing(mode))
+			this.refresh()
 		},
 
 		/**

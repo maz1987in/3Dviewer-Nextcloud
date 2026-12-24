@@ -319,7 +319,6 @@ class FileIndexMapper extends QBMapper
      *
      * @param FileIndex[] $rows As they were read
      * @return int How many were deleted
-     * @psalm-suppress PossiblyUnusedReturnValue
      */
     public function deleteStale(array $rows): int
     {

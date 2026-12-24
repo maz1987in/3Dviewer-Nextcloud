@@ -25,6 +25,10 @@ class FileIndexService
     private const PROGRESS_CACHE_NS = 'threedviewer-index-progress';
     private const PROGRESS_TTL = 3600; // 1 hour
 
+    private const REFRESH_CACHE_NS = 'threedviewer-index-refresh';
+    /** Seconds until another refresh may start, should one be killed half way */
+    private const REFRESH_TTL = 600;
+
     /** A file of this name keeps a folder's models, and those below it, out of the index */
     public const NO_3D_MARKER = '.no3d';
 
@@ -46,6 +50,7 @@ class FileIndexService
         private readonly LoggerInterface $logger,
         private readonly IAppConfig $appConfig,
         private readonly IJobList $jobList,
+        private readonly FileIndexMarks $marks,
     ) {
     }
 
@@ -188,6 +193,9 @@ class FileIndexService
                 return;
             }
             $fileIndex->setIndexedAt(time());
+            if ($pass !== null) {
+                $pass->wrote();
+            }
 
             if ($existing !== null) {
                 $this->fileIndexMapper->update($fileIndex);
@@ -343,6 +351,7 @@ class FileIndexService
             }
             if (trim($relativePath, '/') === '') {
                 $this->fileIndexMapper->deleteByUser($userId);
+                $this->marks->clear($userId);
 
                 return;
             }
@@ -481,10 +490,7 @@ class FileIndexService
             ]);
 
             // Recursively index all 3D files
-            $pass = new IndexPass($this->fileIndexMapper->getFilesByUser($userId), $userFolder->getPath());
-            $budget = null;
-            $this->indexFolder($userFolder, $userId, $budget, $pass);
-            $this->fileIndexMapper->deleteStale($pass->gone());
+            $this->lookThrough($userFolder, $userId, null);
 
             // Mark done (keep a non-active snapshot for a minute so UI can read final state)
             $this->setProgress($userId, [
@@ -502,6 +508,64 @@ class FileIndexService
             // Best-effort cleanup so a failed run doesn't leave a "100%" ghost in the cache
             $this->clearProgress($userId);
         }
+    }
+
+    /**
+     * Bring the index in line with what changed in the user's files since they were last
+     * looked through, for what no file event of their own said: a colleague's changes in a
+     * shared folder, a new share, a public upload, `occ files:scan`.
+     *
+     * Cheap enough to ask for each time the browser opens: with nothing changed it is one
+     * look-up, and otherwise only the folders in the home that changed are looked in (see
+     * FileIndexMarks). One at a time for a user.
+     *
+     * @return bool Whether the list is another now
+     */
+    public function refreshUser(string $userId): bool
+    {
+        try {
+            $home = $this->userFolder($userId);
+            [$homeMark, $folderMarks] = $this->marks->read($userId);
+            if ($homeMark !== '' && $homeMark === $this->marks->of($home)) {
+                return false;
+            }
+
+            $running = $this->cacheFactory->createDistributed(self::REFRESH_CACHE_NS);
+            if ($running->get($userId) !== null) {
+                return false;
+            }
+            $running->set($userId, true, self::REFRESH_TTL);
+
+            try {
+                return $this->lookThrough($home, $userId, $folderMarks);
+            } finally {
+                $running->remove($userId);
+            }
+        } catch (\Throwable $e) {
+            $this->logger->error('Failed to refresh the index: ' . $e->getMessage(), [
+                'user_id' => $userId,
+                'exception' => $e,
+            ]);
+
+            return false;
+        }
+    }
+
+    /**
+     * @param ?list<string> $marksBefore See IndexPass
+     * @return bool Whether the list is another now
+     */
+    private function lookThrough(Folder $home, string $userId, ?array $marksBefore): bool
+    {
+        // Before anything is looked at, so what changes meanwhile is found next time
+        $homeMark = $this->marks->of($home);
+        $pass = new IndexPass($this->fileIndexMapper->getFilesByUser($userId), $home->getPath(), $this->marks, $marksBefore);
+        $budget = null;
+        $this->indexFolder($home, $userId, $budget, $pass);
+        $deleted = $this->fileIndexMapper->deleteStale($pass->gone());
+        $this->marks->save($userId, $pass->isComplete() ? $homeMark : '', $pass->folderMarks());
+
+        return $pass->hasWritten() || $deleted > 0;
     }
 
     /**
@@ -626,9 +690,11 @@ class FileIndexService
                             return false;
                         }
                         $this->indexModel($node, $userId, false, $pass);
-                        $this->bumpProgress($userId);
+                        if ($pass !== null && $pass->looksEverywhere()) {
+                            $this->bumpProgress($userId);
+                        }
                     }
-                } elseif ($node instanceof Folder && !$this->indexFolder($node, $userId, $budget, $pass)) {
+                } elseif ($node instanceof Folder && !($pass !== null && $pass->passesOver($node)) && !$this->indexFolder($node, $userId, $budget, $pass)) {
                     return false;
                 }
             }

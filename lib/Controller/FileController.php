@@ -263,10 +263,14 @@ class FileController extends BaseController
 
     /**
      * Trigger indexing of all 3D files for the current user.
+     *
+     * @param bool $onlyChanges Look only where something changed since the last time, as the
+     *                          browser asks for when it opens; `changed` says whether the
+     *                          list is another now
      */
     #[NoAdminRequired]
     #[FrontpageRoute(verb: 'POST', url: '/api/files/index')]
-    public function indexFiles(): JSONResponse
+    public function indexFiles(bool $onlyChanges = false): JSONResponse
     {
         try {
             $user = $this->userSession->getUser();
@@ -275,6 +279,13 @@ class FileController extends BaseController
             }
 
             $userId = $user->getUID();
+            if ($onlyChanges) {
+                return new JSONResponse([
+                    'status' => 'success',
+                    'changed' => $this->fileIndexService->refreshUser($userId),
+                ]);
+            }
+
             $this->logger->info('Starting file indexing', ['user_id' => $userId]);
 
             $this->fileIndexService->reindexUser($userId);

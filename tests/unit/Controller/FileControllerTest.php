@@ -357,4 +357,40 @@ class FileControllerTest extends TestCase
     {
         $this->assertSame(['parts'], array_column($this->listing(['sort' => 'folders']), 'path'));
     }
+
+    private function indexing(): FileController
+    {
+        return new FileController(
+            'threedviewer',
+            $this->request,
+            $this->rootFolder,
+            $this->userSession,
+            $this->fileIndexMapper,
+            $this->fileIndexService,
+            $this->createMock(ITagManager::class),
+            $this->modelFileSupport,
+            $this->responseBuilder,
+            $this->logger,
+            $this->cacheFactory,
+            new PathLocator()
+        );
+    }
+
+    /** The browser asks for this as it opens, and reads its list again only when it is another. */
+    public function testARefreshLooksForChangesOnlyAndSaysWhetherThereWereAny(): void
+    {
+        $this->fileIndexService->expects($this->never())->method('reindexUser');
+        $this->fileIndexService->expects($this->exactly(2))->method('refreshUser')->with('testuser')->willReturnOnConsecutiveCalls(true, false);
+
+        $this->assertTrue($this->indexing()->indexFiles(true)->getData()['changed']);
+        $this->assertFalse($this->indexing()->indexFiles(true)->getData()['changed']);
+    }
+
+    public function testAskedForIndexingLooksEverywhere(): void
+    {
+        $this->fileIndexService->expects($this->once())->method('reindexUser')->with('testuser');
+        $this->fileIndexService->expects($this->never())->method('refreshUser');
+
+        $this->assertSame('success', $this->indexing()->indexFiles()->getData()['status']);
+    }
 }

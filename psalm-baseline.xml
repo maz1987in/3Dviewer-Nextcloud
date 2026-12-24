@@ -1924,6 +1924,14 @@
       <code><![CDATA[EmbeddedThumbnailServiceTest]]></code>
     </UnusedClass>
   </file>
+  <file src="tests/unit/Service/FileIndexMarksTest.php">
+    <UndefinedClass>
+      <code><![CDATA[TestCase]]></code>
+    </UndefinedClass>
+    <UnusedClass>
+      <code><![CDATA[FileIndexMarksTest]]></code>
+    </UnusedClass>
+  </file>
   <file src="tests/unit/Service/FileIndexServiceTest.php">
     <UndefinedClass>
       <code><![CDATA[TestCase]]></code>

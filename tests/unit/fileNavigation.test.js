@@ -10,15 +10,18 @@ const icon = { default: { template: '<i />' } }
 /** The server: what each view lists, and every request made of it */
 let lists
 let requests
+let refresh
+
+const REFRESH = 'POST /files/index {"onlyChanges":true}'
 
 const axios = {
 	get: async (url, { params } = {}) => {
 		requests.push(`GET ${url.replace('/apps/threedviewer/api', '')}?${new URLSearchParams(params)}`)
 		return { data: lists[params.sort] }
 	},
-	post: async (url) => {
-		requests.push(`POST ${url.replace('/apps/threedviewer/api', '')}`)
-		return { data: { status: 'success' } }
+	post: async (url, body) => {
+		requests.push(`POST ${url.replace('/apps/threedviewer/api', '')}${body ? ' ' + JSON.stringify(body) : ''}`)
+		return body?.onlyChanges ? refresh() : { data: { status: 'success' } }
 	},
 	put: async () => ({}),
 }
@@ -66,6 +69,7 @@ const shown = (mounted) => mounted.events.filter(([event]) => event === 'navigat
 
 beforeEach(() => {
 	requests = []
+	refresh = async () => ({ data: { status: 'success', changed: false } })
 	lists = {
 		folders: { folders: [FOLDER], files: [HOME_MODEL] },
 		type: [{ extension: 'stl', name: 'STL', files: [HOME_MODEL] }],
@@ -95,11 +99,71 @@ test('models in the home folder alone are not "no files", and start no indexing'
 test('Favorites with no starred model re-indexes nothing', async () => {
 	await open('Favorites')
 
-	expect(requests.filter((request) => request.startsWith('POST'))).toEqual([])
+	expect(requests).not.toContain('POST /files/index')
 })
 
 test('a view with nothing in it indexes the files, once, and reads the list again', async () => {
 	await open('By Added Date')
 
 	expect(requests).toEqual(['GET /files/list?sort=date', 'POST /files/index', 'GET /files/list?sort=date'])
+})
+
+describe('what others changed', () => {
+	const refreshed = (mounted) => mounted.events.filter(([event]) => event === 'list-refreshed').map(([, [list]]) => list)
+	const ADDED = { id: 3, name: 'new.stl', extension: 'stl' }
+
+	test('is looked for once the list is on screen, and the list read again when there is some', async () => {
+		let answer
+		refresh = () => new Promise((resolve) => { answer = resolve })
+		const navigation = await open('By Folders')
+
+		expect(requests).toEqual(['GET /files/list?sort=folders&home=1', REFRESH])
+		expect(shown(navigation).files).toEqual([HOME_MODEL])
+		expect(navigation.host.querySelector('.icon-loading-small')).toBeNull()
+
+		lists.folders = { folders: [FOLDER], files: [HOME_MODEL, ADDED] }
+		answer({ data: { status: 'success', changed: true } })
+		await settle()
+
+		expect(requests.at(-1)).toBe('GET /files/list?sort=folders&home=1')
+		expect(refreshed(navigation)).toEqual([{ sort: 'folders', folders: [FOLDER], types: null, dates: null, files: [HOME_MODEL, ADDED] }])
+	})
+
+	test('is not read again when there is none', async () => {
+		const navigation = await open('By Folders')
+
+		expect(requests).toEqual(['GET /files/list?sort=folders&home=1', REFRESH])
+		expect(refreshed(navigation)).toEqual([])
+	})
+
+	test('is read for the view the person has gone to meanwhile', async () => {
+		let answer
+		refresh = () => new Promise((resolve) => { answer = resolve })
+		const navigation = await open('By Folders')
+		;[...navigation.host.querySelectorAll('button')].find((button) => button.textContent === 'By Type').click()
+		await settle()
+
+		answer({ data: { status: 'success', changed: true } })
+		await settle()
+
+		expect(refreshed(navigation).map((list) => list.sort)).toEqual(['type'])
+	})
+
+	test('is not looked for at every click between the views', async () => {
+		const navigation = await open('By Folders')
+		;[...navigation.host.querySelectorAll('button')].find((button) => button.textContent === 'By Type').click()
+		await settle()
+
+		expect(requests.filter((request) => request === REFRESH)).toHaveLength(1)
+	})
+
+	test('a failure leaves the list as it is', async () => {
+		const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+		refresh = async () => { throw new Error('504') }
+		const navigation = await open('By Folders')
+
+		expect(shown(navigation).files).toEqual([HOME_MODEL])
+		expect(refreshed(navigation)).toEqual([])
+		error.mockRestore()
+	})
 })
