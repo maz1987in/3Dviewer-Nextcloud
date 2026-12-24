@@ -1355,6 +1355,14 @@
       <code><![CDATA[NoteReplyMapperTest]]></code>
     </UnusedClass>
   </file>
+  <file src="tests/integration/OrphanCleanupTest.php">
+    <UndefinedClass>
+      <code><![CDATA[TestCase]]></code>
+    </UndefinedClass>
+    <UnusedClass>
+      <code><![CDATA[OrphanCleanupTest]]></code>
+    </UnusedClass>
+  </file>
   <file src="tests/integration/ServerEnvironmentTest.php">
     <UndefinedClass>
       <code><![CDATA[TestCase]]></code>
@@ -1673,6 +1681,14 @@
     </UndefinedClass>
     <UnusedClass>
       <code><![CDATA[ThumbnailInvalidationListenerTest]]></code>
+    </UnusedClass>
+  </file>
+  <file src="tests/unit/Listener/UserDeletedListenerTest.php">
+    <UndefinedClass>
+      <code><![CDATA[TestCase]]></code>
+    </UndefinedClass>
+    <UnusedClass>
+      <code><![CDATA[UserDeletedListenerTest]]></code>
     </UnusedClass>
   </file>
   <file src="tests/unit/Listener/ViewerInitListenerTest.php">

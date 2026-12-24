@@ -416,4 +416,33 @@ class FileIndexMapper extends QBMapper
 
         $qb->executeStatement();
     }
+
+    /**
+     * Delete the entries of models that no longer exist anywhere, for every user: deleted by
+     * someone else, or with an account the app was not told of.
+     *
+     * @return int How many were deleted
+     */
+    public function deleteOrphans(): int
+    {
+        $qb = $this->db->getQueryBuilder();
+        $qb->selectDistinct('i.file_id')
+            ->from($this->getTableName(), 'i')
+            ->leftJoin('i', 'filecache', 'f', $qb->expr()->eq('i.file_id', 'f.fileid'))
+            ->where($qb->expr()->isNull('f.fileid'));
+        $result = $qb->executeQuery();
+        $orphans = array_map('intval', $result->fetchAll(\PDO::FETCH_COLUMN));
+        $result->closeCursor();
+
+        $deleted = 0;
+        // Oracle takes at most 1000 values in a list
+        foreach (array_chunk($orphans, 1000) as $chunk) {
+            $qb = $this->db->getQueryBuilder();
+            $qb->delete($this->getTableName())
+                ->where($qb->expr()->in('file_id', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)));
+            $deleted += $qb->executeStatement();
+        }
+
+        return $deleted;
+    }
 }
