@@ -1264,6 +1264,11 @@ OC.L10N.register(
     "Saving the set…" : "Guardando el conjunto…",
     "Saved as the set “{name}”." : "Guardado como el conjunto «{name}».",
     "The JSON file beside the design holds something else, so the set was not saved in it." : "El archivo JSON junto al diseño contiene otra cosa, así que el conjunto no se guardó en él.",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "No se pudo guardar el conjunto. Compruebe que tiene espacio y puede cambiar archivos en esta carpeta, y vuelva a intentarlo."
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "No se pudo guardar el conjunto. Compruebe que tiene espacio y puede cambiar archivos en esta carpeta, y vuelva a intentarlo.",
+    "Shown at its real size." : "Se muestra a tamaño real.",
+    "Not shown at its real size: the scale is {scale}." : "No se muestra a tamaño real: la escala es {scale}.",
+    "Left stick: move. Right stick: turn." : "Joystick izquierdo: moverse. Joystick derecho: girar.",
+    "Stick: move and turn." : "Joystick: moverse y girar.",
+    "Press B or Y to leave VR." : "Pulse B o Y para salir de la RV."
 },
 "nplurals=2; plural=(n != 1);");

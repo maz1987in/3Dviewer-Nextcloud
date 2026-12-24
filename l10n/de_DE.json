@@ -1380,7 +1380,12 @@
     "Saving the set…": "Satz wird gespeichert …",
     "Saved as the set “{name}”.": "Als Satz „{name}“ gespeichert.",
     "The JSON file beside the design holds something else, so the set was not saved in it.": "Die JSON-Datei neben dem Entwurf enthält etwas anderes, daher wurde der Satz nicht darin gespeichert.",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again.": "Der Satz konnte nicht gespeichert werden. Prüfen Sie, ob Sie genug Speicherplatz haben und Dateien in diesem Ordner ändern dürfen, und versuchen Sie es erneut."
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again.": "Der Satz konnte nicht gespeichert werden. Prüfen Sie, ob Sie genug Speicherplatz haben und Dateien in diesem Ordner ändern dürfen, und versuchen Sie es erneut.",
+    "Shown at its real size.": "In Originalgröße dargestellt.",
+    "Not shown at its real size: the scale is {scale}.": "Nicht in Originalgröße dargestellt: Der Maßstab ist {scale}.",
+    "Left stick: move. Right stick: turn.": "Linker Stick: bewegen. Rechter Stick: drehen.",
+    "Stick: move and turn.": "Stick: bewegen und drehen.",
+    "Press B or Y to leave VR.": "Drücken Sie B oder Y, um VR zu beenden."
   },
   "pluralForm": "nplurals=2; plural=(n != 1);"
 }

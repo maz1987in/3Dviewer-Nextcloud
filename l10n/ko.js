@@ -1264,6 +1264,11 @@ OC.L10N.register(
     "Saving the set…" : "세트를 저장하는 중…",
     "Saved as the set “{name}”." : "'{name}' 세트로 저장했습니다.",
     "The JSON file beside the design holds something else, so the set was not saved in it." : "디자인 옆의 JSON 파일에 다른 내용이 들어 있어 세트를 저장하지 않았습니다.",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "세트를 저장할 수 없습니다. 공간이 충분하고 이 폴더의 파일을 변경할 수 있는지 확인한 후 다시 시도하십시오."
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "세트를 저장할 수 없습니다. 공간이 충분하고 이 폴더의 파일을 변경할 수 있는지 확인한 후 다시 시도하십시오.",
+    "Shown at its real size." : "실제 크기로 표시됩니다.",
+    "Not shown at its real size: the scale is {scale}." : "실제 크기가 아닙니다. 축척은 {scale}입니다.",
+    "Left stick: move. Right stick: turn." : "왼쪽 스틱: 이동. 오른쪽 스틱: 회전.",
+    "Stick: move and turn." : "스틱: 이동 및 회전.",
+    "Press B or Y to leave VR." : "VR을 종료하려면 B 또는 Y를 누르십시오."
 },
 "nplurals=1; plural=0;");

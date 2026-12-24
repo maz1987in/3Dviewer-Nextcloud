@@ -1264,6 +1264,11 @@ OC.L10N.register(
     "Saving the set…" : "正在儲存參數集…",
     "Saved as the set “{name}”." : "已另存為參數集「{name}」。",
     "The JSON file beside the design holds something else, so the set was not saved in it." : "設計旁的 JSON 檔案包含其他內容，因此未將參數集儲存到其中。",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "無法儲存參數集。請確認您有足夠的空間且可以變更此資料夾中的檔案，然後再試一次。"
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "無法儲存參數集。請確認您有足夠的空間且可以變更此資料夾中的檔案，然後再試一次。",
+    "Shown at its real size." : "依實際尺寸顯示。",
+    "Not shown at its real size: the scale is {scale}." : "未依實際尺寸顯示：比例為 {scale}。",
+    "Left stick: move. Right stick: turn." : "左搖桿：移動。右搖桿：轉向。",
+    "Stick: move and turn." : "搖桿：移動和轉向。",
+    "Press B or Y to leave VR." : "按 B 或 Y 離開 VR。"
 },
 "nplurals=1; plural=0;");

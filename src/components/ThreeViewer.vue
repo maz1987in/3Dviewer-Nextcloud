@@ -3714,6 +3714,11 @@ export default {
 			const ok = await webxr.enterVR(renderer.value, {
 				frame: (time) => animate(time),
 				camera: camera.camera.value,
+				view: {
+					scene: scene.value,
+					model: () => isLoading.value ? null : modelRoot.value,
+					millimetresPerUnit: () => modelMillimetresPerUnit.value,
+				},
 				onEnd: () => {
 					if (unmounted) return
 					// One loop: a frame still asked for is not asked for twice

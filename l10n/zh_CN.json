@@ -1341,7 +1341,12 @@
     "Saving the set…": "正在保存参数集…",
     "Saved as the set “{name}”.": "已另存为参数集“{name}”。",
     "The JSON file beside the design holds something else, so the set was not saved in it.": "设计旁边的 JSON 文件包含其他内容，因此未将参数集保存到其中。",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again.": "无法保存参数集。请检查是否有足够空间以及是否可以更改此文件夹中的文件，然后重试。"
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again.": "无法保存参数集。请检查是否有足够空间以及是否可以更改此文件夹中的文件，然后重试。",
+    "Shown at its real size.": "按实际尺寸显示。",
+    "Not shown at its real size: the scale is {scale}.": "未按实际尺寸显示：比例为 {scale}。",
+    "Left stick: move. Right stick: turn.": "左摇杆：移动。右摇杆：转向。",
+    "Stick: move and turn.": "摇杆：移动和转向。",
+    "Press B or Y to leave VR.": "按 B 或 Y 退出 VR。"
   },
   "pluralForm": "nplurals=1; plural=0;"
 }

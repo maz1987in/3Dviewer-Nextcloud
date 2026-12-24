@@ -18,8 +18,8 @@ Sizes are of the model's longest side, in metres.
 | Real size | Shown | Where |
 |---|---|---|
 | 5 cm to 30 m | real size | see below |
-| under 5 cm | the largest of 2:1, 5:1, 10:1, 20:1 … that keeps it within 50 cm | see below |
-| over 30 m | the largest of 1:2, 1:5, 1:10, 1:20 … that keeps it within 2 m | see below |
+| under 5 cm | the largest of 10:1, 20:1, 50:1, 100:1 … that keeps it within 50 cm | see below |
+| over 30 m | the largest of 1:20, 1:50, 1:100, 1:200 … that keeps it within 2 m | see below |
 
 - **Up to 50 cm as shown:** its bottom is 90 cm above the floor and its middle 70 cm away, like something on a table. On the floor a 100 mm part would be out of reach of someone sitting, and the sticks move a person along the floor, not down to it.
 - **Larger:** on the floor, its nearest side 1.5 m away, or three quarters of its longest side if that is more, so all of a house is in view before walking into it.

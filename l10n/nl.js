@@ -1264,6 +1264,11 @@ OC.L10N.register(
     "Saving the set…" : "Set wordt opgeslagen…",
     "Saved as the set “{name}”." : "Opgeslagen als set ‘{name}’.",
     "The JSON file beside the design holds something else, so the set was not saved in it." : "Het JSON-bestand naast het ontwerp bevat iets anders, dus de set is er niet in opgeslagen.",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "De set kon niet worden opgeslagen. Controleer of je genoeg ruimte hebt en bestanden in deze map kunt wijzigen, en probeer het dan opnieuw."
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "De set kon niet worden opgeslagen. Controleer of je genoeg ruimte hebt en bestanden in deze map kunt wijzigen, en probeer het dan opnieuw.",
+    "Shown at its real size." : "Weergegeven op ware grootte.",
+    "Not shown at its real size: the scale is {scale}." : "Niet op ware grootte weergegeven: de schaal is {scale}.",
+    "Left stick: move. Right stick: turn." : "Linkerstick: bewegen. Rechterstick: draaien.",
+    "Stick: move and turn." : "Stick: bewegen en draaien.",
+    "Press B or Y to leave VR." : "Druk op B of Y om VR af te sluiten."
 },
 "nplurals=2; plural=(n != 1);");
