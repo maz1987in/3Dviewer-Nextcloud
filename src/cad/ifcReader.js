@@ -6,12 +6,21 @@
 /**
  * Get web-ifc ready.
  *
- * @return {Promise<function(object): {result: object, transfer: ArrayBuffer[]}>} Reads a job, as readIfc
+ * @return {Promise<function(object): {result: object, transfer: ArrayBuffer[]}>} Reads a job, as
+ *   readIfc; for a file it can't read the result is `{ failure }`, what web-ifc said
  */
 export async function openIfc() {
 	const { createIfcApi } = await import('../loaders/ifcRuntime.js')
 	const api = await createIfcApi()
-	return (job) => readIfc(api, job)
+	return (job) => {
+		try {
+			return readIfc(api, job)
+		} catch (error) {
+			// Given back rather than thrown, as OCCT's own `success` is: that web-ifc could not
+			// start, or that the read was cancelled, is not the file's fault
+			return { result: { failure: String(error?.message ?? error) }, transfer: [] }
+		}
+	}
 }
 
 /**

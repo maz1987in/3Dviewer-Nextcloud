@@ -239,10 +239,11 @@ test.describe('a page that can start no worker reads the file itself', () => {
 	})
 })
 
-test('a damaged file says so, and is read once', async ({ page }) => {
+for (const [kind, name] of [['STEP', 'broken.step'], ['IFC', 'broken.ifc']]) test(`a damaged ${kind} file says so, and is read once`, async ({ page }) => {
 	const scripts = workersOf(page)
-	const { errors } = await openViewer(page, server.url, { id: 9830, name: 'broken.step', body: 'ISO-10303-21;\nnot a model' }, { user: 'alice', loads: false })
-	await expect(page.locator('.error-display')).toContainText('This STEP file couldn\'t be read.', { timeout: 20000 })
+	const { errors } = await openViewer(page, server.url, { id: 9830, name, body: 'ISO-10303-21;\nnot a model' }, { user: 'alice', loads: false })
+	await expect(page.locator('.error-display')).toContainText(`This ${kind} file couldn't be read.`, { timeout: 20000 })
 	expect(scripts).toHaveLength(1)
+	expect(page.workers()).toEqual([])
 	expect(errors).toEqual([])
 })

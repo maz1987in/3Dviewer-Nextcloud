@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { withCadReader } from '../../cad/readCad.js'
 import { BaseLoader } from '../BaseLoader.js'
-import { noGeometry } from '../../utils/error-handler.js'
+import { noGeometry, unreadable } from '../../utils/error-handler.js'
 
 /**
  * IFC (Industry Foundation Classes) loader.
@@ -33,6 +33,11 @@ class IfcLoader extends BaseLoader {
 
 	async loadModel(arrayBuffer, context) {
 		const result = await withCadReader('ifc', { signal: context?.abortController?.signal }, (read) => read({ bytes: new Uint8Array(arrayBuffer) }))
+		if (result.failure !== undefined) {
+			// web-ifc has no error for a file that is no IFC: what it trips over says nothing
+			// to a person
+			throw unreadable('IFC', result.failure)
+		}
 		const group = this.buildGroup(result)
 
 		if (group.children.length === 0) {
