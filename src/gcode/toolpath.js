@@ -17,6 +17,7 @@
  */
 
 import { featureOf } from './features.js'
+import { isLayerMark, layersOf } from './layers.js'
 
 // The farthest a chord of a drawn arc strays from the arc, in millimetres
 const ARC_TOLERANCE = 0.02
@@ -132,7 +133,8 @@ function wordReader() {
 
 /**
  * @typedef {object} ToolpathLayer
- * @property {number} z - The height the layer is at, in the file's millimetres
+ * @property {number|null} z - The height the layer is at, in the file's millimetres; null for
+ *   a batch of cutting moves at every height (layers.js)
  * @property {number[]} positions - Start and end points of its moves, three numbers each, Y up
  * @property {number[]} kinds - What each move is for, a place in FEATURES (features.js)
  */
@@ -144,7 +146,7 @@ function wordReader() {
  *   whether any line gives an extrusion, and whether the file says what its moves are for
  */
 function readMoves(text, extrudingOnly) {
-	const layers = []
+	const runs = []
 	const words = wordReader()
 	const { letters, values } = words
 
@@ -160,14 +162,15 @@ function readMoves(text, extrudingOnly) {
 	let extrudes = false
 
 	let z = null
+	let mark = 0
 	let positions = []
 	let kinds = []
 	let kind = 0
 	let named = false
 
-	const closeLayer = () => {
+	const closeRun = () => {
 		if (positions.length > 0) {
-			layers.push({ z, positions, kinds })
+			runs.push({ z, mark, positions, kinds })
 			positions = []
 			kinds = []
 		}
@@ -246,10 +249,15 @@ function readMoves(text, extrudingOnly) {
 			lineEnd = text.length
 		}
 		if (text.charCodeAt(lineStart) === CHAR_SEMICOLON) {
-			const feature = featureOf(text.slice(lineStart, Math.min(lineEnd, lineStart + 80)))
+			const comment = text.slice(lineStart, Math.min(lineEnd, lineStart + 80))
+			const feature = featureOf(comment)
 			if (feature !== null) {
 				kind = feature
 				named = true
+			} else if (isLayerMark(comment)) {
+				closeRun()
+				z = null
+				mark++
 			}
 			lineStart = lineEnd + 1
 			continue
@@ -378,11 +386,11 @@ function readMoves(text, extrudingOnly) {
 		}
 
 		if (extrudingOnly ? extrusion > 0 : motion !== 0) {
-			// Only a drawn move starts a layer. The head also lifts to travel and comes back down
+			// Only a drawn move starts a run. The head also lifts to travel and comes back down
 			// (a Z-hop), tens of thousands of times in a large print, and a layer is an object to
 			// draw: one for each hop brought the viewer down to 8 frames a second.
 			if (z === null || Math.abs(to[2] - z) > SAME_HEIGHT) {
-				closeLayer()
+				closeRun()
 				z = to[2]
 			}
 			const arc = motion >= 2 && drawArc(at, to, motion === 2, offsets, radius)
@@ -394,14 +402,15 @@ function readMoves(text, extrudingOnly) {
 		at[1] = to[1]
 		at[2] = to[2]
 	}
-	closeLayer()
+	closeRun()
 
-	return { layers, extrudes, named }
+	return { layers: layersOf(runs, extrudingOnly), extrudes, named }
 }
 
 /**
- * The moves a G-code file draws, a layer for each height in the order they are printed. A
- * height printed again after another, as in objects printed one by one, is a layer again.
+ * The moves a G-code file draws, a layer for each height in the order they are printed, or
+ * as the slicer marks them (layers.js). A height printed again after another, as in objects
+ * printed one by one, is a layer again.
  *
  * @param {string} text - The G-code
  * @return {{ layers: ToolpathLayer[], extrudes: boolean, named: boolean }} The layers,

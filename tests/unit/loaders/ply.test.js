@@ -54,6 +54,18 @@ test('a mesh PLY over 500 MB is refused before it is read', async () => {
 	})
 })
 
+test.each([
+	['empty', 0],
+	['cut off after its header', 200],
+])('a mesh PLY that is %s is told apart from a failure of the viewer', async (_what, length) => {
+	const file = Buffer.concat([Buffer.from('ply\nformat binary_little_endian 1.0\nelement vertex 3\nproperty float x\nproperty float y\nproperty float z\nelement face 1\nproperty list uchar int vertex_indices\nend_header\n'), Buffer.alloc(4)]).subarray(0, length)
+
+	await expect(loadModelByExtension('ply', new Uint8Array(file).buffer, context())).rejects.toMatchObject({
+		type: 'parsing',
+		message: 'This PLY file couldn\'t be read. It may be damaged or incomplete.',
+	})
+})
+
 test('a splat PLY is left to the mesh path', async () => {
 	const splat = 'ply\nformat ascii 1.0\nelement vertex 3\nproperty float x\nproperty float y\nproperty float z\nproperty float f_dc_0\nend_header\n0 0 0 1\n1 0 0 1\n0 1 0 1\n'
 

@@ -5,17 +5,23 @@
 
 import { ref, computed, readonly } from 'vue'
 import { drawingOf } from '../drawings/drawing.js'
+import { sidesOf } from '../utils/sizeOrder.js'
 import { logger } from '../utils/logger.js'
 import { getBoundingInfo } from '../utils/three-utils.js'
 import { VIEWER_CONFIG } from '../config/viewer-config.js'
 import { displayLengthFactor, formatLength } from '../utils/sourceUnits.js'
+import { unitName, unitText } from '../utils/shownNames.js'
 import { withPartsTogether } from '../utils/viewerTransforms.js'
-import { computeMeshStats, getGeometryStats, getMaterials, getTextures } from '../utils/modelMeasures.js'
+import { computeMeshStats, getGeometryStats, getMaterials, getTextures, isNotMeasured, measuredBox } from '../utils/modelMeasures.js'
 
 // Unit scales from measurement config. A scene unit is however many millimetres the
 // model's format says (setModelScale, from utils/sourceUnits.js).
 const UNIT_SCALES = VIEWER_CONFIG.measurement.unitScales
 const DEFAULT_UNIT = VIEWER_CONFIG.measurement.defaultUnit
+
+// Textures still decoding are looked at again this often, this many times
+const TEXTURE_RETRY_MS = 1000
+const TEXTURE_RETRIES = 8
 
 export function useModelStats() {
 	// State
@@ -48,7 +54,7 @@ export function useModelStats() {
 		const perMesh = []
 
 		object3D.traverse((child) => {
-			if (!child.isMesh || !child.geometry || child.userData?.tdvBoundsProxy) return
+			if (!child.isMesh || !child.geometry || isNotMeasured(child)) return
 			// Skip internal helper meshes (TransformControls, annotation markers, etc.)
 			const name = child.name || ''
 			if (name === 'TransformControlsPlane' || name.startsWith('__helper')) return
@@ -56,9 +62,10 @@ export function useModelStats() {
 			const pos = child.geometry.attributes.position
 			if (!pos) return
 
-			const vertices = pos.count
+			const copies = child.isInstancedMesh ? child.count : 1
+			const vertices = pos.count * copies
 			const idx = child.geometry.index
-			const faces = Math.floor(idx ? idx.count / 3 : pos.count / 3)
+			const faces = Math.floor(idx ? idx.count / 3 : pos.count / 3) * copies
 
 			const stats = computeMeshStats(child)
 
@@ -132,7 +139,7 @@ export function useModelStats() {
 			const textureInfo = getTextures(object3D)
 
 			// Get bounding box
-			const boundingInfo = getBoundingInfo(object3D)
+			const boundingInfo = getBoundingInfo(object3D, measuredBox(object3D))
 			const volume = calculateVolume(boundingInfo.size)
 
 			// Compute per-mesh stats, then aggregate
@@ -186,6 +193,7 @@ export function useModelStats() {
 				splatCount: splat?.count ?? 0,
 				splatTotal: splat?.total ?? 0,
 				drawing: drawing?.flat ? { layers: drawing.layers, segments: drawing.segments } : null,
+				undrawn: drawing?.undrawn ?? null,
 
 				// Materials
 				materials: materials.slice(0, 10), // Limit to 10 for display
@@ -268,6 +276,45 @@ export function useModelStats() {
 		}
 	}
 
+	let textureTimer = null
+	const stopFollowingTextures = () => {
+		clearInterval(textureTimer)
+		textureTimer = null
+	}
+
+	/**
+	 * Read the textures again as they arrive: those of FBX, MTL and progressive pipelines
+	 * decode after the model is shown. Only they are, since the meshes are measured already.
+	 * Stops once none is pending; one flagged missing (an FBX naming a .png that was not
+	 * shipped with it) is not, as it never arrives.
+	 *
+	 * @param {THREE.Object3D} object3D - The model the statistics are of
+	 * @param {function(): boolean} [isCurrent] - Whether it is still the model shown
+	 */
+	const followPendingTextures = (object3D, isCurrent = () => true) => {
+		stopFollowingTextures()
+		if (!modelStats.value?.texturePendingCount) {
+			return
+		}
+		let attempts = 0
+		textureTimer = setInterval(() => {
+			attempts++
+			if (isCurrent()) {
+				refreshMaterials(object3D)
+				if (attempts < TEXTURE_RETRIES && modelStats.value?.texturePendingCount) {
+					return
+				}
+			}
+			stopFollowingTextures()
+		}, TEXTURE_RETRY_MS)
+	}
+
+	/**
+	 * Whether textures of the model shown are still being waited for
+	 * @return {boolean} True until they are in or given up on
+	 */
+	const texturesArriving = () => textureTimer !== null
+
 	/**
 	 * Toggle statistics panel visibility
 	 */
@@ -280,6 +327,7 @@ export function useModelStats() {
 	 * Clear statistics
 	 */
 	const clearStats = () => {
+		stopFollowingTextures()
 		modelStats.value = null
 		showStats.value = false
 		selectedMeshUuid.value = null
@@ -349,8 +397,8 @@ export function useModelStats() {
 	const getAvailableUnits = () => {
 		return Object.entries(UNIT_SCALES).map(([key, config]) => ({
 			value: key,
-			label: config.label,
-			suffix: config.suffix,
+			label: unitName(key),
+			suffix: unitText(config),
 		}))
 	}
 
@@ -378,7 +426,9 @@ export function useModelStats() {
 		lines.push(`# Model measurements (${u.label})`)
 		if (stats.format) lines.push(`Format: ${stats.format.toUpperCase()}`)
 		lines.push('')
-		lines.push(`Bounding box:  ${fmt(stats.boundingBox.x * L)} × ${fmt(stats.boundingBox.y * L)} × ${fmt(stats.boundingBox.z * L)} ${u.suffix}`)
+		const flat = Boolean(stats.drawing)
+		const sides = sidesOf(stats.boundingBox, flat).map((side) => fmt(side * L)).join(' × ')
+		lines.push(`Bounding box:  ${sides} ${u.suffix} (${flat ? 'width × height' : 'width × depth × height'})`)
 		lines.push(`Surface area:  ${fmt(stats.surfaceArea * A)} ${u.suffix}²`)
 		lines.push(`Mesh volume:   ${fmt(stats.meshVolume * V)} ${u.suffix}³`)
 		lines.push(`BBox volume:   ${fmt(stats.volume * V)} ${u.suffix}³`)
@@ -418,6 +468,8 @@ export function useModelStats() {
 		// Methods
 		analyzeModel,
 		refreshMaterials,
+		followPendingTextures,
+		texturesArriving,
 		getMaterials,
 		getTextures,
 		getGeometryStats,

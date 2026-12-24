@@ -8,6 +8,7 @@ use OCA\ThreeDViewer\AppInfo\Application;
 use OCA\ThreeDViewer\Constants\SupportedFormats;
 use OCA\ThreeDViewer\Search\ModelSearchProvider;
 use OCA\ThreeDViewer\Service\FileSettingsService;
+use OCA\ThreeDViewer\Service\ServerThumbnails;
 use OCA\ThreeDViewer\Service\ShareFileService;
 use OCA\ThreeDViewer\Service\ThumbnailService;
 use OCP\Collaboration\Reference\ADiscoverableReferenceProvider;
@@ -95,6 +96,7 @@ class ModelReferenceProvider extends ADiscoverableReferenceProvider implements I
         private readonly ILimiter $limiter,
         private readonly IRequest $request,
         private readonly IConfig $config,
+        private readonly ServerThumbnails $serverThumbnails,
     ) {
     }
 
@@ -462,7 +464,12 @@ class ModelReferenceProvider extends ADiscoverableReferenceProvider implements I
         $format = strtoupper($file->getExtension());
         $size = (int) $file->getSize();
         $unit = $this->unitOf($fileId);
-        $thumbnail = $this->thumbnailUrl($file, $share);
+        $etag = $file->getEtag();
+        $stored = $etag !== '' && $this->thumbnails->has($fileId, $etag);
+        // One the server may make itself is asked for too: that is what makes it, and the card
+        // draws its placeholder when none comes
+        $mayHave = $stored || ($etag !== '' && $this->serverThumbnails->mayMake($file->getName(), $size));
+        $thumbnail = $mayHave ? $this->thumbnailUrl($file, $share) : null;
 
         $parts = [$format, $this->humanSize($size)];
         if ($unit !== null) {
@@ -474,7 +481,8 @@ class ModelReferenceProvider extends ADiscoverableReferenceProvider implements I
         $reference->setTitle($file->getName());
         $reference->setDescription($description);
         $reference->setUrl($link);
-        $reference->setImageUrl($thumbnail);
+        // For apps that draw a preview of their own, which would show one that fails to load
+        $reference->setImageUrl($stored ? $thumbnail : null);
         $richObject = [
             'id' => $fileId,
             'name' => $file->getName(),
@@ -512,19 +520,14 @@ class ModelReferenceProvider extends ADiscoverableReferenceProvider implements I
     }
 
     /**
-     * Nextcloud's preview of the file, but only once the viewer has stored a thumbnail for
-     * this version of it: without one, the preview would be a file-type icon, and the card
-     * has its own placeholder for that. Through a share, the share's own preview, which
-     * needs no signed-in reader, and none for a share that forbids downloads, whose preview
-     * core refuses to anything but its own page.
+     * Nextcloud's preview of the file, for one that has a thumbnail or may get one: without,
+     * there is no preview, and the card has its own placeholder for that. Through a share, the
+     * share's own preview, which needs no signed-in reader, and none for a share that forbids
+     * downloads, whose preview core refuses to anything but its own page.
      */
     private function thumbnailUrl(File $file, ?IShare $share): ?string
     {
         if ($share !== null && !$this->allowsDownload($share)) {
-            return null;
-        }
-        $etag = $file->getEtag();
-        if ($etag === '' || !$this->thumbnails->has($file->getId(), $etag)) {
             return null;
         }
         if ($share !== null) {

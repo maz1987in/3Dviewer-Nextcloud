@@ -212,7 +212,7 @@ test.describe('Tools panel from the keyboard', () => {
 	test.beforeAll(async () => { server = await startServer() })
 	test.afterAll(async () => { await server.close() })
 
-	test('Grid, Axes and Wireframe are switches, reached by Tab and operated by Space', async ({ page }) => {
+	test('Grid, Axes, Wireframe and Edges are switches, reached by Tab and operated by Space', async ({ page }) => {
 		const { errors } = await openPanel(page, server.url, 'cube')
 		const panel = page.locator('.slide-out-panel')
 		const grid = panel.getByRole('switch', { name: 'Grid' })
@@ -220,16 +220,17 @@ test.describe('Tools panel from the keyboard', () => {
 		const wireframe = panel.getByRole('switch', { name: 'Wireframe' })
 
 		// What a screen reader is told: a switch, its name, and whether it is on
-		await expect(panel.getByRole('switch')).toHaveCount(3)
+		await expect(panel.getByRole('switch')).toHaveCount(4)
 		await expect(grid).toHaveAttribute('aria-checked', 'true')
 		await expect(axes).toHaveAttribute('aria-checked', 'true')
 		await expect(wireframe).toHaveAttribute('aria-checked', 'false')
 		// The track is decoration: it is not announced as well
-		await expect(panel.locator('.toggle-switch[aria-hidden="true"]')).toHaveCount(3)
+		await expect(panel.locator('.toggle-switch[aria-hidden="true"]')).toHaveCount(4)
 		await expect(panel.locator('.section-content').nth(1)).toMatchAriaSnapshot(`
 			- switch "Grid" [checked]
 			- switch "Axes" [checked]
 			- switch "Wireframe"
+			- switch "Edges"
 		`)
 		await expect.poll(() => sceneState(page)).toMatchObject({ grid: true, axes: true, wireframe: false })
 

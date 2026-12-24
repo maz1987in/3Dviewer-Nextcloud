@@ -31,6 +31,10 @@ async function open(page: Page, viewer?: Parameters<typeof openViewer>[3], model
 	await expect(panelButton(page)).toBeEnabled()
 	return result
 }
+/** What this browser records: MP4 where it has an H.264 encoder, which not every Chromium does. */
+const recorded = async (page: Page) => (await page.evaluate(() => MediaRecorder.isTypeSupported('video/mp4;codecs=avc1'))
+	? { label: 'MP4', extension: 'mp4', magic: { at: 4, bytes: [...Buffer.from('ftyp')] } }
+	: { label: 'WebM', extension: 'webm', magic: { at: 0, bytes: [0x1A, 0x45, 0xDF, 0xA3] } })
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'Record turntable' })
 
 /** A one-response multistatus for the folder, with its permissions. */
@@ -41,12 +45,13 @@ const folderProps = (permissions: string) => `<?xml version="1.0"?>
 	</d:response>
 </d:multistatus>`
 
-/** The folder's listing: itself, the model and an earlier turntable. */
+/** The folder's listing: itself, the model and an earlier turntable of each kind. */
 const folderListing = `<?xml version="1.0"?>
 <d:multistatus xmlns:d="DAV:">
 	<d:response><d:href>/remote.php/dav/files/alice/models/</d:href><d:propstat><d:prop><d:displayname>models</d:displayname></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>
 	<d:response><d:href>/remote.php/dav/files/alice/models/cube.stl</d:href><d:propstat><d:prop><d:displayname>cube.stl</d:displayname></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>
 	<d:response><d:href>/remote.php/dav/files/alice/models/cube-turntable.webm</d:href><d:propstat><d:prop><d:displayname>cube-turntable.webm</d:displayname></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>
+	<d:response><d:href>/remote.php/dav/files/alice/models/cube-turntable.mp4</d:href><d:propstat><d:prop><d:displayname>cube-turntable.mp4</d:displayname></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>
 </d:multistatus>`
 
 /**
@@ -92,19 +97,49 @@ async function recordFourSeconds(page: Page) {
 	await expect(dialog(page).getByRole('button', { name: 'Download' })).toBeVisible({ timeout: RECORDING_MS })
 }
 
-test('records 4 s at 720p and downloads a WebM', async ({ page }) => {
+test('records 4 s at 720p and downloads an MP4, or a WebM where the browser records none', async ({ page }) => {
 	const { errors } = await open(page)
+	const { label, extension, magic } = await recorded(page)
 	await recordFourSeconds(page)
-	await expect(dialog(page)).toContainText('Recorded as WebM')
+	await expect(dialog(page)).toContainText(`Recorded as ${label}`)
 
 	const [download] = await Promise.all([
 		page.waitForEvent('download'),
 		dialog(page).getByRole('button', { name: 'Download' }).click(),
 	])
-	expect(download.suggestedFilename()).toBe('cube-turntable.webm')
+	expect(download.suggestedFilename()).toBe(`cube-turntable.${extension}`)
 	const bytes = fs.readFileSync((await download.path())!)
 	expect(bytes.length).toBeGreaterThan(0)
-	expect([...bytes.subarray(0, 4)]).toEqual([0x1A, 0x45, 0xDF, 0xA3])
+	expect([...bytes.subarray(magic.at, magic.at + 4)]).toEqual(magic.bytes)
+	expect(errors).toEqual([])
+})
+
+test('a browser that says it records MP4 and cannot gives a WebM of the whole turn', async ({ page }) => {
+	await page.addInitScript(() => {
+		const Real = window.MediaRecorder
+		const tried: string[] = (window as any).__recorded = []
+		window.MediaRecorder = class extends Real {
+			constructor(stream: MediaStream, options: MediaRecorderOptions) {
+				super(stream, options.mimeType!.startsWith('video/mp4') ? { mimeType: 'video/webm' } : options)
+				tried.push(options.mimeType!)
+				if (options.mimeType!.startsWith('video/mp4')) {
+					// As an encoder failing on its first frames does
+					this.start = () => { super.start(); setTimeout(() => { this.dispatchEvent(new Event('error')); super.stop() }, 300) }
+				}
+			}
+			static isTypeSupported(type: string) { return type.startsWith('video/mp4') || Real.isTypeSupported(type) }
+		}
+	})
+	const { errors } = await open(page)
+	const before = await viewerState(page)
+	await recordFourSeconds(page)
+	await expect(dialog(page)).toContainText('Recorded as WebM')
+	expect(await page.evaluate(() => (window as any).__recorded)).toEqual(['video/mp4;codecs=avc1', expect.stringMatching(/^video\/webm/)])
+	expect((await viewerState(page)).canvas).toEqual(before.canvas)
+
+	const [download] = await Promise.all([page.waitForEvent('download'), dialog(page).getByRole('button', { name: 'Download' }).click()])
+	expect(download.suggestedFilename()).toBe('cube-turntable.webm')
+	expect([...fs.readFileSync((await download.path())!).subarray(0, 4)]).toEqual([0x1A, 0x45, 0xDF, 0xA3])
 	expect(errors).toEqual([])
 })
 
@@ -126,8 +161,9 @@ test('save next to the model PUTs to the model\'s folder with a free name', asyn
 	await recordFourSeconds(page)
 	await dialog(page).getByRole('button', { name: 'Save next to the model' }).click()
 	await expect.poll(() => puts.length).toBe(1)
-	expect(puts[0]).toMatch(/\/remote\.php\/dav\/files\/alice\/models\/cube-turntable%20\(2\)\.webm$/)
-	await expect(page.getByText('Saved cube-turntable (2).webm next to the model')).toBeVisible()
+	const { extension } = await recorded(page)
+	expect(new URL(puts[0]).pathname).toBe(`/remote.php/dav/files/alice/models/cube-turntable%20(2).${extension}`)
+	await expect(page.getByText(`Saved cube-turntable (2).${extension} next to the model`)).toBeVisible()
 })
 
 test('public share has download only', async ({ page }) => {
@@ -172,7 +208,7 @@ test('keyboard: open the dialog, record, stop and download with the keyboard', a
 		page.waitForEvent('download'),
 		page.keyboard.press('Enter'),
 	])
-	expect(download.suggestedFilename()).toBe('cube-turntable.webm')
+	expect(download.suggestedFilename()).toBe(`cube-turntable.${(await recorded(page)).extension}`)
 
 	await page.keyboard.press('Escape')
 	await expect(dialog(page)).toBeHidden()
@@ -220,7 +256,7 @@ test('a model at the root of the user\'s files can be saved next to itself', asy
 	await recordFourSeconds(page)
 	await dialog(page).getByRole('button', { name: 'Save next to the model' }).click()
 	await expect.poll(() => puts.length).toBe(1)
-	expect(puts[0]).toMatch(/\/remote\.php\/dav\/files\/alice\/cube-turntable%20\(2\)\.webm$/)
+	expect(new URL(puts[0]).pathname).toBe(`/remote.php/dav/files/alice/cube-turntable%20(2).${(await recorded(page)).extension}`)
 })
 
 // Spark sorts a splat for each view in a worker; every recorded frame is drawn after the

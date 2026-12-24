@@ -2,7 +2,7 @@
 	<div class="point-cloud-stats">
 		<div class="stat-row">
 			<span>{{ t('threedviewer', 'Points') }}:</span>
-			<span class="tdv-value stat-value">{{ stats.pointCount.toLocaleString() }}</span>
+			<span class="tdv-value stat-value">{{ displayCount(stats.pointCount) }}</span>
 		</div>
 		<p v-if="thinned" class="tdv-secondary point-cloud-stats-note">
 			{{ thinned }}
@@ -16,6 +16,7 @@
 
 <script>
 import { thinningNote } from '../pointclouds/budget.js'
+import { displayCount } from '../utils/displayNumber.js'
 
 /**
  * The statistics panel's geometry rows for a scan: its points, how much of it is shown,
@@ -44,6 +45,8 @@ export default {
 			return keys.length ? keys.map((key) => names[key]).join(', ') : this.t('threedviewer', 'Positions only')
 		},
 	},
+
+	methods: { displayCount },
 }
 </script>
 

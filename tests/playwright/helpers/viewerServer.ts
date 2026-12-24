@@ -17,7 +17,7 @@ export const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.
 export type ViewerModel = { id: number, name: string, body: string | Buffer }
 /**
  * `query` is added to the page's own address, as a link's parameters would be; `notes`
- * are the shared notes the server answers with for a logged-in user. The tools panel is
+ * are the shared notes the server answers with. The tools panel is
  * opened once the model is in, unless `openPanel` is false: opening it moves the focus.
  *
  * `lite` serves the page a public link to a single file gets, where the light viewer
@@ -26,6 +26,11 @@ export type ViewerModel = { id: number, name: string, body: string | Buffer }
  * `unit` (and `up`, which way is up for a scan) is what is saved for the file, and `unitCanEdit` whether the user may change it
  * (default: yes when logged in); `unitSaveStatus` makes a save fail with that status, and
  * `unitGate` holds the unit's answer back until it resolves.
+ *
+ * `noFile` opens the app itself, as its icon does, with no file open; give `loads: false`
+ * with it, as no model is waited for.
+ *
+ * `canDownload: false` is a model whose sharer turned downloading off.
  *
  * `embed` serves the embed page at /index.php/apps/threedviewer/embed/{publicToken}, as
  * another site frames it, and answers its data route with the model and these links;
@@ -43,9 +48,10 @@ export type Viewer = {
 	// The name only in the link's `?filename=`, as the Files app's "open in full viewer" link gives it
 	nameInQuery?: boolean, notes?: object[], openPanel?: boolean, lite?: boolean,
 	unit?: string | null, unitCanEdit?: boolean, unitSaveStatus?: number, unitGate?: Promise<void>, up?: string | null,
+	canDownload?: boolean,
 	embed?: { shareUrl: string, downloadUrl: string | null } | 'gone' | number,
 	embedEnabled?: boolean,
-	fileGate?: Promise<void>, loads?: boolean,
+	fileGate?: Promise<void>, loads?: boolean, noFile?: boolean,
 	// The status the model's own download answers with, asked again on each request
 	fileStatus?: () => number,
 }
@@ -78,7 +84,7 @@ function html({ model, viewer }: { model: ViewerModel, viewer: Viewer }) {
 	${embedState}
 	${viewer.lite || viewer.embed
 		? '<div id="content" style="height: 100vh"></div>'
-		: `<div id="threedviewer" data-file-id="${model.id}" data-filename="${viewer.nameInQuery ? '' : model.name}" data-dir="${viewer.dir ?? '/models'}"></div>`}
+		: `<div id="threedviewer" data-file-id="${viewer.noFile ? '' : model.id}" data-filename="${viewer.nameInQuery || viewer.noFile ? '' : model.name}" data-dir="${viewer.dir ?? '/models'}"></div>`}
 	<script>
 		window.t = function (_app, s, vars) { if (vars) { for (const k in vars) s = s.replace('{' + k + '}', vars[k]) } return s }
 		window.n = function (_app, s, p, n) { return (n === 1 ? s : p).replace('%n', n) }
@@ -95,10 +101,19 @@ function html({ model, viewer }: { model: ViewerModel, viewer: Viewer }) {
 
 /**
  * Start a server for the build.
+ *
+ * @param onPatch - Told the body of each PATCH the page sends, for what is sent as a page goes, past Playwright's routes
  */
-export function startServer(): Promise<{ url: string, close: () => Promise<void> }> {
+export function startServer(onPatch?: (body: string) => void): Promise<{ url: string, close: () => Promise<void> }> {
 	return new Promise((resolve) => {
-		const server = http.createServer((req, res) => {
+		const server = http.createServer(async (req, res) => {
+			if (onPatch && req.method === 'PATCH') {
+				let body = ''
+				for await (const chunk of req) body += chunk
+				onPatch(body)
+				res.end('{}')
+				return
+			}
 			const requestUrl = new URL(req.url || '/', 'http://x')
 			const embedded = requestUrl.pathname.startsWith(EMBED_PATH)
 			if (requestUrl.pathname === '/' || embedded) {
@@ -162,7 +177,7 @@ export async function openViewer(page: Page, url: string, model: ViewerModel, vi
 	await page.route(/\/(api|public)\/notes\//, (route) => route.fulfill({
 		status: 200,
 		contentType: 'application/json',
-		body: JSON.stringify(viewer.publicToken ? { ocs: { data: { canEdit: false, notes: [] } } } : { canEdit: true, notes: viewer.notes ?? [], private: [] }),
+		body: JSON.stringify(viewer.publicToken ? { canEdit: false, notes: viewer.notes ?? [] } : { canEdit: true, notes: viewer.notes ?? [], private: [] }),
 	}))
 
 	// The file's saved unit and up; every save is recorded in `unitPuts`
@@ -185,7 +200,7 @@ export async function openViewer(page: Page, url: string, model: ViewerModel, vi
 			if ('unit' in body) savedUnit = body.unit
 			if ('up' in body) savedUp = body.up
 		}
-		return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ canEdit, unit: savedUnit, up: savedUp }) })
+		return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ canEdit, canDownload: viewer.canDownload ?? true, unit: savedUnit, up: savedUp }) })
 	})
 
 	if (viewer.embed) {

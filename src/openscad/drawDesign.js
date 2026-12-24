@@ -29,10 +29,12 @@ export const ENGINE_EXPORTS = Object.freeze({ memalign: 'bc', stackRestore: 'ec'
 /** A design that was not drawn, and why: `empty`, `depth`, `design` (OpenSCAD's words) or `download`. */
 export class ScadError extends Error {
 
-	constructor(kind, message) {
+	constructor(kind, message, missing = []) {
 		super(message)
 		this.name = 'ScadError'
 		this.kind = kind
+		// The files it names that were not found, which may be the reason
+		this.missing = missing
 	}
 
 }
@@ -120,6 +122,45 @@ const NOT_FOUND = /(?:Can't (?:find|open) (?:include file|library|import file|fi
 // not the design; others leave one shape out, or name a missing file, and the rest is right
 const STOPPED = /^ERROR: (?:Assertion|Recursion detected|Parser error|.*counter exceeded limit)/
 
+// What OpenSCAD reports of a shape it left out or could not read. Some of it changes nothing
+// in the model: a value given twice, the design's own camera, a sphere or a circle asked to be
+// centred, which it always is, a radius beside the diameter that is used, and a mesh it goes on
+// to mend, which has an error of its own when that fails
+const PROBLEM = /^(?:ERROR|WARNING): (.+)/
+const HARMLESS = /was assigned on line \d+ but was overwritten|^Viewall and autocenter|^PolySet -> Manifold conversion failed|^unexpected argument "center"|^Ignoring radius argument/
+const MAX_PROBLEM_LENGTH = 300
+
+// Where a problem is, and the values in what comes before that, which a loop changes each turn
+const PLACE = /(?: in file .*)?, (?:import\(\) at )?line \d+$/
+const VALUES = /\[.*\]|="[^"]*"|\b\d[\w.+-]*/g
+
+/**
+ * @param {string} problem - What OpenSCAD said
+ * @return {string} The same for one mistake, whatever the values it is made with
+ */
+function mistakeIn(problem) {
+	const place = PLACE.exec(problem)?.[0] ?? ''
+	return problem.slice(0, problem.length - place.length).replace(VALUES, '') + place
+}
+
+/**
+ * @param {string[]} log - What OpenSCAD said
+ * @return {string[]} The problems in it, each mistake once, without the files it did not find
+ */
+function problemsIn(log) {
+	const found = new Map()
+	for (const line of log) {
+		const problem = NOT_FOUND.test(line) ? null : PROBLEM.exec(line)?.[1]
+		if (problem && !HARMLESS.test(problem)) {
+			const mistake = mistakeIn(problem)
+			if (!found.has(mistake)) {
+				found.set(mistake, problem.slice(0, MAX_PROBLEM_LENGTH))
+			}
+		}
+	}
+	return [...found.values()]
+}
+
 /**
  * @param {object} job - What to draw
  * @param {string} job.name - The design's file name
@@ -130,7 +171,7 @@ const STOPPED = /^ERROR: (?:Assertion|Recursion detected|Parser error|.*counter 
  * @param {object} [job.assets] - What an earlier job downloaded, by name; this one's are added
  * @return {Promise<object>} `solid`, its triangles by colour (readOff), or `flat`, a flat
  *   design's outline as a DXF file; `missing`, the files it names that were not found;
- *   `parameters`, as OpenSCAD lists them; and `assets`
+ *   `problems`, what else OpenSCAD reported, in its words; `parameters`, as OpenSCAD lists them; and `assets`
  * @throws {ScadError}
  */
 export async function drawDesign({ name, files: given, settings = [], describe = false, assets = {} }) {
@@ -196,14 +237,15 @@ export async function drawDesign({ name, files: given, settings = [], describe =
 	if (stopped || !drawn.output) {
 		const error = stopped ?? drawn.log.find((line) => line.startsWith('ERROR:'))
 		if (!error || error.includes('object is empty')) {
-			throw new ScadError('empty', missing.length > 0 ? missing.join(', ') : 'Nothing to draw')
+			throw new ScadError('empty', missing.length > 0 ? missing.join(', ') : 'Nothing to draw', missing)
 		}
-		throw new ScadError('design', own(error.slice('ERROR:'.length).trim()))
+		throw new ScadError('design', own(error.slice('ERROR:'.length).trim()), missing)
 	}
 	return {
 		solid: flat ? null : readOff(new TextDecoder().decode(drawn.output)),
 		flat: flat ? drawn.output : null,
 		missing,
+		problems: problemsIn(drawn.log).map(own),
 		parameters,
 		assets,
 	}

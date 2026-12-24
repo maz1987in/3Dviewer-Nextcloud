@@ -6,6 +6,8 @@
 import { ref } from 'vue'
 import { logger } from '../utils/logger.js'
 import { LIGHTING_PRESETS } from '../config/lightingPresets.js'
+import { lightingPresetName } from '../utils/shownNames.js'
+import { applyLightingPreset } from '../utils/viewerLights.js'
 
 const PRESETS = LIGHTING_PRESETS
 
@@ -16,8 +18,7 @@ export function useLightingPresets() {
 	const lightsRef = ref([])
 
 	/**
-	 * Store references to existing scene lights
-	 * Expects lights array from useScene: [ambient, directional, point?, ...]
+	 * Store references to the scene's lights, as createViewerLights made them
 	 * @param {Array<THREE.Light>} lights
 	 */
 	const init = (lights) => {
@@ -42,20 +43,7 @@ export function useLightingPresets() {
 			return
 		}
 
-		// lights[0] = ambient, lights[1] = directional, lights[2] = point (optional)
-		if (lights[0] && preset.ambient) {
-			lights[0].intensity = preset.ambient.intensity
-		}
-		if (lights[1] && preset.directional) {
-			lights[1].intensity = preset.directional.intensity
-			if (preset.directional.x !== undefined) {
-				lights[1].position.set(preset.directional.x, preset.directional.y, preset.directional.z)
-			}
-		}
-		if (lights[2] && preset.point) {
-			lights[2].intensity = preset.point.intensity
-		}
-
+		applyLightingPreset(lights, preset)
 		currentPreset.value = presetName
 		logger.info('useLightingPresets', 'Preset applied', { preset: presetName })
 	}
@@ -75,7 +63,7 @@ export function useLightingPresets() {
 	 * @return {Array<{name: string, label: string}>}
 	 */
 	const getPresets = () => {
-		return Object.entries(PRESETS).map(([name, p]) => ({ name, label: p.label }))
+		return Object.keys(PRESETS).map((name) => ({ name, label: lightingPresetName(name) }))
 	}
 
 	const dispose = () => {

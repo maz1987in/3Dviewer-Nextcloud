@@ -42,16 +42,17 @@ class ModelStatMapper extends QBMapper
      * The version each of the given models was measured from, for those that were.
      *
      * @param list<int> $fileIds
+     * @param string $statsPrefix only rows whose stored JSON begins with this
      * @return array<int, string> ETag by file id
      *
      * @psalm-suppress MixedAssignment, MixedArrayAccess The row's type is `mixed` on Nextcloud 31 to 33 and an array from 34
      */
-    public function findEtags(array $fileIds): array
+    public function findEtags(array $fileIds, string $statsPrefix = ''): array
     {
         $etags = [];
         foreach (array_chunk($fileIds, self::CHUNK) as $chunk) {
             $qb = $this->db->getQueryBuilder();
-            $qb->select('file_id', 'etag')
+            $qb->select('file_id', 'etag', 'stats')
                 ->from($this->getTableName())
                 ->where($qb->expr()->in('file_id', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)));
 
@@ -59,7 +60,9 @@ class ModelStatMapper extends QBMapper
             $rows = $result->fetchAll();
             $result->closeCursor();
             foreach ($rows as $row) {
-                $etags[(int) $row['file_id']] = (string) $row['etag'];
+                if (str_starts_with((string) $row['stats'], $statsPrefix)) {
+                    $etags[(int) $row['file_id']] = (string) $row['etag'];
+                }
             }
         }
 

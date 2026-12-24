@@ -11,7 +11,7 @@
  * A drawing stands upright, as it would on a screen. Everything in it is in one plane, so
  * depth says nothing about what covers what: it is drawn in the file's order, areas first
  * and lines over them, and writes no depth. A model in space is turned from the Z up of CAD
- * to the Y up of the viewer and is lit like any other.
+ * to the Y up of the viewer and is lit like any other, but for the text and dimensions in it.
  */
 
 import {
@@ -30,6 +30,7 @@ import {
 } from 'three'
 import { drawingCurves, recordCurves } from './curveCentres.js'
 import { canDash, dashedMaterial, lineDistances } from './dashedLines.js'
+import { extentOf } from './extent.js'
 import { legibleColor, luminanceOf } from './legibleColor.js'
 
 const WHITE = 0xffffff
@@ -61,11 +62,12 @@ function followBackground(object, rgb) {
  * @param {string} type - POINT, POLYLINE or TRIANGLE
  * @param {number} rgb - The colour in the file
  * @param {boolean} flat - Whether it is in a drawing
+ * @param {boolean} surface - Whether it is a face of a model, to be lit
  * @param {?number[]} [pattern] - A line's line type pattern, when it is not continuous
  * @return {THREE.Material} Its material
  */
-function materialFor(type, rgb, flat, pattern = null) {
-	if (type === 'TRIANGLE' && !flat) {
+function materialFor(type, rgb, flat, surface, pattern = null) {
+	if (surface) {
 		return new MeshStandardMaterial({
 			color: rgb === WHITE ? SURFACE_GREY : rgb,
 			side: DoubleSide,
@@ -84,7 +86,9 @@ function materialFor(type, rgb, flat, pattern = null) {
 		...(flat ? { transparent: true, depthWrite: false } : {}),
 	}
 	if (type === 'TRIANGLE') {
-		return new MeshBasicMaterial({ ...options, side: DoubleSide })
+		// In a model it lies on a face, or on the ground with the grid, and wins over both
+		const above = flat ? {} : { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }
+		return new MeshBasicMaterial({ ...options, ...above, side: DoubleSide })
 	}
 	if (type === 'POINT') {
 		return new PointsMaterial({ ...options, size: 4, sizeAttenuation: false })
@@ -124,29 +128,6 @@ function coordinates(runs, type, origin) {
 }
 
 /**
- * @param {object[]} primitives - Points, lines and triangles
- * @return {{middle: number[], size: number}} The middle of what they cover, and its
- *   longest side
- */
-function extentOf(primitives) {
-	const low = [Infinity, Infinity, Infinity]
-	const high = [-Infinity, -Infinity, -Infinity]
-	for (const { vertices } of primitives) {
-		for (const vertex of vertices) {
-			for (let axis = 0; axis < 3; axis++) {
-				const value = vertex[axis] ?? 0
-				low[axis] = Math.min(low[axis], value)
-				high[axis] = Math.max(high[axis], value)
-			}
-		}
-	}
-	return {
-		middle: low.map((value, axis) => (value + high[axis]) / 2),
-		size: Math.max(...high.map((value, axis) => value - low[axis])),
-	}
-}
-
-/**
  * How far a vertex dxf-viewer gives may be from where the file has it: they come as 32-bit
  * numbers, good to 7 digits of the drawing's size.
  */
@@ -156,11 +137,13 @@ const VERTEX_PRECISION = 1e-6
  * @param {import('./readDxf.js').DxfContent} content - What the file holds, not empty
  * @return {THREE.Group} The model, its account of itself in `userData.tdvDrawing`
  */
-export function buildDrawing({ primitives, lineTypes = new Map(), flat, layers, unit }) {
-	const { middle: origin, size } = extentOf(primitives)
+export function buildDrawing({ primitives, lineTypes = new Map(), flat, layers, unit, undrawn = [], origin = null }) {
+	const { middle, size } = extentOf(primitives)
+	// Everything saved with the drawing is measured from here
+	const from = origin ?? middle
 	const byLayer = new Map()
 	let segments = 0
-	for (const { type, layer, color, vertices, lineType = null } of primitives) {
+	for (const { type, layer, color, vertices, lineType = null, drafting = false } of primitives) {
 		const name = layer ?? '0'
 		if (!byLayer.has(name)) {
 			byLayer.set(name, new Map())
@@ -169,9 +152,11 @@ export function buildDrawing({ primitives, lineTypes = new Map(), flat, layers, 
 		// Only a line has a line type
 		const found = type === 'POLYLINE' && lineType !== null ? lineTypes.get(lineType) : null
 		const pattern = canDash(found) ? found : null
-		const key = `${type}:${color}:${pattern ? lineType : ''}`
+		// Of a model's text, dimensions and survey points, which are no part of its shape
+		const beside = !flat && (drafting || type === 'POINT')
+		const key = `${type}:${color}:${pattern ? lineType : ''}:${beside}`
 		if (!kinds.has(key)) {
-			kinds.set(key, { type, color, pattern, runs: [] })
+			kinds.set(key, { type, color, pattern, beside, runs: [] })
 		}
 		kinds.get(key).runs.push(vertices)
 		segments += type === 'POLYLINE' ? vertices.length - 1 : 0
@@ -184,10 +169,11 @@ export function buildDrawing({ primitives, lineTypes = new Map(), flat, layers, 
 		group.name = name
 		// Switched off in the file; the Parts panel switches it on
 		group.visible = layers.get(name) ?? true
-		for (const { type, color, pattern, runs } of kinds.values()) {
+		for (const { type, color, pattern, beside, runs } of kinds.values()) {
+			const surface = type === 'TRIANGLE' && !flat && !beside
 			const geometry = new BufferGeometry()
-			geometry.setAttribute('position', new BufferAttribute(coordinates(runs, type, origin), 3))
-			const material = materialFor(type, color, flat, pattern)
+			geometry.setAttribute('position', new BufferAttribute(coordinates(runs, type, from), 3))
+			const material = materialFor(type, color, flat, surface, pattern)
 			if (material.isLineDashedMaterial) {
 				geometry.setAttribute('lineDistance', lineDistances(runs))
 			}
@@ -201,8 +187,12 @@ export function buildDrawing({ primitives, lineTypes = new Map(), flat, layers, 
 			if (flat) {
 				object.renderOrder = ORDER[type]
 			}
-			if (flat || type !== 'TRIANGLE') {
+			if (!surface) {
 				followBackground(object, color)
+			}
+			if (beside) {
+				// Not to be measured, compared or printed with the model (drawing.js's isDrafting)
+				object.userData.tdvDrafting = true
 			}
 			object.userData.tdvDrawn = type
 			if (type === 'POLYLINE') {
@@ -210,7 +200,7 @@ export function buildDrawing({ primitives, lineTypes = new Map(), flat, layers, 
 				// curve that it never snaps to (utils/modelScaleUtils.js)
 				const { centres, inner } = drawingCurves(runs, size * VERTEX_PRECISION)
 				if (centres.length > 0) {
-					recordCurves(object, { centres: coordinates(centres.map((centre) => [centre]), 'POINT', origin), inner })
+					recordCurves(object, { centres: coordinates(centres.map((centre) => [centre]), 'POINT', from), inner })
 				}
 			}
 			group.add(object)
@@ -220,6 +210,6 @@ export function buildDrawing({ primitives, lineTypes = new Map(), flat, layers, 
 	if (!flat) {
 		root.rotation.x = -Math.PI / 2
 	}
-	root.userData.tdvDrawing = { flat, unit, layers: byLayer.size, segments }
+	root.userData.tdvDrawing = { flat, unit, layers: byLayer.size, segments, ...(undrawn.length ? { undrawn } : {}) }
 	return root
 }

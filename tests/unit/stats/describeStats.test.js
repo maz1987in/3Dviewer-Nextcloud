@@ -2,6 +2,7 @@
  * What the Files sidebar's "3D" tab shows of a stored measurement: the unit and where it
  * comes from, the size along each axis, and which counts apply to what kind of model.
  */
+import { setLocale } from '@nextcloud/l10n'
 import { defaultUp } from '../../../src/pointclouds/upAxis.js'
 import { defaultUpOf, describeStats, dimensionsOf, unitOf } from '../../../src/stats/describeStats.js'
 
@@ -52,6 +53,9 @@ describe('unitOf', () => {
 
 	it('names a recorded unit the list has no name for by its size', () => {
 		expect(unitOf(mesh({ unit: { mm: 2, changeable: false } }), null).suffix).toBe('2.000 mm')
+		setLocale('de_DE')
+		expect(unitOf(mesh({ unit: { mm: 2, changeable: false } }), null).suffix).toBe('2,000 mm')
+		setLocale('en')
 	})
 })
 

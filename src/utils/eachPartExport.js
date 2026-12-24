@@ -193,16 +193,17 @@ const WRITERS = {
  * @param {string} options.format - The format, as the panel names it
  * @param {string} options.base - The model's name, without its extension
  * @param {number} [options.millimetresPerUnit] - For GLB, STL, PLY, 3MF and USDZ
+ * @param {string} [options.up] - `'z'` for a model whose Z axis is up, for STL, PLY and 3MF
  * @param {boolean} [options.shownOnly] - Only the parts showing in each
  * @param {function(Blob, string): Promise<void>} [options.onFile] - A save of each file
  * @param {function(object): void} [options.onProgress] - Each step of the set, as exportPartsEach tells it
  * @return {Promise<Array<{blob: Blob, name: string}>>} The files written
  */
-export function writePartsEach(exporter, root, parts, { format, base, millimetresPerUnit, shownOnly, onFile, onProgress }) {
+export function writePartsEach(exporter, root, parts, { format, base, millimetresPerUnit, up, shownOnly, onFile, onProgress }) {
 	const ext = format.toLowerCase()
 	const writer = exporter[WRITERS[ext]]
 	if (!writer) {
 		return Promise.reject(new Error(`Unsupported export format: ${format}`))
 	}
-	return exportPartsEach(parts, { base, ext }, (name, options) => writer(root, name, { millimetresPerUnit, shownOnly, paced: false, ...options }), { onFile, download: exporter.downloadFile, onProgress })
+	return exportPartsEach(parts, { base, ext }, (name, options) => writer(root, name, { millimetresPerUnit, up, shownOnly, paced: false, ...options }), { onFile, download: exporter.downloadFile, onProgress })
 }

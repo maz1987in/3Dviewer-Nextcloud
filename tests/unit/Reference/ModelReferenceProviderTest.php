@@ -7,6 +7,7 @@ namespace OCA\ThreeDViewer\Tests\Unit\Reference;
 use OCA\ThreeDViewer\Constants\SupportedFormats;
 use OCA\ThreeDViewer\Reference\ModelReferenceProvider;
 use OCA\ThreeDViewer\Service\FileSettingsService;
+use OCA\ThreeDViewer\Service\ServerThumbnails;
 use OCA\ThreeDViewer\Service\ShareFileService;
 use OCA\ThreeDViewer\Service\ThumbnailService;
 use OCP\Files\File;
@@ -44,6 +45,7 @@ class ModelReferenceProviderTest extends TestCase
     private IUserSession&MockObject $session;
     private IRootFolder&MockObject $rootFolder;
     private ThumbnailService&MockObject $thumbnails;
+    private ServerThumbnails&MockObject $serverThumbnails;
     private FileSettingsService&MockObject $fileSettings;
     private LoggerInterface&MockObject $logger;
     private ShareFileService&MockObject $shares;
@@ -68,6 +70,7 @@ class ModelReferenceProviderTest extends TestCase
         });
         $this->rootFolder = $this->createMock(IRootFolder::class);
         $this->thumbnails = $this->createMock(ThumbnailService::class);
+        $this->serverThumbnails = $this->createMock(ServerThumbnails::class);
         $this->fileSettings = $this->createMock(FileSettingsService::class);
         $this->fileSettings->method('settings')->willReturn(['unit' => null, 'up' => null]);
         $this->logger = $this->createMock(LoggerInterface::class);
@@ -101,7 +104,7 @@ class ModelReferenceProviderTest extends TestCase
             $this->refusedUntil[$uid] = $value;
         });
 
-        return new class ($urls, $this->rootFolder, $this->session, $this->thumbnails, $this->fileSettings, $l10n, $this->logger, $this->shares, $this->throttler, $this->limiter, $request, $config) extends ModelReferenceProvider {
+        return new class ($urls, $this->rootFolder, $this->session, $this->thumbnails, $this->fileSettings, $l10n, $this->logger, $this->shares, $this->throttler, $this->limiter, $request, $config, $this->serverThumbnails) extends ModelReferenceProvider {
             protected function humanSize(int $bytes): string
             {
                 return $bytes . ' B';
@@ -389,6 +392,39 @@ class ModelReferenceProviderTest extends TestCase
 
         $this->assertNull($reference->getImageUrl());
         $this->assertNull($reference->getRichObject()['thumbnail']);
+    }
+
+    public function testAModelTheServerMayDrawHasAPictureBeforeAnyoneListedItsFolder(): void
+    {
+        // Asking for its preview is what makes the picture; the card draws a cube if none comes
+        $this->thumbnails->method('has')->willReturn(false);
+        $this->serverThumbnails->method('mayMake')->willReturnCallback(static fn (string $name, int $size): bool => $name === 'part.stl' && $size === 2048);
+        $this->filesVisibleTo(['alice' => $this->file('part.stl', 123)]);
+
+        $reference = $this->provider()->resolveReference(self::HOST . '/apps/threedviewer/f/123');
+
+        $this->assertStringContainsString('core.Preview.getPreviewByFileId', (string) $reference->getRichObject()['thumbnail']);
+        // Apps that draw a preview of their own have nothing to fall back on
+        $this->assertNull($reference->getImageUrl());
+    }
+
+    public function testAShareOfAModelTheServerMayDrawAsksForTheSharesPreview(): void
+    {
+        $this->thumbnails->method('has')->willReturn(false);
+        $this->serverThumbnails->method('mayMake')->willReturn(true);
+        $this->sharedByLink($this->file('bracket.stl', 123));
+
+        $thumbnail = (string) $this->provider()->resolveReference(self::shareLink())->getRichObject()['thumbnail'];
+
+        $this->assertStringContainsString('files_sharing.PublicPreview.getPreview', $thumbnail);
+    }
+
+    public function testAShareThatForbidsDownloadsHasNoPictureTheServerMayDrawEither(): void
+    {
+        $this->serverThumbnails->method('mayMake')->willReturn(true);
+        $this->sharedByLink($this->file('bracket.stl', 123), null, false);
+
+        $this->assertNull($this->provider()->resolveReference(self::shareLink())->getRichObject()['thumbnail']);
     }
 
     public function testAThumbnailLookupIsForTheVersionTheReaderSees(): void

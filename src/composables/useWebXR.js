@@ -90,9 +90,10 @@ export function useWebXR({ notify = () => {} } = {}) {
 	 * @param {(time: number) => void} loop.frame - Draws one frame
 	 * @param {() => void} loop.onEnd - Called once the session has ended
 	 * @param {THREE.Camera} [loop.camera] - The viewer's camera, put back where it was once the session ends
+	 * @param {object} [loop.view] - The scene and its model, to put in front of the person (src/xr/vrView.js)
 	 * @return {Promise<boolean>} True if the session started successfully
 	 */
-	const start = async (renderer, { frame, onEnd, camera = null }) => {
+	const start = async (renderer, { frame, onEnd, camera = null, view = null }) => {
 		if (!renderer || typeof navigator === 'undefined' || !navigator.xr) {
 			fail(t('threedviewer', 'This browser can\'t show VR.'))
 			return false
@@ -115,6 +116,7 @@ export function useWebXR({ notify = () => {} } = {}) {
 			xr: navigator.xr,
 			frame,
 			camera,
+			view,
 			onEnd: () => {
 				isSessionActive.value = false
 				session.value = null
@@ -146,6 +148,7 @@ export function useWebXR({ notify = () => {} } = {}) {
 	 * @param {(time: number) => void} loop.frame - Draws one frame; the headset calls it while in VR
 	 * @param {() => void} loop.onEnd - Called once the session has ended, to start the page's own loop again
 	 * @param {THREE.Camera} [loop.camera] - The viewer's camera, put back where it was once the session ends
+	 * @param {object} [loop.view] - The scene and its model, to put in front of the person (src/xr/vrView.js)
 	 * @return {Promise<boolean>} True if the session started successfully
 	 */
 	const enterVR = (renderer, loop) => {

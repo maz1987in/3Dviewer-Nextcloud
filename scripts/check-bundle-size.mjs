@@ -31,7 +31,10 @@ const BUDGETS = [
   // 6200 raw since .scad: one more MIME type, to 6,115 B.
   // 6500 raw since Nextcloud 36's viewer: the MIME list and the Viewer app's registration
   // became modules shared with the viewer-init entry, which main imports (6,278 B).
-  { pattern: /^threedviewer-main\.mjs$/, name: 'main', maxRaw: 6500, maxGzip: 2100 },
+  // 6900 raw since numbers and dates are written for the reader's region, and models are drawn
+  // with their edges: three more chunks both viewers use, and their names in the list of chunks
+  // to load ahead (6,739 B raw, 2,085 B gzip).
+  { pattern: /^threedviewer-main\.mjs$/, name: 'main', maxRaw: 6900, maxGzip: 2200 },
   // The embed page's entry: the token, one request, then the light viewer the share page
   // mounts. No more than main's, which does the same and more.
   { pattern: /^threedviewer-embed\.mjs$/, name: 'embed', maxRaw: 5800, maxGzip: 2100 },
@@ -180,7 +183,11 @@ const BUDGETS = [
   // the panel's controls and the STL are chunks of their own; what stays here is the panel's
   // section, when to draw again (useScadDesign.js) and putting the new model in the old one's
   // place: 456.1 KB raw, 129.9 KB gzip here.
-  { pattern: /^App-.*\.chunk\.mjs$/, name: 'app', maxRaw: 460000, maxGzip: 131500 },
+  // Raw 460 KB → 495 KB, gzip 131.5 KB → 144 KB for 3.28.0: snapping and diameters, the edges'
+  // switch, keeping unsaved notes, Compare in either camera and unit, and the phone layout.
+  // Walking, the edges and reading CAD files are chunks or workers of their own: 485.4 KB raw,
+  // 140.4 KB gzip here.
+  { pattern: /^App-.*\.chunk\.mjs$/, name: 'app', maxRaw: 495000, maxGzip: 144000 },
   { pattern: /^three-core-.*\.chunk\.mjs$/, name: 'three-core', maxRaw: 800000, maxGzip: 210000 }, // Three.js core
   // Three chunks are named index-<hash>: the main one, a ~280 KB one and a 250-byte one.
   // This used to separate them with /^index-[A-Z][a-z]/, written to exclude one specific
@@ -204,13 +211,26 @@ const BUDGETS = [
   // grey (src/compare/versionChanges.js), 180,130 B raw / 55.9 KB gzip with them. 57000 gzip
   // once the SPDX headers of its 15 files are legal comments (`/*!`, from eslint-config 9.1),
   // which the minifier keeps: 1.6 KB raw, about 0.2 KB gzip, 56.6 KB gzip on CI.
-  { pattern: /^print-check-worker-[\w-]+\.mjs$/, name: 'print-check-worker', maxRaw: 184000, maxGzip: 57000 },
+  // 192000 and 60500 since meshes that make up one surface are found and mended as one part
+  // (src/printCheck/partGroups.js), and faces two solids share no longer hide the holes and
+  // the inside-out parts around them: 188.9 KB raw / 59.1 KB gzip with them.
+  // 204000 and 65000 for Changes measured between a mesh's vertices and in both directions,
+  // which cuts the faces finer to do it (src/compare/fineCut.js), and Align's last step, which
+  // fits a round part to the other's surface (src/compare/alignSurface.js): 199,680 B raw /
+  // 63.2 KB gzip with them.
+  { pattern: /^print-check-worker-[\w-]+\.mjs$/, name: 'print-check-worker', maxRaw: 204000, maxGzip: 65000 },
   // The point-cloud worker's entry: it picks a reader for the file and sends the points
   // back. Each reader is a chunk of its own, loaded for its format only.
   { pattern: /^point-cloud-worker-[\w-]+\.mjs$/, name: 'point-cloud-worker', maxRaw: 40000, maxGzip: 14000 },
   // OpenSCAD's worker: its JavaScript, the ZIP reader and what turns its output into
   // triangles. 78 KB raw. OpenSCAD itself is openscad/*.wasm, not built here.
   { pattern: /^openscad-worker-[\w-]+\.mjs$/, name: 'openscad-worker', maxRaw: 90000, maxGzip: 32000 },
+  // The CAD worker: OCCT's glue, the STEP product reader and what flattens a result into
+  // typed arrays; no three.js. 76,180 B raw / 27,831 B gzip when added, plus 5 percent.
+  { pattern: /^cad-worker-[\w-]+\.mjs$/, name: 'cad-worker', maxRaw: 80000, maxGzip: 29300 },
+  // The worker that finds a model's edges: src/edges/featureEdges.js and what it welds
+  // vertices with, and nothing of three.js.
+  { pattern: /^edges-worker-[\w-]+\.mjs$/, name: 'edges-worker', maxRaw: 6000, maxGzip: 3000 },
   // Spark (@sparkjsdev/spark 2.4.0), the Gaussian splat renderer, with its WebAssembly and
   // workers inlined. Loaded only when a splat opens, and by the thumbnail worker for one.
   // 2,698,993 B raw / 950,652 B gzip (page) and 2,672,666 / 944,150 (worker) when added,

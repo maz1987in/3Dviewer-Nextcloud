@@ -3,6 +3,8 @@ import http from 'http'
 import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
+import { png } from './helpers/companions'
+import { bambuProject, boxes } from '../unit/loaders/fixtures/slicerProjects.js'
 
 /*
  * The background thumbnail worker, run for real: the built bundle, a module Worker, an
@@ -80,6 +82,17 @@ function manySplats(count: number): Buffer {
   return out
 }
 
+/** A binary STL of one red triangle, coloured as Materialise Magics does. */
+function colouredStl(): Buffer {
+  const out = Buffer.alloc(134)
+  out.write('COLOR=')
+  out.set([0, 255, 0, 255], 6)
+  out.writeUInt32LE(1, 80)
+  ;[0, 0, 1, 0, 0, 0, 10, 0, 0, 0, 10, 0].forEach((value, i) => out.writeFloatLE(value, 84 + i * 4))
+  out.writeUInt16LE(31, 84 + 48)
+  return out
+}
+
 /**
  * Samples no fixture covers, made from what node_modules has.
  *
@@ -101,6 +114,21 @@ async function buildGeneratedSamples() {
   generated.set('part-design-no-gui.FCStd', partDesignFcstd(zipSync, cube['PartShape.brp'], assembly, false))
   generated.set('tip-only.FCStd', Buffer.from(zipSync({ 'Pocket.Shape.brp': cube['PartShape.brp'] })))
   generated.set('box.ifc', Buffer.from(BOX_IFC))
+  generated.set('coloured.stl', colouredStl())
+  const square = 'v -1 -1 0\nv 1 -1 0\nv 1 1 0\nv -1 1 0\nvt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\nusemtl part\nf 1/1 2/2 3/3 4/4\n'
+  for (const [name, maps] of Object.entries({ plain: '', bumped: 'map_Bump -bm 1.000000 normal.png\n', masked: 'map_d mask.png\n', top: 'map_d top.png\n', bottom: 'map_d bottom.png\n', alpha: 'map_d alpha.png\n' })) {
+    generated.set(`${name}.obj`, Buffer.from(`mtllib ${name}.mtl\n${square}`))
+    generated.set(`${name}.mtl`, Buffer.from(`newmtl part\nKd 0.4 0.4 0.4\n${maps}`))
+  }
+  generated.set('normal.png', png(16, [128, 128, 255]))
+  generated.set('mask.png', png(64, (x) => (x < 32 ? [255, 255, 255] : [0, 0, 0])))
+  generated.set('top.png', png(64, (x, y) => (y < 32 ? [255, 255, 255] : [0, 0, 0])))
+  generated.set('bottom.png', png(64, (x, y) => (y < 32 ? [0, 0, 0] : [255, 255, 255])))
+  generated.set('alpha.png', png(64, (x, y) => [10, 30, 10, y < 32 ? 255 : 0]))
+  // A slicer's project of one blue part, with a red one that is only a helper around it
+  generated.set('project.3mf', Buffer.from(bambuProject([{
+    volumes: [{ mesh: boxes([{}]), settings: { extruder: 2 } }, { mesh: boxes([{ at: [-5, -5, -5], size: 20 }]), subtype: 'modifier_part' }],
+  }], { colours: ['#FF0000', '#0000FF'] })))
   generated.set('many.splat', manySplats(520_000))
   generated.set('triangle.glb', gltfToGlb(fs.readFileSync(path.join(PROJECT_ROOT, FIXTURES, 'triangle.gltf'), 'utf8')))
   generated.set('outside.gltf', Buffer.from(JSON.stringify(gltfNamingOutsideFiles())))
@@ -407,6 +435,15 @@ Connections:  {
 <IndexedFaceSet coordIndex="0 1 2 -1" solid="false"><Coordinate point="0 0 0 1 0 0 0 1 0"/></IndexedFaceSet>
 </Shape></Scene></X3D>
 `,
+  // Solids, numbers with commas, colours on faces, and copies, which the worker's own parser reads too
+  'copies.x3d': `<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Interchange" version="3.3"><Scene>
+<Transform DEF="Part"><Shape DEF="Block"><Appearance><Material diffuseColor="0.8, 0.05, 0.05"/></Appearance><Box size="1 1 1"/></Shape></Transform>
+<Transform translation="2, 0, 0"><Shape USE="Block"/></Transform>
+<Transform translation="4 0 0"><Transform USE="Part"/></Transform>
+<Transform translation="0 2 0"><Shape><IndexedTriangleSet colorPerVertex="false" index="0 1 2 0 2 3"><Coordinate point="-0.5 -0.5 0, 4.5 -0.5 0, 4.5 0.5 0, -0.5 0.5 0"/><Color color="0.8 0.05 0.05, 0.8 0.05 0.05"/></IndexedTriangleSet></Shape></Transform>
+</Scene></X3D>
+`,
   'triangle.dae': `<?xml version="1.0" encoding="utf-8"?>
 <COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">
 <asset><up_axis>Y_UP</up_axis></asset>
@@ -494,6 +531,9 @@ interface Sample {
   usdKeys?: string[][]
 }
 
+// What a repository checked out without Git LFS holds in place of its models
+const LFS_POINTER = 'version https://git-lfs.github.com/spec/v1\noid sha256:4d7a2146\nsize 12345\n'
+
 const SAMPLES: Sample[] = [
   { name: 'stl', extension: 'stl', files: [`${FIXTURES}triangle.stl`] },
   { name: 'obj + mtl', extension: 'obj', files: [`${FIXTURES}triangle.obj`, `${FIXTURES}triangle.mtl`] },
@@ -533,6 +573,7 @@ const SAMPLES: Sample[] = [
   { name: 'vrml', extension: 'vrml', files: [`${GENERATED}triangle.vrml`] },
   // The XML formats, parsed with the worker's own DOMParser
   { name: 'x3d', extension: 'x3d', files: [`${GENERATED}triangle.x3d`] },
+  { name: 'x3d copies', extension: 'x3d', files: [`${GENERATED}copies.x3d`] },
   { name: 'dae', extension: 'dae', files: [`${GENERATED}triangle.dae`] },
   { name: 'amf', extension: 'amf', files: [`${GENERATED}triangle.amf`] },
   { name: '3mf', extension: '3mf', files: [`${GENERATED}triangle.3mf`] },
@@ -546,6 +587,8 @@ const SAMPLES: Sample[] = [
   // Gaussian splats, drawn by Spark inside the worker after its sort
   { name: 'splat', extension: 'splat', files: [`${FIXTURES}splats/grid.splat`] },
   { name: 'spz', extension: 'spz', files: [`${FIXTURES}splats/grid.spz`] },
+  { name: 'ksplat', extension: 'ksplat', files: [`${FIXTURES}splats/grid.ksplat`] },
+  { name: 'sog', extension: 'sog', files: [`${FIXTURES}splats/grid.sog`] },
   { name: 'splat ply', extension: 'ply', files: [`${FIXTURES}splats/grid.ply`] },
   { name: 'thinned splat', extension: 'splat', files: [`${GENERATED}many.splat`] },
   // A binary USD stage in centimetres, Z-up, with its texture inside the package
@@ -836,6 +879,37 @@ test.describe('thumbnail worker', () => {
       expect(withMap.ok && withoutMap.ok).toBe(true)
       expect(withMap.colours).toBeGreaterThan(withoutMap.colours)
     })
+
+    test('an obj\'s flat normal map changes nothing, and its mask cuts it out', async ({ page }) => {
+      await openHarness(page, server.origin, appRoot)
+      const drawn = (name: string, ...pictures: string[]) => renderSample(page, appRoot, {
+        name, extension: 'obj', files: [`${name}.obj`, `${name}.mtl`, ...pictures].map(file => GENERATED + file),
+      })
+
+      const plain = await drawn('plain')
+      const bumped = await drawn('bumped', 'normal.png')
+      const masked = await drawn('masked', 'mask.png')
+
+      expect(bumped.covered).toBe(plain.covered)
+      expect(Math.abs(bumped.mean[0] - plain.mean[0])).toBeLessThan(6)
+      // Half of it, seen at an angle
+      expect(masked.covered / plain.covered).toBeGreaterThan(0.35)
+      expect(masked.covered / plain.covered).toBeLessThan(0.65)
+
+      // A mask in the picture's alpha cuts out what a grey one does, the same way up. Seen
+      // from above, the two halves of a square are not of one size
+      const [top, bottom, alpha] = [await drawn('top', 'top.png'), await drawn('bottom', 'bottom.png'), await drawn('alpha', 'alpha.png')]
+      expect(alpha.covered).toBe(top.covered)
+      expect(bottom.covered).not.toBe(top.covered)
+    })
+
+    test('an stl is drawn in the colours it holds', async ({ page }) => {
+      await openHarness(page, server.origin, appRoot)
+
+      const { mean: [red, green, blue] } = await renderSample(page, appRoot, { name: 'coloured stl', extension: 'stl', files: [`${GENERATED}coloured.stl`] })
+
+      expect(red).toBeGreaterThan(Math.max(green, blue) * 2)
+    })
   })
 
   test.describe('every model format is measured in the worker', () => {
@@ -850,7 +924,7 @@ test.describe('thumbnail worker', () => {
 
         expect(outcome.error).toBeUndefined()
         const stats = outcome.stats
-        expect(stats).toMatchObject({ v: 1, unit: { changeable: expect.any(Boolean) } })
+        expect(stats).toMatchObject({ v: 2, unit: { changeable: expect.any(Boolean) } })
         expect(['mesh', 'points', 'splats', 'toolpath', 'drawing']).toContain(stats.kind)
         expect(stats.size).toHaveLength(3)
         for (const length of stats.size) {
@@ -907,6 +981,19 @@ test.describe('thumbnail worker', () => {
       expect(stats).toMatchObject({ kind: 'mesh', parts: 2, unit: { mm: 10, changeable: false } })
       expect(stats.size.map((length: number) => Math.round(length * 1000) / 1000)).toEqual([10, 5, 10])
       expect(stats.textures).toBe(1)
+    })
+
+    test('an x3d counts its copies as parts', async ({ page }) => {
+      await openHarness(page, server.origin, appRoot)
+      const sample = SAMPLES.find(s => s.name === 'x3d copies')
+
+      const { stats } = await measureSample(page, appRoot, sample)
+      const outcome = await renderSample(page, appRoot, sample)
+
+      expect(stats).toMatchObject({ kind: 'mesh', parts: 4, triangles: 3 * 12 + 2 })
+      expect(stats.size).toEqual([5, 3, 1])
+      // Every one of them red
+      expect(outcome.mean[0]).toBeGreaterThan(Math.max(outcome.mean[1], outcome.mean[2]) * 2)
     })
 
     test('a loose usd stage is measured with the layers it references, in its unit, with their texture', async ({ page }) => {
@@ -1072,6 +1159,18 @@ test.describe('thumbnail worker', () => {
     }
   })
 
+  test('a 3mf slicer project is drawn in its filament, without its helper volume', async ({ page }) => {
+    const appRoot = APP_ROOTS[0]
+    await openHarness(page, server.origin, appRoot)
+
+    const outcome = await renderSample(page, appRoot, { name: 'project', extension: '3mf', files: [`${GENERATED}project.3mf`] })
+
+    expect(outcome.error).toBeUndefined()
+    const [red, green, blue] = outcome.mean
+    expect(blue).toBeGreaterThan(100)
+    expect(Math.max(red, green)).toBeLessThan(40)
+  })
+
   test('a dae texture goes through the URL guard, and one not handed fails the job', async ({ page }) => {
     const appRoot = APP_ROOTS[0]
     const elsewhere: string[] = []
@@ -1220,6 +1319,42 @@ test.describe('thumbnail worker', () => {
       // The queue skips such a file for its version without counting it against the browser
       expect(outcome, name).toMatchObject({ ok: false, errorName: 'ThumbnailTooLargeError' })
       expect(outcome.error, name).toMatch(/^XML document too large for a background thumbnail/)
+    }
+  })
+
+  // After three failures it can't put down to the file, the queue takes the browser for
+  // broken and stops thumbnails for the page, so each loader has to say the file is at fault
+  test.describe('a file that holds no model is known as one, whatever its format', () => {
+    const appRoot = APP_ROOTS[0]
+    // Nor does it count a file it runs out of time for, as OCCT does over a cut-off BREP
+    const FILES_FAULT = ['EmptyModelError', 'ThumbnailUnreadableError', 'ThumbnailTooLargeError', 'ThumbnailTimeoutError']
+    // One sample of each extension
+    const formats = SAMPLES.filter((sample, i) => SAMPLES.findIndex(({ extension }) => extension === sample.extension) === i)
+    const bytesOf = (file: string) => (file.startsWith(GENERATED)
+      ? generated.get(file.slice(GENERATED.length))!
+      : fs.readFileSync(path.join(PROJECT_ROOT, file)))
+
+    for (const [what, damage] of [
+      ['a Git LFS pointer', () => Buffer.from(LFS_POINTER)],
+      ['an empty file', () => Buffer.alloc(0)],
+      ['random bytes', () => Buffer.from(Array.from({ length: 4000 }, (_, i) => (i * i * 31 + 17 * i + 5) % 251))],
+      ['an upload cut off half-way', (whole: Buffer) => whole.subarray(0, whole.length >> 1)],
+    ] as [string, (whole: Buffer) => Buffer][]) {
+      test(what, async ({ page }) => {
+        test.setTimeout(240000)
+        await openHarness(page, server.origin, appRoot)
+
+        const blamed: string[] = []
+        for (const { extension, files } of formats) {
+          generated.set('damaged', damage(bytesOf(files[0])))
+          const outcome = await renderSample(page, appRoot, { name: what, extension, files: [`${GENERATED}damaged`] }, 15000)
+          // A format that is read from the top may show what is there of a cut-off file
+          if (!outcome.ok && !FILES_FAULT.includes(outcome.errorName ?? '')) {
+            blamed.push(`${extension}: ${outcome.errorName}: ${outcome.error}`)
+          }
+        }
+        expect(blamed).toEqual([])
+      })
     }
   })
 

@@ -34,7 +34,9 @@ export class PointSink {
 	 *   some of which may hold no point): no more is allocated than it, and the points are
 	 *   thinned as an unknown total is, so the budget fills from those that come
 	 * @param {number} options.budget - Points kept at most
-	 * @param {{color?: boolean, intensity?: boolean, classification?: boolean}} [options.attributes] - What the file records
+	 * @param {{color?: boolean|'found', intensity?: boolean|'found', classification?: boolean|'found'}} [options.attributes] -
+	 *   What the file records. A field it has room for but may have left blank is 'found': kept
+	 *   from the first point where it isn't zero, however far into the file that is
 	 * @param {?number[]} [options.origin] - Where to re-centre; the first point when not given
 	 * @param {number} [options.seed] - For the reservoir
 	 */
@@ -43,9 +45,10 @@ export class PointSink {
 		const bound = total ?? atMost
 		this.capacity = Math.max(0, Math.floor(bound === null ? budget : Math.min(bound, budget)))
 		this.positions = new Float32Array(this.capacity * 3)
-		this.colors = attributes.color ? new Uint8Array(this.capacity * 3) : undefined
-		this.intensity = attributes.intensity ? new Uint16Array(this.capacity) : undefined
-		this.classification = attributes.classification ? new Uint8Array(this.capacity) : undefined
+		this.colors = attributes.color === true ? new Uint8Array(this.capacity * 3) : undefined
+		this.intensity = attributes.intensity === true ? new Uint16Array(this.capacity) : undefined
+		this.classification = attributes.classification === true ? new Uint8Array(this.capacity) : undefined
+		this.finds = { color: attributes.color === 'found', intensity: attributes.intensity === 'found', classification: attributes.classification === 'found' }
 		this.origin = origin ? [...origin] : null
 		this.random = mulberry32(seed)
 		this.seen = 0
@@ -81,6 +84,19 @@ export class PointSink {
 		this.positions[p] = x - this.origin[0]
 		this.positions[p + 1] = y - this.origin[1]
 		this.positions[p + 2] = z - this.origin[2]
+		// The points before the first with a value are zero, as a new array is
+		if (this.finds.color && (r || g || b)) {
+			this.finds.color = false
+			this.colors = new Uint8Array(this.capacity * 3)
+		}
+		if (this.finds.intensity && intensity) {
+			this.finds.intensity = false
+			this.intensity = new Uint16Array(this.capacity)
+		}
+		if (this.finds.classification && classification) {
+			this.finds.classification = false
+			this.classification = new Uint8Array(this.capacity)
+		}
 		if (this.colors) {
 			this.colors[p] = r
 			this.colors[p + 1] = g
@@ -91,6 +107,20 @@ export class PointSink {
 		}
 		if (this.classification) {
 			this.classification[slot] = classification
+		}
+	}
+
+	/**
+	 * Divides what is stored of a field, when a later point shows that its values are on
+	 * another scale than they were taken for.
+	 *
+	 * @param {'colors'|'intensity'} field - Which
+	 * @param {number} divisor - By how much
+	 */
+	rescale(field, divisor) {
+		const values = this[field]
+		for (let i = 0; values && i < values.length; i++) {
+			values[i] = Math.floor(values[i] / divisor)
 		}
 	}
 

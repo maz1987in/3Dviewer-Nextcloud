@@ -6,6 +6,8 @@ namespace OCA\ThreeDViewer\Controller;
 
 use OCA\ThreeDViewer\Constants\SupportedFormats;
 use OCA\ThreeDViewer\Db\NoteMapper;
+use OCA\ThreeDViewer\Service\CompanionAudience;
+use OCA\ThreeDViewer\Service\CompanionReach;
 use OCA\ThreeDViewer\Service\FileSettingsService;
 use OCA\ThreeDViewer\Service\ModelFileSupport;
 use OCA\ThreeDViewer\Service\ModelStatsService;
@@ -51,6 +53,7 @@ class ModelStatsController extends BaseController
         private readonly ModelStatsService $stats,
         private readonly FileSettingsService $settings,
         private readonly NoteMapper $notes,
+        private readonly CompanionAudience $audience,
         ResponseBuilder $responseBuilder,
         ModelFileSupport $modelFileSupport,
         LoggerInterface $logger,
@@ -78,13 +81,18 @@ class ModelStatsController extends BaseController
             $file = $access->file;
             $etag = $file?->getEtag() ?? '';
 
+            $stats = $this->stats->get($fileId, $etag);
+            // Which of the files the model names may show in numbers stored for everyone
+            $companions = $stats === null && $access->canEdit ? $this->audience->reach($access->files) : CompanionReach::None;
+
             return new JSONResponse([
                 'fileId' => $fileId,
                 'name' => $access->fileName,
                 'size' => (int) ($file?->getSize() ?? 0),
                 'etag' => $etag,
                 'canEdit' => $access->canEdit,
-                'stats' => $this->stats->get($fileId, $etag),
+                'stats' => $stats,
+                'companions' => $companions->value,
                 'settings' => $this->settings->settings($fileId),
                 'notes' => [
                     'count' => $this->notes->countByFile($fileId),

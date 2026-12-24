@@ -151,6 +151,27 @@ class FileIndexMapperTest extends TestCase
         }
     }
 
+    /** A model moved while a re-index was looking for it elsewhere is not gone. */
+    public function testAStaleEntryIsDeletedUnlessAnEventHasChangedItSince(): void
+    {
+        $this->index('a', 'gone.stl');
+        $this->index('a', 'moved.stl');
+        $this->index('b', 'there.stl');
+        $read = $this->mapper->getFilesByFolder($this->userId, 'a');
+        $moved = $this->mapper->getByFileId($read[1]->getFileId(), $this->userId);
+        $this->assertNotNull($moved);
+        $moved->setPath('b/' . $moved->getName());
+        $this->mapper->update($moved);
+
+        $deleted = $this->mapper->deleteStale($read);
+
+        $this->assertSame(1, $deleted);
+        $left = array_map(static fn (FileIndex $row): string => $row->getPath(), $this->mapper->getFilesByUser($this->userId));
+        sort($left);
+        $this->assertSame(['b/' . $moved->getName(), 'b/there.stl'], $left);
+        $this->assertSame(0, $this->mapper->deleteStale([]));
+    }
+
     /**
      * The upgrade takes out what the file events indexed in hidden folders before they
      * followed a re-index's rules, such as the slicer's copies in .3dviewer_temp.

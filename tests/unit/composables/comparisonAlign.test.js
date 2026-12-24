@@ -79,6 +79,18 @@ function extent(points) {
 
 beforeEach(() => jest.clearAllMocks())
 
+test('the gap nearly all the points are within is kept with a fit just found, and not with one saved', async () => {
+	const openModel = model([10, 0, 0])
+	const { comparison } = await compare(openModel, model([10, 0, 0]))
+	alignModels.mockResolvedValue({ matrix: new THREE.Matrix4().toArray(), median: 0.1, most: 1.5, inliers: 1, refused: false })
+	await comparison.align(openModel, { openMmPerUnit: 1 })
+	expect(comparison.alignMostMm.value).toBe(1.5)
+
+	comparison.applyAlignment(openModel, { matrix: new THREE.Matrix4().toArray(), medianMm: 0.1, openScale: 1, sameUnit: true, openMmPerUnit: 1 })
+	expect(comparison.alignMedianMm.value).toBe(0.1)
+	expect(comparison.alignMostMm.value).toBeNull()
+})
+
 test('aligning puts the compared model where the fit says, and Overlay lays it there', async () => {
 	const openModel = model([10, 0, 0])
 	const { scene, comparison } = await compare(openModel, model([10, 0, 0]))

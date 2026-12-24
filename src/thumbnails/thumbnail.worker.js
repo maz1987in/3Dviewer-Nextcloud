@@ -13,9 +13,11 @@
  *      `_usdKeys`, which a file copied into the worker loses. `measure` also measures the model (stats/extractStats.js) from the
  *      file `name`; `statsOnly` measures it and draws nothing, which needs no WebGL
  * Out: { ok: true, blob, stats? } (no blob for `statsOnly`; `stats` is null when the model
- *      could not be measured) or { ok: false, error, stage, empty?, refused?, tooLarge? },
- *      where `stage` is 'load' when the loader could not read the model and 'render'
- *      when drawing it failed; `tooLarge` when its XML was longer than the parser takes
+ *      could not be measured) or { ok: false, error, stage, empty?, refused?, tooLarge?,
+ *      unreadable?, missingFiles? }, where `stage` is 'load' when the loader could not read the model and
+ *      'render' when drawing it failed; `tooLarge` when its XML was longer than the parser
+ *      takes or the browser ran out of room for it; `unreadable` when its loader found it
+ *      damaged or of a kind it does not read; `missingFiles` names the files it lacks
  *
  * The job loads nothing but the files it was handed, its own data: and blob: URLs and the
  * app's decoder assets (see workerResources.js). A model that names anything else fails
@@ -23,12 +25,19 @@
  *
  * In:  { probe: true }, the capability check from probeWorkerRendering()
  * Out: { probe: true, ok, error? }
+ *
+ * In:  { open: 'ifc', appWebRoot }, from the viewer (cad/readCad.js), which has an IFC file
+ *      read here for its shapes: this script has web-ifc, too large to ship once more. The
+ *      messages that follow are answerJobs.js's, and no thumbnail is made
  */
 
 import * as THREE from 'three'
+import { answerJobs } from '../cad/answerJobs.js'
+import { openIfc } from '../cad/ifcReader.js'
 import { setAppWebRoot } from '../loaders/appAssetPath.js'
 import { loadModelByExtension } from '../loaders/registry.js'
 import { extractModelStats } from '../stats/extractStats.js'
+import { ERROR_TYPES } from '../utils/error-handler.js'
 import { describeError } from './errors.js'
 import { EmptyModelError, renderThumbnail } from './renderThumbnail.js'
 import { createWorkerResources, guardWorkerRequests, RefusedResourceError } from './workerResources.js'
@@ -149,6 +158,12 @@ self.onmessage = async ({ data }) => {
 		answerProbe()
 		return
 	}
+	if (data?.open) {
+		resources = createWorkerResources({ appWebRoot: data.appWebRoot, baseUrl: self.location.href })
+		self.onmessage = answerJobs(self, { ifc: openIfc })
+		await self.onmessage({ data })
+		return
+	}
 	const { extension, buffer, additionalFiles = [], filePaths = [], appWebRoot, name, measure = false, statsOnly = false } = data
 	additionalFiles.forEach((file, i) => {
 		const { relativePath, usdKeys } = filePaths[i] ?? {}
@@ -218,15 +233,21 @@ self.onmessage = async ({ data }) => {
 			? new RefusedResourceError(resources.refused[0])
 			: (xmlTooLarge ?? error)
 		const message = { ok: false, error: describeError(reason), stage: failedStage(stage, error) }
-		if (error instanceof EmptyModelError) {
-			message.empty = true
-		}
+		// The type a loader gave its error says whose fault it is, unless it only wrapped a
+		// decoder that could not be fetched
+		const type = message.stage === 'load' ? error?.type : undefined
 		if (resources.refused.length > 0) {
 			// Told apart from a load that failed on its own, which the host counts
 			message.refused = true
-		} else if (xmlTooLarge) {
+		} else if (xmlTooLarge || type === ERROR_TYPES.MEMORY) {
 			// The file's size, which the host skips without counting it against the browser
 			message.tooLarge = true
+		} else if (error instanceof EmptyModelError || type === ERROR_TYPES.EMPTY) {
+			message.empty = true
+		} else if (type === ERROR_TYPES.PARSING || type === ERROR_TYPES.FORMAT) {
+			message.unreadable = true
+		} else if (error?.missingFiles?.length > 0) {
+			message.missingFiles = error.missingFiles
 		}
 		self.postMessage(message)
 	}

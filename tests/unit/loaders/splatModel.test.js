@@ -5,6 +5,7 @@
  * What every splat loader shares: the size it refuses, the budget it asks for, and what
  * the person is told when a file can't be shown.
  */
+import { strToU8, zipSync } from 'three/examples/jsm/libs/fflate.module.js'
 import { loadSplatModel } from '../../../src/loaders/types/splatModel.js'
 import { SPLAT_BUDGET } from '../../../src/splats/limits.js'
 import { loadSplat } from '../../../src/splats/loadSplat.js'
@@ -39,6 +40,20 @@ test('a phone refuses a splat past its own ceiling', async () => {
 
 	await expect(loadSplatModel(loader, big, context())).rejects.toThrow('This splat is 300 MB. The viewer opens splats up to 256 MB on this device.')
 	expect(loadSplat).not.toHaveBeenCalled()
+})
+
+test('a .sog is held to what it unpacks to, as its file is far smaller', async () => {
+	const sog = new Blob([zipSync({ 'meta.json': strToU8(JSON.stringify({ version: 2, count: 10_000_000 })) })])
+	loadSplat.mockResolvedValue(root)
+
+	await loadSplatModel(loader, sog, context({ fileExtension: 'sog' }))
+	expect(loadSplat).toHaveBeenCalledTimes(1)
+
+	currentDeviceClass.mockReturnValue('phone')
+	const refusal = await loadSplatModel(loader, sog, context({ fileExtension: 'sog' })).catch((e) => e)
+	expect(refusal.message).toBe('This splat takes 343.3 MB once unpacked. The viewer opens splats up to 256 MB on this device.')
+	expect(refusal.type).toBe('memory')
+	expect(loadSplat).toHaveBeenCalledTimes(1)
 })
 
 test('the download goes to the splat reader as it is, with this device\'s budget, and the root to processModel', async () => {

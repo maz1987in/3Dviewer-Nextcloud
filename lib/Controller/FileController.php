@@ -6,7 +6,9 @@ namespace OCA\ThreeDViewer\Controller;
 
 use OCA\ThreeDViewer\Constants\SupportedFormats;
 use OCA\ThreeDViewer\Db\FileIndexMapper;
+use OCA\ThreeDViewer\Service\DownloadLimit;
 use OCA\ThreeDViewer\Service\FileIndexService;
+use OCA\ThreeDViewer\Service\ModelDependencyResolver;
 use OCA\ThreeDViewer\Service\ModelFileSupport;
 use OCA\ThreeDViewer\Service\PathLocator;
 use OCA\ThreeDViewer\Service\ResponseBuilder;
@@ -16,7 +18,11 @@ use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
 use OCP\AppFramework\Http\JSONResponse;
 use OCP\AppFramework\Http\StreamResponse;
+use OCP\Files\File;
+use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
+use OCP\Files\Node;
+use OCP\Files\NotFoundException;
 use OCP\ICacheFactory;
 use OCP\IRequest;
 use OCP\ITagManager;
@@ -41,7 +47,8 @@ class FileController extends BaseController
         ResponseBuilder $responseBuilder,
         LoggerInterface $logger,
         ICacheFactory $cacheFactory,
-        private readonly PathLocator $pathLocator
+        private readonly PathLocator $pathLocator,
+        private readonly ModelDependencyResolver $dependencies,
     ) {
         parent::__construct($appName, $request, $responseBuilder, $modelFileSupport, $logger, $cacheFactory);
     }
@@ -129,13 +136,19 @@ class FileController extends BaseController
         }
     }
 
+    /** The companions that are pictures, which people open for their own sake too. */
+    private const PICTURE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'tif', 'tiff', 'tga', 'bmp', 'webp'];
+
     /**
      * Serve a 3D file by ID using Nextcloud filesystem API.
+     *
+     * @param int $model The model a texture is asked for, which a share without download on
+     *                   Nextcloud 31 needs: see mayShow()
      */
     #[NoAdminRequired]
     #[NoCSRFRequired]
     #[FrontpageRoute(verb: 'GET', url: '/api/file/{fileId}')]
-    public function serveFile(int $fileId): StreamResponse|JSONResponse
+    public function serveFile(int $fileId, int $model = 0): StreamResponse|JSONResponse
     {
         try {
             // Log route access for debugging
@@ -165,6 +178,10 @@ class FileController extends BaseController
 
             // Get user's folder and find file
             $userFolder = $this->rootFolder->getUserFolder($user->getUID());
+            /**
+             * @var Folder $userFolder as in listFolderWithDependencies()
+             * @psalm-suppress UnnecessaryVarAnnotation
+             */
             $files = $userFolder->getById($fileId);
 
             if (empty($files)) {
@@ -179,19 +196,24 @@ class FileController extends BaseController
                 );
             }
 
-            $file = $files[0];
-            if (!$file instanceof \OCP\Files\File) {
+            $places = array_values(array_filter($files, static fn (Node $node): bool => $node instanceof File));
+            if ($places === []) {
                 $this->logger->warning('FileController::serveFile - Not a file', [
                     'fileId' => $fileId,
-                    'nodeType' => get_class($file),
+                    'nodeType' => get_class($files[0]),
                 ]);
 
                 return $this->responseBuilder->createBadRequestResponse('Not a file');
             }
 
+            $file = DownloadLimit::leastLimited($places);
+            if (!$this->mayShow($file, $userFolder, $model)) {
+                return $this->responseBuilder->createErrorResponse('This file was shared with you without permission to download it', Http::STATUS_FORBIDDEN);
+            }
+
             // Validate file (skip validation for dependency files like bin, png, jpg, etc.)
             $extension = strtolower($file->getExtension());
-            $dependencyExtensions = ['bin', 'png', 'jpg', 'jpeg', 'tif', 'tiff', 'tga', 'bmp', 'webp'];
+            $dependencyExtensions = ['bin', ...self::PICTURE_EXTENSIONS];
 
             if (!in_array($extension, $dependencyExtensions)) {
                 $this->validateFile($file);
@@ -262,11 +284,47 @@ class FileController extends BaseController
     }
 
     /**
+     * Whether a file's content may be sent, as Nextcloud decides it for a share without
+     * download (DownloadLimit).
+     *
+     * Nextcloud 31 has only the one answer for showing and downloading, and refuses both.
+     * People have opened such models in the viewer all along, so those are still sent there,
+     * with the pictures they name. Any other picture has its own app to be shown in.
+     *
+     * @param int $modelId The model a texture is asked for, 0 for none
+     */
+    private function mayShow(File $file, Folder $userFolder, int $modelId): bool
+    {
+        $allowed = DownloadLimit::allowsViewing($file);
+        if ($allowed !== null || !in_array(strtolower($file->getExtension()), self::PICTURE_EXTENSIONS, true)) {
+            return $allowed ?? true;
+        }
+
+        foreach ($modelId > 0 ? $userFolder->getById($modelId) : [] as $model) {
+            try {
+                if ($model instanceof File
+                    && ModelDependencyResolver::onSameMount($file, $model)
+                    && $this->dependencies->resolve($model, $file->getName())->getId() === $file->getId()) {
+                    return true;
+                }
+            } catch (NotFoundException) {
+                // Not one of its pictures
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Trigger indexing of all 3D files for the current user.
+     *
+     * @param bool $onlyChanges Look only where something changed since the last time, as the
+     *                          browser asks for when it opens; `changed` says whether the
+     *                          list is another now
      */
     #[NoAdminRequired]
     #[FrontpageRoute(verb: 'POST', url: '/api/files/index')]
-    public function indexFiles(): JSONResponse
+    public function indexFiles(bool $onlyChanges = false): JSONResponse
     {
         try {
             $user = $this->userSession->getUser();
@@ -275,6 +333,13 @@ class FileController extends BaseController
             }
 
             $userId = $user->getUID();
+            if ($onlyChanges) {
+                return new JSONResponse([
+                    'status' => 'success',
+                    'changed' => $this->fileIndexService->refreshUser($userId),
+                ]);
+            }
+
             $this->logger->info('Starting file indexing', ['user_id' => $userId]);
 
             $this->fileIndexService->reindexUser($userId);
@@ -383,6 +448,15 @@ class FileController extends BaseController
 
             // Build hierarchical structure based on sort mode
             $response = $this->buildHierarchicalResponse($files, $sort, $userId, $favoriteFileIds);
+
+            // The tree has folders only, and the models of the home itself are in none of
+            // them. Asked for by the app's browser: without it, the answer is the list alone.
+            if ($sort === 'folders' && filter_var($this->request->getParam('home'), FILTER_VALIDATE_BOOLEAN)) {
+                return new JSONResponse([
+                    'folders' => $response,
+                    'files' => $this->homeFiles($files, $favoriteFileIds),
+                ]);
+            }
 
             return new JSONResponse($response);
         } catch (\Throwable $e) {
@@ -566,8 +640,8 @@ class FileController extends BaseController
         // First, add all folders that contain files
         foreach ($files as $file) {
             $folderPath = $file->getFolderPath();
-            if (empty($folderPath)) {
-                // Root level files - we don't show root as a folder
+            if ($folderPath === '') {
+                // Root level files - we don't show root as a folder (see homeFiles)
                 continue;
             } else {
                 // Build the folder path structure
@@ -576,7 +650,7 @@ class FileController extends BaseController
                 $currentPath = '';
 
                 foreach ($pathParts as $part) {
-                    if (empty($part)) {
+                    if ($part === '') {
                         continue;
                     }
                     $currentPath = $currentPath === '' ? $part : $currentPath . '/' . $part;
@@ -603,7 +677,7 @@ class FileController extends BaseController
             }
 
             $folderPath = $file->getFolderPath();
-            if (empty($folderPath)) {
+            if ($folderPath === '') {
                 // Root level files - skip (we don't show root as a folder)
                 continue;
             } else {
@@ -622,11 +696,28 @@ class FileController extends BaseController
     }
 
     /**
+     * The models of the home itself, which the folder tree leaves out.
+     *
+     * @param \OCA\ThreeDViewer\Db\FileIndex[] $files
+     */
+    private function homeFiles(array $files, array $favoriteFileIds): array
+    {
+        $home = [];
+        foreach ($files as $file) {
+            if ($file->getFolderPath() === '' && $this->modelFileSupport->isModel($file->getExtension())) {
+                $home[] = $this->formatFileIndex($file, $favoriteFileIds);
+            }
+        }
+
+        return $home;
+    }
+
+    /**
      * Add file to folder in tree.
      */
     private function addFileToFolder(array &$tree, string $folderPath, array $file): void
     {
-        if (empty($folderPath)) {
+        if ($folderPath === '') {
             // Root files - we don't add them to tree anymore
             return;
         }
@@ -637,7 +728,7 @@ class FileController extends BaseController
         $index = 0;
 
         foreach ($pathParts as $part) {
-            if (empty($part)) {
+            if ($part === '') {
                 $index++;
                 continue;
             }

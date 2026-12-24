@@ -15,13 +15,20 @@
  * A file is marked skipped only for what would happen again on the next visit: running
  * out of time, a model with nothing to draw, a download the server refuses (4xx), a
  * model the loader cannot parse, a model that names a URL outside the files it was handed
- * (refused by the worker), a companion the model declares that cannot be found, or a
- * model that with its companions needs more than a whole folder budget.
+ * (refused by the worker), or a model that with its companions needs more than a whole
+ * folder budget. A companion the model declares that cannot be found skips it for a while
+ * only: the folder may be one that files are still being uploaded to. For an OpenSCAD
+ * design it is the worker that finds this out.
  * Failures of the browser or the network (no WebGL in a worker, a worker that will not
  * start or crashes, a network error or a 5xx) never skip a file. A one-time capability
  * probe before the first download, and a breaker after BREAKER_LIMIT failures of that
  * kind in a row, stop background work for the page instead. A refusal is not of that kind
- * and does not count: the file is skipped and the streak is left as it was.
+ * and does not count, nor is a file its loader says is damaged: the file is skipped and the
+ * streak is left as it was. A load that failed without saying why does count.
+ *
+ * The server draws many formats itself when the Files app asks for a row's preview, at the
+ * same time as this works through the folder. So the files only a browser can draw go
+ * first, and a status that is not fresh is asked for again before a download is spent on it.
  *
  * A thumbnail is written once per version and never replaced, so none is made from a
  * load that is missing a declared companion: one left out for the budget ends the visit
@@ -35,18 +42,31 @@ import {
 	EmptyModelError,
 	ThumbnailBudgetError,
 	ThumbnailEnvironmentError,
+	ThumbnailIncompleteError,
 	ThumbnailRefusedError,
 	ThumbnailTimeoutError,
 	ThumbnailTooLargeError,
+	ThumbnailUnreadableError,
 } from './errors.js'
 // From formats.js rather than workerRenderer.js, which would pull in the worker factory
-import { canRenderInBackground } from './formats.js'
+import { canRenderInBackground, mayFetchCompanion } from './formats.js'
 
 const BYTES_PER_MB = 1048576
-// Consecutive failures that are neither a timeout, a model too large to parse, an empty model nor
-// a refusal, after which the
-// browser is assumed unable to make thumbnails and the page stops trying
+// Consecutive failures that are neither a timeout, a model too large to parse, an empty or
+// unreadable model nor a refusal, after which the browser is assumed unable to make
+// thumbnails and the page stops trying
 const BREAKER_LIMIT = 3
+// How long a status is trusted. The server draws a folder's models at the rate of about one
+// a second, so an older one may offer a file that has its picture by now
+const STATUS_MAX_AGE_MS = 2000
+// And that of a file the server does not draw, for which another browser would have had to
+const BROWSER_STATUS_MAX_AGE_MS = 60000
+// How many files are asked about again at once: those next in line, since the answer for one
+// far down would be old again by its turn
+const RECHECK_BATCH = 20
+// How often in one visit a model is tried again because a file it lacked arrived. Each try
+// downloads the model, and it may lack several
+const MAX_COMPANION_RETRIES = 3
 
 /** @typedef {import('./thumbnailApi.js').ThumbnailStatus} ThumbnailStatus */
 
@@ -67,7 +87,8 @@ const BREAKER_LIMIT = 3
  *   it the browser is assumed able
  * @property {object} skips - The per-browser skip list
  * @property {(fileId: number, etag: string) => boolean} skips.isSkipped - See skipList.js
- * @property {(fileId: number, etag: string) => void} skips.markSkipped - See skipList.js
+ * @property {(fileId: number, etag: string, options?: {temporary?: boolean}) => void} skips.markSkipped - See skipList.js
+ * @property {(fileId: number, etag: string) => void} [skips.unmarkSkipped] - See skipList.js
  * @property {object} env - The page around the queue
  * @property {() => boolean} env.isPaused - True while work should wait (e.g. hidden tab)
  * @property {(cb: () => void) => void} env.onResume - Calls `cb` once work may go on
@@ -75,7 +96,8 @@ const BREAKER_LIMIT = 3
  * @property {() => number} [env.now] - Current time in ms; defaults to Date.now
  * @property {(cb: () => void, ms: number) => (() => void)} [env.setTimer] - Calls `cb` after
  *   `ms` and returns a cancel function; defaults to setTimeout
- * @property {(fileId: number, blob: Blob) => void} [onThumbnail] - Told about each stored thumbnail
+ * @property {(fileId: number, blob: Blob, etag: string) => void} [onThumbnail] - Told about each
+ *   stored thumbnail and the version it is of
  */
 
 /**
@@ -123,6 +145,14 @@ function extensionOf(name) {
 }
 
 /**
+ * @param {string} path - A file's name, or a path to it as a model writes one
+ * @return {string} The name alone, lower case
+ */
+function nameKey(path) {
+	return String(path).split(/[/\\]/).pop().toLowerCase()
+}
+
+/**
  * Wait for a promise, but give up as soon as the signal fires.
  *
  * @template T
@@ -152,7 +182,7 @@ function untilAborted(promise, signal) {
 
 /**
  * @param {BackgroundQueueDeps} deps - Everything the queue talks to
- * @return {{setFolder: (folderKey: string, fileIds: number[], visibleIds?: Set<number>) => void, stop: () => void, idle: () => Promise<void>}}
+ * @return {{setFolder: (folderKey: string, fileIds: number[], visibleIds?: Set<number>) => void, filesChanged: (versions: Map<number, string>, names?: Set<string>) => void, stop: () => void, idle: () => Promise<void>}}
  *   The queue
  */
 export function createBackgroundQueue(deps) {
@@ -169,7 +199,13 @@ export function createBackgroundQueue(deps) {
 	 * @property {Set<number>} known - Every id given for this visit
 	 * @property {number[]} unfetched - Ids whose status has not been asked for yet
 	 * @property {number[]} pending - Ids waiting to be processed, in order
-	 * @property {Map<number, ThumbnailStatus>} statuses - Status by id, fetched once
+	 * @property {Map<number, ThumbnailStatus>} statuses - Status by id, as last fetched
+	 * @property {Map<number, number>} askedAt - When each status was asked for
+	 * @property {Map<number, {etag: string, lacks: Set<string>, tries: number}>} incomplete - Models
+	 *   that lacked companions: the version, the names of those still not there, and how often
+	 *   they have been looked for
+	 * @property {Set<string>} arrived - Names of the files that arrived since the model being
+	 *   processed was taken up
 	 * @property {number} budget - Bytes this visit may still download
 	 * @property {boolean} ended - No more work will be done for this visit
 	 * @property {boolean} running - A loop is working on this visit
@@ -249,6 +285,121 @@ export function createBackgroundQueue(deps) {
 	}
 
 	/**
+	 * Ask for the status of some files and keep the answers. A file the answer leaves out is
+	 * gone, and so is what was known of it.
+	 *
+	 * @param {Visit} v - The visit
+	 * @param {number[]} ids - File ids
+	 */
+	async function updateStatuses(v, ids) {
+		const askedAt = now()
+		const statuses = await untilAborted(api.fetchStatus(ids), v.controller.signal)
+		if (!isCurrent(v)) {
+			return
+		}
+		for (const id of ids) {
+			const status = statuses?.get(id)
+			if (status) {
+				v.statuses.set(id, status)
+				v.askedAt.set(id, askedAt)
+			} else {
+				v.statuses.delete(id)
+			}
+		}
+	}
+
+	/**
+	 * Take the next file from the visit's list: first those only a browser can draw, so the
+	 * budget is not spent on models the server is drawing.
+	 *
+	 * @param {Visit} v - The visit, with a file pending
+	 * @return {number} Its id
+	 */
+	const takeNext = (v) => {
+		const index = v.pending.findIndex((id) => !v.statuses.get(id)?.serverDraws)
+		return v.pending.splice(Math.max(index, 0), 1)[0]
+	}
+
+	/**
+	 * Whether a file is one to make a thumbnail for, whatever is left of the budget.
+	 *
+	 * @param {Visit} v - The visit
+	 * @param {number} id - File id
+	 * @return {boolean} False when it has one, was skipped before, or can't be done here
+	 */
+	const needsThumbnail = (v, id) => {
+		const status = v.statuses.get(id)
+		return Boolean(status)
+			&& canRenderInBackground(extensionOf(status.name))
+			&& status.canEdit
+			&& !status.hasThumbnail
+			&& !skips.isSkipped(id, status.etag)
+			&& status.size <= settings.maxFileSizeMB * BYTES_PER_MB
+	}
+
+	/**
+	 * Before a file is downloaded, make sure its status is fresh: the server may have drawn
+	 * it since. The next files in line are asked about with it. When the server can't answer
+	 * now, the status it gave before stands: the upload is checked against the file's
+	 * version, and is not taken for a file that has its picture.
+	 *
+	 * @param {Visit} v - The visit
+	 * @param {number} id - The file about to be processed
+	 */
+	async function recheck(v, id) {
+		const isOld = (each) => now() - v.askedAt.get(each)
+			> (v.statuses.get(each)?.serverDraws ? STATUS_MAX_AGE_MS : BROWSER_STATUS_MAX_AGE_MS)
+		if (!isOld(id)) {
+			return
+		}
+		const ids = [id]
+		for (const next of v.pending) {
+			if (ids.length === RECHECK_BATCH) {
+				break
+			}
+			// Those the server may draw wait until the others are done (takeNext)
+			const inLine = v.statuses.get(next)?.serverDraws === v.statuses.get(id)?.serverDraws
+			if (inLine && isOld(next) && needsThumbnail(v, next)) {
+				ids.push(next)
+			}
+		}
+		try {
+			await updateStatuses(v, ids)
+		} catch (error) {
+			logger.info('backgroundQueue', 'Could not ask for the status again', { error })
+		}
+	}
+
+	/**
+	 * Skip a model that lacks companions it names, for a while: they may still be uploading,
+	 * and `filesChanged` has it tried again once they are there. If they have arrived since it
+	 * was taken up, it goes back in line instead. One that names a file that may not show in
+	 * its thumbnail is skipped for good: no upload brings that one within reach.
+	 *
+	 * @param {Visit} v - The visit
+	 * @param {number} id - File id
+	 * @param {ThumbnailStatus} status - Its status, from before the download
+	 * @param {string[]} missing - The companions that were looked for and not found
+	 */
+	const setAside = (v, id, { etag, companions = 'none' }, missing) => {
+		if (!missing.every((ref) => mayFetchCompanion(companions, ref))) {
+			skips.markSkipped(id, etag)
+			return
+		}
+		const tries = (v.incomplete.get(id)?.tries ?? 0) + 1
+		const lacks = new Set(missing.map(nameKey).filter((name) => !v.arrived.has(name)))
+		v.incomplete.set(id, { etag, lacks, tries })
+		if (lacks.size === 0 && tries <= MAX_COMPANION_RETRIES) {
+			// A model replaced meanwhile is in line already, or about to be
+			if (v.statuses.get(id)?.etag === etag) {
+				v.pending.push(id)
+			}
+		} else {
+			skips.markSkipped(id, etag, { temporary: true })
+		}
+	}
+
+	/**
 	 * Decide, before anything is downloaded, whether a file gets a thumbnail now. A file
 	 * that does not fit what is left of the budget ends the visit: nothing more is
 	 * downloaded, and the file is not skipped. One larger than a whole folder budget can
@@ -259,15 +410,10 @@ export function createBackgroundQueue(deps) {
 	 * @return {?ThumbnailStatus} The file's status when it should be processed, else null
 	 */
 	function eligibleStatus(v, id) {
-		const status = v.statuses.get(id)
-		if (!status
-			|| !canRenderInBackground(extensionOf(status.name))
-			|| !status.canEdit
-			|| status.hasThumbnail
-			|| skips.isSkipped(id, status.etag)
-			|| !(status.size <= settings.maxFileSizeMB * BYTES_PER_MB)) {
+		if (!needsThumbnail(v, id)) {
 			return null
 		}
+		const status = v.statuses.get(id)
 		if (status.size > settings.folderBudgetMB * BYTES_PER_MB) {
 			// No visit's budget can hold it; ending the visit would stop every visit here
 			logger.info('backgroundQueue', 'Model is larger than a whole folder budget', { fileId: id, size: status.size })
@@ -290,6 +436,7 @@ export function createBackgroundQueue(deps) {
 	 */
 	async function processFile(v, id, status) {
 		const extension = extensionOf(status.name)
+		v.arrived.clear()
 		const timeoutMs = settings.timeoutSeconds * 1000
 		const deadline = now() + timeoutMs
 		const files = await download(v, id, status, extension, timeoutMs)
@@ -326,6 +473,11 @@ export function createBackgroundQueue(deps) {
 				// Aborted because the user left; not the file's fault
 				return
 			}
+			if (error instanceof ThumbnailIncompleteError) {
+				logger.info('backgroundQueue', 'The model names files that are not there', { fileId: id, missingFiles: error.missingFiles })
+				setAside(v, id, status, error.missingFiles)
+				return
+			}
 			if (error instanceof ThumbnailTimeoutError) {
 				logger.info('backgroundQueue', 'Render ran out of time', { fileId: id })
 			} else if (error instanceof ThumbnailTooLargeError) {
@@ -340,6 +492,10 @@ export function createBackgroundQueue(deps) {
 				// not count toward the breaker. Otherwise three crafted models in a folder
 				// would stop background work for everyone who browses it
 				logger.info('backgroundQueue', 'The worker refused a file the model named', { fileId: id, error })
+			} else if (error instanceof ThumbnailUnreadableError) {
+				// The file's too: a folder of cut-off uploads or Git LFS pointers must not
+				// stop the page either
+				logger.info('backgroundQueue', 'The model could not be read', { fileId: id, error })
 			} else if (error instanceof ThumbnailEnvironmentError) {
 				// The worker, not the file: try again next visit
 				logger.warn('backgroundQueue', 'The thumbnail worker failed', { fileId: id, error })
@@ -362,7 +518,7 @@ export function createBackgroundQueue(deps) {
 		// answers 'stale' and the next visit renders the new version
 		const outcome = await api.uploadThumbnail(id, status.etag, blob)
 		if (outcome === 'stored') {
-			deps.onThumbnail?.(id, blob)
+			deps.onThumbnail?.(id, blob, status.etag)
 		} else if (outcome !== 'exists') {
 			logger.info('backgroundQueue', 'Thumbnail not stored', { fileId: id, outcome })
 		}
@@ -424,6 +580,7 @@ export function createBackgroundQueue(deps) {
 			} = await load(id, status.name, extension, status.dir, {
 				signal: job.signal,
 				budgetBytes: v.budget,
+				companions: status.companions ?? 'none',
 				onBytes: (bytes) => {
 					received += bytes
 				},
@@ -450,9 +607,11 @@ export function createBackgroundQueue(deps) {
 				return null
 			}
 			if (missingFiles.length > 0) {
-				// The viewer looks further for them and makes the first thumbnail
+				// Still uploading, or gone; the viewer looks further for them and makes the
+				// first thumbnail
 				logger.info('backgroundQueue', 'Declared companions not found', { fileId: id, missingFiles })
-				skips.markSkipped(id, status.etag)
+				// The first is the one that was looked for; the rest were not, once it was missing
+				setAside(v, id, status, missingFiles.slice(0, 1))
 				return null
 			}
 			return { mainFile, dependencies }
@@ -506,23 +665,19 @@ export function createBackgroundQueue(deps) {
 		try {
 			while (isCurrent(v) && !v.ended && v.pending.length > 0) {
 				if (v.unfetched.length > 0) {
-					const ids = v.unfetched.splice(0)
-					const statuses = await untilAborted(api.fetchStatus(ids), v.controller.signal)
+					await updateStatuses(v, v.unfetched.splice(0))
 					if (!isCurrent(v)) {
 						break
 					}
-					statuses?.forEach((entry, id) => v.statuses.set(id, entry))
 				}
 
-				const id = v.pending.shift()
-				let status
+				const id = takeNext(v)
 				try {
-					status = eligibleStatus(v, id)
+					if (!needsThumbnail(v, id)) {
+						continue
+					}
 				} catch (error) {
 					logger.warn('backgroundQueue', 'Could not check the file', { fileId: id, error })
-					continue
-				}
-				if (!status) {
 					continue
 				}
 
@@ -539,9 +694,16 @@ export function createBackgroundQueue(deps) {
 					halt('This browser cannot render thumbnails in a worker')
 					break
 				}
+				await recheck(v, id)
+				if (!isCurrent(v)) {
+					break
+				}
 
 				try {
-					await processFile(v, id, status)
+					const status = eligibleStatus(v, id)
+					if (status) {
+						await processFile(v, id, status)
+					}
 				} catch (error) {
 					// A dependency failed in a way none of the rules cover; move on
 					logger.warn('backgroundQueue', 'Background thumbnail failed', { fileId: id, error })
@@ -570,6 +732,18 @@ export function createBackgroundQueue(deps) {
 		tail = tail.then(() => runVisit(v))
 	}
 
+	/**
+	 * Drop what is known of a file, so the visit takes it as one it has not seen.
+	 *
+	 * @param {Visit} v - The visit
+	 * @param {number} id - File id
+	 */
+	const forget = (v, id) => {
+		v.known.delete(id)
+		v.statuses.delete(id)
+		v.pending = v.pending.filter((each) => each !== id)
+	}
+
 	return {
 		/**
 		 * Point the queue at the folder being shown. A new folder ends the current visit,
@@ -593,6 +767,9 @@ export function createBackgroundQueue(deps) {
 					unfetched: [],
 					pending: [],
 					statuses: new Map(),
+					askedAt: new Map(),
+					incomplete: new Map(),
+					arrived: new Set(),
 					budget: settings.folderBudgetMB * BYTES_PER_MB,
 					ended: false,
 					running: false,
@@ -603,6 +780,36 @@ export function createBackgroundQueue(deps) {
 			}
 			enqueue(visit, fileIds ?? [], visibleIds)
 			ensureRunning(visit)
+		},
+
+		/**
+		 * Take the files that have a new version as not seen before, so the next `setFolder`
+		 * that lists them gets them their thumbnail in the same visit. One being processed is
+		 * finished first; the server turns its upload down as stale.
+		 *
+		 * So is a model skipped because it lacked some of them, once the last is there: a
+		 * folder's files arrive in any order, and the model is often there before its textures.
+		 *
+		 * @param {Map<number, string>} versions - The files' current ETags, by file id
+		 * @param {Set<string>} [names] - The files' names
+		 */
+		filesChanged(versions, names = new Set()) {
+			for (const [id, etag] of versions) {
+				const status = visit?.statuses.get(id)
+				if (status && status.etag !== etag) {
+					forget(visit, id)
+					visit.incomplete.delete(id)
+				}
+			}
+			const arrived = [...names].map(nameKey)
+			arrived.forEach((name) => visit?.arrived.add(name))
+			for (const [id, { etag, lacks, tries }] of visit?.incomplete ?? []) {
+				const found = arrived.filter((name) => lacks.delete(name))
+				if (found.length > 0 && lacks.size === 0 && tries <= MAX_COMPANION_RETRIES) {
+					skips.unmarkSkipped?.(id, etag)
+					forget(visit, id)
+				}
+			}
 		},
 
 		/**

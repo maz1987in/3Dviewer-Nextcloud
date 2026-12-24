@@ -57,7 +57,7 @@ class ModelStatsStoreTest extends TestCase
     private static function stats(int $triangles = 12): array
     {
         return [
-            'v' => 1,
+            'v' => ModelStatsService::VERSION,
             'kind' => 'mesh',
             'size' => [120.5, 45.0, 80.0],
             'unit' => ['mm' => 1, 'changeable' => true],
@@ -101,6 +101,21 @@ class ModelStatsStoreTest extends TestCase
         $this->assertSame([$id => 'etag-b'], $this->mapper->findEtags([$id]));
     }
 
+    public function testWhatAnEarlierReleaseMeasuredIsMeasuredAgain(): void
+    {
+        $id = $this->file->getId();
+        $this->service->store($id, 'etag-a', self::stats(12), $this->uid);
+        $row = $this->mapper->findByFile($id);
+        $this->assertNotNull($row);
+        $row->setStats((string) json_encode(['v' => ModelStatsService::VERSION - 1] + self::stats(12)));
+        $this->mapper->update($row);
+
+        $this->assertSame([], $this->service->measured([$id => 'etag-a']));
+        $this->assertNull($this->service->get($id, 'etag-a'));
+        $this->assertSame(ModelStatsStoreResult::Stored, $this->service->store($id, 'etag-a', self::stats(24), $this->uid));
+        $this->assertSame([$id], $this->service->measured([$id => 'etag-a']));
+    }
+
     public function testTheTableHoldsOneRowPerFile(): void
     {
         $id = $this->file->getId();
@@ -122,7 +137,7 @@ class ModelStatsStoreTest extends TestCase
     {
         $id = $this->file->getId();
 
-        $this->assertSame(ModelStatsStoreResult::Invalid, $this->service->store($id, 'etag-a', ['v' => 1, 'kind' => 'nope'], $this->uid));
+        $this->assertSame(ModelStatsStoreResult::Invalid, $this->service->store($id, 'etag-a', ['v' => ModelStatsService::VERSION, 'kind' => 'nope'], $this->uid));
         $this->assertNull($this->mapper->findByFile($id));
     }
 

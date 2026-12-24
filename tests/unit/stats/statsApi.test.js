@@ -18,6 +18,7 @@ describe('fetchModelInfo', () => {
 				size: 2048,
 				etag: 'e1',
 				canEdit: true,
+				companions: 'folder',
 				stats: STATS,
 				settings: { unit: 'in', up: '+z' },
 				notes: { count: 3, open: 2, firstId: 11 },
@@ -33,6 +34,7 @@ describe('fetchModelInfo', () => {
 			size: 2048,
 			etag: 'e1',
 			canEdit: true,
+			companions: 'folder',
 			stats: STATS,
 			settings: { unit: 'in', up: '+z' },
 			notes: { count: 3, open: 2, firstId: 11 },
@@ -42,7 +44,7 @@ describe('fetchModelInfo', () => {
 	it('copes with a model that has nothing yet', async () => {
 		axios.get.mockResolvedValue({ data: { name: 'a.stl', size: 1, etag: 'e1', stats: null, settings: { unit: null, up: null }, notes: { count: 0, firstId: null } } })
 
-		expect(await fetchModelInfo(7)).toMatchObject({ canEdit: false, stats: null, notes: { count: 0, open: 0, firstId: null } })
+		expect(await fetchModelInfo(7)).toMatchObject({ canEdit: false, companions: 'none', stats: null, notes: { count: 0, open: 0, firstId: null } })
 	})
 
 	it('does not take what it did not expect for numbers', async () => {

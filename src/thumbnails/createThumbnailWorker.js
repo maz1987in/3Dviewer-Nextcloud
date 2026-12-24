@@ -11,7 +11,8 @@
  */
 
 /**
- * Start a fresh dedicated module worker for one thumbnail render.
+ * Start a fresh dedicated module worker for one thumbnail render, or for the viewer to
+ * have one IFC file read in (cad/readCad.js).
  *
  * @return {Worker} The worker; the caller owns it and must terminate it
  */

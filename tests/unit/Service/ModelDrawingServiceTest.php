@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace OCA\ThreeDViewer\Tests\Unit\Service;
 
+use OCA\ThreeDViewer\Service\CompanionAudience;
+use OCA\ThreeDViewer\Service\CompanionReach;
 use OCA\ThreeDViewer\Service\ModelDependencyResolver;
 use OCA\ThreeDViewer\Service\ModelDrawingService;
 use OCA\ThreeDViewer\Service\PathLocator;
@@ -48,9 +50,12 @@ class ModelDrawingServiceTest extends TestCase
 
     private const OBJ = "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n";
 
-    private static function service(): ModelDrawingService
+    private function service(CompanionReach $reach = CompanionReach::Folder): ModelDrawingService
     {
-        return new ModelDrawingService(new ModelDependencyResolver(new PathLocator()));
+        $audience = $this->createMock(CompanionAudience::class);
+        $audience->method('reach')->willReturn($reach);
+
+        return new ModelDrawingService(new ModelDependencyResolver(new PathLocator()), $audience);
     }
 
     /**
@@ -100,16 +105,24 @@ class ModelDrawingServiceTest extends TestCase
 
     public function testDrawsAnObjInTheColoursOfItsLibrary(): void
     {
-        $red = self::service()->draw($this->withLibrary("mtllib part.mtl\nusemtl red\n" . self::OBJ, "newmtl red\nKd 0.8 0 0\n"));
+        $red = $this->service()->draw($this->withLibrary("mtllib part.mtl\nusemtl red\n" . self::OBJ, "newmtl red\nKd 0.8 0 0\n"));
 
         $this->assertStringStartsWith("\x89PNG", (string) $red);
-        $this->assertNotSame(self::service()->draw($this->file('part.obj', self::OBJ)), $red);
+        $this->assertNotSame($this->service()->draw($this->file('part.obj', self::OBJ)), $red);
+    }
+
+    /** The picture is kept for everyone who can open the model, and not all of them see the library. */
+    public function testDoesNotDrawWithALibraryNotEveryoneSees(): void
+    {
+        $model = $this->withLibrary("mtllib part.mtl\nusemtl red\n" . self::OBJ, "newmtl red\nKd 0.8 0 0\n");
+
+        $this->assertNull($this->service(CompanionReach::None)->draw($model));
     }
 
     // The browser reads past the mark to the library; drawn white, it would not look so
     public function testLeavesAnObjToTheBrowserWhenItsLibraryComesAfterAByteOrderMark(): void
     {
-        $this->assertNull(self::service()->draw($this->withLibrary("\u{FEFF}mtllib part.mtl\nusemtl red\n" . self::OBJ, "newmtl red\nKd 0.8 0 0\n")));
+        $this->assertNull($this->service()->draw($this->withLibrary("\u{FEFF}mtllib part.mtl\nusemtl red\n" . self::OBJ, "newmtl red\nKd 0.8 0 0\n")));
     }
 
     private const TEXTURED = "mtllib part.mtl\nusemtl wood\nv 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\nvt 1 0\nvt 0 1\nf 1/1 2/2 3/3\n";
@@ -126,10 +139,10 @@ class ModelDrawingServiceTest extends TestCase
     public function testDrawsAnObjWithTheTextureOfItsLibrary(): void
     {
         $opened = [];
-        $textured = self::service()->draw($this->withLibrary(self::TEXTURED, "newmtl wood\nmap_Kd wood.png\nnewmtl oak\nmap_Kd oak.png\n", ['wood.png' => self::red(), 'oak.png' => self::red()], $opened));
+        $textured = $this->service()->draw($this->withLibrary(self::TEXTURED, "newmtl wood\nmap_Kd wood.png\nnewmtl oak\nmap_Kd oak.png\n", ['wood.png' => self::red(), 'oak.png' => self::red()], $opened));
 
         $this->assertStringStartsWith("\x89PNG", (string) $textured);
-        $this->assertNotSame(self::service()->draw($this->withLibrary(self::TEXTURED, "newmtl wood\n")), $textured);
+        $this->assertNotSame($this->service()->draw($this->withLibrary(self::TEXTURED, "newmtl wood\n")), $textured);
         $this->assertSame(['wood.png' => 1, 'oak.png' => 1], $opened);
     }
 
@@ -141,7 +154,7 @@ class ModelDrawingServiceTest extends TestCase
             ob_start();
             imagepng($image);
 
-            return self::service()->draw($this->withLibrary(self::TEXTURED, "newmtl wood\nmap_Kd wood.png\n", ['wood.png' => (string) ob_get_clean()]));
+            return $this->service()->draw($this->withLibrary(self::TEXTURED, "newmtl wood\nmap_Kd wood.png\n", ['wood.png' => (string) ob_get_clean()]));
         };
         $stripes = imagecreatetruecolor(2050, 64);
         for ($x = 1; $x < 2050; $x += 2) {
@@ -165,22 +178,22 @@ class ModelDrawingServiceTest extends TestCase
         // Enough for the model alone, four times its size, and not for its textures' share as well
         ini_set('memory_limit', (string) (memory_get_usage() + 64 * 1048576 + 4 * 1048576 + 8 * 1048576));
 
-        $this->assertNull(self::service()->draw($model));
+        $this->assertNull($this->service()->draw($model));
     }
 
     public function testLeavesAnObjToTheBrowserWhenItsTextureIsNotFound(): void
     {
-        $this->assertNull(self::service()->draw($this->withLibrary(self::TEXTURED, "newmtl wood\nmap_Kd wood.png\n")));
+        $this->assertNull($this->service()->draw($this->withLibrary(self::TEXTURED, "newmtl wood\nmap_Kd wood.png\n")));
     }
 
     public function testLeavesAnObjToTheBrowserWhenItsTextureIsNoPicture(): void
     {
-        $this->assertNull(self::service()->draw($this->withLibrary(self::TEXTURED, "newmtl wood\nmap_Kd wood.png\n", ['wood.png' => 'not a picture'])));
+        $this->assertNull($this->service()->draw($this->withLibrary(self::TEXTURED, "newmtl wood\nmap_Kd wood.png\n", ['wood.png' => 'not a picture'])));
     }
 
     public function testWhichFilesItMayDraw(): void
     {
-        $service = self::service();
+        $service = $this->service();
 
         foreach (['a.stl', 'a.OBJ', 'a.ply', 'a.glb', 'a.3mf'] as $name) {
             $this->assertTrue($service->mayDraw($name, 100), $name);
@@ -194,14 +207,14 @@ class ModelDrawingServiceTest extends TestCase
 
     public function testDrawsAFile(): void
     {
-        $this->assertStringStartsWith("\x89PNG", (string) self::service()->draw($this->file('part.obj', self::OBJ)));
+        $this->assertStringStartsWith("\x89PNG", (string) $this->service()->draw($this->file('part.obj', self::OBJ)));
     }
 
     public function testAFileLongerThanItsBeginningIsReadWhole(): void
     {
         $long = str_repeat("# a comment that goes on\n", 20000) . self::OBJ;
 
-        $this->assertNotNull(self::service()->draw($this->file('part.obj', $long)));
+        $this->assertNotNull($this->service()->draw($this->file('part.obj', $long)));
     }
 
     public function testOneLeftToTheBrowserIsNotReadWhole(): void
@@ -220,7 +233,7 @@ class ModelDrawingServiceTest extends TestCase
         });
         CountingFilter::$read = 0;
 
-        $this->assertNull(self::service()->draw($file));
+        $this->assertNull($this->service()->draw($file));
         $this->assertLessThan(400000, CountingFilter::$read);
     }
 
@@ -230,7 +243,59 @@ class ModelDrawingServiceTest extends TestCase
         $file = $this->file('part.ply', 'ply', 20 * 1048576);
         $file->expects($this->never())->method('fopen');
 
-        $this->assertNull(self::service()->draw($file));
+        $this->assertNull($this->service()->draw($file));
+    }
+
+    /** Whether a model that wasn't drawn would not be at the next visit either */
+    private function settled(File $file): bool
+    {
+        $settled = true;
+        $this->assertNull($this->service()->draw($file, $settled));
+
+        return $settled;
+    }
+
+    public function testWhatIsWrongWithTheModelItselfStays(): void
+    {
+        $this->assertTrue($this->settled($this->file('part.stl', 'this is no model')));
+        // Past the beginning that is looked at first
+        $this->assertTrue($this->settled($this->file('part.obj', str_repeat("# a comment that goes on\n", 20000) . "curv 0 1 1 2\nvt\nend\n")));
+        $this->assertTrue($this->settled($this->file('part.3mf', 'this is no package')));
+    }
+
+    public function testWhatIsNotTheModelsDoingMayPass(): void
+    {
+        $library = $this->withLibrary(self::TEXTURED, "newmtl wood\nmap_Kd wood.png\n");
+        $this->assertFalse($this->settled($library), 'a texture that is not there yet');
+
+        $closed = $this->createMock(File::class);
+        $closed->method('getName')->willReturn('part.stl');
+        $closed->method('getSize')->willReturn(500);
+        $closed->method('fopen')->willReturn(false);
+        $this->assertFalse($this->settled($closed), 'a storage that does not open it');
+        $this->assertFalse($this->settled($this->file('part.stl', 'cut off', 500)), 'a storage that gives a part of it');
+
+        ini_set('memory_limit', (string) (memory_get_usage() + 80 * 1048576));
+        $this->assertFalse($this->settled($this->file('part.ply', 'ply', 20 * 1048576)), 'no memory for it now');
+    }
+
+    /** Its header names a chunk that takes more memory than is left */
+    public function testMemoryThatRunsShortWhileItIsReadMayPass(): void
+    {
+        $json = str_pad('{"asset":{"version":"2.0"}}', 1048576);
+        $glb = pack('VVV', 0x46546C67, 2, 20 + strlen($json)) . pack('VV', strlen($json), 0x4E4F534A) . $json;
+        $file = $this->file('part.glb', $glb);
+        ini_set('memory_limit', (string) (memory_get_usage() + 72 * 1048576));
+
+        $this->assertFalse($this->settled($file));
+    }
+
+    public function testADrawnModelIsNotSettled(): void
+    {
+        $settled = true;
+
+        $this->assertNotNull($this->service()->draw($this->file('part.obj', self::OBJ), $settled));
+        $this->assertFalse($settled);
     }
 }
 

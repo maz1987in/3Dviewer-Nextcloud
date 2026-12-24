@@ -17,9 +17,10 @@ final class NotePayload
     /**
      * An angle is a type of its own rather than a measurement with a third point: a viewer
      * that predates angles skips a type it does not know, where it would have drawn a
-     * three-point measurement as a distance between the first two.
+     * three-point measurement as a distance between the first two. A diameter is one for the
+     * same reason: three points on its circle, the first two opposite each other.
      */
-    public const TYPES = ['annotation', 'measurement', 'angle'];
+    public const TYPES = ['annotation', 'measurement', 'angle', 'diameter'];
 
     public const MAX_TEXT_CHARS = 2000;
 
@@ -65,14 +66,17 @@ final class NotePayload
             }
             $normalized = ['space' => $space, 'point' => self::point($payload['point'] ?? null), 'text' => $text];
         } else {
-            // A distance is two points; an angle is point, corner, point
-            $count = $type === 'angle' ? 3 : 2;
+            // A distance is two points; an angle is point, corner, point; a diameter is three
+            // on its circle
+            $count = $type === 'measurement' ? 2 : 3;
             self::onlyKeys($payload, ['space', 'points']);
             $points = $payload['points'] ?? null;
             if (!is_array($points) || !array_is_list($points) || count($points) !== $count) {
-                throw new InvalidNoteException($type === 'angle'
-                    ? 'An angle needs exactly three points'
-                    : 'A measurement needs exactly two points');
+                throw new InvalidNoteException(match ($type) {
+                    'angle' => 'An angle needs exactly three points',
+                    'diameter' => 'A diameter needs exactly three points',
+                    default => 'A measurement needs exactly two points',
+                });
             }
             $normalized = ['space' => $space, 'points' => array_map(self::point(...), $points)];
         }

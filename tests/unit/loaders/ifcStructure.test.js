@@ -89,3 +89,29 @@ describe('applyIfcStructure', () => {
 		expect(applyIfcStructure(root, description())).toBe(0)
 	})
 })
+
+describe('pieces of a whole', () => {
+	const stair = () => ({
+		elements: new Map([
+			[70, { expressID: 70, typeLabel: 'Stair', name: 'Stair 1', globalId: 'g70' }],
+			[71, { expressID: 71, typeLabel: 'Stair Flight', name: 'Flight', globalId: 'g71' }],
+		]),
+		containerOf: new Map([[70, 17]]),
+		containers: new Map([[17, { expressID: 17, typeLabel: 'Building Storey', name: 'Level 1' }]]),
+		wholeOf: new Map([[71, 70]]),
+	})
+
+	it('names and groups a model once, even one whose elements have several meshes', () => {
+		const root = new THREE.Group()
+		root.add(mesh(70, 1), mesh(71, 2), mesh(71, 3))
+		expect(applyIfcStructure(root, stair())).toBe(2)
+		const names = []
+		root.traverse((node) => names.push(node.name))
+		expect(names).toEqual(['', 'Level 1', 'Stair 1', 'Stair 1', 'Flight', 'Flight (1/2)', 'Flight (2/2)'])
+
+		expect(applyIfcStructure(root, stair())).toBe(0)
+		const again = []
+		root.traverse((node) => again.push(node.name))
+		expect(again).toEqual(names)
+	})
+})

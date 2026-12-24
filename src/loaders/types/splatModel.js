@@ -8,6 +8,7 @@
 import { translate as t } from '@nextcloud/l10n'
 import { SPLAT_BUDGET } from '../../splats/limits.js'
 import { loadSplat } from '../../splats/loadSplat.js'
+import { sogUnpackedSize } from '../../splats/sogSize.js'
 import { splatBudget, splatCeiling } from '../../splats/splatBudget.js'
 import { EmptySplatError, SplatError, SplatTooLargeError } from '../../splats/splatErrors.js'
 import { ERROR_TYPES, modelError } from '../../utils/error-handler.js'
@@ -24,10 +25,16 @@ export async function loadSplatModel(loader, input, context) {
 	if (size > ceiling) {
 		throw new SplatTooLargeError(size, ceiling)
 	}
+	const format = String(context.fileExtension).toLowerCase()
+	const source = input instanceof Blob ? input : new Uint8Array(input)
+	const unpacked = format === 'sog' ? await sogUnpackedSize(source) : null
+	if (unpacked > ceiling) {
+		throw new SplatTooLargeError(unpacked, ceiling, true)
+	}
 	let root
 	try {
-		root = await loadSplat(input instanceof Blob ? input : new Uint8Array(input), {
-			format: String(context.fileExtension).toLowerCase(),
+		root = await loadSplat(source, {
+			format,
 			budget: context.thumbnail ? SPLAT_BUDGET.thumbnail : splatBudget(),
 			signal: context.abortController?.signal,
 		})

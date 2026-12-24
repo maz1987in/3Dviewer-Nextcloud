@@ -6,11 +6,16 @@ namespace OCA\ThreeDViewer\Tests\Unit\Preview;
 
 use OCA\ThreeDViewer\Constants\SupportedFormats;
 use OCA\ThreeDViewer\Preview\ModelPreviewProvider;
+use OCA\ThreeDViewer\Reference\ModelCards;
+use OCA\ThreeDViewer\Service\CompanionAudience;
 use OCA\ThreeDViewer\Service\EmbeddedThumbnailService;
 use OCA\ThreeDViewer\Service\ModelDependencyResolver;
 use OCA\ThreeDViewer\Service\ModelDrawingService;
 use OCA\ThreeDViewer\Service\PathLocator;
+use OCA\ThreeDViewer\Service\ServerThumbnails;
 use OCA\ThreeDViewer\Service\ThumbnailService;
+use OCA\ThreeDViewer\Service\ThumbnailStoreResult;
+use OCP\Collaboration\Reference\IReferenceManager;
 use OCP\Files\File;
 use OCP\Files\FileInfo;
 use OCP\IImage;
@@ -34,6 +39,9 @@ class ModelPreviewProviderTest extends TestCase
     /** @var EmbeddedThumbnailService&MockObject */
     private EmbeddedThumbnailService $embedded;
 
+    /** @var IReferenceManager&MockObject */
+    private IReferenceManager $references;
+
     /** @var LoggerInterface&MockObject */
     private LoggerInterface $logger;
 
@@ -41,12 +49,13 @@ class ModelPreviewProviderTest extends TestCase
     {
         $this->thumbnails = $this->createMock(ThumbnailService::class);
         $this->embedded = $this->createMock(EmbeddedThumbnailService::class);
+        $this->references = $this->createMock(IReferenceManager::class);
         $this->logger = $this->createMock(LoggerInterface::class);
     }
 
     private function provider(?IImage $image = null): RecordingProvider
     {
-        $provider = new RecordingProvider($this->thumbnails, $this->embedded, new ModelDrawingService(new ModelDependencyResolver(new PathLocator())), $this->logger);
+        $provider = new RecordingProvider($this->thumbnails, new ServerThumbnails($this->embedded, new ModelDrawingService(new ModelDependencyResolver(new PathLocator()), $this->createMock(CompanionAudience::class))), new ModelCards($this->references, $this->logger), $this->logger);
         $provider->image = $image;
 
         return $provider;
@@ -123,6 +132,35 @@ class ModelPreviewProviderTest extends TestCase
         $this->assertSame($image, $this->provider($image)->getThumbnail($this->file('part.gcode', 7, '"e1"'), 256, 256));
     }
 
+    public function testAPictureMadeHereClearsTheCachedCardsOfTheModel(): void
+    {
+        $this->thumbnails->method('get')->willReturn(null);
+        $this->thumbnails->method('store')->willReturn(ThumbnailStoreResult::Stored);
+        $this->embedded->method('extract')->willReturn('OWNPNG');
+        $this->references->expects($this->once())->method('invalidateCache')->with('7');
+
+        $this->provider($this->image())->getThumbnail($this->file('part.gcode', 7, '"e1"'), 256, 256);
+    }
+
+    public function testCardsThatCannotBeClearedDoNotCostThePicture(): void
+    {
+        $this->thumbnails->method('get')->willReturn(null);
+        $this->thumbnails->method('store')->willReturn(ThumbnailStoreResult::Stored);
+        $this->embedded->method('extract')->willReturn('OWNPNG');
+        $this->references->method('invalidateCache')->willThrowException(new \RuntimeException('cache down'));
+        $image = $this->image();
+
+        $this->assertSame($image, $this->provider($image)->getThumbnail($this->file('part.gcode', 7, '"e1"'), 256, 256));
+    }
+
+    public function testCardsAreLeftAloneWhenThePictureWasStoredBefore(): void
+    {
+        $this->storeHolds(7, '"e1"');
+        $this->references->expects($this->never())->method('invalidateCache');
+
+        $this->provider($this->image())->getThumbnail($this->file('part.gcode', 7, '"e1"'), 256, 256);
+    }
+
     public function testAStoredThumbnailComesBeforeTheFilesOwn(): void
     {
         $this->storeHolds(7, '"e1"');
@@ -147,6 +185,49 @@ class ModelPreviewProviderTest extends TestCase
 
         $this->assertTrue($this->provider()->isAvailable($file));
         $this->assertSame($image, $this->provider($image)->getThumbnail($file, 256, 256));
+    }
+
+    /** Every visit to a folder asks for the previews that weren't there on the last */
+    public function testAModelTheServerCannotDrawIsNotReadAgainAtTheNextVisit(): void
+    {
+        $refused = [];
+        $this->thumbnails->method('get')->willReturn(null);
+        $this->thumbnails->method('noteRefusal')->willReturnCallback(static function (int $id, string $etag) use (&$refused): void {
+            $refused[] = [$id, $etag];
+        });
+        $this->thumbnails->method('isRefused')->willReturnCallback(static function (int $id, string $etag) use (&$refused): bool {
+            return in_array([$id, $etag], $refused, true);
+        });
+        $file = $this->file('part.stl', 7, '"e1"');
+        $file->method('getSize')->willReturn(16);
+        $file->expects($this->once())->method('fopen')->willReturnCallback(static fn () => fopen('data:,this is no model', 'rb'));
+
+        $this->assertNull($this->provider()->getThumbnail($file, 256, 256));
+        $this->assertNull($this->provider()->getThumbnail($file, 256, 256));
+        $this->assertSame([[7, '"e1"']], $refused);
+    }
+
+    public function testAModelNotDrawnForAnotherReasonIsTriedAgain(): void
+    {
+        $this->thumbnails->method('get')->willReturn(null);
+        $this->thumbnails->expects($this->never())->method('noteRefusal');
+        $file = $this->file('part.stl', 7, '"e1"');
+        $file->method('getSize')->willReturn(16);
+        $file->expects($this->exactly(2))->method('fopen')->willReturn(false);
+
+        $this->assertNull($this->provider()->getThumbnail($file, 256, 256));
+        $this->assertNull($this->provider()->getThumbnail($file, 256, 256));
+    }
+
+    public function testARefusalThatCannotBeKeptIsNoError(): void
+    {
+        $this->thumbnails->method('get')->willReturn(null);
+        $this->thumbnails->method('noteRefusal')->willThrowException(new \RuntimeException('read-only'));
+        $file = $this->file('part.stl', 7, '"e1"');
+        $file->method('getSize')->willReturn(16);
+        $file->method('fopen')->willReturn(fopen('data:,this is no model', 'rb'));
+
+        $this->assertNull($this->provider()->getThumbnail($file, 256, 256));
     }
 
     public function testAFilesOwnPictureComesBeforeADrawnOne(): void

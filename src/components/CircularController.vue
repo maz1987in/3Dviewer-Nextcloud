@@ -36,8 +36,9 @@
 					<div class="ring-hole" aria-hidden="true" />
 				</div>
 
-				<!-- Central cube gizmo (Three.js canvas is inserted here) -->
+				<!-- Central cube gizmo (Three.js canvas is inserted here); a drawing is not turned -->
 				<div
+					v-show="!panOnly"
 					ref="cubeContainerRef"
 					class="cube-container"
 					:style="cubeStyle"
@@ -66,6 +67,7 @@
 					class="rail-btn"
 					:class="{ active: !isPanningMode }"
 					:aria-pressed="String(!isPanningMode)"
+					:disabled="panOnly"
 					:aria-label="t('threedviewer', 'Rotate mode')"
 					:title="t('threedviewer', 'Rotate mode')"
 					@click.stop="setRotateMode">
@@ -165,8 +167,14 @@ export default {
 			type: Boolean,
 			default: true,
 		},
+
+		// What is open is a flat drawing, which the ring slides and nothing turns
+		panOnly: {
+			type: Boolean,
+			default: false,
+		},
 	},
-	emits: ['camera-rotate', 'camera-zoom', 'snap-to-view', 'position-changed', 'nudge-camera', 'cameraPan', 'testPan'],
+	emits: ['camera-rotate', 'camera-zoom', 'snap-to-view', 'position-changed', 'nudge-camera', 'cameraPan', 'testPan', 'recentre'],
 	setup(props, { emit }) {
 		// Refs
 		const controllerRef = ref(null)
@@ -434,10 +442,19 @@ export default {
 		const lastCubeDragPos = ref({ x: 0, y: 0 })
 		const hasCubeDragStarted = ref(false) // Track if actual drag movement has started
 
+		// Ends the page-wide listeners of the cube's drag
+		const cubeListeners = new AbortController()
+
 		const setupCubeClickHandler = () => {
 			if (!cubeRenderer.value) return
 
 			const canvas = cubeRenderer.value.domElement
+			// A listener left on the page keeps this component, and through it the viewer's
+			// scene and model, in memory
+			const { signal } = cubeListeners
+
+			// A new graphics context starts with an empty picture
+			canvas.addEventListener('webglcontextrestored', () => { drawnTurn = null })
 
 			// Handle mousedown - start drag or detect click
 			canvas.addEventListener('mousedown', (event) => {
@@ -531,8 +548,8 @@ export default {
 			}
 
 			// Add event listeners
-			document.addEventListener('mousemove', handleCubeDrag)
-			document.addEventListener('mouseup', handleCubeMouseUp)
+			document.addEventListener('mousemove', handleCubeDrag, { signal })
+			document.addEventListener('mouseup', handleCubeMouseUp, { signal })
 
 			// Touch support
 			canvas.addEventListener('touchstart', (event) => {
@@ -627,8 +644,8 @@ export default {
 				}
 			}
 
-			document.addEventListener('touchmove', handleCubeTouchMove, { passive: false })
-			document.addEventListener('touchend', handleCubeTouchEnd)
+			document.addEventListener('touchmove', handleCubeTouchMove, { passive: false, signal })
+			document.addEventListener('touchend', handleCubeTouchEnd, { signal })
 
 			logger.info('CircularController', 'Cube drag handler setup complete - VERSION 7.0 - NO SNAP')
 		}
@@ -651,14 +668,21 @@ export default {
 
 		/**
 		 * Animation loop for cube rendering
+		 *
+		 * The cube is drawn only when it has turned: the canvas keeps the last picture.
 		 */
+		let drawnTurn = null
 		const animate = () => {
 			animationFrameId.value = requestAnimationFrame(animate)
 
 			updateCubeOrientation()
 
 			if (cubeRenderer.value && cubeScene.value && cubeCamera.value) {
+				if (drawnTurn?.equals(cubeMesh.value.quaternion)) {
+					return
+				}
 				cubeRenderer.value.render(cubeScene.value, cubeCamera.value)
+				drawnTurn = cubeMesh.value.quaternion.clone()
 			}
 		}
 
@@ -699,6 +723,10 @@ export default {
 			isPanningMode.value = true
 			wakeFromIdle()
 		}
+
+		watch(() => props.panOnly, (panOnly) => {
+			isPanningMode.value = panOnly
+		}, { immediate: true })
 
 		/**
 		 * Arrow keys steer a focused ring.
@@ -1070,6 +1098,11 @@ export default {
 		 * Reset camera panning to original position
 		 */
 		const resetPanning = () => {
+			// Looking at another point from the same place would tilt a drawing
+			if (props.panOnly) {
+				emit('recentre')
+				return
+			}
 			if (props.mainCamera && props.mainControls) {
 				try {
 				// Only reset the target (panning) to center, keep camera distance and angle
@@ -1281,6 +1314,8 @@ export default {
 
 			if (cubeRenderer.value) {
 				cubeRenderer.value.dispose()
+				// Browsers allow only a few contexts, and free a dropped one late
+				cubeRenderer.value.forceContextLoss()
 				cubeRenderer.value = null
 			}
 
@@ -1301,6 +1336,7 @@ export default {
 			cubeCamera.value = null
 
 			// Remove event listeners
+			cubeListeners.abort()
 			document.removeEventListener('mousemove', handleMovementMove)
 			document.removeEventListener('mouseup', handleMovementEnd)
 			document.removeEventListener('touchmove', handleMovementTouchMove)

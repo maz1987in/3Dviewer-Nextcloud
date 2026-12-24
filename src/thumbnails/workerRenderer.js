@@ -16,9 +16,9 @@
 
 import { generateFilePath } from '@nextcloud/router'
 import { createThumbnailWorker } from './createThumbnailWorker.js'
-import { EmptyModelError, ThumbnailEnvironmentError, ThumbnailRefusedError, ThumbnailTimeoutError, ThumbnailTooLargeError } from './errors.js'
+import { EmptyModelError, ThumbnailEnvironmentError, ThumbnailIncompleteError, ThumbnailRefusedError, ThumbnailTimeoutError, ThumbnailTooLargeError, ThumbnailUnreadableError } from './errors.js'
 
-export { ThumbnailEnvironmentError, ThumbnailRefusedError, ThumbnailTimeoutError, ThumbnailTooLargeError }
+export { ThumbnailEnvironmentError, ThumbnailIncompleteError, ThumbnailRefusedError, ThumbnailTimeoutError, ThumbnailTooLargeError, ThumbnailUnreadableError }
 export { AMBIGUOUS_FORMATS, canRenderInBackground, isThumbnailFormat } from './formats.js'
 
 /**
@@ -54,7 +54,10 @@ function abortError() {
  * @throws {ThumbnailRefusedError} When the model named a URL outside the files it was handed
  * @throws {ThumbnailEnvironmentError} When the worker would not start, crashed, sent a
  *   message that could not be read, or could not render (WebGL); not the file's fault
- * @throws {Error} When the loader could not read the model, which is the file's fault
+ * @throws {ThumbnailTooLargeError} When the model is more than the worker parses or has room for
+ * @throws {ThumbnailUnreadableError} When its loader found the model damaged, or of a kind it does not read
+ * @throws {ThumbnailIncompleteError} When it names files that are not there
+ * @throws {Error} When loading it failed and the loader did not say why
  */
 export function renderInWorker(job, options = {}) {
 	return runInWorker(job, options, (data) => {
@@ -134,8 +137,12 @@ function runInWorker(job, { timeoutMs, signal } = {}, result) {
 				// The model named a file outside those it was handed: its doing, not the browser's
 				settle(reject, new ThumbnailRefusedError(data.error || 'The model named a file it was not given'))
 			} else if (data?.tooLarge) {
-				// Its XML is longer than the worker parses: the file's size, not the browser
+				// More than the worker parses or has room for: the file's size, not the browser
 				settle(reject, new ThumbnailTooLargeError(data.error || 'Model too large for a background thumbnail'))
+			} else if (data?.unreadable) {
+				settle(reject, new ThumbnailUnreadableError(data.error || 'The model could not be read'))
+			} else if (data?.missingFiles) {
+				settle(reject, new ThumbnailIncompleteError(data.error || 'Files the model names are missing', data.missingFiles))
 			} else if (data?.stage === 'render' || data?.stage === 'environment') {
 				// The model loaded and drawing it failed (WebGL in this browser), or a loader
 				// chunk could not be fetched: either way not the file's fault

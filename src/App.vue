@@ -13,7 +13,7 @@
 	<NcContent app-name="threedviewer">
 		<FileNavigation
 			ref="fileNavigation"
-			:selected-file-id="fileId"
+			:selected-file-id="openFileId"
 			:default-sort="defaultSort"
 			:restore-sort-state="handleRestoreSortState"
 			@select-file="onSelectFile"
@@ -22,6 +22,7 @@
 			@navigate-date="onNavigateDate"
 			@navigate-viewer="onNavigateViewer"
 			@navigate-all="onNavigateAll"
+			@list-refreshed="onListRefreshed"
 			@open-sample="onRequestSample" />
 		<NcAppContent>
 			<!-- File Browser View -->
@@ -36,7 +37,7 @@
 				:current-path="browserPath"
 				:current-type="browserType"
 				:current-date="browserDate"
-				:selected-file-id="fileId"
+				:selected-file-id="openFileId"
 				@select-file="onSelectFile"
 				@navigate-folder="onNavigateFolder"
 				@navigate-type="onNavigateType"
@@ -77,13 +78,14 @@
 					:shown-only="slicerShownOnly"
 					:chosenParts="slicerChosen"
 					:hold-model="holdModelForSlicer"
+					:exportUp="exportUp"
 					@close="showSlicerModal = false"
 					@success="onSlicerSuccess"
 					@error="onSlicerError" />
 
 				<!-- Minimal Top Bar -->
 				<MinimalTopBar
-					:model-name="filename"
+					:model-name="openFilename"
 					:is-loading="isLoading"
 					:fps="fps"
 					:show-performance="showPerformance"
@@ -114,6 +116,7 @@
 				<!-- Slide-Out Tool Panel -->
 				<SlideOutToolPanel
 					ref="toolsPanel"
+					:walk="walk"
 					@panel-opened="toolsPanelOpen = true"
 					@panel-closed="toolsPanelOpen = false"
 					:auto-rotate="autoRotate"
@@ -121,6 +124,7 @@
 					:grid="grid"
 					:axes="axes"
 					:wireframe="wireframe"
+					:edges="edges && edgesFit"
 					:model-loaded="modelLoaded"
 					:has-multiple-source-files="hasMultipleSourceFiles"
 					:performance-mode="performanceMode"
@@ -146,6 +150,7 @@
 					:point-cloud="pointCloud"
 					:splat="splat"
 					:drawing="drawing"
+					:sheets="modelMeta?.sheets ?? 0"
 					:parts-available="modelLoaded && !isGcodeModel"
 					:parts="partsApi"
 					:off-tools="offTools"
@@ -176,6 +181,8 @@
 					:render-mode="renderMode"
 					:exporting="exporting"
 					:can-save-export="canSaveExport"
+					:download-off="downloadOff"
+					:exportUp="exportUp"
 					:is-mobile="isMobile"
 					:cache-stats="cacheStats"
 					:custom-palette="customPalette"
@@ -193,6 +200,7 @@
 					@fit-to-view="onFitToView"
 					@toggle-auto-rotate="onToggleAutoRotate"
 					@toggle-projection="onToggleProjection"
+					@toggleWalk="onToggleWalk"
 					@copy-view-link="onCopyViewLink"
 					@copy-bookmark-link="onCopyBookmarkLink"
 					@copy-public-view-link="onCopyPublicViewLink"
@@ -200,6 +208,7 @@
 					@toggle-grid="grid = !grid"
 					@toggle-axes="axes = !axes"
 					@toggle-wireframe="onToggleWireframe"
+					@toggleEdges="onToggleEdges"
 					@toggle-measurement="onToggleMeasurement"
 					@toggle-annotation="onToggleAnnotation"
 					@toggle-comparison="onToggleComparison"
@@ -252,15 +261,18 @@
 				<!-- 3D Viewer -->
 				<ThreeViewer
 					v-if="prefsLoaded"
-					key="three-viewer"
+					:key="`three-viewer-${viewerKey}`"
+					:pushToast="pushToast"
 					ref="viewer"
 					:tools-panel-open="toolsPanelOpen"
+					:isMobile="isMobile"
 					:file-id="currentFileId"
 					:filename="currentFilename"
 					:dir="currentDir"
 					:show-grid="grid"
 					:show-axes="axes"
 					:wireframe="wireframe"
+					:edges="edges"
 					:background="background"
 					:gcode-color-mode="shownGcodeColorMode"
 					:gcode-single-color="gcodeSingleColor"
@@ -273,16 +285,19 @@
 					:zoom-speed="zoomSpeed"
 					:pan-speed="panSpeed"
 					:enable-damping="enableDamping"
-					:enable-shadows="enableShadows"
 					:enable-antialiasing="enableAntialiasing"
 					:enable-thumbnails="enableThumbnails"
 					:performance-mode="performanceMode"
+					@vue:mounted="onViewerMounted"
 					@measurement-active="measurementMode = $event"
+					@walkChanged="walk = $event"
 					@annotation-active="annotationMode = $event"
 					@comparison-active="comparisonMode = $event"
 					@print-check-active="printCheckActive = $event"
 					@model-loaded="onModelLoaded"
+					@cache-stats-changed="cacheStats = $event"
 					@view-applied="onViewApplied"
+					@edgesFitChanged="edgesFit = $event"
 					@point-cloud-changed="onPointCloudChanged"
 					@variant-changed="variants = $event"
 					@design-changed="scadDesign = $event"
@@ -290,6 +305,8 @@
 					@parts-ready="partsApi = $event"
 					@ar-path-changed="arPath = $event"
 					@export-save-changed="canSaveExport = $event"
+					@download-allowed-changed="downloadOff = !$event"
+					@exportUpChanged="exportUp = $event"
 					@ar-state-changed="arState = $event"
 					@vrStateChanged="webxrActive = $event"
 					@vrSupportChanged="webxrSupported = $event"
@@ -317,19 +334,28 @@ import { NcContent, NcAppContent } from '@nextcloud/vue'
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import axios from '@nextcloud/axios'
 import { generateUrl } from '@nextcloud/router'
-import { VIEWER_CONFIG, SLICER_SETTINGS } from './config/viewer-config.js'
+import { VIEWER_CONFIG, SLICER_SETTINGS, usableSettings } from './config/viewer-config.js'
 import { applyCacheConfig } from './utils/dependencyCache.js'
+import { refreshPlace } from './utils/browserPlace.js'
+import { edgesKind, readEdgesChoice, saveEdgesChoice } from './edges/edgesChoice.js'
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import { getCurrentUser } from '@nextcloud/auth'
 import { isPublicShare } from './composables/usePublicShare.js'
+import { savedThemeMode } from './composables/useTheme.js'
 import { canRecordVideo } from './utils/turntable.js'
 import { copyText } from './utils/clipboard.js'
 import { buildViewUrl, publicView } from './utils/viewLink.js'
 import { bookmarkParts } from './composables/useBookmarks.js'
 import { offToolsFor } from './utils/offTools.js'
+import { sheetsNote } from './drawings/sheetsNote.js'
 import { listLinkShares, modelPath, pickableShares } from './utils/linkShares.js'
 import { readInitialState } from './utils/initialState.js'
 import { toastMessage } from './utils/error-handler.js'
+
+// At this width the tools panel is a sheet along the bottom, and the cards fill the width
+function isPhoneWidth() {
+	return window.innerWidth <= 768
+}
 
 export default {
 	name: 'App',
@@ -362,6 +388,8 @@ export default {
 			currentFileId: initialFileId,
 			currentFilename: initialFilename,
 			currentDir: initialDir,
+			// Another one puts a new viewer on the page, as coming from the file browser does
+			viewerKey: 0,
 			defaultSort: 'viewer', // Always start in viewer mode regardless of prior preference
 			// File browser state
 			showFileBrowser: false, // Default to viewer, show browser only when navigating to folders/types/dates
@@ -386,10 +414,18 @@ export default {
 			// The wireframe this user chose, which is what gets saved: a view link can show
 			// the model in wireframe without making it their preference
 			ownWireframe: false,
+			// Whether CAD files and other files open with their edges drawn (edges/edgesChoice.js),
+			// and what a view link or a bookmark shows instead, for the file open now
+			edgesChoice: readEdgesChoice(),
+			viewEdges: null,
+			// False for a model too large for them
+			edgesFit: true,
 			background: '#f5f5f5',
 			autoRotate: false,
 			autoRotateSpeed: 2.0,
 			cameraType: 'perspective',
+			// Whether Walk is offered for what is open, and on (useWalk)
+			walk: { offered: false, active: false },
 			// Lighting
 			ambientLightIntensity: VIEWER_CONFIG.lighting.ambient.intensity,
 			directionalLightIntensity: VIEWER_CONFIG.lighting.directional.intensity,
@@ -398,7 +434,6 @@ export default {
 			panSpeed: VIEWER_CONFIG.interaction.panSpeed,
 			enableDamping: VIEWER_CONFIG.interaction.enableDamping,
 			// Performance
-			enableShadows: VIEWER_CONFIG.performance.enableShadows,
 			enableAntialiasing: VIEWER_CONFIG.performance.enableAntialiasing,
 			// Thumbnails
 			enableThumbnails: true,
@@ -457,7 +492,8 @@ export default {
 			fps: 0,
 			showPerformance: true,
 			showHelp: false,
-			isMobile: false,
+			// Known from the start, as the tools panel asks when it is mounted, before this is
+			isMobile: isPhoneWidth(),
 			showSlicerModal: false,
 			slicerPassthroughFormats: [...SLICER_SETTINGS.passthroughFormats],
 			slicerExportFormat: SLICER_SETTINGS.exportFormat,
@@ -516,6 +552,10 @@ export default {
 			exporting: false,
 			// Whether an export can be saved into the model's folder (ThreeViewer asks the server)
 			canSaveExport: false,
+			// Whether whoever shared the model turned downloading off (useDownloadAllowed)
+			downloadOff: false,
+			// Which way is up in files made for printing, as chosen in Print check
+			exportUp: 'y',
 			// WebXR
 			webxrSupported: false,
 			webxrActive: false,
@@ -526,8 +566,22 @@ export default {
 		}
 	},
 	computed: {
+		// The file open now, which the props name only until another one is picked
+		openFileId() {
+			return Number(this.currentFileId) || null
+		},
+
+		// Its name; a file picked in the app comes with its path
+		openFilename() {
+			return this.currentFilename?.split('/').pop() || null
+		},
+
 		isGcodeModel() {
 			return this.toolpath !== null
+		},
+
+		edges() {
+			return this.viewEdges ?? this.edgesChoice[edgesKind(this.currentFilename)]
 		},
 		// "By type" stays chosen for the next file, but shows the gradient in one that names no types
 		shownGcodeColorMode() {
@@ -564,7 +618,18 @@ export default {
 		},
 	},
 	watch: {
-		toolsPanelOpen() { this.loadPublicShares() },
+		toolsPanelOpen(open) {
+			this.loadPublicShares()
+			// The panel shows how much the companion cache holds
+			if (open) {
+				this.$refs.viewer?.updateCacheStats?.()
+			}
+		},
+		measurementMode(on) { this.makeRoomForTool(on) },
+		annotationMode(on) { this.makeRoomForTool(on) },
+		comparisonMode(on) { this.makeRoomForTool(on) },
+		printCheckActive(on) { this.makeRoomForTool(on) },
+		'walk.active': function(on) { this.makeRoomForTool(on) },
 		grid() { this.savePrefs() },
 		axes() { this.savePrefs() },
 		wireframe() { this.savePrefs() },
@@ -624,6 +689,10 @@ export default {
 			this.currentFileId = Number(window.__TEST_FILE_ID)
 		}
 
+		// Back and Forward go between the files opened here, the first one too
+		window.history.replaceState({ ...window.history.state, ...this.openFile() }, '')
+		window.addEventListener('popstate', this.onHistoryMove)
+
 		// Detect mobile device
 		this.detectMobile()
 		if (this.isMobile) {
@@ -649,17 +718,10 @@ export default {
 				this.gcodeSingleColor = savedColor
 			}
 		} catch (_) { /* ignore */ }
-
-		// Periodically update cache stats from viewer
-		this.cacheStatsInterval = setInterval(() => {
-			this.updateCacheStats()
-		}, 2000) // Update every 2 seconds (more responsive)
 	},
 	beforeUnmount() {
 		window.removeEventListener('resize', this.detectMobile)
-		if (this.cacheStatsInterval) {
-			clearInterval(this.cacheStatsInterval)
-		}
+		window.removeEventListener('popstate', this.onHistoryMove)
 	},
 	methods: {
 		parseFileId() {
@@ -708,7 +770,13 @@ export default {
 				clearTimeout(timeoutId)
 
 				if (response && response.data) {
-					const settings = response.data.settings || {}
+					const settings = usableSettings(response.data.settings || {})
+					// Set by every fit of the camera. The page offered them once: a saved pair would
+					// cut what is shown before the first fit, with no way left to change it
+					if (settings.camera) {
+						delete settings.camera.near
+						delete settings.camera.far
+					}
 
 					// Deep merge settings into VIEWER_CONFIG
 					this.deepMerge(VIEWER_CONFIG, settings)
@@ -727,9 +795,6 @@ export default {
 						if (typeof settings.animation.autoRotate.enabled === 'boolean') this.autoRotate = settings.animation.autoRotate.enabled
 						if (typeof settings.animation.autoRotate.speed === 'number') this.autoRotateSpeed = settings.animation.autoRotate.speed
 					}
-					if (settings.theme && settings.theme.mode) {
-						this.themeMode = settings.theme.mode
-					}
 					// Lighting
 					if (settings.lighting) {
 						if (settings.lighting.ambient && typeof settings.lighting.ambient.intensity === 'number') {
@@ -745,7 +810,6 @@ export default {
 						if (typeof settings.interaction.enableDamping === 'boolean') this.enableDamping = settings.interaction.enableDamping
 					}
 					if (settings.performance) {
-						if (typeof settings.performance.enableShadows === 'boolean') this.enableShadows = settings.performance.enableShadows
 						if (typeof settings.performance.enableAntialiasing === 'boolean') this.enableAntialiasing = settings.performance.enableAntialiasing
 					}
 					if (settings.thumbnails) {
@@ -763,6 +827,8 @@ export default {
 			} catch (e) {
 				console.error('App: Failed to load settings', e)
 			} finally {
+				// What the viewer opens in, which may not be the setting's
+				this.themeMode = savedThemeMode()
 				this.prefsLoaded = true
 			}
 		},
@@ -820,41 +886,42 @@ export default {
 		 * @return {boolean} Whether that tool is off for what is open
 		 */
 		isOff(key) {
-			return this.offTools.includes(key)
+			return this.offTools.includes(key) || (key === 'export' && this.downloadOff)
 		},
 
 		/**
 		 * A tool left on from the previous model is closed when it is off for this one: its
 		 * switch is gated now, so it could not be turned off, and a measurement or a note
-		 * would go on picking points on a splat's renderer. Shading is left as it is: it
-		 * changes nothing on a scan or a splat, and is the person's own for the next mesh.
+		 * would go on picking points on a splat's renderer. The viewer is asked what is on, as
+		 * these only toggle: a copy of it left behind would switch a tool on. Shading is left as
+		 * it is: it changes nothing on a scan or a splat, and is the person's own for the next mesh.
 		 */
 		closeOffTools() {
 			const viewer = this.$refs.viewer
 			if (!viewer) {
 				return
 			}
-			if (this.isOff('measure') && this.measurementMode) {
+			if (this.isOff('measure') && viewer.measurementActive) {
 				viewer.toggleMeasurementMode?.()
 			}
-			if (this.isOff('notes') && this.annotationMode) {
+			if (this.isOff('notes') && viewer.annotationActive) {
 				viewer.toggleAnnotationMode?.()
 			}
-			if (this.isOff('compare') && this.comparisonMode) {
+			if (this.isOff('compare') && viewer.isComparisonMode) {
 				viewer.toggleComparisonMode?.()
 			}
-			if (this.isOff('printCheck') && this.printCheckActive) {
+			if (this.isOff('printCheck') && viewer.printCheckActive) {
 				viewer.togglePrintCheck?.()
 			}
-			if (this.isOff('crossSection') && this.clippingActive && viewer.clippingPlane) {
+			if (this.isOff('crossSection') && viewer.clippingPlane?.isActive.value) {
 				viewer.clippingPlane.toggle()
-				this.clippingActive = viewer.clippingPlane.isActive.value ?? viewer.clippingPlane.isActive
+				this.clippingActive = false
 			}
-			if (this.isOff('transform') && this.transformGizmoActive && viewer.transformGizmo) {
+			if (this.isOff('transform') && viewer.transformGizmo?.isActive.value) {
 				viewer.toggleTransformGizmo()
-				this.transformGizmoActive = viewer.transformGizmo.isActive.value ?? viewer.transformGizmo.isActive
+				this.transformGizmoActive = false
 			}
-			if (this.isOff('exploded') && this.explodedViewActive && viewer.explodedView) {
+			if (this.isOff('exploded') && viewer.explodedView?.isActive.value) {
 				viewer.explodedView.toggle()
 				this.updateAnimationState()
 			}
@@ -866,17 +933,69 @@ export default {
 			this.wireframe = !this.wireframe
 			this.ownWireframe = this.wireframe
 		},
+
+		onToggleEdges() {
+			if (this.isOff('shading')) {
+				return
+			}
+			if (!this.edgesFit) {
+				this.pushToast({ type: 'info', title: this.t('threedviewer', 'Edges'), message: this.t('threedviewer', 'This model is too large for its edges to be drawn.') })
+				return
+			}
+			this.edgesChoice = { ...this.edgesChoice, [edgesKind(this.currentFilename)]: !this.edges }
+			this.viewEdges = null
+			saveEdgesChoice(this.edgesChoice)
+		},
 		/**
 		 * A view link has been applied to the viewer: copy what it set into the state the
 		 * tools panel reads. None of it is saved as this user's preference.
 		 *
-		 * @param {{wireframe: (boolean|undefined), projection: string}} applied - what only the app can set
+		 * @param {{wireframe: (boolean|undefined), edges: (boolean|undefined), projection: string}} applied - what only the app can set
 		 */
-		onViewApplied({ wireframe, projection }) {
-			const viewer = this.$refs.viewer
-			if (!viewer) return
+		onViewApplied({ wireframe, edges, projection }) {
+			if (!this.$refs.viewer) {
+				return
+			}
 			if (wireframe !== undefined) this.wireframe = wireframe
+			if (edges !== undefined) {
+				this.viewEdges = edges
+			}
 			this.cameraType = projection
+			this.copyTools()
+		},
+
+		/**
+		 * A viewer has come on the page, with no model in it yet and its tools as they start:
+		 * another file has a new one. What the tools panel shows of the last one goes with it.
+		 */
+		onViewerMounted() {
+			const viewer = this.$refs.viewer
+			Object.assign(this, {
+				modelLoaded: false,
+				pointCloud: null,
+				splat: null,
+				drawing: false,
+				toolpath: null,
+				variants: null,
+				scadDesign: null,
+				viewEdges: null,
+				edgesFit: true,
+				partsApi: null,
+				arPath: null,
+				arState: 'idle',
+				offTools: [],
+				measurementMode: viewer.measurementActive,
+				annotationMode: viewer.annotationActive,
+				comparisonMode: viewer.isComparisonMode,
+				printCheckActive: viewer.printCheckActive,
+				cameraType: viewer.cameraType,
+			})
+			this.copyTools()
+		},
+
+		/** Copy how the viewer's tools are set into the state the tools panel reads. */
+		copyTools() {
+			const viewer = this.$refs.viewer
 			this.renderMode = viewer.renderMode.mode.value
 			this.lightingPreset = viewer.lightingPresets.currentPreset.value
 			const clip = viewer.clippingPlane
@@ -902,6 +1021,22 @@ export default {
 				this.cameraType = this.$refs.viewer.cameraType
 			}
 		},
+
+		/** Walk needs the camera to itself, in perspective: what else uses it is turned off first. */
+		onToggleWalk() {
+			if (!this.walk.active) {
+				if (this.autoRotate) {
+					this.onToggleAutoRotate()
+				}
+				if (this.cameraType === 'orthographic') {
+					this.onToggleProjection()
+				}
+				if (this.transformGizmoActive) {
+					this.onToggleTransformGizmo()
+				}
+			}
+			this.$refs.viewer?.toggleWalk?.()
+		},
 		/**
 		 * Copy a link that reopens this file as it is shown now (utils/viewLink.js).
 		 */
@@ -922,6 +1057,8 @@ export default {
 			const view = bookmark && viewer?.getViewState?.({
 				position: [bookmark.camera.x, bookmark.camera.y, bookmark.camera.z],
 				target: [bookmark.target.x, bookmark.target.y, bookmark.target.z],
+				zoom: bookmark.zoom,
+				projection: bookmark.projection,
 			})
 			// And its parts, when it was saved on this file
 			const parts = bookmark && bookmarkParts(bookmark, this.currentFileId)
@@ -1052,6 +1189,8 @@ export default {
 		},
 
 		onRecordTurntable() {
+			// A video as large as the window is of all of it, not of the part above the tools panel
+			this.makeRoomForTool(true)
 			this.$refs.viewer?.openTurntable?.()
 		},
 
@@ -1128,6 +1267,20 @@ export default {
 		onToggleStats() {
 		// Toggle the model statistics panel
 			this.$refs.viewer?.toggleModelStats?.()
+			this.makeRoomForTool(this.$refs.viewer?.showModelStats)
+		},
+
+		// A tool that started has a card or buttons of its own, over the model. On a phone the
+		// tools panel takes the room for them, so it goes; beside them, it stays.
+		makeRoomForTool(started) {
+			if (started && this.isMobile) {
+				// The row that was pressed goes with the panel. Before the card is there, as Print
+				// check gives focus back to what had it then
+				if (document.activeElement?.closest('.slide-out-panel')) {
+					document.querySelector('.tools-btn')?.focus()
+				}
+				this.$refs.toolsPanel?.closePanel()
+			}
 		},
 
 		async onExportModel(format, { save = false, shownOnly = false, chosenOnly = false, eachFile = false } = {}) {
@@ -1205,8 +1358,8 @@ export default {
 			// Show success toast
 			this.pushToast({
 				message: method === 'url-scheme'
-					? 'Model sent to slicer'
-					: 'STL downloaded successfully',
+					? this.t('threedviewer', 'Model sent to the slicer')
+					: this.t('threedviewer', 'File downloaded'),
 				type: 'success',
 				duration: 3000,
 			})
@@ -1321,20 +1474,7 @@ export default {
 				this.animationCurrentTime = viewer.animationCurrentTime?.value ?? viewer.animationCurrentTime ?? 0
 			}
 		},
-		async updateCacheStats() {
-			// Sync cache stats from viewer
-			if (this.$refs.viewer?.cacheStats) {
-				// Get fresh stats from viewer (it updates them)
-				if (typeof this.$refs.viewer.updateCacheStats === 'function') {
-					await this.$refs.viewer.updateCacheStats()
-				}
-				// Then sync the updated stats
-				if (this.$refs.viewer.cacheStats) {
-					this.cacheStats = { ...this.$refs.viewer.cacheStats }
-				}
-			}
-		},
-		async onModelLoaded(meta) {
+		onModelLoaded(meta) {
 			this.modelMeta = meta
 			this.pointCloud = meta.pointCloud ?? null
 			this.splat = meta.splat ?? null
@@ -1360,8 +1500,6 @@ export default {
 			this.toolpath = meta.toolpath ?? null
 			this.variants = meta.variants ?? null
 
-			// Update cache stats immediately after model loads (files may have been cached)
-			await this.updateCacheStats()
 			// Sync animation presets from viewer
 			if (this.$refs.viewer?.animationPresets) {
 				this.animationPresets = this.$refs.viewer.animationPresets
@@ -1372,7 +1510,12 @@ export default {
 			this.$nextTick(() => {
 				this.updateAnimationState()
 			})
-			this.pushToast({ type: 'success', title: this.tSuccessTitle(), message: this.tLoadedMessage(meta.filename) })
+			if (meta.fileId !== 'demo') {
+				// Said here as well: the tools panel may be closed. Longer up, as there is more to read
+				const sheets = sheetsNote(meta.sheets)
+				const loaded = this.tLoadedMessage(meta.filename)
+				this.pushToast({ type: 'success', title: this.tSuccessTitle(), message: sheets ? `${loaded}\n${sheets}` : loaded, timeout: sheets ? 8000 : null })
+			}
 		},
 		onAnimationsInitialized(data) {
 			this.hasAnimations = data.hasAnimations || false
@@ -1417,6 +1560,44 @@ export default {
 			this.isLoading = false
 			this.modelLoaded = false
 		},
+		/**
+		 * @return {{fileId: ?(number|string), filename: ?string, dir: ?string}} The file open now, or
+		 *   none, as its place in the history holds it
+		 */
+		openFile() {
+			return { fileId: this.currentFileId, filename: this.currentFilename, dir: this.currentDir }
+		},
+
+		/**
+		 * @param {{fileId: ?(number|string), filename: ?string, dir: ?string}} file - What the viewer shows from now on
+		 */
+		showFile({ fileId, filename, dir }) {
+			this.currentFileId = fileId
+			this.currentFilename = filename
+			this.currentDir = dir
+			// Switch to viewer mode
+			this.showFileBrowser = false
+			this.$refs.fileNavigation?.setActiveSort('viewer')
+		},
+
+		/**
+		 * Back or Forward was pressed: the address is that place's already, and its file is shown.
+		 *
+		 * @param {PopStateEvent} event - With what was kept for the place
+		 */
+		onHistoryMove({ state }) {
+			// A place just made by a link within the page, such as Nextcloud's "Skip to main
+			// content", holds nothing: Back to it later has to find the file open now
+			if (!state || !('fileId' in state)) {
+				window.history.replaceState({ ...state, ...this.openFile() }, '')
+				return
+			}
+			if (this.showFileBrowser || String(state.fileId) !== String(this.currentFileId)) {
+				this.viewerKey++
+				this.showFile(state)
+			}
+		},
+
 		onSelectFile(file) {
 			// Load file in the same viewer area (no page reload)
 			if (file && file.id) {
@@ -1425,18 +1606,14 @@ export default {
 					this.saveBrowserStateSnapshot()
 				}
 
-				this.currentFileId = file.id
+				const isAnother = String(file.id) !== String(this.currentFileId)
 				// Use path from backend response (formatFileIndex returns 'path' and 'folder_path')
-				this.currentFilename = file.path || file.name || null
-				this.currentDir = file.folder_path || null
-
-				// Switch to viewer mode
-				this.showFileBrowser = false
-				this.$refs.fileNavigation?.setActiveSort('viewer')
+				this.showFile({ fileId: file.id, filename: file.path || file.name || null, dir: file.folder_path || null })
 
 				// Update URL without page reload using history API
-				const url = generateUrl(`/apps/threedviewer/f/${file.id}`)
-				window.history.pushState({ fileId: file.id }, '', url)
+				if (isAnother) {
+					window.history.pushState(this.openFile(), '', generateUrl(`/apps/threedviewer/f/${file.id}`))
+				}
 
 				// Save selected file ID to config
 				this.saveSelectedFileId(file.id)
@@ -1500,14 +1677,8 @@ export default {
 			this.lastSortState = null
 		},
 		onNavigateViewer() {
-			// Switch to viewer mode - hide file browser and show 3D viewer in default/empty state
+			// Hide the file browser; the viewer shows the file that is open, as it did before, or none
 			this.showFileBrowser = false
-			this.currentFileId = null
-			this.currentFilename = null
-			this.currentDir = null
-			this.selectedFileId = null
-			// Update URL to remove file ID and show default viewer
-			window.history.pushState({}, '', generateUrl('/apps/threedviewer/'))
 		},
 		onNavigateAll(data) {
 			if (data.resetState) {
@@ -1527,8 +1698,8 @@ export default {
 				this.browserTypes = null
 				this.browserDates = null
 			} else {
-				// Show folders/types/dates structure, not files
-				this.browserFiles = []
+				// Show folders/types/dates structure, and the files in no folder: the home's own
+				this.browserFiles = Array.isArray(data.files) ? data.files : []
 				// If folders/types/dates are not provided OR this is from a breadcrumb click,
 				// trigger FileNavigation to reload
 				// This happens when navigating from breadcrumb click in FileBrowser
@@ -1547,6 +1718,27 @@ export default {
 				}
 			}
 			this.saveBrowserStateSnapshot()
+		},
+		// The server found changes others made: the same place, with what is in it now. While
+		// a model is open, only what going back to the browser will show
+		onListRefreshed(list) {
+			if (this.lastSortState?.sort !== list.sort) {
+				return
+			}
+			const place = refreshPlace(this.lastSortState, list)
+			this.lastSortState = place
+			if (this.showFileBrowser && this.browserSort === list.sort) {
+				this.browserPath = place.browserPath
+				this.browserType = place.browserType
+				// Left alone where it stays: the browser clears its search for another one
+				if (!place.browserDate) {
+					this.browserDate = null
+				}
+				this.browserFolders = place.browserFolders
+				this.browserFiles = place.browserFiles
+				this.browserTypes = place.browserTypes
+				this.browserDates = place.browserDates
+			}
 		},
 		saveBrowserStateSnapshot() {
 			if (!this.showFileBrowser || !this.browserSort) {
@@ -1636,7 +1828,7 @@ export default {
 		},
 		detectMobile() {
 			const wasMobile = this.isMobile
-			this.isMobile = window.innerWidth <= 768
+			this.isMobile = isPhoneWidth()
 			if (this.isMobile && !wasMobile) {
 				this.showController = false
 			}
@@ -1848,11 +2040,11 @@ export default {
 		// Bookmarks
 		onAddBookmark() {
 			if (this.$refs.viewer?.bookmarksComposable) {
-				const name = `View ${(this.bookmarksList.length || 0) + 1}`
-				this.$refs.viewer.bookmarksComposable.addBookmark(name, {
+				this.$refs.viewer.bookmarksComposable.addBookmark(null, {
 					grid: this.grid,
 					axes: this.axes,
 					wireframe: this.wireframe,
+					edges: this.edges,
 					backgroundColor: this.background,
 				}, {
 					fileId: this.currentFileId,
@@ -1872,12 +2064,17 @@ export default {
 					this.partsApi?.showAll()
 				}
 				const display = this.$refs.viewer.bookmarksComposable.loadBookmark(index)
+				this.cameraType = this.$refs.viewer.cameraType
 				if (display) {
 					if (display.grid !== undefined) this.grid = display.grid
 					if (display.axes !== undefined) this.axes = display.axes
 					if (display.wireframe !== undefined) {
 						this.wireframe = display.wireframe
 						this.ownWireframe = display.wireframe
+					}
+					// Shown, and not chosen: a bookmark is kept for every file, CAD or not
+					if (display.edges !== undefined) {
+						this.viewEdges = display.edges
 					}
 					if (display.backgroundColor) this.background = display.backgroundColor
 				}

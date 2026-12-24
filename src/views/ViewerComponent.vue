@@ -1,6 +1,23 @@
 <template>
 	<div class="threedviewer-wrapper" :class="{ 'showing-progress': loadingProgress?.show, 'is-embed': embed }">
-		<canvas ref="canvas" class="threedviewer-canvas" />
+		<!-- One canvas per load: a canvas whose WebGL context was given up never gets another -->
+		<canvas
+			:key="loadSerial"
+			ref="canvas"
+			class="threedviewer-canvas"
+			:class="{ 'has-keys': keysSteer }"
+			:tabindex="hasLoaded ? 0 : null"
+			:role="hasLoaded ? 'application' : null"
+			:aria-label="hasLoaded ? `${effectiveFilename.split('/').pop()}. ${keysHelp}` : null"
+			@focus="onCanvasFocus"
+			@blur="keysSteer = false"
+			@keydown="onCanvasKey" />
+
+		<!-- The keys, for whoever came to the picture with them; a screen reader has them in its name.
+			Or how the wheel zooms, once it scrolled the page around a frame -->
+		<p v-if="keysSteer || wheelHint" class="viewer-hint" aria-hidden="true">
+			{{ keysSteer ? keysHelp : wheelHint }}
+		</p>
 
 		<!-- Progress bar for loading states -->
 		<div v-if="loadingProgress?.show" class="threedviewer-progress">
@@ -56,7 +73,7 @@
 					<p>{{ t('threedviewer', 'Some textures may not load in this preview. For full texture support, open the model in the main 3D Viewer.') }}</p>
 				</div>
 				<NcButton
-					v-if="!isPublic"
+					v-if="offersFullViewer"
 					variant="primary"
 					class="texture-warning-button"
 					:title="t('threedviewer', 'Open this model in the 3D Viewer app, in a new tab')"
@@ -71,7 +88,7 @@
 
 		<!-- Open in full viewer button -->
 		<NcButton
-			v-if="hasLoaded && !showTextureWarning && !isPublic"
+			v-if="hasLoaded && !showTextureWarning && offersFullViewer"
 			variant="secondary"
 			class="open-in-app-button"
 			:title="t('threedviewer', 'Open this model in the 3D Viewer app, in a new tab')"
@@ -169,7 +186,7 @@
 				<ViewerIcon name="statistics" :size="18" />
 			</button>
 			<button
-				v-if="!embed"
+				v-if="!embed && !version"
 				class="viewer-action-btn"
 				:aria-label="t('threedviewer', 'Copy link to this view')"
 				:title="t('threedviewer', 'Copy link to this view')"
@@ -182,13 +199,25 @@
 
 		<!--
 			A view link that hides some parts says so: this viewer has no Parts panel to show
-			what is hidden, so the note is the way back to the whole model.
+			what is hidden, so the note is the way back to the whole model. A drawing says that
+			it has sheets as well, so that a title block isn't looked for in vain.
 		-->
-		<div v-if="hasLoaded && partsHidden" class="viewer-parts-note" role="status">
-			<span>{{ t('threedviewer', 'Some parts are hidden in this view') }}</span>
-			<button type="button" class="viewer-parts-show-all" @click.prevent="showAllParts">
-				{{ t('threedviewer', 'Show all') }}
-			</button>
+		<div class="viewer-notes">
+			<div v-if="hasLoaded && partsHidden" class="viewer-parts-note" role="status">
+				<span>{{ t('threedviewer', 'Some parts are hidden in this view') }}</span>
+				<button type="button" class="viewer-parts-show-all" @click.prevent="showAllParts">
+					{{ t('threedviewer', 'Show all') }}
+				</button>
+			</div>
+			<div v-if="hasLoaded && sheetsNote && !sheetsNoteDismissed" class="viewer-sheets-note" role="status">
+				<span>{{ sheetsNote }}</span>
+				<button type="button"
+					class="viewer-note-dismiss"
+					:aria-label="t('threedviewer', 'Dismiss')"
+					@click.prevent="sheetsNoteDismissed = true">
+					<ViewerIcon name="close" :size="16" />
+				</button>
+			</div>
 		</div>
 
 		<!--
@@ -254,8 +283,11 @@
 			</template>
 			<div class="stats-row">
 				<span class="stats-label">{{ t('threedviewer', 'Size') }}</span>
-				<span class="stats-value">{{ sizeText }}</span>
+				<span class="stats-value"><bdi dir="ltr">{{ sizeText }}</bdi></span>
 			</div>
+			<p class="stats-note">
+				{{ sizeNote }}
+			</p>
 		</div>
 	</div>
 </template>
@@ -267,6 +299,8 @@ import '../css/design-system.css'
 import ViewerIcon from '../components/ViewerIcon.vue'
 import VariantSelect from '../components/VariantSelect.vue'
 import { useScadDesign } from '../composables/useScadDesign.js'
+import { reportOf } from '../openscad/designs.js'
+import { problemsToast } from '../openscad/problemsToast.js'
 import { NcProgressBar, NcButton } from '@nextcloud/vue'
 import { generateUrl } from '@nextcloud/router'
 import { buildFileUrl, getPublicShareContext, isPublicShare, mayDownload } from '../composables/usePublicShare.js'
@@ -279,32 +313,47 @@ import { useCamera } from '../composables/useCamera.js'
 import { useAnimation } from '../composables/useAnimation.js'
 import { awaitStatusBeforeDownload, scheduleCapture } from '../thumbnails/captureFromViewer.js'
 import { useScreenshot } from '../composables/useScreenshot.js'
+import { useModelEdges } from '../composables/useModelEdges.js'
+import { edgesKind, readEdgesChoice } from '../edges/edgesChoice.js'
+import { LIGHT_EDGE_LIMITS } from '../edges/limits.js'
 import { logger } from '../utils/logger.js'
 import { createErrorState, downloadError, graphicsError, isModelError, outOfMemory } from '../utils/error-handler.js'
 import { computeCameraFit } from '../thumbnails/cameraFit.js'
-import { isFlatDrawing } from '../drawings/drawing.js'
+import { isDrafting, isFlatDrawing, sheetsNotShown } from '../drawings/drawing.js'
+import { steerAsDrawing, steerAsModel, stopGliding } from '../drawings/drawingControls.js'
+import { sheetsNote } from '../drawings/sheetsNote.js'
+import { downloadVersion, versionOf } from '../utils/openedVersion.js'
 import { buildViewUrl, cameraFromScene, cameraToScene, isUsableCamera, takeViewFromUrl, viewerLinkBase } from '../utils/viewLink.js'
 import { copyText } from '../utils/clipboard.js'
 import { showVariant, variantMaterials, variantsOf } from '../utils/materialVariants.js'
 import { createMetalReflections } from '../utils/metalReflections.js'
+import { createIdleDrawing } from '../utils/idleDrawing.js'
 import { createFileSettingsApi } from '../utils/fileSettingsApi.js'
 import { isScanExtension } from '../pointclouds/scanExtensions.js'
 import { isSplatExtension } from '../splats/splatExtensions.js'
 import { disposeObject } from '../utils/three-utils.js'
 import { disposeSplat } from '../splats/disposeSplat.js'
+import { sidesOf, sizeNote } from '../utils/sizeOrder.js'
+import { steerByKey } from '../utils/viewKeys.js'
+import { shareScrolling, shareSwipes } from '../utils/framedScrolling.js'
 import { defaultDisplayUnit, displayLengthFactor, isUnitChangeable, millimetresPerFileUnit, millimetresPerUnit } from '../utils/sourceUnits.js'
+import { displayCount, displayNumber } from '../utils/displayNumber.js'
 import { MULTI_FILE_FORMATS, VIEWER_CONFIG } from '../config/viewer-config.js'
 import { useViewInAR } from '../composables/useViewInAR.js'
 import { AR_PATH, arButtonLabel, isArBusy, lightViewerOffersAr } from '../utils/viewInAr.js'
 import { offToolsFor } from '../utils/offTools.js'
 import { skippedFilesToast } from '../utils/skippedFilesToast.js'
 import { missingFilesToast } from '../utils/missingFilesToast.js'
+import { leftOutToast } from '../utils/leftOutToast.js'
+import { applyPreviewSettings } from '../utils/previewSettings.js'
 
 // Only an OpenSCAD design with settings needs these, so they load with the first one
 const ScadControls = defineAsyncComponent(() => import('../components/ScadControls.vue'))
 
 /** How long a View in AR message stays, in ms; an error stays longer, to be read */
 const AR_MESSAGE_MS = { status: 6000, alert: 10000 }
+
+const inMegabytes = (bytes) => `${displayNumber(Math.round(bytes / 1024 / 1024 * 10) / 10)} MB`
 
 export default {
 	name: 'ViewerComponent',
@@ -321,6 +370,12 @@ export default {
 		davPath: {
 			type: String,
 			required: true,
+		},
+
+		// Its WebDAV address, which the Viewer app of Nextcloud 33-35 gives a version
+		source: {
+			type: String,
+			default: '',
 		},
 		filename: {
 			type: String,
@@ -380,6 +435,7 @@ export default {
 			cameraComposable,
 			animationComposable,
 			screenshotComposable,
+			modelEdges: useModelEdges({ limits: LIGHT_EDGE_LIMITS }),
 			viewInAR,
 			arPath: viewInAR.path,
 			arState: viewInAR.state,
@@ -390,6 +446,8 @@ export default {
 		return {
 			// The model a view link's camera is held relative to (utils/viewLink.js)
 			linkModel: null,
+			// Whether a view link shows the model with its edges; null where none says
+			linkEdges: null,
 			// The looks the model comes in (utils/materialVariants.js), null when it has one only
 			variants: null,
 			// Whether an OpenSCAD design's settings show, and whether it may be downloaded as an STL
@@ -399,6 +457,7 @@ export default {
 			partsHidden: false,
 			linkParts: null,
 			showLinkedParts: null,
+			sheetsNoteDismissed: false,
 			linkCopied: false,
 			linkStatus: '',
 			scene: null,
@@ -419,7 +478,11 @@ export default {
 			loadFailure: null,
 			// Counts initViewer runs: a load that is no longer the latest reports nothing
 			loadSerial: 0,
-			loadingCancelled: false, // Flag to cancel ongoing loads
+			// The picture was reached with the keyboard, whose arrows then steer it
+			keysSteer: false,
+			wheelHint: null, // How the wheel zooms in a frame, for a moment; '' once it was said
+			// Where the file of the earlier version shown is (utils/openedVersion.js), else ''
+			versionPath: '',
 			animationFrameId: null, // Track animation frame for cleanup
 			cleanupTimeoutId: null, // Track cleanup timeout for proper disposal
 			internalFilesList: [], // Store files list for Viewer API
@@ -427,12 +490,14 @@ export default {
 			cspErrorListener: null, // Listener for CSP errors
 			sizeObserver: null, // Follows the room the picture has
 			fittedAt: null, // Where the last fit put the camera
+			fittedBox: null, // The box of the model it framed
 			lastAnimationTime: 0, // Track time for animation delta
 			// Animation state (for reactivity in Options API)
 			hasAnimations: false,
 			isAnimationPlaying: false,
 			// Thumbnail setting
 			enableThumbnails: true, // Default to enabled
+			savedSettings: null, // The user's own, once they arrive (previewSettings.js)
 			// Stats panel
 			showStats: false,
 			modelStats: null,
@@ -467,9 +532,23 @@ export default {
 			const root = this.linkModel
 			const display = VIEWER_CONFIG.measurement.unitScales[defaultDisplayUnit(name, root, this.chosenUnit)]
 			const factor = displayLengthFactor(display, millimetresPerUnit(name, root, this.chosenUnit), millimetresPerFileUnit(name, root, this.chosenUnit))
-			const fmt = (v) => v < 0.01 ? v.toExponential(1) : v.toFixed(2)
-			const { x, y, z } = this.modelSize
-			return `${fmt(x * factor)} × ${fmt(y * factor)} × ${fmt(z * factor)} ${display.suffix}`
+			const fmt = (v) => displayNumber(v < 0.01 ? v.toExponential(1) : v.toFixed(2))
+			return `${sidesOf(this.modelSize, isFlatDrawing(root)).map((side) => fmt(side * factor)).join(' × ')} ${display.suffix}`
+		},
+
+		keysHelp() {
+			return isFlatDrawing(this.linkModel)
+				? this.t('threedviewer', 'Arrow keys move the drawing, + and - zoom, and Home shows all of it.')
+				: this.t('threedviewer', 'Arrow keys turn the model, Shift and the arrow keys move it, + and - zoom, and Home shows all of it.')
+		},
+
+		/** Which number is which, and where the unit comes from */
+		sizeNote() {
+			const name = this.effectiveFilename
+			const root = this.linkModel
+			const display = VIEWER_CONFIG.measurement.unitScales[defaultDisplayUnit(name, root, this.chosenUnit)]
+			const assumed = this.chosenUnit ? 'chosen' : 'default'
+			return sizeNote(isUnitChangeable(name, root) ? assumed : 'file', isFlatDrawing(root), display.suffix)
 		},
 
 		/**
@@ -478,6 +557,26 @@ export default {
 		 */
 		isPublic() {
 			return isPublicShare()
+		},
+
+		/** The earlier version this is (utils/openedVersion.js), null for the file as it is now */
+		version() {
+			return versionOf({ source: this.source, davPath: this.davPath, filename: this.filename })
+		},
+
+		/** The file's settings are saved for its id, which a version may not be given with */
+		settingsFileId() {
+			return this.fileid || this.version?.fileId || getPublicShareContext()?.fileId
+		},
+
+		/** The full viewer opens the file as it is now, so an earlier version has no way there */
+		offersFullViewer() {
+			return !this.isPublic && !this.version
+		},
+
+		/** The file's path, where this viewer was given one; an earlier version's is not it */
+		filePath() {
+			return this.versionPath || this.filename || ''
 		},
 
 		/**
@@ -497,6 +596,11 @@ export default {
 		arOff() {
 			const data = this.linkModel?.userData
 			return offToolsFor({ pointCloud: data?.tdvPointCloud, splat: data?.tdvSplat, drawing: isFlatDrawing(this.linkModel) }).includes('ar')
+		},
+
+		/** What there is to say of a drawing's sheets, if it has any that aren't shown */
+		sheetsNote() {
+			return sheetsNote(sheetsNotShown(this.linkModel))
 		},
 
 		arBusy() {
@@ -521,7 +625,7 @@ export default {
 		 * prefer that whenever the passed-in prop has no usable extension.
 		 */
 		effectiveFilename() {
-			const own = this.filename || ''
+			const own = this.filePath
 			if (own.includes('.')) {
 				return own
 			}
@@ -565,21 +669,25 @@ export default {
 				// Component became active - start loading
 				logger.info('ViewerComponent', 'Instance activated via prop, starting load', { filename: this.filename })
 				this.isActive = true
-				this.loadingCancelled = false
 				this.$emit('update:loaded', false)
 				this.initViewer()
 			} else if (newActive && !oldActive && this.settled) {
 				// Component became active but already loaded, or known not to open (its message
-				// stays: the viewer is not started twice on one canvas) - ensure progress is hidden
+				// stays) - ensure progress is hidden
 				logger.info('ViewerComponent', 'Instance activated, already loaded', { filename: this.filename })
 				this.isActive = true
 				this.updateProgress(false)
+				this.resumeDrawing()
 				this.$emit('update:loaded', true)
 			} else if (!newActive && oldActive) {
-				// Component became inactive - cancel loading if in progress
+				// Component became inactive - cancel loading if in progress, and stop drawing what
+				// nobody sees: the Viewer keeps it beside the one shown
 				logger.info('ViewerComponent', 'Instance deactivated, cancelling load', { filename: this.filename })
-				this.loadingCancelled = true
+				if (!this.settled) {
+					this.loadController?.abort()
+				}
 				this.isActive = false
+				this.pauseDrawing()
 			}
 		},
 		// Watch for file changes when navigating in Viewer
@@ -588,7 +696,16 @@ export default {
 				logger.info('ViewerComponent', 'File changed, reloading viewer', { newId, oldId })
 				this.hasLoaded = false
 				this.loadFailure = null
-				this.loadingCancelled = false
+				this.sheetsNoteDismissed = false
+				this.initViewer()
+			}
+		},
+
+		// Versions of one file have its id in common
+		version(newVersion, oldVersion) {
+			if (newVersion?.url !== oldVersion?.url) {
+				this.hasLoaded = false
+				this.sheetsNoteDismissed = false
 				this.initViewer()
 			}
 		},
@@ -602,8 +719,8 @@ export default {
 			active: this.active,
 		})
 
-		// Load thumbnail setting from user preferences
-		this.loadThumbnailSetting()
+		// Load the user's preferences
+		this.loadSettings()
 
 		// Set up CSP error listener to detect texture loading failures
 		this.setupCSPErrorListener()
@@ -633,6 +750,7 @@ export default {
 		this.designControls.dispose()
 		this.dropSplatHost()
 		clearTimeout(this.linkCopiedTimer)
+		clearTimeout(this.wheelHintTimer)
 		clearTimeout(this.arMessageTimers?.status)
 		clearTimeout(this.arMessageTimers?.alert)
 		// Ends a session and lets go of a file that waits for a tap
@@ -645,14 +763,11 @@ export default {
 			this.cspErrorListener = null
 		}
 
-		// Cancel animation loop
-		if (this.animationFrameId !== null) {
-			cancelAnimationFrame(this.animationFrameId)
-			this.animationFrameId = null
-		}
+		this.pauseDrawing()
+		this.idleDrawing?.dispose()
 
-		// Cancel any ongoing loading
-		this.loadingCancelled = true
+		// No thumbnail of a closed viewer's model
+		this.isActive = false
 
 		// Use the enhanced cleanup method
 		this.cleanupWebGLContext()
@@ -703,7 +818,7 @@ export default {
 		 * @return {import('../openscad/parameterSets.js').DesignPlace}
 		 */
 		designPlace() {
-			const own = this.filename || ''
+			const own = this.filePath
 			return {
 				dir: own.substring(0, own.lastIndexOf('/')),
 				name: this.effectiveFilename.split('/').pop(),
@@ -717,12 +832,16 @@ export default {
 
 		onFullscreenChange() {
 			this.isFullscreen = Boolean(document.fullscreenElement)
+			if (this.embed && this.controls) {
+				shareSwipes(this.renderer.domElement)
+			}
 		},
 
 		/**
-		 * Load the thumbnail setting from user preferences
+		 * Load the user's preferences: whether to make thumbnails, and how the model is shown.
+		 * The model is not held back for them; they are here long before it, as a rule.
 		 */
-		async loadThumbnailSetting() {
+		async loadSettings() {
 			// Per-user preferences do not exist for an anonymous share visitor; the
 			// request would 401 and the default below is the right answer anyway.
 			if (isPublicShare()) {
@@ -734,9 +853,23 @@ export default {
 				if (settings.thumbnails && typeof settings.thumbnails.enabled === 'boolean') {
 					this.enableThumbnails = settings.thumbnails.enabled
 				}
+				this.savedSettings = markRaw(settings)
+				// A model already framed was framed for the field of view it has
+				this.applySettings(this.fittedAt ? null : this.camera)
 			} catch (error) {
 				// Default to enabled if settings can't be loaded
-				logger.warn('ViewerComponent', 'Could not load thumbnail setting, using default', error)
+				logger.warn('ViewerComponent', 'Could not load the settings, using the defaults', error)
+			}
+		},
+
+		/**
+		 * Show the model as the user's preferences say, if both are here.
+		 *
+		 * @param {?object} camera - The camera, unless its field of view has to stay
+		 */
+		applySettings(camera) {
+			if (this.savedSettings && this.scene && this.controls) {
+				applyPreviewSettings(this.savedSettings, { scene: this.scene, camera, controls: this.controls })
 			}
 		},
 
@@ -753,8 +886,8 @@ export default {
 		 * @param {number|string} fileId - File id this load started with
 		 * @param {?Map<number, object>} statuses - Status this load received
 		 *   before downloading; null when there is nothing to capture
-		 * @param {?File[]} [sourceFiles] - Companion files the load used; a cached one
-		 *   skips the capture
+		 * @param {?File[]} [sourceFiles] - The files the load used, the model included; a
+		 *   cached one skips the capture
 		 */
 		captureThumbnail(object3D, extension, fileId, statuses, sourceFiles = null) {
 			if (!this.enableThumbnails) return
@@ -766,7 +899,7 @@ export default {
 				statuses,
 				sourceFiles,
 				// Only to notice that the load was cancelled or superseded by a later one
-				isCurrent: () => !this.loadingCancelled && this.thumbnailStatus?.statuses === statuses,
+				isCurrent: () => this.isActive && this.thumbnailStatus?.statuses === statuses,
 			})
 		},
 
@@ -778,7 +911,6 @@ export default {
 			if (!this.isActive && !this.settled) {
 				logger.info('ViewerComponent', 'Instance activated, starting load', { filename: this.filename })
 				this.isActive = true
-				this.loadingCancelled = false
 
 				// Signal that we're handling loading
 				this.$emit('update:loaded', false)
@@ -790,6 +922,7 @@ export default {
 				logger.info('ViewerComponent', 'Instance activated, already loaded', { filename: this.filename })
 				this.isActive = true
 				this.updateProgress(false)
+				this.resumeDrawing()
 				this.$emit('update:loaded', true)
 			}
 		},
@@ -848,6 +981,22 @@ export default {
 		},
 
 		/**
+		 * Say how much of the model has arrived. The download is the first half of the bar.
+		 *
+		 * @param {number} received - Bytes so far
+		 * @param {number} total - Bytes in all, 0 when the server did not say
+		 */
+		showDownload(received, total) {
+			this.updateProgress(
+				true,
+				total > 0 ? Math.round((received / total) * 50) : 0,
+				this.t('threedviewer', 'Downloading model...'),
+				total > 0 ? `${inMegabytes(received)} / ${inMegabytes(total)}` : inMegabytes(received),
+				false,
+			)
+		},
+
+		/**
 		 * Open the model in the full 3D Viewer app (new tab)
 		 */
 		openInFullViewer() {
@@ -880,8 +1029,8 @@ export default {
 				} else if (child.userData?.tdvBoundsProxy) {
 					box.expandByObject(child)
 					hasGeometry = true
-				} else if (child.name === 'tdv-spark') {
-					// Spark's renderer
+				} else if (child.name === 'tdv-spark' || isDrafting(child)) {
+					// Spark's renderer, or text and points that lie in a model from a DXF
 				} else if (child.isPoints && child.geometry) {
 					// A scan: its points, and its size
 					vertices += child.geometry.attributes.position?.count ?? 0
@@ -1018,20 +1167,16 @@ export default {
 						if (toRaw(this.renderer) !== renderer) {
 							return
 						}
-						if (this.animationFrameId !== null) {
-							cancelAnimationFrame(this.animationFrameId)
-						}
 						// A phone turned during the session: the page's size was left alone until now
-						this.takeSize()
-						this.animate()
+						this.pauseDrawing()
+						this.resumeDrawing()
 					},
 				},
 			})
 
 			// The session draws the frames now
-			if (result.status === 'session' && this.animationFrameId !== null) {
-				cancelAnimationFrame(this.animationFrameId)
-				this.animationFrameId = null
+			if (result.status === 'session') {
+				this.pauseDrawing()
 			}
 		},
 
@@ -1047,17 +1192,42 @@ export default {
 			return this.chosenUnitLoad
 		},
 
+		/**
+		 * Offer an OpenSCAD design as an STL, unless whoever shared it turned downloading off:
+		 * on a link the page says so, and for a colleague's share the server is asked.
+		 *
+		 * @param {THREE.Object3D} object - The design, drawn
+		 */
+		async offerDesignDownload(object) {
+			this.designDownload = false
+			if (!this.scadDesign || isFlatDrawing(object) || !mayDownload()) {
+				return
+			}
+			const fileId = this.settingsFileId
+			let allowed = true
+			if (!isPublicShare()) {
+				try {
+					allowed = (await createFileSettingsApi({ fileId }).get()).canDownload
+				} catch (error) {
+					logger.warn('ViewerComponent', 'Could not read whether the design may be downloaded', error)
+				}
+			}
+			if (fileId === this.settingsFileId) {
+				this.designDownload = allowed
+			}
+		},
+
 		/** loadChosenUnit's request */
 		async readChosenUnit() {
 			this.chosenUnit = null
 			const share = getPublicShareContext()
-			const fileId = this.fileid || share?.fileId
+			const fileId = this.settingsFileId
 			if (!fileId || !isUnitChangeable(this.effectiveFilename, this.linkModel)) {
 				return
 			}
 			try {
 				const { unit } = await createFileSettingsApi({ fileId, shareToken: share?.token ?? null }).get()
-				if (fileId === (this.fileid || getPublicShareContext()?.fileId)) {
+				if (fileId === this.settingsFileId) {
 					this.chosenUnit = unit
 				}
 			} catch (error) {
@@ -1075,7 +1245,7 @@ export default {
 		 */
 		async applySavedUp(object3D, THREE) {
 			const share = getPublicShareContext()
-			const fileId = this.fileid || share?.fileId
+			const fileId = this.settingsFileId
 			// A scan or a splat (splats/loadSplat.js)
 			const cloud = object3D.userData.tdvPointCloud ?? object3D.userData.tdvSplat
 			let up
@@ -1085,7 +1255,7 @@ export default {
 				logger.warn('ViewerComponent', 'Could not read which way is up', error)
 				return
 			}
-			if (!up || up === cloud.up || fileId !== (this.fileid || getPublicShareContext()?.fileId)) {
+			if (!up || up === cloud.up || fileId !== this.settingsFileId) {
 				return
 			}
 			const { applyUp } = await import('../pointclouds/upAxis.js')
@@ -1105,7 +1275,7 @@ export default {
 		},
 
 		formatNumber(n) {
-			return typeof n === 'number' ? n.toLocaleString() : n
+			return typeof n === 'number' ? displayCount(n) : n
 		},
 
 		/**
@@ -1117,22 +1287,19 @@ export default {
 			// since changed is dropped when it finishes
 			const load = ++this.loadSerial
 			this.loadFailure = null
+			// Each load is stopped by its own signal: when the reader moves on, when a later load
+			// takes its place, and when the viewer closes (beforeUnmount)
+			this.loadController?.abort()
+			const controller = this.loadController = new AbortController()
+			const { signal } = controller
+			const stopped = () => {
+				if (signal.aborted && load === this.loadSerial) {
+					logger.info('ViewerComponent', 'Loading cancelled', { filename: this.filename })
+					this.updateProgress(false)
+				}
+				return signal.aborted
+			}
 			try {
-				// Check if loading was cancelled before starting
-				if (this.loadingCancelled) {
-					logger.info('ViewerComponent', 'Loading cancelled before init')
-					return
-				}
-
-				// Guard against missing canvas ref (render may have failed)
-				if (!this.$refs.canvas) {
-					logger.warn('ViewerComponent', 'Canvas ref not available, waiting for next tick')
-					await this.$nextTick()
-					if (!this.$refs.canvas) {
-						throw new Error('Canvas element not available')
-					}
-				}
-
 				this.updateProgress(true, 0, this.t('threedviewer', 'Initializing 3D viewer...'), '', false)
 
 				// View in AR was for the previous model: its session ends, its file is let go
@@ -1143,24 +1310,24 @@ export default {
 				// Clean up any existing WebGL context first
 				this.cleanupWebGLContext()
 
-				// Import Three.js dynamically
-				this.updateProgress(true, 10, this.t('threedviewer', 'Loading 3D engine...'), '', false)
-
-				// Check cancellation before heavy imports
-				if (this.loadingCancelled) {
-					logger.info('ViewerComponent', 'Loading cancelled during imports')
-					this.updateProgress(false)
+				// This load's canvas
+				await this.$nextTick()
+				if (stopped()) {
 					return
 				}
+				if (!this.$refs.canvas) {
+					throw new Error('Canvas element not available')
+				}
+
+				// Import Three.js dynamically
+				this.updateProgress(true, 10, this.t('threedviewer', 'Loading 3D engine...'), '', false)
 
 				const THREE = await import(/* webpackChunkName: "three" */ 'three')
 				const { OrbitControls } = await import(/* webpackChunkName: "OrbitControls" */ 'three/examples/jsm/controls/OrbitControls.js')
 				this._THREE = THREE
 
 				// Check cancellation after imports
-				if (this.loadingCancelled) {
-					logger.info('ViewerComponent', 'Loading cancelled after imports')
-					this.updateProgress(false)
+				if (stopped()) {
 					return
 				}
 
@@ -1191,7 +1358,9 @@ export default {
 				}
 				this.metalReflections = markRaw(createMetalReflections())
 				this.renderer.setSize(this.$refs.canvas.clientWidth, this.$refs.canvas.clientHeight)
-				this.renderer.setPixelRatio(window.devicePixelRatio)
+				// Many phones have 3 pixels to a CSS pixel: past 2 nobody sees the difference, and
+				// each frame costs more than twice as much
+				this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
 				this.renderer.shadowMap.enabled = false
 				this.renderer.outputColorSpace = THREE.SRGBColorSpace
 
@@ -1207,6 +1376,7 @@ export default {
 				const aspect = this.$refs.canvas.clientWidth / this.$refs.canvas.clientHeight
 				this.camera = markRaw(new THREE.PerspectiveCamera(75, aspect, 0.1, 1000))
 				this.camera.position.z = 5
+				this.fittedAt = null
 
 				// Store in composable
 				this.cameraComposable.camera.value = this.camera
@@ -1214,6 +1384,9 @@ export default {
 				// Setup controls
 				this.controls = markRaw(new OrbitControls(this.camera, this.renderer.domElement))
 				this.controls.enableDamping = true
+				if (this.embed) {
+					shareScrolling(this.renderer.domElement, () => this.sayWheelZooms())
+				}
 
 				// Store in composable
 				this.cameraComposable.controls.value = this.controls
@@ -1221,44 +1394,19 @@ export default {
 				this.followSize()
 
 				// Add lights using composable
-				// Check cancellation before creating lights
-				if (this.loadingCancelled) {
-					logger.info('ViewerComponent', 'Loading cancelled before lighting')
-					this.updateProgress(false)
-					return
-				}
-
 				this.updateProgress(true, 30, this.t('threedviewer', 'Setting up lighting...'), '', false)
 
 				// Use composable for lighting setup
-				this.sceneComposable.setupLighting({
-					ambientColor: 0x404040,
-					ambientIntensity: 2,
-					directionalColor: 0xffffff,
-					directionalIntensity: 1,
-					directionalPosition: { x: 1, y: 1, z: 1 },
-					directionalShadows: false, // Match our original settings
-				})
+				this.sceneComposable.setupLighting()
+				this.applySettings(this.camera)
 
 				// Load model
 				this.updateProgress(true, 40, this.t('threedviewer', 'Loading 3D model...'), '', false)
 
-				// Check cancellation before heavy model loading
-				if (this.loadingCancelled) {
-					logger.info('ViewerComponent', 'Loading cancelled before model download')
-					this.updateProgress(false)
-					return
-				}
-
-				const failure = await this.loadModel(THREE)
-				if (load !== this.loadSerial) {
-					return
-				}
+				const failure = await this.loadModel(THREE, controller)
 
 				// Check cancellation after model load
-				if (this.loadingCancelled) {
-					logger.info('ViewerComponent', 'Loading cancelled after model load')
-					this.updateProgress(false)
+				if (stopped()) {
 					return
 				}
 
@@ -1285,17 +1433,11 @@ export default {
 
 			} catch (err) {
 				// Don't show errors if loading was cancelled
-				if (this.loadingCancelled) {
-					logger.info('ViewerComponent', 'Loading cancelled, ignoring error')
-					this.updateProgress(false)
+				if (stopped()) {
 					return
 				}
 
 				logger.error('ViewerComponent', 'Error initializing viewer', err)
-				// A newer load owns the progress and the message
-				if (load !== this.loadSerial) {
-					return
-				}
 				this.updateProgress(false)
 				// Said here, as a model that did not open is: in Files, an error emitted would
 				// become Nextcloud's "Error loading", and a public page hears none
@@ -1313,8 +1455,9 @@ export default {
 		 * @param {number|string} fileId - File id the calling load started with
 		 * @param {?Map<number, object>} statuses - Thumbnail status the calling load
 		 *   received before downloading
+		 * @param {AbortController} controller - Stops the calling load
 		 */
-		async loadModelWithFiles(result, THREE, fallbackExtension, fileId, statuses) {
+		async loadModelWithFiles(result, THREE, fallbackExtension, fileId, statuses, controller) {
 			try {
 				logger.info('ViewerComponent', 'Loading model with files', {
 					mainFile: result.mainFile.name,
@@ -1329,9 +1472,6 @@ export default {
 					? mainName.split('.').pop().toLowerCase()
 					: (fallbackExtension || '').toLowerCase()
 
-				// Closing the viewer ends what a loader has running (beforeUnmount)
-				this.loadController = new AbortController()
-
 				// Create a mock context for multi-file loading
 				const context = {
 					THREE,
@@ -1339,7 +1479,7 @@ export default {
 					renderer: this.renderer,
 					fileId,
 					fileName: mainName,
-					abortController: this.loadController,
+					abortController: controller,
 					additionalFiles: result.dependencies, // Pass dependencies to loader
 					applyWireframe: (enabled) => this.applyWireframe(enabled),
 					ensurePlaceholderRemoved: () => removePlaceholders(this.scene),
@@ -1351,6 +1491,7 @@ export default {
 				// Load model using the registry
 				const { loadModelByExtension } = await import('../loaders/registry.js')
 				const modelResult = await loadModelByExtension(extension, arrayBuffer, context)
+				controller.signal.throwIfAborted()
 
 				if (modelResult && modelResult.object3D) {
 					this.modelRoot = modelResult.object3D
@@ -1365,7 +1506,7 @@ export default {
 					logger.info('ViewerComponent', 'Model loaded successfully')
 
 					// Capture thumbnail for supported 3D formats
-					this.captureThumbnail(modelResult.object3D, extension, fileId, statuses, result.dependencies)
+					this.captureThumbnail(modelResult.object3D, extension, fileId, statuses, result.allFiles)
 
 					// Initialize animations if present
 					if (modelResult.animations && modelResult.animations.length > 0) {
@@ -1405,6 +1546,10 @@ export default {
 
 						warnings.push(missingFilesToast(missingFiles, context.missingTextures))
 					}
+					const problems = problemsToast(reportOf(modelResult.object3D).problems)
+					if (problems) {
+						warnings.push(problems)
+					}
 					// Named, but more than the viewer fetches: not looked for, so not called missing
 					const skipped = skippedFilesToast(result.skippedFiles)
 					if (skipped) {
@@ -1441,17 +1586,31 @@ export default {
 		/**
 		 * Load a 3D model from file ID
 		 * @param {object} THREE - Three.js module
+		 * @param {AbortController} controller - Stops this load: its download and its loader
 		 * @return {Promise<?object>} Why it did not open (createErrorState), or nothing when it
 		 *   opened or the load was cancelled
 		 */
-		async loadModel(THREE) {
+		async loadModel(THREE, controller) {
+			const { signal } = controller
 			try {
+				// An earlier version comes with no name of its own, so its download is asked for
+				// first: the answer has the file's name
+				const version = this.version
+				this.versionPath = ''
+				let response = null
+				if (version) {
+					const download = await downloadVersion(version, { signal })
+					signal.throwIfAborted()
+					response = download.response
+					this.versionPath = download.path
+				}
+
 				// Extract extension from filename
 				const extension = this.effectiveFilename.split('.').pop().toLowerCase()
 
 				// Everything this load needs later is read now, not when it finishes: the
 				// `fileid` watcher can start another load in this instance meanwhile.
-				const fileId = this.fileid
+				const fileId = this.fileid || version?.fileId
 
 				// Wait for the thumbnail status before any bytes are downloaded: the etag it
 				// reports is what the upload is stored under, so it must not be newer than
@@ -1462,9 +1621,11 @@ export default {
 				// so a slower earlier load cannot take it back.
 				const thumbnailLoad = { statuses: null }
 				this.thumbnailStatus = thumbnailLoad
-				if (this.enableThumbnails) {
+				// A version's picture and numbers are not the file's: with no status, none are stored
+				if (this.enableThumbnails && !version) {
 					thumbnailLoad.statuses = await awaitStatusBeforeDownload({ fileId, extension })
 				}
+				signal.throwIfAborted()
 				const statuses = thumbnailLoad.statuses
 
 				logger.info('ViewerComponent', 'Loading model', {
@@ -1476,7 +1637,7 @@ export default {
 				})
 
 				// Extract directory path from filename for multi-file loading
-				const dirPath = this.filename.substring(0, this.filename.lastIndexOf('/'))
+				const dirPath = this.filePath.substring(0, this.filePath.lastIndexOf('/'))
 
 				// A format that names files beside it (viewer-config's multiFile)
 				const isMultiFile = MULTI_FILE_FORMATS.includes(extension)
@@ -1495,19 +1656,26 @@ export default {
 							this.effectiveFilename,
 							extension,
 							dirPath,
+							{
+								signal,
+								response,
+								onModelBytes: (loaded, total) => this.showDownload(loaded, total),
+								onCompanionBytes: (loaded) => this.updateProgress(true, 50, this.t('threedviewer', 'Loading the files the model uses…'), loaded > 0 ? inMegabytes(loaded) : '', false),
+							},
 						)
+						signal.throwIfAborted()
 
 						logger.info('ViewerComponent', 'Multi-file loading successful', { mainFile: result.mainFile?.name })
 
 						// Process the result and load the model
-						await this.loadModelWithFiles(result, THREE, extension, fileId, statuses)
+						await this.loadModelWithFiles(result, THREE, extension, fileId, statuses, controller)
 						return
 
 					} catch (error) {
 						// The model's own download, or the model itself, says why: loaded on
 						// its own, it would fail the same way, as would one the browser has no
 						// room for
-						if (isModelError(error) || outOfMemory(error) || this.loadController?.signal.aborted) {
+						if (isModelError(error) || outOfMemory(error) || signal.aborted) {
 							throw error
 						}
 						logger.warn('ViewerComponent', 'Multi-file loading failed, falling back to single-file', error)
@@ -1517,13 +1685,13 @@ export default {
 
 				// Single-file loading (fallback or non-multi-file formats)
 				// Fetch model data from ApiController endpoint
-				this.updateProgress(true, 0, this.t('threedviewer', 'Downloading model...'), this.filename, false)
+				this.updateProgress(true, 0, this.t('threedviewer', 'Downloading model...'), this.filePath, false)
 				// buildFileUrl resolves to the token-keyed public endpoint on a share
 				// page, where the session-authenticated route below would 404.
-				// Closing the viewer stops the download and a scan's reader (beforeUnmount)
-				this.loadController = new AbortController()
-				const { signal } = this.loadController
-				const response = await fetch(buildFileUrl(fileId), { signal })
+				if (version && response.bodyUsed) {
+					response = (await downloadVersion(version, { signal })).response
+				}
+				response ??= await fetch(buildFileUrl(fileId), { signal })
 
 				if (!response.ok) {
 					throw downloadError(response.status, `Failed to fetch model: ${response.status} ${response.statusText}`)
@@ -1533,11 +1701,7 @@ export default {
 				const contentLength = response.headers.get('content-length')
 				const total = contentLength ? parseInt(contentLength, 10) : 0
 
-				const downloading = (receivedLength) => {
-					// Progress 0-50% for download
-					const downloadProgress = total > 0 ? Math.round((receivedLength / total) * 50) : 0
-					this.updateProgress(true, downloadProgress, this.t('threedviewer', 'Downloading model...'), `${Math.round(receivedLength / 1024 / 1024 * 10) / 10} MB / ${Math.round(total / 1024 / 1024 * 10) / 10} MB`, false)
-				}
+				const downloading = (receivedLength) => this.showDownload(receivedLength, total)
 
 				let arrayBuffer
 				if (isScanExtension(extension) || extension === 'ply') {
@@ -1599,7 +1763,7 @@ export default {
 					wireframe: false,
 					fileExtension: extension,
 					fileName: this.effectiveFilename,
-					abortController: this.loadController,
+					abortController: controller,
 					applyWireframe: (enabled) => {
 						// Simple wireframe toggle implementation
 						this.scene.traverse((child) => {
@@ -1616,6 +1780,7 @@ export default {
 				// Load model using registry
 				this.updateProgress(true, 60, this.t('threedviewer', 'Parsing 3D model...'), extension.toUpperCase(), false)
 				const result = await loadModelByExtension(extension, arrayBuffer, context)
+				signal.throwIfAborted()
 
 				if (result && result.object3D) {
 					// A scan or splat, turned to its format's up before it is shown
@@ -1623,6 +1788,7 @@ export default {
 					if (cloud) {
 						const { applyUp } = await import('../pointclouds/upAxis.js')
 						applyUp(result.object3D, cloud.up)
+						signal.throwIfAborted()
 					}
 					// Add loaded model to scene
 					this.updateProgress(true, 80, this.t('threedviewer', 'Adding model to scene...'), '', false)
@@ -1676,6 +1842,11 @@ export default {
 						logger.info('ViewerComponent', 'No animations found in model')
 					}
 
+					const leftOut = leftOutToast(result.leftOut)
+					if (leftOut) {
+						this.$emit('push-toast', leftOut)
+					}
+
 					// Check for texture issues after a delay to allow textures to load
 					// The CSP error handler will show the warning if CSP errors are detected
 					setTimeout(() => {
@@ -1686,8 +1857,12 @@ export default {
 				}
 
 			} catch (err) {
+				// initViewer puts the progress of a stopped load away, unless a later one has it
+				if (signal.aborted) {
+					return null
+				}
 				this.updateProgress(false)
-				if (err?.name === 'AbortError' || this.loadingCancelled) {
+				if (err?.name === 'AbortError') {
 					return null
 				}
 				logger.error('ViewerComponent', 'Error loading model', err)
@@ -1718,6 +1893,48 @@ export default {
 		},
 
 		/**
+		 * Frame the open model as it was at first: to the box it was fitted by, as an animation
+		 * may have moved the model since.
+		 */
+		showWhole() {
+			const fit = this.fittedBox && computeCameraFit(this.fittedBox, this.camera.fov, { facing: isFlatDrawing(this.linkModel), aspect: this.camera.aspect })
+			if (fit) {
+				stopGliding(this.controls)
+				this.placeCamera(fit)
+			}
+		},
+
+		/**
+		 * Steer with the keys only for whoever came with the keyboard: Nextcloud's viewer changes
+		 * the file with the arrows, also after the model was turned with the mouse.
+		 *
+		 * @param {FocusEvent} event - The picture got the focus
+		 */
+		onCanvasFocus(event) {
+			this.keysSteer = event.target.matches(':focus-visible')
+		},
+
+		/** The wheel scrolled the page around the frame: say once how it zooms. */
+		sayWheelZooms() {
+			if (this.wheelHint === null) {
+				this.wheelHint = this.t('threedviewer', 'Hold {key} and scroll to zoom', { key: /mac/i.test(navigator.platform) ? '⌘' : 'Ctrl' })
+				this.wheelHintTimer = setTimeout(() => {
+					this.wheelHint = ''
+				}, 3000)
+			}
+		},
+
+		/**
+		 * @param {KeyboardEvent} event - A key pressed on the picture
+		 */
+		onCanvasKey(event) {
+			if (this.keysSteer && this.controls && steerByKey(event, this.controls, this.showWhole)) {
+				event.preventDefault()
+				event.stopPropagation()
+			}
+		},
+
+		/**
 		 * Keep the picture as large as the room it has, which changes with the window, a
 		 * phone turned and the Files sidebar.
 		 */
@@ -1738,11 +1955,9 @@ export default {
 			this.camera.aspect = width / height
 			this.camera.updateProjectionMatrix()
 
-			// A drawing fills the room it was fitted to: fit it again, unless the reader moved it
-			const distance = this.fittedAt?.distanceTo(this.camera.position)
-			if (isFlatDrawing(this.linkModel) && distance < this.camera.near) {
-				const fit = computeCameraFit(new this._THREE.Box3().setFromObject(toRaw(this.linkModel)), this.camera.fov, { facing: true, aspect: this.camera.aspect })
-				if (fit) this.placeCamera(fit)
+			// The model was fitted to the room there was: fit it again, unless the reader moved it
+			if (this.fittedAt?.distanceTo(this.camera.position) < this.camera.near) {
+				this.showWhole()
 			}
 			// Setting the size clears the picture, and the loop's next frame comes after this one is
 			// shown. Before the loop runs the canvas stays black, under the white text of the progress
@@ -1778,7 +1993,9 @@ export default {
 					logger.error('ViewerComponent', 'Invalid camera position calculated', { center })
 					return
 				}
+				this.fittedBox = markRaw(box)
 				const cameraDistance = this.placeCamera(fit)
+				this.steerFor(object)
 
 				logger.info('ViewerComponent', 'Camera fitted to model', {
 					size: { x: size.x.toFixed(2), y: size.y.toFixed(2), z: size.z.toFixed(2) },
@@ -1794,16 +2011,30 @@ export default {
 				this.variants = variantsOf(object)
 				this.designControls.describe(object, this.designPlace())
 				this.designModel.show = (drawn) => this.showRedrawn(drawn, THREE)
-				this.designDownload = mayDownload() && !isFlatDrawing(object)
+				this.offerDesignDownload(object)
 				this.applyLinkedView(box)
+				this.showEdges()
 			} catch (error) {
 				logger.error('ViewerComponent', 'Failed to fit camera to model', error)
 			}
 		},
 
 		/**
+		 * Slide a flat drawing, and turn anything else.
+		 *
+		 * @param {object} object - The model shown, which fittedBox is of
+		 */
+		steerFor(object) {
+			if (isFlatDrawing(object)) {
+				steerAsDrawing(this.controls, (this.fittedBox.min.z + this.fittedBox.max.z) / 2)
+			} else {
+				steerAsModel(this.controls)
+			}
+		},
+
+		/**
 		 * Put the camera where a view link says, the first time this page shows a model
-		 * (utils/viewLink.js), show its variant, hide the parts it hides and draw a design
+		 * (utils/viewLink.js), show its variant and its edges, hide the parts it hides and draw a design
 		 * with its settings. This viewer has
 		 * no shading modes, cut or exploded view, so these are all of a link it applies; and it draws in perspective only, so an orthographic link's zoom is left
 		 * out. The link holds the camera relative to the
@@ -1815,6 +2046,7 @@ export default {
 		 */
 		applyLinkedView(box) {
 			const view = takeViewFromUrl()
+			this.linkEdges = view?.edges ?? null
 			if (!view || !this.linkModel) return
 			if (view.variant !== undefined) this.selectVariant(view.variant)
 			if (view.design) {
@@ -1822,6 +2054,15 @@ export default {
 			}
 			if (view.parts) this.applyLinkedParts(view.parts)
 			this.applyLinkedCamera(view, box)
+		},
+
+		/**
+		 * Draw the model's edges where the link says, or else for a CAD file, unless this
+		 * browser's user turned them off for those in the full viewer; there is no switch here.
+		 */
+		showEdges() {
+			const shown = this.linkEdges ?? (edgesKind(this.effectiveFilename) === 'cad' && readEdgesChoice().cad)
+			this.modelEdges.show(this.scene, shown ? [this.linkModel] : []).then(() => this.idleDrawing?.wake())
 		},
 
 		/**
@@ -1904,7 +2145,8 @@ export default {
 
 		/**
 		 * Show an OpenSCAD design as it is drawn with other settings, in place of the model on
-		 * screen. The camera stays, unless the new model is of quite another size.
+		 * screen. The camera stays, unless the new model is of quite another size, or is flat
+		 * where the last one was not.
 		 *
 		 * @param {object} object - The model, as its loader gives it
 		 * @param {object} THREE - Three.js module
@@ -1927,14 +2169,14 @@ export default {
 			this.linkModel = markRaw(object)
 			this.scene.add(object)
 			this.metalReflections.apply(object)
+			this.fittedBox = markRaw(new THREE.Box3().setFromObject(object))
+			this.steerFor(object)
 			const grown = sizeOf(object) / oldSize
-			if (!(grown > 0.5 && grown < 1.5)) {
-				const fit = computeCameraFit(new THREE.Box3().setFromObject(object), this.camera.fov, { facing: isFlatDrawing(object), aspect: this.camera.aspect })
-				if (fit) {
-					this.placeCamera(fit)
-				}
+			if (!(grown > 0.5 && grown < 1.5) || isFlatDrawing(object) !== isFlatDrawing(old)) {
+				this.showWhole()
 			}
 			this.computeModelStats()
+			this.showEdges()
 		},
 
 		/** Save the design, drawn as it is now, as an STL. */
@@ -1967,6 +2209,9 @@ export default {
 			if (!this.camera || !this.controls) return
 			const view = { camera: cameraFromScene(this.camera, this.controls, this.linkModel) }
 			if (this.linkParts) view.parts = this.linkParts
+			if (this.linkEdges !== null) {
+				view.edges = this.linkEdges
+			}
 			if (Number.isInteger(this.variants?.shown)) view.variant = this.variants.shown
 			const design = this.designControls.changes()
 			if (design) view.design = design
@@ -2000,7 +2245,34 @@ export default {
 			}
 
 			this.animationFrameId = requestAnimationFrame(this.animate)
+			// A picture standing still is drawn a few times a second
+			this.idleDrawing ??= markRaw(createIdleDrawing())
+			const now = performance.now()
+			const moving = (this.animationComposable.mixer.value && this.animationComposable.isPlaying.value) || this.loadingProgress.show || Boolean(this.splatHost?.busy)
+			if (this.idleDrawing.skips(now, moving)) {
+				return
+			}
 			this.drawFrame()
+			this.idleDrawing.drew(now, this.camera)
+		},
+
+		/** Stop the page's own frames: out of sight, or while a View in AR session draws them. */
+		pauseDrawing() {
+			if (this.animationFrameId !== null) {
+				cancelAnimationFrame(this.animationFrameId)
+				this.animationFrameId = null
+			}
+		},
+
+		/** Draw again after pauseDrawing, at the size of the room there is now. */
+		resumeDrawing() {
+			if (!this.hasLoaded || !this.isActive || this.animationFrameId !== null || this.renderer?.xr?.isPresenting) {
+				return
+			}
+			// An animation goes on from where it stopped, not from where it would have been
+			this.lastAnimationTime = 0
+			this.takeSize()
+			this.animate()
 		},
 
 		/**
@@ -2052,6 +2324,7 @@ export default {
 		 */
 		cleanup() {
 			logger.info('ViewerComponent', 'Starting cleanup for model', { filename: this.filename })
+			this.modelEdges.clear()
 			this.dropSplatHost()
 
 			// Dispose of geometries, materials, and textures; a splat's splats are Spark's
@@ -2104,25 +2377,9 @@ export default {
 			if (this.renderer) {
 				this.cleanup()
 
-				// Force WebGL context recreation to clear immutable textures
-				const canvas = this.renderer.domElement
-				if (canvas && canvas.parentNode) {
-					// Remove canvas from DOM temporarily
-					const parent = canvas.parentNode
-					parent.removeChild(canvas)
-
-					// Force context loss
-					const context = this.renderer.getContext()
-					if (context && context.getExtension) {
-						const loseContext = context.getExtension('WEBGL_lose_context')
-						if (loseContext) {
-							loseContext.loseContext()
-						}
-					}
-
-					// Re-add canvas to DOM
-					parent.appendChild(canvas)
-				}
+				// Give the context up now, as a browser allows only a few; the next load has a
+				// canvas of its own
+				this.renderer.getContext()?.getExtension?.('WEBGL_lose_context')?.loseContext()
 
 				// Dispose renderer completely
 				this.renderer.dispose()
@@ -2329,6 +2586,34 @@ export default {
 	width: 100%;
 	height: 100%;
 	display: block;
+}
+
+/* Inside the picture, which fills the viewer; so an outline around it would be cut off */
+.threedviewer-canvas.has-keys {
+	outline: 3px solid var(--tdv-color-primary);
+	outline-offset: -3px;
+}
+
+.threedviewer-canvas:focus:not(.has-keys) {
+	outline: none;
+}
+
+/* Says for a moment how the picture is steered; never in the way of the pointer */
+.viewer-hint {
+	position: absolute;
+	top: 16px;
+	inset-inline: 16px;
+	z-index: 998;
+	width: fit-content;
+	margin: 0 auto;
+	padding: 6px 14px;
+	border-radius: var(--tdv-radius-panel);
+	background: rgb(0, 0, 0, 0.75);
+	color: #fff;
+	font-size: var(--tdv-font-size-secondary);
+	line-height: 1.4;
+	text-align: center;
+	pointer-events: none;
 }
 
 .threedviewer-progress {
@@ -2622,16 +2907,33 @@ a.viewer-action-btn.viewer-action-btn {
 	cursor: default;
 }
 
-/* What View in AR is doing, or why not, above the buttons */
-.viewer-parts-note {
+/* What is not shown of the model, in the corner across from the buttons */
+.viewer-notes {
 	position: absolute;
 	bottom: var(--threedviewer-overlay-bottom, 56px);
 	inset-inline-start: 16px;
-	z-index: 1000;
+
+	/* Under the panels that open from the buttons, which it can meet on a phone */
+	z-index: 998;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 6px;
+	max-width: min(360px, calc(100% - 32px));
+}
+
+/* Above the buttons in the other corner, where there is no room beside them */
+@media (max-width: 768px) {
+	.viewer-notes {
+		bottom: calc(var(--threedviewer-overlay-bottom, 56px) + 52px);
+	}
+}
+
+.viewer-parts-note,
+.viewer-sheets-note {
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	max-width: min(360px, calc(100% - 32px));
 	padding: 6px 6px 6px 12px;
 	border-radius: var(--border-radius-large, 8px);
 	background: rgb(0, 0, 0, 0.75);
@@ -2655,11 +2957,32 @@ a.viewer-action-btn.viewer-action-btn {
 	cursor: pointer;
 }
 
+.viewer-note-dismiss.viewer-note-dismiss {
+	display: flex;
+	flex: 0 0 auto;
+	align-items: center;
+	justify-content: center;
+	width: 32px;
+	min-width: 32px;
+	height: 32px;
+	min-height: 32px;
+	margin: 0;
+	padding: 0;
+	border: none;
+	border-radius: var(--border-radius, 6px);
+	background: transparent;
+	color: inherit;
+	cursor: pointer;
+}
+
+.viewer-note-dismiss.viewer-note-dismiss:hover,
+.viewer-note-dismiss.viewer-note-dismiss:focus-visible,
 .viewer-parts-show-all.viewer-parts-show-all:hover,
 .viewer-parts-show-all.viewer-parts-show-all:focus-visible {
 	background: rgb(255 255 255 / 15%);
 }
 
+/* What View in AR is doing, or why not, above the buttons */
 .viewer-ar-messages {
 	position: absolute;
 	bottom: calc(var(--threedviewer-overlay-bottom, 56px) + 48px);
@@ -2694,6 +3017,11 @@ a.viewer-action-btn.viewer-action-btn {
 /* No Nextcloud footer under a frame's viewer */
 .is-embed .viewer-bottom-actions {
 	bottom: 16px;
+}
+
+/* Clear of "Open in Nextcloud" and the buttons, both lower here */
+.is-embed .viewer-notes {
+	bottom: 64px;
 }
 
 .viewer-embed-open {
@@ -2770,5 +3098,15 @@ a.viewer-action-btn.viewer-action-btn {
 .stats-value {
 	font-weight: 600;
 	font-variant-numeric: tabular-nums;
+}
+
+.stats-note {
+	/* Wraps under the numbers instead of widening the panel */
+	width: 0;
+	min-width: 100%;
+	margin: 0;
+	font-size: 12px;
+	line-height: 1.4;
+	opacity: 0.75;
 }
 </style>

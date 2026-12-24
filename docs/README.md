@@ -33,7 +33,7 @@ A comprehensive 3D model viewer application for Nextcloud that supports multiple
 ## ✨ Features
 
 ### Core Capabilities
-- **Multi-format support**: 48 extensions across 34 formats, from meshes (GLB, GLTF, OBJ, STL, PLY, FBX, 3MF, USDZ, USD…) to CAD (STEP, IGES, BREP, FreeCAD) and DXF and DWG drawings, OpenSCAD designs, BIM (IFC, dotbim, Rhino 3DM), G-code, point clouds (LAS, LAZ, E57, PCD, XYZ) and Gaussian splats; the full list is in the [main README](../README.md#-supported-formats)
+- **Multi-format support**: 50 extensions across 36 formats, from meshes (GLB, GLTF, OBJ, STL, PLY, FBX, 3MF, USDZ, USD…) to CAD (STEP, IGES, BREP, FreeCAD) and DXF and DWG drawings, OpenSCAD designs, BIM (IFC, dotbim, Rhino 3DM), G-code, point clouds (LAS, LAZ, E57, PCD, XYZ) and Gaussian splats; the full list is in the [main README](../README.md#-supported-formats)
 - **Dynamic grid system**: Automatically adapts to model size and position
 - **Model comparison**: Load a second model or an earlier version of the file, position side-by-side or overlay it, align it on the open model, and colour where they differ; scans compare too, with each other or with their CAD model
 - **Measurement and annotations**: Distance and angle measurements and text notes, saved with the model as shared notes
@@ -321,7 +321,7 @@ Adding, changing, resolving, replying to and deleting notes also shows in the Ac
 
 ### Reviewing Notes
 
-Notes work as a review of the model. Everything here is for people who may add notes to it; people who can only view the model, and visitors on a public link, see the same states and threads but cannot change them.
+Notes work as a review of the model. Everything here is for people who may add notes to it; people who can only view the model see the same states and threads but cannot change them. A public link opens the model without its notes.
 
 - **Resolve and reopen.** **Resolve** on a note marks it resolved, with who did it and when; **Reopen** puts it back. Every note starts open, those made before this feature included. A resolved note stays in the list, marked as resolved, and its marker in the scene is hidden. Tick **Show resolved notes in the scene** to draw them dimmed. Measurements and angles are notes too and can be resolved.
 - **Filter.** **All**, **Unresolved** and **Resolved** above the list each show how many notes they hold. A link to a note shows it whatever the filter says.
@@ -350,7 +350,7 @@ Switch between camera projection modes:
 - **Toggle control**: Can be hidden/shown as needed
 
 #### Lighting
-- **Multi-light setup**: Ambient + directional + hemisphere lights
+- **Multi-light setup**: A main light, a weaker one from the other side, and ambient light; see `src/utils/viewerLights.js`
 - **Shadow mapping**: Enabled for realistic depth perception
 - **Performance aware**: Adjusts based on device capabilities
 
@@ -430,7 +430,7 @@ lib/
 src/
 ├── components/
 │   └── ThreeViewer.vue            # Main viewer (measurement, annotation, comparison)
-├── composables/                   # useScene, useCamera, useModelLoading, useMobile
+├── composables/                   # useScene, useCamera, useModelLoading
 ├── loaders/
 │   ├── registry.js                # Extension -> loader module mapping
 │   └── types/                     # gltf, obj, stl, ply, fbx, 3mf, 3ds, dae, x3d, vrml

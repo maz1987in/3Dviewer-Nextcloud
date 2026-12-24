@@ -67,6 +67,7 @@
 import { getCurrentUser } from '@nextcloud/auth'
 import { generateUrl } from '@nextcloud/router'
 import { canShare } from '../utils/davFiles.js'
+import { displayDate } from '../utils/displayNumber.js'
 import { embeddableShares, embedSize } from '../utils/embedCode.js'
 import ViewerIcon from './ViewerIcon.vue'
 
@@ -160,7 +161,7 @@ export default {
 		},
 
 		formatShareDate(seconds) {
-			return new Date(seconds * 1000).toLocaleDateString()
+			return displayDate(seconds * 1000)
 		},
 	},
 }

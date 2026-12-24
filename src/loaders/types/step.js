@@ -1,5 +1,6 @@
 import { BaseLoader } from '../BaseLoader.js'
-import { getOcct, buildGroupFromOccResult } from '../occt-runtime.js'
+import { withCadReader } from '../../cad/readCad.js'
+import { buildGroupFromOccResult } from '../occt-runtime.js'
 import { attachStepProducts } from '../stepProducts.js'
 
 /**
@@ -17,17 +18,15 @@ class StepLoader extends BaseLoader {
 	}
 
 	async loadModel(arrayBuffer, context) {
-		const occt = await getOcct()
-		const result = occt.ReadStepFile(new Uint8Array(arrayBuffer), null)
+		const result = await withCadReader('occt', { signal: context?.abortController?.signal }, (read) => read({
+			format: 'step',
+			bytes: new Uint8Array(arrayBuffer),
+			// A thumbnail shows no part's data: its file is not read again for it
+			products: !context?.thumbnail,
+		}))
 		const group = buildGroupFromOccResult(result, this.loaderName, 'STEP')
-		// A thumbnail shows no part's data: its file is not read again for it
-		if (!context?.thumbnail) {
-			try {
-				attachStepProducts(group, arrayBuffer)
-			} catch (error) {
-				// The model is shown without its product data, as before it was read
-				this.logWarning('Could not read the STEP products', { error: error.message })
-			}
+		if (result.products) {
+			attachStepProducts(group, result.products)
 		}
 
 		this.logInfo('STEP model loaded successfully', {

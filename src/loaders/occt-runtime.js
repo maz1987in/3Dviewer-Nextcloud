@@ -1,6 +1,6 @@
 import * as THREE from 'three'
-import occtimportjs from 'occt-import-js'
-import { appAssetPath } from './appAssetPath.js'
+import { flatMesh } from '../cad/occtReader.js'
+import { rememberFaces } from './brepFaces.js'
 import { noGeometry, unreadable } from '../utils/error-handler.js'
 import { logger } from '../utils/logger.js'
 
@@ -13,33 +13,15 @@ import { logger } from '../utils/logger.js'
  * emscripten port of OCCT's import + tessellation routines. Sharing one
  * module instance across loaders avoids re-downloading the 7 MB WASM for
  * each format.
- *
- * The module is fetched once on first call and the returned promise is
- * memoized, so subsequent loads reuse the same WASM instance.
  */
-
-let modulePromise = null
 
 /**
- * Resolve the occt-import-js module, loading its WASM from the app's
- * bundled `occt/` directory so air-gapped installs work. The directory is
- * resolved against the app's web root, which is `custom_apps/` rather than
- * `apps/` on an App Store install (#188).
- *
- * @return {Promise<object>} the emscripten module with Read*File methods
+ * @return {Promise<object>} the emscripten module with Read*File methods, whose glue is
+ *   loaded here only where the file isn't read in a worker (see src/cad/readCad.js)
  */
-export function getOcct() {
-	if (!modulePromise) {
-		modulePromise = occtimportjs({
-			locateFile(name) {
-				if (name.endsWith('.wasm')) {
-					return appAssetPath('occt', name)
-				}
-				return name
-			},
-		})
-	}
-	return modulePromise
+export async function getOcct() {
+	const occt = await import('../cad/occtModule.js')
+	return occt.getOcct()
 }
 
 /**
@@ -48,7 +30,7 @@ export function getOcct() {
  * Schema (see https://github.com/kovacsv/occt-import-js#processing-the-result):
  *   result = { success, root: { name, meshes, children }, meshes: [Mesh] }
  *   Mesh  = { name, color?, attributes: { position: {array}, normal?: {array} },
- *             index: { array } }
+ *             index: { array }, brep_faces: [{ first, last, color? }] }
  *
  * OCCT bakes node transforms into vertex positions during tessellation, so
  * we don't need to walk `root.children` — every mesh is pre-transformed to
@@ -56,7 +38,7 @@ export function getOcct() {
  * THREE.Object3D, which lets future inspection tooling surface the CAD
  * assembly structure.
  *
- * @param {object} result - The OCCT result JSON
+ * @param {object} result - The OCCT result JSON, or readOcct's, whose meshes are flat already
  * @param {string} loaderName - For log scoping
  * @param {string} format - The format's name, for what the person is told: STEP, IGES, BREP
  * @return {THREE.Group} root group
@@ -69,7 +51,16 @@ export function buildGroupFromOccResult(result, loaderName, format) {
 		throw noGeometry(format, 'OCCT returned no tessellated meshes')
 	}
 
-	const meshes = result.meshes.map((m, i) => buildMesh(m, i, loaderName))
+	// One material a colour, shared by every part and face of it
+	const materials = new Map()
+	const materialOf = (colour) => {
+		const key = String(colour)
+		if (!materials.has(key)) {
+			materials.set(key, buildMaterial(colour))
+		}
+		return materials.get(key)
+	}
+	const meshes = result.meshes.map((m, i) => buildMesh(m, i, loaderName, materialOf))
 	const root = new THREE.Group()
 	root.name = result.root?.name || 'OCCT'
 	attachNode(root, result.root, meshes)
@@ -104,39 +95,55 @@ function attachNode(parent, node, meshes) {
 	}
 }
 
-function buildMesh(occMesh, index, loaderName) {
-	const posArr = occMesh.attributes?.position?.array
-	const idxArr = occMesh.index?.array
-	if (!posArr || posArr.length === 0) {
+/**
+ * @param {?number[]} colour - Red, green and blue in 0..1, as OCCT gives them: linear
+ *   already; null for the default grey
+ * @return {THREE.Material} What a part of that colour is drawn with
+ */
+function buildMaterial(colour) {
+	return new THREE.MeshStandardMaterial({
+		color: colour ? new THREE.Color(colour[0], colour[1], colour[2]) : new THREE.Color(0x888888),
+		metalness: 0.1,
+		roughness: 0.8,
+		side: THREE.DoubleSide,
+	})
+}
+
+/**
+ * @param {object} occMesh - A mesh as OCCT returns it, or as flatMesh makes it
+ * @param {number} index - Its place among the result's meshes
+ * @param {string} loaderName - For log scoping
+ * @param {(colour: ?number[]) => THREE.Material} materialOf - The material of a colour
+ * @return {?THREE.Mesh} The mesh, or null when it has no points
+ */
+function buildMesh(occMesh, index, loaderName, materialOf) {
+	const flat = occMesh.runs ? occMesh : flatMesh(occMesh)
+	if (!flat.position) {
 		logger.warn(loaderName, `Mesh #${index} has no position data; skipping`)
 		return null
 	}
 
 	const geometry = new THREE.BufferGeometry()
-	geometry.setAttribute('position', new THREE.Float32BufferAttribute(posArr, 3))
-
-	const normArr = occMesh.attributes?.normal?.array
-	if (normArr && normArr.length === posArr.length) {
-		geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normArr, 3))
+	geometry.setAttribute('position', new THREE.BufferAttribute(flat.position, 3))
+	if (flat.normal) {
+		geometry.setAttribute('normal', new THREE.BufferAttribute(flat.normal, 3))
 	}
-
-	if (idxArr) geometry.setIndex(idxArr)
-	if (!normArr) geometry.computeVertexNormals()
+	if (flat.index) {
+		geometry.setIndex(new THREE.BufferAttribute(flat.index, 1))
+	}
+	if (flat.runs.length > 1) {
+		let start = 0
+		flat.runs.forEach(({ count }, i) => {
+			geometry.addGroup(start, count, i)
+			start += count
+		})
+	}
+	if (!flat.normal) geometry.computeVertexNormals()
 	geometry.computeBoundingBox()
+	rememberFaces(geometry, flat.faceOf)
 
-	// OCCT color is [r, g, b] in 0..1 floats, or absent for default gray.
-	const color = Array.isArray(occMesh.color) && occMesh.color.length >= 3
-		? new THREE.Color(occMesh.color[0], occMesh.color[1], occMesh.color[2])
-		: new THREE.Color(0x888888)
-
-	const material = new THREE.MeshStandardMaterial({
-		color,
-		metalness: 0.1,
-		roughness: 0.8,
-		side: THREE.DoubleSide,
-	})
-
-	const mesh = new THREE.Mesh(geometry, material)
-	mesh.name = occMesh.name || `Mesh_${index}`
+	const drawn = flat.runs.map((run) => materialOf(run.colour))
+	const mesh = new THREE.Mesh(geometry, drawn.length === 1 ? drawn[0] : drawn)
+	mesh.name = flat.name || `Mesh_${index}`
 	return mesh
 }

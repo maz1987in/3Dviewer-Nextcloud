@@ -5,7 +5,7 @@
 
 import { ref, computed } from 'vue'
 import { logger } from '../utils/logger.js'
-import { THEME_SETTINGS } from '../config/viewer-config.js'
+import { THEME_CHOICE_KEY, THEME_SETTINGS } from '../config/viewer-config.js'
 
 // Color palette keys the user can override. We only expose keys the viewer
 // actually consumes: scene background (Three.js scene.background) and grid
@@ -13,6 +13,25 @@ import { THEME_SETTINGS } from '../config/viewer-config.js'
 // app visually consistent with the rest of the NC UI.
 const PALETTE_KEYS = ['background', 'gridColor']
 const HEX_COLOR_RE = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i
+const MODES = ['auto', 'light', 'dark']
+
+/**
+ * The theme mode the viewer opens in: the one last chosen in its tools, else the one in the
+ * personal settings, which App merges into THEME_SETTINGS before the viewer is there.
+ *
+ * @return {string} 'auto', 'light' or 'dark'
+ */
+export function savedThemeMode() {
+	try {
+		const chosen = localStorage.getItem(THEME_CHOICE_KEY)
+		if (MODES.includes(chosen)) {
+			return chosen
+		}
+	} catch (error) {
+		logger.warn('useTheme', 'Failed to load theme preference', error)
+	}
+	return MODES.includes(THEME_SETTINGS.mode) ? THEME_SETTINGS.mode : 'auto'
+}
 
 export function useTheme() {
 	// State
@@ -279,7 +298,7 @@ export function useTheme() {
 
 		// Save to localStorage
 		try {
-			localStorage.setItem('threedviewer:theme', mode)
+			localStorage.setItem(THEME_CHOICE_KEY, mode)
 			logger.info('useTheme', 'Theme saved to localStorage', { mode })
 		} catch (error) {
 			logger.warn('useTheme', 'Failed to save theme preference', error)
@@ -311,28 +330,7 @@ export function useTheme() {
 		// Detect system theme
 		systemTheme.value = detectSystemTheme()
 
-		/*
-		 * The user's own last choice, then the shipped default.
-		 *
-		 * These were the other way round, with `THEME_SETTINGS.mode` described as the
-		 * backend setting. It is not — it is the literal `'auto'` compiled into the config,
-		 * and it is always a valid mode, so the branch that read the stored preference could
-		 * never run. Every choice made in the viewer was written to localStorage and then
-		 * ignored on the next load. Nothing showed it until the choice started moving the
-		 * panels as well as the scene.
-		 */
-		let savedTheme = ['auto', 'light', 'dark'].includes(THEME_SETTINGS.mode)
-			? THEME_SETTINGS.mode
-			: 'auto'
-
-		try {
-			const stored = localStorage.getItem('threedviewer:theme')
-			if (stored && ['auto', 'light', 'dark'].includes(stored)) {
-				savedTheme = stored
-			}
-		} catch (error) {
-			logger.warn('useTheme', 'Failed to load theme preference', error)
-		}
+		const savedTheme = savedThemeMode()
 
 		// Load saved direction or detect from locale
 		let savedDirection = null

@@ -2,25 +2,25 @@
 	<div ref="container"
 		class="three-viewer"
 		:aria-label="t('threedviewer','3D viewer canvas container')"
-		:class="{ 'mobile': isMobile }">
+		:class="{ 'mobile': isMobile, 'tools-sheet-open': isMobile && toolsPanelOpen }">
 		<!-- Loading state -->
 		<div v-if="isLoading"
 			class="loading"
-			aria-live="polite"
 			:class="{ 'mobile': isMobile }">
 			<div class="loading-content">
-				<div class="loading-text">
+				<!-- Announced step by step: the bar below says how far, and each percent read out would drown it all -->
+				<div class="loading-text" aria-live="polite">
 					<div class="loading-stage">
 						{{ getStageText(progress.stage) }}
 					</div>
 					<div class="loading-details">
 						<span v-if="progress.message">{{ progress.message }}</span>
-						<span v-else-if="progress.total > 0">{{ formatFileSize(progress.loaded) }} / {{ formatFileSize(progress.total) }}</span>
-						<span v-else-if="progress.loaded > 0">{{ formatFileSize(progress.loaded) }}</span>
+						<span v-else-if="progress.total > 0" aria-hidden="true">{{ formatFileSize(progress.loaded) }} / {{ formatFileSize(progress.total) }}</span>
+						<span v-else-if="progress.loaded > 0" aria-hidden="true">{{ formatFileSize(progress.loaded) }}</span>
 						<span v-else>{{ t('threedviewer', 'Loading 3D scene…') }}</span>
 					</div>
 					<!-- Show percentage when available -->
-					<div v-if="progressPercentage > 0" class="loading-percentage">
+					<div v-if="progressPercentage > 0" class="loading-percentage" aria-hidden="true">
 						{{ progressPercentage }}%
 					</div>
 				</div>
@@ -97,17 +97,18 @@
 					<template v-else>
 						<div class="stat-row">
 							<span>{{ t('threedviewer', 'Vertices') }}:</span>
-							<span class="tdv-value stat-value">{{ modelStats.vertices.toLocaleString() }}</span>
+							<span class="tdv-value stat-value">{{ displayCount(modelStats.vertices) }}</span>
 						</div>
 						<div class="stat-row">
 							<span>{{ t('threedviewer', 'Faces') }}:</span>
-							<span class="tdv-value stat-value">{{ modelStats.faces.toLocaleString() }}</span>
+							<span class="tdv-value stat-value">{{ displayCount(modelStats.faces) }}</span>
 						</div>
 						<div class="stat-row">
 							<span>{{ t('threedviewer', 'Meshes') }}:</span>
 							<span class="tdv-value stat-value">{{ modelStats.meshes }}</span>
 						</div>
 					</template>
+					<UndrawnStats v-if="modelStats.undrawn" :undrawn="modelStats.undrawn" />
 				</div>
 
 				<!-- Materials Section -->
@@ -140,7 +141,7 @@
 								{{ t('threedviewer', 'loading…') }}
 							</template>
 							<template v-else>
-								{{ modelStats.textureMemoryMB.toFixed(2) }} MB<template v-if="modelStats.texturePendingCount > 0 || modelStats.textureMissingCount > 0">
+								{{ displayNumber(modelStats.textureMemoryMB.toFixed(2)) }} MB<template v-if="modelStats.texturePendingCount > 0 || modelStats.textureMissingCount > 0">
 									<span class="stat-hint">
 										(<template v-if="modelStats.texturePendingCount > 0">+{{ modelStats.texturePendingCount }} {{ t('threedviewer', 'loading') }}<template v-if="modelStats.textureMissingCount > 0">, </template></template><template v-if="modelStats.textureMissingCount > 0">{{ modelStats.textureMissingCount }} {{ t('threedviewer', 'missing') }}</template>)
 									</span>
@@ -196,27 +197,27 @@
 					</div>
 					<div class="stat-row">
 						<span>{{ t('threedviewer', 'Width (X)') }}:</span>
-						<span class="tdv-value stat-value">{{ formatStatNumber(modelStats.boundingBox.x * statsLengthScale) }} {{ statsUnitConfig.suffix }}</span>
+						<span class="tdv-value stat-value">{{ formatStatNumber(modelStats.boundingBox.x * statsLengthScale) }} {{ statsUnitSuffix }}</span>
 					</div>
 					<div class="stat-row">
 						<span>{{ t('threedviewer', 'Height (Y)') }}:</span>
-						<span class="tdv-value stat-value">{{ formatStatNumber(modelStats.boundingBox.y * statsLengthScale) }} {{ statsUnitConfig.suffix }}</span>
+						<span class="tdv-value stat-value">{{ formatStatNumber(modelStats.boundingBox.y * statsLengthScale) }} {{ statsUnitSuffix }}</span>
 					</div>
 					<div v-if="!modelStats.drawing" class="stat-row">
 						<span>{{ t('threedviewer', 'Depth (Z)') }}:</span>
-						<span class="tdv-value stat-value">{{ formatStatNumber(modelStats.boundingBox.z * statsLengthScale) }} {{ statsUnitConfig.suffix }}</span>
+						<span class="tdv-value stat-value">{{ formatStatNumber(modelStats.boundingBox.z * statsLengthScale) }} {{ statsUnitSuffix }}</span>
 					</div>
 					<div v-if="isSurfaceModel" class="stat-row">
 						<span>{{ t('threedviewer', 'Surface Area') }}:</span>
-						<span class="tdv-value stat-value">{{ formatStatNumber(activeSurfaceArea * statsAreaScale) }} {{ statsUnitConfig.suffix }}²</span>
+						<span class="tdv-value stat-value">{{ formatStatNumber(activeSurfaceArea * statsAreaScale) }} {{ statsUnitSuffix }}²</span>
 					</div>
 					<div v-if="isSurfaceModel" class="stat-row">
 						<span>{{ t('threedviewer', 'Mesh Volume') }}:</span>
-						<span class="tdv-value stat-value">{{ formatStatNumber(activeVolume * statsVolumeScale) }} {{ statsUnitConfig.suffix }}³</span>
+						<span class="tdv-value stat-value">{{ formatStatNumber(activeVolume * statsVolumeScale) }} {{ statsUnitSuffix }}³</span>
 					</div>
 					<div v-if="!activeMeshStats && !modelStats.drawing" class="stat-row">
 						<span>{{ t('threedviewer', 'Bounding Box Vol.') }}:</span>
-						<span class="tdv-value stat-value">{{ formatStatNumber(modelStats.volume * statsVolumeScale) }} {{ statsUnitConfig.suffix }}³</span>
+						<span class="tdv-value stat-value">{{ formatStatNumber(modelStats.volume * statsVolumeScale) }} {{ statsUnitSuffix }}³</span>
 					</div>
 					<!-- Per-mesh breakdown (only when >1 mesh) -->
 					<div v-if="!modelStats.drawing && modelStats.perMesh && modelStats.perMesh.length > 1" class="per-mesh-panel">
@@ -224,20 +225,22 @@
 							<span>{{ t('threedviewer', 'Per mesh') }} ({{ modelStats.perMesh.length }})</span>
 						</div>
 						<ul class="per-mesh-list">
-							<li
-								v-for="mesh in modelStats.perMesh"
-								:key="mesh.uuid"
-								class="per-mesh-item"
-								:class="{ 'is-selected': statsSelectedMeshUuid === mesh.uuid }"
-								:title="t('threedviewer', 'Click to focus this mesh')"
-								@click="selectStatsMesh(mesh.uuid)">
-								<span class="per-mesh-name">{{ mesh.name }}</span>
-								<span class="per-mesh-meta">
-									{{ formatStatNumber(mesh.surfaceArea * statsAreaScale) }} {{ statsUnitConfig.suffix }}² ·
-									{{ formatStatNumber(mesh.volume * statsVolumeScale) }} {{ statsUnitConfig.suffix }}³
-								</span>
-								<span v-if="mesh.watertight === false" class="per-mesh-flag" :title="t('threedviewer', 'Open mesh — volume is approximate')"><ViewerIcon name="alert" :size="13" /></span>
-								<span v-else-if="mesh.watertight === true" class="per-mesh-flag per-mesh-flag-ok" :title="t('threedviewer', 'Watertight')"><ViewerIcon name="check" :size="13" /></span>
+							<li v-for="mesh in modelStats.perMesh" :key="mesh.uuid">
+								<button
+									type="button"
+									class="per-mesh-item"
+									:class="{ 'is-selected': statsSelectedMeshUuid === mesh.uuid }"
+									:aria-pressed="statsSelectedMeshUuid === mesh.uuid ? 'true' : 'false'"
+									:title="t('threedviewer', 'Click to focus this mesh')"
+									@click="selectStatsMesh(mesh.uuid)">
+									<span class="per-mesh-name">{{ mesh.name }}</span>
+									<span class="per-mesh-meta">
+										{{ formatStatNumber(mesh.surfaceArea * statsAreaScale) }} {{ statsUnitSuffix }}² ·
+										{{ formatStatNumber(mesh.volume * statsVolumeScale) }} {{ statsUnitSuffix }}³
+									</span>
+									<span v-if="mesh.watertight === false" class="per-mesh-flag" :title="t('threedviewer', 'Open mesh — volume is approximate')"><ViewerIcon name="alert" :size="13" /></span>
+									<span v-else-if="mesh.watertight === true" class="per-mesh-flag per-mesh-flag-ok" :title="t('threedviewer', 'Watertight')"><ViewerIcon name="check" :size="13" /></span>
+								</button>
 							</li>
 						</ul>
 					</div>
@@ -266,7 +269,7 @@
 					<h4>{{ t('threedviewer', 'File') }}</h4>
 					<div class="stat-row">
 						<span>{{ t('threedviewer', 'Size') }}:</span>
-						<span class="tdv-value stat-value">{{ modelStats.fileSizeMB.toFixed(2) }} MB</span>
+						<span class="tdv-value stat-value">{{ displayNumber(modelStats.fileSizeMB.toFixed(2)) }} MB</span>
 					</div>
 					<div class="stat-row">
 						<span>{{ t('threedviewer', 'Format') }}:</span>
@@ -277,7 +280,10 @@
 		</div>
 
 		<!-- Error display -->
-		<div v-if="hasError && errorState" class="error-display" :class="{ 'mobile': isMobile, 'is-offset': toolsPanelOpen && !isMobile }">
+		<div v-if="hasError && errorState"
+			role="alert"
+			class="error-display"
+			:class="{ 'mobile': isMobile, 'is-offset': toolsPanelOpen && !isMobile }">
 			<div class="error-content">
 				<div class="error-icon">
 					<ViewerIcon name="alert" :size="32" />
@@ -313,15 +319,38 @@
 			</div>
 		</div>
 
+		<!-- A large file takes a while to download and read: what is happening, and a way out -->
+		<div v-if="isComparisonMode && isComparisonLoading"
+			class="comparison-controls comparison-loading tdv-panel--hud"
+			:class="{ mobile: isMobile, 'is-offset': toolsPanelOpen && !isMobile }"
+			role="status">
+			<span>{{ t('threedviewer', 'Loading…') }}</span>
+			<span v-if="comparisonFilenameRef" class="comparison-loading-name">{{ comparisonFilenameRef }}</span>
+			<button type="button" class="comparison-btn" @click="toggleComparisonMode">
+				<span class="btn-text">{{ t('threedviewer', 'Cancel') }}</span>
+			</button>
+		</div>
+
 		<!-- Comparison controls -->
-		<div v-if="isComparisonMode && hasComparisonModel" class="comparison-controls" :class="{ 'mobile': isMobile }">
+		<div v-if="isComparisonMode && hasComparisonModel"
+			ref="comparisonBar"
+			class="comparison-controls tdv-panel--hud"
+			:class="{ 'mobile': isMobile, 'is-offset': toolsPanelOpen && !isMobile }">
 			<div class="comparison-buttons">
-				<button class="comparison-btn" :title="t('threedviewer', 'Toggle original model')" @click="toggleOriginalModel">
-					<ViewerIcon class="btn-icon" name="visibility" :size="18" />
+				<button type="button"
+					class="comparison-btn"
+					:aria-pressed="originalShown ? 'true' : 'false'"
+					:title="t('threedviewer', 'Toggle original model')"
+					@click="toggleOriginalModel">
+					<ViewerIcon class="btn-icon" :name="originalShown ? 'visibility' : 'visibilityOff'" :size="18" />
 					<span class="btn-text">{{ t('threedviewer', 'Original') }}</span>
 				</button>
-				<button class="comparison-btn" :title="t('threedviewer', 'Toggle comparison model')" @click="toggleComparisonModel">
-					<ViewerIcon class="btn-icon" name="visibility" :size="18" />
+				<button type="button"
+					class="comparison-btn"
+					:aria-pressed="comparisonShown ? 'true' : 'false'"
+					:title="t('threedviewer', 'Toggle comparison model')"
+					@click="toggleComparisonModel">
+					<ViewerIcon class="btn-icon" :name="comparisonShown ? 'visibility' : 'visibilityOff'" :size="18" />
 					<span class="btn-text">{{ t('threedviewer', 'Comparison') }}</span>
 				</button>
 				<!-- Only once Compare has laid the two out: diffStats is filled in after that. Align
@@ -378,7 +407,8 @@
 		<!-- Comparison diff overlay (vertex/face/bbox deltas) -->
 		<PrintCheckCard v-if="printCheckActive"
 			:state="printCheckState"
-			:class="{ 'beside-stats': showModelStats && !!modelStats }"
+			:class="{ mobile: isMobile, 'beside-stats': showModelStats && !!modelStats, 'above-performance': performancePanelHeight > 0 }"
+			:style="{ '--performance-panel-height': `${performancePanelHeight}px` }"
 			@close="printCheck.close()"
 			@set-unit="onSetFileUnit"
 			@set-printer="printCheck.setPrinter"
@@ -416,8 +446,9 @@
 
 		<div
 			v-if="isComparisonMode && hasComparisonModel && diffStats && showDiffOverlay"
-			class="comparison-diff-overlay"
-			:class="{ 'mobile': isMobile, 'is-offset': toolsPanelOpen && !isMobile }">
+			class="comparison-diff-overlay tdv-panel--hud"
+			:class="{ 'mobile': isMobile, 'is-offset': toolsPanelOpen && !isMobile }"
+			:style="{ '--comparison-bar-height': `${comparisonBarHeight}px` }">
 			<div class="diff-header">
 				<span class="diff-title">{{ t('threedviewer', 'Scene Diff') }}</span>
 				<button
@@ -429,7 +460,7 @@
 			</div>
 			<div class="diff-labels">
 				<span class="diff-label diff-label-orig" :title="diffStats.originalLabel">{{ truncateLabel(diffStats.originalLabel) }}</span>
-				<span class="diff-label-vs">vs</span>
+				<span class="diff-label-vs">{{ t('threedviewer', 'vs') }}</span>
 				<span class="diff-label diff-label-comp" :title="diffStats.comparisonLabel">{{ truncateLabel(diffStats.comparisonLabel) }}</span>
 			</div>
 			<table class="diff-table">
@@ -452,10 +483,10 @@
 					<tr v-if="diffStats.original.points || diffStats.comparison.points">
 						<td>{{ t('threedviewer', 'Points') }}</td>
 						<td class="diff-col-orig">
-							{{ diffStats.original.points.toLocaleString() }}
+							{{ displayCount(diffStats.original.points) }}
 						</td>
 						<td class="diff-col-comp">
-							{{ diffStats.comparison.points.toLocaleString() }}
+							{{ displayCount(diffStats.comparison.points) }}
 						</td>
 						<td class="diff-col-delta" :class="diffDeltaClass(diffStats.delta.points)">
 							{{ formatDeltaInt(diffStats.delta.points) }}
@@ -465,10 +496,10 @@
 						<tr>
 							<td>{{ t('threedviewer', 'Vertices') }}</td>
 							<td class="diff-col-orig">
-								{{ diffStats.original.vertices.toLocaleString() }}
+								{{ displayCount(diffStats.original.vertices) }}
 							</td>
 							<td class="diff-col-comp">
-								{{ diffStats.comparison.vertices.toLocaleString() }}
+								{{ displayCount(diffStats.comparison.vertices) }}
 							</td>
 							<td class="diff-col-delta" :class="diffDeltaClass(diffStats.delta.vertices)">
 								{{ formatDeltaInt(diffStats.delta.vertices) }}
@@ -477,10 +508,10 @@
 						<tr>
 							<td>{{ t('threedviewer', 'Faces') }}</td>
 							<td class="diff-col-orig">
-								{{ diffStats.original.faces.toLocaleString() }}
+								{{ displayCount(diffStats.original.faces) }}
 							</td>
 							<td class="diff-col-comp">
-								{{ diffStats.comparison.faces.toLocaleString() }}
+								{{ displayCount(diffStats.comparison.faces) }}
 							</td>
 							<td class="diff-col-delta" :class="diffDeltaClass(diffStats.delta.faces)">
 								{{ formatDeltaInt(diffStats.delta.faces) }}
@@ -502,49 +533,49 @@
 					<tr>
 						<td>{{ t('threedviewer', 'BBox X') }}</td>
 						<td class="diff-col-orig">
-							{{ diffLength(diffStats.original.bbox.x).toFixed(2) }} {{ statsUnitConfig.suffix }}
+							{{ displayNumber(diffLength(diffStats.original.bbox.x).toFixed(2)) }} {{ statsUnitSuffix }}
 						</td>
 						<td class="diff-col-comp">
-							{{ diffLength(diffStats.comparison.bbox.x).toFixed(2) }} {{ statsUnitConfig.suffix }}
+							{{ displayNumber(diffLength(diffStats.comparison.bbox.x).toFixed(2)) }} {{ statsUnitSuffix }}
 						</td>
 						<td class="diff-col-delta" :class="diffDeltaClass(diffStats.delta.bbox.x)">
-							{{ formatDeltaFloat(diffLength(diffStats.delta.bbox.x)) }} {{ statsUnitConfig.suffix }}
+							{{ formatDeltaFloat(diffLength(diffStats.delta.bbox.x)) }} {{ statsUnitSuffix }}
 						</td>
 					</tr>
 					<tr>
 						<td>{{ t('threedviewer', 'BBox Y') }}</td>
 						<td class="diff-col-orig">
-							{{ diffLength(diffStats.original.bbox.y).toFixed(2) }} {{ statsUnitConfig.suffix }}
+							{{ displayNumber(diffLength(diffStats.original.bbox.y).toFixed(2)) }} {{ statsUnitSuffix }}
 						</td>
 						<td class="diff-col-comp">
-							{{ diffLength(diffStats.comparison.bbox.y).toFixed(2) }} {{ statsUnitConfig.suffix }}
+							{{ displayNumber(diffLength(diffStats.comparison.bbox.y).toFixed(2)) }} {{ statsUnitSuffix }}
 						</td>
 						<td class="diff-col-delta" :class="diffDeltaClass(diffStats.delta.bbox.y)">
-							{{ formatDeltaFloat(diffLength(diffStats.delta.bbox.y)) }} {{ statsUnitConfig.suffix }}
+							{{ formatDeltaFloat(diffLength(diffStats.delta.bbox.y)) }} {{ statsUnitSuffix }}
 						</td>
 					</tr>
 					<tr>
 						<td>{{ t('threedviewer', 'BBox Z') }}</td>
 						<td class="diff-col-orig">
-							{{ diffLength(diffStats.original.bbox.z).toFixed(2) }} {{ statsUnitConfig.suffix }}
+							{{ displayNumber(diffLength(diffStats.original.bbox.z).toFixed(2)) }} {{ statsUnitSuffix }}
 						</td>
 						<td class="diff-col-comp">
-							{{ diffLength(diffStats.comparison.bbox.z).toFixed(2) }} {{ statsUnitConfig.suffix }}
+							{{ displayNumber(diffLength(diffStats.comparison.bbox.z).toFixed(2)) }} {{ statsUnitSuffix }}
 						</td>
 						<td class="diff-col-delta" :class="diffDeltaClass(diffStats.delta.bbox.z)">
-							{{ formatDeltaFloat(diffLength(diffStats.delta.bbox.z)) }} {{ statsUnitConfig.suffix }}
+							{{ formatDeltaFloat(diffLength(diffStats.delta.bbox.z)) }} {{ statsUnitSuffix }}
 						</td>
 					</tr>
 					<tr>
 						<td>{{ t('threedviewer', 'Diagonal') }}</td>
 						<td class="diff-col-orig">
-							{{ diffLength(diffStats.original.bboxDiagonal).toFixed(2) }} {{ statsUnitConfig.suffix }}
+							{{ displayNumber(diffLength(diffStats.original.bboxDiagonal).toFixed(2)) }} {{ statsUnitSuffix }}
 						</td>
 						<td class="diff-col-comp">
-							{{ diffLength(diffStats.comparison.bboxDiagonal).toFixed(2) }} {{ statsUnitConfig.suffix }}
+							{{ displayNumber(diffLength(diffStats.comparison.bboxDiagonal).toFixed(2)) }} {{ statsUnitSuffix }}
 						</td>
 						<td class="diff-col-delta" :class="diffDeltaClass(diffStats.delta.bboxDiagonal)">
-							{{ formatDeltaFloat(diffLength(diffStats.delta.bboxDiagonal)) }} {{ statsUnitConfig.suffix }}
+							{{ formatDeltaFloat(diffLength(diffStats.delta.bboxDiagonal)) }} {{ statsUnitSuffix }}
 						</td>
 					</tr>
 				</tbody>
@@ -553,7 +584,9 @@
 			<p v-if="aligned && alignMedianMm !== null" class="diff-aligned">
 				{{ alignmentSaved
 					? t('threedviewer', 'Aligned as saved: half the points within {size}', { size: changeLength(alignMedianMm) })
-					: t('threedviewer', 'Aligned: half the points within {size}', { size: changeLength(alignMedianMm) }) }}
+					: (alignMostMm !== null
+						? t('threedviewer', 'Aligned: half the points within {size}, 95% within {most}', { size: changeLength(alignMedianMm), most: changeLength(alignMostMm) })
+						: t('threedviewer', 'Aligned: half the points within {size}', { size: changeLength(alignMedianMm) })) }}
 				<button v-if="alignmentCanSave"
 					type="button"
 					class="diff-aligned-action"
@@ -576,7 +609,7 @@
 				:format="changeLength"
 				:chosenMm="changesToleranceMm"
 				:perMillimetre="changesPerMillimetre"
-				:unitSuffix="changesUnitSuffix"
+				:unitSuffix="statsUnitSuffix"
 				:farMm="changesFarMm"
 				@setTolerance="setChangesTolerance"
 				@setFar="setChangesFar" />
@@ -594,7 +627,7 @@
 		</div>
 
 		<!-- Performance Stats Overlay (Dev/Debug) -->
-		<div v-if="showPerformanceStats && performance && currentFPS > 0 && !isMobile" class="tdv-hud performance-stats">
+		<div v-if="showPerformanceStats && performance && currentFPS > 0" ref="performancePanel" class="tdv-hud performance-stats">
 			<div class="stats-header">
 				<span class="stats-title">{{ t('threedviewer', 'Performance') }}</span>
 				<button
@@ -614,16 +647,16 @@
 				<div class="tdv-hud-row stat-item">
 					<!-- TRANSLATORS: Time taken to draw one frame of the 3D view, in milliseconds -->
 					<span class="tdv-hud-label">{{ t('threedviewer', 'Frame time') }}</span>
-					<span class="tdv-hud-value stat-value">{{ currentFrameTime?.toFixed(1) }}ms</span>
+					<span class="tdv-hud-value stat-value">{{ displayNumber(currentFrameTime?.toFixed(1) ?? '') }}ms</span>
 				</div>
 				<div class="tdv-hud-row stat-item">
 					<span class="tdv-hud-label">{{ t('threedviewer', 'Memory') }}</span>
-					<span class="tdv-hud-value stat-value">{{ currentMemoryUsage?.toFixed(1) }}MB</span>
+					<span class="tdv-hud-value stat-value">{{ displayNumber(currentMemoryUsage?.toFixed(1) ?? '') }}MB</span>
 				</div>
 				<div class="tdv-hud-row stat-item">
 					<!-- TRANSLATORS: Render resolution, shown as a multiple of the screen's pixels such as 1.50x -->
 					<span class="tdv-hud-label">{{ t('threedviewer', 'Quality') }}</span>
-					<span class="tdv-hud-value stat-value">{{ currentPixelRatio?.toFixed(2) }}x</span>
+					<span class="tdv-hud-value stat-value">{{ displayNumber(currentPixelRatio?.toFixed(2) ?? '') }}x</span>
 				</div>
 				<div class="tdv-hud-row stat-item">
 					<!-- TRANSLATORS: Number of draw calls the graphics card makes per frame -->
@@ -632,11 +665,11 @@
 				</div>
 				<div class="tdv-hud-row stat-item">
 					<span class="tdv-hud-label">{{ t('threedviewer', 'Triangles') }}</span>
-					<span class="tdv-hud-value stat-value">{{ (currentTriangles / 1000).toFixed(1) }}K</span>
+					<span class="tdv-hud-value stat-value">{{ displayNumber((currentTriangles / 1000).toFixed(1)) }}K</span>
 				</div>
 				<div v-if="cacheStats.enabled" class="tdv-hud-row stat-item cache-stats">
 					<span class="tdv-hud-label">{{ t('threedviewer', 'Cache') }}</span>
-					<span class="tdv-hud-value stat-value">{{ cacheStats.sizeMB.toFixed(1) }}MB</span>
+					<span class="tdv-hud-value stat-value">{{ displayNumber(cacheStats.sizeMB.toFixed(1)) }}MB</span>
 				</div>
 				<div v-if="cacheStats.enabled && cacheStats.hits + cacheStats.misses > 0" class="tdv-hud-row stat-item cache-stats">
 					<!-- TRANSLATORS: Models loaded from the browser cache -->
@@ -651,24 +684,9 @@
 				<div v-if="cacheStats.enabled && cacheStats.hits + cacheStats.misses > 0" class="tdv-hud-row stat-item cache-stats">
 					<span class="tdv-hud-label">{{ t('threedviewer', 'Hit Rate') }}</span>
 					<span class="tdv-hud-value stat-value" :class="{ 'good': cacheStats.hitRate >= 70, 'warning': cacheStats.hitRate >= 50 && cacheStats.hitRate < 70, 'poor': cacheStats.hitRate < 50 }">
-						{{ cacheStats.hitRate.toFixed(1) }}%
+						{{ displayNumber(cacheStats.hitRate.toFixed(1)) }}%
 					</span>
 				</div>
-			</div>
-		</div>
-		<!-- Mobile gesture hints -->
-		<div v-if="isMobile && !isLoading && modelRoot" class="mobile-hints">
-			<div class="hint-item">
-				<ViewerIcon class="hint-icon" name="gestureTap" :size="18" />
-				<span class="hint-text">{{ t('threedviewer', 'Drag to rotate') }}</span>
-			</div>
-			<div class="hint-item">
-				<ViewerIcon class="hint-icon" name="gesturePinch" :size="18" />
-				<span class="hint-text">{{ t('threedviewer', 'Pinch to zoom') }}</span>
-			</div>
-			<div class="hint-item">
-				<ViewerIcon class="hint-icon" name="gestureDoubleTap" :size="18" />
-				<span class="hint-text">{{ t('threedviewer', 'Double tap to reset') }}</span>
 			</div>
 		</div>
 
@@ -706,6 +724,13 @@
 						@click="measurement.setMode('angle')">
 						{{ t('threedviewer', 'Angle') }}
 					</button>
+					<!-- A scan has no walls to follow; one opened with the mode on can still leave it -->
+					<button v-if="!isScan || measurementMode === 'diameter'"
+						type="button"
+						:aria-pressed="measurementMode === 'diameter' ? 'true' : 'false'"
+						@click="measurement.setMode('diameter')">
+						{{ t('threedviewer', 'Diameter') }}
+					</button>
 				</div>
 				<div class="canvas-panel-actions">
 					<select v-model="currentUnitModel"
@@ -726,7 +751,32 @@
 						{{ t('threedviewer', 'Clear all') }}
 					</button>
 				</div>
-				<p class="canvas-panel-hint">
+				<!-- Only where there is a touch screen: a mouse has Shift, and what is marked under it -->
+				<label v-if="isSurfaceModel && measurementMode !== 'diameter' && !notePlacementHeld" class="measurement-snap">
+					<input type="checkbox"
+						:checked="measurementSnapping"
+						@change="measurement.setSnapping($event.target.checked)">
+					{{ t('threedviewer', 'Snap to corners and edges') }}
+				</label>
+				<!-- Opened by a note link: for reading, until the user asks to measure -->
+				<button v-if="notePlacementHeld"
+					type="button"
+					class="canvas-panel-outline"
+					@click="notePlacementHeld = false">
+					{{ t('threedviewer', 'Add measurements') }}
+				</button>
+				<!-- As a tip: a line more here covers more of the model. A drawing and a scan pick
+					what was drawn or scanned, with nothing to hold -->
+				<p v-else-if="measurementMode === 'diameter'"
+					class="canvas-panel-hint"
+					role="status">
+					{{ measurementRoundMissed
+						? t('threedviewer', 'No round hole or shaft found there. Click its wall or its rim.')
+						: t('threedviewer', 'Click the wall or the rim of a round hole or shaft.') }}
+				</p>
+				<p v-else
+					class="canvas-panel-hint"
+					:title="isSurfaceModel ? t('threedviewer', 'Points snap to corners and edges. Hold Shift to place a point freely.') : null">
 					{{ measurementMode === 'angle'
 						? t('threedviewer', 'Click three points on the model; the second is the corner.')
 						: t('threedviewer', 'Click two points on the model to measure.') }}
@@ -734,10 +784,10 @@
 				<p v-if="notesReadOnly" class="canvas-panel-hint">
 					{{ t('threedviewer', 'Measurements you take here aren’t saved.') }}
 				</p>
-				<NoteReviewBar v-if="noteCounts.all > 0"
+				<NoteReviewBar v-if="measurementCounts.all > 0"
 					:model-value="noteFilter"
 					@update:model-value="noteFilter = $event"
-					:counts="noteCounts"
+					:counts="measurementCounts"
 					:show-resolved="sharedNotes.showResolved.value"
 					@update:show-resolved="sharedNotes.setShowResolved" />
 				<div class="measurement-list">
@@ -745,20 +795,31 @@
 						v-show="noteMatches(m)"
 						:key="m.id"
 						:data-note-id="m.meta?.noteId ?? null"
-						class="canvas-panel-card measurement-item">
+						:data-item-id="m.id"
+						:class="{ 'is-highlighted': isHighlightedNote(m) }"
+						class="canvas-panel-card measurement-item"
+						tabindex="-1"
+						@click="onNoteCardClick(m)">
 						<div class="canvas-panel-card-header">
-							<!-- Distances and angles are numbered separately -->
-							<span class="canvas-panel-card-title">{{ m.type === 'angle'
-								? t('threedviewer', 'Angle {number}', { number: measurementNumber.get(m.id) })
-								: `${t('threedviewer', 'Measurement')} ${measurementNumber.get(m.id)}` }}</span>
+							<!-- Distances, angles and diameters are numbered separately -->
+							<span class="canvas-panel-card-title">{{ measurementTitle(m) }}</span>
+							<button type="button"
+								class="tdv-btn tdv-btn--icon canvas-panel-link"
+								:aria-label="t('threedviewer', 'Show on the model: {name}', { name: measurementTitle(m) })"
+								:title="t('threedviewer', 'Show on the model')"
+								@click.stop="showNoteOnModel(m)">
+								<ViewerIcon name="recenter" :size="16" />
+							</button>
 							<button v-if="canChangeNote(m)"
 								type="button"
 								class="tdv-btn tdv-btn--icon canvas-panel-delete"
 								:aria-label="m.type === 'angle'
 									? t('threedviewer', 'Delete angle {number}', { number: measurementNumber.get(m.id) })
-									: t('threedviewer', 'Delete measurement {number}', { number: measurementNumber.get(m.id) })"
+									: m.type === 'diameter'
+										? t('threedviewer', 'Delete diameter {number}', { number: measurementNumber.get(m.id) })
+										: t('threedviewer', 'Delete measurement {number}', { number: measurementNumber.get(m.id) })"
 								:title="t('threedviewer', 'Delete')"
-								@click="deleteMeasurement(m.id)">
+								@click="deleteMeasurement(m)">
 								<ViewerIcon name="delete" :size="16" />
 							</button>
 						</div>
@@ -779,19 +840,23 @@
 							</button>
 						</div>
 						<div class="measurement-distance">
-							{{ m.formatted || (m.distance.toFixed(2) + ' units') }}
+							{{ m.formatted }}
 						</div>
-						<div class="canvas-panel-row">
+						<div v-if="m.type === 'diameter'" class="canvas-panel-row">
+							<span>{{ t('threedviewer', 'Centre') }}</span>
+							<span class="point-coords">{{ displayPoint(m.midpoint) }}</span>
+						</div>
+						<div v-if="m.type !== 'diameter'" class="canvas-panel-row">
 							<span>{{ t('threedviewer', 'Point 1') }}</span>
-							<span class="point-coords">({{ m.point1.x.toFixed(2) }}, {{ m.point1.y.toFixed(2) }}, {{ m.point1.z.toFixed(2) }})</span>
+							<span class="point-coords">{{ displayPoint(m.point1) }}</span>
 						</div>
 						<div v-if="m.vertex" class="canvas-panel-row">
 							<span>{{ t('threedviewer', 'Corner') }}</span>
-							<span class="point-coords">({{ m.vertex.x.toFixed(2) }}, {{ m.vertex.y.toFixed(2) }}, {{ m.vertex.z.toFixed(2) }})</span>
+							<span class="point-coords">{{ displayPoint(m.vertex) }}</span>
 						</div>
-						<div class="canvas-panel-row">
+						<div v-if="m.type !== 'diameter'" class="canvas-panel-row">
 							<span>{{ t('threedviewer', 'Point 2') }}</span>
-							<span class="point-coords">({{ m.point2.x.toFixed(2) }}, {{ m.point2.y.toFixed(2) }}, {{ m.point2.z.toFixed(2) }})</span>
+							<span class="point-coords">{{ displayPoint(m.point2) }}</span>
 						</div>
 						<NoteThread v-if="hasThread(m)"
 							:item="m"
@@ -867,10 +932,10 @@
 				<p v-else-if="!notePlacementHeld" class="canvas-panel-hint">
 					{{ t('threedviewer', 'Click the model to place a note at that point.') }}
 				</p>
-				<NoteReviewBar v-if="noteCounts.all > 0"
+				<NoteReviewBar v-if="annotationCounts.all > 0"
 					:model-value="noteFilter"
 					@update:model-value="noteFilter = $event"
-					:counts="noteCounts"
+					:counts="annotationCounts"
 					:show-resolved="sharedNotes.showResolved.value"
 					@update:show-resolved="sharedNotes.setShowResolved" />
 				<div class="annotation-list">
@@ -878,12 +943,20 @@
 						v-show="noteMatches(annotation)"
 						:key="annotation.id"
 						:data-note-id="annotation.meta?.noteId ?? null"
+						:data-item-id="annotation.id"
 						:class="{ 'is-highlighted': isHighlightedNote(annotation) }"
 						class="canvas-panel-card annotation-item"
 						tabindex="-1"
-						@click="onAnnotationCardClick(annotation)">
+						@click="onNoteCardClick(annotation)">
 						<div class="canvas-panel-card-header">
 							<span class="canvas-panel-card-title">{{ t('threedviewer', 'Annotation') }} {{ index + 1 }}</span>
+							<button type="button"
+								class="tdv-btn tdv-btn--icon canvas-panel-link"
+								:aria-label="t('threedviewer', 'Show on the model: {name}', { name: `${t('threedviewer', 'Annotation')} ${index + 1}` })"
+								:title="t('threedviewer', 'Show on the model')"
+								@click.stop="showNoteOnModel(annotation)">
+								<ViewerIcon name="recenter" :size="16" />
+							</button>
 							<button v-if="isSharedNote(annotation)"
 								type="button"
 								class="tdv-btn tdv-btn--icon canvas-panel-link"
@@ -897,7 +970,7 @@
 								class="tdv-btn tdv-btn--icon canvas-panel-delete"
 								:aria-label="t('threedviewer', 'Delete annotation {number}', { number: index + 1 })"
 								:title="t('threedviewer', 'Delete')"
-								@click="deleteAnnotation(annotation.id)">
+								@click="deleteAnnotation(annotation)">
 								<ViewerIcon name="delete" :size="16" />
 							</button>
 						</div>
@@ -917,6 +990,36 @@
 								{{ t('threedviewer', 'Discard') }}
 							</button>
 						</div>
+						<!-- The text typed into it stays in the field below until this is answered -->
+						<template v-if="annotation.meta?.saveState === 'gone'">
+							<p class="canvas-panel-hint">
+								{{ t('threedviewer', 'This note has been deleted, so your change was not saved.') }}
+							</p>
+							<div class="canvas-panel-actions">
+								<button type="button" class="canvas-panel-outline" @click="sharedNotes.saveAsNew('annotation', annotation)">
+									{{ t('threedviewer', 'Save as a new note') }}
+								</button>
+								<button type="button" class="canvas-panel-danger" @click="sharedNotes.discard('annotation', annotation)">
+									{{ t('threedviewer', 'Discard') }}
+								</button>
+							</div>
+						</template>
+						<template v-if="annotation.meta?.saveState === 'conflict'">
+							<p class="canvas-panel-hint">
+								{{ t('threedviewer', 'Somebody else has changed this note, so your change was not saved.') }}
+							</p>
+							<p class="note-theirs">
+								{{ expandMentions(annotation.meta.theirs.text, annotation.meta.theirs.mentions) }}
+							</p>
+							<div class="canvas-panel-actions">
+								<button type="button" class="canvas-panel-outline" @click="sharedNotes.keepMine(annotation)">
+									{{ t('threedviewer', 'Keep mine') }}
+								</button>
+								<button type="button" class="canvas-panel-outline" @click="sharedNotes.useTheirs(annotation)">
+									{{ t('threedviewer', 'Use theirs') }}
+								</button>
+							</div>
+						</template>
 						<!--
 							`:value` and an event, not `v-model`: `annotations` is exposed by the
 							composable through `readonly()`, and a `v-model` writes into a proxy
@@ -954,7 +1057,7 @@
 							@input="updateAnnotationText(annotation.id, $event.target.value)">
 						<div class="canvas-panel-row">
 							<span>{{ t('threedviewer', 'Position') }}</span>
-							<span class="point-coords">({{ annotation.point.x.toFixed(2) }}, {{ annotation.point.y.toFixed(2) }}, {{ annotation.point.z.toFixed(2) }})</span>
+							<span class="point-coords">{{ displayPoint(annotation.point) }}</span>
 						</div>
 						<NoteThread v-if="hasThread(annotation)"
 							:item="annotation"
@@ -966,13 +1069,20 @@
 			</div>
 		</div>
 
-		<!-- Circular 3D Controller -->
+		<WalkCard v-if="walker"
+			:walker="walker"
+			:isOffset="toolsPanelOpen && !isMobile"
+			@close="toggleWalk" />
+
+		<!-- Circular 3D Controller: not while walking, as its ring turns the model -->
 		<CircularController
 			:main-camera="camera.camera.value"
 			:main-controls="camera.controls.value"
-			:visible="showController"
+			:visible="showController && !walker"
 			:persist-position="persistControllerPosition"
 			:is-mobile="isMobile"
+			:panOnly="slidesOnly"
+			@recentre="camera.recentreDrawing"
 			@camera-rotate="handleControllerRotate"
 			@camera-zoom="handleControllerZoom"
 			@cameraPan="handleControllerPan"
@@ -986,7 +1096,7 @@
 <script>
 import { ref, shallowRef, reactive, markRaw, toRaw, onMounted, onBeforeUnmount, watch, computed, nextTick, defineAsyncComponent } from 'vue'
 import { disposeSplat } from '../splats/disposeSplat.js'
-import { isFlatDrawing } from '../drawings/drawing.js'
+import { isFlatDrawing, sheetsNotShown } from '../drawings/drawing.js'
 import { disposeObject } from '../utils/three-utils.js'
 import ViewerIcon from './ViewerIcon.vue'
 import * as THREE from 'three'
@@ -998,12 +1108,15 @@ import axios from '@nextcloud/axios'
 import { translatePlural as n } from '@nextcloud/l10n'
 import { skippedFilesToast } from '../utils/skippedFilesToast.js'
 import { missingFilesToast } from '../utils/missingFilesToast.js'
+import { leftOutToast } from '../utils/leftOutToast.js'
 import CircularController from './CircularController.vue'
 import { useCamera } from '../composables/useCamera.js'
 import { useModelLoading } from '../composables/useModelLoading.js'
 import { graphicsError, isModelError } from '../utils/error-handler.js'
+import { useElementHeight } from '../composables/useElementHeight.js'
 import { useComparison, MULTI_FILE_FORMATS } from '../composables/useComparison.js'
 import { useTurntable } from '../composables/useTurntable.js'
+import { useWalk } from '../composables/useWalk.js'
 import { saveFolder } from '../utils/turntable.js'
 import { ExportSaveError, exportSaveErrorMessage } from '../utils/exportErrors.js'
 import { listVersions, formatVersionDate } from '../utils/fileVersions.js'
@@ -1012,9 +1125,16 @@ import { getCurrentUser } from '@nextcloud/auth'
 import { measurementNumbers, useMeasurement } from '../composables/useMeasurement.js'
 import { useAnnotation } from '../composables/useAnnotation.js'
 import { useSharedNotes } from '../composables/useSharedNotes.js'
+import { useNoteFocus } from '../composables/useNoteFocus.js'
 import { countByState, expandMentions, isResolved, matchesFilter } from '../utils/noteReview.js'
 import { createNotesApi } from '../utils/notesApi.js'
+import { guardUnsavedNotes } from '../utils/unsavedNotesGuard.js'
+import { createCanvasPress } from '../utils/canvasPress.js'
+import { readyMarkers } from '../utils/markerScale.js'
+import { createSnapHover } from '../utils/snapHover.js'
+import { deletionQuestion } from '../utils/noteDeletion.js'
 import { createFileSettingsApi } from '../utils/fileSettingsApi.js'
+import { useDownloadAllowed } from '../composables/useDownloadAllowed.js'
 import { useFileUnit } from '../composables/useFileUnit.js'
 import { useFileUp } from '../composables/useFileUp.js'
 import { applyUp } from '../pointclouds/upAxis.js'
@@ -1025,8 +1145,11 @@ import { changesPairName, changesSizesKey, readChangesSizes, writeChangesSizes }
 import { awaitStatusBeforeDownload, scheduleCapture } from '../thumbnails/captureFromViewer.js'
 import { measurementsFromJson, measurementsToJson } from '../utils/measurementJson.js'
 import { notesFileInModelSpace, notesFileInSceneSpace } from '../utils/notesFileSpace.js'
-import { millimetresPerUnit, millimetresPerFileUnit, defaultDisplayUnit, formatLength, changeDigits } from '../utils/sourceUnits.js'
+import { millimetresPerUnit, millimetresPerFileUnit, defaultDisplayUnit, changeDigits } from '../utils/sourceUnits.js'
+import { unitText } from '../utils/shownNames.js'
+import { displayCount, displayLength, displayNumber, displayPoint } from '../utils/displayNumber.js'
 import { usePerformance } from '../composables/usePerformance.js'
+import { useSlowModel } from '../composables/useSlowModel.js'
 import { useExport, getGeometryStats } from '../composables/useExport.js'
 import { useModelStats } from '../composables/useModelStats.js'
 import { useProgressiveTextures } from '../composables/useProgressiveTextures.js'
@@ -1039,9 +1162,14 @@ import { useClippingPlane } from '../composables/useClippingPlane.js'
 import { applyCameraState } from '../utils/cameraUrlState.js'
 import { copyText } from '../utils/clipboard.js'
 import { useScadDesign } from '../composables/useScadDesign.js'
+import { reportOf } from '../openscad/designs.js'
+import { problemsToast } from '../openscad/problemsToast.js'
 import { showVariant, variantsOf } from '../utils/materialVariants.js'
 import { createMetalReflections } from '../utils/metalReflections.js'
+import { createViewerLights, setAmbientIntensity, setDirectionalIntensity } from '../utils/viewerLights.js'
 import { buildViewUrl, captureViewState, cameraToScene, isUsableCamera, takeViewFromUrl } from '../utils/viewLink.js'
+import { comparisonFailed } from '../compare/comparisonFailed.js'
+import { cameraMoved, framePair, rememberClipping } from '../compare/pairCamera.js'
 import { linkedComparison, comparedPath, applyLinkedComparison } from '../utils/linkedComparison.js'
 import { firstDrawn } from '../utils/modelScaleUtils.js'
 import { useLightingPresets } from '../composables/useLightingPresets.js'
@@ -1049,6 +1177,8 @@ import { useBookmarks } from '../composables/useBookmarks.js'
 import { useExplodedView } from '../composables/useExplodedView.js'
 import { useGcodeLayers } from '../composables/useGcodeLayers.js'
 import { useRenderMode } from '../composables/useRenderMode.js'
+import { useModelEdges } from '../composables/useModelEdges.js'
+import { outlinedMeshes, withinEdgeLimits } from '../edges/outlinedMeshes.js'
 import { useTransformGizmo } from '../composables/useTransformGizmo.js'
 import { useWebXR } from '../composables/useWebXR.js'
 import { useViewInAR } from '../composables/useViewInAR.js'
@@ -1060,6 +1190,8 @@ import { VIEWER_CONFIG } from '../config/viewer-config.js'
 import { POINT_SIZE } from '../pointclouds/limits.js'
 import { changesOffered } from '../compare/changesOffered.js'
 import { initCache, clearExpired, clearAll, getCacheStats } from '../utils/dependencyCache.js'
+import { createFrameStep } from '../utils/frameStep.js'
+import { createIdleDrawing } from '../utils/idleDrawing.js'
 
 // How long a set of files, each part to its own, shows itself complete before the overlay
 // closes, as a single export does
@@ -1082,8 +1214,11 @@ export default {
 		PointCloudStats: defineAsyncComponent(() => import('./PointCloudStats.vue')),
 		SplatStats: defineAsyncComponent(() => import('./SplatStats.vue')),
 		DrawingStats: defineAsyncComponent(() => import('./DrawingStats.vue')),
+		UndrawnStats: defineAsyncComponent(() => import('./UndrawnStats.vue')),
 		// Loaded the first time someone records a turntable
 		TurntableDialog: defineAsyncComponent(() => import('./TurntableDialog.vue')),
+		// Loaded the first time someone walks through a building or a scan
+		WalkCard: defineAsyncComponent(() => import('./WalkCard.vue')),
 		// Review of a note — its filter, its thread, and the field that offers people to
 		// mention — loads when a notes panel opens
 		NoteReviewBar: defineAsyncComponent(() => import('./NoteReviewBar.vue')),
@@ -1098,6 +1233,8 @@ export default {
 		showAxes: { type: Boolean, default: true },
 		showFaceLabels: { type: Boolean, default: false },
 		wireframe: { type: Boolean, default: false },
+		// The model's edges drawn over its shading (edges/modelEdges.js)
+		edges: { type: Boolean, default: false },
 		background: { type: String, default: null },
 		performanceMode: { type: String, default: 'auto' },
 		themeMode: { type: String, default: 'auto' },
@@ -1108,7 +1245,6 @@ export default {
 		zoomSpeed: { type: Number, default: 1.0 },
 		panSpeed: { type: Number, default: 1.0 },
 		enableDamping: { type: Boolean, default: true },
-		enableShadows: { type: Boolean, default: true },
 		enableAntialiasing: { type: Boolean, default: true },
 		ambientLightIntensity: { type: Number, default: 2.0 },
 		directionalLightIntensity: { type: Number, default: 1.0 },
@@ -1122,11 +1258,17 @@ export default {
 		// order, so a panel drawn at the same edge is simply not there as far as the user
 		// can tell.
 		toolsPanelOpen: { type: Boolean, default: false },
+		// Shows a toast once this viewer has gone, as another file's took its place: a change to
+		// a note may be refused after that
+		pushToast: { type: Function, default: null },
+		// A phone's width: the cards take the width, and the tools panel is a sheet along the
+		// bottom. For the layout only; the camera is the same everywhere.
+		isMobile: { type: Boolean, default: false },
 	},
 	// Declared and never sent is as misleading as sent and never declared: nine of these
 	// named toolbar actions the viewer stopped emitting long ago, and among them sat the
 	// three mode toggles it did send and nothing received.
-	emits: ['model-loaded', 'error', 'measurement-active', 'annotation-active', 'comparison-active', 'print-check-active', 'cycle-performance-mode', 'push-toast', 'loading-state-changed', 'fps-updated', 'animations-initialized', 'view-applied', 'point-cloud-changed', 'splat-changed', 'variant-changed', 'design-changed', 'parts-ready', 'ar-path-changed', 'ar-state-changed', 'vrStateChanged', 'vrSupportChanged', 'export-save-changed'],
+	emits: ['model-loaded', 'error', 'measurement-active', 'annotation-active', 'comparison-active', 'print-check-active', 'cycle-performance-mode', 'push-toast', 'loading-state-changed', 'fps-updated', 'animations-initialized', 'view-applied', 'edgesFitChanged', 'point-cloud-changed', 'splat-changed', 'variant-changed', 'design-changed', 'parts-ready', 'ar-path-changed', 'ar-state-changed', 'cache-stats-changed', 'vrStateChanged', 'vrSupportChanged', 'export-save-changed', 'download-allowed-changed', 'exportUpChanged', 'walkChanged'],
 	setup(props, { emit }) {
 		// Refs
 		const container = ref(null)
@@ -1143,6 +1285,8 @@ export default {
 		const splat = ref(null)
 		let splatHost = null
 		let metalReflections = null
+		// Ambient, main and fill (utils/viewerLights.js); null until the scene is there
+		let viewerLights = null
 		let unmounted = false
 		const dropSplatHost = () => {
 			splatHost?.dispose()
@@ -1162,6 +1306,9 @@ export default {
 		const fileUnit = useFileUnit()
 		// Which way is up for a scan, saved with the file like its unit
 		const fileUp = useFileUp()
+		// Whether the model may be exported, or whoever shared it turned downloading off
+		const download = useDownloadAllowed()
+		watch(download.allowed, (allowed) => emit('download-allowed-changed', allowed), { immediate: true })
 		// The file the statistics were last made for, to make them again once a scan turns
 		let statsFile = { filename: '', size: 0 }
 		let unitsFilename = null
@@ -1169,13 +1316,18 @@ export default {
 		const aborting = ref(false)
 		const initializing = ref(true) // Show loading during initial setup
 		const animationFrameId = ref(null) // Track animation frame for cleanup
-		const showPerformanceStats = ref(!props.isMobile && typeof window !== 'undefined' && window.innerWidth > 768) // Toggle for performance stats overlay (hidden by default on mobile or small screens)
+		// The performance panel, which the frame rate in the top bar shows and hides. It starts
+		// hidden where it has no room: on a phone, and in a window too short for it and a card
+		// above it, such as a phone held sideways
+		const showPerformanceStats = ref(!props.isMobile && window.innerWidth > 768 && window.innerHeight >= 600)
+		// What stands under the row of comparison buttons, and above the performance panel,
+		// follows their heights: the buttons wrap, and the panel has rows that come and go
+		const comparisonBar = ref(null)
+		const comparisonBarHeight = useElementHeight(comparisonBar)
+		const performancePanel = ref(null)
+		const performancePanelHeight = useElementHeight(performancePanel)
 		const isInitialized = ref(false) // Guard to prevent multiple initializations
 		const cacheStats = ref({ enabled: false, count: 0, sizeMB: 0, hits: 0, misses: 0, hitRate: 0 }) // Cache statistics
-		let lastCacheStatsUpdate = 0 // Track last cache stats update time
-		const CACHE_STATS_UPDATE_INTERVAL = 2000 // Update cache stats every 2 seconds (more responsive)
-		const performanceSuggestionCooldown = ref(0)
-		const performanceModeAutoApplied = ref(false)
 		// One-shot viewport mesh-pick mode toggled from the stats panel
 		const isPickingMesh = ref(false)
 
@@ -1195,9 +1347,22 @@ export default {
 			annotation,
 			measurement,
 			getModelRoot: () => modelRoot.value,
-			notify,
+			// A viewer that has gone sends no events
+			notify: (toast) => (unmounted ? props.pushToast?.(toast) : notify(toast)),
 			t,
 		})
+		const stopGuardingNotes = guardUnsavedNotes(sharedNotes)
+		// The notes list's filter
+		const noteFilter = ref('all')
+		// The note a link points at, set when one is opened from a link
+		const noteFocus = useNoteFocus({
+			annotation,
+			measurement,
+			sharedNotes,
+			filter: noteFilter,
+			container: () => container.value,
+		})
+		const { highlightedNoteId, placementHeld: notePlacementHeld, isHighlighted: isHighlightedNote, onCardClick: onNoteCardClick } = noteFocus
 		const performance = usePerformance()
 		// The overlay's mode chip, named as the tools panel names the same modes.
 		const performanceModeLabel = computed(() => {
@@ -1246,6 +1411,7 @@ export default {
 		const explodedView = useExplodedView()
 		const gcodeLayers = useGcodeLayers()
 		const renderMode = useRenderMode()
+		const modelEdges = useModelEdges()
 		// The Parts panel's state (composables/usePartsTree.js), loaded as its own chunk
 		// the first time its section is opened on a model with parts
 		const partsApi = shallowRef(null)
@@ -1254,6 +1420,17 @@ export default {
 		const printCheck = shallowRef(null)
 		const transformGizmo = useTransformGizmo()
 		const webxr = useWebXR({ notify })
+		const slowModel = useSlowModel({
+			performance,
+			getRenderer: () => renderer.value,
+			getMode: () => props.performanceMode,
+			isBusy: () => activeLoad !== null
+				|| modelStatsComposable.texturesArriving()
+				|| exportComposable.exporting.value
+				|| !!renderer.value?.xr?.isPresenting,
+			notify,
+			t,
+		})
 		// View in AR on a phone (Quick Look on iOS, a WebXR session on Android)
 		const viewInAR = useViewInAR()
 		watch(viewInAR.path, (path) => emit('ar-path-changed', path))
@@ -1264,7 +1441,6 @@ export default {
 		watch(webxr.isSupported, (supported) => emit('vrSupportChanged', supported))
 
 		// Computed properties
-		const isMobile = computed(() => camera.isMobile.value)
 		const isLoading = computed(() => initializing.value || modelLoading.isLoading.value)
 		const hasError = computed(() => modelLoading.hasError.value)
 		const canRetry = computed(() => modelLoading.canRetry.value)
@@ -1299,6 +1475,10 @@ export default {
 		const isSurfaceModel = computed(() => {
 			const stats = modelStatsComposable.modelStats.value
 			return Boolean(stats) && !stats.isPointCloud && !stats.isSplat && !stats.drawing
+		})
+		const isScan = computed(() => {
+			const stats = modelStatsComposable.modelStats.value
+			return Boolean(stats?.isPointCloud || stats?.isSplat)
 		})
 		const activeSurfaceArea = computed(() => {
 			const focus = activeMeshStats.value
@@ -1341,6 +1521,7 @@ export default {
 			// A comparison on screen: its table is measured again in the new unit
 			if (comparison.diffStats.value) {
 				comparison.setFileUnit(fileUnit.chosen.value)
+				layOtherFileInUnit()
 				comparison.computeDiffStats(modelRoot.value, props.filename || '', modelMillimetresPerUnit.value, diffLabels())
 			}
 		}
@@ -1367,6 +1548,11 @@ export default {
 
 				// Setup Three.js scene
 				await setupScene()
+				// The viewer can be closed during any of these waits. What it had is disposed by
+				// then, and nothing is started for it
+				if (unmounted) {
+					return
+				}
 
 				// Apply initial theme background to scene
 				if (themeComposable.resolvedTheme.value) {
@@ -1388,10 +1574,15 @@ export default {
 				}
 				const width = container.value.clientWidth || container.value.offsetWidth || 800
 				const height = container.value.clientHeight || container.value.offsetHeight || 600
-				camera.initCamera(width, height, isMobile.value)
+				camera.initCamera(width, height)
 
 				// Setup controls
 				await camera.setupControls(renderer.value)
+				if (unmounted) {
+					// Made after the viewer let go of its camera
+					camera.dispose()
+					return
+				}
 				camera.setZoomSpeed(props.zoomSpeed)
 				camera.setPanSpeed(props.panSpeed)
 				camera.setDamping(props.enableDamping)
@@ -1416,14 +1607,16 @@ export default {
 
 				// Initialize transform gizmo (pass raw objects to avoid Vue proxy issues)
 				await transformGizmo.init(toRaw(scene.value), toRaw(camera.camera.value), toRaw(renderer.value), toRaw(camera.controls.value))
+				if (unmounted) {
+					transformGizmo.dispose()
+					return
+				}
 
-				// Initialize lighting presets (pass lights array from scene)
-				// lights are stored in the scene's children; collect them after setupScene
-				const sceneLights = scene.value.children.filter(c => c.isLight)
-				lightingPresets.init(sceneLights)
+				// Initialize lighting presets
+				lightingPresets.init(viewerLights)
 
 				// Initialize bookmarks
-				bookmarksComposable.init(camera.camera.value, camera.controls.value)
+				bookmarksComposable.init(() => camera.camera.value, camera.controls.value, camera.toggleCameraProjection)
 
 				// Register camera + scene with the progressive texture scheduler so
 				// any queued textures get re-ordered by frustum visibility before
@@ -1449,15 +1642,18 @@ export default {
 					try {
 						await loadModel(props.fileId)
 					} catch (error) {
-						// Only show demo if initialization failed and it's not an abort
-						if (error.name !== 'AbortError') {
-							logger.warn('ThreeViewer', 'Failed to load initial model, showing demo scene', error)
-							await createDemoScene()
+						// Reported by loadModel, and the error box says why. The demo scene behind it
+						// would pass for the file
+						if (error.name !== 'AbortError' && !unmounted) {
+							logger.warn('ThreeViewer', 'Failed to load initial model', error)
 						}
 					}
 				} else {
 					// Show demo scene when no file is specified
 					await createDemoScene()
+				}
+				if (unmounted) {
+					return
 				}
 				// A Cancel pressed while getting ready was for this load; with no file, there was none
 				if (cancelledLoad > loadSerial) {
@@ -1477,6 +1673,9 @@ export default {
 				// Setup event listeners (click for measurement/annotation, resize observer)
 				setupEventListeners()
 			} catch (error) {
+				if (unmounted) {
+					return
+				}
 				initializing.value = false // Hide loading on error too
 				logger.error('ThreeViewer', 'Initialization failed', error)
 				// One the error box can word, such as a browser that can't draw, goes there
@@ -1570,68 +1769,61 @@ export default {
 		}
 
 		const setupLighting = () => {
-		// Ambient light - use props with config as fallback defaults
-			const lightingConfig = VIEWER_CONFIG.lighting
-			const ambientLight = new THREE.AmbientLight(
-				lightingConfig.ambient.color,
-				props.ambientLightIntensity,
-			)
-			scene.value.add(ambientLight)
+			const { castShadow, shadowMapSize } = VIEWER_CONFIG.lighting.directional
+			viewerLights = createViewerLights({
+				ambientIntensity: props.ambientLightIntensity,
+				directionalIntensity: props.directionalLightIntensity,
+			})
+			const [, main] = viewerLights
+			main.castShadow = castShadow
+			main.shadow.mapSize.set(shadowMapSize, shadowMapSize)
+			// Without it a surface shades itself in moiré rings. Not a normalBias, which puts a
+			// surface that faces away, as many of Rhino's do, wholly in its own shadow.
+			main.shadow.bias = -0.0001
+			scene.value.add(...viewerLights)
+		}
 
-			// Directional light - use props with config as fallback defaults
-			const directionalLight = new THREE.DirectionalLight(
-				lightingConfig.directional.color,
-				props.directionalLightIntensity,
-			)
-			directionalLight.position.set(
-				lightingConfig.directional.position.x,
-				lightingConfig.directional.position.y,
-				lightingConfig.directional.position.z,
-			)
-			directionalLight.castShadow = lightingConfig.directional.castShadow
-			if (directionalLight.castShadow) {
-				directionalLight.shadow.mapSize.width = lightingConfig.directional.shadowMapSize
-				directionalLight.shadow.mapSize.height = lightingConfig.directional.shadowMapSize
+		/**
+		 * Put a grid of this size on the scene, in place of the one there. It is there when
+		 * switched off too, only not drawn, so switching it on has one to show.
+		 *
+		 * @param {number} size - How wide it is
+		 * @param {number} divisions - In how many cells
+		 */
+		const putGrid = (size, divisions) => {
+			if (grid.value) {
+				scene.value.remove(grid.value)
+				grid.value.dispose()
 			}
-			scene.value.add(directionalLight)
+			// Custom palette colour wins over the default so user-chosen grid tint applies
+			const palette = themeComposable.getEffectivePalette?.()
+			const gridColor = palette?.gridColor || VIEWER_CONFIG.grid.colorGrid
+			grid.value = markRaw(new THREE.GridHelper(size, divisions, gridColor, gridColor))
+			grid.value.userData.span = [size, divisions]
+			grid.value.material.opacity = VIEWER_CONFIG.grid?.opacity || 1.0
+			grid.value.material.transparent = VIEWER_CONFIG.grid?.transparent || false
+			grid.value.visible = props.showGrid
+			scene.value.add(grid.value)
+		}
 
-			// Point light - use config values
-			if (lightingConfig.point.enabled) {
-				const pointLight = new THREE.PointLight(
-					lightingConfig.point.color,
-					lightingConfig.point.intensity,
-					lightingConfig.point.distance,
-				)
-				pointLight.position.set(
-					lightingConfig.point.position.x,
-					lightingConfig.point.position.y,
-					lightingConfig.point.position.z,
-				)
-				scene.value.add(pointLight)
+		/**
+		 * Put axes of this size on the scene, in place of the ones there, drawn or not as the grid is.
+		 *
+		 * @param {number} size - How long each is
+		 */
+		const putAxes = (size) => {
+			if (axes.value) {
+				scene.value.remove(axes.value)
+				axes.value.dispose()
 			}
+			axes.value = markRaw(new THREE.AxesHelper(size))
+			axes.value.visible = props.showAxes
+			scene.value.add(axes.value)
 		}
 
 		const setupHelpers = () => {
-			// Grid helper - use config values for consistency; custom palette
-			// color wins over the default so user-chosen grid tint applies.
-			if (props.showGrid) {
-				const gridSize = VIEWER_CONFIG.grid?.defaultSize || 10
-				const gridDivisions = VIEWER_CONFIG.grid?.defaultDivisions || 10
-				const palette = themeComposable.getEffectivePalette?.()
-				const gridColor = palette?.gridColor || VIEWER_CONFIG.grid.colorGrid
-
-				grid.value = markRaw(new THREE.GridHelper(gridSize, gridDivisions, gridColor, gridColor))
-				grid.value.material.opacity = VIEWER_CONFIG.grid?.opacity || 1.0
-				grid.value.material.transparent = VIEWER_CONFIG.grid?.transparent || false
-				scene.value.add(grid.value)
-			}
-
-			// Axes helper - use config value for consistency
-			if (props.showAxes) {
-				const axesSize = VIEWER_CONFIG.axes?.size || 5
-				axes.value = markRaw(new THREE.AxesHelper(axesSize))
-				scene.value.add(axes.value)
-			}
+			putGrid(VIEWER_CONFIG.grid?.defaultSize || 10, VIEWER_CONFIG.grid?.defaultDivisions || 10)
+			putAxes(VIEWER_CONFIG.axes?.size || 5)
 		}
 
 		/**
@@ -1639,93 +1831,13 @@ export default {
 		 * without toggling showGrid. Called by the palette watcher below.
 		 */
 		const rebuildGridForPalette = () => {
-			if (!scene.value) return
-			if (grid.value) {
-				scene.value.remove(grid.value)
-				grid.value.geometry?.dispose?.()
-				if (Array.isArray(grid.value.material)) {
-					grid.value.material.forEach(m => m.dispose?.())
-				} else {
-					grid.value.material?.dispose?.()
-				}
-				grid.value = null
-			}
-			if (props.showGrid) {
-				const gridSize = VIEWER_CONFIG.grid?.defaultSize || 10
-				const gridDivisions = VIEWER_CONFIG.grid?.defaultDivisions || 10
-				const palette = themeComposable.getEffectivePalette?.()
-				const gridColor = palette?.gridColor || VIEWER_CONFIG.grid.colorGrid
-				grid.value = markRaw(new THREE.GridHelper(gridSize, gridDivisions, gridColor, gridColor))
-				grid.value.material.opacity = VIEWER_CONFIG.grid?.opacity || 1.0
-				grid.value.material.transparent = VIEWER_CONFIG.grid?.transparent || false
-				scene.value.add(grid.value)
-			}
-		}
-
-		/**
-		 * Evaluate model complexity and suggest/apply performance mode
-		 * @param {object|null} stats - Model stats (faces used as triangle approximation)
-		 */
-		const evaluatePerformanceScaling = (stats) => {
-			if (!stats) {
-				logger.debug('ThreeViewer', 'Performance scaling: No stats provided')
+			if (!scene.value || !grid.value) {
 				return
 			}
-
-			const scaling = VIEWER_CONFIG.performanceScaling || {}
-			const thresholds = scaling.triangleThresholds || {}
-			const warnThreshold = thresholds.warn ?? 1_000_000
-			const strongThreshold = thresholds.strong ?? 2_000_000
-			const faces = stats.faces || 0
-			const now = Date.now()
-
-			logger.info('ThreeViewer', 'Performance scaling evaluation', {
-				faces,
-				warnThreshold,
-				strongThreshold,
-				cooldownActive: now - performanceSuggestionCooldown.value,
-			})
-
-			// Strong threshold: auto-apply performance mode once per load
-			if (faces >= strongThreshold && !performanceModeAutoApplied.value) {
-				const mode = scaling.autoMode || 'low'
-				logger.info('ThreeViewer', 'Auto-applying performance mode', { faces, mode })
-				if (performance && typeof performance.setPerformanceMode === 'function') {
-					performance.setPerformanceMode(mode, renderer.value)
-					performanceModeAutoApplied.value = true
-					logger.info('ThreeViewer', 'Emitting performance mode toast', { faces, mode })
-					emit('push-toast', {
-						type: 'warning',
-						title: t('threedviewer', 'Performance mode enabled'),
-						message: t('threedviewer', 'Model is heavy (~{faces} faces). Performance mode ({mode}) applied automatically. You can switch back from the toolbar.', {
-							faces: faces.toLocaleString(),
-							mode,
-						}),
-						timeout: 6000,
-					})
-				}
-				return
-			}
-
-			// Warn threshold: suggest once per cooldown window
-			const cooldownMs = scaling.suggestionCooldownMs ?? 300000
-			if (faces >= warnThreshold && now - performanceSuggestionCooldown.value > cooldownMs) {
-				performanceSuggestionCooldown.value = now
-				logger.info('ThreeViewer', 'Emitting performance suggestion toast', { faces, warnThreshold })
-				emit('push-toast', {
-					type: 'info',
-					title: t('threedviewer', 'Heavy model detected'),
-					message: t('threedviewer', 'Model has ~{faces} faces. Enable Performance mode to improve FPS.', {
-						faces: faces.toLocaleString(),
-					}),
-					timeout: 7000,
-				})
-			} else if (faces >= warnThreshold) {
-				logger.debug('ThreeViewer', 'Performance suggestion skipped (cooldown)', {
-					faces,
-					cooldownRemaining: cooldownMs - (now - performanceSuggestionCooldown.value),
-				})
-			}
+			const { position, quaternion, userData } = grid.value
+			putGrid(...userData.span)
+			grid.value.position.copy(position)
+			grid.value.quaternion.copy(quaternion)
 		}
 
 		// The plate picked from a sliced 3MF that holds several, for that file only
@@ -1748,8 +1860,7 @@ export default {
 				if (cancelledLoad === serial) {
 					throw new DOMException('Aborted', 'AbortError')
 				}
-				// Reset auto performance flags for this load
-				performanceModeAutoApplied.value = false
+				slowModel.reset()
 
 				// Get the filename from props
 				// If filename is not provided, fetch file info from backend
@@ -1870,8 +1981,7 @@ export default {
 						fileUp.reset()
 					}
 					// A note a link marked belonged to the previous model
-					highlightedNoteId.value = null
-					notePlacementHeld.value = false
+					noteFocus.end()
 					scene.value.add(modelRoot.value)
 					metalReflections.apply(modelRoot.value)
 					// A splat is drawn by Spark, with this viewer's renderer (splats/sparkHost.js).
@@ -2010,13 +2120,14 @@ export default {
 					explodedView.init(modelRoot.value)
 					// The camera was fitted to the parts together, and spread they can leave
 					// the view: fit it again to what is shown, unless a shared link chose the
-					// view. Grid, cut bounds and statistics stay those of the assembled model,
-					// as when Exploded view is switched on by hand, and a thumbnail makes a fit
-					// of its own.
+					// view. Grid and statistics stay those of the assembled model, as when
+					// Exploded view is switched on by hand, and a thumbnail makes a fit of its
+					// own.
 					if (!cameraFromUrl && explodedView.isActive.value && explodedView.factor.value > 0) {
 						modelRoot.value.updateMatrixWorld(true)
 						camera.fitCameraToObject(modelRoot.value)
 					}
+					measureCut()
 
 					// Collect G-code layers for the layer slider (none for other formats)
 					gcodeLayers.init(modelRoot.value)
@@ -2083,25 +2194,9 @@ export default {
 					applySourceUnits(filename, modelRoot.value)
 					statsFile = { filename, size: fileSize }
 					const stats = modelStatsComposable.analyzeModel(modelRoot.value, filename, fileSize)
-					evaluatePerformanceScaling(stats)
+					slowModel.watch(stats?.faces ?? 0)
 
-					// Textures from FBX/MTL/progressive pipelines load asynchronously.
-					// Re-run the stats pass a few times over 8 s so the Textures section
-					// catches up as images finish decoding. Stop polling as soon as no
-					// pending textures remain — textures flagged "missing" (no image
-					// attached, e.g. FBX referencing a .png not shipped in the folder)
-					// are never going to resolve, so we don't re-poll for them.
-					if (stats?.texturePendingCount > 0) {
-						const fn = filename
-						const fs = fileSize
-						let attempts = 0
-						const retryId = setInterval(() => {
-							attempts++
-							if (!modelRoot.value) { clearInterval(retryId); return }
-							const s = modelStatsComposable.analyzeModel(modelRoot.value, fn, fs)
-							if (!s?.texturePendingCount || attempts >= 8) clearInterval(retryId)
-						}, 1000)
-					}
+					modelStatsComposable.followPendingTextures(shown, () => modelRoot.value === shown)
 
 					// Check for loading warnings (missing files/textures)
 					const missingFiles = loadedModel.missingFiles || []
@@ -2119,10 +2214,18 @@ export default {
 
 						warnings.push(missingFilesToast(missingFiles, missingTextures))
 					}
+					const problems = problemsToast(reportOf(modelRoot.value).problems)
+					if (problems) {
+						warnings.push(problems)
+					}
 					// Named, but more than the viewer fetches: not looked for, so not called missing
 					const skipped = skippedFilesToast(loadedModel.skippedFiles)
 					if (skipped) {
 						warnings.push(skipped)
+					}
+					const leftOut = leftOutToast(loadedModel.leftOut)
+					if (leftOut) {
+						warnings.push(leftOut)
 					}
 					// A sliced 3MF with several plates shows the first until another is picked
 					const slicedPlate = modelRoot.value.userData?.slicedPlate ?? null
@@ -2160,6 +2263,7 @@ export default {
 						pointCloud: cloud ? { ...pointCloudSummary(cloud), ...pointCloud.value } : null,
 						splat: splatMeta ? { ...splatSummary(splatMeta), ...splat.value } : null,
 						drawing: isFlatDrawing(modelRoot.value),
+						sheets: sheetsNotShown(modelRoot.value),
 						variants: variantsOf(modelRoot.value),
 						toolpath: modelRoot.value.name === 'GCodeToolpath'
 							? { features: featuresIn(modelRoot.value), plate: slicedPlate?.plate ?? null, plates: slicedPlate?.plates ?? [] }
@@ -2185,6 +2289,7 @@ export default {
 						// The unit chosen for a file that records none; an answer for a model
 						// since replaced is dropped by useFileUnit
 						const settingsApi = createFileSettingsApi({ fileId, shareToken: share?.token ?? null })
+						download.load(settingsApi)
 						fileUnit.load(settingsApi)
 							.then((changed) => { if (changed) applyChosenUnit() })
 						// Which way is up for a scan or splat; an answer for a model since replaced
@@ -2196,7 +2301,7 @@ export default {
 								.catch((e) => { logger.warn('ThreeViewer', 'Which way is up not applied', e) })
 							: null
 						sharedNotes.load(createNotesApi({ fileId, shareToken: share?.token ?? null }), { ready: turned })
-							.then(() => { if (linkedNote) focusLinkedNote(linkedNote) })
+							.then(() => { if (linkedNote) noteFocus.focusLinked(linkedNote) })
 							.catch((e) => {
 								logger.warn('ThreeViewer', 'Loading notes failed', e)
 							})
@@ -2215,8 +2320,8 @@ export default {
 							extension,
 							object3D: model,
 							statuses: thumbnailStatus,
-							// The dependency cache is not keyed by version; a cached companion
-							// skips the capture rather than freeze an old texture into it
+							// The dependency cache tells versions apart by date and size only; a cached
+							// companion skips the capture rather than freeze an old texture into it
 							sourceFiles: loadedModel.sourceFiles,
 							// Skip when another model replaced this one in the meantime
 							isCurrent: () => modelRoot.value === model,
@@ -2430,7 +2535,9 @@ export default {
 		 * @param {THREE.Object3D} obj - 3D object to fit grid to
 		 */
 		const updateGridSize = (obj) => {
-			if (!grid.value || !obj) return
+			if (!scene.value || !obj) {
+				return
+			}
 
 			try {
 				const box = new THREE.Box3().setFromObject(obj)
@@ -2473,80 +2580,55 @@ export default {
 					divisions = 100
 				}
 
-				// Calculate grid position (always at y=0)
-				const gridY = 0
-
-				// Update grid. Rebuilt at the model's scale, so the colour has to be given
-				// again — from the palette, the same as when it was first built. A literal
-				// here is what made the grid green whatever the theme said: the setting
-				// applied, and then the first model to load painted over it.
-				scene.value.remove(grid.value)
-				const palette = themeComposable.getEffectivePalette?.()
-				const gridColor = palette?.gridColor || VIEWER_CONFIG.grid.colorGrid
-				grid.value = new THREE.GridHelper(gridSize, divisions, gridColor, gridColor)
-				grid.value.material.opacity = VIEWER_CONFIG.grid.opacity
-				grid.value.material.transparent = VIEWER_CONFIG.grid.transparent
-
-				// Position grid at the origin
-				grid.value.position.set(0, gridY, 0)
+				// Rebuilt at the model's scale, at the origin
+				putGrid(gridSize, divisions)
 				if (isFlatDrawing(obj)) {
 					// Graph paper behind a drawing: a floor would be seen through its lower half
 					grid.value.rotation.x = Math.PI / 2
 					grid.value.position.set(0, box.getCenter(new THREE.Vector3()).y, box.min.z - maxDim * 1e-3)
 				}
 
-				scene.value.add(grid.value)
-
-				// Update axes size and position
-				if (axes.value && props.showAxes) {
-					// Remove old axes
-					scene.value.remove(axes.value)
-
-					// Calculate axes size based on model dimensions (25% of max dimension, minimum 5)
-					const axesSize = Math.max(maxDim * 0.25, 5)
-
-					// Create new axes with appropriate size
-					axes.value = new THREE.AxesHelper(axesSize)
-
-					// Position at origin
-					axes.value.position.set(0, gridY, 0)
-
-					// Add to scene
-					scene.value.add(axes.value)
-				}
+				// Axes a quarter of the model, minimum 5
+				const axesSize = Math.max(maxDim * 0.25, 5)
+				putAxes(axesSize)
 
 				logger.info('ThreeViewer', 'Grid and axes updated', {
 					gridSize,
 					divisions,
 					maxDim,
-					axesSize: axes.value ? Math.max(maxDim * 0.25, 5) : 'not visible',
-					gridPosition: { x: 0, y: gridY, z: 0 },
-					axesPosition: axes.value ? { x: 0, y: gridY, z: 0 } : 'not visible',
+					axesSize,
 				})
 			} catch (error) {
 				logger.error('ThreeViewer', 'Failed to update grid size', error)
 			}
 		}
 
-		/**
-		 * Update billboard text labels to always face the camera
-		 * This ensures text remains readable from any viewing angle
-		 */
+		/** Markers and labels keep to their size on the screen, and labels face the camera. */
 		const updateBillboards = () => {
-			if (!scene.value || !camera.camera.value) return
-
-			// Traverse scene and update all billboard-marked meshes
-			scene.value.traverse((object) => {
-				if (object.userData && object.userData.isBillboard === true) {
-					// Make the text mesh face the camera
-					object.lookAt(camera.camera.value.position)
-				}
-			})
+			if (!scene.value || !camera.camera.value || !renderer.value) return
+			readyMarkers(scene.value, { camera: camera.camera.value, controls: camera.controls.value, renderer: renderer.value })
 		}
 
 		// Animation loop with FPS throttling
 		let lastFrameTime = 0
+		const frameStep = createFrameStep()
+		const idleDrawing = createIdleDrawing()
+		/** Whether something moves that neither the camera nor anyone's hand on the page tells. */
+		const somethingMoves = () => renderer.value.xr.isPresenting
+			|| isLoading.value
+			|| Boolean(animation.mixer.value && animation.isPlaying.value)
+			|| Boolean(comparison.comparisonMixer.value)
+			|| camera.autoRotate.value
+			|| walk.moving()
+			|| Boolean(splatHost?.busy)
+			// A frame left out on purpose would read as a slow one
+			|| slowModel.measuring()
 		const animate = (time) => {
+			// Asked for by a load or a session that ended after the viewer was closed
+			if (unmounted) {
+				return
+			}
+
 			// In a WebXR session the renderer drives the loop via setAnimationLoop;
 			// outside XR we self-schedule with rAF.
 			if (!renderer.value?.xr?.isPresenting) {
@@ -2560,6 +2642,13 @@ export default {
 
 			// Only proceed if camera and renderer are properly initialized
 			if (!camera.camera.value || !camera.controls.value || !renderer.value || !scene.value) {
+				return
+			}
+
+			// A picture standing still is drawn a few times a second
+			if (idleDrawing.skips(time, somethingMoves())) {
+				frameStep(time)
+				performance.restartFrameCount()
 				return
 			}
 
@@ -2581,11 +2670,15 @@ export default {
 				lastFrameTime = time - (delta % interval)
 			}
 
+			// What the models' animations move on by; taken while paused too, so a pause is not one jump
+			const step = frameStep(time)
+
 			// Skip rendering if paused (e.g., during comparison model initialization)
 			if (renderPaused.value) {
 				return
 			}
 
+			walk.frame(step)
 			// Update controls
 			camera.updateControls()
 
@@ -2601,17 +2694,13 @@ export default {
 
 			// Update animation mixer if animations are active
 			if (animation.mixer.value && animation.isPlaying.value) {
-				// delta is already in milliseconds, convert to seconds
-				const deltaTime = delta / 1000
-				animation.update(deltaTime)
+				animation.update(step)
 			}
 
 			// Update comparison model animations if mixer exists
 			// Check mixer directly instead of animations array, as mixer is what needs updating
 			if (comparison.comparisonMixer.value) {
-				// delta is already in milliseconds, convert to seconds
-				const deltaTime = delta / 1000
-				comparison.updateComparisonAnimations(deltaTime)
+				comparison.updateComparisonAnimations(step)
 			}
 
 			// Update billboard text labels to face camera
@@ -2619,6 +2708,7 @@ export default {
 
 			// Render scene
 			camera.render(renderer.value, scene.value)
+			idleDrawing.drew(time, camera.camera.value)
 
 			// Render face labels
 			faceLabels.renderLabels(scene.value, camera.camera.value)
@@ -2627,13 +2717,12 @@ export default {
 			if (performance && typeof performance.updatePerformanceMetrics === 'function') {
 				performance.updatePerformanceMetrics(renderer.value, scene.value)
 			}
-
-			// Update cache stats periodically (every 5 seconds)
-			if (time - lastCacheStatsUpdate > CACHE_STATS_UPDATE_INTERVAL) {
-				updateCacheStats()
-				lastCacheStatsUpdate = time
-			}
+			slowModel.onFrame(time)
 		}
+
+		const canvasPress = createCanvasPress()
+		// Marks the corner or edge a click would measure from
+		let snapHover = null
 
 		// eslint-disable-next-line no-unused-vars -- Kept for potential future use (event listener setup logic)
 		const setupEventListeners = () => {
@@ -2657,6 +2746,13 @@ export default {
 			if (renderer.value && renderer.value.domElement) {
 				renderer.value.domElement.addEventListener('click', onCanvasClick)
 				renderer.value.domElement.addEventListener('pointerdown', onCanvasPointerDown)
+				renderer.value.domElement.addEventListener('pointermove', canvasPress.move)
+				snapHover = createSnapHover({
+					canvas: renderer.value.domElement,
+					preview: (event) => measurement.previewSnap(event, camera.camera.value),
+					clear: measurement.clearSnapPreview,
+					blocked: () => !measurement.isActive.value || noteFocus.placementHeld.value || isPickingMesh.value,
+				})
 			}
 		}
 
@@ -2674,7 +2770,7 @@ export default {
 			const width = container.value.clientWidth
 			const height = container.value.clientHeight
 
-			camera.onWindowResize(width, height)
+			camera.onWindowResize(width, height, props.isMobile)
 
 			// Update renderer size
 			// We allow setSize to update the style to keep DOM and internal size in sync
@@ -2691,8 +2787,15 @@ export default {
 		}
 
 		const onCanvasClick = (event) => {
+			const dragged = canvasPress.endedDrag(event)
+
 			// While Print check asks for a face to lay the model on, the click is for it alone
 			if (printCheck.value?.layAt(event, camera.camera.value)) {
+				return
+			}
+
+			// Turning the model places no note or measuring point, and picks nothing
+			if (dragged) {
 				return
 			}
 
@@ -2702,15 +2805,8 @@ export default {
 				return
 			}
 
-			// Handle measurement clicks
-			if (measurement.isActive.value) {
-				measurement.handleClick(event, camera.camera.value)
-			}
-
-			// Handle annotation clicks
-			if (annotation.isActive.value && !notePlacementHeld.value) {
-				annotation.handleClick(event, camera.camera.value)
-			}
+			// Handle measurement and annotation clicks
+			noteFocus.onModelClick(event, camera.camera.value, canvasPress.byTouch())
 
 			// A click on a part chooses it in the Parts panel, while the panel's list is on
 			// screen and no tool is using clicks
@@ -2722,6 +2818,7 @@ export default {
 		}
 
 		const onCanvasPointerDown = (event) => {
+			canvasPress.down(event)
 			partsApi.value?.notePointerDown(event)
 			printCheck.value?.notePointerDown(event)
 		}
@@ -2773,8 +2870,9 @@ export default {
 			isPickingMesh.value = !isPickingMesh.value
 		}
 
+		// Its row is a toggle: pressed again, it shows all the meshes
 		const selectStatsMesh = (uuid) => {
-			modelStatsComposable.selectMesh(uuid)
+			modelStatsComposable.selectMesh(modelStatsComposable.selectedMeshUuid.value === uuid ? null : uuid)
 		}
 
 		const clearStatsMeshSelection = () => {
@@ -2921,12 +3019,6 @@ export default {
 			}
 		}
 
-		// The shared note a link points at, set when one is opened from a link or copied
-		const highlightedNoteId = ref(null)
-		// While a note link has the Annotations panel open for reading, a click on the
-		// model places nothing until the user asks to add notes
-		const notePlacementHeld = ref(false)
-
 		/**
 		 * Put the camera where a view link says, in the projection it names. The link holds
 		 * it relative to the model (an older `cam=` link, in this viewer's scene). Skipped
@@ -2966,7 +3058,7 @@ export default {
 
 		/**
 		 * Apply the rest of a view link: shading, lighting, the cut and the exploded view.
-		 * Wireframe is the app's to set, so it travels in `view-applied` with the rest; the
+		 * Wireframe and Edges are the app's to set, so they travel in `view-applied` with the rest; the
 		 * app mirrors all of it for the tools panel without saving any as a preference.
 		 *
 		 * @param {object} view - a ViewState
@@ -3009,6 +3101,7 @@ export default {
 			}
 			emit('view-applied', {
 				wireframe: unshaded ? undefined : view.wireframe,
+				edges: unshaded ? undefined : view.edges,
 				projection: camera.camera?.value?.isOrthographicCamera ? 'orthographic' : 'perspective',
 			})
 		}
@@ -3065,18 +3158,23 @@ export default {
 		/**
 		 * The view this viewer is showing, as a link records it.
 		 *
-		 * @param {{position: number[], target: number[]}|null} [at] - another camera place,
-		 *   in this viewer's scene (a bookmark's); the current camera's by default
+		 * @param {{position: number[], target: number[], zoom: (number|undefined), projection: (string|undefined)}|null} [at] -
+		 *   another camera place, in this viewer's scene (a bookmark's); the current camera's by default
 		 * @return {object|null} a ViewState (utils/viewLink.js), null before a model is shown
 		 */
 		const getViewState = (at = null) => captureViewState({
 			camera: at && camera.camera?.value
-				? { position: new THREE.Vector3(...at.position), zoom: camera.camera.value.zoom, isOrthographicCamera: camera.camera.value.isOrthographicCamera }
+				? {
+					position: new THREE.Vector3(...at.position),
+					zoom: at.zoom ?? camera.camera.value.zoom,
+					isOrthographicCamera: at.projection ? at.projection === 'orthographic' : camera.camera.value.isOrthographicCamera,
+				}
 				: camera.camera?.value,
 			controls: at ? { target: new THREE.Vector3(...at.target) } : camera.controls?.value,
 			model: modelRoot.value,
 			renderMode: renderMode.mode.value,
 			wireframe: props.wireframe,
+			edges: props.edges,
 			lightingPreset: lightingPresets.currentPreset.value,
 			variant: variantsOf(modelRoot.value)?.shown,
 			clipping: {
@@ -3243,31 +3341,25 @@ export default {
 
 		/**
 		 * Whether a note is shared and saved, so a link can name it: a private note's id
-		 * is not one anyone else can open, and an unsaved one has none yet.
+		 * is not one anyone else can open, an unsaved one has none yet, and one somebody has
+		 * deleted has none any more.
 		 *
 		 * @param {object} note - an annotation
 		 * @return {boolean}
 		 */
-		const isSharedNote = (note) => Number.isSafeInteger(note?.meta?.noteId) && note.meta.noteId > 0
+		const isSharedNote = (note) => Number.isSafeInteger(note?.meta?.noteId) && note.meta.noteId > 0 && note.meta.saveState !== 'gone'
 
 		// Whether a note has a thread to show: a saved note that is resolved or has replies, or
 		// any saved note to someone who may reply to it
 		const hasThread = (note) => isSharedNote(note) && (notesCanEdit.value || isResolved(note) || (note.meta?.replies?.length ?? 0) > 0)
 
-		// The notes list's filter, and what each choice would show
-		const noteFilter = ref('all')
-		const noteCounts = computed(() => countByState([...annotation.annotations.value, ...measurement.measurements.value]))
+		// What each choice of the notes list's filter would show, in the list it is over
+		const annotationCounts = computed(() => countByState(annotation.annotations.value))
+		const measurementCounts = computed(() => countByState(measurement.measurements.value))
 		const noteMatches = (note) => matchesFilter(note, noteFilter.value)
 
 		// A note nobody can change shows its text with the people it mentions by name
 		const annotationFieldValue = (note) => (canChangeNote(note) ? note.text : expandMentions(note.text, note.meta?.mentions))
-
-		const isHighlightedNote = (note) => highlightedNoteId.value !== null && note?.meta?.noteId === highlightedNoteId.value
-
-		// Working on another note ends the highlight a link gave one
-		const onAnnotationCardClick = (note) => {
-			if (!isHighlightedNote(note)) highlightedNoteId.value = null
-		}
 
 		/**
 		 * Copy a link to the view as it is now, pointing at one note.
@@ -3289,28 +3381,10 @@ export default {
 			}
 		}
 
-		/**
-		 * Open Annotations on the note a link names, highlighted and focused. A note that
-		 * has been deleted, or isn't shared, is skipped: the link still opens the view.
-		 *
-		 * @param {number} noteId
-		 */
-		const focusLinkedNote = async (noteId) => {
-			const linked = annotation.annotations.value.find((a) => a.meta?.noteId === noteId)
-			if (!linked) return
-			if (!annotation.isActive.value) toggleAnnotationMode()
-			// The note a link names is shown even if the filter would hide it: with its thread, and its marker
-			if (!matchesFilter(linked, noteFilter.value)) noteFilter.value = 'all'
-			highlightedNoteId.value = noteId
-			notePlacementHeld.value = true
-			await nextTick()
-			const card = container.value?.querySelector(`.annotation-item[data-note-id="${noteId}"]`)
-			card?.scrollIntoView?.({ block: 'nearest' })
-			card?.focus()
-		}
-
 		// Advanced feature methods
 		const toggleMeasurementMode = () => {
+			// The person's own choice of tool, which a note link's hold on clicks ends with
+			noteFocus.end()
 			// If turning measurement ON, turn annotation OFF
 			if (!measurement.isActive.value) {
 				if (annotation.isActive.value) {
@@ -3331,14 +3405,20 @@ export default {
 			measurement.setUnit(selectedUnit)
 		}
 
-		const deleteMeasurement = (measurementId) => {
-			measurement.deleteMeasurement(measurementId)
+		const mayDeleteNote = (item) => {
+			const question = deletionQuestion(item, getCurrentUser()?.uid)
+			return !question || window.confirm(question)
+		}
+
+		const deleteMeasurement = (item) => {
+			if (mayDeleteNote(item)) measurement.deleteMeasurement(item.id)
 		}
 
 		const closeMeasurementPanel = () => toggleMeasurementMode()
 		const closeAnnotationPanel = () => toggleAnnotationMode()
 
 		const toggleAnnotationMode = () => {
+			noteFocus.end()
 		// If turning annotation ON, turn measurement OFF
 			if (!annotation.isActive.value) {
 				if (measurement.isActive.value) {
@@ -3361,15 +3441,44 @@ export default {
 		 * copy behind. Both happened. One watcher per mode says what is true.
 		 */
 		watch(() => measurement.isActive.value, (active) => emit('measurement-active', active))
-		watch(() => annotation.isActive.value, (active) => {
-			emit('annotation-active', active)
-			// However the panel closes, what a link marked in it ends with it
-			if (!active) {
-				highlightedNoteId.value = null
-				notePlacementHeld.value = false
+		watch(() => annotation.isActive.value, (active) => emit('annotation-active', active))
+		watch(() => comparison.comparisonMode.value, (active) => emit('comparison-active', active))
+		// A model compared can bring companions of its own into the cache
+		watch(() => comparison.comparisonModel.value, (model) => {
+			if (model) {
+				updateCacheStats()
 			}
 		})
-		watch(() => comparison.comparisonMode.value, (active) => emit('comparison-active', active))
+		// A drawing slides and is never tilted, but for a model beside it that has to be turned
+		watch(() => comparison.comparisonModel.value, (compared) => camera.steerBeside(compared))
+		const slidesOnly = computed(() => {
+			const compared = comparison.comparisonModel.value
+			return isFlatDrawing(modelRoot.value) && (!compared || isFlatDrawing(compared))
+		})
+		// Leaving Compare puts the open model back where it stood, and the camera with it: Compare
+		// moved both to show two models. At once, before a design drawn again replaces the model
+		let cameraBeforeCompare = null
+		const rememberCamera = () => {
+			const view = camera.camera.value
+			const controls = camera.controls.value
+			cameraBeforeCompare = view && controls
+				? { root: toRaw(modelRoot.value), orthographic: Boolean(view.isOrthographicCamera), position: view.position.clone(), target: controls.target.clone(), zoom: view.zoom, putClippingBack: rememberClipping([camera.perspectiveCamera.value, camera.orthographicCamera.value]) }
+				: null
+		}
+		watch(() => comparison.comparisonMode.value, (comparing) => {
+			const before = cameraBeforeCompare
+			if (comparing || !before) {
+				return
+			}
+			cameraBeforeCompare = null
+			const view = camera.camera.value
+			if (before.root === toRaw(modelRoot.value) && view) {
+				before.putClippingBack()
+				// The zoom is the projection's own, which may have been switched meanwhile
+				const zoom = before.orthographic === Boolean(view.isOrthographicCamera) ? before.zoom : view.zoom
+				applyCameraState(view, camera.controls.value, { ...before, zoom })
+			}
+		}, { flush: 'sync' })
 
 		const printCheckActive = computed(() => printCheck.value?.active.value ?? false)
 		// The wall thickness under the pointer, in mm, once a check has run
@@ -3400,6 +3509,27 @@ export default {
 			}
 		})
 		watch(printCheckActive, (active) => emit('print-check-active', active))
+		// Which way is up in the files made for printing: as chosen in Print check for this file
+		const exportUp = computed(() => printCheck.value?.chosenUp.value ?? 'y')
+		watch(exportUp, (up) => emit('exportUpChanged', up), { immediate: true })
+		// On a phone every card is at the same place. The statistics lie over all the others and
+		// Print check over the measurements and annotations, so a tool that starts puts away
+		// what would hide its own card
+		watch([measurement.isActive, annotation.isActive, comparison.comparisonMode, printCheckActive], (now, before) => {
+			const starts = now.map((active, tool) => active && !before[tool])
+			if (props.isMobile && starts.includes(true) && modelStatsComposable.showStats.value) {
+				modelStatsComposable.toggleStatsPanel()
+			}
+			if (props.isMobile && (starts[0] || starts[1])) {
+				printCheck.value?.close()
+			}
+		})
+		// and the comparison's table waits behind its Diff button, so the two models are seen first
+		watch(comparison.diffStats, (stats, before) => {
+			if (props.isMobile && stats && !before) {
+				comparison.dismissDiffOverlay()
+			}
+		})
 		// Comparing and print-checking at once would measure two models as one
 		watch(() => comparison.comparisonMode.value, (comparing) => {
 			if (comparing) {
@@ -3430,10 +3560,12 @@ export default {
 						filename: () => props.filename,
 						fileId: () => props.fileId,
 						renderer: () => renderer.value,
+						onLaid: () => measureCut(),
 						// What a repaired file needs to be saved next to the model, or downloaded
 						// as Export does: saved only where Export's save is offered
 						repairExport: () => ({
-							canSave: canSaveExport.value,
+							canSave: canSaveExport.value && download.allowed.value,
+							downloadOff: !download.allowed.value,
 							userId: turntableUserId.value,
 							folder: turntableFolder.value,
 							modelName: turntableModelName.value,
@@ -3482,6 +3614,24 @@ export default {
 				turntableOpen.value = true
 			}
 		}
+		// Walk: looking around from inside. Whatever else needs the camera ends it
+		const walk = useWalk({
+			camera,
+			modelRoot,
+			millimetresPerUnit: modelMillimetresPerUnit,
+			isComparing: () => comparison.comparisonMode.value,
+			isBusy: () => webxr.isSessionActive.value || viewInAR.state.value === 'active' || turntableOpen.value
+				|| camera.autoRotate.value || camera.cameraType.value === 'orthographic' || transformGizmo.isActive.value,
+			notify,
+			t,
+		})
+		watch([walk.offered, walk.active], ([offered, active]) => emit('walkChanged', { offered, active }), { immediate: true })
+		const toggleCameraProjection = () => {
+			// How large the other view shows the model comes from the point turned round, which Walk keeps close
+			walk.stop()
+			camera.toggleCameraProjection()
+		}
+
 		// "Save next to the model" for an export: only for someone logged in who may add
 		// files to the model's folder, asked once per folder (a read-only share has no C)
 		const canSaveExport = ref(false)
@@ -3696,6 +3846,31 @@ export default {
 			transformGizmo.toggle(toRaw(modelRoot.value))
 		}
 
+		/**
+		 * Spread Cross-Section's sliders over everything shown, as it is placed now: the parts
+		 * moved or taken apart, and a model compared. Measured as the model was opened, a cut at
+		 * zero took away what had left that box.
+		 */
+		function measureCut() {
+			const root = toRaw(modelRoot.value)
+			if (!root || !clippingPlane.isActive.value) {
+				return
+			}
+			const shown = new THREE.Box3().setFromObject(root)
+			const compared = toRaw(comparison.comparisonModel.value)
+			if (compared) {
+				// Over a model that moved, it follows with the next frame
+				comparison.syncOverlay(root)
+				shown.union(new THREE.Box3().setFromObject(compared))
+			}
+			if (!shown.isEmpty()) {
+				clippingPlane.updateBounds(shown)
+			}
+		}
+		// The comparison's own moves measure it as they place the models (fitCameraToModels)
+		watch(() => [clippingPlane.isActive.value, clippingPlane.mode.value, explodedView.factor.value, comparison.comparisonModel.value], measureCut)
+		transformGizmo.onMove(measureCut)
+
 		const setTransformMode = (newMode) => {
 			transformGizmo.setMode(newMode)
 		}
@@ -3706,6 +3881,9 @@ export default {
 
 		const togglePerformanceStats = () => {
 			showPerformanceStats.value = !showPerformanceStats.value
+			if (showPerformanceStats.value) {
+				updateCacheStats()
+			}
 			logger.info('ThreeViewer', 'Performance stats toggled', { visible: showPerformanceStats.value })
 		}
 
@@ -3734,6 +3912,12 @@ export default {
 			const ok = await webxr.enterVR(renderer.value, {
 				frame: (time) => animate(time),
 				camera: camera.camera.value,
+				view: {
+					scene: scene.value,
+					model: () => isLoading.value ? null : modelRoot.value,
+					millimetresPerUnit: () => modelMillimetresPerUnit.value,
+					guides: () => [grid.value, axes.value],
+				},
 				onEnd: () => {
 					if (unmounted) return
 					// One loop: a frame still asked for is not asked for twice
@@ -3845,12 +4029,12 @@ export default {
 		const formatStatNumber = (value) => {
 			if (value == null || !isFinite(value)) return '0'
 			const abs = Math.abs(value)
-			if (abs === 0) return '0.00'
-			if (abs >= 1e6) return value.toExponential(2)
-			if (abs >= 1000) return value.toLocaleString(undefined, { maximumFractionDigits: 1 })
+			if (abs === 0) return displayNumber('0.00')
+			if (abs >= 1e6) return displayNumber(value.toExponential(2))
+			if (abs >= 1000) return displayCount(value, 1)
 			// Two decimals, or as many as three significant figures need: 0.05 m is
 			// 0.0500, not 0.05, and 0.0004 m is 0.000400
-			return formatLength(value, 2)
+			return displayLength(value, 2)
 		}
 
 		/**
@@ -3862,7 +4046,7 @@ export default {
 			if (value == null || !isFinite(value)) return '—'
 			if (value === 0) return '0'
 			const sign = value > 0 ? '+' : ''
-			return `${sign}${value.toLocaleString()}`
+			return `${sign}${displayCount(value)}`
 		}
 
 		/**
@@ -3872,10 +4056,12 @@ export default {
 		 */
 		const formatDeltaFloat = (value) => {
 			if (value == null || !isFinite(value)) return '—'
-			if (Math.abs(value) < 0.005) return '0.00'
+			if (Math.abs(value) < 0.005) return displayNumber('0.00')
 			const sign = value > 0 ? '+' : ''
-			return `${sign}${value.toFixed(2)}`
+			return `${sign}${displayNumber(value.toFixed(2))}`
 		}
+
+		const statsUnitSuffix = computed(() => unitText(modelStatsComposable.unitConfig.value))
 
 		/**
 		 * A comparison length, kept in millimetres, in the stats panel's display unit;
@@ -3902,12 +4088,13 @@ export default {
 			const value = diffLength(millimetres)
 			const size = Math.abs(value)
 			const sign = signed && size > 0 ? (value > 0 ? '+' : '−') : ''
-			return `${sign}${changeDigits(size)} ${modelStatsComposable.unitConfig.value.suffix}`
+			const written = `${sign}${displayNumber(changeDigits(size))} ${statsUnitSuffix.value}`
+			// Set in a sentence: marked left to right, a right-to-left one leaves the sign before the number
+			return sign ? `\u2066${written}\u2069` : written
 		}
 
 		// The key's size field reads and writes the panel's unit
 		const changesPerMillimetre = computed(() => diffLength(1))
-		const changesUnitSuffix = computed(() => modelStatsComposable.unitConfig.value.suffix)
 
 		/**
 		 * Pick a CSS class for the diff column based on delta sign.
@@ -3967,15 +4154,23 @@ export default {
 		 * note made here and never sent ('local') is theirs to change without them; a
 		 * 'private' note is a legacy annotation nothing would save a change to.
 		 */
-		// Each measurement's number in the panel, distances and angles counted apart
+		// Each measurement's number in the panel, distances, angles and diameters counted apart
 		const measurementNumber = computed(() => measurementNumbers(measurement.measurements.value))
+		const measurementTitle = (m) => (m.type === 'angle'
+			? t('threedviewer', 'Angle {number}', { number: measurementNumber.value.get(m.id) })
+			: m.type === 'diameter'
+				? t('threedviewer', 'Diameter {number}', { number: measurementNumber.value.get(m.id) })
+				: `${t('threedviewer', 'Measurement')} ${measurementNumber.value.get(m.id)}`)
 
 		const canChangeNote = (item) => notesCanEdit.value || item.meta?.saveState === 'local'
 
 		const noteStateLabel = (item) => {
 			switch (item.meta?.saveState) {
 			case 'saving': return t('threedviewer', 'Saving…')
-			case 'failed': return t('threedviewer', 'Not saved')
+			case 'failed':
+			case 'gone':
+			case 'conflict':
+				return t('threedviewer', 'Not saved')
 			case 'local': return t('threedviewer', 'Not saved')
 			case 'private': return t('threedviewer', 'Private, not shared')
 			default: return ''
@@ -3983,12 +4178,14 @@ export default {
 		}
 
 		/**
-		 * Update cache statistics
+		 * Update cache statistics: after a load, which is what changes them, and when they are
+		 * about to be looked at, as another tab may have changed them too
 		 */
 		const updateCacheStats = async () => {
 			try {
 				const stats = await getCacheStats()
 				cacheStats.value = stats
+				emit('cache-stats-changed', stats)
 			} catch (error) {
 				logger.warn('ThreeViewer', 'Failed to update cache stats', error)
 			}
@@ -4016,6 +4213,33 @@ export default {
 					title: t('threedviewer', 'Clearing the cache failed'),
 					message: error.message || t('threedviewer', 'Failed to clear cache'),
 				})
+			}
+		}
+
+		/**
+		 * Read the picture as it is without a phone's open tools panel, which has the canvas in
+		 * the height above it. All of it happens before the page is next drawn, so nothing moves.
+		 *
+		 * @template T
+		 * @param {function(): T} capture - Reads the canvas before it returns
+		 * @return {T} What `capture` returned
+		 */
+		const withoutToolsSheet = (capture) => {
+			const sheet = 'tools-sheet-open'
+			if (!container.value?.classList.contains(sheet)) {
+				return capture()
+			}
+			const draw = () => {
+				onWindowResize()
+				camera.render(renderer.value, scene.value)
+			}
+			container.value.classList.remove(sheet)
+			try {
+				draw()
+				return capture()
+			} finally {
+				container.value.classList.add(sheet)
+				draw()
 			}
 		}
 
@@ -4056,7 +4280,7 @@ export default {
 				}
 
 				// Capture and download screenshot
-				await screenshot.captureAndDownload(renderer.value, screenshotOptions)
+				await withoutToolsSheet(() => screenshot.captureAndDownload(renderer.value, screenshotOptions))
 
 				logger.info('ThreeViewer', 'Screenshot captured successfully', {
 					filename: screenshotOptions.filename,
@@ -4093,7 +4317,7 @@ export default {
 		 */
 		const handleExport = async (format, { save = false, shownOnly = false, chosenOnly = false, eachFile = false } = {}) => {
 			// Export saves meshes; a scan is points and a drawing lines (utils/offTools.js)
-			if (pointCloud.value || isFlatDrawing(modelRoot.value)) {
+			if (pointCloud.value || isFlatDrawing(modelRoot.value) || !download.allowed.value) {
 				return
 			}
 			if (save && !canSaveExport.value) {
@@ -4177,7 +4401,7 @@ export default {
 					emit('push-toast', {
 						type: 'warning',
 						title: t('threedviewer', 'Large Model'),
-						message: t('threedviewer', '{count}M triangles — export may take a while', { count: (stats.triangles / 1_000_000).toFixed(1) }),
+						message: t('threedviewer', '{count}M triangles — export may take a while', { count: displayNumber((stats.triangles / 1_000_000).toFixed(1)) }),
 					})
 				} else if (stats.triangles > 500_000) {
 					emit('push-toast', {
@@ -4198,7 +4422,7 @@ export default {
 					const onProgress = (step) => {
 						eachPartStep.value = { ...step, bar: (inner) => eachPartPercentage(step, inner) }
 					}
-					const files = await writePartsEach(exportComposable, modelRoot.value, eachParts, { format, base: baseFilename, millimetresPerUnit: modelMillimetresPerUnit.value, shownOnly: onlyShown, onFile, onProgress })
+					const files = await writePartsEach(exportComposable, modelRoot.value, eachParts, { format, base: baseFilename, millimetresPerUnit: modelMillimetresPerUnit.value, up: exportUp.value, shownOnly: onlyShown, onFile, onProgress })
 					// The bar full, for a moment
 					await new Promise((resolve) => setTimeout(resolve, SET_DONE_MS))
 					exported(`${baseFilename}-parts.zip`, files.length, save ? files.length : 0)
@@ -4214,7 +4438,7 @@ export default {
 					break
 				case 'stl':
 					// Millimetres with Z up, as a slicer reads an STL
-					await exportComposable.exportAsSTL(modelRoot.value, baseFilename, { millimetresPerUnit: modelMillimetresPerUnit.value, onFile, shownOnly: onlyShown, chosen })
+					await exportComposable.exportAsSTL(modelRoot.value, baseFilename, { millimetresPerUnit: modelMillimetresPerUnit.value, up: exportUp.value, onFile, shownOnly: onlyShown, chosen })
 					exported(`${baseFilename}.stl`)
 					break
 				case 'obj':
@@ -4233,6 +4457,7 @@ export default {
 					// PLY, 3MF and USDZ carry a real size too: a glTF is in metres, an STL in millimetres
 					await exporters[ext](modelRoot.value, baseFilename, {
 						millimetresPerUnit: modelMillimetresPerUnit.value,
+						up: exportUp.value,
 						onFile,
 						shownOnly: onlyShown,
 						chosen,
@@ -4361,15 +4586,16 @@ export default {
 
 			const placed = new THREE.Box3().setFromObject(object)
 			const grown = sizeOf(object) / oldSize
-			if (!(grown > 0.5 && grown < 1.5)) {
+			// One turns flat, or stops being it, only here: the fit steers it as what it is
+			if (!(grown > 0.5 && grown < 1.5) || isFlatDrawing(object) !== isFlatDrawing(old)) {
 				camera.fitCameraToObject(object, placed.getCenter(new THREE.Vector3()))
 			}
 			updateGridSize(object)
-			clippingPlane.updateBounds(placed)
 			if (props.showFaceLabels) {
 				faceLabels.addFaceLabels(object, scene.value)
 			}
 			explodedView.init(object)
+			measureCut()
 			clippingPlane.aroundMaterialSwap(() => renderMode.init(object))
 			syncParts()
 			if (props.wireframe) {
@@ -4405,7 +4631,7 @@ export default {
 		/** Save the design, drawn as it is now, as an STL. */
 		const downloadDesign = async () => {
 			const { downloadDesignStl } = await import('../openscad/designStl.js')
-			if (modelRoot.value) {
+			if (modelRoot.value && download.allowed.value) {
 				downloadDesignStl(modelRoot.value, statsFile.filename)
 			}
 		}
@@ -4418,8 +4644,8 @@ export default {
 			return modelRoot.value
 		}
 
-		const deleteAnnotation = (annotationId) => {
-			annotation.deleteAnnotation(annotationId)
+		const deleteAnnotation = (item) => {
+			if (mayDeleteNote(item)) annotation.deleteAnnotation(item.id)
 		}
 
 		const updateAnnotationText = (annotationId, newText) => {
@@ -4452,12 +4678,13 @@ export default {
 				const doc = notesFileInModelSpace({
 					...annotation.exportAsJSON(props.filename || ''),
 					version: 3,
-					// Distances under `measurements`, angles under `angles` (see measurementJson.js)
+					// Distances, angles and diameters, each under a key of its own (see measurementJson.js)
 					...measurementsToJson(listed),
 				}, toRaw(modelRoot.value), {
 					annotations: annotation.annotations.value.map(sharedNotes.placeOnModel),
-					measurements: listed.filter(m => m.type !== 'angle').map(sharedNotes.placeOnModel),
+					measurements: listed.filter(m => m.type === 'distance').map(sharedNotes.placeOnModel),
 					angles: listed.filter(m => m.type === 'angle').map(sharedNotes.placeOnModel),
+					diameters: listed.filter(m => m.type === 'diameter').map(sharedNotes.placeOnModel),
 				})
 				const blob = new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' })
 				const url = URL.createObjectURL(blob)
@@ -4474,7 +4701,7 @@ export default {
 				emit('push-toast', {
 					type: 'success',
 					title: t('threedviewer', 'Annotations exported'),
-					message: t('threedviewer', '{count} note(s) saved to JSON', { count: doc.annotations.length + doc.measurements.length + doc.angles.length }),
+					message: t('threedviewer', '{count} note(s) saved to JSON', { count: doc.annotations.length + doc.measurements.length + doc.angles.length + doc.diameters.length }),
 				})
 			} catch (error) {
 				logger.error('ThreeViewer', 'Failed to export annotations', error)
@@ -4501,7 +4728,7 @@ export default {
 				const parsed = notesFileInSceneSpace(JSON.parse(text), toRaw(modelRoot.value))
 				const result = annotation.importFromJSON(parsed)
 				// Each measurement is added whole, not click by click: the panel's Distance /
-				// Angle switch must not decide how many of the file's points make one, and a
+				// Angle / Diameter switch must not decide how many of the file's points make one, and a
 				// half-taken measurement is dropped rather than paired with them.
 				const { items, skipped } = measurementsFromJson(parsed)
 				for (const { type, points } of items) {
@@ -4719,14 +4946,16 @@ export default {
 			try {
 				await loadVersionComparison(version)
 			} catch (error) {
-				renderPaused.value = false
-				if (error?.name !== 'AbortError') {
-					emit('push-toast', {
-						message: t('threedviewer', "Couldn't open the version from {date}", { date: formatVersionDate(version.mtime) }),
-						type: 'error',
-						timeout: 5000,
-					})
+				// Stopped by leaving comparison: it is left already, and may be another by now
+				if (error?.name === 'AbortError') {
+					return
 				}
+				renderPaused.value = false
+				emit('push-toast', {
+					message: t('threedviewer', "Couldn't open the version from {date}", { date: formatVersionDate(version.mtime) }),
+					type: 'error',
+					timeout: 5000,
+				})
 				if (comparison.isComparisonMode.value) {
 					comparison.clearComparison()
 					comparison.toggleComparisonMode()
@@ -4781,6 +5010,7 @@ export default {
 					// Entering comparison mode - open native file picker
 					comparison.toggleComparisonMode()
 
+					let picked = null
 					try {
 						const filePath = await comparison.openFilePicker()
 
@@ -4792,28 +5022,22 @@ export default {
 							return
 						}
 
-						// Load the selected model
-						const context = {
-							THREE,
-							scene: scene.value,
-							abortController: new AbortController(),
-							applyWireframe: props.wireframe,
-							ensurePlaceholderRemoved: () => {},
-							wireframe: props.wireframe,
-							// A scan is turned the way the open scan is
-							scanUp: modelRoot.value?.userData?.tdvPointCloud?.up ?? null,
-						}
-
-						await comparison.loadComparisonModelFromPath(filePath, context)
-
-						addLoadedComparisonModel()
+						picked = filePath
+						await loadFileComparison(filePath)
 					} catch (error) {
+						// Stopped by leaving comparison while it loaded: it is left already, and may
+						// be another by now
+						if (error?.name === 'AbortError') {
+							return
+						}
+						if (picked === null) {
+							// The picker itself failed: said below
+							throw error
+						}
 						// Ensure rendering is resumed on error
 						renderPaused.value = false
-						// Stopped by leaving comparison while it loaded: it is left already
-						if (error?.name !== 'AbortError') {
-							logger.error('ThreeViewer', 'Failed to load comparison model', error)
-						}
+						logger.error('ThreeViewer', 'Failed to load comparison model', error)
+						notify(comparisonFailed(picked, error))
 						if (comparison.isComparisonMode.value) {
 							comparison.toggleComparisonMode()
 						}
@@ -4840,15 +5064,23 @@ export default {
 			}
 		}
 
+		// Counts the comparisons view links opened: a fit asked for before a link's camera was put is dropped
+		let linkCameraPlaced = 0
+
 		/**
 		 * Point the camera at two models together: the open one and the comparison model.
 		 * @param {THREE.Object3D} model1 - The open model
 		 * @param {THREE.Object3D} model2 - The comparison model
+		 * @param {object} [options] - Options
+		 * @param {boolean} [options.now] - At once, not after the current render cycle
 		 */
-		const fitCameraToModels = (model1, model2) => {
-			// Fit function callback
-			// Use requestAnimationFrame to defer camera updates until after current render cycle
-			requestAnimationFrame(() => {
+		const fitCameraToModels = (model1, model2, { now = false } = {}) => {
+			const placed = linkCameraPlaced
+			const frame = () => {
+				// Compare left meanwhile: the camera is back where it was
+				if (!comparison.comparisonModel.value || placed !== linkCameraPlaced) {
+					return
+				}
 				try {
 					// Set flag to prevent OrbitControls from updating during this operation
 					if (camera.isPositioningCamera !== undefined) {
@@ -4881,38 +5113,8 @@ export default {
 						return
 					}
 
-					const center = combinedBox.getCenter(new THREE.Vector3())
-					const size = combinedBox.getSize(new THREE.Vector3())
-					const maxDim = Math.max(size.x, size.y, size.z)
-
-					// Calculate camera distance using FOV-based calculation
-					const fov = camera.camera.value.fov * (Math.PI / 180)
-					const cameraDistance = Math.abs(maxDim / Math.sin(fov / 2)) * 1.2
-
-					// Position camera to view both models at a good angle
-					camera.camera.value.position.set(
-						center.x + cameraDistance * 0.7,
-						center.y + cameraDistance * 0.7,
-						center.z + cameraDistance * 0.7,
-					)
-
-					// Set camera target to center of both models
-					// Don't call controls.update() here as isPositioningCamera flag is set
-					if (camera.controls.value) {
-						camera.controls.value.target.copy(center)
-						// Update camera matrices instead
-						camera.camera.value.updateMatrixWorld(false)
-					}
-
-					logger.info('ThreeViewer', 'Camera positioned for both models', {
-						center: { x: center.x, y: center.y, z: center.z },
-						cameraDistance,
-						cameraPosition: {
-							x: camera.camera.value.position.x,
-							y: camera.camera.value.position.y,
-							z: camera.camera.value.position.z,
-						},
-					})
+					framePair(camera, combinedBox)
+					measureCut()
 
 					// Reset flag after positioning is complete
 					if (camera.isPositioningCamera !== undefined) {
@@ -4925,7 +5127,13 @@ export default {
 						camera.isPositioningCamera.value = false
 					}
 				}
-			})
+			}
+			// Use requestAnimationFrame to defer camera updates until after current render cycle
+			if (now) {
+				frame()
+			} else {
+				requestAnimationFrame(frame)
+			}
 		}
 
 		// Compare's Align: where the compared model fits the open one. Its progress while it
@@ -4944,6 +5152,7 @@ export default {
 			versionChanges.value?.clear()
 			if (comparison.comparisonSource.value === 'version') {
 				comparison.syncOverlay(root)
+				measureCut()
 			} else {
 				comparison.setOverlay(false, root, fitCameraToModels, scene.value)
 			}
@@ -5118,8 +5327,9 @@ export default {
 		 * Open the comparison a view link names, once its model is shown: an earlier version
 		 * among the file's, or another file where the reader keeps it, if they can read it
 		 * (the status the thumbnails use names only those). Laid where its saved fit puts it,
-		 * Overlay and Changes as the link says, with the link's sizes for this comparison only,
-		 * and the link's camera last. In the full viewer, for someone signed in.
+		 * Overlay as the link says, then Changes with the link's sizes for this comparison only.
+		 * The link's camera is put once it is loaded, and again after Overlay's fit. In the full
+		 * viewer, for someone signed in.
 		 *
 		 * @param {object} view - A ViewState with `comparison`
 		 * @return {?Promise<boolean>} Whether it was opened; null when it cannot be here
@@ -5132,6 +5342,8 @@ export default {
 			}
 			// Whether the link entered comparison mode, which only it then leaves
 			let entered = false
+			// Whether the reader has moved the camera since the link's was put: then it is theirs
+			let linkedCameraMoved = () => false
 			const stillOpen = () => {
 				if (modelRoot.value !== root) {
 					throw new DOMException('Another model was opened', 'AbortError')
@@ -5191,10 +5403,16 @@ export default {
 				},
 				changesOffered: () => changesAvailable.value,
 				showChanges: () => toggleChanges(),
-				camera: async () => {
-					// Overlay and a saved fit fit the camera to the models a frame later
-					await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+				camera: () => {
+					// Those that loading, Overlay and a saved fit asked for would come a frame later
+					linkCameraPlaced++
+					if (linkedCameraMoved()) {
+						return
+					}
+					// The fit first, for what a link does not hold: how far an orthographic camera draws
+					fitCameraToModels(modelRoot.value, comparison.comparisonModel.value, { now: true })
 					applyLinkedCamera(view, new THREE.Box3().setFromObject(modelRoot.value ?? root))
+					linkedCameraMoved = cameraMoved(camera)
 				},
 				fail: (error) => {
 					logger.warn('ThreeViewer', 'Could not open the comparison in a view link', error)
@@ -5224,15 +5442,29 @@ export default {
 			}
 
 			try {
+				if (cameraBeforeCompare?.root !== toRaw(modelRoot.value)) {
+					rememberCamera()
+				}
 				// First position the models side by side
 				// Pass scene to ensure entire scene hierarchy is validated
-				comparison.fitBothModelsToView(modelRoot.value, comparison.comparisonModel.value, fitCameraToModels, scene.value)
+				comparison.fitBothModelsToView(modelRoot.value, comparison.comparisonModel.value, fitCameraToModels, scene.value, modelMillimetresPerUnit.value)
 			} catch (error) {
 				logger.error('ThreeViewer', 'Failed to fit both models to view', error)
 				// Ensure flag is reset even on error
 				if (camera.isPositioningCamera !== undefined) {
 					camera.isPositioningCamera.value = false
 				}
+			}
+		}
+
+		/**
+		 * The open file's unit changed: another file keeps its own and is drawn in the open
+		 * one's, so it is laid out again, beside it. Its alignment went with the old unit.
+		 */
+		function layOtherFileInUnit() {
+			if (comparison.comparisonSource.value === 'file') {
+				comparison.setOverlay(false, modelRoot.value, fitCameraToModels, scene.value)
+				fitBothModelsToView()
 			}
 		}
 
@@ -5251,6 +5483,9 @@ export default {
 			}
 			// An alignment holds through a turn: it is from one root's own space to the other's,
 			// and a turn only turns the roots
+			// The turn gave the scan a new place on the grid, and fitted the camera to it
+			comparison.rememberOpenPlace(root)
+			rememberCamera()
 			const overlay = comparison.overlayActive.value
 			if (overlay) {
 				comparison.setOverlay(false, root, fitCameraToModels, scene.value)
@@ -5361,6 +5596,16 @@ export default {
 			animate()
 		}
 
+		// From a note's card to its place: the view moves there and keeps its direction and
+		// distance, at once for whoever asked for less motion
+		const showNoteOnModel = (item) => {
+			const point = noteFocus.highlightForView(item)
+			if (!camera.camera.value || !camera.controls.value) return
+			const from = camera.camera.value.position.clone().sub(camera.controls.value.target)
+			const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+			animateCameraToPosition(from.add(point), point, still ? 1 : 500)
+		}
+
 		/**
 		 * Handle controller rotation event
 		 * @param root0
@@ -5439,20 +5684,8 @@ export default {
 			if (!camera.camera.value || !camera.controls.value) return
 
 			try {
-			// Get current camera position and target
-				const direction = camera.camera.value.position.clone()
-					.sub(camera.controls.value.target)
-
-				// Calculate zoom factor (zoom in = positive delta, zoom out = negative delta)
-				const zoomAmount = delta * 0.2 // Adjust sensitivity
-				const scale = Math.exp(-zoomAmount)
-
-				// Apply zoom by scaling the direction vector
-				direction.multiplyScalar(scale)
-				camera.camera.value.position.copy(camera.controls.value.target).add(direction)
-
-				// Update controls
-				camera.controls.value.update()
+				// Zoom in = positive delta, zoom out = negative delta
+				camera.zoomBy(Math.exp(delta * 0.2)) // Adjust sensitivity
 
 				const currentDistance = camera.getCameraDistance()
 				logger.info('ThreeViewer', 'Camera zoomed from controller', { delta, newDistance: currentDistance })
@@ -5604,6 +5837,16 @@ export default {
 			}
 		})
 
+		// The compared model has its edges too, but not as Overlay's ghost, which is there to be
+		// looked through
+		watch(
+			() => [props.edges, modelRoot.value, comparison.comparisonModel.value, comparison.overlayActive.value],
+			([on, root, compared, ghost]) => modelEdges.show(scene.value, on && root ? [root, ghost ? null : compared] : []).then(idleDrawing.wake),
+		)
+
+		// Whether the open model is small enough to have them, for the switch
+		watch(modelRoot, (root) => emit('edgesFitChanged', withinEdgeLimits(outlinedMeshes(toRaw(root)))))
+
 		watch(() => props.background, (val) => {
 			if (scene.value) {
 				scene.value.background = val ? new THREE.Color(val) : null
@@ -5615,6 +5858,7 @@ export default {
 			// Pass renderer to enable smart detection for auto mode
 			// setPerformanceMode already calls applyPerformanceSettings internally
 				performance.setPerformanceMode(mode, renderer.value)
+				slowModel.modeChosen()
 				logger.info('ThreeViewer', 'Performance mode changed', { mode })
 			}
 		})
@@ -5625,23 +5869,25 @@ export default {
 
 		// Watch for ambient light intensity changes
 		watch(() => props.ambientLightIntensity, (newIntensity) => {
-			if (scene.value) {
-				const ambientLight = scene.value.children.find(child => child.isAmbientLight)
-				if (ambientLight) {
-					ambientLight.intensity = newIntensity
-					logger.info('ThreeViewer', 'Ambient light intensity updated', { intensity: newIntensity })
-				}
+			if (viewerLights) {
+				setAmbientIntensity(viewerLights, newIntensity)
+				logger.info('ThreeViewer', 'Ambient light intensity updated', { intensity: newIntensity })
 			}
 		})
 
 		// Watch for directional light intensity changes
 		watch(() => props.directionalLightIntensity, (newIntensity) => {
-			if (scene.value) {
-				const directionalLight = scene.value.children.find(child => child.isDirectionalLight)
-				if (directionalLight) {
-					directionalLight.intensity = newIntensity
-					logger.info('ThreeViewer', 'Directional light intensity updated', { intensity: newIntensity })
-				}
+			if (viewerLights) {
+				setDirectionalIntensity(viewerLights, newIntensity)
+				logger.info('ThreeViewer', 'Directional light intensity updated', { intensity: newIntensity })
+			}
+		})
+
+		// Orthographic has a camera of its own: what was given the other one follows
+		watch(camera.camera, (active) => {
+			if (active) {
+				transformGizmo.setCamera(toRaw(active))
+				progressiveTexturesComposable.setStreamingContext(active, scene.value)
 			}
 		})
 
@@ -5680,21 +5926,6 @@ export default {
 		// Watch for G-code single color prop changes
 		watch(() => props.gcodeSingleColor, (newColor) => {
 			setGcodeColorScheme(props.gcodeColorMode, newColor)
-		})
-
-		// Watch for shadow/AA changes (requires renderer update)
-		watch(() => props.enableShadows, (enabled) => {
-			if (renderer.value) {
-				renderer.value.shadowMap.enabled = enabled
-				// Re-traverse scene to update materials
-				if (scene.value) {
-					scene.value.traverse((child) => {
-						if (child.isMesh && child.material) {
-							child.material.needsUpdate = true
-						}
-					})
-				}
-			}
 		})
 
 		// Emit loading state changes
@@ -5739,6 +5970,7 @@ export default {
 				modelRoot.value = null
 				modelSourceFiles.value = null
 			}
+			comparison.originalReplaced()
 			partsApi.value?.clear()
 			partsRoot = null
 			scadDesign.describe(null)
@@ -5964,21 +6196,23 @@ export default {
 
 		onBeforeUnmount(() => {
 			unmounted = true
+			// A model still on its way is for nobody
+			cancelLoad()
 			// Ends a running print-check worker and takes its overlays out of the scene
 			printCheckGone = true
 			printCheck.value?.dispose()
 			turntable.dispose()
+			walk.stop()
 			scadDesign.dispose()
 			versionListing?.abort()
 			renderer.value?.domElement?.removeEventListener('pointermove', onPrintCheckHover)
 			// Ends a running measurement of changes and takes its colours out of the scene
 			versionChanges.value?.clear()
 
-			// Send any note edits still waiting on their debounce before the viewer goes.
-			// Not awaited: the requests carry on after the component is gone.
-			sharedNotes.flush().catch((e) => {
-				logger.warn('ThreeViewer', 'Flushing notes failed', e)
-			})
+			// Note edits still waiting on their debounce are sent before the viewer goes. The
+			// requests carry on after the component is gone, and tell of a refused one
+			sharedNotes.leave()
+			stopGuardingNotes()
 
 			// End any active VR session and stop the XR-driven loop
 			if (webxr.isSessionActive.value) {
@@ -5990,6 +6224,7 @@ export default {
 			}
 
 			// Cancel animation loop
+			idleDrawing.dispose()
 			if (animationFrameId.value !== null) {
 				cancelAnimationFrame(animationFrameId.value)
 				animationFrameId.value = null
@@ -6008,7 +6243,9 @@ export default {
 			if (renderer.value?.domElement) {
 				renderer.value.domElement.removeEventListener('click', onCanvasClick)
 				renderer.value.domElement.removeEventListener('pointerdown', onCanvasPointerDown)
+				renderer.value.domElement.removeEventListener('pointermove', canvasPress.move)
 			}
+			snapHover?.dispose()
 
 			metalReflections?.dispose()
 			if (renderer.value) {
@@ -6017,6 +6254,7 @@ export default {
 
 			camera.dispose()
 			dropSplatHost()
+			modelStatsComposable.clearStats()
 			modelLoading.clearModel()
 			comparison.clearComparison()
 
@@ -6033,6 +6271,7 @@ export default {
 			explodedView.dispose()
 			partsApi.value?.dispose()
 			gcodeLayers.dispose()
+			modelEdges.clear()
 			renderMode.dispose()
 			transformGizmo.dispose()
 
@@ -6040,6 +6279,9 @@ export default {
 			if (performance && typeof performance.dispose === 'function') {
 				performance.dispose()
 			}
+
+			// Browsers allow only a few contexts at once, and free one that is dropped late
+			renderer.value?.forceContextLoss()
 		})
 
 		return {
@@ -6050,6 +6292,7 @@ export default {
 			grid,
 			axes,
 			modelRoot,
+			slidesOnly,
 			pointCloud,
 			setColourBy,
 			setPointSize,
@@ -6058,7 +6301,6 @@ export default {
 			initializing,
 
 			// Computed
-			isMobile,
 			isLoading,
 			hasError,
 			canRetry,
@@ -6078,6 +6320,8 @@ export default {
 			measurementCount: measurement.measurementCount,
 			measurements: measurement.measurements,
 			measurementMode: measurement.mode,
+			measurementRoundMissed: measurement.roundMissed,
+			measurementSnapping: measurement.snapping,
 			measurementNumber,
 
 			// Annotation
@@ -6100,6 +6344,7 @@ export default {
 			comparisonSource: comparison.comparisonSource,
 			aligned: comparison.aligned,
 			alignMedianMm: comparison.alignMedianMm,
+			alignMostMm: comparison.alignMostMm,
 			alignProgress,
 			toggleAlign,
 			alignmentSaved,
@@ -6123,10 +6368,14 @@ export default {
 			turntableFolder,
 			turntableModelName,
 			openTurntable,
+			walker: walk.walker,
+			toggleWalk: walk.toggle,
 			onTurntableSaved,
 			onTurntableSaveFailed,
 			onTurntableRecordFailed,
 			overlayActive: comparison.overlayActive,
+			originalShown: comparison.originalShown,
+			comparisonShown: comparison.comparisonShown,
 			versionPicker,
 			startVersionComparison,
 			onVersionPicked,
@@ -6138,7 +6387,6 @@ export default {
 			changesHoverMm,
 			changesToleranceMm,
 			changesPerMillimetre,
-			changesUnitSuffix,
 			setChangesTolerance,
 			changesFarMm,
 			setChangesFar,
@@ -6161,6 +6409,10 @@ export default {
 			performanceModeLabel,
 			currentPixelRatio: performance.currentPixelRatio,
 			showPerformanceStats,
+			comparisonBar,
+			comparisonBarHeight,
+			performancePanel,
+			performancePanelHeight,
 			cacheStats,
 
 			// Animation
@@ -6205,10 +6457,11 @@ export default {
 			// Model stats
 			modelStats: modelStatsComposable.modelStats,
 			isSurfaceModel,
+			isScan,
 			showModelStats: modelStatsComposable.showStats,
 			statsCurrentUnit: modelStatsComposable.currentUnit,
 			statsAvailableUnits: computed(() => modelStatsComposable.getAvailableUnits()),
-			statsUnitConfig: modelStatsComposable.unitConfig,
+			statsUnitSuffix,
 			statsLengthScale: modelStatsComposable.lengthScale,
 			statsAreaScale: modelStatsComposable.areaScale,
 			statsVolumeScale: modelStatsComposable.volumeScale,
@@ -6242,7 +6495,7 @@ export default {
 			getStageText,
 			formatFileSize,
 			toggleAutoRotate: camera.toggleAutoRotate,
-			toggleCameraProjection: camera.toggleCameraProjection,
+			toggleCameraProjection,
 			resetView,
 			fitToView,
 			getShareableViewLink,
@@ -6255,10 +6508,14 @@ export default {
 			isHighlightedNote,
 			hasThread,
 			noteFilter,
-			noteCounts,
+			annotationCounts,
+			measurementCounts,
 			noteMatches,
 			annotationFieldValue,
-			onAnnotationCardClick,
+			expandMentions,
+			onNoteCardClick,
+			showNoteOnModel,
+			measurementTitle,
 			copyNoteLink,
 			toggleMeasurementMode,
 			handleUnitChange,
@@ -6289,6 +6546,9 @@ export default {
 			toggleStatsMeshPick,
 			copyMeasurementReport,
 			formatStatNumber,
+			displayCount,
+			displayNumber,
+			displayPoint,
 			formatDeltaInt,
 			formatDeltaFloat,
 			diffLength,
@@ -6335,6 +6595,20 @@ export default {
 	height: 100%;
 	min-height: 400px; /* Ensure minimum height for proper canvas sizing */
 	overflow: hidden;
+}
+
+/* The model above the tools panel, in the height that leaves, less the panel's round corners */
+.three-viewer.tools-sheet-open {
+	height: calc(100% - var(--tdv-tools-sheet-height) + var(--tdv-radius-dialog));
+	min-height: 0;
+}
+
+/* Shorter than that minimum, a phone held sideways would have the end of every card off
+   the screen, and nowhere to scroll from but the canvas, which turns the model instead */
+@media (height <= 500px) {
+	.three-viewer {
+		min-height: 240px;
+	}
 }
 
 /* Ensure canvas always fills container */
@@ -6502,13 +6776,15 @@ export default {
  */
 .model-stats-overlay {
 	position: absolute;
-	top: 80px;
+	top: calc(var(--tdv-topbar-height) + 24px);
 	inset-inline-start: 20px;
 	z-index: 300;
 	display: flex;
 	flex-direction: column;
-	width: 320px;
-	max-height: 600px;
+	width: min(320px, calc(100% - 40px));
+
+	/* Never past the end of the viewer, where its last rows could not be scrolled to */
+	max-height: min(600px, calc(100% - var(--tdv-topbar-height) - 44px));
 }
 
 .stats-panel-header {
@@ -6595,7 +6871,9 @@ export default {
 	color: var(--tdv-hud-text);
 }
 
-.stat-row {
+/* Deep, for the rows of a scan, a splat and a drawing, which are components of their own */
+/* stylelint-disable selector-pseudo-class-no-unknown */
+:deep(.stat-row) {
 	display: flex;
 	justify-content: space-between;
 	align-items: center;
@@ -6605,15 +6883,16 @@ export default {
 
 /* The label half of a readout, and the value half. Both follow the panel's surface — they
    have already been white on white once, when the surface changed and they did not. */
-.stat-row span:first-child {
+:deep(.stat-row span:first-child) {
 	color: var(--tdv-hud-text-secondary);
 }
 
-.stat-row .stat-value {
+:deep(.stat-row .stat-value) {
 	font-family: var(--tdv-font-mono);
 	font-weight: var(--tdv-font-weight-medium);
 	color: var(--tdv-hud-text);
 }
+/* stylelint-enable selector-pseudo-class-no-unknown */
 
 .material-list {
 	display: flex;
@@ -6713,13 +6992,14 @@ export default {
  * One chip, three foregrounds — the same treatment the HUD gives a live value, for the
  * same reason: the state is in the word, and a filled panel-status chip on this surface is
  * a bright block that draws the eye to whichever badge happens to be showing rather than
- * to the one that says something is wrong.
+ * to the one that says something is wrong. Outlined, as the status colours are picked for
+ * the panel's own surface.
  */
 .stats-badge {
 	display: inline-block;
-	padding: 4px 8px;
+	padding: 3px 7px;
+	border: 1px solid var(--tdv-hud-border);
 	border-radius: 4px;
-	background: var(--tdv-hud-chip-bg);
 	font-size: 12px;
 	font-weight: 500;
 	cursor: default;
@@ -6759,7 +7039,7 @@ export default {
 .stats-link-btn.stats-link-btn {
 	background: transparent;
 	border: none;
-	color: #90caf9;
+	color: var(--tdv-hud-accent-text);
 	font-size: 12px;
 	cursor: pointer;
 	padding: 0;
@@ -6770,7 +7050,7 @@ export default {
 .stats-link-btn.stats-link-btn:focus,
 .stats-link-btn.stats-link-btn:focus-visible {
 	background: transparent;
-	color: #bbdefb;
+	color: var(--tdv-hud-text);
 }
 
 /* Nextcloud's pressed rule carries enough `:not()`s to outscore the doubled class, and a
@@ -6778,7 +7058,7 @@ export default {
    the page's pressed colours for as long as it holds focus. */
 .stats-link-btn.stats-link-btn:active {
 	background: transparent !important;
-	color: #bbdefb !important;
+	color: var(--tdv-hud-text) !important;
 }
 
 .per-mesh-panel {
@@ -6804,26 +7084,52 @@ export default {
 	gap: 4px;
 }
 
-.per-mesh-item {
+/* Doubled, like the panel's other buttons; the margin comes from a Nextcloud rule that
+   outranks that too. */
+.per-mesh-item.per-mesh-item {
 	display: grid;
 	grid-template-columns: 1fr auto auto;
 	column-gap: 8px;
 	align-items: center;
+	width: 100%;
+	min-height: 0;
+	margin: 0 !important;
 	padding: 6px 8px;
+	border: none;
 	background: var(--tdv-hud-sunken-bg);
 	border-radius: 4px;
 	font-size: 12px;
+	font-weight: normal;
+	text-align: start;
 	cursor: pointer;
 	transition: background-color 0.15s ease;
 }
 
-.per-mesh-item:hover {
+.per-mesh-item.per-mesh-item:hover,
+.per-mesh-item.per-mesh-item:focus {
 	background: var(--tdv-hud-hover-bg);
 }
 
-.per-mesh-item.is-selected {
+.per-mesh-item.per-mesh-item:active {
+	background: var(--tdv-hud-hover-bg) !important;
+}
+
+.per-mesh-item.per-mesh-item.is-selected {
 	background: rgb(33 150 243 / 28%);
 	outline: 1px solid rgb(33 150 243 / 55%);
+}
+
+/* After the picked row's outline, which it replaces, and inside the row: the list scrolls,
+   and would cut a ring drawn around it */
+.per-mesh-item.per-mesh-item:focus-visible {
+	outline: 2px solid var(--tdv-hud-text);
+	outline-offset: -2px;
+}
+
+.per-mesh-item:hover .per-mesh-meta,
+.per-mesh-item:focus .per-mesh-meta,
+.per-mesh-item.is-selected .per-mesh-meta {
+	color: var(--tdv-hud-text);
 }
 
 .per-mesh-name {
@@ -6893,11 +7199,15 @@ export default {
 }
 
 /* Mobile adjustments for stats panel */
+
+/* Over the comparison and Print check, which are at the same place on a phone. Part of the
+   model stays in sight, to pick a mesh on. */
 .model-stats-overlay.mobile {
-	top: 60px;
+	top: calc(var(--tdv-topbar-height) + 10px);
 	inset-inline: 10px;
+	z-index: 310;
 	width: auto;
-	max-height: 500px;
+	max-height: min(60%, calc(100% - var(--tdv-topbar-height) - 20px));
 }
 
 .model-stats-overlay.mobile .stats-panel-header {
@@ -6908,19 +7218,26 @@ export default {
 	padding: 12px 16px;
 }
 
-.model-stats-overlay.mobile .stat-row {
+/* stylelint-disable-next-line selector-pseudo-class-no-unknown */
+.model-stats-overlay.mobile :deep(.stat-row) {
 	font-size: 12px;
 }
 
 .error-display {
 	position: absolute;
-	top: 20px;
+	top: calc(var(--tdv-topbar-height) + 16px);
 	inset-inline: 20px;
-	background: rgb(255 0 0 / 90%);
-	color: white;
+	background: var(--tdv-color-surface);
+	color: var(--tdv-color-text);
 	padding: 20px;
+	border: 1px solid var(--tdv-color-error);
+	border-inline-start-width: 4px;
 	border-radius: 8px;
 	z-index: 1001;
+}
+
+.error-display .error-icon {
+	color: var(--tdv-color-error);
 }
 
 /* Clear of the open tool panel, which stacks above the viewer's content */
@@ -7072,9 +7389,7 @@ export default {
 	position: absolute;
 	top: 60px; /* Position below main toolbar */
 	inset-inline-end: 8px;
-	z-index: 10;
-	background: rgb(0 0 0 / 45%);
-	backdrop-filter: blur(8px);
+	z-index: 160; /* Over the 3D controller, which is in this corner right to left */
 	padding: 6px 8px;
 	border-radius: 8px;
 	display: flex;
@@ -7082,8 +7397,34 @@ export default {
 	gap: 6px;
 	align-items: center;
 	transition: all 0.3s ease;
-	border: 1px solid rgb(255 255 255 / 10%);
+	border: 1px solid var(--tdv-hud-border);
 	box-shadow: 0 4px 12px rgb(0 0 0 / 15%);
+	max-width: calc(100% - 16px);
+}
+
+/* Beside the tools panel while it is open: it is where Compare is started. The buttons wrap
+   before they reach the 3D controller, which starts in the other corner. */
+.comparison-controls.is-offset {
+	inset-inline-end: 352px;
+	max-width: max(190px, calc(100% - 352px - 262px));
+}
+
+.comparison-loading {
+	flex-direction: row;
+	gap: 8px;
+	max-width: min(320px, calc(100% - 16px));
+	font-size: 12px;
+}
+
+.comparison-loading-name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* A long name gives way, not the button */
+.comparison-loading .comparison-btn {
+	flex-shrink: 0;
 }
 
 .comparison-buttons {
@@ -7095,19 +7436,36 @@ export default {
 
 .comparison-diff-overlay {
 	position: absolute;
-	top: 110px; /* Sit just below comparison-controls */
+
+	/* Just below comparison-controls, however many rows its buttons take */
+	--diff-top: calc(64px + var(--comparison-bar-height, 46px));
+
+	top: var(--diff-top);
 	inset-inline-end: 8px;
-	z-index: 10;
-	background: rgb(0 0 0 / 55%);
-	backdrop-filter: blur(8px);
-	color: #fff;
+	z-index: 160;
 	padding: 8px 10px 10px;
 	border-radius: 8px;
-	border: 1px solid rgb(255 255 255 / 10%);
+	border: 1px solid var(--tdv-hud-border);
 	box-shadow: 0 4px 12px rgb(0 0 0 / 25%);
 	min-width: 250px;
 	max-width: 320px;
+	max-height: calc(100% - var(--diff-top) - 8px);
+	overflow-y: auto;
 	font-size: 11px;
+	display: flex;
+	flex-direction: column;
+
+	/* The compared model's colour, against the panel's surface in either theme; the open
+	   model's is the accent */
+	--diff-comparison: #ffc78f;
+}
+
+.theme--dark .comparison-diff-overlay {
+	--diff-comparison: #8a3d00;
+}
+
+.comparison-diff-overlay > * {
+	flex-shrink: 0;
 }
 
 /* Beside the tools panel while it is open, as the measurement panel is: under it, the
@@ -7130,7 +7488,7 @@ export default {
 
 .comparison-diff-overlay .diff-close-btn {
 	background: transparent;
-	color: #fff;
+	color: var(--tdv-hud-text);
 	border: none;
 	font-size: 18px;
 	line-height: 1;
@@ -7141,7 +7499,7 @@ export default {
 }
 
 .comparison-diff-overlay .diff-close-btn:hover {
-	background: rgb(255 255 255 / 12%);
+	background: var(--tdv-hud-hover-bg);
 }
 
 .comparison-diff-overlay .diff-labels {
@@ -7149,7 +7507,6 @@ export default {
 	align-items: center;
 	gap: 6px;
 	font-size: 10px;
-	opacity: 0.85;
 	margin-bottom: 6px;
 	flex-wrap: nowrap;
 }
@@ -7163,23 +7520,23 @@ export default {
 }
 
 .comparison-diff-overlay .diff-label-orig {
-	color: #8fd6ff;
+	color: var(--tdv-hud-accent-text);
 }
 
 .comparison-diff-overlay .diff-label-comp {
-	color: #ffc78f;
+	color: var(--diff-comparison);
 	text-align: end;
 }
 
 .comparison-diff-overlay .diff-label-vs {
 	flex: 0 0 auto;
-	opacity: 0.6;
+	color: var(--tdv-hud-text-secondary);
 }
 
 .comparison-diff-overlay .diff-aligned {
 	margin: 6px 0 0;
 	font-size: 11px;
-	opacity: 0.85;
+	color: var(--tdv-hud-text-secondary);
 }
 
 .comparison-diff-overlay .diff-aligned-action {
@@ -7205,40 +7562,48 @@ export default {
 .comparison-diff-overlay .diff-table th:first-child,
 .comparison-diff-overlay .diff-table td:first-child {
 	text-align: start;
-	opacity: 0.85;
+	color: var(--tdv-hud-text-secondary);
+}
+
+/* Numbers run left to right in every language, so a difference keeps its sign before it */
+.comparison-diff-overlay .diff-table td:not(:first-child) {
+	direction: ltr;
+}
+
+[dir="rtl"] .comparison-diff-overlay .diff-table td:not(:first-child) {
+	text-align: start;
 }
 
 .comparison-diff-overlay .diff-table thead th {
 	font-weight: 600;
 	font-size: 10px;
-	opacity: 0.7;
-	border-bottom: 1px solid rgb(255 255 255 / 12%);
+	border-bottom: 1px solid var(--tdv-hud-border);
 }
 
 .comparison-diff-overlay .diff-table tbody tr + tr td {
-	border-top: 1px solid rgb(255 255 255 / 6%);
+	border-top: 1px solid var(--tdv-hud-sunken-bg);
 }
 
 .comparison-diff-overlay .diff-col-orig {
-	color: #8fd6ff;
+	color: var(--tdv-hud-accent-text);
 }
 
 .comparison-diff-overlay .diff-col-comp {
-	color: #ffc78f;
+	color: var(--diff-comparison);
 }
 
 .comparison-diff-overlay .diff-col-delta.delta-pos {
-	color: #7fdc7f;
+	color: var(--tdv-hud-success);
 	font-weight: 600;
 }
 
 .comparison-diff-overlay .diff-col-delta.delta-neg {
-	color: #ff8a80;
+	color: var(--tdv-hud-error);
 	font-weight: 600;
 }
 
 .comparison-diff-overlay .diff-col-delta.delta-zero {
-	opacity: 0.6;
+	color: var(--tdv-hud-text-secondary);
 }
 
 .comparison-diff-overlay.mobile {
@@ -7247,15 +7612,31 @@ export default {
 	inset-inline: 8px;
 	min-width: 0;
 	max-width: none;
+	max-height: min(40%, calc(100% - var(--tdv-topbar-height) - var(--comparison-bar-height, 46px) - 16px));
 }
 
+/* Where the card is too short for both, the key to the colours comes before the table: it is
+   what Changes was pressed for */
+.comparison-diff-overlay.mobile .diff-table,
+.comparison-diff-overlay.mobile .diff-aligned {
+	order: 1;
+}
+
+@media (height <= 500px) {
+	.comparison-diff-overlay .diff-table,
+	.comparison-diff-overlay .diff-aligned {
+		order: 1;
+	}
+}
+
+/* Outlined, and filled while what it turns on is on */
 .comparison-btn.comparison-btn {
 	font-size: 11px;
 	line-height: 1;
 	padding: 6px 8px;
-	background: var(--tdv-color-primary);
-	color: #fff;
-	border: none;
+	background: transparent;
+	color: var(--tdv-hud-text);
+	border: 1px solid var(--tdv-hud-text-secondary);
 	border-radius: 6px;
 	cursor: pointer;
 	display: flex;
@@ -7265,9 +7646,14 @@ export default {
 	touch-action: manipulation;
 	min-height: 32px;
 	font-weight: 500;
-	box-shadow: 0 2px 4px rgb(0 0 0 / 10%);
 	position: relative;
 	overflow: hidden;
+}
+
+.comparison-btn.comparison-btn[aria-pressed="true"] {
+	background: var(--tdv-color-primary);
+	color: var(--tdv-color-on-primary);
+	border-color: var(--tdv-color-primary);
 }
 
 .comparison-btn.comparison-btn::before {
@@ -7285,14 +7671,30 @@ export default {
 	inset-inline-start: 100%;
 }
 
-.comparison-btn.comparison-btn:hover {
+.comparison-btn.comparison-btn:hover,
+.comparison-btn.comparison-btn:focus {
+	background: var(--tdv-hud-hover-bg);
+	color: var(--tdv-hud-text);
+}
+
+.comparison-btn.comparison-btn[aria-pressed="true"]:hover,
+.comparison-btn.comparison-btn[aria-pressed="true"]:focus {
 	background: var(--tdv-color-primary-hover);
+	color: var(--tdv-color-on-primary);
+}
+
+.comparison-btn.comparison-btn:hover {
 	transform: translateY(-1px);
 }
 
-.comparison-btn.comparison-btn:focus-visible {
-	outline: 2px solid var(--tdv-color-on-primary);
-	outline-offset: 2px;
+.comparison-btn.comparison-btn:active {
+	background: var(--tdv-hud-hover-bg) !important;
+	color: var(--tdv-hud-text) !important;
+}
+
+.comparison-btn.comparison-btn[aria-pressed="true"]:active {
+	background: var(--tdv-color-primary-hover) !important;
+	color: var(--tdv-color-on-primary) !important;
 }
 
 .btn-icon {
@@ -7305,77 +7707,16 @@ export default {
 	white-space: nowrap;
 }
 
-/* Mobile-specific styles for comparison controls */
+/* On a phone: across the screen under the bar, wrapping, with buttons a thumb can press.
+   They keep their words, as two of them have the same icon. */
 .comparison-controls.mobile {
-	top: 50px; /* Adjust for mobile toolbar height */
+	top: calc(var(--tdv-topbar-height) + 4px);
 	inset-inline: 4px;
-	flex-direction: row;
-	justify-content: space-between;
-	padding: 6px 8px;
-	border-radius: 8px;
-}
-
-.comparison-controls.mobile .comparison-buttons {
-	flex: 1;
-	justify-content: flex-start;
+	max-width: none;
 }
 
 .comparison-controls.mobile .comparison-btn {
-	font-size: 10px;
-	padding: 6px 8px;
-	min-height: 44px; /* iOS recommended touch target size */
-	border-radius: 6px;
-}
-
-.comparison-controls.mobile .btn-icon {
-	font-size: 14px;
-}
-
-.comparison-controls.mobile .btn-text {
-	font-size: 9px;
-}
-
-/* Landscape mobile optimization */
-@media (width <= 768px) and (orientation: landscape) {
-	.comparison-controls.mobile {
-		top: 40px;
-		inset-inline: 2px;
-		padding: 4px 6px;
-	}
-
-	.comparison-controls.mobile .comparison-btn {
-		padding: 4px 6px;
-		min-height: 36px;
-	}
-}
-
-/* Very small screens */
-@media (width <= 480px) {
-	.comparison-controls.mobile .btn-text {
-		display: none; /* Hide text on very small screens, show only icons */
-	}
-
-	.comparison-controls.mobile .comparison-btn {
-		padding: 8px;
-		min-width: 44px;
-		justify-content: center;
-	}
-}
-
-/* Dark theme support for comparison controls */
-.theme--dark .comparison-controls {
-	background: rgb(30 30 30 / 80%);
-	border-color: rgb(255 255 255 / 20%);
-	box-shadow: 0 4px 12px rgb(0 0 0 / 30%);
-}
-
-.theme--dark .comparison-btn {
-	background: var(--tdv-color-primary);
-	color: var(--tdv-color-on-primary);
-}
-
-.theme--dark .comparison-btn:hover {
-	background: var(--tdv-color-primary-hover);
+	min-height: 44px;
 }
 
 /* Accessibility improvements for comparison controls */
@@ -7392,7 +7733,7 @@ export default {
 	}
 
 	.comparison-controls {
-		border: 2px solid rgb(255 255 255 / 50%);
+		border: 2px solid var(--tdv-hud-text-secondary);
 	}
 }
 
@@ -7408,46 +7749,6 @@ export default {
 
 	.comparison-controls {
 		transition: none;
-	}
-}
-
-.mobile-hints {
-	position: absolute;
-	bottom: 20px;
-	inset-inline: 20px;
-	display: flex;
-	justify-content: space-around;
-	z-index: 100;
-}
-
-.hint-item {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 5px;
-	color: white;
-	background: rgb(0 0 0 / 70%);
-	padding: 10px;
-	border-radius: 5px;
-}
-
-.hint-icon {
-	font-size: 20px;
-}
-
-.hint-text {
-	font-size: 12px;
-}
-
-@media (width <= 768px) {
-.mobile-hints {
-		flex-direction: column;
-		gap: 10px;
-	}
-
-	.hint-item {
-		flex-direction: row;
-		justify-content: center;
 	}
 }
 
@@ -7575,6 +7876,11 @@ export default {
 	cursor: pointer;
 }
 
+/* Alone in the panel's column, a full list below would squeeze it flat */
+.canvas-panel-content > .canvas-panel-outline {
+	flex-shrink: 0;
+}
+
 .canvas-panel-outline.canvas-panel-outline:hover:not(:disabled),
 .canvas-panel-outline.canvas-panel-outline:focus:not(:disabled),
 .canvas-panel-outline.canvas-panel-outline:focus-visible:not(:disabled) {
@@ -7643,12 +7949,12 @@ export default {
 
 /* The note a link pointed at: drawn in the HUD's own foreground, and focused when the
    panel opens on it, so a keyboard user starts from it too */
-.annotation-item.is-highlighted {
+.canvas-panel-card.is-highlighted {
 	border-color: var(--tdv-hud-text);
 	box-shadow: inset 0 0 0 1px var(--tdv-hud-text);
 }
 
-.annotation-item:focus-visible {
+.canvas-panel-card:focus-visible {
 	outline: 2px solid var(--tdv-hud-text);
 	outline-offset: 2px;
 }
@@ -7659,7 +7965,9 @@ export default {
 	justify-content: space-between;
 }
 
+/* The card's buttons keep together at the other end */
 .canvas-panel-card-title {
+	margin-inline-end: auto;
 	color: var(--tdv-hud-text-secondary);
 	font-size: var(--tdv-font-size-secondary);
 	font-weight: var(--tdv-font-weight-bold);
@@ -7685,7 +7993,10 @@ export default {
 	font-size: var(--tdv-font-size-secondary);
 }
 
+/* Left to right in every language: right to left, the commas would turn it into (z, y, x) */
 .point-coords {
+	direction: ltr;
+	unicode-bidi: isolate;
 	color: var(--tdv-hud-text);
 	font-family: var(--tdv-font-mono);
 	font-size: var(--tdv-font-size-label);
@@ -7698,6 +8009,16 @@ export default {
 	gap: 10px;
 }
 
+/* What somebody else wrote in a note meanwhile, to choose between it and the text in the field */
+.note-theirs {
+	margin: 0;
+	padding-inline-start: 10px;
+	border-inline-start: 2px solid var(--tdv-hud-border);
+	color: var(--tdv-hud-text);
+	font-size: var(--tdv-font-size-body);
+	overflow-wrap: anywhere;
+}
+
 /* The reading is what the panel is for, so it is the largest thing in the card. */
 .measurement-distance {
 	color: var(--tdv-hud-text);
@@ -7706,8 +8027,10 @@ export default {
 	font-weight: var(--tdv-font-weight-bold);
 }
 
-/* Distance or angle: the panel is narrow, so the two halves share its width. */
+/* Distance, angle or diameter: the panel is narrow, so they share its width. It clips its
+   corners, so a list longer than the panel would press it flat rather than scroll. */
 .measurement-mode {
+	flex-shrink: 0;
 	width: 100%;
 }
 
@@ -7715,6 +8038,23 @@ export default {
 	flex: 1;
 	height: 32px;
 	padding: 0 12px;
+}
+
+.measurement-snap {
+	display: none;
+	flex-shrink: 0;
+	align-items: center;
+	gap: 8px;
+	color: var(--tdv-hud-text);
+	font-size: var(--tdv-font-size-secondary);
+	cursor: pointer;
+}
+
+@media (any-pointer: coarse) {
+	.measurement-snap {
+		display: flex;
+		min-height: 34px;
+	}
 }
 
 .annotation-text-input {
@@ -7739,11 +8079,12 @@ export default {
 	border-color: var(--tdv-hud-text);
 }
 
+/* Outlined rather than filled: the status colours are picked for the panel's own surface */
 .annotation-sync-pill {
 	display: inline-flex;
 	align-items: center;
-	padding: 2px 9px;
-	background: var(--tdv-hud-chip-bg);
+	padding: 1px 8px;
+	border: 1px solid var(--tdv-hud-border);
 	border-radius: 10px;
 	color: var(--tdv-hud-text);
 	font-size: 11px;
@@ -7771,7 +8112,7 @@ export default {
 		top: calc(var(--tdv-topbar-height) + 10px);
 		inset-inline: 10px;
 		width: auto;
-		max-height: 300px;
+		max-height: min(300px, calc(100% - var(--tdv-topbar-height) - 20px));
 	}
 
 	.canvas-panel-content {

@@ -13,10 +13,12 @@
  * dropped one. The renderer is resized for the video and everything it changes is put
  * back afterwards, whether the recording finished, was stopped, or failed. A hidden tab
  * throttles timers, so hiding the page ends the recording and keeps what was recorded.
+ * A browser that says it records MP4 and then cannot has the turn recorded again as WebM.
  */
 
 import { ref, computed, isRef } from 'vue'
 import * as THREE from 'three'
+import { logger } from '../utils/logger.js'
 import { TURNTABLE_DEFAULTS, recorderFormat, frameCount, orbitPosition, outputSize } from '../utils/turntable.js'
 
 /**
@@ -50,6 +52,8 @@ export function useTurntable({ renderer, scene, camera, controls, renderPaused, 
 	const progress = ref(0)
 	const stoppedReason = ref(null)
 	let stopRequested = null
+	// A browser can say it records MP4 and still fail: how many pixels the smallest video had that did
+	let mp4FailsFrom = Infinity
 
 	const format = computed(() => {
 		const canvas = read(renderer)?.domElement
@@ -80,8 +84,7 @@ export function useTurntable({ renderer, scene, camera, controls, renderPaused, 
 		const glRenderer = read(renderer)
 		const cam = read(camera)
 		const orbit = read(controls)
-		const chosen = format.value
-		if (!glRenderer || !cam || !chosen) {
+		if (!glRenderer || !cam || !format.value) {
 			throw new Error('This browser can\'t record video')
 		}
 
@@ -111,9 +114,108 @@ export function useTurntable({ renderer, scene, camera, controls, renderPaused, 
 			}
 		}
 
-		let stream = null
-		let recorder = null
-		const chunks = []
+		let recorderFailed = false
+
+		/**
+		 * One turn from its start, in one format.
+		 *
+		 * @param {HTMLCanvasElement} canvas - The renderer's canvas, sized for the video
+		 * @param {{mimeType: string}} chosen - The format
+		 * @return {Promise<Blob[]>} What was recorded; `recorderFailed` says whether an error was the recorder's
+		 */
+		const recordTurn = async (canvas, chosen) => {
+			const stream = canvas.captureStream(0)
+			let recorder = null
+			const chunks = []
+			progress.value = 0
+			try {
+				const track = stream.getVideoTracks()[0]
+				// Its fault until it records: it can refuse the format as it is made, and as it starts
+				recorderFailed = true
+				recorder = new globalThis.MediaRecorder(stream, { mimeType: chosen.mimeType, videoBitsPerSecond: 8_000_000 })
+				recorder.ondataavailable = (event) => {
+					if (event.data?.size) {
+						chunks.push(event.data)
+					}
+				}
+				// Listened for from the start: a recorder can stop on its own, when its encoder
+				// fails, and stopping it again then does nothing
+				let endedEarly = null
+				const stopped = new Promise((resolve, reject) => {
+					recorder.onstop = () => (endedEarly ? reject(endedEarly) : resolve())
+					recorder.onerror = (event) => {
+						recorderFailed = true
+						endedEarly = event?.error ?? new Error('The video could not be recorded')
+						reject(endedEarly)
+					}
+				})
+				stopped.catch(() => {})
+				recorder.start()
+				recorderFailed = false
+				document.addEventListener('visibilitychange', onVisibility)
+
+				const scene3d = read(scene)
+				let frame = 0
+				let last = -Infinity
+				await new Promise((resolve, reject) => {
+					const step = async (time) => {
+						try {
+							if (recorder.state === 'inactive') {
+								recorderFailed = true
+								endedEarly ??= new Error('The recorder stopped before the turn was done')
+								reject(endedEarly)
+								return
+							}
+							if (stopRequested) {
+								resolve()
+								return
+							}
+							const at = time ?? clock()
+							if (at - last >= interval - 0.5) {
+								last = at
+								cam.position.copy(orbitPosition(start, target, cam.up, frame / frames, direction))
+								cam.lookAt(target)
+								beforeRender?.()
+								// The next frame is not asked for until this one is drawn
+								await prepareFrame?.()
+								glRenderer.render(scene3d, cam)
+								track?.requestFrame?.()
+								frame++
+								progress.value = frame / frames
+								if (frame >= frames) {
+									resolve()
+									return
+								}
+							}
+							schedule(step)
+						} catch (error) {
+							reject(error)
+						}
+					}
+					schedule(step)
+				})
+
+				recorder.stop()
+				await stopped
+				if (!chunks.length && !stopRequested) {
+					recorderFailed = true
+					throw new Error('The recorder gave no video')
+				}
+				return chunks
+			} catch (error) {
+				if (recorder && recorder.state !== 'inactive') {
+					try {
+						recorder.stop()
+					} catch (e) {
+						// Already stopping: nothing to keep
+					}
+				}
+				throw error
+			} finally {
+				stream.getTracks?.().forEach((track) => track.stop())
+			}
+		}
+
 		try {
 			if (renderPaused) {
 				renderPaused.value = true
@@ -137,86 +239,30 @@ export function useTurntable({ renderer, scene, camera, controls, renderPaused, 
 			}
 			cam.updateProjectionMatrix()
 
-			stream = canvas.captureStream(0)
-			const track = stream.getVideoTracks()[0]
-			recorder = new globalThis.MediaRecorder(stream, { mimeType: chosen.mimeType, videoBitsPerSecond: 8_000_000 })
-			recorder.ondataavailable = (event) => {
-				if (event.data?.size) {
-					chunks.push(event.data)
+			let chosen = recorderFormat(globalThis, { width, height }, { mp4: width * height < mp4FailsFrom })
+			let chunks
+			try {
+				chunks = await recordTurn(canvas, chosen)
+			} catch (error) {
+				const other = recorderFailed && !stopRequested && chosen.extension === 'mp4'
+					? recorderFormat(globalThis, { width, height }, { mp4: false })
+					: null
+				if (other?.extension !== 'webm') {
+					throw error
 				}
+				logger.warn('useTurntable', 'MP4 could not be recorded, recording the turn again as WebM', error)
+				mp4FailsFrom = width * height
+				chosen = other
+				chunks = await recordTurn(canvas, chosen)
 			}
-			// Listened for from the start: a recorder can stop on its own, when its encoder
-			// fails, and stopping it again then does nothing
-			let endedEarly = null
-			const stopped = new Promise((resolve, reject) => {
-				recorder.onstop = () => (endedEarly ? reject(endedEarly) : resolve())
-				recorder.onerror = (event) => {
-					endedEarly = event?.error ?? new Error('The video could not be recorded')
-					reject(endedEarly)
-				}
-			})
-			stopped.catch(() => {})
-			recorder.start()
-			document.addEventListener('visibilitychange', onVisibility)
-
-			const scene3d = read(scene)
-			let frame = 0
-			let last = -Infinity
-			await new Promise((resolve, reject) => {
-				const step = async (time) => {
-					try {
-						if (recorder.state === 'inactive') {
-							endedEarly ??= new Error('The recorder stopped before the turn was done')
-							reject(endedEarly)
-							return
-						}
-						if (stopRequested) {
-							resolve()
-							return
-						}
-						const at = time ?? clock()
-						if (at - last >= interval - 0.5) {
-							last = at
-							cam.position.copy(orbitPosition(start, target, cam.up, frame / frames, direction))
-							cam.lookAt(target)
-							beforeRender?.()
-							// The next frame is not asked for until this one is drawn
-							await prepareFrame?.()
-							glRenderer.render(scene3d, cam)
-							track?.requestFrame?.()
-							frame++
-							progress.value = frame / frames
-							if (frame >= frames) {
-								resolve()
-								return
-							}
-						}
-						schedule(step)
-					} catch (error) {
-						reject(error)
-					}
-				}
-				schedule(step)
-			})
-
-			recorder.stop()
-			await stopped
 			stoppedReason.value = stopRequested
 			const mimeType = chosen.mimeType.split(';')[0]
 			return { blob: new Blob(chunks, { type: mimeType }), extension: chosen.extension, complete: !stopRequested }
 		} catch (error) {
 			stoppedReason.value = 'error'
-			if (recorder && recorder.state !== 'inactive') {
-				try {
-					recorder.stop()
-				} catch (e) {
-					// Already stopping: nothing to keep
-				}
-			}
 			throw error
 		} finally {
 			document.removeEventListener('visibilitychange', onVisibility)
-			stream?.getTracks?.().forEach((track) => track.stop())
 			glRenderer.setPixelRatio(saved.pixelRatio)
 			glRenderer.setSize(saved.size.x, saved.size.y, false)
 			if (cam.isPerspectiveCamera) {

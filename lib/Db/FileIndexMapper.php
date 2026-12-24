@@ -314,6 +314,47 @@ class FileIndexMapper extends QBMapper
     }
 
     /**
+     * Delete entries a look through the user's files didn't meet, but for those a file
+     * event has changed since they were read: that model was moved while the look went on.
+     *
+     * @param FileIndex[] $rows As they were read
+     * @return int How many were deleted
+     */
+    public function deleteStale(array $rows): int
+    {
+        $deleted = 0;
+        // Oracle takes at most 1000 values in a list
+        foreach (array_chunk($rows, 1000) as $chunk) {
+            $read = [];
+            foreach ($chunk as $row) {
+                $read[$row->getId()] = [$row->getPath(), $row->getIndexedAt()];
+            }
+            $qb = $this->db->getQueryBuilder();
+            $qb->select('*')
+                ->from($this->getTableName())
+                ->where($qb->expr()->in('id', $qb->createNamedParameter(array_keys($read), IQueryBuilder::PARAM_INT_ARRAY)));
+            /** @var FileIndex[] $now */
+            $now = $this->findEntities($qb);
+            $ids = [];
+            foreach ($now as $row) {
+                if ($read[$row->getId()] === [$row->getPath(), $row->getIndexedAt()]) {
+                    $ids[] = $row->getId();
+                }
+            }
+            if ($ids === []) {
+                continue;
+            }
+
+            $qb = $this->db->getQueryBuilder();
+            $qb->delete($this->getTableName())
+                ->where($qb->expr()->in('id', $qb->createNamedParameter($ids, IQueryBuilder::PARAM_INT_ARRAY)));
+            $deleted += $qb->executeStatement();
+        }
+
+        return $deleted;
+    }
+
+    /**
      * @return string[] Every user with a model in the index
      */
     public function getIndexedUserIds(): array
@@ -374,5 +415,34 @@ class FileIndexMapper extends QBMapper
             ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId, IQueryBuilder::PARAM_STR)));
 
         $qb->executeStatement();
+    }
+
+    /**
+     * Delete the entries of models that no longer exist anywhere, for every user: deleted by
+     * someone else, or with an account the app was not told of.
+     *
+     * @return int How many were deleted
+     */
+    public function deleteOrphans(): int
+    {
+        $qb = $this->db->getQueryBuilder();
+        $qb->selectDistinct('i.file_id')
+            ->from($this->getTableName(), 'i')
+            ->leftJoin('i', 'filecache', 'f', $qb->expr()->eq('i.file_id', 'f.fileid'))
+            ->where($qb->expr()->isNull('f.fileid'));
+        $result = $qb->executeQuery();
+        $orphans = array_map('intval', $result->fetchAll(\PDO::FETCH_COLUMN));
+        $result->closeCursor();
+
+        $deleted = 0;
+        // Oracle takes at most 1000 values in a list
+        foreach (array_chunk($orphans, 1000) as $chunk) {
+            $qb = $this->db->getQueryBuilder();
+            $qb->delete($this->getTableName())
+                ->where($qb->expr()->in('file_id', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)));
+            $deleted += $qb->executeStatement();
+        }
+
+        return $deleted;
     }
 }

@@ -42,6 +42,10 @@ export function pcdHeader(bytes) {
 	if (!fields.length || size.length !== fields.length || type.length !== fields.length || count.length !== fields.length) {
 		throw new ScanError('its FIELDS, SIZE, TYPE and COUNT don\'t agree')
 	}
+	// A record's length comes from every field, also those that are not read
+	if (!size.every((n) => Number.isInteger(n) && n > 0) || !count.every((n) => Number.isInteger(n) && n >= 0)) {
+		throw new ScanError('its FIELDS, SIZE, TYPE and COUNT don\'t agree')
+	}
 	return { fields, size, type, count, points, data: data[1].toLowerCase(), headerLength: data.index + data[0].length }
 }
 
@@ -87,7 +91,8 @@ function layoutOf(header) {
 		offsets,
 		tokens,
 		record,
-		getters: header.fields.map((_, f) => getter(header.type[f], header.size[f])),
+		// Only of the fields that are read: another may be of a type PCD doesn't document
+		getters: header.fields.map((_, f) => (Object.values(fields).includes(f) ? getter(header.type[f], header.size[f]) : null)),
 		color: fields.rgb >= 0,
 		intensity: fields.i >= 0,
 		intensityIsFloat: fields.i >= 0 && header.type[fields.i] === 'F',

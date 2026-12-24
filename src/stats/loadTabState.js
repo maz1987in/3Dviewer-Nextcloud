@@ -12,7 +12,7 @@
  * Every dependency is injected, so this holds only the rules and runs without a DOM.
  */
 
-import { canRenderInBackground } from '../thumbnails/formats.js'
+import { canRenderInBackground, mayKeepWithCompanions } from '../thumbnails/formats.js'
 import { logger } from '../utils/logger.js'
 
 /**
@@ -102,8 +102,10 @@ export async function loadTabState({ fileId, name, dir }, deps, { force = false,
 
 		// Only someone who can edit the file stores numbers, as only they store its thumbnail:
 		// what is stored is shown to everyone who can open this version. Someone who can only
-		// read has measured for themselves, and that is all it is.
-		if (!info.canEdit) {
+		// read has measured for themselves, and that is all it is. So has someone who measured it
+		// with files that others who can open the model may not see.
+		const keepable = !result.companions || mayKeepWithCompanions(info.companions, name.slice(name.lastIndexOf('.') + 1))
+		if (!info.canEdit || !keepable) {
 			return { phase: 'ready', info, stats: result.stats, source: 'measured' }
 		}
 		const outcome = await deps.uploadModelStats(fileId, info.etag, result.stats)

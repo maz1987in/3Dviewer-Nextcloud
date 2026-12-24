@@ -7,6 +7,8 @@
  */
 
 import { ref } from 'vue'
+import { placeReset } from '../compare/openPlace.js'
+import { isFlatDrawing } from '../drawings/drawing.js'
 import { logger } from '../utils/logger.js'
 import { MOVED_BY, ownTransformOf, rememberOwnTransform } from '../utils/viewerTransforms.js'
 
@@ -20,6 +22,8 @@ export function useTransformGizmo() {
 	let scene = null
 	let orbitControls = null
 	let attachedObject = null
+	// Told whenever the object is moved, by the handles or back by Reset
+	let onMoved = null
 	/**
 	 * Remember an object's transform as the one Reset returns it to: the loader's own
 	 * rotation (3MF is turned Z-up to Y-up) and rescale (FBX and OBJ shrink a large model
@@ -53,6 +57,8 @@ export function useTransformGizmo() {
 			controls.setMode(mode.value)
 			controls.setSize(0.8)
 
+			controls.addEventListener('objectChange', () => onMoved?.())
+
 			// The visual gizmo is a separate Object3D obtained via getHelper()
 			helper = controls.getHelper()
 			helper.visible = false
@@ -67,6 +73,16 @@ export function useTransformGizmo() {
 		} catch (err) {
 			logger.error('useTransformGizmo', 'Init failed', { error: err.message })
 		}
+	}
+
+	/**
+	 * Offer the turns that suit the attached object. A flat drawing is always looked at from
+	 * the front, so one turned out of its plane would be stuck edge-on or mirrored.
+	 */
+	const limitTurns = () => {
+		const everyWay = mode.value !== 'rotate' || !isFlatDrawing(attachedObject)
+		controls.showX = everyWay
+		controls.showY = everyWay
 	}
 
 	/**
@@ -86,6 +102,7 @@ export function useTransformGizmo() {
 			rememberTransform(modelRoot)
 			controls.attach(modelRoot)
 			attachedObject = modelRoot
+			limitTurns()
 			logger.info('useTransformGizmo', 'Attached', { mode: mode.value })
 		} else {
 			controls.detach()
@@ -104,7 +121,19 @@ export function useTransformGizmo() {
 		mode.value = newMode
 		if (controls) {
 			controls.setMode(newMode)
+			limitTurns()
 			logger.info('useTransformGizmo', 'Mode changed', { mode: newMode })
+		}
+	}
+
+	/**
+	 * Draw and pick the handles with the camera in use: each projection has its own.
+	 *
+	 * @param {THREE.Camera} camera - The viewer's camera
+	 */
+	const setCamera = (camera) => {
+		if (controls) {
+			controls.camera = camera
 		}
 	}
 
@@ -126,6 +155,8 @@ export function useTransformGizmo() {
 			attachedObject.scale.set(1, 1, 1)
 		}
 		attachedObject.updateMatrixWorld?.(true)
+		placeReset(attachedObject)
+		onMoved?.()
 		logger.info('useTransformGizmo', 'Transform reset')
 	}
 
@@ -154,8 +185,10 @@ export function useTransformGizmo() {
 		init,
 		toggle,
 		setMode,
+		setCamera,
 		rememberTransform,
 		resetTransform,
+		onMove: (callback) => { onMoved = callback },
 		dispose,
 	}
 }

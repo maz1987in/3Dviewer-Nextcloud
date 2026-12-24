@@ -46,6 +46,7 @@ class NoteAccessTest extends TestCase
     {
         $result = $this->access([$this->file(false, 'shared.stl'), $this->file(true, 'own.stl')])->forUser(7, 'alice');
         $this->assertSame('own.stl', $result?->fileName);
+        $this->assertSame(['shared.stl', 'own.stl'], array_map(static fn ($file): string => $file->getName(), $result->files));
 
         $readOnly = $this->access([$this->file(false, 'shared.obj')])->forUser(7, 'alice');
         $this->assertSame('shared.obj', $readOnly?->fileName);

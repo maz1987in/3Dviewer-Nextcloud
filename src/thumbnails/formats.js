@@ -49,3 +49,33 @@ export function canRenderInBackground(ext) {
 	}
 	return !AMBIGUOUS_FORMATS.has(ext.toLowerCase())
 }
+
+/**
+ * Which of the files a model names may show in what is kept for everyone who can open it: its
+ * thumbnail and its numbers. The server says how far they reach (lib/Service/CompanionReach.php),
+ * as whoever can edit a shared model chooses the names, and the files they name here may be the
+ * user's own.
+ *
+ * @typedef {'none'|'folder'|'any'} CompanionReach
+ */
+
+/**
+ * @param {CompanionReach} [reach] - What the server said; without an answer, none
+ * @param {string} path - A path the model names, from its folder
+ * @return {boolean} Whether the file may be looked up for the thumbnail or the numbers
+ */
+export function mayFetchCompanion(reach, path) {
+	return reach === 'any' || (reach === 'folder' && !/^\.\.(?:\/|$)/.test(path))
+}
+
+/**
+ * Whether what a model looks like with the files it names, as the viewer shows it, may be kept.
+ * Only a design's paths lead out of its folder (loaders/multiFileHelpers.js keeps the others in).
+ *
+ * @param {CompanionReach} [reach] - What the server said; without an answer, none
+ * @param {string} extension - Of the model, without the dot
+ * @return {boolean} True when it may
+ */
+export function mayKeepWithCompanions(reach, extension) {
+	return reach === 'any' || (reach === 'folder' && extension.toLowerCase() !== 'scad')
+}

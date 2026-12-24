@@ -6,7 +6,7 @@ const vue = require('vue')
 const { mountSfc } = require('../helpers/mountSfc.js')
 const describeStats = require('../../../src/stats/describeStats.js')
 const loadTabState = require('../../../src/stats/loadTabState.js')
-const sourceUnits = require('../../../src/utils/sourceUnits.js')
+const sizeOrder = require('../../../src/utils/sizeOrder.js')
 
 jest.mock('../../../src/utils/logger.js', () => ({
 	logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() },
@@ -31,7 +31,6 @@ const NcNoteCard = {
 const MODULES = {
 	'@nextcloud/vue': { NcButton, NcLoadingIcon, NcNoteCard },
 	'@nextcloud/l10n': {
-		getCanonicalLocale: () => 'en-US',
 		translate: (app, text, vars = {}) => text.replace(/{(\w+)}/g, (_, key) => String(vars[key])),
 		translatePlural: (app, one, many, count) => (count === 1 ? one : many).replace('%n', String(count)),
 	},
@@ -39,7 +38,8 @@ const MODULES = {
 	'../../stats/describeStats.js': describeStats,
 	'../../stats/loadTabState.js': loadTabState,
 	'../../printCheck/formatDuration.js': { formatDuration: (seconds) => `${Math.round(seconds / 60)} min` },
-	'../../utils/sourceUnits.js': sourceUnits,
+	'../../utils/sizeOrder.js': sizeOrder,
+	'../../utils/displayNumber.js': require('../../../src/utils/displayNumber.js'),
 	'../../viewer/sidebarOpen.js': require('../../../src/viewer/sidebarOpen.js'),
 	'../../utils/logger.js': require('../../../src/utils/logger.js'),
 }

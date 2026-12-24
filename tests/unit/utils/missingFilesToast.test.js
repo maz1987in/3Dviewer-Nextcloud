@@ -39,6 +39,14 @@ describe('the notice for files a model names that could not be loaded', () => {
 		expect(missingFilesToast(['WOOD.JPG'], ['wood.jpg']).message).toBe('A texture could not be loaded: WOOD.JPG')
 	})
 
+	it('counts a texture in a folder once, which its loader knows by its name alone', () => {
+		expect(missingFilesToast(['textures/body.png'], ['Body.png']).message)
+			.toBe('A texture could not be loaded: textures/body.png')
+		// Two files of one name are two
+		expect(missingFilesToast(['a/body.png', 'b/body.png'], ['body.png', 'eye.png']).message)
+			.toBe('3 textures could not be loaded')
+	})
+
 	it('shows a file name as it is, not as HTML', () => {
 		expect(missingFilesToast(['<b>a&b</b>.png'], []).message).toBe('A texture could not be loaded: <b>a&b</b>.png')
 	})

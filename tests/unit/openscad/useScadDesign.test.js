@@ -13,9 +13,9 @@ import { recordDesign } from '../../../src/openscad/designs.js'
 import { useScadDesign } from '../../../src/composables/useScadDesign.js'
 
 const design = { name: 'a.scad', files: [], parameters: [{ name: 'n', type: 'number', initial: 1, options: null, min: null, max: null }, { name: 'v', type: 'vector', initial: [1, 2], options: null, min: null, max: null }] }
-const model = (of = design) => {
+const model = (of = design, report = undefined) => {
 	const object = new Object3D()
-	recordDesign(object, of)
+	recordDesign(object, of, report)
 	return object
 }
 const settle = (ms = 300) => jest.advanceTimersByTimeAsync(ms)
@@ -66,6 +66,27 @@ it('ends the drawing under way for a newer change, and shows only the newer', as
 	pending[1](second)
 	await settle(0)
 	expect(onDrawn.mock.calls).toEqual([[second]])
+})
+
+it('has what OpenSCAD reported of the model shown, and of each drawn after it', async () => {
+	custom.describe(model(design, { missing: ['gone.stl'], problems: ['Ignoring unknown module \'lid\''] }))
+	expect(custom.state.value.problems).toEqual(['A file the model uses could not be loaded: gone.stl', 'Ignoring unknown module \'lid\''])
+
+	mockRedraw.mockResolvedValueOnce(model(design, { missing: [], problems: ['Ignoring unknown variable "x"'] }))
+	custom.set('n', 2)
+	await settle()
+	expect(custom.state.value.problems).toEqual(['Ignoring unknown variable "x"'])
+
+	// The model stays as it was, and so does what is said of it
+	mockRedraw.mockRejectedValueOnce(new Error('Too thin'))
+	custom.set('n', 0)
+	await settle()
+	expect(custom.state.value.problems).toEqual(['Ignoring unknown variable "x"'])
+
+	mockRedraw.mockResolvedValueOnce(model())
+	custom.reset()
+	await settle()
+	expect(custom.state.value.problems).toEqual([])
 })
 
 it('says why a drawing failed, and goes back with Reset', async () => {

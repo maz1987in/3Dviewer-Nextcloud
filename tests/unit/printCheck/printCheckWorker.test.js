@@ -52,18 +52,21 @@ test('a job that fails answers with its message', () => {
 	expect(posted.find(({ message }) => message.id === 5).message).toMatchObject({ type: 'error', message: 'Unknown print-check job: nonsense' })
 })
 
-test('changes answers with a signed distance per vertex of the open version, and transfers them', () => {
+test('changes answers with a signed distance per vertex of the open version, how it was cut and what is gone, and transfers them', () => {
 	// The open version is the earlier one moved 1 up: its bottom sits 1 inside, its top 1 outside
 	const earlier = openCube()
 	const current = { positions: earlier.positions.map((value, i) => (i % 3 === 2 ? value + 1 : value)), index: earlier.index }
-	send({ id: 6, type: 'changes', parts: [current, { positions: earlier.positions, index: earlier.index }], split: 1 })
+	send({ id: 6, type: 'changes', parts: [current, { positions: earlier.positions, index: earlier.index }], split: 1, tolerance: 0.01 })
 	const progress = posted.filter(({ message }) => message.id === 6 && message.type === 'progress')
-	expect(progress.at(-1).message).toMatchObject({ done: 8, total: 8 })
+	expect(progress.at(-1).message.done).toBe(progress.at(-1).message.total)
 	const { message, transfer } = posted.find(({ message: m }) => m.id === 6 && m.type === 'result')
-	const [distance] = message.result.distance
-	expect(distance).toHaveLength(8)
+	const { distance: [distance], cut: [cut], gone } = message.result
+	expect(distance).toHaveLength(8 + cut.parents.length / 2)
 	expect(message.result.largestAdded).toBeGreaterThan(0)
-	expect(transfer).toEqual([distance.buffer])
+	expect(transfer).toEqual([distance, cut.parents, cut.index, cut.starts, gone.positions, gone.index, gone.change].map((values) => values.buffer))
+
+	send({ id: 16, type: 'changes', parts: [current, { positions: earlier.positions, index: earlier.index }], split: 1, tolerance: 5 })
+	expect(posted.find(({ message: m }) => m.id === 16 && m.type === 'result').message.result.gone).toBeNull()
 })
 
 test('surfaceChanges moves the scan by its matrix, measures it against the mesh, and transfers the points coloured', () => {

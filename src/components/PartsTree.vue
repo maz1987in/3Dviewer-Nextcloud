@@ -79,7 +79,7 @@
 						@dblclick="parts.zoomToPart(item.row.id)"
 						@pointerdown="onRowPointerDown(item.row, $event)"
 						@pointermove="press.move($event)"
-						@pointerup="press.cancel()"
+						@pointerup="press.up($event)"
 						@pointercancel="press.cancel()"
 						@contextmenu="onRowContextMenu($event)">
 						<!-- The state is in the row's name, and the actions are in the group

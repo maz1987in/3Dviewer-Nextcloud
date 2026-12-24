@@ -389,7 +389,7 @@ Implemented IndexedDB-based caching for multi-file model dependencies to improve
 
 #### Cache Architecture
 - **Storage**: IndexedDB for persistent client-side storage
-- **Key Strategy**: File path + modification time for cache invalidation
+- **Key Strategy**: File id + filename, with the modification time and size compared on read for cache invalidation
 - **Size Management**: Configurable limits with LRU eviction
 - **Expiration**: Automatic cleanup of expired entries
 
@@ -401,20 +401,9 @@ Implemented IndexedDB-based caching for multi-file model dependencies to improve
 #### Technical Implementation
 ```javascript
 // Cache operations
-const getCachedFile = async (path, mtime) => {
-  const key = `${path}:${mtime}`
-  const cached = await db.get(key)
-  return cached && !isExpired(cached) ? cached.data : null
-}
-
-const setCachedFile = async (path, mtime, data) => {
-  const key = `${path}:${mtime}`
-  await db.put(key, {
-    data,
-    timestamp: Date.now(),
-    size: data.byteLength
-  })
-}
+const key = generateCacheKey(fileId, filename)
+const cached = await getCached(key, version) // null for another version, or an expired one
+await setCached(key, { fileId, filename, data, mimeType, size, version })
 ```
 
 ### Performance Impact
@@ -505,7 +494,7 @@ To provide a personalized experience, the application implements a persistent se
 
 2.  **Backend (`SettingsController`)**:
     - `GET /settings`: Retrieves the user's JSON configuration.
-    - `PUT /settings`: Updates the configuration. Merges new values with existing ones.
+    - `PUT /settings`: Replaces the configuration with the one sent. A page that changes some of it reads it again first and sends it whole, with its own changes over it (`PersonalSettings.vue`, `printCheckSettings.js`).
     - `DELETE /settings`: Resets to defaults.
 
 3.  **Frontend (`PersonalSettings.vue`)**:
@@ -696,7 +685,6 @@ All checked bundles within budget ✅
 - useCamera.js
 - useComparison.js
 - useMeasurement.js
-- useMobile.js
 - useModelLoading.js
 - usePerformance.js
 - useScene.js

@@ -3,7 +3,7 @@
  * names after them.
  */
 import * as THREE from 'three'
-import { attachStepProducts, readStepProducts } from '../../../src/loaders/stepProducts.js'
+import { attachStepProducts, readProducts, readStepProducts } from '../../../src/loaders/stepProducts.js'
 import { fileProperties } from '../../../src/utils/fileProperties.js'
 
 /** A STEP file with these lines in its DATA section */
@@ -493,7 +493,7 @@ describe('attachStepProducts', () => {
 		const root = new THREE.Group()
 		root.add(kit)
 
-		expect(attachStepProducts(root, new TextEncoder().encode(text).buffer)).toBe(3)
+		expect(attachStepProducts(root, readProducts(new TextEncoder().encode(text)))).toBe(3)
 		expect(fileProperties(bolts[1])).toEqual({ kind: 'step', id: 'B-12', description: 'M6 bolt', revision: 'C', groups: [] })
 		expect(fileProperties(kit)).toMatchObject({ kind: 'step', id: 'K-1' })
 		expect(fileProperties(solid)).toBeNull()
@@ -517,7 +517,7 @@ describe('attachStepProducts', () => {
 		const root = new THREE.Group()
 		root.add(kit)
 
-		expect(attachStepProducts(root, new TextEncoder().encode(text).buffer)).toBe(3)
+		expect(attachStepProducts(root, readProducts(new TextEncoder().encode(text)))).toBe(3)
 		expect(fileProperties(cubes[0])).toMatchObject({ id: 'CB-100', revision: 'B' })
 		expect(fileProperties(kit)).toMatchObject({ id: 'K-1', revision: 'A' })
 	})

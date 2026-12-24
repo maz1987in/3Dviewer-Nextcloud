@@ -25,6 +25,7 @@
  */
 
 import { Object3D } from 'three'
+import { isDrafting } from '../drawings/drawing.js'
 import { isOwnGeometryOff } from './viewerHidden.js'
 
 /**
@@ -50,9 +51,11 @@ const drawsItself = (node) => Boolean(node.isMesh || node.isLine || node.isPoint
  * @param {boolean} [options.shown] - Only the parts showing
  * @param {?THREE.Object3D[]} [options.chosen] - Only these nodes and all under them; null
  *   for every part
+ * @param {boolean} [options.drafting] - The text, dimensions and points that lie in a model
+ *   from a DXF too, which are no part of its shape
  * @return {ShownPlan}
  */
-export function planExport(root, { shown = true, chosen = null } = {}) {
+export function planExport(root, { shown = true, chosen = null, drafting = true } = {}) {
 	const leftOut = []
 	const standIns = []
 	const kept = chosen ? new Set(chosen) : null
@@ -75,7 +78,7 @@ export function planExport(root, { shown = true, chosen = null } = {}) {
 	}
 	const walk = (node, inside) => {
 		for (const child of node.children) {
-			if (shown && !child.visible) {
+			if ((shown && !child.visible) || (!drafting && isDrafting(child))) {
 				leftOut.push(child)
 				continue
 			}
@@ -250,11 +253,12 @@ function copyWithin(scope, root, cloneTree) {
  * @param {object} what - What to write
  * @param {boolean} [what.shown] - Only the parts showing
  * @param {?THREE.Object3D[]} [what.chosen] - Only these nodes and all under them
+ * @param {boolean} [what.drafting] - A DXF's text, dimensions and points too
  * @return {object} `planShownOnly(root)`, `withPlan(plan, fn)`, `withShownOnly(root, fn)` and
  *   `copyShown(root, cloneTree)`, as this module's own
  */
-export function exportScope({ shown = true, chosen = null } = {}) {
-	const plan = (root) => planExport(root, { shown, chosen })
+export function exportScope({ shown = true, chosen = null, drafting = true } = {}) {
+	const plan = (root) => planExport(root, { shown, chosen, drafting })
 	const within = (root, fn) => withPlan(plan(root), fn)
 	return {
 		planShownOnly: plan,

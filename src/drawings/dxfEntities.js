@@ -6,65 +6,33 @@
 /**
  * A DXF file's entities, parsed by dxf-viewer, with what it leaves out put into terms it
  * draws: the rows and columns of a polygon mesh, a block placed in rows and columns, a
- * spline given only by the points it passes through, and formatting in a dimension's text.
+ * spline given only by the points it passes through, formatting in a dimension's text, and
+ * leaders, tables and multilines (dxfAnnotations.js). What can't be put so is set apart.
  * Solids can't be read at all; whether there are any is told, so that a file holding nothing
  * else can be told from an empty one.
  */
 
-import { CatmullRomCurve3, Vector3 } from 'three'
 import log from 'loglevel'
 import { MTextFormatParser } from 'dxf-viewer/src/MTextFormatParser.js'
 import DxfParser from 'dxf-viewer/src/parser/DxfParser.js'
-import Polyline from 'dxf-viewer/src/parser/entities/polyline.js'
+import { COMPOUND, drawnAs, handleOf } from './dxfAnnotations.js'
+import { declareLayers, settleHeader } from './dxfConventions.js'
+import { registerReaders } from './dxfReaders.js'
+import { throughFitPoints } from './splines.js'
+import { ACIS_ENTITIES } from './undrawn.js'
 
 // The parser warns of every entity it has no reader for, thousands in a large drawing
 log.setLevel('error', false)
 
-/** Solids and surfaces kept in ACIS, a modeller's own format that nothing here can read. */
-const ACIS_ENTITIES = ['3DSOLID', 'BODY', 'REGION', 'SURFACE', 'PLANESURFACE', 'EXTRUDEDSURFACE', 'LOFTEDSURFACE', 'REVOLVEDSURFACE', 'SWEPTSURFACE', 'NURBSURFACE']
+/** The entities dxf-viewer draws, or that are left out on purpose (ATTDEF, an attribute's pattern). */
+const DRAWN = new Set(['LINE', 'POLYLINE', 'LWPOLYLINE', 'ARC', 'CIRCLE', 'ELLIPSE', 'POINT', 'SPLINE', 'INSERT', 'TEXT', 'MTEXT',
+	'3DFACE', 'SOLID', 'DIMENSION', 'ATTRIB', 'ATTDEF', 'HATCH'])
+
+/** The kinds of DIMENSION that dxf-viewer draws from their points: linear and aligned. */
+const LINEAR = 1
 
 /** Copies of a block that one insert may place in rows and columns. */
 const MAX_COPIES = 10000
-
-/** Points drawn between two that a spline passes through. */
-const FIT_STEPS = 8
-
-/**
- * POLYLINE, keeping the vertex counts of a polygon mesh as `meshM` and `meshN`.
- */
-class MeshPolyline {
-
-	constructor() {
-		this.reader = new Polyline()
-	}
-
-	parseEntity(scanner, curr) {
-		const size = {}
-		const next = scanner.next
-		let inHeader = true
-		scanner.next = function() {
-			const group = next.call(this)
-			if (group.code === 0) {
-				// Its vertices have a 71 of their own
-				inHeader = false
-			} else if (inHeader && group.code === 71) {
-				size.meshM = group.value
-			} else if (inHeader && group.code === 72) {
-				size.meshN = group.value
-			} else if (inHeader && group.code === 70) {
-				size.meshClosedN = (group.value & 32) !== 0
-			}
-			return group
-		}
-		try {
-			return Object.assign(this.reader.parseEntity(scanner, curr), size)
-		} finally {
-			delete scanner.next
-		}
-	}
-
-}
-MeshPolyline.ForEntityName = 'POLYLINE'
 
 /**
  * An INSERT of rows and columns, as one insert for each copy.
@@ -103,16 +71,12 @@ function copiesOf(insert) {
  * @param {object} spline - A SPLINE entity without control points
  * @return {object} A polyline through the points it was drawn by
  */
-function throughFitPoints({ fitPoints, closed, ...common }) {
-	const points = fitPoints.map((p) => new Vector3(p.x, p.y, p.z ?? 0))
-	const curve = new CatmullRomCurve3(points, Boolean(closed), 'centripetal')
-	// Whole steps between the points, so that each of them is on the line drawn
-	const spans = closed ? points.length : points.length - 1
+function asPolyline({ fitPoints, closed, ...common }) {
 	return {
 		...common,
 		type: 'POLYLINE',
 		is3dPolyline: true,
-		vertices: curve.getPoints(spans * FIT_STEPS).map(({ x, y, z }) => ({ x, y, z })),
+		vertices: throughFitPoints(fitPoints, Boolean(closed)).map(({ x, y, z }) => ({ x, y, z })),
 	}
 }
 
@@ -130,22 +94,48 @@ function plainText(text) {
 }
 
 /**
- * @param {object[]} entities - Entities of the file or of a block
- * @return {object[]} The same, in terms dxf-viewer draws
+ * Put the entities of the file or of a block in terms dxf-viewer draws, and set apart those
+ * that can't be, as its `undrawn`.
+ *
+ * @param {object} holder - The parsed file, or a block of it
+ * @param {object} dxf - The parsed file
  */
-function inDrawnTerms(entities) {
-	return entities.flatMap((entity) => {
+function putInDrawnTerms(holder, dxf) {
+	const undrawn = []
+	holder.entities = holder.entities.flatMap((entity) => {
+		if (entity.type === 'VIEWPORT') {
+			// Not seen itself, and so not missed
+			if (entity.outline) {
+				dxf.viewportOutlines.add(handleOf(entity.outline))
+			}
+			return []
+		}
+		if (COMPOUND.includes(entity.type)) {
+			const drawn = drawnAs(entity, dxf)
+			if (drawn) {
+				return drawn
+			}
+		}
+		if (!DRAWN.has(entity.type)) {
+			undrawn.push(entity)
+			return []
+		}
 		if (entity.type === 'INSERT') {
 			return copiesOf(entity)
 		}
 		if (entity.type === 'SPLINE' && !entity.controlPoints && entity.fitPoints?.length > 1) {
-			return [throughFitPoints(entity)]
+			return [asPolyline(entity)]
 		}
-		if (entity.type === 'DIMENSION' && typeof entity.text === 'string') {
-			return [{ ...entity, text: plainText(entity.text) }]
+		if (entity.type === 'DIMENSION') {
+			if (((entity.dimensionType ?? 0) & 0xf) > LINEAR && !dxf.blocks[entity.block]) {
+				undrawn.push(entity)
+				return []
+			}
+			return [typeof entity.text === 'string' ? { ...entity, text: plainText(entity.text) } : entity]
 		}
 		return [entity]
 	})
+	holder.undrawn = undrawn
 }
 
 /**
@@ -156,18 +146,21 @@ function inDrawnTerms(entities) {
  */
 export function parseDxf(text) {
 	const parser = new DxfParser()
-	parser.registerEntityHandler(MeshPolyline)
+	registerReaders(parser)
 	const dxf = parser.parseSync(text)
 	if (!dxf?.entities && !dxf?.blocks) {
 		throw new Error('No ENTITIES section')
 	}
-	dxf.entities = inDrawnTerms(dxf.entities ?? [])
+	settleHeader(dxf)
+	dxf.entities ??= []
 	dxf.blocks ??= {}
-	for (const block of Object.values(dxf.blocks)) {
-		if (block.entities) {
-			block.entities = inDrawnTerms(block.entities)
+	dxf.viewportOutlines = new Set()
+	for (const holder of [dxf, ...Object.values(dxf.blocks)]) {
+		if (holder.entities) {
+			putInDrawnTerms(holder, dxf)
 		}
 	}
+	declareLayers(dxf)
 	const solids = new RegExp(`^[ \\t]*0\\r?\\n(?:${ACIS_ENTITIES.join('|')})\\r?$`, 'm').test(text)
 	return { dxf, solids }
 }

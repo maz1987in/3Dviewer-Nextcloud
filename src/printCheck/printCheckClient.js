@@ -28,15 +28,21 @@ function aborted() {
 }
 
 /**
- * Copies of the parts' arrays, and the buffers to transfer them in.
+ * Copies of the parts' arrays, and the buffers to transfer them in. A part listed more than
+ * once is copied once.
  *
  * @param {Array<object>} parts - Geometry per part
  * @return {{parts: Array<object>, transfer: ArrayBuffer[]}} What to post
  */
 function copyParts(parts) {
 	const transfer = []
+	const made = new Map()
 	const copies = parts.map((part) => {
+		if (made.has(part)) {
+			return made.get(part)
+		}
 		const copy = {}
+		made.set(part, copy)
 		for (const key of ['positions', 'index', 'normals']) {
 			if (part[key]) {
 				copy[key] = part[key].slice()
@@ -123,11 +129,14 @@ export function measureThickness(parts, options = {}) {
  *   surface part, in its own space
  * @param {object} options - Options
  * @param {number[]} options.scales - Millimetres in one of each part's own units
+ * @param {ArrayLike<number>[]} [options.matrices] - Each part's world matrix, 16 elements, so
+ *   that meshes that are pieces of one surface are looked at as one (partGroups.js)
+ * @param {number} [options.millimetresPerUnit] - Millimetres in one scene unit
  * @param {AbortSignal} [options.signal] - Cancels the analysis
- * @return {Promise<Array<object>>} One analyzeMesh result per part
+ * @return {Promise<Array<object>>} One analyzeMesh result per part, or per group of joined ones
  */
-export function analyzeParts(parts, { scales, signal }) {
-	return run('analyze', parts, { signal, extra: { scales } })
+export function analyzeParts(parts, { scales, matrices, millimetresPerUnit, signal }) {
+	return run('analyze', parts, { signal, extra: { scales, matrices, millimetresPerUnit } })
 }
 
 /**
@@ -147,19 +156,22 @@ export function repairParts(parts, { millimetresPerUnit, signal, onProgress }) {
 }
 
 /**
- * How far each vertex of the open version of a model is from an earlier version's surface
+ * What changed between the open version of a model and an earlier one
  * (compare/versionChanges.measureChanges), off the page's thread.
  *
  * @param {Array<{positions: Float32Array, index: ?Uint32Array}>} current - The open
  *   version's parts, in the space both versions share
  * @param {Array<{positions: Float32Array, index: ?Uint32Array}>} earlier - The earlier
  *   version's parts, in the same space
- * @param {object} [options] - `signal`, `onProgress` (in vertices)
- * @return {Promise<{distance: Float32Array[], largestAdded: number, largestRemoved: number}>}
- *   A signed distance per vertex of each part of `current`, positive where material was added
+ * @param {object} [options] - Options
+ * @param {number} [options.tolerance] - The smallest change that counts, in that space's units
+ * @param {AbortSignal} [options.signal] - Stops it, and ends the worker
+ * @param {function(number, number): void} [options.onProgress] - Progress, `(done, total)`, in points
+ * @return {Promise<{distance: Float32Array[], cut: Array<?object>, gone: ?object, largestAdded: number, largestRemoved: number}>}
+ *   measureChanges' result
  */
-export function measureChanges(current, earlier, { signal, onProgress } = {}) {
-	return run('changes', [...current, ...earlier], { signal, onProgress, extra: { split: current.length } })
+export function measureChanges(current, earlier, { tolerance, signal, onProgress } = {}) {
+	return run('changes', [...current, ...earlier], { signal, onProgress, extra: { split: current.length, tolerance } })
 }
 
 /**
@@ -275,9 +287,9 @@ export function openSurfaceSession(parts) {
 	send({ type: 'load', parts }, [...buffers]).catch(() => {})
 
 	return {
-		measure: ({ matrices, axes, thresholdDeg, bedEpsilon }) => send({ type: 'measure', matrices, axes, thresholdDeg, bedEpsilon }),
+		measure: ({ matrices, axes, thresholdDeg, bedEpsilon, groups }) => send({ type: 'measure', matrices, axes, thresholdDeg, bedEpsilon, groups }),
 		bestSide: ({ matrices, axes, thresholdDeg, bedEpsilon }) => send({ type: 'bestSide', matrices, axes, thresholdDeg, bedEpsilon }),
-		checkClosed: () => send({ type: 'closed' }),
+		checkClosed: ({ matrices, millimetresPerUnit } = {}) => send({ type: 'closed', matrices, millimetresPerUnit }),
 		close,
 	}
 }
@@ -293,7 +305,7 @@ export function openSurfaceSession(parts) {
  * @param {?Float32Array} [options.targetNormals] - A unit normal per target point, for a mesh
  * @param {AbortSignal} [options.signal] - Stops it
  * @param {function(number, number): void} [options.onProgress] - Rounds done and in all
- * @return {Promise<{matrix: number[], median: number, inliers: number, refused: boolean}>} The fit
+ * @return {Promise<{matrix: number[], median: number, most: ?number, inliers: number, refused: boolean}>} The fit
  */
 export function alignModels(source, target, { sourceNormals = null, targetNormals = null, signal, onProgress } = {}) {
 	return run('align', [{ positions: source, normals: sourceNormals }, { positions: target, normals: targetNormals }], { signal, onProgress })

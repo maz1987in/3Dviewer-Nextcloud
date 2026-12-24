@@ -10,8 +10,11 @@
  * three 0.188 moved its loader to rhino3dm 9, whose JavaScript API is renamed, and the app
  * stays on rhino3dm 8 until 9.3 is released: 9.2 cuts the last characters off a name with
  * an emoji or a rare CJK character. This is examples/jsm/loaders/3DMLoader.js from three
- * 0.187.0, changed only in where its import from three's EXR loader comes from. Delete it,
- * and import 'three/examples/jsm/loaders/3DMLoader.js' again, with the move to rhino3dm 9.
+ * 0.187.0, changed only in where its import from three's EXR loader comes from, and in the
+ * 'missing mesh' warning, which also says whether the object is visible and on which layer:
+ * types/threeDM.js does not report as missing what the author hid. Delete the file, and
+ * import 'three/examples/jsm/loaders/3DMLoader.js' again, with the move to rhino3dm 9; keep
+ * that warning's two fields.
  */
 
 import {
@@ -1797,7 +1800,10 @@ function Rhino3dmWorker() {
 			self.postMessage( { type: 'warning', id: taskID, data: {
 				message: `THREE.3DMLoader: ${objectType.constructor.name} has no associated mesh geometry.`,
 				type: 'missing mesh',
-				guid: _attributes.id
+				guid: _attributes.id,
+				// Added for this app, see the top of the file
+				visible: _attributes.visible,
+				layerIndex: _attributes.layerIndex
 			}
 
 			} );

@@ -13,7 +13,9 @@
  * by side, so the colours mean the same in either layout. The distances are measured in the
  * print-check worker (compare/versionChanges.js), and the colours are drawn the way Print
  * check draws thin walls: an overlay per part, in the scene beside the model
- * (printCheck/surfaceOverlay.js), so no export, thumbnail or render mode can see them.
+ * (printCheck/surfaceOverlay.js), so no export, thumbnail or render mode can see them. A flat
+ * face is cut finer for them than the model has it, and what is no longer there (a boss, a
+ * part, the face where a hole is now) is drawn faintly where it was (compare/changesSurface.js).
  *
  * Two scans are measured point to point instead (compare/cloudChanges.js): the open scan's
  * points with nothing near them in the earlier one are added, and the earlier scan's points
@@ -32,13 +34,16 @@
 import { ref, isRef, toRaw } from 'vue'
 import * as THREE from 'three'
 import { createOverlaySet, compileQuietly } from '../printCheck/surfaceOverlay.js'
+import { drawnParts, placedSurface, placeOf } from '../utils/drawnMeshes.js'
 import { measureChanges, measureScanChanges, measureSurfaceChanges } from '../printCheck/printCheckClient.js'
 import { changeTolerance } from '../compare/versionChanges.js'
 import { ADDED_COLOR, REMOVED_COLOR, FAINTEST, STRONGEST } from '../compare/changeColours.js'
+import { changeOn, createGoneOverlay, cutGeometry, goneChangeAt, pieceAt } from '../compare/changesSurface.js'
 import { createCloudChangesOverlay, disposeCloudChangesOverlay, LEFT_OUT_NAME } from '../compare/cloudChangesOverlay.js'
 import { withPartsTogether } from '../utils/viewerTransforms.js'
 import { firstDrawn, isHelperMesh } from '../utils/modelScaleUtils.js'
 import { comparisonModelRoot, originOf } from './useComparison.js'
+import { isDrafting } from '../drawings/drawing.js'
 import { logger } from '../utils/logger.js'
 
 export { ADDED_COLOR, REMOVED_COLOR }
@@ -54,7 +59,7 @@ const read = (source) => toRaw(isRef(source) ? source.value : (typeof source ===
 const IDLE = Object.freeze({ state: 'idle', progress: 0, tolerance: 0, automatic: true, largestAdded: 0, largestRemoved: 0, unchanged: false, scanMesh: false, farMm: null, leftOut: 0 })
 
 /**
- * A model's meshes, the ones a tool draws over it left out.
+ * A model's meshes, the ones a tool draws over it and a drawing's text left out.
  *
  * @param {THREE.Object3D} root - The model
  * @return {THREE.Mesh[]} Its meshes, in a fixed order
@@ -62,7 +67,7 @@ const IDLE = Object.freeze({ state: 'idle', progress: 0, tolerance: 0, automatic
 function meshesOf(root) {
 	const meshes = []
 	root.traverse((child) => {
-		if (child.isMesh && child.geometry?.attributes?.position && !child.userData?.viewerOverlay && !isHelperMesh(child)) {
+		if (child.isMesh && child.geometry?.attributes?.position && !child.userData?.viewerOverlay && !isHelperMesh(child) && !isDrafting(child)) {
 			meshes.push(child)
 		}
 	})
@@ -70,7 +75,7 @@ function meshesOf(root) {
 }
 
 /**
- * A model's point clouds, the ones a tool draws over it left out.
+ * A model's point clouds, the ones a tool draws over it and a drawing's points left out.
  *
  * @param {THREE.Object3D} root - The model
  * @return {THREE.Points[]} Its clouds, in a fixed order
@@ -78,7 +83,7 @@ function meshesOf(root) {
 function cloudsOf(root) {
 	const clouds = []
 	root.traverse((child) => {
-		if (child.isPoints && child.geometry?.attributes?.position && !child.userData?.viewerOverlay) {
+		if (child.isPoints && child.geometry?.attributes?.position && !child.userData?.viewerOverlay && !isDrafting(child)) {
 			clouds.push(child)
 		}
 	})
@@ -154,42 +159,23 @@ function pixelsAt(camera, height, at, pixels) {
 }
 
 /**
- * A mesh's geometry as plain arrays, its positions moved by `matrix`.
- *
- * @param {THREE.Mesh} mesh - The mesh
- * @param {THREE.Matrix4} matrix - Where its vertices go
- * @return {{positions: Float32Array, index: ?Uint32Array}} The part
- */
-function partOf(mesh, matrix) {
-	const attribute = mesh.geometry.attributes.position
-	const positions = new Float32Array(attribute.count * 3)
-	const vertex = new THREE.Vector3()
-	for (let i = 0; i < attribute.count; i++) {
-		vertex.fromBufferAttribute(attribute, i).applyMatrix4(matrix)
-		positions[i * 3] = vertex.x
-		positions[i * 3 + 1] = vertex.y
-		positions[i * 3 + 2] = vertex.z
-	}
-	const index = mesh.geometry.index ? Uint32Array.from(mesh.geometry.index.array) : null
-	return { positions, index }
-}
-
-/**
  * The material that colours changes. Reads the overlay's per-vertex `change`: the signed
  * distance to the earlier surface, in scene units.
  *
  * @param {number} tolerance - Changes this small or smaller are not drawn, in scene units
  * @param {number} range - The change drawn at full strength, in scene units
  * @param {?THREE.Plane[]} clippingPlanes - The model's open cut, if any
+ * @param {number} [strongest] - How strong the largest change is, from 0 to 1
  * @return {THREE.ShaderMaterial} The material
  */
-function createChangeMaterial(tolerance, range, clippingPlanes = null) {
+function createChangeMaterial(tolerance, range, clippingPlanes = null, strongest = STRONGEST) {
 	const added = new THREE.Color(ADDED_COLOR)
 	const removed = new THREE.Color(REMOVED_COLOR)
 	const material = new THREE.ShaderMaterial({
 		uniforms: {
 			uTolerance: { value: tolerance },
 			uRange: { value: range },
+			uStrongest: { value: strongest },
 			uAdded: { value: new THREE.Vector3(added.r, added.g, added.b) },
 			uRemoved: { value: new THREE.Vector3(removed.r, removed.g, removed.b) },
 		},
@@ -210,6 +196,7 @@ function createChangeMaterial(tolerance, range, clippingPlanes = null) {
 			#include <clipping_planes_pars_fragment>
 			uniform float uTolerance;
 			uniform float uRange;
+			uniform float uStrongest;
 			uniform vec3 uAdded;
 			uniform vec3 uRemoved;
 			varying float vChange;
@@ -218,7 +205,7 @@ function createChangeMaterial(tolerance, range, clippingPlanes = null) {
 				float size = abs(vChange);
 				if (size <= uTolerance) discard;
 				float strength = clamp((size - uTolerance) / max(uRange - uTolerance, 1e-12), 0.0, 1.0);
-				gl_FragColor = vec4(vChange > 0.0 ? uAdded : uRemoved, ${FAINTEST.toFixed(2)} + strength * ${(STRONGEST - FAINTEST).toFixed(2)});
+				gl_FragColor = vec4(vChange > 0.0 ? uAdded : uRemoved, mix(${FAINTEST.toFixed(2)}, uStrongest, strength));
 			}
 		`,
 		transparent: true,
@@ -249,6 +236,8 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 	const state = ref({ ...IDLE })
 	const hoverMm = ref(null)
 	let colours = null
+	// What of the earlier version is no longer there
+	let gone = null
 	// Two scans' colours: { group, openRoot, cloud, mmPerLocal }
 	let scanColours = null
 	let controller = null
@@ -337,6 +326,8 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 		stopHover()
 		colours?.dispose()
 		colours = null
+		gone?.dispose()
+		gone = null
 		if (scanColours) {
 			disposeCloudChangesOverlay(scanColours.group)
 			scanColours = null
@@ -495,7 +486,7 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 		const surfaces = withPartsTogether(meshRoot, () => {
 			meshRoot.updateMatrixWorld(true)
 			const toSpace = (scanIsOpen ? onward.clone() : new THREE.Matrix4()).multiply(meshRoot.matrixWorld.clone().invert())
-			return meshes.map((mesh) => partOf(mesh, toSpace.clone().multiply(mesh.matrixWorld)))
+			return meshes.flatMap(drawnParts).map((part) => placedSurface(part, toSpace.clone().multiply(placeOf(part))))
 		})
 		const mmPerLocal = unit() * openRoot.matrixWorld.getMaxScaleOnAxis()
 
@@ -574,7 +565,7 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 		}
 
 		const meshes = meshesOf(openRoot)
-		const { current, earlier, diagonal } = withPartsTogether(openRoot, () => {
+		const { parts, current, earlier, diagonal, placed } = withPartsTogether(openRoot, () => {
 			openRoot.updateMatrixWorld(true)
 			comparisonWrapper.updateMatrixWorld(true)
 			// The earlier version's root gets the open model's placing, as Overlay gives it, and
@@ -582,16 +573,20 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 			const toOpen = openRoot.matrixWorld.clone().multiply(placing ?? new THREE.Matrix4()).multiply(earlierRoot.matrixWorld.clone().invert())
 			const box = new THREE.Box3()
 			meshes.forEach((mesh) => box.expandByObject(mesh))
+			const drawn = meshes.flatMap(drawnParts)
 			return {
-				current: meshes.map((mesh) => partOf(mesh, mesh.matrixWorld)),
-				earlier: meshesOf(earlierRoot).map((mesh) => partOf(mesh, toOpen.clone().multiply(mesh.matrixWorld))),
+				parts: drawn,
+				current: drawn.map((part) => placedSurface(part, placeOf(part))),
+				earlier: meshesOf(earlierRoot).flatMap(drawnParts).map((part) => placedSurface(part, toOpen.clone().multiply(placeOf(part)))),
 				diagonal: box.isEmpty() ? 0 : box.getSize(new THREE.Vector3()).length(),
+				placed: openRoot.matrixWorld.clone(),
 			}
 		})
 		const tolerance = chosenMm === null ? changeTolerance(diagonal, unit()) : chosenMm / unit()
 
 		try {
 			const result = await measureChanges(current, earlier, {
+				tolerance,
 				signal: controller.signal,
 				onProgress: (done, total) => {
 					if (started === generation) {
@@ -602,8 +597,16 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 			if (started !== generation) {
 				return
 			}
-			const finiteLargest = [result.largestAdded, result.largestRemoved].filter(Number.isFinite)
-			const range = Math.max(MIN_RANGE_IN_TOLERANCES * tolerance, ...finiteLargest)
+			// Of the changes on the open model: a part taken away far from the rest would leave
+			// every other change at its faintest
+			let range = MIN_RANGE_IN_TOLERANCES * tolerance
+			for (const values of result.distance) {
+				for (const value of values) {
+					if (Number.isFinite(value)) {
+						range = Math.max(range, Math.abs(value))
+					}
+				}
+			}
 			const unchanged = result.largestAdded <= tolerance && result.largestRemoved <= tolerance
 			state.value = {
 				state: 'done',
@@ -617,29 +620,51 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 				farMm: null,
 				leftOut: 0,
 			}
-			measured = { meshes, distance: result.distance }
+			measured = { parts, distance: result.distance, cut: [], position: [] }
 			if (unchanged) {
 				return
 			}
-			const byMesh = new Map(meshes.map((mesh, i) => [mesh, result.distance[i]]))
+			const finite = (values) => values.map((value) => (Number.isFinite(value) ? value : Math.sign(value) * FAR))
+			const planesOf = (mesh) => (Array.isArray(mesh?.material) ? mesh.material[0] : mesh?.material)?.clippingPlanes ?? null
 			const target = read(scene)
 			const set = createOverlaySet(target, openRoot,
-				(mesh) => createChangeMaterial(tolerance, range, (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material)?.clippingPlanes ?? null),
-				(mesh) => {
-					const values = byMesh.get(mesh)
-					const data = values ? values.map((value) => (Number.isFinite(value) ? value : FAR)) : new Float32Array(mesh.geometry.attributes.position.count)
-					return { change: new THREE.BufferAttribute(data, 1) }
+				(mesh) => createChangeMaterial(tolerance, range, planesOf(mesh)),
+				(mesh, copy) => {
+					const i = parts.findIndex((part) => part.object === mesh && part.copyIndex === copy)
+					if (i < 0) {
+						return { change: new THREE.BufferAttribute(new Float32Array(mesh.geometry.attributes.position.count), 1) }
+					}
+					const change = new THREE.BufferAttribute(finite(result.distance[i]), 1)
+					const cut = result.cut?.[i]
+					if (!cut) {
+						return { change }
+					}
+					const finer = cutGeometry(parts[i], cut)
+					measured.cut[i] = cut
+					measured.position[i] = finer.position
+					return { change, ...finer }
 				},
 				{ held: true })
 			colours = set
+			if (result.gone) {
+				gone = createGoneOverlay(target, openRoot, { ...result.gone, change: finite(result.gone.change) }, placed, createChangeMaterial(tolerance, range, planesOf(meshes[0]), FAINTEST))
+			}
+			const drawnGone = gone
 			startHover(() => {
-				const hit = firstDrawn(raycaster.intersectObject(openRoot, true), (candidate) => candidate.object.isMesh && !candidate.object.userData?.viewerOverlay)
+				const hit = firstDrawn(raycaster.intersectObject(openRoot, true), (candidate) => candidate.object.isMesh && !candidate.object.userData?.viewerOverlay && !isDrafting(candidate.object))
+				// What is no longer there is read where it is nearer the eye than the model
+				const off = drawnGone ? firstDrawn(raycaster.intersectObject(drawnGone.object, false), (candidate) => Math.abs(goneChangeAt(candidate)) > tolerance) : null
+				if (off && !(hit && hit.distance <= off.distance)) {
+					const change = goneChangeAt(off)
+					return Math.abs(change) < FAR ? change * unit() : null
+				}
 				return hit ? changeAt(hit) : null
 			})
 			// Shown once its shader is compiled, as Print check's colours are
-			compileQuietly(read(renderer), read(camera), target, set.overlays.map(({ object }) => object)).then(() => {
+			compileQuietly(read(renderer), read(camera), target, [...set.overlays, ...(drawnGone ? [drawnGone] : [])].map(({ object }) => object)).then(() => {
 				if (colours === set) {
 					set.hold(false)
+					drawnGone?.hold(false)
 				}
 			})
 		} catch (error) {
@@ -665,6 +690,7 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 	/** Keep the colours with their parts: shown only while the part is. */
 	const sync = () => {
 		colours?.sync()
+		gone?.sync()
 		if (scanColours) {
 			syncScanColours()
 		}
@@ -680,20 +706,19 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 		if (!measured || !hit || !Number.isInteger(hit.faceIndex) || !hit.point) {
 			return null
 		}
-		const part = measured.meshes.indexOf(hit.object)
-		if (part < 0) {
+		const at = measured.parts.findIndex((part) => part.object === hit.object && part.copyIndex === (hit.instanceId ?? 0))
+		if (at < 0) {
 			return null
 		}
-		const values = measured.distance[part]
-		const index = hit.object.geometry.index
-		const corners = [0, 1, 2].map((k) => (index ? index.getX(hit.faceIndex * 3 + k) : hit.faceIndex * 3 + k))
-		const position = hit.object.geometry.attributes.position
-		const [a, b, c] = corners.map((v) => new THREE.Vector3().fromBufferAttribute(position, v).applyMatrix4(hit.object.matrixWorld))
-		const weights = THREE.Triangle.getBarycoord(hit.point, a, b, c, new THREE.Vector3())
-		if (!weights) {
-			return null
-		}
-		const value = values[corners[0]] * weights.x + values[corners[1]] * weights.y + values[corners[2]] * weights.z
+		const part = measured.parts[at]
+		const values = measured.distance[at]
+		const { index, attributes: { position } } = part.geometry
+		const cut = measured.cut[at]
+		const point = hit.point.clone().applyMatrix4(placeOf(part).invert())
+		const corners = cut
+			? pieceAt(measured.position[at], cut, hit.faceIndex, point)
+			: [0, 1, 2].map((k) => (index ? index.getX(hit.faceIndex * 3 + k) : hit.faceIndex * 3 + k))
+		const value = changeOn(values, corners, cut ? measured.position[at] : position, point)
 		return Number.isFinite(value) ? value * unit() : null
 	}
 

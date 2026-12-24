@@ -112,6 +112,6 @@ test('fetchVersion resolves the body as an ArrayBuffer', async () => {
 
 test('formatVersionDate gives the date and time in the user\'s locale', () => {
 	const ms = Date.UTC(2026, 9, 28, 4, 8, 23)
-	expect(formatVersionDate(ms)).toBe(new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(ms)))
+	expect(formatVersionDate(ms)).toBe(new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(ms)))
 	expect(formatVersionDate(ms)).toMatch(/2026/)
 })

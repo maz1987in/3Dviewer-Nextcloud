@@ -70,10 +70,10 @@ const arrayBufferOf = (bytes) => bytes.buffer.slice(bytes.byteOffset, bytes.byte
 
 /** What a drawing reads as, rounded so a value written twice compares equal. */
 async function drawn(bytes) {
-	const { primitives, layers, unit, flat } = await readDxf(arrayBufferOf(bytes), font)
+	const { primitives, layers, unit, flat, undrawn } = await readDxf(arrayBufferOf(bytes), font)
 	const round = (n) => Math.round(n * 1e6) / 1e6
 	const shapes = primitives.map(({ type, layer, color, vertices }) => JSON.stringify([type, layer, color, vertices.map((v) => v.map(round))])).sort()
-	return { shapes, layers: [...layers], unit, flat }
+	return { shapes, layers: [...layers], unit, flat, undrawn }
 }
 
 beforeAll(() => {
@@ -116,9 +116,13 @@ test('an AutoCAD 2007 DWG large enough that the memory has to grow converts, the
 	const { status, results } = convert(stripDynamicExecution(glue()), true, names.map((name) => path.join(FIXTURES, name)))
 
 	expect([status, results?.map((r) => r.error ?? 'ok')]).toEqual([0, ['ok', 'ok', 'ok']])
-	const { layers, flat } = await drawn(results[1].dxf)
+	const { shapes, layers, flat, undrawn } = await drawn(results[1].dxf)
 	expect(flat).toBe(true)
 	expect(layers.map(([name]) => name)).toEqual(expect.arrayContaining(['Tavolo 2', 'Tavolo 3']))
+	// Its table: the file's block of 31 lines that show, where the table is
+	const inTable = shapes.map((shape) => JSON.parse(shape)).filter(([, , , vertices]) => vertices.every(([x, y]) => x > 3298 && x < 3298.8 + 800 && y < 839.7 && y > 839.6 - 400))
+	expect(inTable.filter(([type]) => type === 'POLYLINE').length).toBe(31)
+	expect(undrawn).toEqual([{ kind: 'solids', count: 3 }, { kind: 'construction', count: 2 }, { kind: 'tolerances', count: 1 }])
 	expect(results[2].dxf.equals(results[0].dxf)).toBe(false)
 }, 120000)
 

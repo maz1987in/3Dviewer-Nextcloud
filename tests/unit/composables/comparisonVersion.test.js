@@ -55,7 +55,7 @@ test('takes supporting files from the current folder for multi-file formats', as
 
 	await comparison.loadComparisonModelFromVersion(VERSION, { fileId: 154, filename: 'a.obj', dirPath: '/models' }, context())
 
-	expect(loadModelWithDependencies).toHaveBeenCalledWith(154, 'a.obj', 'obj', '/models')
+	expect(loadModelWithDependencies).toHaveBeenCalledWith(154, 'a.obj', 'obj', '/models', { signal: expect.any(AbortSignal) })
 	const [extension, bytes, loadContext] = loadModelByExtension.mock.calls[0]
 	expect(extension).toBe('obj')
 	expect(bytes).toBe(VERSION_BYTES)
@@ -103,6 +103,26 @@ test('abort stops the download and nothing is attached afterwards', async () => 
 	expect(seenSignal.aborted).toBe(true)
 	expect(loadModelByExtension).not.toHaveBeenCalled()
 	expect(comparison.comparisonModel.value).toBeNull()
+})
+
+test('cancelling stops the supporting files too', async () => {
+	let seenSignal
+	fetchVersion.mockResolvedValue(VERSION_BYTES)
+	loadModelWithDependencies.mockImplementation((id, name, extension, dir, { signal } = {}) => new Promise((resolve, reject) => {
+		seenSignal = signal
+		signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')))
+	}))
+	const comparison = useComparison()
+
+	const loading = comparison.loadComparisonModelFromVersion(VERSION, { fileId: 154, filename: 'a.obj', dirPath: '/models' }, context())
+	const outcome = loading.catch((error) => error)
+	await new Promise((resolve) => setTimeout(resolve, 0))
+	comparison.clearComparison()
+
+	expect(seenSignal?.aborted).toBe(true)
+	expect((await outcome).name).toBe('AbortError')
+	expect(loadModelByExtension).not.toHaveBeenCalled()
+	expect(comparison.comparisonError.value).toBeNull()
 })
 
 test('a load that finishes after a cancel is thrown away', async () => {

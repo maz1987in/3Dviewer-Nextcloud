@@ -100,6 +100,18 @@ class StlReaderTest extends DrawingTestCase
         $this->assertSame($binary, self::render(self::binary($box) . 'more'));
     }
 
+    // Colours of its own, which the browser draws it in
+    public function testAColouredFileIsLeftToTheBrowser(): void
+    {
+        $box = self::box(20, 20, 20);
+
+        $this->assertNull(self::render(self::binary($box, "COLOR=\xFF\x00\x00\xFF,MATERIAL=")));
+        $this->assertNull(self::render(self::binary($box, "made by a slicer COLOR=\x00\x00\x00\x00")));
+        // The words alone colour nothing: in a text file, or past where the browser looks
+        $this->assertNotNull(self::render(str_replace('solid part', 'solid COLOR=red', self::ascii($box))));
+        $this->assertNotNull(self::render(self::binary($box, str_repeat(' ', 71) . 'COLOR=abc')));
+    }
+
     public function testATriangleThatIsNotNumbersIsLeftOut(): void
     {
         $box = self::box(30, 20, 10);

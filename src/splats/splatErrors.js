@@ -36,9 +36,13 @@ export class SplatTooLargeError extends Error {
 	/**
 	 * @param {number} size - The file's size, in bytes
 	 * @param {number} ceiling - The largest this device opens
+	 * @param {boolean} [unpacked] - Whether the size is what the file unpacks to, not its own
 	 */
-	constructor(size, ceiling) {
-		super(t('threedviewer', 'This splat is {size}. The viewer opens splats up to {limit} on this device.', { size: formatBytes(size), limit: formatBytes(ceiling) }))
+	constructor(size, ceiling, unpacked = false) {
+		const sizes = { size: formatBytes(size), limit: formatBytes(ceiling) }
+		super(unpacked
+			? t('threedviewer', 'This splat takes {size} once unpacked. The viewer opens splats up to {limit} on this device.', sizes)
+			: t('threedviewer', 'This splat is {size}. The viewer opens splats up to {limit} on this device.', sizes))
 		this.name = 'SplatTooLargeError'
 		// ERROR_TYPES.MEMORY, for the error box: utils/error-handler.js is not imported into
 		// the splat chunk for one string

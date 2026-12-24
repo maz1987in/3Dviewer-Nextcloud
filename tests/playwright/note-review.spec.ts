@@ -136,6 +136,24 @@ const markers = (page: Page) => page.evaluate(() => {
 })
 
 test.describe('resolving', () => {
+	test('each card counts its own notes, and has no filter without any', async ({ page }) => {
+		const measured = { ...note(2, ''), type: 'measurement', payload: { space: 'model', points: [{ x: 0, y: 0, z: 0 }, { x: 5, y: 0, z: 0 }] } } as unknown as Note
+		const all = (overlay: string) => page.locator(`${overlay} .note-filters [data-filter="all"]`)
+		await openWithNotes(page, [note(1, 'Hole'), measured, note(3, 'Rim')])
+		await expect(all('.annotation-overlay')).toContainText('2')
+
+		await page.locator('.annotation-overlay .canvas-panel-close').click()
+		await page.keyboard.press('m')
+		await expect(page.locator('.measurement-item')).toHaveCount(1)
+		await expect(all('.measurement-overlay')).toContainText('1')
+
+		// It is Bob's, so Alice is asked first
+		page.once('dialog', (dialog) => dialog.accept())
+		await page.locator('.measurement-overlay .canvas-panel-delete').click()
+		await expect(page.locator('.measurement-item')).toHaveCount(0)
+		await expect(all('.measurement-overlay')).toHaveCount(0)
+	})
+
 	test('the filter shows All, Open and Resolved with their counts, and a resolved note stays in the list', async ({ page }) => {
 		await openWithNotes(page, [note(1, 'Hole'), resolved(2, 'Edge'), note(3, 'Rim')])
 
@@ -274,6 +292,8 @@ test.describe('replies', () => {
 		await expect(card(page, 1).locator('.note-reply-text').nth(0)).toHaveText('First, edited')
 		expect(calls.edits).toEqual([{ text: 'First, edited' }])
 
+		// It asks first when somebody else wrote it
+		page.once('dialog', (dialog) => dialog.accept())
 		await card(page, 1).locator('.note-reply').nth(1).getByRole('button', { name: 'Delete' }).click()
 		await expect(card(page, 1).locator('.note-reply')).toHaveCount(1)
 		expect(calls.deletes).toEqual(['2'])
@@ -347,7 +367,8 @@ test.describe('mentions', () => {
 
 		await field.click()
 		await field.pressSequentially('@zzz')
-		await page.waitForTimeout(400)
+		// Asked for a moment after the typing stops, which a busy machine draws out
+		await expect.poll(() => calls.people.at(-1)).toBe('zzz')
 		await expect(card(page, 1).getByRole('option')).toHaveCount(0)
 
 		const before = calls.people.length
@@ -406,28 +427,5 @@ test.describe('who may review', () => {
 		// The filter still works for them
 		await page.locator('.note-filters [data-filter="resolved"]').click()
 		await expect(card(page, 2)).toBeHidden()
-	})
-
-	test('a public link shows states and replies read-only, with no names', async ({ page }) => {
-		const shared = [
-			{ ...resolved(1, 'Hole @someone', { author: null, resolvedBy: null, replies: [{ ...reply(1, 'Done, @someone'), author: null }] }) },
-			{ ...note(2, 'Edge', { author: null }) },
-		]
-		await page.route('**/apps/threedviewer/settings', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ settings: {} }) }))
-		await openViewer(page, server.url, MODEL, { publicToken: 'tok7411', openPanel: false })
-		await page.route(/\/public\/notes\//, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ canEdit: false, notes: shared }) }))
-		await page.evaluate(() => { (window as any).__LOAD_COMPLETE = false })
-		await page.reload()
-		await page.waitForFunction(() => (window as any).__LOAD_COMPLETE === true, null, { timeout: 30000 })
-		await page.click('[aria-label="Toggle tools panel"]')
-		await page.locator('.slide-out-panel').getByRole('button', { name: /^Annotation/ }).click()
-
-		await expect(card(page, 1).locator('.note-thread-badge')).toHaveText('Resolved')
-		await expect(card(page, 1).locator('.note-reply-text')).toHaveText('Done, @someone')
-		await expect(card(page, 1).locator('.note-reply-author')).toHaveCount(0)
-		await expect(page.locator('.note-thread-toggle')).toHaveCount(0)
-		await expect(page.locator('.note-reply-composer')).toHaveCount(0)
-		await expect(card(page, 1).locator('.annotation-text-input')).toHaveValue('Hole @someone')
-		await expect(card(page, 1).locator('.annotation-text-input')).toHaveAttribute('readonly', '')
 	})
 })

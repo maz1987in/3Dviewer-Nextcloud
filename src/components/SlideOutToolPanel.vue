@@ -8,11 +8,6 @@
 	-->
 	<Teleport to="body">
 		<div class="slide-out-panel-wrapper">
-			<!-- Backdrop (mobile only) -->
-			<div v-if="isOpen && isMobile"
-				class="panel-backdrop"
-				@click="closePanel" />
-
 			<!-- Slide-Out Panel -->
 			<transition name="slide-panel">
 				<div v-if="isOpen"
@@ -50,7 +45,7 @@
 							<div v-show="sections.customize" id="panel-section-customize" class="section-content">
 								<ScadControls class="design-settings"
 									:design="scadDesign"
-									:can-download="!drawing"
+									:can-download="!drawing && !downloadOff"
 									@set="(name, value) => emit('set-design-value', { name, value })"
 									@reset="emit('reset-design')"
 									@use-set="(name) => emit('use-design-set', name)"
@@ -93,6 +88,16 @@
 									@click="emit('toggle-projection')">
 									<ViewerIcon class="tool-icon" name="projection" :size="17" />
 									<span class="tool-label">{{ cameraType === 'perspective' ? t('threedviewer', 'Perspective') : t('threedviewer', 'Orthographic') }}</span>
+								</button>
+								<button v-if="walk.offered"
+									class="tool-btn"
+									:class="{ active: walk.active }"
+									:aria-pressed="walk.active ? 'true' : 'false'"
+									:title="t('threedviewer', 'Look around from inside, and move through the model')"
+									@click="emit('toggleWalk')">
+									<ViewerIcon class="tool-icon" name="walk" :size="17" />
+									<span class="tool-label">{{ t('threedviewer', 'Walk') }}</span>
+									<span v-if="walk.active" class="active-badge">{{ t('threedviewer', 'Active') }}</span>
 								</button>
 								<!-- Copies a link that reopens the model as it is shown now: camera,
 								     shading, lighting, cut and exploded view (utils/viewLink.js).
@@ -212,7 +217,7 @@
 							</div>
 						</section>
 
-						<!-- DRAWING Section: the tools that are off for a flat drawing -->
+						<!-- DRAWING Section: a flat drawing's sheets, and the tools that are off for it -->
 						<section v-if="drawing" class="panel-section">
 							<button class="section-header"
 								:aria-expanded="sections.drawing"
@@ -226,7 +231,7 @@
 							</button>
 							<!-- v-show: the gated controls are described by lines inside, open or not -->
 							<div v-show="sections.drawing" id="panel-section-drawing" class="section-content">
-								<DrawingControls />
+								<DrawingControls :sheets="sheets" />
 							</div>
 						</section>
 
@@ -261,6 +266,10 @@
 									:label="t('threedviewer', 'Wireframe')"
 									v-bind="unavailable('shading')"
 									@toggle="off('shading') || emit('toggle-wireframe')" />
+								<ToggleSwitchRow :checked="edges"
+									:label="t('threedviewer', 'Edges')"
+									v-bind="unavailable('shading')"
+									@toggle="off('shading') || emit('toggleEdges')" />
 								<!-- Render mode: inspection shading in place of the model's materials -->
 								<div class="tool-group">
 									<!-- A heading for the group, not a <label>: there is no one control it names -->
@@ -671,7 +680,7 @@
 										</button>
 									</div>
 									<div class="timeline-time">
-										{{ animationCurrentTime.toFixed(2) }}s / {{ animationDuration.toFixed(2) }}s
+										{{ displayNumber(animationCurrentTime.toFixed(2)) }}s / {{ displayNumber(animationDuration.toFixed(2)) }}s
 									</div>
 								</div>
 							</div>
@@ -718,6 +727,10 @@
 									<ViewerIcon class="tool-icon" name="ar" :size="17" />
 									<span class="tool-label">{{ arLabel }}</span>
 								</button>
+								<!-- A scan, splat or drawing says why itself (the controls that list what is off) -->
+								<p v-if="downloadOff && !offTools.includes('export')" id="tdv-unavailable-export" class="tool-label-small">
+									{{ t('threedviewer', 'Whoever shared this model with you turned downloading off, so it can\'t be exported, saved or sent to a slicer.') }}
+								</p>
 								<!--
 									Choosing a format does not start an export: a change of setting must not
 									have an effect the user was not told of (WCAG 3.2.2). Arrowing through the
@@ -820,6 +833,9 @@
 									<ViewerIcon class="tool-icon" name="sendToSlicer" :size="17" />
 									<span class="tool-label">{{ t('threedviewer', 'Send to Slicer') }}</span>
 								</button>
+								<p v-if="exportUp === 'z' && !off('export')" class="tdv-secondary export-note">
+									{{ t('threedviewer', 'STL, PLY and 3MF files, and Send to Slicer, have Z up, as chosen in Print check.') }}
+								</p>
 							</div>
 						</section>
 
@@ -889,7 +905,7 @@
 									<div class="cache-info">
 										<div class="cache-stat-row">
 											<span class="cache-stat-label">{{ t('threedviewer', 'Size') }}:</span>
-											<span class="cache-stat-value">{{ cacheStats.sizeMB.toFixed(1) }} MB</span>
+											<span class="cache-stat-value">{{ displayNumber(cacheStats.sizeMB.toFixed(1)) }} MB</span>
 										</div>
 										<div class="cache-stat-row">
 											<span class="cache-stat-label">{{ t('threedviewer', 'Files') }}:</span>
@@ -898,7 +914,7 @@
 										<div v-if="cacheStats.hits + cacheStats.misses > 0" class="cache-stat-row">
 											<span class="cache-stat-label">{{ t('threedviewer', 'Hit Rate') }}:</span>
 											<span class="cache-stat-value" :class="{ 'good': cacheStats.hitRate >= 70, 'warning': cacheStats.hitRate >= 50 && cacheStats.hitRate < 70, 'poor': cacheStats.hitRate < 50 }">
-												{{ cacheStats.hitRate.toFixed(1) }}%
+												{{ displayNumber(cacheStats.hitRate.toFixed(1)) }}%
 											</span>
 										</div>
 									</div>
@@ -937,6 +953,7 @@ import ToggleSwitchRow from './ToggleSwitchRow.vue'
 import VariantSelect from './VariantSelect.vue'
 import { isShortcutBlocked, shortcutFor, shortcutKey, hasOpenModal } from '../utils/toolShortcuts.js'
 import { VIEWER_CONFIG } from '../config/viewer-config.js'
+import { displayDate, displayNumber } from '../utils/displayNumber.js'
 import { arButtonLabel, isArBusy } from '../utils/viewInAr.js'
 import { offersChosenOnly, offersEachFile, offersShownOnly } from '../utils/shownOnlyOffer.js'
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
@@ -971,11 +988,14 @@ export default {
 		// View props
 		autoRotate: { type: Boolean, default: false },
 		cameraType: { type: String, default: 'perspective' },
+		// Whether Walk is offered for the model, and whether it is on (useWalk)
+		walk: { type: Object, default: () => ({ offered: false, active: false }) },
 
 		// Scene props
 		grid: { type: Boolean, default: true },
 		axes: { type: Boolean, default: true },
 		wireframe: { type: Boolean, default: false },
+		edges: { type: Boolean, default: false },
 
 		// Tool states
 		measurementMode: { type: Boolean, default: false },
@@ -1037,6 +1057,8 @@ export default {
 		splat: { type: Object, default: null },
 		// Whether it is a flat drawing (ThreeViewer's model-loaded drawing)
 		drawing: { type: Boolean, default: false },
+		// How many of its sheets aren't shown (ThreeViewer's model-loaded sheets)
+		sheets: { type: Number, default: 0 },
 		// Whether the model is one with parts to list: not a toolpath, which has layers
 		partsAvailable: { type: Boolean, default: false },
 		// usePartsTree's API, or null until the viewer has loaded it
@@ -1071,6 +1093,10 @@ export default {
 		exporting: { type: Boolean, default: false },
 		// Whether the logged-in user may add files to the model's folder, for "Save next to the model"
 		canSaveExport: { type: Boolean, default: false },
+		// Whether whoever shared the model turned downloading off, which turns Export off
+		downloadOff: { type: Boolean, default: false },
+		// Which way is up in the files made for printing, as chosen in Print check: 'y' or 'z'
+		exportUp: { type: String, default: 'y' },
 
 		// Mobile detection
 		isMobile: { type: Boolean, default: false },
@@ -1098,6 +1124,7 @@ export default {
 		'fit-to-view',
 		'toggle-auto-rotate',
 		'toggle-projection',
+		'toggleWalk',
 		'copy-view-link',
 		'copy-bookmark-link',
 		'copy-public-view-link',
@@ -1105,6 +1132,7 @@ export default {
 		'toggle-grid',
 		'toggle-axes',
 		'toggle-wireframe',
+		'toggleEdges',
 		'toggle-measurement',
 		'toggle-annotation',
 		'toggle-comparison',
@@ -1190,6 +1218,11 @@ export default {
 		 */
 		watch(isOpen, (open) => {
 			emit(open ? 'panel-opened' : 'panel-closed')
+			// Kept for a desktop window only: on a phone the panel takes half the screen, and
+			// the next model should open in all of it
+			if (props.isMobile) {
+				return
+			}
 			try { localStorage.setItem('3dviewer-panel-open', String(open)) } catch { /* ignore */ }
 		})
 
@@ -1240,7 +1273,7 @@ export default {
 
 		onMounted(() => {
 			try {
-				const savedState = localStorage.getItem('3dviewer-panel-open')
+				const savedState = props.isMobile ? null : localStorage.getItem('3dviewer-panel-open')
 				if (savedState !== null) isOpen.value = savedState === 'true'
 
 				const savedSections = localStorage.getItem('3dviewer-panel-sections')
@@ -1264,7 +1297,7 @@ export default {
 		 * @param {string} key - A key of utils/offTools.js
 		 * @return {boolean} Whether that tool is off for what is open
 		 */
-		const off = (key) => props.offTools.includes(key)
+		const off = (key) => props.offTools.includes(key) || (key === 'export' && props.downloadOff)
 
 		/**
 		 * What a control a scan, splat or drawing has turned off carries: it stays in its place, says
@@ -1405,7 +1438,7 @@ export default {
 
 		const gcodeLayerHeight = computed(() => (props.gcodeLayerZ === null
 			? ''
-			: t('threedviewer', 'Height {height} mm', { height: Number(props.gcodeLayerZ).toFixed(2) })))
+			: t('threedviewer', 'Height {height} mm', { height: displayNumber(Number(props.gcodeLayerZ).toFixed(2)) })))
 
 		// What a screen reader says for the slider: the layer and its height, not "3"
 		const gcodeLayerValueText = computed(() => {
@@ -1443,9 +1476,10 @@ export default {
 			emit('copy-public-view-link', id)
 		}
 
-		const formatShareDate = (seconds) => new Date(seconds * 1000).toLocaleDateString()
+		const formatShareDate = (seconds) => displayDate(seconds * 1000)
 
 		return {
+			displayNumber,
 			t,
 			unavailable,
 			off,
@@ -1499,18 +1533,6 @@ export default {
 </script>
 
 <style scoped>
-
-/* Backdrop (mobile only) */
-.panel-backdrop {
-	position: fixed;
-	top: 0;
-	inset-inline: 0;
-	bottom: 0;
-	background: rgb(0, 0, 0, 0.5);
-	z-index: 1001;
-	backdrop-filter: blur(4px);
-}
-
 /*
  * The mockup floats this as a card inset from the viewer's edges rather than filling the
  * right side to the corners.
@@ -1674,7 +1696,7 @@ export default {
 	text-align: start;
 }
 
-.tool-btn.tool-btn:hover:not(:disabled) {
+.tool-btn.tool-btn:hover:not(:disabled, [aria-disabled="true"]) {
 	background: var(--tdv-color-hover-bg);
 }
 
@@ -1706,7 +1728,9 @@ export default {
 .tool-btn.tool-btn.active .tool-hint {
 	color: inherit;
 }
-.tool-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.tool-btn:disabled,
+.tool-btn[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
 .tool-icon { color: var(--tdv-color-text-secondary); }
 .tool-label { flex: 1; }
 
@@ -2067,6 +2091,12 @@ export default {
 	font-size: 14px;
 }
 
+.export-note {
+	margin: 0;
+	padding: 0 8px;
+	font-size: 12px;
+}
+
 .export-select {
 	flex: 1;
 	min-width: 0;
@@ -2304,15 +2334,47 @@ export default {
 	transform: translateX(100%);
 }
 
-/* Mobile Styles */
+/*
+ * On a phone, a sheet along the bottom: over the lower half at most, and with no dimming
+ * behind it. Its controls change the model, so the model stays in sight and in reach above
+ * them (.three-viewer's `tools-sheet-open` in ThreeViewer.vue).
+ */
 .slide-out-panel.mobile {
 	top: auto;
 	inset-inline: 0;
 	bottom: 0;
 	width: 100%;
-	max-height: 70vh;
+	height: var(--tdv-tools-sheet-height);
 	border: none;
 	border-radius: var(--tdv-radius-dialog) var(--tdv-radius-dialog) 0 0;
+}
+
+/* No keyboard to press T on, and the room is the rows' */
+.slide-out-panel.mobile .panel-footer {
+	display: none;
+}
+
+.slide-out-panel.mobile .panel-header {
+	padding: 6px 12px 6px 20px;
+}
+
+.slide-out-panel.mobile .close-btn {
+	width: 44px;
+	height: 44px;
+	margin: 0;
+	border-radius: 22px;
+}
+
+/* A phone held sideways: the card or the sheet keeps its place, and its height goes to the rows */
+@media (height <= 500px) {
+	.panel-header,
+	.slide-out-panel.mobile .panel-header {
+		padding-block: 0;
+	}
+
+	.panel-footer {
+		display: none;
+	}
 }
 
 .slide-panel-enter-from.mobile,

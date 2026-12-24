@@ -3,6 +3,7 @@ import {
 	EmptyModelError,
 	ThumbnailBudgetError,
 	ThumbnailEnvironmentError,
+	ThumbnailIncompleteError,
 	ThumbnailRefusedError,
 	ThumbnailTimeoutError,
 	ThumbnailTooLargeError,
@@ -55,6 +56,7 @@ function status(id, overrides = {}) {
 		etag: `etag-${id}`,
 		canEdit: true,
 		hasThumbnail: false,
+		companions: 'any',
 		...overrides,
 	}
 }
@@ -94,6 +96,7 @@ function setup({ statuses = {}, settings = {} } = {}) {
 		skips: {
 			isSkipped: jest.fn((id, etag) => skipped.has(`${id}:${etag}`)),
 			markSkipped: jest.fn((id, etag) => skipped.add(`${id}:${etag}`)),
+			unmarkSkipped: jest.fn((id, etag) => skipped.delete(`${id}:${etag}`)),
 		},
 		env: {
 			isPaused: jest.fn(() => state.paused),
@@ -322,7 +325,7 @@ describe('createBackgroundQueue', () => {
 
 		expect(deps.skips.markSkipped).not.toHaveBeenCalled()
 		expect(deps.onThumbnail).toHaveBeenCalledTimes(1)
-		expect(deps.onThumbnail).toHaveBeenCalledWith(2, PNG)
+		expect(deps.onThumbnail).toHaveBeenCalledWith(2, PNG, 'etag-2')
 		expect(loadedIds(deps.load)).toEqual([1, 2])
 	})
 
@@ -400,7 +403,7 @@ describe('createBackgroundQueue', () => {
 		await queue.idle()
 
 		expect(deps.api.uploadThumbnail).toHaveBeenCalledWith(1, 'etag-1', PNG)
-		expect(deps.onThumbnail).toHaveBeenCalledWith(1, PNG)
+		expect(deps.onThumbnail).toHaveBeenCalledWith(1, PNG, 'etag-1')
 		expect(deps.onThumbnail.mock.invocationCallOrder[0]).toBeGreaterThan(deps.api.uploadThumbnail.mock.invocationCallOrder[0])
 	})
 
@@ -463,7 +466,7 @@ describe('createBackgroundQueue', () => {
 		})
 
 		it('takes the extension from the status name, lower case after the last dot', async () => {
-			const { queue, deps } = setup({ statuses: { 1: status(1, { name: 'Bracket.v2.GLB', dir: '/parts' }) } })
+			const { queue, deps } = setup({ statuses: { 1: status(1, { name: 'Bracket.v2.GLB', dir: '/parts', companions: undefined }) } })
 
 			queue.setFolder('/parts', [1], new Set())
 			await queue.idle()
@@ -471,6 +474,7 @@ describe('createBackgroundQueue', () => {
 			expect(deps.load).toHaveBeenCalledWith(1, 'Bracket.v2.GLB', 'glb', '/parts', {
 				signal: expect.any(AbortSignal),
 				budgetBytes: 500 * MB,
+				companions: 'none',
 				onBytes: expect.any(Function),
 			})
 			expect(deps.render.mock.calls[0][0]).toEqual({
@@ -490,6 +494,197 @@ describe('createBackgroundQueue', () => {
 			await queue.idle()
 
 			expect(loadedIds(deps.load)).toEqual([2])
+		})
+	})
+
+	describe('models the server draws meanwhile', () => {
+		// The Files app asks the server for a preview of every row it shows, and the server
+		// draws many formats itself: what was missing when the folder opened may not be now
+
+		// Those the server draws, whose status is soon old
+		const drawable = (id, overrides = {}) => status(id, { serverDraws: true, ...overrides })
+
+		it('a model the server drew while another was processed is not downloaded', async () => {
+			const { queue, deps, table, state } = setup({ statuses: { 1: drawable(1), 2: drawable(2), 3: drawable(3), 4: drawable(4) } })
+			deps.load.mockImplementationOnce(async () => {
+				state.clock += 5000
+				table.set(2, drawable(2, { hasThumbnail: true }))
+				table.set(3, drawable(3, { hasThumbnail: true }))
+				return { mainFile: fakeFile(MB) }
+			})
+
+			queue.setFolder('/models', [1, 2, 3, 4], new Set())
+			await queue.idle()
+
+			expect(loadedIds(deps.load)).toEqual([1, 4])
+			// One more question for all that wait, not one per file
+			expect(deps.api.fetchStatus.mock.calls).toEqual([[[1, 2, 3, 4]], [[2, 3, 4]]])
+		})
+
+		it('asks again about at most 20 at a time, and not about those that need nothing', async () => {
+			const ids = Array.from({ length: 40 }, (_, i) => i + 1)
+			const { queue, deps, table, state } = setup({
+				statuses: Object.fromEntries(ids.map((id) => [id, drawable(id, { canEdit: id !== 3 })])),
+			})
+			deps.load.mockImplementationOnce(async () => {
+				state.clock += 5000
+				ids.forEach((id) => table.set(id, drawable(id, { hasThumbnail: true })))
+				return { mainFile: fakeFile(MB) }
+			})
+
+			queue.setFolder('/models', ids, new Set())
+			await queue.idle()
+
+			expect(loadedIds(deps.load)).toEqual([1])
+			expect(deps.api.fetchStatus.mock.calls.map(([asked]) => asked)).toEqual([
+				ids,
+				[2, ...ids.slice(3, 22)],
+				ids.slice(22),
+			])
+		})
+
+		it('a new version found by asking again is uploaded under its own etag', async () => {
+			const { queue, deps, table, state } = setup({ statuses: { 1: drawable(1), 2: drawable(2) } })
+			deps.load.mockImplementationOnce(async () => {
+				state.clock += 5000
+				table.set(2, drawable(2, { etag: 'etag-2-edited' }))
+				return { mainFile: fakeFile(MB) }
+			})
+
+			queue.setFolder('/models', [1, 2], new Set())
+			await queue.idle()
+
+			expect(deps.api.uploadThumbnail).toHaveBeenLastCalledWith(2, 'etag-2-edited', PNG)
+		})
+
+		it('a file deleted meanwhile is left out', async () => {
+			const { queue, deps, table, state } = setup({ statuses: { 1: drawable(1), 2: drawable(2) } })
+			deps.load.mockImplementationOnce(async () => {
+				state.clock += 5000
+				table.delete(2)
+				return { mainFile: fakeFile(MB) }
+			})
+
+			queue.setFolder('/models', [1, 2], new Set())
+			await queue.idle()
+
+			expect(loadedIds(deps.load)).toEqual([1])
+			expect(deps.skips.markSkipped).not.toHaveBeenCalled()
+		})
+
+		it('a model drawn meanwhile does not end the visit for being over the budget left', async () => {
+			const { queue, deps, table, state } = setup({
+				settings: { folderBudgetMB: 50 },
+				statuses: { 1: drawable(1, { size: 30 * MB }), 2: drawable(2, { size: 30 * MB }), 3: drawable(3) },
+			})
+			deps.load.mockImplementationOnce(async () => {
+				state.clock += 5000
+				table.set(2, drawable(2, { size: 30 * MB, hasThumbnail: true }))
+				return { mainFile: fakeFile(30 * MB) }
+			})
+
+			queue.setFolder('/models', [1, 2, 3], new Set())
+			await queue.idle()
+
+			expect(loadedIds(deps.load)).toEqual([1, 3])
+		})
+
+		it('a model only the browser can draw is asked about again after a minute, not for every file', async () => {
+			const ids = Array.from({ length: 40 }, (_, i) => i + 1)
+			const { queue, deps, table, state } = setup({
+				statuses: Object.fromEntries(ids.map((id) => [id, status(id, { name: `part-${id}.step` })])),
+			})
+			deps.load.mockImplementation(async (id) => {
+				state.clock += 3000
+				return { mainFile: fakeFile(table.get(id).size) }
+			})
+
+			queue.setFolder('/models', ids, new Set())
+			await queue.idle()
+
+			expect(loadedIds(deps.load)).toEqual(ids)
+			expect(deps.api.fetchStatus.mock.calls.map(([asked]) => asked)).toEqual([ids, ids.slice(21)])
+		})
+
+		it('goes on with what it knows when it could not ask again', async () => {
+			const { queue, deps, state } = setup({ statuses: { 1: drawable(1), 2: drawable(2), 3: drawable(3) } })
+			deps.load.mockImplementation(async () => {
+				state.clock += 5000
+				return { mainFile: fakeFile(MB) }
+			})
+			const { fetchStatus } = deps.api
+			const answer = fetchStatus.getMockImplementation()
+			fetchStatus.mockImplementationOnce(answer).mockRejectedValueOnce(new Error('502'))
+
+			queue.setFolder('/models', [1, 2, 3], new Set())
+			await queue.idle()
+
+			expect(loadedIds(deps.load)).toEqual([1, 2, 3])
+			// A later file is asked about as before
+			expect(fetchStatus).toHaveBeenCalledTimes(3)
+		})
+
+		it('files only the browser can draw go before those the server may draw', async () => {
+			const byServer = { serverDraws: true, size: 20 * MB }
+			const { queue, deps } = setup({
+				settings: { folderBudgetMB: 50 },
+				statuses: {
+					1: status(1, { name: 'a.stl', ...byServer }),
+					2: status(2, { name: 'b.stl', ...byServer }),
+					3: status(3, { name: 'c.stl', ...byServer }),
+					4: status(4, { name: 'd.step', size: 5 * MB, serverDraws: false }),
+					5: status(5, { name: 'e.ifc', size: 5 * MB, serverDraws: false }),
+				},
+			})
+
+			queue.setFolder('/models', [1, 2, 3, 4, 5], new Set([2, 5]))
+			await queue.idle()
+
+			// On screen first in each group; the budget runs out on the server's
+			expect(loadedIds(deps.load)).toEqual([5, 4, 2, 1])
+		})
+	})
+
+	describe('files replaced in the open folder', () => {
+		it('a new version is made a thumbnail for in the same visit', async () => {
+			const { queue, deps, table } = setup({ statuses: { 1: status(1), 2: status(2) } })
+			queue.setFolder('/models', [1, 2], new Set())
+			await queue.idle()
+
+			table.set(1, status(1, { etag: 'etag-1-new' }))
+			queue.filesChanged(new Map([[1, 'etag-1-new'], [2, 'etag-2']]))
+			queue.setFolder('/models', [1, 2], new Set())
+			await queue.idle()
+
+			expect(loadedIds(deps.load)).toEqual([1, 2, 1])
+			expect(deps.api.uploadThumbnail).toHaveBeenLastCalledWith(1, 'etag-1-new', PNG)
+			expect(deps.onThumbnail).toHaveBeenLastCalledWith(1, PNG, 'etag-1-new')
+		})
+
+		it('one replaced while it is processed is taken again after, and one still waiting is taken once', async () => {
+			const { queue, deps, table } = setup({ statuses: { 1: status(1), 2: status(2, { hasThumbnail: true }) } })
+			deps.api.uploadThumbnail.mockResolvedValueOnce('stale')
+			deps.load.mockImplementationOnce(async () => {
+				table.set(1, status(1, { etag: 'etag-1-new' }))
+				table.set(2, status(2, { etag: 'etag-2-new' }))
+				queue.filesChanged(new Map([[1, 'etag-1-new'], [2, 'etag-2-new']]))
+				queue.setFolder('/models', [1, 2], new Set())
+				return { mainFile: fakeFile(MB) }
+			})
+
+			queue.setFolder('/models', [1, 2], new Set())
+			await queue.idle()
+
+			expect(deps.api.uploadThumbnail.mock.calls.map(([, etag]) => etag)).toEqual(['etag-1', 'etag-1-new', 'etag-2-new'])
+		})
+
+		it('files it was never given, and a page without a visit, are left alone', async () => {
+			const { queue, deps } = setup({ statuses: { 1: status(1) } })
+			expect(() => queue.filesChanged(new Map([[1, 'x']]))).not.toThrow()
+			queue.setFolder('/models', [], new Set())
+			queue.filesChanged(new Map([[1, 'x']]))
+			await queue.idle()
+			expect(deps.api.fetchStatus).not.toHaveBeenCalled()
 		})
 	})
 
@@ -1052,11 +1247,136 @@ describe('createBackgroundQueue', () => {
 			queue.setFolder('/models', [1, 2], new Set())
 			await queue.idle()
 
-			// The viewer, which also searches the folder's subfolders, makes the first thumbnail
-			expect(deps.skips.markSkipped.mock.calls).toEqual([[1, 'etag-1']])
+			// For now: it may still be uploading. The viewer, which also searches the folder's
+			// subfolders, makes the first thumbnail of one that really is not there
+			expect(deps.skips.markSkipped.mock.calls).toEqual([[1, 'etag-1', { temporary: true }]])
 			expect(deps.render).toHaveBeenCalledTimes(1)
 			expect(deps.render.mock.calls[0][0].extension).toBe('glb')
 			expect(deps.api.uploadThumbnail.mock.calls.map(([id]) => id)).toEqual([2])
+		})
+
+		describe('while they are being uploaded', () => {
+			const without = (...names) => async () => ({ mainFile: fakeFile(MB, 'chair.obj'), missingFiles: names })
+
+			it('the model is tried again in the same visit once the file it lacked is there', async () => {
+				const { queue, deps } = setup({ statuses: { 1: status(1, { name: 'chair.obj' }) } })
+				deps.load.mockImplementationOnce(without('textures/Wood.png', 'metal.png'))
+				queue.setFolder('/models', [1], new Set())
+				await queue.idle()
+
+				// Another file says nothing about it
+				queue.filesChanged(new Map([[7, 'e7']]), new Set(['readme.md']))
+				queue.setFolder('/models', [1], new Set())
+				await queue.idle()
+				expect(loadedIds(deps.load)).toEqual([1])
+
+				queue.filesChanged(new Map([[8, 'e8']]), new Set(['wood.png']))
+				queue.setFolder('/models', [1], new Set())
+				await queue.idle()
+				expect(loadedIds(deps.load)).toEqual([1, 1])
+				expect(deps.api.uploadThumbnail).toHaveBeenCalledWith(1, 'etag-1', PNG)
+			})
+
+			it('is tried again three times at most, since each try downloads it', async () => {
+				const { queue, deps } = setup({ statuses: { 1: status(1, { name: 'chair.obj' }) } })
+				deps.load.mockImplementation(without('wood.png'))
+
+				for (let i = 0; i < 6; i++) {
+					queue.setFolder('/models', [1], new Set())
+					await queue.idle()
+					queue.filesChanged(new Map([[8, `e${i}`]]), new Set(['wood.png']))
+				}
+
+				expect(deps.load).toHaveBeenCalledTimes(4)
+				expect(deps.api.uploadThumbnail).not.toHaveBeenCalled()
+			})
+
+			it('one that names a file out of reach is not looked at again, as no upload brings it nearer', async () => {
+				const { queue, deps } = setup({ statuses: {
+					1: status(1, { name: 'chair.obj', companions: 'none' }),
+					2: status(2, { name: 'house.scad', companions: 'folder' }),
+				} })
+				deps.load.mockImplementation(async (id) => (id === 1 ? without('wood.png')() : { mainFile: fakeFile(MB) }))
+				deps.render.mockRejectedValueOnce(new ThumbnailIncompleteError('Missing files', ['../doors.scad']))
+				queue.setFolder('/models', [1, 2], new Set())
+				await queue.idle()
+				expect(deps.skips.markSkipped.mock.calls).toEqual([[1, 'etag-1'], [2, 'etag-2']])
+
+				queue.filesChanged(new Map([[8, 'e8']]), new Set(['wood.png', 'doors.scad']))
+				queue.setFolder('/models', [1, 2], new Set())
+				await queue.idle()
+				expect(loadedIds(deps.load)).toEqual([1, 2])
+			})
+
+			describe('of an OpenSCAD design, which only drawing it tells', () => {
+				const lacking = (...names) => async () => {
+					throw new ThumbnailIncompleteError(`Missing files: ${names.join(', ')}`, names)
+				}
+
+				it('three in a row are skipped for a while, and the next model gets its thumbnail', async () => {
+					const { queue, deps } = setup({ statuses: { 1: status(1), 2: status(2), 3: status(3), 4: status(4) } })
+					deps.render
+						.mockImplementationOnce(lacking('x1.scad'))
+						.mockImplementationOnce(lacking('x2.scad'))
+						.mockImplementationOnce(lacking('x3.scad'))
+
+					queue.setFolder('/models', [1, 2, 3, 4], new Set())
+					await queue.idle()
+
+					expect(deps.skips.markSkipped.mock.calls).toEqual([1, 2, 3].map((id) => [id, `etag-${id}`, { temporary: true }]))
+					expect(deps.api.uploadThumbnail.mock.calls.map(([id]) => id)).toEqual([4])
+				})
+
+				it('it is tried again once all the files it lacked are there', async () => {
+					const { queue, deps } = setup({ statuses: { 1: status(1, { name: 'box.scad' }) } })
+					deps.render.mockImplementationOnce(lacking('lib/Part.scad', 'logo.svg'))
+					queue.setFolder('/models', [1], new Set())
+					await queue.idle()
+
+					queue.filesChanged(new Map([[8, 'e8']]), new Set(['part.scad']))
+					queue.setFolder('/models', [1], new Set())
+					await queue.idle()
+					expect(loadedIds(deps.load)).toEqual([1])
+
+					queue.filesChanged(new Map([[9, 'e9']]), new Set(['logo.svg']))
+					queue.setFolder('/models', [1], new Set())
+					await queue.idle()
+					expect(loadedIds(deps.load)).toEqual([1, 1])
+					expect(deps.api.uploadThumbnail).toHaveBeenCalledWith(1, 'etag-1', PNG)
+				})
+
+				it('a file that arrived while it was being drawn is not waited for again', async () => {
+					const { queue, deps } = setup({ statuses: { 1: status(1, { name: 'box.scad' }) } })
+					deps.render.mockImplementationOnce(async () => {
+						queue.filesChanged(new Map([[8, 'e8']]), new Set(['part.scad']))
+						queue.setFolder('/models', [1, 8], new Set())
+						return lacking('part.scad')()
+					})
+
+					queue.setFolder('/models', [1], new Set())
+					await queue.idle()
+
+					expect(loadedIds(deps.load)).toEqual([1, 1])
+					expect(deps.skips.markSkipped).not.toHaveBeenCalled()
+					expect(deps.api.uploadThumbnail).toHaveBeenCalledWith(1, 'etag-1', PNG)
+				})
+
+				it('a design replaced together with the file it lacked is drawn once more, not twice', async () => {
+					const { queue, deps, table } = setup({ statuses: { 1: status(1, { name: 'box.scad' }) } })
+					deps.render.mockImplementationOnce(async () => {
+						table.set(1, status(1, { name: 'box.scad', etag: 'new' }))
+						queue.filesChanged(new Map([[8, 'e8'], [1, 'new']]), new Set(['part.scad', 'box.scad']))
+						queue.setFolder('/models', [1, 8], new Set())
+						return lacking('part.scad')()
+					})
+
+					queue.setFolder('/models', [1], new Set())
+					await queue.idle()
+
+					expect(loadedIds(deps.load)).toEqual([1, 1])
+					expect(deps.api.uploadThumbnail.mock.calls).toEqual([[1, 'new', PNG]])
+				})
+			})
 		})
 
 		it('a glTF whose .bin did not fit takes the budget path: no worker, no skip, no breaker count', async () => {

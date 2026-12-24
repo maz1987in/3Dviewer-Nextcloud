@@ -10,8 +10,9 @@ namespace OCA\ThreeDViewer\Service\Drawing;
  * sides, in the colours as written, and over its texture (`map_Kd`) where it has one.
  *
  * A library the browser would draw otherwise is refused: one with a see-through material,
- * a texture that can't be opened here or that the browser looks for otherwise, a bump or
- * specular map it loads, and one whose text JavaScript reads otherwise than PHP does.
+ * a texture that can't be opened here or that the browser looks for otherwise, a map it
+ * draws that isn't drawn here (OTHER_MAPS), and one whose text JavaScript reads otherwise
+ * than PHP does.
  */
 final class MtlReader
 {
@@ -25,8 +26,8 @@ final class MtlReader
     private const INDEX = '/^(?:0|[1-9]\d{0,9})$/';
     private const MAX_INDEX = 4294967294;
 
-    /** The maps the browser loads beside a texture line, as a bump map and as a specular one. */
-    private const OTHER_MAPS = ['map_Bump' => 'bump', 'bump' => 'bump', 'map_bump' => 'bump', 'map_Ks' => 'shine', 'map_Ns' => 'shine'];
+    /** The maps the browser draws besides the texture (MTL_MAPS in src/loaders/mtlMaps.js), by what each is. */
+    private const OTHER_MAPS = ['map_Bump' => 'bump', 'bump' => 'bump', 'map_bump' => 'bump', 'map_Ks' => 'shine', 'map_Ns' => 'shine', 'map_d' => 'mask'];
 
     /** A texture as WebGL takes up a picture, the right way up: v runs up it. */
     private const FLIPPED = [1.0, 0.0, 0.0, 0.0, -1.0, 1.0];
@@ -56,7 +57,7 @@ final class MtlReader
             $text = substr($text, 3);
         }
 
-        /** @var array<array-key, array{color: array{float, float, float}, specular: array{float, float, float}, shininess: float, texture: ?string, written: string, bump: string, shine: string}> $materials */
+        /** @var array<array-key, array{color: array{float, float, float}, specular: array{float, float, float}, shininess: float, texture: ?string, written: string, bump: string, shine: string, mask: string}> $materials */
         $materials = [];
         $current = null;
         foreach (explode("\n", $text) as $line) {
@@ -84,6 +85,7 @@ final class MtlReader
                     'written' => '',
                     'bump' => '',
                     'shine' => '',
+                    'mask' => '',
                 ];
                 continue;
             }
@@ -155,10 +157,10 @@ final class MtlReader
 
     /**
      * The library's textures, each opened once, by the name the materials give them; null
-     * when the browser would look for one otherwise, or load a bump or specular map, or one
-     * can't be opened.
+     * when the browser would look for one otherwise, or draw another map, or one can't be
+     * opened.
      *
-     * @param array<array-key, array{texture: ?string, written: string, bump: string, shine: string, ...}> $materials
+     * @param array<array-key, array{texture: ?string, written: string, bump: string, shine: string, mask: string, ...}> $materials
      * @param ?\Closure(string): ?Texture $open
      * @param string $text The library, for the pictures the browser fetches with it
      * @return ?array<string, TextureMap>
@@ -168,15 +170,17 @@ final class MtlReader
         // By the name the browser finds it by, which is after the last folder, in any case
         /** @var array<string, string> $named */
         $named = [];
-        $textureLine = false;
         foreach ($materials as $material) {
             $reference = $material['texture'];
-            $textureLine = $textureLine || $reference !== null;
+            if ($material['bump'] !== '' || $material['shine'] !== '' || $material['mask'] !== '') {
+                return null;
+            }
             if ($reference === null || $reference === '') {
                 continue;
             }
-            // The browser looks for the whole line, which a map with options, or with a run of
-            // spaces, is not the name of; and decodes it, or takes it for a place elsewhere
+            // The browser tiles or moves one with options as they say. It looks for one with a
+            // run of spaces otherwise than as written, and decodes one, or takes it for a place
+            // elsewhere
             if ($open === null || $reference[0] === '-' || strpbrk($reference, '%:') !== false || $reference !== $material['written']) {
                 return null;
             }
@@ -186,19 +190,6 @@ final class MtlReader
             }
             $named[$name] = $reference;
         }
-        // Bump and specular maps load beside a texture line, even an empty one. One with
-        // options is looked for by the whole line, and found by none, unless a folder in it
-        // leaves a name after it.
-        if ($textureLine) {
-            foreach ($materials as $material) {
-                foreach ([$material['bump'], $material['shine']] as $map) {
-                    if ($map !== '' && ($map[0] !== '-' || strpbrk($map, '/\\%') !== false)) {
-                        return null;
-                    }
-                }
-            }
-        }
-
         if ($named !== [] && !self::foundFirst($named, $text)) {
             return null;
         }

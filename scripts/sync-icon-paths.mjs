@@ -27,9 +27,6 @@ import { resolve } from 'node:path'
 export const ICONS = {
 	alert: 'Alert',
 	database: 'Database',
-	gestureDoubleTap: 'GestureDoubleTap',
-	gesturePinch: 'GesturePinch',
-	gestureTap: 'GestureTap',
 	package: 'Package',
 	texture: 'ImageOutline',
 	visibility: 'Eye',
@@ -51,6 +48,7 @@ export const ICONS = {
 	recenter: 'CrosshairsGps',
 	rotateMode: 'Autorenew',
 	wireframe: 'VectorSquare',
+	edges: 'CubeOutline',
 	animationPause: 'Pause',
 	animationPlay: 'Play',
 	autoRotate: 'Autorenew',
@@ -96,6 +94,10 @@ export const ICONS = {
 	transform: 'AxisArrow',
 	vr: 'Glasses',
 	ar: 'AugmentedReality',
+	// Walk, and its card's ways to move, each turned the way it goes
+	walk: 'Walk',
+	arrow: 'ArrowUp',
+	ascend: 'ChevronDoubleUp',
 }
 
 const PACKAGE = resolve(process.cwd(), 'node_modules/vue-material-design-icons')

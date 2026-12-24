@@ -42,11 +42,16 @@ for (const model of Object.values(MODELS)) {
 }
 
 test('the navigation icon is served', async ({ page }) => {
-	// The icon is requested when the apps menu opens. Where Nextcloud writes its URL is the
+	// The icon is requested when the apps menu opens; Nextcloud 31 has no menu where the window
+	// has room for the apps, and shows them in the header. Where Nextcloud writes its URL is the
 	// server's doing (#211): on a custom_apps install it must not be under /apps/threedviewer/.
 	const icon = page.waitForResponse((response) => /threedviewer.*\/app\.svg$|theming\/img\/threedviewer\//.test(response.url()))
 	await page.goto(`${INDEX}/apps/files/`)
-	await page.getByRole('button', { name: 'Open apps menu' }).first().click()
+	const menu = page.getByRole('button', { name: 'Open apps menu' }).first()
+	await expect(menu.or(page.locator('.app-menu a[href*="/apps/threedviewer"]')).first()).toBeVisible()
+	if (await menu.isVisible()) {
+		await menu.click()
+	}
 
 	const response = await icon
 	expect(response.status(), response.url()).toBe(200)

@@ -7,6 +7,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import fs from 'fs'
 import path from 'path'
+import * as THREE from 'three'
 import { PROJECT_ROOT, startServer, openViewer, stlCube } from './helpers/viewerServer'
 
 const MODEL = { id: 5151, name: 'cube.stl', body: stlCube(10) }
@@ -22,7 +23,7 @@ test.afterAll(async () => { await server.close() })
  * @param listing - the PROPFIND body
  * @param body - what every version holds
  */
-async function mockVersions(page: Page, listing: string, body: Buffer = stlCube(20)) {
+async function mockVersions(page: Page, listing: string, body: Buffer | string = stlCube(20)) {
 	const seen = { propfind: 0, downloads: 0 }
 	await page.route('**/remote.php/dav/versions/**', (route) => {
 		const request = route.request()
@@ -76,6 +77,75 @@ test('overlay toggles and reports its state', async ({ page }) => {
 	await expect(overlay).toHaveAttribute('aria-pressed', 'false')
 })
 
+test('each button shows whether it is on: Overlay looks different, and a hidden model says so', async ({ page }) => {
+	await mockVersions(page, fixture('owner-two-versions.xml'))
+	await openViewer(page, server.url, MODEL)
+	await versionButton(page).click()
+	await page.locator('.version-row').first().click()
+
+	const button = (name: string) => page.locator('.comparison-controls').getByRole('button', { name, exact: true })
+	/** How a button looks with the pointer and the focus elsewhere, once its colours have settled */
+	const look = async (name: string) => {
+		await page.mouse.move(600, 600)
+		await button(name).evaluate(async (el: HTMLElement) => {
+			el.blur()
+			await Promise.all(el.getAnimations().map((animation) => animation.finished.catch(() => null)))
+		})
+		return button(name).evaluate((el) => `${getComputedStyle(el).backgroundColor} ${getComputedStyle(el).borderColor}`)
+	}
+	await expect(button('Overlay')).toBeVisible()
+	const off = await look('Overlay')
+	await button('Overlay').click()
+	expect(await look('Overlay')).not.toBe(off)
+	await button('Overlay').click()
+	expect(await look('Overlay')).toBe(off)
+
+	for (const name of ['Original', 'Comparison']) {
+		await expect(button(name)).toHaveAttribute('aria-pressed', 'true')
+		const eye = await button(name).locator('path').getAttribute('d')
+		const shown = await look(name)
+		await button(name).click()
+		await expect(button(name)).toHaveAttribute('aria-pressed', 'false')
+		expect(await button(name).locator('path').getAttribute('d')).not.toBe(eye)
+		expect(await look(name)).not.toBe(shown)
+	}
+
+	// Leaving with the open model hidden brings it back: nothing else on the page could
+	const openModelDrawn = () => page.evaluate(() => (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer.modelRoot.visible)
+	expect(await openModelDrawn()).toBe(false)
+	await page.locator('.slide-out-panel').getByRole('button', { name: /^Comparison/ }).click()
+	await expect(page.locator('.comparison-controls')).toHaveCount(0)
+	expect(await openModelDrawn()).toBe(true)
+	await versionButton(page).click()
+	await page.locator('.version-row').first().click()
+	await expect(button('Original')).toHaveAttribute('aria-pressed', 'true')
+	await expect(button('Comparison')).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('a file opened while the original is hidden is shown, and its button says so', async ({ page }) => {
+	await mockVersions(page, fixture('owner-two-versions.xml'))
+	const { errors } = await openViewer(page, server.url, MODEL)
+	await page.route('**/apps/threedviewer/api/file/5153*', (route) => route.fulfill({ status: 200, contentType: 'application/octet-stream', body: stlCube(30) }))
+	await versionButton(page).click()
+	await page.locator('.version-row').first().click()
+	const original = page.locator('.comparison-controls').getByRole('button', { name: 'Original', exact: true })
+	await original.click()
+	await expect(original).toHaveAttribute('aria-pressed', 'false')
+
+	/** Whether the open model is drawn, once it is the 30 mm one */
+	const drawn = () => page.evaluate(() => {
+		const viewer = (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer
+		return viewer.modelStats?.boundingBox.x === 30 ? viewer.modelRoot?.visible : null
+	})
+	await page.evaluate(() => (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.onSelectFile({ id: 5153, name: 'other.stl', path: 'other.stl' }))
+	await expect.poll(drawn).toBe(true)
+	await expect(original).toHaveAttribute('aria-pressed', 'true')
+	await original.click()
+	await expect(original).toHaveAttribute('aria-pressed', 'false')
+	expect(await drawn()).toBe(false)
+	expect(errors).toEqual([])
+})
+
 test('Fit Both with Overlay on keeps the overlay and only moves the camera', async ({ page }) => {
 	await mockVersions(page, fixture('owner-two-versions.xml'))
 	await openViewer(page, server.url, MODEL)
@@ -107,6 +177,37 @@ test('leaving comparison takes the earlier version out of the scene', async ({ p
 
 	await page.locator('.slide-out-panel').getByRole('button', { name: /^Comparison/ }).click()
 	await expect.poll(meshes).toBe(before)
+})
+
+test('leaving comparison shows the open model again, where it was, with the camera on it', async ({ page }) => {
+	await mockVersions(page, fixture('owner-two-versions.xml'))
+	// A part whose coordinates are far from its file's origin, as one taken out of an assembly
+	const far = stlBoxes([[[460, 280, 50], [540, 320, 70]]])
+	const { errors } = await openViewer(page, server.url, { id: 5156, name: 'part.stl', body: far })
+	const seen = () => page.evaluate(() => {
+		const viewer = (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer
+		const round = (values: number[]) => values.map((value) => Math.round(value * 100) / 100)
+		const model = viewer.modelRoot
+		return {
+			visible: model.visible,
+			position: round(model.position.toArray()),
+			camera: round(viewer.camera.camera.value.position.toArray()),
+			target: round(viewer.camera.controls.value.target.toArray()),
+		}
+	})
+	const before = await seen()
+
+	await versionButton(page).click()
+	await page.locator('.version-row').first().click()
+	await expect.poll(async () => (await seen()).camera).not.toEqual(before.camera)
+	await page.getByRole('button', { name: 'Original' }).click()
+	expect((await seen()).visible).toBe(false)
+	await page.locator('.slide-out-panel').getByRole('button', { name: /^Comparison/ }).click()
+
+	await expect.poll(seen).toEqual(before)
+	await page.waitForTimeout(300)
+	expect(await seen()).toEqual(before)
+	expect(errors).toEqual([])
 })
 
 test('a scan is compared with its earlier version by its points, and laid over it as a ghost of points', async ({ page }) => {
@@ -209,6 +310,14 @@ test('Changes colours the points added and removed between two scans, and takes 
 	await expect(changes).toHaveAttribute('aria-pressed', 'true')
 	// One point added, one removed
 	await expect.poll(colours).toEqual([[1], [-1]])
+	// Drawn on the open scan, which stands beside the earlier one and is turned Z up
+	const places = () => page.evaluate(() => {
+		const viewer = (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer
+		const group = viewer.scene.children.find((child: any) => child.name === 'tdv-scan-changes')
+		const scan = viewer.modelRoot.matrixWorld.toArray()
+		return { turned: scan[6] !== 0, apart: group.matrixWorld.toArray().filter((value: number, i: number) => value !== scan[i]) }
+	})
+	await expect.poll(places).toEqual({ turned: true, apart: [] })
 
 	await changes.click()
 	await expect(changes).toHaveAttribute('aria-pressed', 'false')
@@ -317,8 +426,10 @@ test('Changes colours what changed, says how much, and takes the colours away ag
 	await expect(changes).toHaveAttribute('aria-pressed', 'true')
 	const key = page.locator('.diff-changes')
 	await expect(key).toContainText('Nothing added')
-	await expect(key).toContainText('Removed, up to 10.0 mm')
-	await expect.poll(() => overlayCount(page)).toBe(1)
+	// The earlier cube is twice as large from the same corner: its far corner is 10√3 off
+	await expect(key).toContainText('Removed, up to 17.3 mm')
+	// The colours on the open model, and what is no longer there
+	await expect.poll(() => overlayCount(page)).toBe(2)
 
 	await changes.click()
 	await expect(changes).toHaveAttribute('aria-pressed', 'false')
@@ -327,30 +438,62 @@ test('Changes colours what changed, says how much, and takes the colours away ag
 	expect(errors).toEqual([])
 })
 
+/** A plate of 100 x 60 x 10 as an STL, with or without a round hole through its middle. */
+function stlPlate(withHole: boolean): string {
+	const shape = new THREE.Shape([[0, 0], [100, 0], [100, 60], [0, 60]].map(([x, y]) => new THREE.Vector2(x, y)))
+	if (withHole) {
+		shape.holes.push(new THREE.Path(Array.from({ length: 32 }, (_, i) => new THREE.Vector2(50 + 10 * Math.cos(Math.PI * i / 16), 30 + 10 * Math.sin(Math.PI * i / 16)))))
+	}
+	const { array } = new THREE.ExtrudeGeometry(shape, { depth: 10, bevelEnabled: false }).attributes.position
+	const facets = Array.from({ length: array.length / 9 }, (_, i) => ['facet normal 0 0 0', 'outer loop', ...[0, 3, 6].map((k) => `vertex ${Array.from(array.slice(i * 9 + k, i * 9 + k + 3)).join(' ')}`), 'endloop', 'endfacet'].join('\n'))
+	return ['solid plate', ...facets, 'endsolid plate'].join('\n')
+}
+
+test('Changes shows a hole drilled through since the earlier version, and where the face was', async ({ page }) => {
+	await mockVersions(page, fixture('owner-two-versions.xml'), stlPlate(false))
+	const { errors } = await openViewer(page, server.url, { id: 5153, name: 'plate.stl', body: stlPlate(true) }, { user: 'alice' })
+	await versionButton(page).click()
+	await page.locator('.version-row').first().click()
+	await page.getByRole('button', { name: /^Changes/ }).click()
+
+	const key = page.locator('.diff-changes')
+	await expect(key).toContainText(/Removed, up to (9\.\d+|10\.0) mm/)
+	await expect(key).toContainText('Nothing added')
+	await expect.poll(() => overlayCount(page)).toBe(2)
+	// What is gone stays on the model once it has been drawn, however far that is from the origin
+	const offModel = () => page.evaluate(() => {
+		const viewer = (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer
+		const gone = viewer.scene.children.find((child: any) => child.name === 'tdv-changes-gone')
+		return gone.visible ? Math.max(...gone.matrixWorld.elements.map((value: number, i: number) => Math.abs(value - viewer.modelRoot.matrixWorld.elements[i]))) : Infinity
+	})
+	await expect.poll(offModel).toBeLessThan(1e-6)
+	expect(errors).toEqual([])
+})
+
 test('a smallest change typed in the key measures again with it, and Automatic puts the size back', async ({ page }) => {
 	const { errors } = await compareWithVersion(page)
 	const changes = page.getByRole('button', { name: /^Changes/ })
 	await changes.click()
 	const key = page.locator('.diff-changes')
-	await expect(key).toContainText('Removed, up to 10.0 mm')
+	await expect(key).toContainText('Removed, up to 17.3 mm')
 	const size = key.getByRole('spinbutton', { name: /^Smallest change coloured, in/ })
 
 	// Past the largest change: nothing is coloured, and the key says so with the size typed
-	await size.fill('12')
+	await size.fill('18')
 	await size.press('Enter')
-	await expect(key).toContainText('Nothing changed by more than 12.0 mm')
+	await expect(key).toContainText('Nothing changed by more than 18.0 mm')
 	await expect.poll(() => overlayCount(page)).toBe(0)
 	await expect(size).toBeFocused()
 
 	// Off and on: the size is kept
 	await changes.click()
 	await changes.click()
-	await expect(key).toContainText('Nothing changed by more than 12.0 mm')
+	await expect(key).toContainText('Nothing changed by more than 18.0 mm')
 
 	// With the tools panel open, the key stands beside it, where the pointer reaches it
 	await key.getByRole('button', { name: 'Automatic' }).click()
-	await expect(key).toContainText('Removed, up to 10.0 mm')
-	await expect.poll(() => overlayCount(page)).toBe(1)
+	await expect(key).toContainText('Removed, up to 17.3 mm')
+	await expect.poll(() => overlayCount(page)).toBe(2)
 	await expect(key.getByRole('button', { name: 'Automatic' })).toHaveCount(0)
 	await expect(size).toBeFocused()
 	expect(errors).toEqual([])
@@ -379,13 +522,13 @@ test('pointing at the coloured model reads the change there', async ({ page }) =
 	await page.mouse.move(target.x, target.y)
 	await page.mouse.move(target.x + 2, target.y + 2)
 
-	await expect(page.locator('.diff-changes')).toContainText(/Here: −\d/)
+	await expect(page.locator('.diff-changes')).toContainText(/Here: \u2066−\d[^\u2069]*mm\u2069/)
 })
 
 test('leaving comparison takes the change colours with it', async ({ page }) => {
 	await compareWithVersion(page)
 	await page.getByRole('button', { name: /^Changes/ }).click()
-	await expect.poll(() => overlayCount(page)).toBe(1)
+	await expect.poll(() => overlayCount(page)).toBe(2)
 
 	await page.locator('.slide-out-panel').getByRole('button', { name: /^Comparison/ }).click()
 
@@ -717,16 +860,16 @@ test('a view link names the version compared, Overlay and Changes, and opens the
 	await page.getByRole('button', { name: 'Overlay' }).click()
 	await page.getByRole('button', { name: /^Changes/ }).click()
 	const key = page.locator('.diff-changes')
-	await expect(key).toContainText('Removed, up to 10.0 mm')
+	await expect(key).toContainText('Removed, up to 17.3 mm')
 	const size = key.getByRole('spinbutton', { name: /^Smallest change coloured, in/ })
-	await size.fill('12')
+	await size.fill('18')
 	await size.press('Enter')
-	await expect(key).toContainText('Nothing changed by more than 12.0 mm')
+	await expect(key).toContainText('Nothing changed by more than 18.0 mm')
 
 	await page.locator('.slide-out-panel').getByRole('button', { name: /^Copy link to this view/ }).click()
 	const copied = new URL(await page.evaluate(() => navigator.clipboard.readText()))
 	const compared = readViewLink(copied.searchParams.get('view')!).v
-	expect(compared).toEqual({ s: 'v', i: expect.stringMatching(/^[0-9]+$/), o: 1, x: 1, t: 12 })
+	expect(compared).toEqual({ s: 'v', i: expect.stringMatching(/^[0-9]+$/), o: 1, x: 1, t: 18 })
 
 	// Opened by someone with none of the sizes kept: the link's size is used
 	await page.evaluate(() => localStorage.removeItem('threedviewer:changes-sizes'))
@@ -734,8 +877,8 @@ test('a view link names the version compared, Overlay and Changes, and opens the
 	await expect(page.locator('.diff-label-comp')).not.toHaveText('', { timeout: 30000 })
 	await expect(page.getByRole('button', { name: 'Overlay' })).toHaveAttribute('aria-pressed', 'true')
 	await expect(page.getByRole('button', { name: /^Changes/ })).toHaveAttribute('aria-pressed', 'true')
-	await expect(key).toContainText('Nothing changed by more than 12.0 mm', { timeout: 30000 })
-	await expect(size).toHaveValue('12.0')
+	await expect(key).toContainText('Nothing changed by more than 18.0 mm', { timeout: 30000 })
+	await expect(size).toHaveValue('18.0')
 	expect(errors).toEqual([])
 })
 
@@ -755,27 +898,134 @@ const cameraInModel = (page: Page) => page.evaluate(() => {
 	return model.worldToLocal(viewer.camera.camera.value.position.clone()).toArray() as number[]
 })
 
-test('a view link with Overlay and no Changes keeps its sender\'s camera, not the fit Overlay makes', async ({ page }) => {
+/**
+ * How far the camera is from a place in the open model's own space, at every frame from when there
+ * is a compared model: what the reader sees.
+ * @param page - the page, before it is opened
+ * @param from - the place
+ */
+async function watchCamera(page: Page, from: number[]) {
+	await page.addInitScript((place) => {
+		const seen: number[] = (window as any).__offLink = []
+		const look = () => {
+			const viewer = (window as any).__THREEDVIEWER_APP?.$.subTree?.component?.proxy.$refs.viewer
+			if (viewer?.hasComparisonModel && viewer.modelRoot) {
+				viewer.modelRoot.updateWorldMatrix(true, false)
+				const at = viewer.modelRoot.worldToLocal(viewer.camera.camera.value.position.clone()).toArray()
+				seen.push(at.reduce((sum: number, value: number, axis: number) => sum + Math.abs(value - place[axis]), 0))
+			}
+			requestAnimationFrame(look)
+		}
+		requestAnimationFrame(look)
+	}, from)
+	return () => page.evaluate(() => (window as any).__offLink as number[])
+}
+
+for (const [name, changes] of [['no Changes', {}], ['Changes', { x: 1 }]] as const) {
+	test(`a view link with Overlay and ${name} shows its sender's camera from the first frame, not the fit Overlay makes`, async ({ page }) => {
+		await mockVersions(page, fixture('owner-two-versions.xml'))
+		const offLink = await watchCamera(page, [30, 40, 50])
+		const view = viewLink({ c: { p: [30, 40, 50], t: [5, 5, 5], z: 1, o: 0 }, v: { s: 'v', i: '1793160498', o: 1, ...changes } })
+		const { errors } = await openViewer(page, server.url, MODEL, { user: 'alice', query: `view=${view}` })
+		await expect(page.getByRole('button', { name: 'Overlay' })).toHaveAttribute('aria-pressed', 'true', { timeout: 30000 })
+		await expect(page.getByRole('button', { name: /^Changes/ })).toHaveAttribute('aria-pressed', changes.x ? 'true' : 'false', { timeout: 30000 })
+		await expect.poll(async () => (await offLink()).length, { timeout: 30000 }).toBeGreaterThan(5)
+		expect(Math.max(...await offLink())).toBeLessThan(1)
+		expect(errors).toEqual([])
+	})
+}
+
+/**
+ * Open a link with Overlay whose question for the pair's saved fit waits for an answer.
+ * @param page - the page
+ * @return `asked`, settled once it is asked, `answer`, which answers that none is saved, and the page's errors
+ */
+async function openLinkWithSlowFit(page: Page) {
 	await mockVersions(page, fixture('owner-two-versions.xml'))
+	let opened = () => {}
+	const routed = new Promise<void>((resolve) => { opened = resolve })
+	// The versions are listed only once the route below is there: the viewer's own come later and win
+	await page.route('**/remote.php/dav/versions/**', async (route) => {
+		await routed
+		await route.fallback()
+	})
 	const view = viewLink({ c: { p: [30, 40, 50], t: [5, 5, 5], z: 1, o: 0 }, v: { s: 'v', i: '1793160498', o: 1 } })
 	const { errors } = await openViewer(page, server.url, MODEL, { user: 'alice', query: `view=${view}` })
+	let answer = () => {}
+	const answered = new Promise<void>((resolve) => { answer = resolve })
+	let ask = () => {}
+	const asked = new Promise<void>((resolve) => { ask = resolve })
+	await page.route(/\/alignments\//, async (route) => {
+		ask()
+		await answered
+		await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ canEdit: true, alignment: null }) })
+	})
+	opened()
+	return { errors, asked, answer }
+}
+
+test('a view link with Overlay shows its sender\'s camera while the answer about a saved fit is slow', async ({ page }) => {
+	const offLink = await watchCamera(page, [30, 40, 50])
+	const { errors, asked, answer } = await openLinkWithSlowFit(page)
+	await asked
+	const before = (await offLink()).length
+	await expect.poll(async () => (await offLink()).length, { timeout: 30000 }).toBeGreaterThan(before + 5)
+	expect(Math.max(...await offLink())).toBeLessThan(1)
+
+	answer()
+	await expect(page.getByRole('button', { name: 'Overlay' })).toHaveAttribute('aria-pressed', 'true', { timeout: 30000 })
+	const laid = (await offLink()).length
+	await expect.poll(async () => (await offLink()).length, { timeout: 30000 }).toBeGreaterThan(laid + 5)
+	expect(Math.max(...await offLink())).toBeLessThan(1)
+	expect(errors).toEqual([])
+})
+
+test('a reader who turns the model while a link asks for a saved fit keeps their view', async ({ page }) => {
+	const { asked, answer } = await openLinkWithSlowFit(page)
+	await asked
+	const canvas = (await page.locator('canvas').first().boundingBox())!
+	const [x, y] = [canvas.x + canvas.width * 0.3, canvas.y + canvas.height * 0.6]
+	await page.mouse.move(x, y)
+	await page.mouse.down()
+	await page.mouse.move(x + 120, y + 20, { steps: 5 })
+	await page.mouse.up()
+	// Until it has come to rest
+	let theirs = await cameraInModel(page)
+	const apart = (a: number[], b: number[]) => a.reduce((sum, value, axis) => sum + Math.abs(value - b[axis]), 0)
+	await expect.poll(async () => {
+		const last = theirs
+		theirs = await cameraInModel(page)
+		return apart(theirs, last)
+	}, { intervals: [300], timeout: 30000 }).toBeLessThan(0.001)
+	expect(apart(theirs, [30, 40, 50])).toBeGreaterThan(5)
+
+	answer()
 	await expect(page.getByRole('button', { name: 'Overlay' })).toHaveAttribute('aria-pressed', 'true', { timeout: 30000 })
 	await page.waitForTimeout(500)
-	const [x, y, z] = await cameraInModel(page)
-	expect(Math.abs(x - 30) + Math.abs(y - 40) + Math.abs(z - 50)).toBeLessThan(1)
-	expect(errors).toEqual([])
+	expect(apart(await cameraInModel(page), theirs)).toBeLessThan(0.1)
+})
+
+test('Fit Both frames the two models after a link with Overlay has put its camera', async ({ page }) => {
+	await mockVersions(page, fixture('owner-two-versions.xml'))
+	const view = viewLink({ c: { p: [30, 40, 50], t: [5, 5, 5], z: 1, o: 0 }, v: { s: 'v', i: '1793160498', o: 1 } })
+	await openViewer(page, server.url, MODEL, { user: 'alice', query: `view=${view}` })
+	await expect(page.getByRole('button', { name: 'Overlay' })).toHaveAttribute('aria-pressed', 'true', { timeout: 30000 })
+	const offLink = async () => (await cameraInModel(page)).reduce((sum, value, axis) => sum + Math.abs(value - [30, 40, 50][axis]), 0)
+	await expect.poll(offLink).toBeLessThan(1)
+	await page.getByRole('button', { name: 'Fit Both' }).click()
+	await expect.poll(offLink).toBeGreaterThan(10)
 })
 
 test('a size typed after opening a link is kept, and the link\'s other size is not', async ({ page }) => {
 	await mockVersions(page, fixture('owner-two-versions.xml'))
-	const view = viewLink({ c: { p: [30, 40, 50], t: [5, 5, 5], z: 1, o: 0 }, v: { s: 'v', i: '1793160498', x: 1, t: 12, d: 5000 } })
+	const view = viewLink({ c: { p: [30, 40, 50], t: [5, 5, 5], z: 1, o: 0 }, v: { s: 'v', i: '1793160498', x: 1, t: 18, d: 5000 } })
 	await openViewer(page, server.url, MODEL, { user: 'alice', query: `view=${view}` })
 	const key = page.locator('.diff-changes')
-	await expect(key).toContainText('Nothing changed by more than 12.0 mm', { timeout: 30000 })
+	await expect(key).toContainText('Nothing changed by more than 18.0 mm', { timeout: 30000 })
 	expect(await page.evaluate(() => localStorage.getItem('threedviewer:changes-sizes'))).toBeNull()
 
 	await key.getByRole('button', { name: 'Automatic' }).click()
-	await expect(key).toContainText('Removed, up to 10.0 mm')
+	await expect(key).toContainText('Removed, up to 17.3 mm')
 	// Automatic and no far size typed: nothing is kept for the pair, not the link's 5 m
 	expect(await page.evaluate(() => localStorage.getItem('threedviewer:changes-sizes') ?? '')).not.toContain('5000')
 })

@@ -139,3 +139,47 @@ describe('compiling overlays before they are drawn', () => {
 		expect(await compiled([bed, part, mesh(true)])).toEqual([bed, part])
 	})
 })
+
+test('a part drawn many times is covered at each of its places, with one material', () => {
+	const scene = new THREE.Scene()
+	const root = new THREE.Group()
+	const copies = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial(), 3)
+	;[0, 5, 9].forEach((x, i) => copies.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x, 0, 0)))
+	copies.position.y = 2
+	root.add(copies)
+	scene.add(root)
+	root.updateMatrixWorld(true)
+	const attributesFor = jest.fn((mesh, copy) => ({ which: new THREE.Float32BufferAttribute(new Float32Array(24).fill(copy), 1) }))
+
+	const set = createOverlaySet(scene, root, () => new THREE.MeshBasicMaterial(), attributesFor)
+	root.position.z = 1
+	root.updateMatrixWorld(true)
+	set.sync()
+
+	expect(set.overlays.map(({ object }) => new THREE.Vector3().setFromMatrixPosition(object.matrixWorld).toArray())).toEqual([[0, 2, 1], [5, 2, 1], [9, 2, 1]])
+	expect(new Set(set.overlays.map(({ object }) => object.material)).size).toBe(1)
+	expect(set.overlays.map(({ object }) => object.geometry.attributes.which.array[0])).toEqual([0, 1, 2])
+	set.dispose()
+	expect(scene.children).toEqual([root])
+})
+
+test('a part moved by a morph target is covered where it is drawn, and what that took is freed', () => {
+	const { scene, a } = model()
+	const long = a.geometry.attributes.position.clone()
+	long.array.forEach((value, i) => { long.array[i] = i % 3 === 0 ? value * 3 : value })
+	a.geometry.morphAttributes.position = [long]
+	a.updateMorphTargets()
+	a.morphTargetInfluences[0] = 1
+
+	const { object, dispose } = createSurfaceOverlay(scene, a, new THREE.MeshBasicMaterial())
+	const freed = []
+	object.geometry.addEventListener('dispose', () => freed.push(...Object.values(object.geometry.attributes)))
+
+	const { position } = object.geometry.attributes
+	object.geometry.computeBoundingBox()
+	expect(object.geometry.boundingBox.max.x).toBeCloseTo(1.5, 6)
+	dispose()
+	// three.js frees the GPU buffers of the attributes still on a geometry as it is disposed
+	expect(freed).toContain(position)
+	expect(a.geometry.attributes.position.count).toBe(24)
+})

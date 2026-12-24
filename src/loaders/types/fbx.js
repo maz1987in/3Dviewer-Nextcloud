@@ -1,31 +1,28 @@
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js'
-import { BaseLoader, requestedFileNames } from '../BaseLoader.js'
+import { BaseLoader, NO_TEXTURE_URL, requestedFileNames } from '../BaseLoader.js'
+import { FbxTextureLoader } from '../fbxTextures.js'
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import { translate as t } from '@nextcloud/l10n'
 import { ERROR_TYPES, isModelError, modelError, noGeometry, unreadable } from '../../utils/error-handler.js'
 import { logger } from '../../utils/logger.js'
 
-/**
- * Helper function to convert ArrayBuffer to string
- * @param {ArrayBuffer} buffer - ArrayBuffer to convert
- * @return {string} Decoded string
- */
-function convertArrayBufferToString(buffer) {
-	const uint8Array = new Uint8Array(buffer)
-	let binaryString = ''
-	for (let i = 0; i < uint8Array.length; i++) {
-		binaryString += String.fromCharCode(uint8Array[i])
-	}
-	return binaryString
-}
+// Far past where an ASCII FBX says its version, in the header its first lines open. The
+// whole of a large file as one string is more than a tab has the memory for
+const HEAD_BYTES = 64 * 1024
+// "Kaydara FBX Binary  \0", two bytes more, and the version
+const BINARY_MAGIC = 'Kaydara FBX Binary'
+const BINARY_VERSION_AT = 23
+const ASCII_VERSION = /FBXVersion:\s*(\d+)/i
 
 /**
- * Check if FBX file is ASCII format
- * @param {string} text - FBX file content as string
- * @return {boolean} True if ASCII format
+ * The start of a file as text, a character for each byte, so that a place in one is the
+ * same place in the other.
+ *
+ * @param {ArrayBuffer} buffer - FBX file buffer
+ * @return {string} Its first HEAD_BYTES
  */
-function isFbxFormatASCII(text) {
-	return text.indexOf('FBX') !== -1 && text.indexOf('FBXVersion') !== -1
+function headText(buffer) {
+	return new TextDecoder('latin1').decode(new Uint8Array(buffer, 0, Math.min(buffer.byteLength, HEAD_BYTES)))
 }
 
 /**
@@ -36,43 +33,18 @@ function versionNotRead() {
 }
 
 /**
- * Get FBX version from text
- * @param {string} text - FBX file content as string
- * @return {number} FBX version number
+ * Which version an FBX file is, and whether it is binary
+ *
+ * @param {ArrayBuffer} buffer - FBX file buffer
+ * @return {{ isBinary: boolean, version: number }} The version is 0 where the file does not say
  */
-function getFbxVersion(text) {
-	const versionRegExp = /FBXVersion:\s*(\d+)/i
-	const match = text.match(versionRegExp)
-	if (match) {
-		return parseInt(match[1], 10)
+function detectFbx(buffer) {
+	const head = headText(buffer)
+	if (head.startsWith(BINARY_MAGIC)) {
+		const version = buffer.byteLength < BINARY_VERSION_AT + 4 ? 0 : new DataView(buffer).getUint32(BINARY_VERSION_AT, true)
+		return { isBinary: true, version }
 	}
-	return 0
-}
-
-/**
- * Check if FBX file is binary format
- * @param {ArrayBuffer} buffer - FBX file buffer
- * @return {boolean} True if binary format
- */
-function isFbxFormatBinary(buffer) {
-	// Binary FBX files start with specific magic bytes
-	// Check for FBX binary magic: "Kaydara FBX Binary  \0" (23 bytes)
-	if (buffer.byteLength < 23) return false
-
-	const magic = convertArrayBufferToString(buffer.slice(0, 23))
-	return magic.startsWith('Kaydara FBX Binary')
-}
-
-/**
- * Get FBX version from binary file
- * @param {ArrayBuffer} buffer - FBX file buffer
- * @return {number} FBX version number
- */
-function getFbxVersionBinary(buffer) {
-	const view = new DataView(buffer)
-	// Version is at offset 23 (after 23-byte magic)
-	if (buffer.byteLength < 27) return 0
-	return view.getUint32(23, true) // little-endian
+	return { isBinary: false, version: parseInt(head.match(ASCII_VERSION)?.[1] ?? '0', 10) }
 }
 
 /**
@@ -93,25 +65,14 @@ class FbxLoader extends BaseLoader {
 	 */
 	async loadModel(arrayBuffer, context) {
 
-		// Check FBX version first
-		let fbxVersion = 0
-		let isBinary = false
+		const { isBinary, version } = detectFbx(arrayBuffer)
+		logger.info('FBXLoader', 'Detected FBX file', { isBinary, version })
 
-		// Try to detect format and version
-		const text = convertArrayBufferToString(arrayBuffer)
-		if (isFbxFormatASCII(text)) {
-			fbxVersion = getFbxVersion(text)
-			logger.info('FBXLoader', 'Detected ASCII FBX file', { version: fbxVersion })
-		} else if (isFbxFormatBinary(arrayBuffer)) {
-			isBinary = true
-			fbxVersion = getFbxVersionBinary(arrayBuffer)
-			logger.info('FBXLoader', 'Detected binary FBX file', { version: fbxVersion })
-		}
-
-		// If version is 6.1 (6100), we need to patch the loader
-		if (fbxVersion === 6100) {
+		// An ASCII 6.1 (6100) file is patched to one the loader reads. A binary one is not:
+		// its parts are named and joined otherwise, and the loader says so by its version
+		if (!isBinary && version === 6100) {
 			logger.info('FBXLoader', 'FBX version 6.1 detected, applying compatibility patch')
-			return this.loadFbx61(arrayBuffer, context, isBinary)
+			return this.loadFbx61(arrayBuffer, context)
 		}
 
 		// For other versions, use standard loader
@@ -119,36 +80,28 @@ class FbxLoader extends BaseLoader {
 	}
 
 	/**
-	 * Load FBX 6.1 file by patching the version number
+	 * Load an ASCII FBX 6.1 file by patching the version number
 	 * @param {ArrayBuffer} arrayBuffer - File data
 	 * @param {object} context - Loading context
-	 * @param {boolean} isBinary - Whether file is binary format
 	 * @return {Promise<object>} Load result
 	 */
-	async loadFbx61(arrayBuffer, context, isBinary) {
+	async loadFbx61(arrayBuffer, context) {
 
-		logger.info('FBXLoader', 'Patching FBX 6.1 file to compatible version', { isBinary })
-
-		// Patch the version number before parsing
-		let patchedBuffer
-		if (isBinary) {
-			// For binary files, upgrade version from 6.1 (6100) to 6.4 (6400)
-			// This is the minimum version the loader supports for binary files
-			patchedBuffer = this.patchFbxVersionBinary(arrayBuffer, 6400)
-			logger.info('FBXLoader', 'Patched binary FBX version from 6100 to 6400')
-		} else {
-			// For ASCII files, upgrade version from 6.1 (6100) to 7.0 (7000)
-			// This is the minimum version the loader supports for ASCII files
-			const text = convertArrayBufferToString(arrayBuffer)
-			const patchedText = text.replace(/FBXVersion:\s*6100/gi, 'FBXVersion: 7000')
-			patchedBuffer = new TextEncoder().encode(patchedText).buffer
-			logger.info('FBXLoader', 'Patched ASCII FBX version from 6100 to 7000')
-		}
+		// From 6.1 (6100) to 7.0 (7000), the lowest version the loader reads as ASCII. In the
+		// file's own bytes, so that names outside ASCII stay as it has them
+		const found = headText(arrayBuffer).match(ASCII_VERSION)
+		const version = new TextEncoder().encode('FBXVersion: 7000')
+		const rest = new Uint8Array(arrayBuffer, found.index + found[0].length)
+		const patched = new Uint8Array(found.index + version.length + rest.length)
+		patched.set(new Uint8Array(arrayBuffer, 0, found.index))
+		patched.set(version, found.index)
+		patched.set(rest, found.index + version.length)
+		logger.info('FBXLoader', 'Patched ASCII FBX version from 6100 to 7000')
 
 		// Try to load using standard loader with patched version
 		// Note: FBX 6.1 has structural differences that may cause parsing to fail
 		try {
-			return await this.loadFbxStandard(patchedBuffer, context)
+			return await this.loadFbxStandard(patched.buffer, context)
 		} catch (error) {
 			// Already says why, in the viewer's language
 			if (isModelError(error)) {
@@ -157,7 +110,6 @@ class FbxLoader extends BaseLoader {
 			// If parsing fails, it's likely due to format incompatibility, not just version
 			logger.error('FBXLoader', 'FBX 6.1 file failed to parse after version patch', {
 				error: error.message,
-				isBinary,
 			})
 
 			// Detect specific error patterns that indicate structural incompatibility
@@ -180,22 +132,6 @@ class FbxLoader extends BaseLoader {
 
 			throw modelError(ERROR_TYPES.FORMAT, versionNotRead(), new Error(errorMessage, { cause: error }))
 		}
-	}
-
-	/**
-	 * Patch binary FBX version number
-	 * @param {ArrayBuffer} buffer - Original buffer
-	 * @param {number} newVersion - New version number to set
-	 * @return {ArrayBuffer} Patched buffer
-	 */
-	patchFbxVersionBinary(buffer, newVersion) {
-		const patched = buffer.slice(0) // Copy buffer
-		const view = new DataView(patched)
-		// Version is at offset 23
-		if (patched.byteLength >= 27) {
-			view.setUint32(23, newVersion, true) // little-endian
-		}
-		return patched
 	}
 
 	/**
@@ -406,12 +342,12 @@ class FbxLoader extends BaseLoader {
 	 *
 	 * A `blob:` or `data:` URL is an image the FBX carries itself: three's FBXLoader makes
 	 * one from a Video node's Content and loads the texture from it. It is returned as it
-	 * is; looked up by name it matched nothing, and the texture got the placeholder.
+	 * is; looked up by name it matched nothing, and the texture was taken for missing.
 	 *
 	 * @param {string} url - As the FBXLoader asked for it
 	 * @param {Map<string, string>} dataUriMap - Companion images by lowercased name
 	 * @param {File[]} additionalFiles - The companions the model was loaded with
-	 * @return {string} The URL to load
+	 * @return {?string} The URL to load, or null for a texture that was not shipped
 	 */
 	resolveTextureUrl(url, dataUriMap, additionalFiles) {
 		if (/^(blob|data):/i.test(url)) {
@@ -447,7 +383,7 @@ class FbxLoader extends BaseLoader {
 		}
 
 		logger.warn('FBXLoader', `Texture "${textureName}" not found in dependencies`)
-		return 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+		return null
 	}
 
 	async loadFbxStandard(arrayBuffer, context) {
@@ -475,8 +411,12 @@ class FbxLoader extends BaseLoader {
 		// Create loading manager to handle texture paths
 		const manager = new THREE.LoadingManager()
 
-		// Set up URL modifier to intercept texture loading
-		manager.setURLModifier((url) => this.resolveTextureUrl(url, dataUriMap, additionalFiles))
+		// Every texture goes through this, whatever its extension
+		const textures = new FbxTextureLoader(manager, (url) => this.resolveTextureUrl(url, dataUriMap, additionalFiles))
+		manager.addHandler(/^/, textures)
+		// Should three ever ask for a picture another way, a model still can't make the
+		// browser contact a host of its choosing
+		manager.setURLModifier((url) => /^(blob|data):/i.test(url) ? url : NO_TEXTURE_URL)
 
 		// Create FBX loader with the loading manager
 		this.loader = new FBXLoader(manager)
@@ -501,52 +441,9 @@ class FbxLoader extends BaseLoader {
 			throw noGeometry('FBX', 'No valid geometry found in FBX file')
 		}
 
-		// After all textures load, fix colorSpace, colors, and detect mis-assigned textures
-		if (dataUriMap.size > 0) {
-			manager.onLoad = () => {
-				logger.info('FBXLoader', 'All textures loaded, final material adjustment')
-
-				// Find the largest diffuse texture resolution
-				let maxMapRes = 0
-				object3D.traverse((child) => {
-					if (child.isMesh && child.material) {
-						const mats = Array.isArray(child.material) ? child.material : [child.material]
-						mats.forEach(mat => {
-							if (mat.map?.image) {
-								maxMapRes = Math.max(maxMapRes, mat.map.image.width)
-							}
-						})
-					}
-				})
-
-				object3D.traverse((child) => {
-					if (child.isMesh && child.material) {
-						const mats = Array.isArray(child.material) ? child.material : [child.material]
-						mats.forEach(mat => {
-							if (mat.map) {
-								mat.map.colorSpace = THREE.SRGBColorSpace
-								mat.map.needsUpdate = true
-								if (mat.color) {
-									mat.color.setRGB(1, 1, 1)
-								}
-
-								// Detect mis-assigned textures: if this diffuse map is much smaller
-								// than the largest one, it's likely a reflection/specular map.
-								// Make the material transparent so inner meshes show through.
-								const mapW = mat.map.image?.width || 0
-								if (maxMapRes > 1024 && mapW > 0 && mapW < maxMapRes * 0.5) {
-									logger.info('FBXLoader', `Transparent shell detected: ${child.name} (map ${mapW}px vs max ${maxMapRes}px)`)
-									mat.transparent = true
-									mat.opacity = 0.15
-									mat.depthWrite = false
-								}
-
-								mat.needsUpdate = true
-							}
-						})
-					}
-				})
-			}
+		await textures.dropMissing(object3D)
+		if (textures.missing.size > 0) {
+			context.missingTextures = [...textures.missing]
 		}
 
 		// When no texture dependencies resolved at all, treat the model as a clay
@@ -617,23 +514,6 @@ class FbxLoader extends BaseLoader {
 								childName: child.name || 'unnamed',
 								materialIndex: idx,
 							})
-						}
-
-						// Detect our own missing-texture placeholder (see loadFbxStandard:
-						// a 1×1 base64 PNG is substituted when a referenced texture file
-						// isn't shipped alongside the .fbx). Leaving it attached makes
-						// `final = color × placeholder` darken the whole mesh to the
-						// placeholder's single pixel. Drop the map so the material
-						// falls through to the "no map" branch below, which brightens
-						// dark base colors.
-						const mapImg = mat.map?.image
-						const isPlaceholderMap = mat.map && (
-							(mapImg?.naturalWidth === 1 && mapImg?.naturalHeight === 1)
-							|| (mapImg?.width === 1 && mapImg?.height === 1)
-						)
-						if (isPlaceholderMap) {
-							mat.map.dispose?.()
-							mat.map = null
 						}
 
 						// Set SRGBColorSpace on diffuse textures for correct brightness

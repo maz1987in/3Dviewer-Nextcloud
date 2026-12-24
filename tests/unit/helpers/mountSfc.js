@@ -49,6 +49,9 @@ function loadSfc(name, modules = {}) {
 		}
 		return ''
 	})
+	// A module loaded on use is handed in the same way, when the test gives one for it
+	script = script.replace(/\bimport\('([^']+)'\)/g, (whole, specifier) => (modules[specifier] ? `Promise.resolve(lazyModules['${specifier}'])` : whole))
+	bindings.push(['lazyModules', modules])
 	script = script.replace(/export default\s+/, 'return ')
 
 	const options = new Function(...bindings.map(([local]) => local), script)(...bindings.map(([, value]) => value))

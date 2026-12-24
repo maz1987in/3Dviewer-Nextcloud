@@ -8,13 +8,14 @@ const printers = require('../../src/printCheck/printers.js')
 const formatDuration = require('../../src/printCheck/formatDuration.js')
 const repairText = require('../../src/printCheck/repairText.js')
 
-jest.mock('@nextcloud/l10n', () => ({ translate: (_app, text, vars = {}) => text.replace(/{(\w+)}/g, (_, k) => String(vars[k])) }), { virtual: true })
+jest.mock('@nextcloud/l10n', () => ({ getCanonicalLocale: () => 'en', translate: (_app, text, vars = {}) => text.replace(/{(\w+)}/g, (_, k) => String(vars[k])) }), { virtual: true })
 
 const MODULES = {
 	'./ViewerIcon.vue': { default: { name: 'ViewerIcon', props: ['name', 'size'], template: '<i />' } },
 	'../printCheck/printers.js': printers,
 	'../printCheck/formatDuration.js': formatDuration,
 	'../printCheck/repairText.js': repairText,
+	'../utils/displayNumber.js': require('../../src/utils/displayNumber.js'),
 	'./FileUnitControl.vue': { default: { name: 'FileUnitControl', props: ['unit', 'controlId', 'selectClass'], emits: ['set'], template: '<div class="file-unit-stub" :data-key="unit.key" @click="$emit(\'set\', \'in\')" />' } },
 }
 
@@ -450,6 +451,17 @@ describe('mesh problems and repair', () => {
 		button('Save repaired 3MF next to the model').click()
 		button('Download repaired 3MF').click()
 		expect(second.events).toEqual([['repair', ['save', '3mf']], ['repair', ['download', '3mf']]])
+	})
+
+	test('offers no file of a model shared without download, and says why', () => {
+		mount(meshState({
+			problems: { state: 'done', report: report({ fixable: true }) },
+			repair: { state: 'done', progress: 1, summary: SUMMARY, after: report(), highlight: true, holeLimit: 500, downloadOff: true },
+		}))
+		expect(button('Download repaired STL')).toBeUndefined()
+		expect(document.querySelector('#print-check-repair-format')).toBeNull()
+		expect(document.body.textContent).toContain('Whoever shared this model with you turned downloading off')
+		expect(button('Undo repair')).toBeDefined()
 	})
 
 	test('while a file is made its buttons do nothing, and say they are busy', () => {

@@ -4,7 +4,8 @@
  */
 import * as THREE from 'three'
 import { STLExporter } from 'three/examples/jsm/exporters/STLExporter.js'
-import { parseInMillimetres, sendsFileAsIs, sendFormat, hasSurface, sentName } from '../../../src/utils/slicerExport.js'
+import { parseInMillimetres, sendsFileAsIs, sendFormat, hasSurface, sentName, placedOtherwise } from '../../../src/utils/slicerExport.js'
+import { rememberOwnTransform, MOVED_BY } from '../../../src/utils/viewerTransforms.js'
 import * as shown from '../../../src/utils/shownForExport.js'
 
 const passthrough = { extension: 'stl', passthroughFormats: ['stl', '3mf'], fileId: 7, unitChosen: false, millimetresPerUnit: 1 }
@@ -125,5 +126,42 @@ describe('Send to Slicer of only the parts showing', () => {
 	it('never sends the file as it is, which holds every part', () => {
 		expect(sendsFileAsIs({ ...passthrough, shownOnly: true })).toBe(false)
 		expect(sendsFileAsIs({ ...passthrough, chosen: [] })).toBe(false)
+	})
+})
+
+describe('a model placed otherwise than its file has it', () => {
+	const laidRoot = () => {
+		const root = new THREE.Group()
+		root.rotation.x = -Math.PI / 2
+		return root
+	}
+
+	it('is one turned or scaled since it was opened, not one only moved', () => {
+		const root = laidRoot()
+		expect(placedOtherwise(root, { extension: '3mf' })).toBe(false)
+		// Recorded by the gizmo, and not touched, or only moved: the slicer places it itself
+		rememberOwnTransform(root, MOVED_BY.gizmo)
+		root.position.set(5, 0, 0)
+		expect(placedOtherwise(root, { extension: '3mf' })).toBe(false)
+		root.rotation.z = Math.PI / 2
+		expect(placedOtherwise(root, { extension: '3mf' })).toBe(true)
+		root.rotation.z = 0
+		expect(placedOtherwise(root, { extension: '3mf' })).toBe(false)
+		root.scale.setScalar(2)
+		expect(placedOtherwise(root, { extension: '3mf' })).toBe(true)
+		expect(placedOtherwise(null, { extension: '3mf' })).toBe(false)
+	})
+
+	it('is one stood on another axis in Print check, where the viewer turned the file to stand', () => {
+		expect(placedOtherwise(laidRoot(), { extension: '3mf', up: 'z' })).toBe(true)
+		expect(placedOtherwise(laidRoot(), { extension: '3mf', up: 'y' })).toBe(false)
+		// An AMF opens with its own axes, so with Z up it stands as a slicer stands its file
+		expect(placedOtherwise(new THREE.Group(), { extension: 'amf', up: 'z' })).toBe(false)
+	})
+
+	it('goes as a copy, except G-code, which is always sent as it is', () => {
+		expect(sendsFileAsIs({ ...passthrough, extension: '3mf', moved: true })).toBe(false)
+		expect(sendsFileAsIs({ ...passthrough, extension: '3mf', moved: false })).toBe(true)
+		expect(sendsFileAsIs({ ...passthrough, passthroughFormats: ['gcode'], extension: 'gcode', moved: true })).toBe(true)
 	})
 })

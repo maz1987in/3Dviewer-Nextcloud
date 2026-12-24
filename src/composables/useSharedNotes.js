@@ -20,12 +20,20 @@
  * and is drawn from its answer, so the panel never shows a state the server did not accept.
  */
 
-import { ref, readonly, toRaw } from 'vue'
+import { computed, reactive, ref, readonly, toRaw } from 'vue'
 import { pointToScene, sceneToModel, toPlain } from '../utils/noteSpace.js'
 import { logger } from '../utils/logger.js'
 import { expandMentions, markerLook } from '../utils/noteReview.js'
 
 export const TEXT_SAVE_DEBOUNCE_MS = 600
+
+/**
+ * Save states of a note whose last change the server does not have: the save failed, or
+ * somebody else has deleted the note, or changed its text
+ */
+const NOT_SAVED = ['failed', 'gone', 'conflict']
+/** Those that wait for the person to choose: until then nothing is sent for the note */
+const UNDECIDED = ['gone', 'conflict']
 
 /** How long a model's notes wait for it to be ready (a scan's saved up) before they are drawn. */
 export const READY_WAIT_MS = 10000
@@ -77,13 +85,24 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 	}
 	const live = (item) => liveItems.get(toRaw(item)) ?? item
 
+	/**
+	 * @param {object} context - the api, generation, root and place an item was made with
+	 * @return {object} its itemApi entry, with how its text saves stand: the text the server
+	 *   is known to have, the one being sent, those sent whose answer has not come, which
+	 *   save is the latest, and the one sent as the page was put away
+	 */
+	const recordOf = (context) => ({ serverText: undefined, sending: null, sent: new Set(), turn: 0, saving: null, again: false, leaving: null, ...context })
+
 	const tools = { annotation, measurement }
 
 	// A note's text keeps the id of anyone it mentions; its label in the scene shows their name
 	annotation.setLabelFormatter?.((item) => expandMentions(item.text, item.meta?.mentions))
 
+	// The one note pointed at (by a link to it), whose marker is drawn though it is resolved
+	let pointedAt = null
+
 	/** Draw a note's marker as its state asks: hidden once resolved, unless resolved notes are shown. */
-	const applyLook = (kind, item) => tools[kind].setMarkerLook?.(item.id, markerLook(item, showResolved.value))
+	const applyLook = (kind, item) => tools[kind].setMarkerLook?.(item.id, markerLook(item, showResolved.value || item.id === pointedAt))
 
 	/**
 	 * Take what the server says about a note's review: its state and who resolved it, its
@@ -106,15 +125,15 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 	const isCurrent = (gen) => gen === generation
 
 	/**
-	 * The server's type for an item: the measurement tool keeps distances and angles, and
-	 * an angle is stored as a type of its own. A viewer from before angles lists only the
-	 * types it knows, so it skips an angle rather than draw it as a distance between its
-	 * first two points.
+	 * The server's type for an item: the measurement tool keeps distances, angles and
+	 * diameters, and an angle or a diameter is stored as a type of its own. A viewer from
+	 * before angles lists only the types it knows, so it skips an angle rather than draw it
+	 * as a distance between its first two points, and one from before diameters skips those.
 	 * @param {'annotation'|'measurement'} kind - the tool the item belongs to
 	 * @param {object} item - the reactive list entry
-	 * @return {'annotation'|'measurement'|'angle'} the note type
+	 * @return {'annotation'|'measurement'|'angle'|'diameter'} the note type
 	 */
-	const noteType = (kind, item) => (kind === 'measurement' && item.type === 'angle' ? 'angle' : kind)
+	const noteType = (kind, item) => (kind === 'measurement' && ['angle', 'diameter'].includes(item.type) ? item.type : kind)
 
 	/**
 	 * @param {'annotation'|'measurement'} kind - the note kind
@@ -132,6 +151,10 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 		if (item.type === 'angle') {
 			// Point, corner, point: the corner is the middle one
 			return { space: 'model', points: [toModel(item.point1), toModel(item.vertex), toModel(item.point2)] }
+		}
+		if (item.type === 'diameter') {
+			// Three points of its circle, the first two opposite each other
+			return { space: 'model', points: [toModel(item.point1), toModel(item.point2), toModel(item.point3)] }
 		}
 		return { space: 'model', points: [toModel(item.point1), toModel(item.point2)] }
 	}
@@ -164,19 +187,44 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 	 */
 	const payloadAt = (kind, item, where) => (kind === 'annotation' ? { ...where, text: item.text } : { ...where })
 
-	const setStatusAfterSave = (gen) => {
-		if (isCurrent(gen)) status.value = 'saved'
+	const listed = () => [...(annotation.annotations?.value ?? []), ...(measurement.measurements?.value ?? [])].filter((item) => !item.meta?.deleted)
+	const couldNotSave = (item) => NOT_SAVED.includes(item.meta?.saveState)
+
+	// Whether leaving now would lose a note: one that could not be saved, or one the server
+	// has yet to answer for
+	const hasUnsaved = computed(() => listed().some((item) => couldNotSave(item) || (item.meta?.saveState === 'saving' && item.meta.noteId === null)))
+
+	/**
+	 * What is said once a note is saved or gone: of all of them, so a note that could not be
+	 * saved is not hidden by the next one that could.
+	 *
+	 * @param {number} gen - the load the note belongs to
+	 */
+	const settleStatus = (gen) => {
+		if (isCurrent(gen)) {
+			status.value = listed().some(couldNotSave) ? 'error' : 'saved'
+		}
 	}
 
-	const failed = (item, title, gen) => {
-		item.meta.saveState = 'failed'
-		if (!isCurrent(gen)) return
+	const failed = (item, title, gen, { state = 'failed', message = t('threedviewer', 'Use Retry in the panel to try again.') } = {}) => {
+		item.meta.saveState = state
+		if (!isCurrent(gen)) {
+			// Its card is gone with its file, and nothing will send the text again: what was
+			// typed is said along with why, until it is dismissed, so it can be kept
+			if (UNDECIDED.includes(state)) {
+				notify({ type: 'error', title, message: `${message}\n${expandMentions(item.text, item.meta.mentions)}`, timeout: 0 })
+			}
+			return
+		}
 		status.value = 'error'
-		notify({
-			type: 'error',
-			title,
-			message: t('threedviewer', 'Use Retry in the panel to try again.'),
-		})
+		notify({ type: 'error', title, message })
+	}
+
+	const isMissing = (error) => error?.response?.status === 404
+	// The note as it is, from an edit refused because somebody else had changed its text; or null
+	const changedNote = (error) => {
+		const data = error?.response?.status === 409 ? error.response.data : null
+		return data?.code === 'note_changed' && typeof data.note?.payload?.text === 'string' ? data.note : null
 	}
 
 	const remove = async (item) => {
@@ -184,6 +232,10 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 		try {
 			await opApi.remove(item.meta.noteId)
 		} catch (error) {
+			if (isMissing(error)) {
+				// Somebody else was quicker: it is deleted, as was asked
+				return
+			}
 			logger.warn('useSharedNotes', 'Note delete failed', { error: error?.message })
 			if (!isCurrent(gen)) return
 			notify({
@@ -194,35 +246,106 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 		}
 	}
 
-	const saveText = async (item) => {
-		textTimers.delete(item.id)
-		if (item.meta.deleted || item.meta.noteId === null) {
-			return
-		}
-		const record = itemApi.get(item)
-		if (!record?.where) {
-			// Every saved note has its place recorded; converting its marker now could move it
-			logger.warn('useSharedNotes', 'Text not saved: the note has no recorded place', { noteId: item.meta.noteId })
-			return
-		}
+	// Whether a text can be sent for a note: there is one on the server, as far as is known
+	const canSend = (item) => !item.meta.deleted && item.meta.noteId !== null && !UNDECIDED.includes(item.meta.saveState)
+
+	/**
+	 * Send a note's text as it is now, with the one it started from: the last the server is
+	 * known to have. A server that has another since refuses it, and both are kept for the
+	 * person to choose from.
+	 *
+	 * @param {object} item - the reactive list entry
+	 * @param {object} record - its itemApi entry
+	 * @param {boolean} [leaving] - the page is closing
+	 */
+	const sendText = async (item, record, leaving = false) => {
 		const { api: opApi, gen, where } = record
-		if (isCurrent(gen)) status.value = 'saving'
+		const text = item.text
+		// Newer typing than a save still under way, with no time left to wait for it: whether
+		// that one was taken is not known, so neither is what this one starts from
+		const baseText = record.sending !== null && record.sending !== text ? undefined : record.serverText
+		const turn = ++record.turn
+		record.sending = text
+		record.sent.add(text)
+		if (isCurrent(gen)) {
+			status.value = 'saving'
+		}
 		try {
-			const saved = await opApi.update(item.meta.noteId, payloadAt('annotation', item, where))
+			const saved = await opApi.update(item.meta.noteId, payloadAt('annotation', item, where), { baseText, leaving })
+			// One sent after it, as the page was put away, has the last word
+			if (turn !== record.turn) {
+				return
+			}
+			record.serverText = text
+			record.sent.clear()
 			item.meta.saveState = 'saved'
 			// The names of whoever the text now mentions, for the label in the scene
 			if (isNames(saved?.mentions) && Object.keys(saved.mentions).length > 0) {
 				item.meta.mentions = { ...item.meta.mentions, ...saved.mentions }
 				annotation.refreshAnnotationLabel?.(item.id)
 			}
-			setStatusAfterSave(gen)
+			settleStatus(gen)
 		} catch (error) {
-			logger.warn('useSharedNotes', 'Note update failed', { error: error?.message })
-			if (item.meta.deleted) {
+			if (turn !== record.turn) {
 				return
 			}
-			failed(item, t('threedviewer', 'Change not saved'), gen)
+			if (item.meta.deleted) {
+				// Nothing left to save, and nothing else will say so
+				settleStatus(gen)
+				return
+			}
+			const theirs = changedNote(error)
+			if (theirs && record.sent.has(theirs.payload.text)) {
+				// Not somebody else's: an earlier save from here, whose answer never came
+				record.serverText = theirs.payload.text
+				record.sent.clear()
+				record.again = true
+				return
+			}
+			logger.warn('useSharedNotes', 'Note update failed', { error: error?.message })
+			if (theirs) {
+				record.serverText = theirs.payload.text
+				item.meta.theirs = { text: theirs.payload.text, mentions: isNames(theirs.mentions) ? theirs.mentions : {} }
+				failed(item, t('threedviewer', 'Change not saved'), gen, { state: 'conflict', message: t('threedviewer', 'Somebody else has changed this note, so your change was not saved.') })
+			} else if (isMissing(error)) {
+				failed(item, t('threedviewer', 'Change not saved'), gen, { state: 'gone', message: t('threedviewer', 'This note has been deleted, so your change was not saved.') })
+			} else {
+				failed(item, t('threedviewer', 'Change not saved'), gen)
+			}
+		} finally {
+			if (turn === record.turn) {
+				record.sending = null
+			}
 		}
+	}
+
+	// One save of a note at a time, each from what the last one left on the server: sent side
+	// by side, a person's own saves would look like somebody else's to each other
+	const saveText = (item) => {
+		clearTimeout(textTimers.get(item.id)?.timer)
+		textTimers.delete(item.id)
+		const record = itemApi.get(item)
+		if (!canSend(item)) {
+			return Promise.resolve()
+		}
+		if (!record?.where) {
+			// Every saved note has its place recorded; converting its marker now could move it
+			logger.warn('useSharedNotes', 'Text not saved: the note has no recorded place', { noteId: item.meta.noteId })
+			return Promise.resolve()
+		}
+		record.again = true
+		record.saving ??= (async () => {
+			while (record.again && canSend(item)) {
+				if (record.leaving) {
+					// The page was only hidden, not closed
+					await record.leaving
+					continue
+				}
+				record.again = false
+				await sendText(item, record)
+			}
+		})().finally(() => { record.saving = null })
+		return record.saving
 	}
 
 	const scheduleText = (item) => {
@@ -251,7 +374,7 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 		// sends the same place
 		const where = existing?.where ?? placeOf(kind, item, root)
 		if (!existing?.where) {
-			itemApi.set(item, { api: opApi, gen, root, where })
+			itemApi.set(item, recordOf({ api: opApi, gen, root, where }))
 		}
 		item.meta.saveState = 'saving'
 		if (isCurrent(gen)) status.value = 'saving'
@@ -259,10 +382,11 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 		try {
 			const note = await opApi.create(noteType(kind, item), payloadAt(kind, item, where))
 			item.meta.noteId = note.id
+			itemApi.get(item).serverText = sent ?? undefined
 			item.meta.author = note.author ?? null
 			applyReview(item, note)
 			item.meta.saveState = 'saved'
-			setStatusAfterSave(gen)
+			settleStatus(gen)
 			if (item.meta.deleted) {
 				await remove(item)
 				return
@@ -273,6 +397,7 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 		} catch (error) {
 			logger.warn('useSharedNotes', 'Note save failed', { type: noteType(kind, item), error: error?.message })
 			if (item.meta.deleted) {
+				settleStatus(gen)
 				return
 			}
 			failed(item, t('threedviewer', 'Note not saved'), gen)
@@ -287,7 +412,7 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 				// Saved later if the list says this person may edit (load()): through the file,
 				// model and place it was taken on, whatever opens or turns before then
 				const root = getModelRoot()
-				itemApi.set(item, { api, gen: generation, root, where: placeOf(kind, item, root) })
+				itemApi.set(item, recordOf({ api, gen: generation, root, where: placeOf(kind, item, root) }))
 				return
 			}
 			create(kind, item)
@@ -297,7 +422,7 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 				return
 			}
 			// Still being created: create() sends the latest text once the id arrives.
-			if (item.meta.noteId === null) {
+			if (!canSend(item)) {
 				return
 			}
 			scheduleText(item)
@@ -306,7 +431,11 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 			item.meta.deleted = true
 			clearTimeout(textTimers.get(item.id)?.timer)
 			textTimers.delete(item.id)
-			if (!canEdit.value || item.meta.noteId === null) {
+			if (!canEdit.value) {
+				return
+			}
+			if (status.value === 'error') settleStatus(generation)
+			if (item.meta.noteId === null || item.meta.saveState === 'gone') {
 				// A note still saving is removed by create() once its id comes back.
 				return
 			}
@@ -342,7 +471,7 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 		}
 		if (note.type === 'annotation') {
 			const item = track(annotation.addAnnotationFromNote(pointToScene(payload.point, payload.space, root), payload.text, meta))
-			itemApi.set(item, { api: notesApi, gen, root, where: storedAt('annotation') })
+			itemApi.set(item, recordOf({ api: notesApi, gen, root, where: storedAt('annotation'), serverText: payload.text }))
 			applyLook('annotation', item)
 			if (payload.space === 'scene' && saveState === 'saved' && root) {
 				// A migrated pre-3.6 annotation: save it back in model space, once. Uses the
@@ -358,7 +487,7 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 				pointToScene(payload.points[1], payload.space, root),
 				meta,
 			))
-			itemApi.set(item, { api: notesApi, gen, root, where: storedAt('measurement') })
+			itemApi.set(item, recordOf({ api: notesApi, gen, root, where: storedAt('measurement') }))
 			applyLook('measurement', item)
 		} else if (note.type === 'angle') {
 			const item = track(measurement.addAngleFromNote(
@@ -367,16 +496,21 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 				pointToScene(payload.points[2], payload.space, root),
 				meta,
 			))
-			itemApi.set(item, { api: notesApi, gen, root, where: storedAt('measurement') })
+			itemApi.set(item, recordOf({ api: notesApi, gen, root, where: storedAt('measurement') }))
+			applyLook('measurement', item)
+		} else if (note.type === 'diameter') {
+			const item = track(measurement.addDiameterFromNote(payload.points.map((point) => pointToScene(point, payload.space, root)), meta))
+			itemApi.set(item, recordOf({ api: notesApi, gen, root, where: storedAt('measurement') }))
 			applyLook('measurement', item)
 		}
 	}
 
 	/**
-	 * Another file is being opened: its notes go now, not when the next file's have loaded.
+	 * Another file is being opened, or the viewer is going: its notes go now, not when the next file's have loaded.
 	 * A text edit still waiting is sent to the file it was typed on; what answers for the
 	 * file being left from now on (a list still on its way, a save that fails) neither
-	 * draws on the next one nor speaks for it.
+	 * draws on the next one nor speaks for it. Only a text refused because of what somebody
+	 * else did to its note is still told of: it is kept nowhere else.
 	 *
 	 * @return {number} the generation the next notes belong to
 	 */
@@ -472,13 +606,93 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 		} else {
 			tool.deleteMeasurement(item.id, { silent: true })
 		}
+		settleStatus(generation)
 	}
 
-	/** Save pending text edits now rather than after the debounce. */
-	const flush = async () => {
-		const pending = [...textTimers.values()]
-		for (const { timer } of pending) clearTimeout(timer)
-		await Promise.all(pending.map(({ item }) => saveText(item)))
+	/**
+	 * Save a note somebody else has deleted as a new one: its place and its text now, by
+	 * whoever saves it. Its thread went with the note it was under.
+	 *
+	 * @param {'annotation'|'measurement'} kind - the tool the note belongs to
+	 * @param {object} view - the list entry, or the panel's read-only view of it
+	 * @return {Promise<void>}
+	 */
+	const saveAsNew = async (kind, view) => {
+		const item = live(view)
+		if (item.meta.saveState !== 'gone') {
+			return
+		}
+		item.meta.noteId = null
+		item.meta.author = null
+		applyReview(item, {})
+		await create(kind, item)
+	}
+
+	/**
+	 * Of two texts for one note, the person's own: it replaces what somebody else wrote,
+	 * which they have now seen.
+	 *
+	 * @param {object} view - the list entry, or the panel's read-only view of it
+	 * @return {Promise<void>}
+	 */
+	const keepMine = async (view) => {
+		const item = live(view)
+		if (item.meta.saveState !== 'conflict') {
+			return
+		}
+		item.meta.theirs = null
+		item.meta.saveState = 'saving'
+		await saveText(item)
+	}
+
+	/**
+	 * Of two texts for one note, somebody else's: it is on the server already.
+	 *
+	 * @param {object} view - the list entry, or the panel's read-only view of it
+	 */
+	const useTheirs = (view) => {
+		const item = live(view)
+		if (item.meta.saveState !== 'conflict') {
+			return
+		}
+		const { text, mentions } = item.meta.theirs
+		item.meta.theirs = null
+		item.meta.mentions = { ...item.meta.mentions, ...mentions }
+		item.meta.saveState = 'saved'
+		annotation.updateAnnotationText(item.id, text, { silent: true })
+		settleStatus(generation)
+	}
+
+	/** Send pending text edits as the page closes, in requests that outlive it. */
+	const sendWaiting = () => {
+		const waiting = [...textTimers.values()]
+		waiting.forEach(({ timer }) => clearTimeout(timer))
+		textTimers.clear()
+		// And what is under way: a page takes its open requests with it
+		const underWay = listed().map(live).filter((item) => (itemApi.get(item)?.sending ?? null) !== null)
+		for (const item of new Set([...waiting.map((pending) => pending.item), ...underWay])) {
+			const record = itemApi.get(item)
+			// A page that closes is hidden first, then put away: the text may have gone already
+			if (!canSend(item) || !record?.where || (record.leaving && record.sending === item.text)) {
+				continue
+			}
+			record.again = false
+			const sent = sendText(item, record, true).then(() => {
+				if (record.leaving === sent) {
+					record.leaving = null
+				}
+				// Refused for an earlier save from here, or typed on since: the page is still open
+				if (record.again) {
+					saveText(item)
+				}
+			})
+			record.leaving = sent
+		}
+	}
+
+	const applyLooks = (wanted = () => true) => {
+		for (const item of (annotation.annotations?.value ?? []).filter(wanted)) applyLook('annotation', item)
+		for (const item of (measurement.measurements?.value ?? []).filter(wanted)) applyLook('measurement', item)
 	}
 
 	/**
@@ -488,8 +702,34 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 	 */
 	const setShowResolved = (value) => {
 		showResolved.value = value === true
-		for (const item of annotation.annotations?.value ?? []) applyLook('annotation', item)
-		for (const item of measurement.measurements?.value ?? []) applyLook('measurement', item)
+		applyLooks()
+	}
+
+	/**
+	 * Point at one note, so its marker shows where it is even if it is resolved.
+	 *
+	 * @param {?string} id - the list entry's id; null for none
+	 */
+	const pointAt = (id) => {
+		const was = pointedAt
+		pointedAt = id
+		applyLooks((item) => item.id === was || item.id === id)
+	}
+
+	// What is being written in each note's thread, by the plain entry. Kept here because the
+	// panel, and the thread with it, goes when it is closed or another tool is turned on.
+	const threadDrafts = new WeakMap()
+	/**
+	 * @param {object} view - the list entry, or the panel's read-only view of it
+	 * @return {{text: string, editingId: ?number, editText: string}} the reply being written,
+	 *   and the one being edited, to change in place
+	 */
+	const threadDraft = (view) => {
+		const key = toRaw(live(view))
+		if (!threadDrafts.has(key)) {
+			threadDrafts.set(key, reactive({ text: '', editingId: null, editText: '' }))
+		}
+		return threadDrafts.get(key)
 	}
 
 	/** The api and generation a note's follow-ups run against: the model it was loaded or made on. */
@@ -538,8 +778,10 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 	return {
 		status: readonly(status),
 		canEdit: readonly(canEdit),
+		hasUnsaved,
 		showResolved: readonly(showResolved),
 		setShowResolved,
+		pointAt,
 		// Each resolves with whether the server accepted it; see noteReviewActions.js
 		setState: viaActions('setState', 1),
 		addReply: viaActions('addReply', 0),
@@ -547,10 +789,14 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 		removeReply: viaActions('removeReply', 0),
 		findPeople: viaActions('findPeople', 0),
 		learnMentions,
+		threadDraft,
 		load,
 		retry,
+		saveAsNew,
+		keepMine,
+		useTheirs,
 		discard,
-		flush,
+		sendWaiting,
 		placeOnModel,
 		leave,
 	}

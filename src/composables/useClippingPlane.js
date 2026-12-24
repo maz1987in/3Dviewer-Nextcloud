@@ -105,11 +105,15 @@ export function useClippingPlane() {
 		modelBounds.value.zMin = boundingBox.min.z
 		modelBounds.value.zMax = boundingBox.max.z
 
-		// If box mode is currently live, re-map the offsets onto the new bounds
-		// so loading a different model doesn't leave the old slab thresholds
+		// If the cut is currently live, re-map its sliders onto the new bounds
+		// so loading a different model doesn't leave the old thresholds
 		// pointing at stale world-space coordinates.
-		if (isActive.value && mode.value === 'box') {
-			updateBoxPlaneConstants()
+		if (isActive.value) {
+			if (mode.value === 'box') {
+				updateBoxPlaneConstants()
+			} else {
+				updateCutPlane()
+			}
 		}
 	}
 
@@ -202,6 +206,16 @@ export function useClippingPlane() {
 		boxPlanes.value[5].set(new Vector3(0, 0, -1), zMaxThresh)
 	}
 
+	/** Put the plane-mode plane where its axis, slider and side say, within the current bounds. */
+	function updateCutPlane() {
+		const normal = AXIS_NORMALS[axis.value].clone()
+		if (flipped.value) normal.negate()
+		const constant = getConstant()
+		// Plane equation: normal · point + constant = 0
+		// Negate constant because Three.js Plane uses opposite sign convention
+		plane.value.set(normal, flipped.value ? constant : -constant)
+	}
+
 	/**
 	 * Apply the current clipping state to the renderer.
 	 * Branches on `mode`: plane mode sets a single plane; box mode sets all 6.
@@ -210,12 +224,7 @@ export function useClippingPlane() {
 		if (!rendererRef.value || !plane.value) return
 
 		if (mode.value === 'plane') {
-			const normal = AXIS_NORMALS[axis.value].clone()
-			if (flipped.value) normal.negate()
-			const constant = getConstant()
-			// Plane equation: normal · point + constant = 0
-			// Negate constant because Three.js Plane uses opposite sign convention
-			plane.value.set(normal, flipped.value ? constant : -constant)
+			updateCutPlane()
 
 			if (isActive.value) {
 				rendererRef.value.clippingPlanes = [plane.value]

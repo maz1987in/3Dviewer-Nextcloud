@@ -26,6 +26,14 @@ describe('the viewer and VR', () => {
 		expect(toggleVR).toMatch(/webxr\.enterVR\(renderer\.value, \{[^}]*camera: camera\.camera\.value,/)
 	})
 
+	it('gives VR the scene, the open model once it has loaded, its unit, and the grid and axes, to put it in front of the person', () => {
+		const view = toggleVR.slice(toggleVR.indexOf('view: {'), toggleVR.indexOf('onEnd:'))
+		expect(view).toMatch(/scene: scene\.value,/)
+		expect(view).toMatch(/model: \(\) => isLoading\.value \? null : modelRoot\.value,/)
+		expect(view).toMatch(/millimetresPerUnit: \(\) => modelMillimetresPerUnit\.value,/)
+		expect(view).toMatch(/guides: \(\) => \[grid\.value, axes\.value\],/)
+	})
+
 	it('fits the canvas to its container again after VR, as View in AR does', () => {
 		const onEnd = toggleVR.slice(toggleVR.indexOf('onEnd:'), toggleVR.indexOf('if (ok && unmounted)'))
 		expect(onEnd).toMatch(/onWindowResize\(\)/)

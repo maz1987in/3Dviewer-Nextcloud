@@ -50,7 +50,7 @@ describe('the slicer dialog', () => {
 	test('takes the parts chosen, never sends the file as it is for them, and writes only them', () => {
 		expect(SLICER).toMatch(/chosenParts: \{\s*type: Array,\s*default: null,\s*\}/)
 		expect(SLICER).toContain('chosen: props.chosenParts,')
-		expect(SLICER).toContain("(await import('../utils/shownForExport.js')).exportScope({ shown: props.shownOnly, chosen: props.chosenParts && toRaw(props.chosenParts).map((node) => toRaw(node)) })")
+		expect(SLICER).toContain("(await import('../utils/shownForExport.js')).exportScope({ shown: props.shownOnly, chosen: props.chosenParts && toRaw(props.chosenParts).map((node) => toRaw(node)), drafting: false })")
 	})
 })
 
@@ -65,7 +65,7 @@ describe('the viewer\'s export of each part to its own file', () => {
 
 	test('writes them with the format\'s own export, one part chosen at a time, downloaded as one ZIP or each saved', () => {
 		expect(handleExport).toContain("const { writePartsEach, eachPartPercentage } = await import('../utils/eachPartExport.js')")
-		expect(handleExport).toContain('await writePartsEach(exportComposable, modelRoot.value, eachParts, { format, base: baseFilename, millimetresPerUnit: modelMillimetresPerUnit.value, shownOnly: onlyShown, onFile, onProgress })')
+		expect(handleExport).toContain('await writePartsEach(exportComposable, modelRoot.value, eachParts, { format, base: baseFilename, millimetresPerUnit: modelMillimetresPerUnit.value, up: exportUp.value, shownOnly: onlyShown, onFile, onProgress })')
 		// One file left of the set is "1 file"
 		expect(handleExport).toContain("n('threedviewer', 'Saved {count} file next to the model', 'Saved {count} files next to the model', savedFiles, { count: savedFiles })")
 		expect(handleExport).toContain("n('threedviewer', 'Model exported as {name} ({count} file)', 'Model exported as {name} ({count} files)', count, { name, count })")

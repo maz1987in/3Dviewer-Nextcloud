@@ -132,6 +132,20 @@ export function noGeometry(format, cause) {
 }
 
 /**
+ * A drawing has nothing but sheets laid out for printing, and none of them can be shown.
+ *
+ * @param {number} count - How many
+ * @return {Error}
+ */
+export function onlySheets(count) {
+	return modelError(
+		ERROR_TYPES.EMPTY,
+		t('threedviewer', 'This drawing has no model to show, only sheets laid out for printing, which can\'t be shown here.'),
+		`Only sheets laid out for printing, which can't be shown (${count})`,
+	)
+}
+
+/**
  * The file is not what its name says, or breaks part-way.
  *
  * @param {string} format - The format's name, as people know it

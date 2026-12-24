@@ -11,7 +11,9 @@ use OCA\ThreeDViewer\Service\ZipEntryReader;
  *
  * Objects, the objects they are put together from, where the plate has them, and their
  * colours. Textures and beam lattices are left to the browser, and so is a file sliced
- * for the printer, which shows its toolpath rather than its model.
+ * for the printer, which shows its toolpath rather than its model. A slicer's project is
+ * too: the colours of its filaments and which volumes are no parts are in the slicer's own
+ * settings, which only the browser reads (slicerProject.js).
  *
  * @psalm-type ModelObject = array{triangles: string, colors: ?string, components: list<array{string, list<float>}>}
  */
@@ -33,6 +35,14 @@ final class ThreeMfReader
 
     private const MAIN_MODEL = '3D/3dmodel.model';
     private const ROOT_MODEL = '#^3D/[^/]*\.model$#';
+
+    /** Where Bambu Studio and OrcaSlicer, and PrusaSlicer, keep theirs: as in slicerProject.js. */
+    private const SLICER_SETTINGS = [
+        'Metadata/model_settings.config',
+        'Metadata/project_settings.config',
+        'Metadata/Slic3r_PE_model.config',
+        'Metadata/Slic3r_PE.config',
+    ];
 
     /** @var array<string, ModelObject> By part and id */
     private array $objects = [];
@@ -62,7 +72,11 @@ final class ThreeMfReader
 
     private function mesh(): ?Mesh
     {
-        $roots = array_values(array_filter($this->zip->names(), static fn (string $name): bool => preg_match(self::ROOT_MODEL, $name) === 1));
+        $names = $this->zip->names();
+        if (array_intersect(self::SLICER_SETTINGS, $names) !== []) {
+            return null;
+        }
+        $roots = array_values(array_filter($names, static fn (string $name): bool => preg_match(self::ROOT_MODEL, $name) === 1));
         $root = in_array(self::MAIN_MODEL, $roots, true) ? self::MAIN_MODEL : ($roots[0] ?? null);
         if ($root === null || ($root !== self::MAIN_MODEL && count($roots) > 1)) {
             return null;

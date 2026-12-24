@@ -19,6 +19,7 @@ function info(overrides = {}) {
 		size: 2048,
 		etag: 'etag-1',
 		canEdit: true,
+		companions: 'any',
 		stats: null,
 		settings: { unit: null, up: null },
 		notes: { count: 0, firstId: null },
@@ -107,6 +108,27 @@ describe('loadTabState', () => {
 
 		expect(state).toMatchObject({ phase: 'ready', stats: STATS, incomplete: true })
 		expect(deps.uploadModelStats).not.toHaveBeenCalled()
+	})
+
+	// They count for whoever opened the tab, and are stored only for people who see them too
+	it.each([
+		['a.obj', 'none', 0],
+		['a.obj', 'folder', 1],
+		['a.scad', 'folder', 0],
+		['a.scad', 'any', 1],
+	])('shows the numbers of %s measured with files it names, reaching %s, and stores them %i times', async (name, companions, times) => {
+		const deps = setup({ model: info({ companions }), measured: { status: 'measured', stats: STATS, complete: true, companions: true } })
+
+		expect(await loadTabState({ ...FILE, name }, deps)).toMatchObject({ phase: 'ready', stats: STATS, source: 'measured' })
+		expect(deps.uploadModelStats).toHaveBeenCalledTimes(times)
+	})
+
+	it('stores the numbers of a model that names no files, whatever they could reach', async () => {
+		const deps = setup({ model: info({ companions: 'none' }), measured: { status: 'measured', stats: STATS, complete: true, companions: false } })
+
+		await loadTabState(FILE, deps)
+
+		expect(deps.uploadModelStats).toHaveBeenCalledTimes(1)
 	})
 
 	it('measures again once when the file changed while it was measured, and never shows the old version\'s numbers', async () => {

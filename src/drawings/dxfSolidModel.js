@@ -9,12 +9,16 @@
  * meshes, or wires in space. This reads those with their heights, through the blocks they
  * are placed by, as the same lines and triangles.
  *
- * Text, hatches and dimensions are left out: they lie in a drawing, and a file that has them
- * and no surfaces is drawn as one (`isModel`).
+ * Text, hatches and dimensions are given with the plane each is in, to be laid out there
+ * (draftingInSpace.js). A file that has them and no surfaces is drawn as a drawing (`isModel`).
  */
 
 import { Matrix4, Vector3 } from 'three'
 import { OcsBasis } from 'dxf-viewer/src/math/Ocs.js'
+import { inItsPlane } from './draftingInSpace.js'
+import { NOTHING } from './dxfConventions.js'
+import { alongSpline } from './splines.js'
+import { hasWidth } from './widePolyline.js'
 
 /** Entities that only a drawing holds. */
 const DRAFTING = new Set(['TEXT', 'MTEXT', 'DIMENSION', 'HATCH', 'ATTRIB', 'ATTDEF'])
@@ -25,9 +29,6 @@ const FLAT_SHARE = 1e-3
 /** Segments of a full circle, and the fewest of any arc. */
 const CIRCLE_SEGMENTS = 64
 const ARC_SEGMENTS = 4
-
-/** Points drawn for each span of a spline. */
-const SPLINE_STEPS = 8
 
 /** Blocks within blocks that are followed. */
 const MAX_DEPTH = 16
@@ -112,59 +113,21 @@ function bulged(vertices, closed, z) {
 }
 
 /**
- * A point of a B-spline, by de Boor's algorithm.
- *
- * @param {object} spline - The SPLINE entity
- * @param {number} span - The knot span the parameter is in
- * @param {number} u - The parameter
- * @return {Vector3} The point
+ * @param {object} entity - A polyline in a plane
+ * @param {{lines: Vector3[][], frame: ?Matrix4}} shape - Its line
+ * @return {object} That, and the area it covers when it has a width
  */
-function splinePoint(spline, span, u) {
-	const degree = spline.degreeOfSplineCurve
-	const knots = spline.knotValues
-	const d = Array.from({ length: degree + 1 }, (_, i) => point(spline.controlPoints[span - degree + i]))
-	for (let r = 1; r <= degree; r++) {
-		for (let j = degree; j >= r; j--) {
-			const low = knots[span - degree + j]
-			const width = knots[j + 1 + span - r] - low
-			d[j].lerpVectors(d[j - 1], d[j], width > 0 ? (u - low) / width : 0)
-		}
-	}
-	return d[degree]
-}
-
-/**
- * @param {object} spline - A SPLINE entity
- * @return {Vector3[]} Points along it: its curve, or its fit points when it has no more
- */
-function alongSpline(spline) {
-	const degree = spline.degreeOfSplineCurve
-	const controls = spline.controlPoints ?? []
-	const knots = spline.knotValues ?? []
-	if (!(degree >= 1) || controls.length <= degree || knots.length < controls.length + degree + 1) {
-		const through = spline.fitPoints ?? controls
-		return through.map((p) => point(p))
-	}
-	const points = []
-	for (let span = degree; span < controls.length; span++) {
-		const from = knots[span]
-		const to = knots[span + 1]
-		if (!(to > from)) {
-			continue
-		}
-		for (let i = points.length ? 1 : 0; i <= SPLINE_STEPS; i++) {
-			points.push(splinePoint(spline, span, from + (to - from) * i / SPLINE_STEPS))
-		}
-	}
-	return points
+function withArea(entity, shape) {
+	return hasWidth(entity) ? { ...shape, laid: inItsPlane(entity, shape.frame) } : shape
 }
 
 /**
  * What one entity draws, in its own coordinates.
  *
  * @param {object} entity - The entity
- * @return {{lines?: Vector3[][], faces?: Vector3[][], frame?: ?Matrix4}} Runs of points,
- *   faces of three or four corners, and the frame both are in
+ * @return {{lines?: Vector3[][], faces?: Vector3[][], points?: Vector3[], frame?: ?Matrix4, laid?: ?object}} Runs
+ *   of points, faces of three or four corners, single points, and the frame all are in; or
+ *   what is to be laid out in a plane, and that plane
  */
 function shapeOf(entity) {
 	switch (entity.type) {
@@ -189,7 +152,7 @@ function shapeOf(entity) {
 	case 'SPLINE':
 		return { lines: [alongSpline(entity)] }
 	case 'LWPOLYLINE':
-		return { lines: [bulged(entity.vertices ?? [], entity.shape, entity.elevation ?? 0)], frame: frameOf(entity.extrusionDirection) }
+		return withArea(entity, { lines: [bulged(entity.vertices ?? [], entity.shape, entity.elevation ?? 0)], frame: frameOf(entity.extrusionDirection) })
 	case 'POLYLINE':
 		return polyline(entity)
 	case '3DFACE':
@@ -200,6 +163,14 @@ function shapeOf(entity) {
 		const [a, b, c, d] = entity.points
 		return { faces: [[a, b, d ?? c, c].map((p) => point(p))], frame: frameOf(entity.extrusionDirection) }
 	}
+	case 'POINT':
+		return { points: [point(entity.position)] }
+	case 'TEXT':
+	case 'MTEXT':
+	case 'ATTRIB':
+	case 'HATCH':
+	case 'DIMENSION':
+		return { laid: inItsPlane(entity, frameOf(entity.extrusionDirection)) }
 	default:
 		return {}
 	}
@@ -230,7 +201,7 @@ function polyline(entity) {
 		const points = drawn.map((v) => point(v))
 		return { lines: [entity.shape && points.length > 1 ? [...points, points[0]] : points] }
 	}
-	return { lines: [bulged(drawn, entity.shape, entity.elevation ?? drawn[0]?.z ?? 0)], frame: frameOf(entity.extrusionDirection) }
+	return withArea(entity, { lines: [bulged(drawn, entity.shape, entity.elevation ?? drawn[0]?.z ?? 0)], frame: frameOf(entity.extrusionDirection) })
 }
 
 /**
@@ -272,6 +243,26 @@ function placementOf(insert, origin) {
 }
 
 /**
+ * A dimension's block, as an insert of it. It is in the dimension's own frame, at the height
+ * of its text unless it has heights itself.
+ *
+ * @param {object} dimension - The DIMENSION entity
+ * @param {object} block - Its block
+ * @return {object} The insert
+ */
+function insertOf(dimension, block) {
+	const raised = (block.entities ?? []).some(({ position, startPoint, center, vertices = [], points = [] }) => [position, startPoint, center, ...vertices, ...points].some((p) => p?.z))
+	return {
+		...dimension,
+		type: 'INSERT',
+		name: block.name,
+		position: { x: 0, y: 0, z: raised ? 0 : dimension.middleOfText?.z ?? 0 },
+		rotation: 0,
+		drafting: true,
+	}
+}
+
+/**
  * @param {object} entity - An entity
  * @param {?object} layer - The layer it is on
  * @param {?{color: number}} from - The insert of the block it is in
@@ -285,31 +276,49 @@ function colorOf(entity, layer, from) {
 }
 
 /**
- * The lines and triangles of a DXF file, with their heights.
+ * The points, lines and triangles of a DXF file, with their heights, and its text, hatches
+ * and dimensions.
  *
  * @param {object} dxf - The parsed file
- * @yields {{type: 'POLYLINE'|'TRIANGLE', layer: string, color: number, vertices: number[][]}}
- *   As dxf-viewer's SceneReader yields a drawing's, with three coordinates each
+ * @yields {{type: 'POINT'|'POLYLINE'|'TRIANGLE', layer: string, color: number, vertices: number[][], drafting: (boolean|undefined)}}
+ *   As dxf-viewer's SceneReader yields a drawing's, with three coordinates each; `drafting`
+ *   for those that are of a dimension or a leader. And of type `DRAFTING`, what is still to
+ *   be laid out: an `entity`, and the `plane` it is in
  */
 export function* readModel(dxf) {
 	const layers = dxf.tables?.layer?.layers ?? {}
+	const pointsShown = dxf.header?.$PDMODE !== NOTHING
 	const blocks = new Map(Object.values(dxf.blocks ?? {}).map((block) => [block.name, block]))
+	const inserts = new Map([dxf, ...blocks.values()].flatMap(({ entities }) => entities ?? []).filter(({ type }) => type === 'INSERT').map((insert) => [insert.handle, insert]))
+	const layerOf = (entity, from) => {
+		const own = entity.layer ?? '0'
+		return own === '0' && from ? from.layer : own
+	}
 	let drawn = 0
 
 	/**
 	 * @param {object[]} entities - Entities of the file or of a block
 	 * @param {?Matrix4} matrix - Where the block is
-	 * @param {?{layer: string, color: number}} from - What the insert gives the block's own
+	 * @param {?{layer: string, color: number, drafting: ?boolean}} within - What the insert gives the block's own
 	 * @param {number} depth - How many blocks it is inside
 	 */
-	function* walk(entities, matrix, from, depth) {
-		for (const entity of entities ?? []) {
+	function* walk(entities, matrix, within, depth) {
+		for (const listed of entities ?? []) {
+			const drawnAs = listed.type === 'DIMENSION' && blocks.get(listed.block)
+			const entity = drawnAs ? insertOf(listed, drawnAs) : listed
+			let from = within
+			// A block's attribute is beside the insert that it is of
+			const insert = entity.type === 'ATTRIB' && inserts.get(entity.ownerHandle)
+			if (insert) {
+				const on = layerOf(insert, within)
+				from = { ...within, layer: on, color: colorOf(insert, layers[on], within) }
+			}
 			// What is on layer 0 of a block takes the layer of the insert
-			const own = entity.layer ?? '0'
-			const layer = own === '0' && from ? from.layer : own
+			const layer = layerOf(entity, from)
 			if (entity.hidden || entity.inPaperSpace || layers[layer]?.frozen) {
 				continue
 			}
+			const drafting = entity.drafting || from?.drafting
 			const color = colorOf(entity, layers[layer], from)
 			if (entity.type === 'INSERT') {
 				const block = blocks.get(entity.name)
@@ -317,7 +326,7 @@ export function* readModel(dxf) {
 					continue
 				}
 				const placement = placementOf(entity, block.position)
-				yield* walk(block.entities, matrix ? matrix.clone().multiply(placement) : placement, { layer, color }, depth + 1)
+				yield* walk(block.entities, matrix ? matrix.clone().multiply(placement) : placement, { layer, color, drafting }, depth + 1)
 				continue
 			}
 			let shape
@@ -337,13 +346,22 @@ export function* readModel(dxf) {
 				}
 				return v.toArray()
 			}
+			if (shape.laid) {
+				const { entity: flat, plane } = shape.laid
+				yield { type: 'DRAFTING', layer, color, entity: flat, plane: matrix ? matrix.clone().multiply(plane) : plane }
+				drawn++
+			}
 			const usable = (vertices) => vertices.every((v) => v.every(Number.isFinite))
 			for (const line of shape.lines ?? []) {
 				const vertices = line.map(place)
 				if (vertices.length > 1 && usable(vertices)) {
-					yield { type: 'POLYLINE', layer, color, vertices }
+					yield { type: 'POLYLINE', layer, color, vertices, drafting }
 					drawn++
 				}
+			}
+			for (const vertices of (pointsShown ? shape.points ?? [] : []).map((p) => [place(p)]).filter(usable)) {
+				yield { type: 'POINT', layer, color, vertices }
+				drawn++
 			}
 			for (const face of shape.faces ?? []) {
 				const corners = face.map(place)
@@ -351,7 +369,7 @@ export function* readModel(dxf) {
 					const vertices = [corners[0], corners[i - 1], corners[i]]
 					// A triangle is written as a face whose last two corners are one
 					if (usable(vertices) && String(vertices[1]) !== String(vertices[2]) && String(vertices[0]) !== String(vertices[2])) {
-						yield { type: 'TRIANGLE', layer, color, vertices }
+						yield { type: 'TRIANGLE', layer, color, vertices, drafting }
 						drawn++
 					}
 				}
@@ -365,12 +383,19 @@ export function* readModel(dxf) {
 }
 
 /**
+ * @param {object[]} primitives - What a file holds (`readModel`)
+ * @return {object[]} The lines and triangles of the model itself: a dimension or a leader is
+ *   no part of it, and points alone are a survey's
+ */
+export const shapeIn = (primitives) => primitives.filter(({ type, drafting }) => !drafting && (type === 'TRIANGLE' || type === 'POLYLINE'))
+
+/**
  * Whether a file holds a model in space rather than a drawing: surfaces that aren't flat,
  * or only lines and these not flat. Drafts often carry a stray height (a line snapped to
  * something above, spot heights of a survey), and drawn as a model would lose their text.
  *
  * @param {object} dxf - The parsed file
- * @param {object[]} primitives - Its lines and triangles (`readModel`)
+ * @param {object[]} primitives - What it holds (`readModel`)
  * @return {boolean} True for a model
  */
 export function isModel(dxf, primitives) {
@@ -387,9 +412,10 @@ export function isModel(dxf, primitives) {
 		}
 		return high[2] - low[2] > FLAT_SHARE * Math.max(high[0] - low[0], high[1] - low[1], high[2] - low[2])
 	}
-	if (spread(primitives.filter(({ type }) => type === 'TRIANGLE'))) {
+	const solid = shapeIn(primitives)
+	if (spread(solid.filter(({ type }) => type === 'TRIANGLE'))) {
 		return true
 	}
 	const entities = [...dxf.entities, ...Object.values(dxf.blocks ?? {}).flatMap((block) => block.entities ?? [])]
-	return !entities.some(({ type }) => DRAFTING.has(type)) && spread(primitives)
+	return !entities.some(({ type }) => DRAFTING.has(type)) && spread(solid)
 }

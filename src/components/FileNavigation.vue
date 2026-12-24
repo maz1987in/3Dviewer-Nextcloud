@@ -49,7 +49,7 @@
 </template>
 
 <script>
-import { NcAppNavigation, NcAppNavigationItem, NcEmptyContent } from '@nextcloud/vue'
+import { NcAppNavigation, NcAppNavigationItem, NcEmptyContent, useIsMobile } from '@nextcloud/vue'
 
 import FolderIcon from 'vue-material-design-icons/Folder.vue'
 import FileIcon from 'vue-material-design-icons/File.vue'
@@ -63,8 +63,13 @@ import ViewDashboardIcon from 'vue-material-design-icons/ViewDashboard.vue'
 
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import axios from '@nextcloud/axios'
+// eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
+import { emit as emitNextcloud } from '@nextcloud/event-bus'
 import { generateUrl } from '@nextcloud/router'
 import { pushAll } from '../utils/arrayHelpers.js'
+
+/** Going from view to view asks for a refresh this often at most, in milliseconds. */
+const REFRESH_INTERVAL = 5 * 60 * 1000
 
 export default {
 	name: 'FileNavigation',
@@ -94,18 +99,26 @@ export default {
 			default: null,
 		},
 	},
-	emits: ['navigate-all', 'navigate-viewer', 'open-sample'],
+	emits: ['navigate-all', 'navigate-viewer', 'open-sample', 'list-refreshed'],
+
+	setup() {
+		// Below this width Nextcloud lays the navigation over the page
+		return { navigationCovers: useIsMobile() }
+	},
 
 	data() {
 		return {
 			currentSort: this.defaultSort,
 			loading: false,
 			folderItems: [],
+			homeFiles: [], // The models of the home folder itself, which are in none of the folders
 			typeItems: [],
 			dateItems: [],
 			favoriteFiles: [],
 			indexing: false,
 			indexTriggered: false,
+			refreshing: false,
+			refreshedAt: 0,
 		}
 	},
 
@@ -124,7 +137,7 @@ export default {
 			case 'viewer':
 				return false // Viewer mode doesn't show file list
 			case 'folders':
-				return this.folderItems.length === 0
+				return this.folderItems.length === 0 && this.homeFiles.length === 0
 			case 'type':
 				return this.typeItems.length === 0
 			case 'date':
@@ -142,14 +155,8 @@ export default {
 		if (this.currentSort !== 'viewer') {
 			await this.loadFiles()
 			// Emit initial navigation with folder/type/date structure
-			// Don't include files for folders/type/date modes - show structure first
-			this.$emit('navigate-all', {
-				sort: this.currentSort,
-				folders: this.currentSort === 'folders' ? this.folderItems : null,
-				types: this.currentSort === 'type' ? this.typeItems : null,
-				dates: this.currentSort === 'date' ? this.dateItems : null,
-				files: this.currentSort === 'favorites' ? this.favoriteFiles : [], // Empty for folders/type/date, only files for favorites
-			})
+			this.$emit('navigate-all', this.listing(this.currentSort))
+			this.refresh()
 		}
 	},
 
@@ -157,23 +164,55 @@ export default {
 		async loadFiles() {
 			this.loading = true
 			try {
-				const url = generateUrl('/apps/threedviewer/api/files/list')
-				const response = await axios.get(url, {
-					params: {
-						sort: this.currentSort,
-					},
-				})
+				this.updateDataFromResponse(await this.readList(this.currentSort))
 
-				this.updateDataFromResponse(response.data)
-
-				// If no files found and we haven't triggered indexing yet, trigger it automatically
-				if (this.hasNoFiles && !this.indexTriggered && !this.indexing) {
+				// If no files found and we haven't triggered indexing yet, trigger it automatically.
+				// No favorites says nothing about the index: most people have starred no model.
+				if (this.hasNoFiles && this.currentSort !== 'favorites' && !this.indexTriggered && !this.indexing) {
 					await this.triggerIndexing()
 				}
 			} catch (error) {
 				console.error('Failed to load files:', error)
 			} finally {
 				this.loading = false
+			}
+		},
+
+		async readList(sort) {
+			const response = await axios.get(generateUrl('/apps/threedviewer/api/files/list'), {
+				params: {
+					sort,
+					...(sort === 'folders' ? { home: 1 } : {}),
+				},
+			})
+			return response.data
+		},
+
+		/**
+		 * Have the server look for what changed without this user's doing: a colleague's
+		 * files in a shared folder, a new share. The list it had is on screen meanwhile, and
+		 * is read again only when it is another now.
+		 */
+		async refresh() {
+			if (this.refreshing || Date.now() - this.refreshedAt < REFRESH_INTERVAL) {
+				return
+			}
+
+			this.refreshing = true
+			const sort = this.currentSort
+			try {
+				const { data } = await axios.post(generateUrl('/apps/threedviewer/api/files/index'), { onlyChanges: true })
+				this.refreshedAt = Date.now()
+				if (data?.changed) {
+					// Of the view the person is in by now, or was in before opening a model
+					const shown = this.currentSort === 'viewer' ? sort : this.currentSort
+					this.updateDataFromResponse(await this.readList(shown), shown)
+					this.$emit('list-refreshed', this.listing(shown))
+				}
+			} catch (error) {
+				console.error('Failed to refresh the list of files:', error)
+			} finally {
+				this.refreshing = false
 			}
 		},
 
@@ -188,6 +227,7 @@ export default {
 			try {
 				const url = generateUrl('/apps/threedviewer/api/files/index')
 				await axios.post(url)
+				this.refreshedAt = Date.now()
 
 				// Reload files after indexing
 				await this.loadFiles()
@@ -200,13 +240,14 @@ export default {
 			}
 		},
 
-		updateDataFromResponse(data) {
-			switch (this.currentSort) {
+		updateDataFromResponse(data, sort = this.currentSort) {
+			switch (sort) {
 			case 'viewer':
 				// Viewer mode doesn't load files
 				break
 			case 'folders':
-				this.folderItems = Array.isArray(data) ? data : []
+				this.folderItems = Array.isArray(data?.folders) ? data.folders : []
+				this.homeFiles = Array.isArray(data?.files) ? data.files : []
 				break
 			case 'type':
 				this.typeItems = Array.isArray(data) ? data : []
@@ -237,6 +278,12 @@ export default {
 				event.stopPropagation()
 			}
 
+			// Laid over the page, the navigation hides the list just asked for. Nextcloud closes
+			// it for entries that are links, which these are not; now, not once the list is in
+			if (this.navigationCovers) {
+				emitNextcloud('toggle-navigation', { open: false })
+			}
+
 			// Always allow switching to viewer mode, even if already in viewer mode
 			// This allows users to return to viewer from file browser
 			if (mode === 'viewer') {
@@ -255,6 +302,7 @@ export default {
 			if (this.restoreSortState && this.restoreSortState(mode)) {
 				this.currentSort = mode
 				this.saveSortPreference(mode)
+				this.refresh()
 				return
 			}
 
@@ -265,20 +313,29 @@ export default {
 			await this.loadFiles()
 
 			// Emit navigation event with folder/type/date structure for main content
-			// Don't include files for folders/type/date modes - show structure first
-			this.$emit('navigate-all', {
-				sort: mode,
-				folders: mode === 'folders' ? this.folderItems : null,
-				types: mode === 'type' ? this.typeItems : null,
-				dates: mode === 'date' ? this.dateItems : null,
-				files: mode === 'favorites' ? this.favoriteFiles : [], // Empty for folders/type/date, only files for favorites
-			})
+			this.$emit('navigate-all', this.listing(mode))
+			this.refresh()
+		},
+
+		/**
+		 * What the main content shows for a sort mode: the structure first. Files only
+		 * where they are in no part of it: favorites, and those of the home folder itself.
+		 * @param {string} sort - the sort mode
+		 */
+		listing(sort) {
+			return {
+				sort,
+				folders: sort === 'folders' ? this.folderItems : null,
+				types: sort === 'type' ? this.typeItems : null,
+				dates: sort === 'date' ? this.dateItems : null,
+				files: { favorites: this.favoriteFiles, folders: this.homeFiles }[sort] ?? [],
+			}
 		},
 
 		getAllFilesForSort(sort) {
 			switch (sort) {
 			case 'folders':
-				return this.getAllFilesFromFolders(this.folderItems)
+				return [...this.homeFiles, ...this.getAllFilesFromFolders(this.folderItems)]
 			case 'type':
 				return this.typeItems.flatMap(type => type.files || [])
 			case 'date':

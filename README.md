@@ -1,6 +1,6 @@
 # 3D Viewer for Nextcloud
 
-[![Version](https://img.shields.io/badge/version-3.27.1-blue)](https://github.com/maz1987in/3Dviewer-Nextcloud/releases)
+[![Version](https://img.shields.io/badge/version-3.28.0-blue)](https://github.com/maz1987in/3Dviewer-Nextcloud/releases)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-orange)](LICENSE)
 [![Nextcloud](https://img.shields.io/badge/Nextcloud-31--36-0082c9)](https://nextcloud.com)
 [![Update nextcloud/ocp](https://github.com/maz1987in/3Dviewer-Nextcloud/actions/workflows/update-nextcloud-ocp-matrix.yml/badge.svg)](https://github.com/maz1987in/3Dviewer-Nextcloud/actions/workflows/update-nextcloud-ocp-matrix.yml)
@@ -91,25 +91,25 @@ A comprehensive 3D model viewer application for Nextcloud that supports multiple
 
 - **Thumbnails in Files** - Models get a thumbnail while you browse a folder, without being opened. Your browser renders them in the background, one file at a time, within per-user limits on file size, time and download per folder. A thumbnail is kept per file version and shown to everyone who can see the file, including share recipients and public links. G-code, 3MF and FreeCAD files that carry their own picture show it at once, and the server draws STL files, most GLB models with their textures, OBJ models in the colours and textures of their MTL file, and simple PLY and 3MF models itself, so they have one in the mobile apps too
 - **3D tab in Files** - Open a model's details in the Files sidebar and the 3D tab shows its size in the file's own unit (and says when the unit is a guess), triangles, vertices, parts, materials, textures, notes and an Open in 3D Viewer button. The numbers are measured in your browser, within your size and time limits, and, when you can edit the file, kept per file version for everyone who can open it
-- **Multi-Format Support** - 48 extensions across 34 formats: GLB, GLTF, OBJ (+MTL), STL, PLY, FBX, 3MF, 3DS, DAE, X3D, VRML, OFF, AMF, USDZ (phone captures and AR models), USD (`.usd`, `.usda`, `.usdc`, with the layers and textures beside them), 3DM (Rhino), BIM (dotbim), IFC, STEP, IGES, BREP, FCSTD (FreeCAD), G-code (`.gcode`, `.bgcode`, `.gco`, `.nc`, `.acode`, `.g`, `.gx`, `.g3drem`, `.makerbot`, `.thing`), DXF and DWG drawings, OpenSCAD designs (`.scad`), the scan formats LAS, LAZ, E57, PCD and XYZ, and the Gaussian splat formats SPLAT and SPZ (and splat PLY)
+- **Multi-Format Support** - 50 extensions across 36 formats: GLB, GLTF, OBJ (+MTL), STL, PLY, FBX, 3MF, 3DS, DAE, X3D, VRML, OFF, AMF, USDZ (phone captures and AR models), USD (`.usd`, `.usda`, `.usdc`, with the layers and textures beside them), 3DM (Rhino), BIM (dotbim), IFC, STEP, IGES, BREP, FCSTD (FreeCAD), G-code (`.gcode`, `.bgcode`, `.gco`, `.nc`, `.acode`, `.g`, `.gx`, `.g3drem`, `.makerbot`, `.thing`), DXF and DWG drawings, OpenSCAD designs (`.scad`), the scan formats LAS, LAZ, E57, PCD and XYZ, and the Gaussian splat formats SPLAT, SPZ, KSPLAT and SOG (and splat PLY)
 - **OpenSCAD Designs, with a Customizer** - `.scad` files are drawn by OpenSCAD itself, in the browser. The settings a design offers show as sliders, lists and switches: change one, see the model, and download the STL, also on public links and in embeds. The design's parameter sets, saved beside it in OpenSCAD's own JSON file, can be chosen from a list, and the settings saved as a new set. A view link carries the settings you changed, so whoever opens it sees the design as you made it. The BOSL2 and MCAD libraries come with the app
 - **DXF Drawings** - The files laser cutters, CNC shops and CAD programs exchange open from the front, like the sheet they are: lines, arcs, splines, text, dimensions, hatches and blocks, in the file's colours on a light or a dark background. Its layers are in Parts, to show or hide, measuring snaps to corners, the ends of lines and the centres of circles and arcs, and sizes are in the unit the file names. A DXF that holds a 3D model opens as one. AutoCAD's own DWG files open the same way, converted by LibreDWG
 - **Model Variants** - A glTF file that comes in several looks, such as a product's colours or fabrics (`KHR_materials_variants`), has a picker for them in both viewers; links, public links and embeds open in the one chosen
 - **Point Clouds** - Laser, drone and phone scans open as points: coloured by the file's colours, height, intensity or classification, with a point size slider. Large scans are thinned to what the device can draw (a note says how much is shown), survey coordinates keep their millimetres, and "Which way is up" is saved with the file. Measurement snaps to points, and the cross-section cuts them
-- **Gaussian Splats** - The photo-real captures phone apps make (`.splat`, `.spz` and splat `.ply`) open as they were captured, drawn by [Spark](https://sparkjs.dev/). Orbit, bookmarks, view links, snapshots, turntable videos, thumbnails, public links and embedding all work; large captures are thinned to what the device can draw, with a note, and "Which way is up" is saved with the file. The tools that need a surface are off for a splat, each saying why
+- **Gaussian Splats** - The photo-real captures phone apps make (`.splat`, `.spz`, `.ksplat`, `.sog` and splat `.ply`) open as they were captured, drawn by [Spark](https://sparkjs.dev/). Orbit, bookmarks, view links, snapshots, turntable videos, thumbnails, public links and embedding all work; large captures are thinned to what the device can draw, with a note, and "Which way is up" is saved with the file. The tools that need a surface are off for a splat, each saying why
 - **G-code Toolpath Visualization** - View 3D printer and CNC toolpaths, from PrusaSlicer, OrcaSlicer, Bambu Studio, Cura and others, including binary `.bgcode` and sliced `.gcode.3mf`, with smooth rainbow gradient coloring, intelligent travel/retraction filtering, a slicer's colours by type (walls, infill, supports) with a legend, a plate picker for sliced 3MF files, and a layer slider to step through the print
 - **Enhanced File Loaders** - Significantly improved FBX, VRML, and DAE loaders with better material and texture support
 - **Multi-File Models** - Full support for OBJ+MTL+textures and GLTF+bins+images
 - **Personal Settings** - User-specific preferences and settings page integrated with Nextcloud personal settings
 - **Mobile-Optimized UI** - Responsive toolbar with icons-only on small screens, full-screen help panel with sticky header, and performance stats hidden by default on screens ≤768px
-- **Measurement & Annotation Visual Controls** - Customizable sizing controls (point size, line thickness, label width) for measurements and annotations
+- **Measurement & Annotation Visual Controls** - Customizable sizing controls (point size, line thickness, label height) for measurements and annotations
 - **Animation Controls** - Play/pause, loop toggle, timeline scrubber with frame stepping for animated models
 - **Cross-Section Tool** - Interactive clipping plane to slice models along X/Y/Z axes for interior inspection
 - **Lighting Presets** - Quick-switch between Default, Studio, Outdoor, Dramatic, and Flat lighting setups
 - **View Bookmarks** - Save and restore camera positions with display state (grid, axes, wireframe, background)
 - **Exploded View** - Animate multi-mesh models outward from centroid with adjustable factor slider for assembly inspection
 - **Parts Panel** - A tree of the model's parts: hide a part, show only one, zoom to it, and click a part in the model to find it in the list. IFC elements are listed by storey, choosing one shows its type, its material or layers, its classification, the systems and zones it is in, and its property sets, and a switch per IFC type hides every Space, Slab or Furnishing at once, as a switch per layer does a Rhino model's objects. A glTF, Rhino, dotbim or FreeCAD part shows the custom properties, user text or parameters its file holds, a STEP part its part number, description, revision and attributes, and FreeCAD parts carry their FreeCAD names. The filter finds parts by name or by any property value, such as every element with a FireRating of 2HR. Ctrl- or ⌘-click and Shift-click choose several parts to hide, isolate or frame together; on a touch screen, press and hold a part. Ctrl+A (⌘+A) chooses every part listed, such as all of a filter's matches. Works from the keyboard, and opens large assemblies and buildings without drawing every row. Export can write only the parts showing, to pull one part out of an assembly
-- **Performance Scaling** - Automatic performance mode suggestions for large models with configurable triangle count thresholds
+- **Performance Scaling** - A large model that draws slowly on your device is drawn less sharply, a step at a time, so it moves more smoothly. If you chose a performance mode yourself, it is kept, and a lower one is suggested
 - **Cache Insights** - Live dependency cache statistics (size, entries, hit rate) visible in viewer and tools panel
 - **Enhanced Security** - Every action that changes data checks Nextcloud's request token, password-protected shares stay protected (checked by a test over every public route), and slicer temp files have size limits, MIME validation and rolling expiration
 - **Bundle Budget Enforcement** - Automated bundle size checking with historical tracking and CI integration
@@ -124,9 +124,12 @@ A comprehensive 3D model viewer application for Nextcloud that supports multiple
 - **Links to a View** - "Copy link to this view" (or the L key) copies a link that reopens the model as you see it: the same camera, shading, lighting, cross-section and exploded view, the same parts hidden, isolated or chosen, the same settings of an OpenSCAD design, and the same comparison, with an earlier version or another file, its Overlay and its Changes. Notes and bookmarks have links of their own. The link points at the file, so only people who can open it see it
 - **Link Previews** - A link to a model in Talk, Text, Collectives or Deck shows as a card with its thumbnail, name, format and size and an "Open in 3D Viewer" button, for people who can open the file. A share link to a model shows one too, on public pages as well. "3D models" in the Smart Picker finds a model by name and inserts its link
 - **Embed on Other Websites** - Once an admin lists the sites allowed (Administration settings › 3D Viewer › Embedding), "Copy embed code" copies a frame that shows a public link's model on such a site, with full screen, a download when the link allows it and a link to open it in Nextcloud. If the link later gets a password, expires or is deleted, the frame says so
-- **Shared Notes** - Annotations, distance and angle measurements are saved with the model and shown to everyone who can open it; anyone who can edit the model can add or change them
+- **Snapping and Diameters** - Measuring a 3D part snaps to its corners and edges, with a marker that shows where the point will land; Diameter reads a round hole or shaft and its centre. Hold Shift to place a point freely
+- **Edges** - Outlines drawn over the shading, on by default for STEP, IGES, BREP and FreeCAD files
+- **Walk** - Look around a building, a scan or a splat from inside, with the keyboard, the mouse or touch
+- **Shared Notes** - Annotations, distance and angle measurements are saved with the model and shown to everyone signed in who can open it; anyone who can edit the model can add or change them
 - **Note Notifications** - A note added to a model notifies its owner and the people who have written notes on it, one notification for a run of notes, opening the model at the note. Adding, changing, resolving, replying to and deleting notes shows in the Activity stream of everyone who can open the model, under a "3D Viewer" filter. Neither says what a note says
-- **Note Review** - Resolve a note and open it again, filter the list by All, Unresolved and Resolved, reply to a note in a thread, and type @ to mention a colleague, who is notified and taken to the note. A resolved note stays in the list and its marker is hidden or dimmed. Public links show states and replies read-only
+- **Note Review** - Resolve a note and open it again, filter the list by All, Unresolved and Resolved, reply to a note in a thread, and type @ to mention a colleague, who is notified and taken to the note. A resolved note stays in the list and its marker is hidden or dimmed. Public links open the model without its notes
 - **Measurements in Real Units** - Distances, areas, volumes and exports use the unit of the format the model came from: metres for glTF, IFC and X3D, millimetres for STL, 3MF, OBJ and CAD formats, and the file's own unit for Rhino, 3MF, FBX and USD. STL and 3MF exports and Send to Slicer are written in millimetres with Z up, so a model stands on the slicer's bed as it stands in the viewer
 - **File Units** - Mark a file that records no unit (STL, OBJ, PLY, OFF, 3DS, and FBX without one) as millimetres, centimetres, metres, inches, feet or US survey feet. The unit is saved with the file for everyone who can open it, and sizes, measurements, Print check and Send to Slicer follow it
 - **3D Camera Controller** - Enhanced intuitive circular controller for precise camera navigation with improved controls
@@ -252,6 +255,8 @@ When a folder is copied, restored or moved out of a hidden folder, its models ar
 | XYZ    | `.xyz`    | No | Point clouds as text, with colours or an intensity; chemistry `.xyz` files are left alone |
 | SPLAT  | `.splat`  | No | Gaussian splats in antimatter15's layout (Spark ~2.7 MB lazy-loaded) |
 | SPZ    | `.spz`    | No | Compressed Gaussian splats (Niantic's SPZ) |
+| KSPLAT | `.ksplat` | No | Gaussian splats as the GaussianSplats3D web viewer packs them |
+| SOG    | `.sog`    | No (one bundle) | Gaussian splats compressed as pictures (PlayCanvas's SOG), as SuperSplat exports them |
 
 > A PLY with no faces opens as a point cloud, and a PLY with Gaussian splat properties (`f_dc_0`, `scale_0`, `rot_0`, `opacity`, or SuperSplat's compressed layout) as a splat. Scans are read in a background worker and thinned to the device's point budget (20 million on a desktop, 4 million on a tablet, 2 million on a phone); files up to 2 GB open. Splats are thinned to 8 million splats on a desktop, 3 million on a tablet and 1.5 million on a phone; files up to 1 GB open on a desktop, 512 MB on a tablet and 256 MB on a phone.
 
@@ -296,9 +301,19 @@ This project is licensed under the **AGPL-3.0 License**. See [LICENSE](LICENSE) 
 
 ## 📊 Version
 
-**Current Version**: 3.27.1
-**Released**: December 23, 2026
+**Current Version**: 3.28.0
+**Released**: December 24, 2026
 **Requires**: Nextcloud 31 -- 36
+
+### What's New in 3.28.0
+
+- Models open as bright as they are coloured, and STEP, IGES, BREP and FreeCAD files show their edges; an Edges switch does the same for any model
+- Measuring snaps to corners and edges, and a new Diameter measurement reads holes and shafts
+- Walk looks around a building, scan or splat from inside, and VR shows models at their real size, with controllers
+- 3MF projects from Bambu Studio, OrcaSlicer and PrusaSlicer open in the colours of their filaments, and FreeCAD, Rhino, FBX, OBJ, X3D and DAE models look closer to the program they came from
+- Large CAD files no longer freeze the page while they are read, and a model left standing still uses less battery
+- On phones the Tools panel leaves the model in view, and the comparison and measuring cards no longer cover each other
+- A link to a single model no longer gives out files beside it that not everyone may see: share the folder to include its textures
 
 ### What's New in 3.27.1
 

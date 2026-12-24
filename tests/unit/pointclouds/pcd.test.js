@@ -119,3 +119,48 @@ test('an ASCII PCD with no line breaks is refused', async () => {
 
 	await expect(read(blob(file), { budget: 10 })).rejects.toThrow('line')
 })
+
+describe('a field the viewer does not read, of a type PCD does not document (64-bit timestamps)', () => {
+	const header = (data, { type = 'F F F U', size = '4 4 4 8' } = {}) => `FIELDS x y z timestamp\nSIZE ${size}\nTYPE ${type}\nCOUNT 1 1 1 1\nWIDTH 2\nHEIGHT 1\nPOINTS 2\nDATA ${data}\n`
+	const values = [[1, 2, 3], [4, 6, 8]]
+	const expected = [0, 0, 0, 3, 4, 5]
+
+	test('ascii', async () => {
+		const { sink } = await read(blob(`${header('ascii')}1 2 3 1700000000000000001\n4 6 8 1700000000000000002\n`), { budget: 10 })
+
+		expect(Array.from(sink.positions)).toEqual(expected)
+	})
+
+	test('binary', async () => {
+		const body = new DataView(new ArrayBuffer(40))
+		values.forEach((point, p) => {
+			point.forEach((v, a) => body.setFloat32(p * 20 + a * 4, v, true))
+			body.setBigUint64(p * 20 + 12, 1700000000000000001n, true)
+		})
+
+		const { sink } = await read(new Blob([header('binary'), body]), { budget: 10 })
+
+		expect(Array.from(sink.positions)).toEqual(expected)
+	})
+
+	test('binary_compressed', async () => {
+		// Each field's values together, as LZF's plain runs of up to 32 bytes
+		const body = new DataView(new ArrayBuffer(40))
+		values.forEach((point, p) => point.forEach((v, a) => body.setFloat32(a * 8 + p * 4, v, true)))
+		const plain = new Uint8Array(body.buffer)
+		const packed = new Uint8Array([31, ...plain.slice(0, 32), 7, ...plain.slice(32)])
+		const sizes = new Uint32Array([packed.length, plain.length])
+
+		const { sink } = await read(new Blob([header('binary_compressed'), sizes, packed]), { budget: 10 })
+
+		expect(Array.from(sink.positions)).toEqual(expected)
+	})
+
+	test('a position of such a type is still refused', async () => {
+		await expect(read(blob(`${header('ascii', { type: 'U F F F', size: '8 4 4 4' })}1 2 3 4\n`), { budget: 10 })).rejects.toThrow('U8')
+	})
+
+	test.each(['4 4 4 0', '4 4 4 -12', '4 4 4 x', '4 4 4 1.5'])('sizes of %s are refused', async (size) => {
+		await expect(read(blob(`${header('binary', { size })}aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`), { budget: 10 })).rejects.toBeInstanceOf(ScanError)
+	})
+})

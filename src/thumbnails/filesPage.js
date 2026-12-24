@@ -35,7 +35,7 @@ const REFRESH_DELAY_MS = 500
 const REFRESH_MAX_WAIT_MS = 2000
 const STARTED_KEY = '__threedviewerFilesThumbnails'
 
-/** @type {Map<number, string>} Object URL of each thumbnail made on this page, oldest first */
+/** @type {Map<number, {url: string, etag: string}>} Object URL of each thumbnail made on this page, and the version it shows, oldest first */
 const thumbnailUrls = new Map()
 
 /**
@@ -203,6 +203,35 @@ function rowIcon(root, fileId) {
 }
 
 /**
+ * Drop a remembered thumbnail, if there is one. A row showing it keeps it.
+ *
+ * @param {number} id - A file id
+ */
+function forgetThumbnail(id) {
+	const known = thumbnailUrls.get(id)
+	if (known) {
+		URL.revokeObjectURL(known.url)
+		thumbnailUrls.delete(id)
+	}
+}
+
+/**
+ * Take out the thumbnails of versions that are not the current ones any more, and show the
+ * Files app's own icon again, whose preview is of the new version.
+ *
+ * @param {ParentNode} root - Where to look
+ * @param {Map<number, string>} versions - Files' current ETags, by file id
+ */
+function dropReplaced(root, versions) {
+	for (const [id, { etag }] of [...thumbnailUrls]) {
+		if (versions.has(id) && versions.get(id) !== etag) {
+			forgetThumbnail(id)
+			root.querySelectorAll(`img.${THUMBNAIL_CLASS}[data-fileid="${id}"]`).forEach(removeThumbnail)
+		}
+	}
+}
+
+/**
  * Show a new thumbnail in its row until the next reload, when the Files app shows it as
  * the file's preview. The thumbnail is remembered, so it also shows when the row is
  * rendered later (see restoreThumbnails). Best effort: false when the row or its icon is
@@ -211,20 +240,16 @@ function rowIcon(root, fileId) {
  * @param {ParentNode} root - Where to look
  * @param {number} fileId - The file the thumbnail is for
  * @param {Blob} blob - The PNG
+ * @param {string} [etag] - The version of the file it shows
  * @return {boolean} True when the thumbnail was put in place
  */
-export function swapRowIcon(root, fileId, blob) {
+export function swapRowIcon(root, fileId, blob, etag = '') {
 	const id = Number(fileId)
-	if (thumbnailUrls.has(id)) {
-		URL.revokeObjectURL(thumbnailUrls.get(id))
-		thumbnailUrls.delete(id)
-	}
+	forgetThumbnail(id)
 	const url = URL.createObjectURL(blob)
-	thumbnailUrls.set(id, url)
+	thumbnailUrls.set(id, { url, etag })
 	if (thumbnailUrls.size > MAX_REMEMBERED) {
-		const [oldestId, oldestUrl] = thumbnailUrls.entries().next().value
-		thumbnailUrls.delete(oldestId)
-		URL.revokeObjectURL(oldestUrl)
+		forgetThumbnail(thumbnailUrls.keys().next().value)
 	}
 
 	const icon = rowIcon(root, id)
@@ -254,7 +279,7 @@ function restoreThumbnails(root) {
 	}
 	// The rendered rows are few; the remembered thumbnails can be many
 	for (const row of root.querySelectorAll(ROW_SELECTOR)) {
-		const url = thumbnailUrls.get(rowFileId(row))
+		const url = thumbnailUrls.get(rowFileId(row))?.url
 		const icon = url && row.querySelector(ICON_SELECTOR)
 		if (icon && !icon.querySelector(`:scope > img.${THUMBNAIL_CLASS}`)) {
 			placeThumbnail(icon, rowFileId(row), url)
@@ -374,7 +399,12 @@ export async function startFilesThumbnails() {
 			const { createFilesQueue } = await import('./filesQueue.js')
 			queue = await createFilesQueue({
 				env: { isPaused, onResume, whenIdle },
-				onThumbnail: (fileId, blob) => swapRowIcon(document, fileId, blob),
+				onThumbnail: (fileId, blob, etag) => swapRowIcon(document, fileId, blob, etag),
+				onVersions: (versions) => {
+					dropReplaced(document, versions)
+					// The queue takes a replaced file again when it is listed again
+					scheduleRefresh()
+				},
 			})
 		} catch (error) {
 			logger.warn('filesPage', 'Background thumbnails did not start', error)

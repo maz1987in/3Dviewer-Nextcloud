@@ -29,7 +29,12 @@ class ModelStatsService
     /** The JSON of one measurement is well under this; the cap bounds what a client can make the table hold. */
     public const MAX_BYTES = 2048;
 
-    public const VERSION = 1;
+    /**
+     * Raised when the browser measures differently, so what it stored before is measured
+     * again: 2 since a closed mesh is told by where its corners are, not by how many times
+     * the file stores them. extractStats.js STATS_VERSION.
+     */
+    public const VERSION = 2;
 
     /** What a model is made of, which decides which of its counts are the ones to show. */
     public const KINDS = ['mesh', 'points', 'splats', 'toolpath', 'drawing'];
@@ -134,11 +139,12 @@ class ModelStatsService
         }
 
         $existing = $this->mapper->findByFile($fileId);
-        if ($existing !== null && hash_equals($existing->getEtag(), $etag)) {
+        if ($existing !== null && self::isCurrent($existing, $etag)) {
             return ModelStatsStoreResult::Exists;
         }
         if ($existing !== null) {
-            // The numbers of an earlier version: this version's replace them
+            // The numbers of an earlier version, or measured the way an earlier release did:
+            // these replace them
             return $this->write($existing, $etag, $json, $uid, false);
         }
 
@@ -154,7 +160,7 @@ class ModelStatsService
             if ($raced === null) {
                 throw $e;
             }
-            if (hash_equals($raced->getEtag(), $etag)) {
+            if (self::isCurrent($raced, $etag)) {
                 return ModelStatsStoreResult::Exists;
             }
 
@@ -193,12 +199,24 @@ class ModelStatsService
         if ($etags === []) {
             return [];
         }
-        $stored = $this->mapper->findEtags(array_keys($etags));
+        $stored = $this->mapper->findEtags(array_keys($etags), self::storedPrefix());
 
         return array_values(array_filter(
             array_keys($etags),
             static fn (int $id): bool => isset($stored[$id]) && hash_equals($stored[$id], $etags[$id]),
         ));
+    }
+
+    /** Whether a row holds the numbers of the version `$etag`, measured as this release measures. */
+    private static function isCurrent(ModelStat $row, string $etag): bool
+    {
+        return hash_equals($row->getEtag(), $etag) && str_starts_with($row->getStats(), self::storedPrefix());
+    }
+
+    /** What the JSON of a measurement begins with: `normalize()` writes its version first. */
+    private static function storedPrefix(): string
+    {
+        return '{"v":' . self::VERSION . ',';
     }
 
     public function delete(int $fileId): void

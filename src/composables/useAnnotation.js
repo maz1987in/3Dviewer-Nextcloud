@@ -11,6 +11,7 @@ import { VIEWER_CONFIG, MARKER_COLORS } from '../config/viewer-config.js'
 import {
 	calculateModelScale,
 	createTextMesh,
+	getModelMaxDimension,
 	isHelperMesh,
 	isDrawingLine,
 	raycastIntersection,
@@ -18,11 +19,12 @@ import {
 } from '../utils/modelScaleUtils.js'
 import { applyMarkerLook } from '../utils/noteReview.js'
 import { createPointFollowers } from '../utils/pointFollowers.js'
+import { labelLimit, labelStart, pointLimit } from '../utils/markerScale.js'
 
 // Visual sizing configuration for annotations (percentages of model size)
 const ANNOTATION_SIZING = (VIEWER_CONFIG.visualSizing && VIEWER_CONFIG.visualSizing.annotation) || {
 	pointSizePercent: 1.5,
-	labelWidthPercent: 20,
+	labelHeightPercent: 4,
 }
 
 /** The longest note text the server accepts, in characters. */
@@ -53,7 +55,7 @@ export function useAnnotation() {
 	// label shows their name, which useSharedNotes knows and this composable does not.
 	let labelFormatter = (annotation) => annotation.text
 	const setLabelFormatter = (formatter) => { labelFormatter = formatter || ((annotation) => annotation.text) }
-	const labelText = (annotation) => labelFormatter(annotation)
+	const labelText = (annotation) => labelStart(labelFormatter(annotation))
 
 	// Date.now() alone collides when notes are drawn in the same millisecond on load.
 	let idSequence = 0
@@ -214,29 +216,7 @@ export function useAnnotation() {
 	const createAnnotationPoint = (annotation) => {
 		if (!annotationGroup.value) return null
 
-		// Scale point size based on actual model size (percentage of bounding box)
-		let modelMaxDim = modelScale.value / 0.005 // Fallback from modelScale
-
-		if (sceneRef.value) {
-			const box = new THREE.Box3()
-			const meshes = []
-			sceneRef.value.traverse((child) => {
-				if (child.isMesh && !isHelperMesh(child)) {
-					meshes.push(child)
-					const meshBox = new THREE.Box3().setFromObject(child)
-					box.union(meshBox)
-				}
-			})
-
-			if (meshes.length > 0) {
-				const size = new THREE.Vector3()
-				box.getSize(size)
-				const actualMaxDim = Math.max(size.x, size.y, size.z)
-				if (actualMaxDim > 0) {
-					modelMaxDim = actualMaxDim
-				}
-			}
-		}
+		const modelMaxDim = getModelMaxDimension(sceneRef.value, modelScale.value / 0.005)
 
 		// Use a small percentage of the model size for the annotation point radius,
 		// driven by configuration (default ~1.5% of model size, clamped between ~1% and ~3%)
@@ -257,6 +237,7 @@ export function useAnnotation() {
 		const sphere = new THREE.Mesh(geometry, material)
 		sphere.position.copy(annotation.point)
 		sphere.name = 'annotationPoint'
+		sphere.userData.limit = pointLimit(pointRadius, basePercent)
 		sphere.renderOrder = 999
 
 		if (sphere) {
@@ -270,24 +251,7 @@ export function useAnnotation() {
 	// Create text for annotation
 	const createAnnotationText = (annotation) => {
 		try {
-			// Get actual model size from scene bounding box (more accurate than using modelScale)
-			let actualMaxDim = 0
-			if (sceneRef.value) {
-				const box = new THREE.Box3()
-				sceneRef.value.traverse((child) => {
-					if (child.isMesh && !isHelperMesh(child)) {
-						const meshBox = new THREE.Box3().setFromObject(child)
-						box.union(meshBox)
-					}
-				})
-				const size = new THREE.Vector3()
-				box.getSize(size)
-				actualMaxDim = Math.max(size.x, size.y, size.z)
-			}
-
-			// Fallback to calculated modelMaxDim if we couldn't get actual size
-			const calculatedModelMaxDim = modelScale.value / 0.005
-			const modelMaxDim = actualMaxDim > 0 ? actualMaxDim : calculatedModelMaxDim
+			const modelMaxDim = getModelMaxDimension(sceneRef.value, modelScale.value / 0.005)
 
 			// Height as a percentage of the model, matching the measurement labels; width
 			// follows the text. What was here derived a scale from three clamps and then a
@@ -320,6 +284,12 @@ export function useAnnotation() {
 				textMesh.userData.originalCanvasHeight = canvasHeight
 				textMesh.userData.originalTextScale = labelHeight
 				textMesh.userData.originalYOffset = yOffset
+				textMesh.userData.limit = {
+					...labelLimit(textMesh.userData.labelHeight, basePercent),
+					// The point itself, which moves with the model
+					anchor: toRaw(annotation.point),
+					above: toRaw(annotation.pointMesh)?.userData.limit ?? { size: 0, px: 1 },
+				}
 
 				annotationGroup.value.add(textMesh)
 				textMeshes.value.push(textMesh)

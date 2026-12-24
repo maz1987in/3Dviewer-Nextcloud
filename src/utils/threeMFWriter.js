@@ -22,6 +22,9 @@
 
 import { Matrix4 } from 'three'
 import { Zip, ZipDeflate, strToU8 } from 'three/examples/jsm/libs/fflate.module.js'
+import { withOwnPlace } from '../compare/openPlace.js'
+import { drawnMeshes } from './drawnMeshes.js'
+
 const CONTENT_TYPES = '<?xml version="1.0" encoding="UTF-8"?>\n'
 	+ '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
 	+ '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
@@ -153,30 +156,27 @@ function weld(mesh, placement) {
 
 /**
  * Every placement of a mesh the viewer shows under `object`: a mesh inside a hidden group
- * is left out with it, and every copy an InstancedMesh draws is its own placement.
+ * is left out with it, every copy an InstancedMesh draws is its own placement, and a mesh
+ * that bones or morph targets move is in the pose it is in when the export starts.
  * @param {THREE.Object3D} object - the model
  * @param {number} millimetresPerUnit - how many millimetres one scene unit is
+ * @param {string} [up] - `'z'` for a model whose Z axis is up already, which is not turned
  * @return {Array<{ mesh: THREE.Mesh, placement: THREE.Matrix4, name: string }>}
  */
-function placements(object, millimetresPerUnit) {
+function placements(object, millimetresPerUnit, up) {
 	object.updateMatrixWorld(true)
 	// Into the file's space: millimetres, Z up
-	const toFile = new Matrix4().makeScale(millimetresPerUnit, millimetresPerUnit, millimetresPerUnit).premultiply(Y_UP_TO_Z_UP)
-	const list = []
-	const instance = new Matrix4()
-	const add = (mesh, world, name) => {
-		list.push({ mesh, placement: new Matrix4().multiplyMatrices(toFile, world), name: name.replace(NOT_XML, '') })
+	const toFile = new Matrix4().makeScale(millimetresPerUnit, millimetresPerUnit, millimetresPerUnit)
+	if (up !== 'z') {
+		toFile.premultiply(Y_UP_TO_Z_UP)
 	}
+	const list = []
 	object.traverseVisible((child) => {
 		if (!child.isMesh) return
-		if (child.isInstancedMesh) {
-			for (let i = 0; i < child.count; i++) {
-				child.getMatrixAt(i, instance)
-				add(child, new Matrix4().multiplyMatrices(child.matrixWorld, instance), child.name ? `${child.name} ${i + 1}` : '')
-			}
-			return
+		// Welding turns a mirrored mesh's faces itself
+		for (const mesh of drawnMeshes(child, { faceOut: false })) {
+			list.push({ mesh, placement: new Matrix4().multiplyMatrices(toFile, mesh.matrixWorld), name: (mesh.name || '').replace(NOT_XML, '') })
 		}
-		add(child, child.matrixWorld, child.name || '')
 	})
 	return list
 }
@@ -189,10 +189,11 @@ function placements(object, millimetresPerUnit) {
  * @param {{ done: number, total: number, objectCount: number }} state - filled in as it goes
  * @param {Function} [scope] - Runs the one synchronous read of the model: `withShownOnly`
  *   for an export of the parts showing
+ * @param {string} [up] - which axis is up, as for placements
  * @yields {string} the next piece of XML
  */
-function* modelXml(object, millimetresPerUnit, state, scope = (fn) => fn()) {
-	const list = scope(() => placements(object, millimetresPerUnit))
+function* modelXml(object, millimetresPerUnit, state, scope = (fn) => fn(), up = 'y') {
+	const list = withOwnPlace(object, () => scope(() => placements(object, millimetresPerUnit, up)))
 	state.total = list.reduce((sum, { mesh }) => sum + (mesh.geometry?.attributes?.position?.count ?? 0), 0) || 1
 	state.done = 0
 	state.objectCount = 0
@@ -249,12 +250,13 @@ function* modelXml(object, millimetresPerUnit, state, scope = (fn) => fn()) {
  * @param {THREE.Object3D} object - the model
  * @param {object} [options] - options
  * @param {number} [options.millimetresPerUnit] - how many millimetres one scene unit is
+ * @param {string} [options.up] - `'z'` for a model whose Z axis is up, not the viewer's Y
  * @return {{ xml: string, objectCount: number }}
  */
-export function build3MFModelXml(object, { millimetresPerUnit = 1 } = {}) {
+export function build3MFModelXml(object, { millimetresPerUnit = 1, up } = {}) {
 	const state = { done: 0, total: 1, objectCount: 0 }
 	let xml = ''
-	for (const piece of modelXml(object, millimetresPerUnit, state)) {
+	for (const piece of modelXml(object, millimetresPerUnit, state, undefined, up)) {
 		xml += piece
 	}
 	return { xml, objectCount: state.objectCount }
@@ -281,9 +283,10 @@ const nextTask = () => new Promise((resolve) => setTimeout(resolve, 0))
  * @param {Function} [options.onProgress] - called with 0..1 as the model is written
  * @param {number} [options.sliceMs] - longest stretch of work between yields
  * @param {Function} [options.scope] - runs the one synchronous read of the model (modelXml)
+ * @param {string} [options.up] - `'z'` for a model whose Z axis is up, not the viewer's Y
  * @return {Promise<?Uint8Array>} the zipped package, or null when no mesh has a triangle to write
  */
-export async function build3MF(object, { millimetresPerUnit = 1, onProgress = () => {}, sliceMs = 50, scope } = {}) {
+export async function build3MF(object, { millimetresPerUnit = 1, onProgress = () => {}, sliceMs = 50, scope, up } = {}) {
 	const out = []
 	let failure = null
 	const zip = new Zip((error, data) => {
@@ -300,7 +303,7 @@ export async function build3MF(object, { millimetresPerUnit = 1, onProgress = ()
 
 	const state = { done: 0, total: 1, objectCount: 0 }
 	let sliceStart = performance.now()
-	for (const piece of modelXml(object, millimetresPerUnit, state, scope)) {
+	for (const piece of modelXml(object, millimetresPerUnit, state, scope, up)) {
 		model.push(bytes(piece))
 		if (failure) throw failure
 		if (performance.now() - sliceStart > sliceMs) {

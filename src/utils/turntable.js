@@ -11,14 +11,19 @@
 export const TURNTABLE_DEFAULTS = Object.freeze({ seconds: 8, size: '720p', direction: 'cw', fps: 30 })
 export const TURNTABLE_SECONDS = Object.freeze({ min: 4, max: 15 })
 
-// Best first. Older Safari records no WebM, only MP4.
+// Best first. H.264 in MP4 plays on whatever the video is sent to; Apple's own apps play no
+// WebM. An MP4 that does not say H.264 may hold a codec that plays in fewer places than WebM.
+const H264 = { mimeType: 'video/mp4;codecs=avc1', extension: 'mp4' }
 const FORMATS = [
+	H264,
 	{ mimeType: 'video/webm;codecs=vp9', extension: 'webm' },
 	{ mimeType: 'video/webm;codecs=vp8', extension: 'webm' },
 	{ mimeType: 'video/webm', extension: 'webm' },
-	{ mimeType: 'video/mp4;codecs=avc1', extension: 'mp4' },
 	{ mimeType: 'video/mp4', extension: 'mp4' },
 ]
+
+/** The most pixels a frame has in H.264: a larger one, asked for all the same, fails to record. */
+const H264_PIXELS = 3840 * 2160
 
 const SIZES = Object.freeze({ '720p': { width: 1280, height: 720 }, '1080p': { width: 1920, height: 1080 } })
 
@@ -26,11 +31,18 @@ const SIZES = Object.freeze({ '720p': { width: 1280, height: 720 }, '1080p': { w
  * The best format this browser can record.
  *
  * @param {function(string): boolean} isTypeSupported - MediaRecorder.isTypeSupported
+ * @param {{width: number, height: number}} [size] - The video's size, once it is known
+ * @param {object} [options] - Options
+ * @param {boolean} [options.mp4] - False where MP4 has failed: one only when there is nothing else
  * @return {?{mimeType: string, extension: 'webm'|'mp4'}} The format, or null when it can
  *   record none of them
  */
-export function pickRecordingFormat(isTypeSupported) {
-	return FORMATS.find((format) => isTypeSupported(format.mimeType)) ?? null
+export function pickRecordingFormat(isTypeSupported, size = null, { mp4 = true } = {}) {
+	const formats = size && size.width * size.height > H264_PIXELS
+		? [...FORMATS.filter((format) => format !== H264), H264]
+		: FORMATS
+	const supported = formats.filter((format) => isTypeSupported(format.mimeType))
+	return (mp4 ? null : supported.find((format) => format.extension !== 'mp4')) ?? supported[0] ?? null
 }
 
 /**
@@ -47,15 +59,17 @@ export function canRecordVideo(env = globalThis) {
  * The format this browser's MediaRecorder would record in.
  *
  * @param {object} [env] - Where MediaRecorder lives (tests pass their own)
+ * @param {{width: number, height: number}} [size] - The video's size, once it is known
+ * @param {object} [options] - As pickRecordingFormat's
  * @return {?{mimeType: string, extension: 'webm'|'mp4'}} The format, or null without a
  *   MediaRecorder or a format it can record
  */
-export function recorderFormat(env = globalThis) {
+export function recorderFormat(env = globalThis, size = null, options = {}) {
 	const Recorder = env.MediaRecorder
 	if (typeof Recorder !== 'function' || typeof Recorder.isTypeSupported !== 'function') {
 		return null
 	}
-	return pickRecordingFormat((type) => Recorder.isTypeSupported(type))
+	return pickRecordingFormat((type) => Recorder.isTypeSupported(type), size, options)
 }
 
 /**

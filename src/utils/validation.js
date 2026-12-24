@@ -1,6 +1,7 @@
 /**
  * Validation utilities for input validation and data checking
  */
+import { displayNumber } from './displayNumber.js'
 
 /**
  * Supported file extensions
@@ -284,7 +285,7 @@ export function formatBytes(bytes) {
 	const sizes = ['B', 'KB', 'MB', 'GB', 'TB']
 	const i = Math.floor(Math.log(bytes) / Math.log(k))
 
-	return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i]
+	return displayNumber(parseFloat((bytes / Math.pow(k, i)).toFixed(1))) + ' ' + sizes[i]
 }
 
 /**

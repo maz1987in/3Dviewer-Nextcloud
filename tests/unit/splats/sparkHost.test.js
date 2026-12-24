@@ -54,6 +54,30 @@ test('the SparkRenderer joins the scene, not the model', async () => {
 	expect(host.spark.options.renderer).toBe(renderer)
 })
 
+// What Spark holds on the graphics card, its sort with it, is gone with the context
+test('a new SparkRenderer takes over when the browser gets its graphics back, until the splat goes', async () => {
+	const scene = new THREE.Scene()
+	const camera = new THREE.PerspectiveCamera()
+	const domElement = new EventTarget()
+	const host = await attachSpark(scene, { domElement })
+	const [before] = SparkRenderer.made
+
+	domElement.dispatchEvent(new Event('webglcontextrestored'))
+	expect(SparkRenderer.made).toHaveLength(2)
+	expect(before.disposed).toBe(true)
+	expect(before.parent).toBeNull()
+	expect(host.spark).toBe(SparkRenderer.made[1])
+	expect(host.spark.parent).toBe(scene)
+	expect(host.spark.name).toBe('tdv-spark')
+	host.prepare(camera)
+	expect(host.spark.updates).toHaveLength(1)
+
+	host.dispose()
+	expect(SparkRenderer.made[1].disposed).toBe(true)
+	domElement.dispatchEvent(new Event('webglcontextrestored'))
+	expect(SparkRenderer.made).toHaveLength(2)
+})
+
 test('prepare waits for the sort of that camera\'s view', async () => {
 	const scene = new THREE.Scene()
 	const camera = new THREE.PerspectiveCamera()

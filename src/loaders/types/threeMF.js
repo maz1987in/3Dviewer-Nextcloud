@@ -1,6 +1,7 @@
 import { ThreeMFLoader } from 'three/examples/jsm/loaders/3MFLoader.js'
 import { BaseLoader } from '../BaseLoader.js'
 import { isModelError, noGeometry, unreadable } from '../../utils/error-handler.js'
+import { applySlicerProject } from '../slicerParts.js'
 import { unzip, unzipSync, Unzip, UnzipInflate, DecodeUTF8, strFromU8 } from 'three/examples/jsm/libs/fflate.module.js'
 
 // A top-level model part: three's loader takes the last of these as the root model when
@@ -345,6 +346,13 @@ class ThreeMfLoader extends BaseLoader {
 					return await this.loadPlate(uint8Array, plates, context)
 				}
 				throw noGeometry('3MF', '3MF file contains no valid 3D models')
+			}
+
+			try {
+				applySlicerProject(object, uint8Array, rootModelPart(uint8Array))
+			} catch (error) {
+				// The model itself is fine: it is shown as the 3MF standard has it
+				this.logWarning('Slicer settings could not be applied', { error: error.message })
 			}
 
 			// 3MF format uses Z-up coordinate system (3D printing standard)

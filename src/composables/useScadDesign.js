@@ -9,13 +9,23 @@
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import { translate as t } from '@nextcloud/l10n'
 import { shallowRef } from 'vue'
-import { designOf } from '../openscad/designs.js'
+import { designOf, reportOf } from '../openscad/designs.js'
 import { changedValues, linkedValues } from '../openscad/parameters.js'
+import { missingFilesToast } from '../utils/missingFilesToast.js'
 import { disposeObject } from '../utils/three-utils.js'
 import { logger } from '../utils/logger.js'
 
 /** How long a setting rests before the design is drawn with it, in ms */
 const DRAW_AFTER = 250
+
+/**
+ * @param {THREE.Object3D} object - A design as drawn
+ * @return {string[]} What may be missing or wrong in it, a line each
+ */
+function problemsOf(object) {
+	const { missing, problems } = reportOf(object)
+	return missing.length > 0 ? [missingFilesToast(missing).message, ...problems] : problems
+}
 
 /**
  * @param {Error} error - Why a parameter set was not saved
@@ -35,8 +45,9 @@ function saveProblem(error) {
  * @return {object} The settings' state and the calls that change them
  */
 export function useScadDesign({ onDrawn }) {
-	// { parameters, values, changed, busy, error, sets, set, canSave, saving, saveError, saved },
-	// or null while no design with settings is open. `set` is the name of the parameter set
+	// { parameters, values, changed, busy, error, problems, sets, set, canSave, saving, saveError,
+	// saved }, or null while no design with settings is open. `problems` is what OpenSCAD
+	// reported of the model shown. `set` is the name of the parameter set
 	// chosen, '' for the file's own values, and null once a setting is changed by hand
 	const state = shallowRef(null)
 
@@ -87,7 +98,7 @@ export function useScadDesign({ onDrawn }) {
 		design = designOf(object)
 		place = where?.name ? where : null
 		state.value = design?.parameters?.length
-			? { parameters: design.parameters, values: {}, changed: false, busy: false, error: '', sets: [], set: '', canSave: false, saving: false, saveError: '', saved: '' }
+			? { parameters: design.parameters, values: {}, changed: false, busy: false, error: '', problems: problemsOf(object), sets: [], set: '', canSave: false, saving: false, saveError: '', saved: '' }
 			: null
 		if (state.value && place) {
 			readSets(opening)
@@ -109,8 +120,9 @@ export function useScadDesign({ onDrawn }) {
 				disposeObject(object)
 				return false
 			}
+			const problems = problemsOf(object)
 			onDrawn(object)
-			state.value = { ...state.value, busy: false, error: '' }
+			state.value = { ...state.value, busy: false, error: '', problems }
 			return true
 		} catch (error) {
 			if (controller.signal.aborted) {

@@ -43,12 +43,12 @@ describe('ViewerComponent capture wiring', () => {
 
 		expect(calls).toHaveLength(2)
 		for (const call of calls) {
-			expect(call).toMatch(/, extension, fileId, statuses(, result\.dependencies)?\)$/)
+			expect(call).toMatch(/, extension, fileId, statuses(, result\.allFiles)?\)$/)
 		}
 	})
 
 	test('loadModel reads the file id once, at the start, for the status and the downloads', () => {
-		const loadModel = methodText(source, 'async loadModel(THREE)')
+		const loadModel = methodText(source, 'async loadModel(THREE, controller)')
 		const withFiles = methodText(source, 'async loadModelWithFiles(')
 
 		expect(loadModel).toMatch(/const fileId = this\.fileid/)
@@ -57,7 +57,7 @@ describe('ViewerComponent capture wiring', () => {
 	})
 
 	test('loadModel awaits the status before either download starts', () => {
-		const loadModel = methodText(source, 'async loadModel(THREE)')
+		const loadModel = methodText(source, 'async loadModel(THREE, controller)')
 		const awaited = loadModel.indexOf('await awaitStatusBeforeDownload(')
 
 		expect(awaited).toBeGreaterThan(-1)
@@ -66,8 +66,8 @@ describe('ViewerComponent capture wiring', () => {
 		expect(awaited).toBeLessThan(loadModel.indexOf('fetch(buildFileUrl(fileId)'))
 	})
 
-	test('the multi-file capture passes the companions, so a cached one skips it', () => {
-		expect(source).toMatch(/this\.captureThumbnail\(modelResult\.object3D, extension, fileId, statuses, result\.dependencies\)/)
+	test('the multi-file capture passes the files it used, so a cached one skips it', () => {
+		expect(source).toMatch(/this\.captureThumbnail\(modelResult\.object3D, extension, fileId, statuses, result\.allFiles\)/)
 	})
 })
 

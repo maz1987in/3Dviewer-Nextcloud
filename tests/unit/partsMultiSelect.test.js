@@ -62,7 +62,7 @@ describe('choosing several on a touch screen', () => {
 	it('times a touch hold on each row, stops its menu, and lets a scroll end it', () => {
 		expect(row).toContain('@pointerdown="onRowPointerDown(item.row, $event)"')
 		expect(row).toContain('@pointermove="press.move($event)"')
-		expect(row).toContain('@pointerup="press.cancel()"')
+		expect(row).toContain('@pointerup="press.up($event)"')
 		expect(row).toContain('@pointercancel="press.cancel()"')
 		expect(row).toContain('@contextmenu="onRowContextMenu($event)"')
 		expect(script).toMatch(/const onScroll = \(event\) => \{[\s\S]*?press\.cancel\(\)/)

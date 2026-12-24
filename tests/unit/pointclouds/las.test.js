@@ -133,3 +133,37 @@ test('a header claiming more points than the file holds reads what is there', as
 
 	expect(sink.count).toBe(2)
 })
+
+// Points outside the photos, unclassified ground: a scan often starts with fields it fills later
+describe('fields that are blank for a long first stretch', () => {
+	const strip = (length, point) => Array.from({ length }, (_, i) => ({ x: i, y: 0, z: 0, ...point }))
+	const blank = strip(1500, { rgb: [0, 0, 0], intensity: 0, classification: 0 })
+	const surveyed = strip(1500, { rgb: [40000, 30000, 20000], intensity: 5000, classification: 2 })
+
+	test('are kept once they are filled', async () => {
+		const { sink } = await read(new Blob([lasFile({ format: 3, points: [...blank, ...surveyed] })]), { budget: 5000 })
+
+		expect(Array.from(sink.colors.slice(0, 3))).toEqual([0, 0, 0])
+		expect(Array.from(sink.colors.slice(-3))).toEqual([156, 117, 78])
+		expect([sink.intensity[0], sink.intensity[2999]]).toEqual([0, 5000])
+		expect([sink.classification[0], sink.classification[2999]]).toEqual([0, 2])
+	})
+
+	test('16-bit colours that start very dark are not taken for 8-bit ones', async () => {
+		const dark = strip(1500, { rgb: [200, 100, 50] })
+
+		const { sink } = await read(new Blob([lasFile({ format: 3, points: [...dark, ...surveyed] })]), { budget: 5000 })
+
+		expect(Array.from(sink.colors.slice(0, 3))).toEqual([0, 0, 0])
+		expect(Array.from(sink.colors.slice(-3))).toEqual([156, 117, 78])
+	})
+
+	test('nor when only points left out by the budget say how deep they are', async () => {
+		const points = strip(3000, { rgb: [200, 100, 50] })
+		points[1].rgb = [40000, 0, 0]
+
+		const { sink } = await read(new Blob([lasFile({ format: 3, points })]), { budget: 3 })
+
+		expect(Array.from(sink.colors ?? [0])).not.toContain(200)
+	})
+})

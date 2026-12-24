@@ -67,7 +67,12 @@ lost. That review left it as a follow-up.
   switching that layer off hides those objects in every instance; a switch for it would
   count them twice. Left as it is.
 - **Nested blocks** get their attributes but stay where the loader puts them, on their
-  own at their position inside the outer block's definition.
+  own at their position inside the outer block's definition. *Changed since:* that lost
+  every copy but one, and left that one in the wrong place. `RhinoLoader`
+  (`src/loaders/rhinoLoader.js`) now keeps the instances from three.js's loader and
+  `placeBlocks` (`rhinoBlocks.js`) places them itself, a block inside a block in each
+  instance of the outer one, so nothing is matched up afterwards. The outer instance is
+  still the one Layers lists.
 
 ## Left to the builder
 

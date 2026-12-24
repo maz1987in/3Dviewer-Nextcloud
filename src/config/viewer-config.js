@@ -3,7 +3,7 @@
  */
 import { imagePath as routerImagePath } from '@nextcloud/router'
 import { DEFAULT_CAMERA_FOV } from './cameraDefaults.js'
-import { LIGHT_LAYOUT } from './lightingPresets.js'
+import { LIGHTING_PRESETS } from './lightingPresets.js'
 
 /**
  * Format icon URL. Empty in the thumbnail worker, which loads this module through the
@@ -165,15 +165,15 @@ export const PERFORMANCE_SETTINGS = {
 }
 
 /**
- * Performance scaling thresholds for large models
+ * When a large model counts as drawing slowly (useSlowModel.js)
  */
 export const PERFORMANCE_SCALING = {
-	triangleThresholds: {
-		warn: 500_000, // show suggestion (lowered for testing)
-		strong: 1_000_000, // auto-enable performance mode (lowered for testing)
-	},
+	watchFromFaces: 500_000, // a smaller model is not measured
+	minFrameRate: 24, // frames a second; under 30, which a device saving its battery is held to
+	settleMs: 1000, // not measured, just after a model is in or its quality changed
+	measureMs: 2000,
+	minFrames: 6, // however long they take
 	suggestionCooldownMs: 5 * 60 * 1000, // avoid spamming suggestions
-	autoMode: 'low', // mode to apply on strong threshold
 }
 
 /**
@@ -275,6 +275,12 @@ export const THEME_SETTINGS = {
 }
 
 /**
+ * Where the browser keeps the theme last chosen in the viewer's tools. It wins over the
+ * setting, so choosing a theme in the personal settings takes it away.
+ */
+export const THEME_CHOICE_KEY = 'threedviewer:theme'
+
+/**
  * Comparison settings
  */
 export const COMPARISON_SETTINGS = {
@@ -338,7 +344,8 @@ export const THUMBNAIL_SETTINGS = {
 
 /**
  * Visual sizing settings for measurements and annotations.
- * Values are expressed as percentages of the model's maximum dimension.
+ * Values are expressed as percentages of the model's maximum dimension. Near a detail they
+ * are held to a size on the screen, in proportion to these (utils/markerScale.js).
  * These act as defaults and can be overridden by per-user preferences.
  */
 export const VISUAL_SIZING_SETTINGS = {
@@ -782,6 +789,24 @@ export const SUPPORTED_FORMATS = {
 		displayOrder: 40,
 		icon: imagePath('threedviewer', 'filetypes/spz.svg'),
 	},
+	ksplat: {
+		name: 'KSPLAT',
+		description: 'Gaussian splat, as web viewers pack it',
+		mimeType: 'model/x-ksplat',
+		features: ['splat'],
+		multiFile: false,
+		displayOrder: 40,
+		icon: imagePath('threedviewer', 'filetypes/ksplat.svg'),
+	},
+	sog: {
+		name: 'SOG',
+		description: 'Gaussian splat, compressed as pictures',
+		mimeType: 'model/x-sog',
+		features: ['splat'],
+		multiFile: false,
+		displayOrder: 40,
+		icon: imagePath('threedviewer', 'filetypes/sog.svg'),
+	},
 	dxf: {
 		name: 'DXF',
 		description: 'CAD drawing, or a 3D model made of faces and wires',
@@ -998,38 +1023,17 @@ export const CONTROLLER_SETTINGS = {
 }
 
 /**
- * Lighting configuration
+ * Lighting configuration: the numbers the personal settings start from, which are the Default
+ * preset's
  */
 export const LIGHTING_SETTINGS = {
 	ambient: {
-		color: LIGHT_LAYOUT.ambientColor,
-		intensity: 2.0,
+		intensity: LIGHTING_PRESETS.default.ambient.intensity,
 	},
 	directional: {
-		color: LIGHT_LAYOUT.directionalColor,
-		intensity: 1.0,
-		position: { x: 10, y: 10, z: 5 },
+		intensity: LIGHTING_PRESETS.default.directional.intensity,
 		castShadow: true,
 		shadowMapSize: 2048,
-		shadowCameraNear: 0.5,
-		shadowCameraFar: 50,
-		shadowCameraLeft: -10,
-		shadowCameraRight: 10,
-		shadowCameraTop: 10,
-		shadowCameraBottom: -10,
-	},
-	point: {
-		enabled: true,
-		color: LIGHT_LAYOUT.pointColor,
-		intensity: 0.5,
-		distance: LIGHT_LAYOUT.pointDistance,
-		position: { ...LIGHT_LAYOUT.pointPosition },
-	},
-	hemisphere: {
-		enabled: false,
-		skyColor: 0x87CEEB,
-		groundColor: 0x362D1D,
-		intensity: 0.3,
 	},
 }
 
@@ -1154,6 +1158,84 @@ export const TEXTURE_SETTINGS = {
  */
 export const TEXTURE_OPTIMIZATION_SETTINGS = {
 	quality: 'original',
+}
+
+/**
+ * The numbers a user may choose in the personal settings, and from where to where. The
+ * settings page and the viewer share it: a number the viewer cannot use, such as the
+ * empty field of view an emptied box used to save, showed nothing for every model.
+ * In this file, which both load already: one of its own is one more file for every page.
+ */
+export const SETTING_RANGES = Object.freeze({
+	'thumbnails.maxFileSizeMB': [1, 2048],
+	'thumbnails.timeoutSeconds': [5, 300],
+	'thumbnails.folderBudgetMB': [50, 10000],
+	'camera.fov': [30, 120],
+	'grid.opacity': [0, 1],
+	'performance.maxFrameRate': [15, 120],
+	'interaction.zoomSpeed': [0.1, 5],
+	'interaction.panSpeed': [0.1, 5],
+	'animation.autoRotate.speed': [0.1, 10],
+	'cache.maxSizeMB': [10, 1000],
+	'cache.maxFileSizeMB': [1, 100],
+	'cache.expirationDays': [1, 90],
+	'lighting.ambient.intensity': [0, 5],
+	'lighting.directional.intensity': [0, 5],
+	'visualSizing.measurement.pointSizePercent': [0.5, 5],
+	'visualSizing.measurement.lineThicknessPercent': [0.2, 3],
+	'visualSizing.measurement.labelHeightPercent': [1, 10],
+	'visualSizing.annotation.pointSizePercent': [0.5, 5],
+	'visualSizing.annotation.labelHeightPercent': [1, 10],
+})
+
+/**
+ * @param {string} key - A setting's path, such as `camera.fov`
+ * @param {number} value - The number chosen for it
+ * @return {number} The number, or the nearest one its range has
+ */
+export function withinRange(key, value) {
+	const [min, max] = SETTING_RANGES[key] ?? [-Infinity, Infinity]
+	return Math.min(max, Math.max(min, value))
+}
+
+/**
+ * Saved settings without what cannot be used, so the default stands in for it: a value
+ * that is not there, and a group left with none, which PHP sends as an empty list. A
+ * number out of its range is brought into it.
+ *
+ * @param {object} settings - As saved, or as set on the page
+ * @param {string} [path] - Where in the settings it is
+ * @return {object} A copy to use
+ */
+export function usableSettings(settings, path = '') {
+	const usable = {}
+	for (const [name, value] of Object.entries(settings)) {
+		const key = path + name
+		if (value === null || value === undefined || Number.isNaN(value)) {
+			continue
+		}
+		if (key in SETTING_RANGES) {
+			if (typeof value === 'number') {
+				usable[name] = withinRange(key, value)
+			}
+		} else if (Array.isArray(value) ? value.length === 0 && isGroup(key) : typeof value === 'object') {
+			const group = Array.isArray(value) ? {} : usableSettings(value, `${key}.`)
+			if (Object.keys(group).length > 0) {
+				usable[name] = group
+			}
+		} else {
+			usable[name] = value
+		}
+	}
+	return usable
+}
+
+/**
+ * @param {string} key - A setting's path
+ * @return {boolean} Whether settings are kept under it, rather than a value of its own
+ */
+function isGroup(key) {
+	return Object.keys(SETTING_RANGES).some((setting) => setting.startsWith(`${key}.`))
 }
 
 /**

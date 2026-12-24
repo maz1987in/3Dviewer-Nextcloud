@@ -162,3 +162,55 @@ describe('Export as PLY', () => {
 		expect(size.z).toBeCloseTo(100, 3)
 	})
 })
+
+describe('a model drawn with Z up, as chosen in Print check', () => {
+	/** A pillar 10 x 20 x 60 mm, tall along its own Z: the viewer shows it lying down. */
+	function pillar() {
+		const root = new THREE.Group()
+		root.add(new THREE.Mesh(new THREE.BoxGeometry(10, 20, 60), new THREE.MeshStandardMaterial()))
+		new THREE.Scene().add(root)
+		root.updateMatrixWorld(true)
+		return root
+	}
+	const rounded = (size) => size.toArray().map((n) => Math.round(n * 1000) / 1000)
+
+	it('stands in an STL, a PLY and a 3MF as it stands on Print check\'s bed', async () => {
+		const { PLYLoader } = await import('three/examples/jsm/loaders/PLYLoader.js')
+		const { build3MFModelXml } = await import('../../../src/utils/threeMFWriter.js')
+		const files = {}
+		const options = (name) => ({ up: 'z', paced: false, onFile: async (blob) => { files[name] = await blob.arrayBuffer() } })
+		await useExport().exportAsSTL(pillar(), 'model', options('stl'))
+		await useExport().exportAsPLY(pillar(), 'model', options('ply'))
+		const { xml } = build3MFModelXml(pillar(), { up: 'z' })
+		const vertices = [...xml.matchAll(/<vertex x="([^"]+)" y="([^"]+)" z="([^"]+)"/g)].map((m) => new THREE.Vector3(...m.slice(1).map(Number)))
+
+		expect(rounded(sizeOf(new STLLoader().parse(files.stl)))).toEqual([10, 20, 60])
+		expect(rounded(sizeOf(new PLYLoader().parse(files.ply)))).toEqual([10, 20, 60])
+		expect(rounded(new THREE.Box3().setFromPoints(vertices).getSize(new THREE.Vector3()))).toEqual([10, 20, 60])
+	})
+
+	it('does in a 3MF written by Export too', async () => {
+		const { unzipSync, strFromU8 } = await import('three/examples/jsm/libs/fflate.module.js')
+		let file = null
+		await useExport().exportAs3MF(pillar(), 'model', { up: 'z', onFile: async (blob) => { file = await blob.arrayBuffer() } })
+		const xml = strFromU8(unzipSync(new Uint8Array(file))['3D/3dmodel.model'])
+
+		expect(Math.max(...[...xml.matchAll(/z="([^"]+)"/g)].map((m) => Number(m[1])))).toBe(30)
+	})
+
+	it('stands in the copy a slicer is sent', () => {
+		const root = pillar()
+		const bytes = parseInMillimetres(root, 1, (model) => new STLExporter().parse(model, { binary: true }), { up: 'z' })
+
+		expect(rounded(sizeOf(new STLLoader().parse(bytes.buffer)))).toEqual([10, 20, 60])
+	})
+
+	it('stands in the repaired file', async () => {
+		const { buildRepairedFile } = await import('../../../src/printCheck/repairedModel.js')
+		const { attributes, index } = new THREE.BoxGeometry(10, 20, 60)
+		const parts = [{ positions: attributes.position.array, index: Uint32Array.from(index.array) }]
+		const { blob } = await buildRepairedFile(parts, 'stl', { up: 'z' })
+
+		expect(rounded(sizeOf(new STLLoader().parse(await blob.arrayBuffer())))).toEqual([10, 20, 60])
+	})
+})

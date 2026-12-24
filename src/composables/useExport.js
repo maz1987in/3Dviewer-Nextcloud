@@ -9,7 +9,9 @@ import { translate as t } from '@nextcloud/l10n'
 import { NothingToExportError } from '../utils/exportErrors.js'
 import { buildUsdz, hasSurfaces, inMetres } from '../utils/usdz.js'
 import { withExportState, withMillimetres } from '../utils/ownDisplayState.js'
+import { isLaidOut, withOwnPlace } from '../compare/openPlace.js'
 import { showsViewerValues, giveOwnMaterialCopies } from '../utils/viewerMaterialProps.js'
+import { holdsDrafting } from '../drawings/drawing.js'
 import { logger } from '../utils/logger.js'
 
 /**
@@ -22,12 +24,14 @@ export function getGeometryStats(object) {
 	let triangles = 0
 	object.traverse((child) => {
 		if (child.isMesh && child.geometry) {
+			// Every copy an InstancedMesh draws is written
+			const copies = child.isInstancedMesh ? child.count : 1
 			const pos = child.geometry.attributes.position
-			if (pos) vertices += pos.count
+			if (pos) vertices += pos.count * copies
 			if (child.geometry.index) {
-				triangles += child.geometry.index.count / 3
+				triangles += child.geometry.index.count / 3 * copies
 			} else if (pos) {
-				triangles += pos.count / 3
+				triangles += pos.count / 3 * copies
 			}
 		}
 	})
@@ -40,22 +44,26 @@ export function getGeometryStats(object) {
  *
  * @param {boolean} shownOnly - Only the parts showing
  * @param {?THREE.Object3D[]} chosen - Only these parts, with all under them; null for all
+ * @param {?THREE.Object3D} [shape] - The model, for a format of shapes alone: the text,
+ *   dimensions and points in one from a DXF would be loose flat pieces of it, and are left out
  * @return {Promise<?object>} Its `exportScope`, or null for an export of the whole model
  */
-async function loadShown(shownOnly, chosen) {
-	if (!shownOnly && !chosen) {
+async function loadShown(shownOnly, chosen, shape = null) {
+	const drafting = !holdsDrafting(shape)
+	if (!shownOnly && !chosen && drafting) {
 		return null
 	}
 	const { exportScope } = await import('../utils/shownForExport.js')
-	return exportScope({ shown: Boolean(shownOnly), chosen: chosen ?? null })
+	return exportScope({ shown: Boolean(shownOnly), chosen: chosen ?? null, drafting })
 }
 
 /**
  * The model a GLB or USDZ is written from: the model itself, or a copy. Those two
  * exporters read the model across `await`s, so neither the parts left out
- * (shownForExport.js) nor the viewer's material values (viewerMaterialProps.js) can be
- * set aside in the model for them. A copy holds only the parts showing, and copies of
- * the materials the viewer changed, with their own values.
+ * (shownForExport.js), the viewer's material values (viewerMaterialProps.js) nor the place
+ * Compare gave it (compare/openPlace.js) can be set aside in the model for them. A copy holds
+ * only the parts showing, in the model's own place, and copies of the materials the viewer
+ * changed, with their own values.
  *
  * @param {THREE.Object3D} object - The model, in the state the export writes
  * @param {?object} shown - shownForExport.js, for only the parts showing
@@ -64,11 +72,14 @@ async function loadShown(shownOnly, chosen) {
  * @throws {NothingToExportError} When no surface is showing
  */
 async function exportInput(object, shown, format) {
-	if (!shown && !showsViewerValues(object)) {
+	const laidOut = isLaidOut(object)
+	if (!shown && !laidOut && !showsViewerValues(object)) {
 		return object
 	}
 	const { clone } = await import('three/examples/jsm/utils/SkeletonUtils.js')
-	const copy = shown ? shown.copyShown(object, clone) : clone(object)
+	// A copy of all of it, for Compare, shares `userData` as one of the parts showing does
+	const parts = shown ?? (laidOut ? (await import('../utils/shownForExport.js')).exportScope({ shown: false }) : null)
+	const copy = withOwnPlace(object, () => (parts ? parts.copyShown(object, clone) : clone(object)))
 	if (shown && !hasSurfaces(copy)) {
 		throw new NothingToExportError(format)
 	}
@@ -96,7 +107,7 @@ function writeSync(object, shown, format, parse) {
 		return withExportState(object, parse)
 	}
 	const plan = shown.planShownOnly(object)
-	if (!shown.withPlan(plan, () => hasSurfaces(object))) {
+	if (!shown.withPlan(plan, () => withOwnPlace(object, () => hasSurfaces(object)))) {
 		throw new NothingToExportError(format)
 	}
 	return withExportState(object, () => shown.withPlan(plan, parse))
@@ -276,9 +287,11 @@ export function useExport() {
 	 *   format the model was loaded from (utils/sourceUnits.js). An STL is read as
 	 *   millimetres with Z up, so it is written so: a glTF's metres as millimetres, and
 	 *   turned so that what is up in the viewer is up in the file.
+	 * @param {string} [options.up] - `'z'` for a model whose Z axis is up, as chosen in Print
+	 *   check: its axes are kept, not turned from the viewer's Y up
 	 * @return {Promise<void>}
 	 */
-	const exportAsSTL = async (object, filename = 'model', { onFile, shownOnly = false, chosen = null, paced = true, millimetresPerUnit = 1 } = {}) => {
+	const exportAsSTL = async (object, filename = 'model', { onFile, shownOnly = false, chosen = null, paced = true, millimetresPerUnit = 1, up } = {}) => {
 		if (!object) {
 			throw new Error('No object provided for export')
 		}
@@ -293,6 +306,7 @@ export function useExport() {
 			await pause(100, paced)
 
 			const { STLExporter } = await import('three/examples/jsm/exporters/STLExporter.js')
+			const { drawnModel } = await import('../utils/drawnMeshes.js')
 			const exporter = new STLExporter()
 
 			exportProgress.value = { stage: t('threedviewer', 'Exporting geometry to STL…'), percentage: 40 }
@@ -302,9 +316,9 @@ export function useExport() {
 			// The model as an export writes it, for exactly this synchronous call: a
 			// render mode's stand-ins come off and exploded parts go back together, as
 			// placed with the gizmo and posed by its animation
-			const shown = await loadShown(shownOnly, chosen)
+			const shown = await loadShown(shownOnly, chosen, object)
 			// In millimetres with Z up, as a slicer reads it
-			const result = writeSync(object, shown, 'STL', () => withMillimetres(object, millimetresPerUnit, () => exporter.parse(object, { binary: true }), { zUp: true }))
+			const result = writeSync(object, shown, 'STL', () => withMillimetres(object, millimetresPerUnit, () => exporter.parse(drawnModel(object), { binary: true }), { zUp: up !== 'z' }))
 
 			exportProgress.value = { stage: t('threedviewer', 'Creating binary STL file…'), percentage: 70 }
 			await pause(100, paced)
@@ -359,6 +373,7 @@ export function useExport() {
 			await pause(100, paced)
 
 			const { OBJExporter } = await import('three/examples/jsm/exporters/OBJExporter.js')
+			const { drawnModel } = await import('../utils/drawnMeshes.js')
 			const exporter = new OBJExporter()
 
 			exportProgress.value = { stage: t('threedviewer', 'Exporting geometry to OBJ…'), percentage: 40 }
@@ -367,8 +382,8 @@ export function useExport() {
 			// Parse returns a string
 			// OBJ names each part's material; write the model's own, not a stand-in's, and
 			// its parts together, not where Exploded view moved them
-			const shown = await loadShown(shownOnly, chosen)
-			const result = writeSync(object, shown, 'OBJ', () => exporter.parse(object))
+			const shown = await loadShown(shownOnly, chosen, object)
+			const result = writeSync(object, shown, 'OBJ', () => exporter.parse(drawnModel(object)))
 
 			exportProgress.value = { stage: t('threedviewer', 'Creating text file…'), percentage: 70 }
 			await pause(100, paced)
@@ -406,6 +421,7 @@ export function useExport() {
 	 * @param {Function} spec.produce - async (object, progress, shown) => file contents; may
 	 *   call progress(0..1) as it goes; `shown` is shownForExport.js with `shownOnly`
 	 * @param {boolean} [spec.points] - The format holds point clouds as well as meshes
+	 * @param {boolean} [spec.asSeen] - It is for looking at: a DXF's text goes in with its shape
 	 * @param {Function} [spec.onFile] - async (blob, filename) => void, given the file
 	 *   instead of it being downloaded
 	 * @param {?THREE.Object3D[]} [spec.chosen] - Only these parts are written
@@ -414,12 +430,12 @@ export function useExport() {
 	 * @return {Promise<void>}
 	 * @throws {NothingToExportError} When the model has nothing the format can hold
 	 */
-	const runExport = async ({ label, object, filename, extension, mimeType, produce, points = false, onFile, shownOnly = false, chosen = null }) => {
+	const runExport = async ({ label, object, filename, extension, mimeType, produce, points = false, asSeen = false, onFile, shownOnly = false, chosen = null }) => {
 		if (!object) {
 			throw new Error('No object provided for export')
 		}
-		const shown = await loadShown(shownOnly, chosen)
-		const check = () => hasSurfaces(object, { points })
+		const shown = await loadShown(shownOnly, chosen, asSeen ? null : object)
+		const check = () => withOwnPlace(object, () => hasSurfaces(object, { points }))
 		if (!(shown ? shown.withShownOnly(object, check) : check())) {
 			const error = new NothingToExportError(label)
 			exportError.value = error.message
@@ -466,9 +482,11 @@ export function useExport() {
 	 * @param {?THREE.Object3D[]} [options.chosen] - Write only these parts, with all under them
 	 * @param {number} [options.millimetresPerUnit] - Millimetres per scene unit (utils/sourceUnits.js).
 	 *   A PLY is read as millimetres with Z up, by the viewer as by a slicer, so it is written so.
+	 * @param {string} [options.up] - `'z'` for a model whose Z axis is up, as chosen in Print
+	 *   check: its axes are kept, not turned from the viewer's Y up
 	 * @return {Promise<void>}
 	 */
-	const exportAsPLY = (object, filename = 'model', { onFile, shownOnly = false, chosen = null, millimetresPerUnit = 1 } = {}) => runExport({
+	const exportAsPLY = (object, filename = 'model', { onFile, shownOnly = false, chosen = null, millimetresPerUnit = 1, up } = {}) => runExport({
 		onFile,
 		shownOnly,
 		chosen,
@@ -480,6 +498,7 @@ export function useExport() {
 		points: true,
 		produce: async (obj, progress, shown) => {
 			const { PLYExporter } = await import('three/examples/jsm/exporters/PLYExporter.js')
+			const { drawnModel } = await import('../utils/drawnMeshes.js')
 			// parse(object, onDone, options): the options are the third argument
 			// PLYExporter writes every mesh and point cloud it walks to, hidden or not; it
 			// reads only traverse() and each object's own matrixWorld, so hand it just the
@@ -487,13 +506,9 @@ export function useExport() {
 			const drawn = []
 			const walk = typeof obj.traverseVisible === 'function' ? 'traverseVisible' : 'traverse'
 			const collect = () => obj[walk]((child) => { if (child.isMesh || child.isPoints) drawn.push(child) })
-			if (shown) {
-				shown.withShownOnly(obj, collect)
-			} else {
-				collect()
-			}
+			withOwnPlace(obj, () => (shown ? shown.withShownOnly(obj, collect) : collect()))
 			const visibleOnly = { traverse: (callback) => drawn.forEach(callback) }
-			return withExportState(obj, () => withMillimetres(obj, millimetresPerUnit, () => new PLYExporter().parse(visibleOnly, null, { binary: true, littleEndian: true }), { zUp: true }))
+			return withExportState(obj, () => withMillimetres(obj, millimetresPerUnit, () => new PLYExporter().parse(drawnModel(visibleOnly), null, { binary: true, littleEndian: true }), { zUp: up !== 'z' }))
 		},
 	})
 
@@ -508,9 +523,11 @@ export function useExport() {
 	 *   instead of it being downloaded
 	 * @param {boolean} [options.shownOnly] - Write only the parts showing
 	 * @param {?THREE.Object3D[]} [options.chosen] - Write only these parts, with all under them
+	 * @param {string} [options.up] - `'z'` for a model whose Z axis is up, as chosen in Print
+	 *   check: its axes are kept, not turned from the viewer's Y up
 	 * @return {Promise<void>}
 	 */
-	const exportAs3MF = (object, filename = 'model', { millimetresPerUnit = 1, onFile, shownOnly = false, chosen = null } = {}) => runExport({
+	const exportAs3MF = (object, filename = 'model', { millimetresPerUnit = 1, onFile, shownOnly = false, chosen = null, up } = {}) => runExport({
 		onFile,
 		shownOnly,
 		chosen,
@@ -523,7 +540,7 @@ export function useExport() {
 			const { build3MF } = await import('../utils/threeMFWriter.js')
 			// Null when welding left no triangle that the surface check could not foresee
 			const scope = shown ? (fn) => shown.withShownOnly(obj, fn) : undefined
-			const file = await build3MF(obj, { millimetresPerUnit, onProgress: progress, scope })
+			const file = await build3MF(obj, { millimetresPerUnit, onProgress: progress, scope, up })
 			if (!file) {
 				throw new NothingToExportError('3MF')
 			}
@@ -554,6 +571,7 @@ export function useExport() {
 		shownOnly,
 		chosen,
 		label: 'USDZ',
+		asSeen: true,
 		object,
 		filename,
 		extension: 'usdz',

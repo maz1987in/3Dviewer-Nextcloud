@@ -11,7 +11,8 @@ import { throttle } from '../utils/mathHelpers.js'
 import { pushAll } from '../utils/arrayHelpers.js'
 import { DEFAULT_CAMERA_FOV } from '../config/cameraDefaults.js'
 import { isFlatDrawing } from '../drawings/drawing.js'
-import { computeCameraFit, facingHeight, TOOLBAR_MARGIN } from '../thumbnails/cameraFit.js'
+import { steerAsDrawing, steerAsModel, steersDrawing, stopGliding } from '../drawings/drawingControls.js'
+import { computeCameraFit, distanceHoldingSides, heightHolding, toolbarMargin } from '../thumbnails/cameraFit.js'
 
 // CRITICAL FIX: Patch Object3D.updateMatrixWorld to prevent crashes from undefined matrices
 // This handles cases where objects might be missing matrixWorld properties which causes
@@ -59,10 +60,13 @@ export function useCamera() {
 	const camera = shallowRef(null)
 	const controls = shallowRef(null)
 	const initialCameraPos = shallowRef(null)
-	const baselineCameraPos = shallowRef(null)
-	const baselineTarget = shallowRef(null)
+	// What the last fit framed: Reset view frames it again, in the view and projection there are then
+	let fitted = null
 	const initialTarget = shallowRef(new THREE.Vector3(0, 0, 0))
 	const manuallyPositioned = ref(false)
+	// A phone's, in CSS pixels, to keep a drawing clear of the top bar: a desktop window has
+	// the height for the margin every drawing gets
+	let canvasHeight = Infinity
 
 	// Camera projection state
 	const cameraType = ref(VIEWER_CONFIG.camera.defaultProjection || 'perspective')
@@ -247,6 +251,46 @@ export function useCamera() {
 		}
 	}
 
+	// Where the sheet of the drawing the camera was fitted to is, null for any other model, and
+	// whether a model that is no drawing stands beside it
+	let drawingPlane = null
+	let besideModel = false
+
+	/** Slide a flat drawing, and turn anything else. Auto-rotate turns a drawing while it is on. */
+	const steer = () => {
+		if (!controls.value) {
+			return
+		}
+		if (drawingPlane !== null && !besideModel && !autoRotateEnabled.value) {
+			steerAsDrawing(controls.value, drawingPlane)
+		} else {
+			steerAsModel(controls.value)
+		}
+	}
+
+	/**
+	 * Steer for the model compared with the open one: a drawing is turned again while a model
+	 * that is not flat stands beside it.
+	 *
+	 * @param {?THREE.Object3D} other - The compared model, or null when there is none
+	 */
+	const steerBeside = (other) => {
+		besideModel = Boolean(other) && !isFlatDrawing(other)
+		steer()
+	}
+
+	/** Slide a drawing back to its middle, at the zoom it is seen at. */
+	const recentreDrawing = () => {
+		const opening = openingView()
+		if (!controls.value || !opening) {
+			return
+		}
+		stopGliding(controls.value)
+		camera.value.position.add(opening.target).sub(controls.value.target)
+		controls.value.target.copy(opening.target)
+		controls.value.update()
+	}
+
 	/**
 	 * Setup mobile-specific controls
 	 */
@@ -298,6 +342,71 @@ export function useCamera() {
 	}
 
 	/**
+	 * How far up and down an orthographic view reaches for the model to look as large as
+	 * a perspective camera shows it from a distance.
+	 *
+	 * @param {number} distance - That distance
+	 * @return {number} The height
+	 */
+	const heightSeenFrom = (distance) => 2 * Math.tan((perspectiveCamera.value?.fov ?? DEFAULT_CAMERA_FOV) * (Math.PI / 180) / 2) * distance
+
+	/**
+	 * Put the camera somewhere, looking at a point: the drawing range, the point everything
+	 * turns round and, in orthographic, the zoom follow.
+	 *
+	 * @param {THREE.Vector3} position - Where the camera goes
+	 * @param {THREE.Vector3} target - What it looks at
+	 * @param {number} height - How high the view is there, for an orthographic camera
+	 */
+	const placeCamera = (position, target, height) => {
+		const away = position.distanceTo(target)
+		stopGliding(controls.value)
+		camera.value.position.copy(position)
+		camera.value.lookAt(target)
+		camera.value.near = away / 100
+		camera.value.far = away * 100
+		camera.value.zoom = camera.value.isOrthographicCamera ? VIEWER_CONFIG.camera.orthographic.frustumSize / height : 1
+		camera.value.updateProjectionMatrix()
+		controls.value.target.copy(target)
+		controls.value.update()
+		modelCenter.value.copy(target)
+		distance.value = away
+	}
+
+	/**
+	 * @return {{position: THREE.Vector3, target: THREE.Vector3}|null} Where the last fit puts
+	 *   the camera, in the view there is now
+	 */
+	const openingView = () => {
+		const { fov = DEFAULT_CAMERA_FOV, aspect = 1 } = perspectiveCamera.value ?? {}
+		const fit = fitted && computeCameraFit(fitted.box, fov, { facing: fitted.facing, aspect, margin: toolbarMargin(canvasHeight) })
+		return fit ? { position: new THREE.Vector3(...fit.position), target: new THREE.Vector3(...fit.target) } : null
+	}
+
+	/**
+	 * Reset camera to where the last fit put it
+	 */
+	const resetView = () => {
+		if (!camera.value || !controls.value) return
+
+		try {
+			const opening = openingView()
+			if (opening) {
+				placeCamera(opening.position, opening.target, heightSeenFrom(opening.position.distanceTo(opening.target)))
+			} else if (initialCameraPos.value) {
+				stopGliding(controls.value)
+				camera.value.position.copy(initialCameraPos.value)
+				controls.value.target.copy(initialTarget.value)
+				controls.value.update()
+			}
+
+			logger.info('useCamera', 'View reset to baseline/initial position')
+		} catch (error) {
+			logger.error('useCamera', 'Failed to reset view', error)
+		}
+	}
+
+	/**
 	 * Fit camera to an object
 	 * @param {THREE.Object3D} obj - Object to fit camera to
 	 * @param {THREE.Vector3} [forcedCenter] - Optional forced center to look at (skips bounding box center calculation for target)
@@ -324,71 +433,23 @@ export function useCamera() {
 				logger.warn('useCamera', 'Object has empty bounding box, cannot fit camera')
 				return
 			}
-
-			const size = box.getSize(new THREE.Vector3())
-			const center = forcedCenter ? forcedCenter.clone() : box.getCenter(new THREE.Vector3())
-			const maxDim = Math.max(size.x, size.y, size.z)
-
-			// Calculate optimal camera distance based on camera type
-			let cameraDistance
-			if (cameraType.value === 'perspective' && perspectiveCamera.value) {
-				const fov = perspectiveCamera.value.fov * (Math.PI / 180)
-				cameraDistance = Math.abs(maxDim / Math.sin(fov / 2)) * 0.75
-			} else {
-				// For orthographic, use a fixed distance relationship
-				cameraDistance = maxDim * 2
+			if (forcedCenter) {
+				box.translate(forcedCenter.clone().sub(box.getCenter(new THREE.Vector3())))
 			}
 
 			// A drawing is looked at from the front, as close as it fits
-			const facing = isFlatDrawing(obj)
-			const aspect = perspectiveCamera.value?.aspect || 1
-			if (facing) {
-				cameraDistance = computeCameraFit(box, perspectiveCamera.value?.fov ?? DEFAULT_CAMERA_FOV, { facing, aspect, margin: TOOLBAR_MARGIN }).position[2] - center.z
-				camera.value.position.set(center.x, center.y, center.z + cameraDistance)
-			} else {
-				// Set camera position at a good angle (offset from center)
-				camera.value.position.set(
-					center.x + cameraDistance * 0.5,
-					center.y + cameraDistance * 0.5,
-					center.z + cameraDistance,
-				)
-			}
-
-			// Look at center
-			camera.value.lookAt(center)
-
-			// Update controls target and controls
-			if (controls.value) {
-				controls.value.target.copy(center)
-				controls.value.update()
-				controls.value.enabled = true
-			}
-
-			// Update camera near/far planes
-			camera.value.near = cameraDistance / 100
-			camera.value.far = cameraDistance * 100
-
-			// Handle orthographic zoom
-			if (cameraType.value === 'orthographic' && orthographicCamera.value) {
-				orthographicCamera.value.zoom = VIEWER_CONFIG.camera.orthographic.frustumSize / (facing ? facingHeight(size, aspect, TOOLBAR_MARGIN) : maxDim)
-			}
-
-			camera.value.updateProjectionMatrix()
-
-			// Update model center for camera controls
-			modelCenter.value.copy(center)
-
-			// Update distance value
-			distance.value = camera.value.position.distanceTo(center)
-
-			// Save this as the baseline position for reset
-			baselineCameraPos.value = camera.value.position.clone()
-			baselineTarget.value = controls.value.target.clone()
+			// Placed freely, before it is steered as what it is
+			steerAsModel(controls.value)
+			fitted = { box, facing: isFlatDrawing(obj) }
+			resetView()
+			drawingPlane = fitted.facing ? controls.value.target.z : null
+			steer()
+			controls.value.enabled = true
 
 			logger.info('useCamera', 'Camera fitted to object', {
-				center: { x: center.x, y: center.y, z: center.z },
-				size: { x: size.x, y: size.y, z: size.z },
-				cameraDistance,
+				center: { ...modelCenter.value },
+				size: { ...box.getSize(new THREE.Vector3()) },
+				cameraDistance: distance.value,
 				type: cameraType.value,
 			})
 		} catch (error) {
@@ -476,29 +537,33 @@ export function useCamera() {
 	}
 
 	/**
-	 * Reset camera to initial position
+	 * Look at the middle of a box, far enough to see all of it. Reset view still goes back to
+	 * the last fit.
+	 *
+	 * @param {THREE.Box3} box - What to show
+	 * @param {number} [padding] - Padding factor
+	 * @param {THREE.Vector3} [from] - Which way the camera is from it; always in front of a drawing
 	 */
-	const resetView = () => {
-		if (!camera.value || !controls.value) return
-
-		try {
-			if (baselineCameraPos.value && baselineTarget.value) {
-				camera.value.position.copy(baselineCameraPos.value)
-				controls.value.target.copy(baselineTarget.value)
-			} else if (initialCameraPos.value) {
-				camera.value.position.copy(initialCameraPos.value)
-				controls.value.target.copy(initialTarget.value)
-			}
-
-			controls.value.update()
-			logger.info('useCamera', 'View reset to baseline/initial position')
-		} catch (error) {
-			logger.error('useCamera', 'Failed to reset view', error)
+	const frameBox = (box, padding = 1.2, from = new THREE.Vector3(1, 1, 1)) => {
+		if (!camera.value || !controls.value || box.isEmpty()) {
+			return
 		}
+
+		const { fov = DEFAULT_CAMERA_FOV, aspect = 1 } = perspectiveCamera.value ?? {}
+		const direction = steersDrawing(controls.value) ? new THREE.Vector3(0, 0, 1) : from.clone().normalize()
+		const center = box.getCenter(new THREE.Vector3())
+		const size = box.getSize(new THREE.Vector3())
+		const length = Math.max(size.x, size.y, size.z) * padding
+		const away = distanceHoldingSides(box, direction, fov, aspect, Math.abs(length / Math.sin(fov * (Math.PI / 180) / 2)))
+		if (!(away > 0)) {
+			return
+		}
+		placeCamera(center.clone().addScaledVector(direction, away), center, heightHolding(box, direction, aspect, length))
 	}
 
 	/**
-	 * Fit camera to view with padding
+	 * Fit camera to view with padding, from the angle it has
+	 *
 	 * @param {THREE.Object3D} obj - Object to fit to
 	 * @param {number} padding - Padding factor
 	 */
@@ -510,33 +575,34 @@ export function useCamera() {
 		}
 
 		try {
-			const box = new THREE.Box3().setFromObject(obj)
-			if (box.isEmpty()) return
+			const from = camera.value.position.clone().sub(controls.value.target)
+			frameBox(new THREE.Box3().setFromObject(obj), padding, from.lengthSq() > 0 ? from : undefined)
 
-			const size = box.getSize(new THREE.Vector3())
-			const maxDim = Math.max(size.x, size.y, size.z)
-
-			let distance
-			if (cameraType.value === 'perspective' && perspectiveCamera.value) {
-				const fov = perspectiveCamera.value.fov * (Math.PI / 180)
-				distance = Math.abs(maxDim / Math.sin(fov / 2)) * padding
-			} else {
-				// For orthographic, adjust zoom instead
-				distance = maxDim * padding
-				if (orthographicCamera.value) {
-					orthographicCamera.value.zoom = VIEWER_CONFIG.camera.orthographic.frustumSize / (maxDim * padding)
-					orthographicCamera.value.updateProjectionMatrix()
-				}
-			}
-
-			const direction = camera.value.position.clone().sub(controls.value.target).normalize()
-			camera.value.position.copy(controls.value.target).add(direction.multiplyScalar(distance))
-			controls.value.update()
-
-			logger.info('useCamera', 'Camera fitted to view', { distance, padding, type: cameraType.value })
+			logger.info('useCamera', 'Camera fitted to view', { distance: distance.value, padding, type: cameraType.value })
 		} catch (error) {
 			logger.error('useCamera', 'Failed to fit to view', error)
 		}
+	}
+
+	/**
+	 * Bring the model closer, or send it away
+	 *
+	 * @param {number} scale - How many times larger it is seen
+	 */
+	const zoomBy = (scale) => {
+		if (!camera.value || !controls.value) {
+			return
+		}
+
+		if (camera.value.isOrthographicCamera) {
+			// A place nearer the model shows it no larger here
+			camera.value.zoom = THREE.MathUtils.clamp(camera.value.zoom * scale, controls.value.minZoom, controls.value.maxZoom)
+			camera.value.updateProjectionMatrix()
+		} else {
+			const from = camera.value.position.clone().sub(controls.value.target).divideScalar(scale)
+			camera.value.position.copy(controls.value.target).add(from)
+		}
+		controls.value.update()
 	}
 
 	/**
@@ -621,11 +687,18 @@ export function useCamera() {
 	 * Update camera on window resize
 	 * @param {number} width - New viewport width
 	 * @param {number} height - New viewport height
+	 * @param {boolean} [phone] - On a phone, where the top bar can cover much of the canvas
 	 */
-	const onWindowResize = (width, height) => {
+	const onWindowResize = (width, height, phone = false) => {
 		if (!camera.value) return
 
 		const aspect = width / height
+		// Still as it opened: framed again for the new size, as turning a phone, or closing the
+		// tools panel under half of its canvas, cuts the sides off
+		const opening = openingView()
+		const unmoved = opening && camera.value.position.distanceTo(opening.position) < camera.value.near
+			&& controls.value?.target.distanceTo(opening.target) < camera.value.near
+			&& (!camera.value.isOrthographicCamera || Math.abs(camera.value.zoom * heightSeenFrom(distance.value) / VIEWER_CONFIG.camera.orthographic.frustumSize - 1) < 0.01)
 
 		// Update both cameras
 		if (perspectiveCamera.value) {
@@ -640,6 +713,12 @@ export function useCamera() {
 			orthographicCamera.value.top = frustumSize / 2
 			orthographicCamera.value.bottom = frustumSize / -2
 			orthographicCamera.value.updateProjectionMatrix()
+		}
+		if (height > 0) {
+			canvasHeight = phone ? height : Infinity
+		}
+		if (unmoved) {
+			resetView()
 		}
 
 		logger.info('useCamera', 'Camera updated for resize', { width, height, type: cameraType.value })
@@ -849,158 +928,8 @@ export function useCamera() {
 		}
 	}
 
-	// Helper function for quick validation
-	const quickValidateHierarchy = (obj, depth = 0) => {
-		if (!obj || depth > 5000) return
-		try {
-			// Check if it's an Object3D or has matrices
-			if (obj.isObject3D) {
-				if (!obj.matrix || !(obj.matrix instanceof THREE.Matrix4)) {
-					obj.matrix = new THREE.Matrix4()
-					obj.matrix.identity()
-				}
-				if (!obj.matrixWorld || !(obj.matrixWorld instanceof THREE.Matrix4)) {
-					obj.matrixWorld = new THREE.Matrix4()
-					obj.matrixWorld.identity()
-				}
-				// Ensure modelViewMatrix exists (used by renderer)
-				if (!obj.modelViewMatrix || !(obj.modelViewMatrix instanceof THREE.Matrix4)) {
-					obj.modelViewMatrix = new THREE.Matrix4()
-				}
-				// Ensure normalMatrix exists (used for lighting calculations)
-				if (!obj.normalMatrix || !(obj.normalMatrix instanceof THREE.Matrix3)) {
-					obj.normalMatrix = new THREE.Matrix3()
-				}
-			} else {
-				// Fallback checks
-				const hasMatrix = typeof obj.matrix !== 'undefined'
-				const hasMatrixWorld = typeof obj.matrixWorld !== 'undefined'
-				const hasUpdateMethod = typeof obj.updateMatrixWorld === 'function'
-
-				if (hasMatrix || hasMatrixWorld || hasUpdateMethod) {
-					if (!obj.matrix || !(obj.matrix instanceof THREE.Matrix4)) {
-						obj.matrix = new THREE.Matrix4()
-						obj.matrix.identity()
-					}
-					if (!obj.matrixWorld || !(obj.matrixWorld instanceof THREE.Matrix4)) {
-						obj.matrixWorld = new THREE.Matrix4()
-						obj.matrixWorld.identity()
-					}
-				}
-			}
-
-			// Validate parent matrices FIRST (critical for updateMatrixWorld)
-			if (obj.parent) {
-				if (obj.parent.isObject3D) {
-					if (!obj.parent.matrixWorld || !(obj.parent.matrixWorld instanceof THREE.Matrix4)) {
-						obj.parent.matrixWorld = new THREE.Matrix4()
-						obj.parent.matrixWorld.identity()
-					}
-				} else if (typeof obj.parent.matrixWorld !== 'undefined' && (!obj.parent.matrixWorld || !(obj.parent.matrixWorld instanceof THREE.Matrix4))) {
-					obj.parent.matrixWorld = new THREE.Matrix4()
-					obj.parent.matrixWorld.identity()
-				}
-			}
-
-			// Recursively validate children
-			if (obj.children && Array.isArray(obj.children)) {
-				for (const child of obj.children) {
-					quickValidateHierarchy(child, depth + 1)
-				}
-			}
-
-			// SPECIAL CASE: Validate Skeleton bones
-			if (obj.isSkinnedMesh && obj.skeleton && Array.isArray(obj.skeleton.bones)) {
-				for (const bone of obj.skeleton.bones) {
-					quickValidateHierarchy(bone, depth + 1)
-				}
-			}
-
-			// SPECIAL CASE: Validate Light Shadow Camera
-			if (obj.isLight && obj.shadow && obj.shadow.camera) {
-				quickValidateHierarchy(obj.shadow.camera, depth + 1)
-			}
-		} catch (e) {
-			// Skip objects that can't be validated
-		}
-	}
-
-	// Helper function for full matrix validation
-	const validateAllMatrices = (obj, visited = new Set(), depth = 0) => {
-		if (!obj || depth > 5000 || visited.has(obj)) return
-		visited.add(obj)
-
-		try {
-			// Validate this object's matrices
-			if (obj.isObject3D) {
-				if (!obj.matrix || !(obj.matrix instanceof THREE.Matrix4)) {
-					obj.matrix = new THREE.Matrix4()
-					obj.matrix.identity()
-				}
-				if (!obj.matrixWorld || !(obj.matrixWorld instanceof THREE.Matrix4)) {
-					obj.matrixWorld = new THREE.Matrix4()
-					obj.matrixWorld.identity()
-				}
-				// Ensure modelViewMatrix exists (used by renderer)
-				if (!obj.modelViewMatrix || !(obj.modelViewMatrix instanceof THREE.Matrix4)) {
-					obj.modelViewMatrix = new THREE.Matrix4()
-				}
-				// Ensure normalMatrix exists (used for lighting calculations)
-				if (!obj.normalMatrix || !(obj.normalMatrix instanceof THREE.Matrix3)) {
-					obj.normalMatrix = new THREE.Matrix3()
-				}
-			} else {
-				const hasMatrix = typeof obj.matrix !== 'undefined'
-				const hasMatrixWorld = typeof obj.matrixWorld !== 'undefined'
-				const hasUpdateMethod = typeof obj.updateMatrixWorld === 'function'
-
-				if (hasMatrix || hasMatrixWorld || hasUpdateMethod) {
-					if (!obj.matrix || !(obj.matrix instanceof THREE.Matrix4)) {
-						obj.matrix = new THREE.Matrix4()
-						obj.matrix.identity()
-					}
-					if (!obj.matrixWorld || !(obj.matrixWorld instanceof THREE.Matrix4)) {
-						obj.matrixWorld = new THREE.Matrix4()
-						obj.matrixWorld.identity()
-					}
-				}
-			}
-
-			// Validate parent matrices FIRST (critical for updateMatrixWorld)
-			if (obj.parent && !visited.has(obj.parent)) {
-				validateAllMatrices(obj.parent, visited, depth + 1)
-			}
-
-			// Then validate children
-			if (obj.children && Array.isArray(obj.children)) {
-				for (const child of obj.children) {
-					if (!visited.has(child)) {
-						validateAllMatrices(child, visited, depth + 1)
-					}
-				}
-			}
-
-			// SPECIAL CASE: Validate Skeleton bones
-			if (obj.isSkinnedMesh && obj.skeleton && Array.isArray(obj.skeleton.bones)) {
-				for (const bone of obj.skeleton.bones) {
-					if (!visited.has(bone)) {
-						validateAllMatrices(bone, visited, depth + 1)
-					}
-				}
-			}
-
-			// SPECIAL CASE: Validate Light Shadow Camera
-			if (obj.isLight && obj.shadow && obj.shadow.camera) {
-				if (!visited.has(obj.shadow.camera)) {
-					validateAllMatrices(obj.shadow.camera, visited, depth + 1)
-				}
-			}
-		} catch (e) {
-			// Skip objects that can't be validated
-		}
-	}
-
 	// Helper function for updating local matrices
+	// Not of objects that turn matrixAutoUpdate off: their matrix is set by hand
 	const updateLocalMatrices = (obj, depth = 0) => {
 		if (!obj || depth > 5000) return
 		try {
@@ -1021,8 +950,9 @@ export function useCamera() {
 				if (!obj.modelViewMatrix || !(obj.modelViewMatrix instanceof THREE.Matrix4)) {
 					obj.modelViewMatrix = new THREE.Matrix4()
 				}
-				// Only call updateMatrix() if it exists and object is Object3D-like
-				if (typeof obj.updateMatrix === 'function' && obj.isObject3D !== false) {
+				// Only call updateMatrix() if it exists, and not on an object that sets its own
+				// matrix (an overlay following the model): it would be put back at the origin
+				if (typeof obj.updateMatrix === 'function' && obj.matrixAutoUpdate !== false) {
 					obj.updateMatrix()
 				}
 			} else if (hasMatrix || hasMatrixWorld || typeof obj.updateMatrixWorld === 'function') {
@@ -1037,7 +967,7 @@ export function useCamera() {
 				}
 
 				// Only call updateMatrix() if it exists and object is Object3D-like
-				if (typeof obj.updateMatrix === 'function' && obj.isObject3D !== false) {
+				if (typeof obj.updateMatrix === 'function' && obj.matrixAutoUpdate !== false && obj.isObject3D !== false) {
 					obj.updateMatrix()
 				}
 			}
@@ -1215,8 +1145,8 @@ export function useCamera() {
 
 			// Only call updateMatrixWorld if object has the method
 			if (typeof obj.updateMatrixWorld === 'function' && obj.isObject3D !== false) {
-				// Call updateMatrix first if needed
-				if (typeof obj.updateMatrix === 'function') {
+				// Call updateMatrix first if needed, as above
+				if (typeof obj.updateMatrix === 'function' && obj.matrixAutoUpdate !== false) {
 					obj.updateMatrix()
 				}
 
@@ -1431,93 +1361,18 @@ export function useCamera() {
 			}
 		}
 
-		// Update distance from OrbitControls if auto-rotate is enabled
-		// This allows zoom to work during auto-rotate
-		if (autoRotateEnabled.value && controls.value) {
-			const currentDistance = camera.value.position.distanceTo(modelCenter.value)
-			if (Math.abs(currentDistance - distance.value) > 0.1) {
-				// Distance changed by OrbitControls zoom - update our tracked distance
-				distance.value = currentDistance
-			}
-		}
-
-		// Custom auto-rotate functionality (uses manual camera positioning instead of OrbitControls.autoRotate)
-		if (autoRotateEnabled.value && !isMouseDown.value) {
-			rotationY.value += autoRotateSpeed.value * 0.01
-
-			// Update camera position based on current rotation around model center
-			const x = modelCenter.value.x + Math.sin(rotationY.value) * Math.cos(rotationX.value) * distance.value
-			const y = modelCenter.value.y + Math.sin(rotationX.value) * distance.value
-			const z = modelCenter.value.z + Math.cos(rotationY.value) * Math.cos(rotationX.value) * distance.value
-
-			camera.value.position.set(x, y, z)
-			camera.value.lookAt(modelCenter.value)
-		}
-
-		// CRITICAL: Before rendering, ensure ALL objects in scene hierarchy have valid matrices
-		// Three.js's renderer internally accesses matrices during rendering, so we must validate everything
-		// More importantly, we must ensure matrices are UPDATED (not just exist) before rendering
-		// Do this in a try-catch to avoid performance impact from errors
-		try {
-			// Validate entire scene hierarchy before render
-			quickValidateHierarchy(scene, 0)
-			quickValidateHierarchy(camera.value, 0)
-
-			// CRITICAL: After validation, ensure matrices are UPDATED before rendering
-			// updateMatrixWorld ensures matrices are in sync with position/rotation/scale
-			// This prevents Three.js from trying to multiply undefined matrices during render
-			// Use safe wrapper that validates before each multiplication
-			try {
-				// CRITICAL: First pass - validate ALL matrices exist before any updates
-				// We must ensure parent matrices are valid before children can be updated
-				const visited = new Set()
-				validateAllMatrices(scene, visited, 0)
-				validateAllMatrices(camera.value, visited, 0)
-
-				// CRITICAL: Second pass - update local matrices (from position/rotation/scale)
-				// This must happen BEFORE updateMatrixWorld which multiplies matrices
-				// Update all local matrices first
-				updateLocalMatrices(scene, 0)
-				updateLocalMatrices(camera.value, 0)
-
-				// CRITICAL: Third pass - now safely update world matrices
-				// All local matrices are valid, all parent matrices are valid
-				// Use Three.js's built-in updateMatrixWorld which handles the recursion correctly
-				// We need to ensure ALL parents have valid matrices before calling updateMatrixWorld
-				const parentVisited = new Set()
-				ensureAllParentMatrices(scene, parentVisited)
-				ensureAllParentMatrices(camera.value, parentVisited)
-
-				// Use safe wrapper instead of direct updateMatrixWorld call
-				try {
-					safeUpdateMatrixWorld(camera.value, false)
-					safeUpdateMatrixWorld(scene, true)
-				} catch (updateError) {
-					// If updateMatrixWorld still fails, log and skip this frame
-					logger.warn('useCamera', 'safeUpdateMatrixWorld failed even after full validation', {
-						error: updateError.message,
-						stack: updateError.stack,
-					})
-					throw updateError // Re-throw to skip render
-				}
-
-				// Retry render once
-				renderer.render(scene, camera.value)
-			} catch (retryError) {
-				// If retry fails, just skip this frame - next frame should work
-				// Log detailed error for debugging
-				logger.warn('useCamera', 'Render retry failed, skipping frame', {
-					error: retryError.message,
-					stack: retryError.stack,
-					cameraHasMatrix: !!camera.value?.matrix,
-					cameraHasMatrixWorld: !!camera.value?.matrixWorld,
-				})
-			}
-		} catch (validateError) {
-			// If validation itself fails, log but continue - full error recovery will handle it
+		// Custom auto-rotate functionality (uses manual camera positioning instead of OrbitControls.autoRotate).
+		// Turned on from where the camera is each time, round what it looks at: the angle someone
+		// chose is kept, and a zoom, a fit or a linked view while it turns is too
+		if (autoRotateEnabled.value && !isMouseDown.value && controls.value) {
+			const { target } = controls.value
+			camera.value.position.sub(target).applyAxisAngle(camera.value.up, autoRotateSpeed.value * 0.01).add(target)
+			camera.value.lookAt(target)
 		}
 
 		// Render with error handling to prevent crashes from invalid matrices or bounding spheres
+		// The renderer brings the matrices up to date itself. They are gone through here only when
+		// that fails: for a model of thousands of parts it takes longer than drawing them
 		try {
 			renderer.render(scene, camera.value)
 		} catch (renderError) {
@@ -1749,6 +1604,7 @@ export function useCamera() {
 		// Update OrbitControls settings based on auto-rotate state
 		if (controls.value) {
 			if (autoRotateEnabled.value) {
+				steer()
 				// Disable rotation and pan when auto-rotating, but keep zoom enabled
 				controls.value.enableRotate = false
 				controls.value.enablePan = false
@@ -1759,6 +1615,7 @@ export function useCamera() {
 				controls.value.enableRotate = true
 				controls.value.enablePan = true
 				controls.value.enableZoom = true
+				steer()
 				logger.info('useCamera', 'Auto-rotate disabled - OrbitControls fully re-enabled')
 			}
 		}
@@ -1854,6 +1711,10 @@ export function useCamera() {
 				newCamera.zoom = 1
 			}
 
+			// Drawn as far as the other one was: a large model is further than the range a camera starts with
+			newCamera.near = currentCamera.near
+			newCamera.far = currentCamera.far
+
 			// Update projection matrix
 			newCamera.updateProjectionMatrix()
 
@@ -1890,6 +1751,16 @@ export function useCamera() {
 			const currentPos = camera.value.position.clone()
 			const relativePos = currentPos.sub(modelCenter.value)
 			const currentDistance = relativePos.length()
+
+			// A drawing slides instead, as far as the turn would have carried the camera
+			if (steersDrawing(controls.value)) {
+				const reach = camera.value.position.distanceTo(controls.value.target)
+				const slide = new THREE.Vector3(-deltaX * reach, deltaY * reach, 0)
+				camera.value.position.add(slide)
+				controls.value.target.add(slide)
+				controls.value.update()
+				return
+			}
 
 			// Update distance if it changed
 			if (currentDistance > 0.1) {
@@ -2100,8 +1971,7 @@ export function useCamera() {
 		perspectiveCamera.value = null
 		orthographicCamera.value = null
 		initialCameraPos.value = null
-		baselineCameraPos.value = null
-		baselineTarget.value = null
+		fitted = null
 
 		logger.info('useCamera', 'Camera and controls disposed')
 	}
@@ -2129,6 +1999,10 @@ export function useCamera() {
 		fitBothModelsToView,
 		resetView,
 		fitToView,
+		frameBox,
+		zoomBy,
+		steerBeside,
+		recentreDrawing,
 		toggleAutoRotate,
 		setAutoRotateSpeed,
 		setZoomSpeed,

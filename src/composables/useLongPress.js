@@ -12,12 +12,13 @@
  * @return {{
  *   down: (event: PointerEvent, payload: string) => void,
  *   move: (event: PointerEvent) => void,
+ *   up: (event: PointerEvent) => void,
  *   cancel: () => void,
  *   now: () => void,
  *   held: () => boolean,
  *   takeClick: () => boolean,
- * }} The handlers: `down` on pointerdown, `move` on pointermove, `cancel` on pointerup,
- *   pointercancel and scroll; `now` on the row's contextmenu, which is the browser's own
+ * }} The handlers: `down` on pointerdown, `move` on pointermove, `up` on pointerup,
+ *   `cancel` on pointercancel and scroll; `now` on the row's contextmenu, which is the browser's own
  *   hold (Android Chrome's comes before ours, and sends no click after it); `held` while a
  *   touch is down; `takeClick` true once after a hold
  */
@@ -45,7 +46,7 @@ export function useLongPress({ delay = 500, slop = 10, onPress }) {
 			if (event.pointerType !== 'touch') {
 				return
 			}
-			start = { x: event.clientX, y: event.clientY }
+			start = { x: event.clientX, y: event.clientY, at: event.timeStamp }
 			held = payload
 			timer = setTimeout(fire, delay)
 		},
@@ -54,6 +55,14 @@ export function useLongPress({ delay = 500, slop = 10, onPress }) {
 				stop()
 				start = null
 			}
+		},
+		up(event) {
+			// A page busy drawing hears of the finger lifting before the timer has had its turn
+			if (timer !== null && event.timeStamp - start.at >= delay) {
+				fire()
+			}
+			stop()
+			start = null
 		},
 		cancel() {
 			stop()

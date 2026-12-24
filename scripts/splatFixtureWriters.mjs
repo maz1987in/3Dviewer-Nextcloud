@@ -1,5 +1,5 @@
 /**
- * Writers for the three splat layouts the viewer opens, for the fixtures in
+ * Writers for the splat layouts the viewer opens, for the fixtures in
  * tests/fixtures/splats/. Each takes splats as plain values:
  * { position: [x, y, z], colour: [r, g, b] (0–1), opacity (0–1), scale (one size, in
  * metres), rotation: [w, x, y, z] }.
@@ -7,8 +7,11 @@
  * - `.splat`: antimatter15/splat (MIT), 32 bytes a splat.
  * - `.ply`: the 3D Gaussian Splatting layout (graphdeco-inria), as its training writes it.
  * - `.spz`: Niantic's spz (MIT), version 2, gzipped.
+ * - `.ksplat`: mkkellogg/GaussianSplats3D (MIT), version 0.1, uncompressed (level 0).
+ * - `.sog`: PlayCanvas's SOG, version 2, bundled: a zip of meta.json and lossless WebP pictures.
  */
 import zlib from 'node:zlib'
+import { strToU8, zipSync } from 'three/examples/jsm/libs/fflate.module.js'
 
 /** The zeroth spherical-harmonic basis: colour = 0.5 + SH_C0 × f_dc. */
 const SH_C0 = 0.28209479177387814
@@ -106,4 +109,154 @@ export function spzFile(splats) {
 		;[x, y, z].forEach((v, k) => { raw[rotations + i * 3 + k] = clampByte(sign * v * 127.5 + 127.5) })
 	})
 	return new Uint8Array(zlib.gzipSync(raw))
+}
+
+/**
+ * @param {object[]} splats - The splats
+ * @return {Uint8Array} A .ksplat file: one section, compression level 0, degree 0
+ */
+export function ksplatFile(splats) {
+	const HEADER = 4096
+	const SECTION_HEADER = 1024
+	const BYTES_PER_SPLAT = 44
+	const n = splats.length
+	const out = new Uint8Array(HEADER + SECTION_HEADER + n * BYTES_PER_SPLAT)
+	const view = new DataView(out.buffer)
+	// Version 0.1; sections (at most, and held); splats (at most, and held); level
+	out[1] = 1
+	;[1, 1, n, n].forEach((v, k) => view.setUint32(4 + k * 4, v, true))
+	view.setUint16(20, 0, true)
+	// The section: splats (held, and at most), and no buckets, which only the levels above use
+	view.setUint32(HEADER, n, true)
+	view.setUint32(HEADER + 4, n, true)
+	view.setUint32(HEADER + 28, n * BYTES_PER_SPLAT, true)
+	splats.forEach((s, i) => {
+		const at = HEADER + SECTION_HEADER + i * BYTES_PER_SPLAT
+		;[...s.position, s.scale, s.scale, s.scale, ...s.rotation].forEach((v, k) => view.setFloat32(at + k * 4, v, true))
+		s.colour.forEach((v, k) => { out[at + 40 + k] = clampByte(v * 255) })
+		out[at + 43] = clampByte(s.opacity * 255)
+	})
+	return out
+}
+
+/**
+ * A lossless WebP (VP8L) of the plainest kind: no transforms, and codes of 8 bits for every
+ * value, so the picture is about as large as its pixels.
+ *
+ * @param {number} width - Pixels across
+ * @param {number} height - Pixels down
+ * @param {Uint8Array} rgba - The pixels
+ * @return {Uint8Array} The file
+ */
+export function losslessWebp(width, height, rgba) {
+	const bytes = []
+	let bits = 0
+	let held = 0
+	const put = (value, count) => {
+		for (let k = 0; k < count; k++) {
+			bits |= ((value >> k) & 1) << held
+			if (++held === 8) {
+				bytes.push(bits)
+				bits = 0
+				held = 0
+			}
+		}
+	}
+	put(0x2f, 8)
+	put(width - 1, 14)
+	put(height - 1, 14)
+	put(1, 1) // has alpha
+	put(0, 3) // version
+	put(0, 1) // no transform
+	put(0, 1) // no colour cache
+	put(0, 1) // one set of codes
+	// A prefix code that gives each of 256 values 8 bits, then `rest` values none
+	const eightBits = (rest) => {
+		put(0, 1)
+		// Lengths are written with two symbols of one bit: 8 (as 0), and 18, a run of zeros (as 1).
+		// Their places in the format's order are 11 and 1
+		put(12 - 4, 4)
+		for (let k = 0; k < 12; k++) {
+			put(k === 1 || k === 11 ? 1 : 0, 3)
+		}
+		put(0, 1)
+		for (let k = 0; k < 256; k++) {
+			put(0, 1)
+		}
+		if (rest > 0) {
+			put(1, 1)
+			put(rest - 11, 7)
+		}
+	}
+	eightBits(24) // green, and the lengths of copies
+	eightBits(0) // red
+	eightBits(0) // blue
+	eightBits(0) // alpha
+	put(1, 1) // distances: a single symbol, 0, of no bits
+	put(0, 3)
+	const value = (v) => {
+		for (let k = 7; k >= 0; k--) {
+			put((v >> k) & 1, 1)
+		}
+	}
+	for (let i = 0; i < width * height; i++) {
+		;[1, 0, 2, 3].forEach((c) => value(rgba[i * 4 + c]))
+	}
+	put(0, (8 - held) % 8)
+
+	const padded = bytes.length + (bytes.length % 2)
+	const out = new Uint8Array(20 + padded)
+	const view = new DataView(out.buffer)
+	out.set(strToU8('RIFF'), 0)
+	view.setUint32(4, 12 + padded, true)
+	out.set(strToU8('WEBPVP8L'), 8)
+	view.setUint32(16, bytes.length, true)
+	out.set(bytes, 20)
+	return out
+}
+
+/**
+ * @param {object[]} splats - The splats, with an identity rotation
+ * @return {Uint8Array} A bundled .sog file: version 2, degree 0
+ */
+export function sogFile(splats) {
+	const n = splats.length
+	const width = Math.ceil(Math.sqrt(n) / 4) * 4
+	const height = Math.ceil(n / width)
+	const picture = (pixelOf) => {
+		const rgba = new Uint8Array(width * height * 4)
+		splats.forEach((s, i) => rgba.set(pixelOf(s), i * 4))
+		return [losslessWebp(width, height, rgba), { level: 0 }]
+	}
+	// Positions: sign(x) × ln(|x| + 1), in 16 bits between the least and the most
+	const logOf = (v) => Math.sign(v) * Math.log(Math.abs(v) + 1)
+	const axes = [0, 1, 2].map((k) => splats.map((s) => logOf(s.position[k])))
+	const mins = axes.map((axis) => Math.min(...axis))
+	const maxs = axes.map((axis) => Math.max(...axis))
+	const step = (s, k) => Math.round(65535 * (logOf(s.position[k]) - mins[k]) / (maxs[k] - mins[k]))
+	// Scales and colours: places in lists of 256 values
+	const codebook = (values) => {
+		const distinct = [...new Set(values)].sort((a, b) => a - b)
+		return Array.from({ length: 256 }, (_, i) => distinct[Math.min(i, distinct.length - 1)])
+	}
+	const scales = codebook(splats.map((s) => Math.log(s.scale)))
+	const colours = codebook(splats.flatMap((s) => s.colour.map((c) => (c - 0.5) / SH_C0)))
+	const meta = {
+		version: 2,
+		count: n,
+		antialias: false,
+		means: { mins, maxs, files: ['means_l.webp', 'means_u.webp'] },
+		scales: { codebook: scales, files: ['scales.webp'] },
+		quats: { files: ['quats.webp'] },
+		sh0: { codebook: colours, files: ['sh0.webp'] },
+	}
+	return zipSync({
+		'means_l.webp': picture((s) => [0, 1, 2].map((k) => step(s, k) & 255).concat(255)),
+		'means_u.webp': picture((s) => [0, 1, 2].map((k) => step(s, k) >> 8).concat(255)),
+		'scales.webp': picture((s) => [...new Array(3).fill(scales.indexOf(Math.log(s.scale))), 255]),
+		// The largest part is w (252 + 0) and left out; the rest, x y z, are 0
+		'quats.webp': picture(() => [128, 128, 128, 252]),
+		'sh0.webp': picture((s) => [...s.colour.map((c) => colours.indexOf((c - 0.5) / SH_C0)), clampByte(s.opacity * 255)]),
+		'meta.json': strToU8(JSON.stringify(meta)),
+	}, { mtime: new Date(2026, 0, 1) })
 }

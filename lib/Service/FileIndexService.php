@@ -10,6 +10,7 @@ use OCA\ThreeDViewer\BackgroundJob\IndexFolderJob;
 use OCA\ThreeDViewer\Db\FileIndex;
 use OCA\ThreeDViewer\Db\FileIndexMapper;
 use OCP\BackgroundJob\IJobList;
+use OCP\DB\Exception;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
@@ -23,6 +24,10 @@ class FileIndexService
 {
     private const PROGRESS_CACHE_NS = 'threedviewer-index-progress';
     private const PROGRESS_TTL = 3600; // 1 hour
+
+    private const REFRESH_CACHE_NS = 'threedviewer-index-refresh';
+    /** Seconds until another refresh may start, should one be killed half way */
+    private const REFRESH_TTL = 600;
 
     /** A file of this name keeps a folder's models, and those below it, out of the index */
     public const NO_3D_MARKER = '.no3d';
@@ -45,6 +50,7 @@ class FileIndexService
         private readonly LoggerInterface $logger,
         private readonly IAppConfig $appConfig,
         private readonly IJobList $jobList,
+        private readonly FileIndexMarks $marks,
     ) {
     }
 
@@ -111,8 +117,9 @@ class FileIndexService
     /**
      * @param bool $checkFolders Whether to apply the skip rules to the file's folders; a
      *                           re-index applied them on its way down
+     * @param ?IndexPass $pass The re-index this is part of: only what changed is written
      */
-    private function indexModel(File $file, string $userId, bool $checkFolders): void
+    private function indexModel(File $file, string $userId, bool $checkFolders, ?IndexPass $pass = null): void
     {
         try {
             $extension = strtolower($file->getExtension());
@@ -150,7 +157,10 @@ class FileIndexService
             }
 
             // Check if already indexed
-            $existing = $this->fileIndexMapper->getByFileId($file->getId(), $userId);
+            if ($pass !== null && $pass->hasMet($file->getId())) {
+                return;
+            }
+            $existing = $pass !== null ? $pass->meet($file->getId()) : $this->fileIndexMapper->getByFileId($file->getId(), $userId);
             $fileIndex = $existing ?? new FileIndex();
 
             // Extract year and month from mtime
@@ -179,14 +189,28 @@ class FileIndexService
             $fileIndex->setSize($file->getSize());
             $fileIndex->setYear($year);
             $fileIndex->setMonth($month);
+            if ($pass !== null && $existing !== null && $fileIndex->getUpdatedFields() === []) {
+                return;
+            }
             $fileIndex->setIndexedAt(time());
+            if ($pass !== null) {
+                $pass->wrote();
+            }
 
             if ($existing !== null) {
                 $this->fileIndexMapper->update($fileIndex);
             } else {
-                $this->fileIndexMapper->insert($fileIndex);
+                try {
+                    $this->fileIndexMapper->insert($fileIndex);
+                } catch (Exception $e) {
+                    // Listed meanwhile by another request: an upload during a re-index, say
+                    if ($e->getReason() !== Exception::REASON_UNIQUE_CONSTRAINT_VIOLATION) {
+                        throw $e;
+                    }
+                }
             }
         } catch (\Throwable $e) {
+            $pass?->couldNotRead(dirname($file->getPath()));
             $this->logger->error('Failed to index file: ' . $e->getMessage(), [
                 'file_id' => $file->getId(),
                 'user_id' => $userId,
@@ -327,6 +351,7 @@ class FileIndexService
             }
             if (trim($relativePath, '/') === '') {
                 $this->fileIndexMapper->deleteByUser($userId);
+                $this->marks->clear($userId);
 
                 return;
             }
@@ -435,7 +460,8 @@ class FileIndexService
     }
 
     /**
-     * Reindex all files for a user.
+     * Reindex all files for a user: list what is new, update what changed, and take out
+     * what is gone. What was listed stays listed until then (see IndexPass).
      *
      * Tracks progress in the distributed cache so a parallel GET /api/files/index-status
      * request can show a progress bar while the POST /api/files/index request blocks.
@@ -443,9 +469,6 @@ class FileIndexService
     public function reindexUser(string $userId): void
     {
         try {
-            // Clear existing index
-            $this->fileIndexMapper->deleteByUser($userId);
-
             // Get user folder
             $userFolder = $this->userFolder($userId);
 
@@ -467,7 +490,7 @@ class FileIndexService
             ]);
 
             // Recursively index all 3D files
-            $this->indexFolder($userFolder, $userId);
+            $this->lookThrough($userFolder, $userId, null);
 
             // Mark done (keep a non-active snapshot for a minute so UI can read final state)
             $this->setProgress($userId, [
@@ -484,6 +507,96 @@ class FileIndexService
             ]);
             // Best-effort cleanup so a failed run doesn't leave a "100%" ghost in the cache
             $this->clearProgress($userId);
+        }
+    }
+
+    /**
+     * Bring the index in line with what changed in the user's files since they were last
+     * looked through, for what no file event of their own said: a colleague's changes in a
+     * shared folder, a new share, a public upload, `occ files:scan`.
+     *
+     * Cheap enough to ask for each time the browser opens: with nothing changed it is one
+     * look-up, and otherwise only the folders in the home that changed are looked in (see
+     * FileIndexMarks). One at a time for a user.
+     *
+     * @return bool Whether the list is another now
+     */
+    public function refreshUser(string $userId): bool
+    {
+        try {
+            $home = $this->userFolder($userId);
+            [$homeMark, $folderMarks] = $this->marks->read($userId);
+            if ($homeMark !== '' && $homeMark === $this->marks->of($home)) {
+                return false;
+            }
+
+            $running = $this->cacheFactory->createDistributed(self::REFRESH_CACHE_NS);
+            if ($running->get($userId) !== null) {
+                return false;
+            }
+            $running->set($userId, true, self::REFRESH_TTL);
+
+            try {
+                return $this->lookThrough($home, $userId, $folderMarks);
+            } finally {
+                $running->remove($userId);
+            }
+        } catch (\Throwable $e) {
+            $this->logger->error('Failed to refresh the index: ' . $e->getMessage(), [
+                'user_id' => $userId,
+                'exception' => $e,
+            ]);
+
+            return false;
+        }
+    }
+
+    /**
+     * @param ?list<string> $marksBefore See IndexPass
+     * @return bool Whether the list is another now
+     */
+    private function lookThrough(Folder $home, string $userId, ?array $marksBefore): bool
+    {
+        // Before anything is looked at, so what changes meanwhile is found next time
+        $homeMark = $this->marks->of($home);
+        $pass = new IndexPass($this->fileIndexMapper->getFilesByUser($userId), $home->getPath(), $this->marks, $marksBefore);
+        $budget = null;
+        $this->indexFolder($home, $userId, $budget, $pass);
+        if ($pass->hasPassedOver()) {
+            foreach ($pass->gone() as $row) {
+                $this->findInPassedOver($home, $row, $pass);
+            }
+        }
+        $deleted = $this->fileIndexMapper->deleteStale($pass->gone());
+        $this->marks->save($userId, $pass->isComplete() ? $homeMark : '', $pass->folderMarks());
+
+        return $pass->hasWritten() || $deleted > 0;
+    }
+
+    /**
+     * List a model that is no longer where its entry says, if it is still in a folder that
+     * wasn't looked in: a shared folder and one in it, shared too, both have it, and it has
+     * one entry.
+     */
+    private function findInPassedOver(Folder $home, FileIndex $row, IndexPass $pass): void
+    {
+        try {
+            foreach ($home->getById($row->getFileId()) as $node) {
+                $folder = trim(dirname($home->getRelativePath($node->getPath()) ?? '/'), '/');
+                if ($node instanceof File && $pass->hasPassedOver($folder) && !$this->isSkippedFolder($home, $folder)) {
+                    $this->indexModel($node, $row->getUserId(), false, $pass);
+
+                    return;
+                }
+            }
+        } catch (\Throwable $e) {
+            // Not proof that the model is gone: its entry stays, and is looked at next time
+            $pass->couldNotRead($home->getPath() . '/' . $row->getFolderPath());
+            $this->logger->error('Failed to look for a model that was moved: ' . $e->getMessage(), [
+                'file_id' => $row->getFileId(),
+                'user_id' => $row->getUserId(),
+                'exception' => $e,
+            ]);
         }
     }
 
@@ -568,9 +681,10 @@ class FileIndexService
      *
      * @param int|null $budget How many more folders and models may be indexed, counted down
      *                         across the whole walk; null for no limit
+     * @param ?IndexPass $pass The re-index this is part of
      * @return bool False when the budget ran out before the folder was done
      */
-    private function indexFolder(Folder $folder, string $userId, ?int &$budget = null): bool
+    private function indexFolder(Folder $folder, string $userId, ?int &$budget = null, ?IndexPass $pass = null): bool
     {
         try {
             $folderName = $folder->getName();
@@ -607,14 +721,17 @@ class FileIndexService
                         if ($budget !== null && --$budget < 0) {
                             return false;
                         }
-                        $this->indexModel($node, $userId, false);
-                        $this->bumpProgress($userId);
+                        $this->indexModel($node, $userId, false, $pass);
+                        if ($pass !== null && $pass->looksEverywhere()) {
+                            $this->bumpProgress($userId);
+                        }
                     }
-                } elseif ($node instanceof Folder && !$this->indexFolder($node, $userId, $budget)) {
+                } elseif ($node instanceof Folder && !($pass !== null && $pass->passesOver($node)) && !$this->indexFolder($node, $userId, $budget, $pass)) {
                     return false;
                 }
             }
         } catch (\Throwable $e) {
+            $pass?->couldNotRead($folder->getPath());
             $this->logger->error('Failed to index folder: ' . $e->getMessage(), [
                 'folder_path' => $folder->getPath(),
                 'user_id' => $userId,

@@ -1,5 +1,6 @@
 import { BaseLoader } from '../BaseLoader.js'
-import { getOcct, buildGroupFromOccResult } from '../occt-runtime.js'
+import { withCadReader } from '../../cad/readCad.js'
+import { buildGroupFromOccResult } from '../occt-runtime.js'
 
 /**
  * IGES (Initial Graphics Exchange Specification) loader.
@@ -14,8 +15,7 @@ class IgesLoader extends BaseLoader {
 	}
 
 	async loadModel(arrayBuffer, context) {
-		const occt = await getOcct()
-		const result = occt.ReadIgesFile(new Uint8Array(arrayBuffer), null)
+		const result = await withCadReader('occt', { signal: context?.abortController?.signal }, (read) => read({ format: 'iges', bytes: new Uint8Array(arrayBuffer) }))
 		const group = buildGroupFromOccResult(result, this.loaderName, 'IGES')
 
 		this.logInfo('IGES model loaded successfully', {

@@ -7,6 +7,208 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.28.0] - 2026-12-24
+
+Models open brighter and with their edges drawn, measuring snaps to corners and reads diameters, you can walk through buildings and scans, and well over a hundred fixes, among them stricter rules for what a shared link gives out.
+
+### Added
+- Binary STL files that hold a colour for each face now open in those colours instead of grey.
+- FreeCAD documents open in the colours FreeCAD shows them in, including colours set on single faces and transparency. They were all grey before.
+- Rhino files saved without display meshes now say so, and how to save them so they can be shown. If only some of the objects shown in Rhino lack one, the model opens with a notice saying how many are missing.
+- Each note and measurement has a Show on the model button that moves the view to it.
+- In Files, on public links and in embedded models, the model can now be used with the keyboard: press Tab until it is outlined, then the arrow keys turn it, Shift with the arrow keys moves it, + and - zoom, and Home shows all of it.
+- After aligning two models with surfaces, the comparison panel also says how close 95% of the points are, so a poor fit is easier to spot.
+- While a file loads for comparing, its name and a Cancel button are shown.
+- DXF and DWG drawings now show leaders and multileaders, tables, multilines, traces, and arc-length and large-radius dimensions, which were missing without a word.
+- The statistics of a DXF or DWG file now say what it holds that isn't shown, such as images, solids, construction lines or other drawings it refers to by name, and how many there are.
+- Gaussian splats saved as .sog (the bundled kind) and .ksplat open in the viewer and get thumbnails. A .sog too large for the device once unpacked is refused with a message that says so.
+- When OpenSCAD reports errors or warnings while drawing a design, the viewer now says so in a notice and lists them in the Customize panel, instead of quietly showing a model that may be incomplete. A mistake repeated in a loop is listed once.
+- The app's file browser now notices what others change: models a colleague adds, moves or deletes in a shared folder, new shares and public uploads show shortly after you open it, without re-indexing. Files put on an external storage from outside show once Nextcloud itself has seen them.
+- The preview that opens when you click a model in Files now follows your personal settings for theme, field of view, texture quality, zoom and pan speed, smooth movement and light levels. If you saved any of these before, the preview may look different from now on; if you never did, only the lighting is new. The settings page says which settings apply only in the full 3D Viewer.
+- 3MF projects saved by Bambu Studio, OrcaSlicer and PrusaSlicer open in the colours of their filaments, including faces painted with the multi-material brush, and Parts lists them by the names they have in the slicer. A project with a single filament is now shown in that filament's colour instead of white. Black and other very dark filaments are drawn a little lighter than they are, so the shape can be seen.
+- DWG and DXF drawings now say when they also have sheets laid out for printing, where the title block and revision table usually are. Only the model is shown, not these sheets; how many there are is said as the drawing opens, in the full viewer and on public links, and can be found again in the Drawing section of Tools and in Model Statistics. Empty sheets aren't counted.
+- Controllers work in VR: the left thumbstick moves you, the right one turns you, and B or Y leaves VR. With one controller, its thumbstick does both.
+- Edges: a switch under Wireframe draws the outlines of each part over its shading, so pockets, steps and chamfers are easy to see. The lines are light on dark parts and dark on bright ones. It works with every shading, and view links and bookmarks keep it.
+- Measuring a 3D part now snaps to its corners and edges, so an edge reads its real length instead of the distance between two approximate clicks. A marker shows where the point will land before you click; on a touch screen a tap snaps too. To place a point freely, hold Shift, or on a touch screen untick "Snap to corners and edges" in the Measurements panel. Notes are still placed exactly where you click.
+- A new Diameter measurement: click the wall or the rim of a round hole or shaft (or a circle in a drawing) to read its diameter and centre. You can then measure from that centre, for example from hole to hole. Diameters are shared and exported like other measurements; earlier versions of the app leave them out.
+- Walk, in the full viewer: look around a building, a scan or a splat from inside, and move through it. Turn it on under View in the tools panel, then drag to look around and move with W A S D or the arrow keys, or on a touch screen look with one finger and move with two. A card on the view has buttons for each direction and a speed control, and shows the keys to use, also on a French keyboard where the browser can tell. Esc stops. It is offered for IFC models, scans and splats, and for any other model at least 3 metres long.
+
+### Changed
+- The viewer does about half the drawing work for each picture, so large models move more smoothly and use less battery.
+- A model left standing still is drawn only a few times a second, which saves battery and keeps the device cooler. Full speed returns as soon as you touch the page or something moves.
+- Public links and the quick viewer draw at up to twice the screen's basic resolution on very sharp phone screens, so they run faster and use less battery.
+- Turntable videos are saved as MP4 where the browser can record it, so they play on iPhones, Macs and in chat apps. Other browsers, and recordings larger than 4K, still give a WebM.
+- The size of the companion file cache is no longer worked out again every two seconds, which kept the browser busy when the cache was large.
+- Bookmarks remember whether the view was perspective or orthographic, and its zoom. Bookmarks you already have still open.
+- Viewer, in the navigation, keeps the model you have open, or returns to it from the file lists, instead of closing it.
+- Numbers in the personal settings are kept within the range each box allows. One saved outside it before is now used at the nearest allowed value.
+- Models in large folders shared by link open faster, because the folder is no longer listed to find each file.
+- IFC and dotbim models that use the same shape many times, such as windows or columns, take less memory and are lighter to draw.
+- Choosing Z up in Print check now also applies to STL, PLY and 3MF exports, the repaired file and Send to Slicer, also after Print check is closed, so the model stands in the slicer as it stood in Print check. Before, these files ignored the choice. The Export section says when it applies.
+- Note markers, measuring lines and labels stay small on the screen when you zoom in, so they no longer cover the detail they describe. Labels now sit above their marker and show the first 40 characters of a long note; the full text is in the panel.
+- With Annotate on, clicking a note's marker or label on the model opens that note instead of adding another one there.
+- After you place a note, its text field is in view and ready to type in. On a touch screen the keyboard stays closed.
+- Deleting somebody else's note, measurement or reply, or a note that has replies, now asks first. Your own note without replies is still deleted with one click.
+- On a phone, the Tools panel takes the lower half of the screen and no longer dims the model, so you can see and turn the model while you change it. It closes when you start a tool that has its own card or record a turntable, and does not reopen by itself with the next model. Close it with its X or the Tools button; a tap on the model no longer closes it.
+- On a phone, starting Measurement or Annotation closes Print check, and starting any of these tools closes Model Statistics, so the new tool's card is not hidden behind the old one.
+- The performance panel no longer opens by itself in windows less than 600 pixels high. Press the frame rate in the top bar to show it, now on phones too.
+- While comparing, a button is filled when what it controls is on and outlined when it is off. Original and Comparison show a crossed-out eye while their model is hidden, and screen readers hear the state.
+- Numbers and dates follow the region set in Nextcloud instead of the browser's language, and lengths under 1000 follow it too. In German, for example, a 250 mm measurement now reads "250,000 mm" instead of "250.000 mm". Numbers use the digits 0-9 in every region.
+- Large models made of parts, such as IFC, STEP and glTF, hold up the page for a much shorter time just after they open, because their statistics are worked out several times faster.
+- Drawings (DXF and DWG) now slide when you drag them, with the mouse or one finger, instead of tilting, and zooming keeps what is under the pointer in place. A drawing always faces you, also when a link or bookmark was saved from a tilted one, and the Transform tool turns it only within its own plane.
+- Embedded models no longer stop the page from scrolling. The mouse wheel and a swipe up or down now move the page; hold Ctrl or ⌘ while scrolling, pinch, or use full screen to zoom the model. This also applies to models already embedded.
+- Model info on public links and in Files, and the copied measurements, now give the size as width × depth × height, the same order as the 3D tab in the Files sidebar, and say which number is which. Before, the height came second.
+- The G-code layer slider counts the layers that are really printed. Prints in vase mode or with scarf seams showed a layer for almost every move and were slow to open; the layer count shown for such files is now lower. A long carved 3D relief is stepped through in stretches, without a height; the passes of a pocket or a contour keep their depths.
+- Browsing Files downloads less: models the server is already making a picture of are left to it where possible, and files only a browser can draw, such as STEP, IFC and FBX, get their thumbnails first.
+- The background clean-up of Send to slicer's temporary copies now visits only the users who have expired ones, instead of every account on the server.
+- A model the server can't draw a thumbnail of is no longer read again each time its folder is opened; the server tries again after a day. Opening the folder in a browser still makes the thumbnail.
+- The Near and Far Clipping Plane settings are gone. They changed nothing in the normal view, because the viewer sets both to fit each model, but could cut a model in the orthographic view. Values saved earlier are ignored.
+- A DWG or DXF whose only content is on sheets laid out for printing that can't be shown now says so, instead of that no geometry was found.
+- The lighting presets are retuned so that each has its use: Default for any model, Studio for soft light from the front, Outdoor for a high sun, Dramatic for strong light from the side that brings out relief, and Flat for nearly even light to compare colours. Links to a view that name a preset still work and show its new look.
+- STEP, IGES, BREP and FreeCAD files now open with their edges drawn, in the full viewer, in the preview in Files and on public links. Very large models open without them. Turn Edges off once in the full viewer and CAD files open without them in that browser. Other files open as before, and thumbnails do not change.
+
+### Fixed
+- Animations play at their real speed on every screen. They used to run too fast on many screens and with a frame rate limit, so some models will now look slower than before.
+- Comparing two scans: the colours for added and removed points now lie on the scan itself. They used to appear beside it.
+- View in AR on Android: larger models could be missing, or vanish when you came close. They are now drawn from up close.
+- Closing a model or pressing Cancel while it is still loading now stops all its downloads, including its textures and other files. They used to continue in the background.
+- Closed models no longer stay in memory until the page is reloaded, so opening many models one after another no longer slows the page down.
+- A Gaussian splat no longer stays blank after the device sleeps or its graphics restart. It is drawn again without having to turn the view.
+- Parts on a touch screen: pressing and holding a part to choose several now works when the device is busy. It was sometimes taken for a tap.
+- On phones and portrait tablets the whole model is in view when it opens, after Fit to view and after Reset view; its sides used to be cut off. Turning the screen frames it again if you have not moved the view.
+- Fit to view brings the model back to the middle after you have panned away from it.
+- Auto-rotate starts from the view you have, instead of jumping.
+- In orthographic view, comparing two models, Reset view and the on-screen controller's zoom work, and very large models are no longer cut away. Fit to view and Reset view now show the whole model there, so it can appear at a different size than before.
+- Opening another model in the app shows its name in the top bar; the first file's name used to stay.
+- The tools panel shows the tools as they are after you open another model, and opening a splat no longer switches on a tool it cannot use.
+- The browser's Back and Forward buttons go between the models you opened; they used to change only the address.
+- A file that cannot be opened shows only its error, below the top bar. The demo scene used to appear under the file's name with a "Model loaded" notice, and the error covered the buttons.
+- Grid and Axes can be switched on when they were off as the viewer opened, a hidden grid stays hidden when a model is redrawn or turned, and changing the grid's colour no longer changes its size.
+- Cross-Section no longer cuts parts away with its sliders at zero after a model is exploded, moved, laid on a face or compared. The sliders now span everything shown, so a cut already set moves when the model spreads or a second one joins it, and an older view link with both an exploded view and a cut can cut at a slightly different place.
+- Models open again after the Field of View box in the personal settings was saved empty; every model used to be a blank page. An emptied number box now goes back to its default.
+- Large FBX files no longer crash the browser tab while they open.
+- FBX models whose textures are missing, damaged or in a format browsers can't show now show those parts in the file's own colours, and a warning says which textures could not be loaded.
+- Parts of FBX models no longer turn see-through because their texture is smaller than the others. Some FBX models look more solid than before.
+- COLLADA (DAE) models stand the way up their file says. Models saved as Y-up or X-up, which used to lie on their side, now open upright.
+- AMF and dotbim (.bim) models now stand upright instead of lying on their back.
+- OFF models with see-through colours, coloured faces or normals now open correctly and in the colours the file gives, so some shades differ from before.
+- X3D models show parts that used to be missing: triangle sets, boxes and other solids, repeated copies, and colours on each corner. Numbers separated by commas are read too. Colours now match the file, so some shades differ from before.
+- OBJ models with bump or normal maps are no longer drawn too dark, and maps written with options, as Blender does, are found and tiled as the file says.
+- Leaves, fences and hair in OBJ models are cut out by their mask instead of showing as solid rectangles, and glass and other half-clear parts are see-through.
+- X-ray no longer hides parts that are cut out by a mask, such as leaves and fences in GLB models.
+- A missing texture that the model names inside a folder is counted once in the warning, not twice.
+- Parts of a FreeCAD document now stand where the part, body or assembly that holds them puts them. They were drawn as if those had never been moved. Notes saved on such a model may no longer sit on the part they were made for.
+- FreeCAD parts placed as links, including arrays of them, are now drawn. Parts kept in other files still can't be shown, and a notice now says how many there are.
+- STEP, IGES and BREP models show the colours set on a part's individual faces, not only the part's own colour.
+- Rhino models are drawn in the colours of their layers and objects instead of white. Objects on a pure black layer are light grey, so they can be seen.
+- Objects hidden in Rhino are now hidden when the file opens. They are still in the Parts list, where you can show them.
+- A block placed inside another block in a Rhino file is now drawn in every copy of the outer block. It used to appear once, in the wrong place.
+- Colours in IFC and Rhino models, and face colours in dotbim models, are no longer washed out. These models look darker and closer to the program they came from, and previews made earlier may look different until they are made again.
+- In IFC models, curtain walls, stairs, roofs and steel assemblies are now listed in Parts under their storey, with their pieces inside, even when there is only one piece. You can find them by name or property, read their properties, and hide or isolate them with their storey.
+- Exports and Send to Slicer wrote rigged and morphing models in their rest pose, mirrored parts inside out, and only one of a part repeated many times. They now write the model as you see it.
+- Model statistics called many closed models open, and counted a repeated part once. They now tell a closed model correctly and measure every copy, in the pose shown. Statistics saved by earlier versions are hidden until the model is measured again, once, so some numbers change.
+- Print check and Changes measured mirrored, repeated and posed parts wrongly, for example with a negative volume or too small a size. They now measure them as they are drawn.
+- Print check reported holes where two colours of one model meet, and Repair closed them with extra walls inside the model. Meshes that make up one surface are now checked and repaired as one part, in most compressed GLB files too.
+- Repair could not mend solids that touch along a whole face, or hollow parts that are inside out, which lost their hollow. It now mends both, also when other parts in the file are fine.
+- Print check kept showing the wall thickness of the old size after a model was scaled. The result is now cleared, so you can check again.
+- Send to Slicer ignored turning, scaling and Lay on a face for 3MF and AMF files, and sent the original file without saying so. It now sends the model as placed, as a copy without colours or print settings, and lets you choose the original file instead, which keeps them.
+- The link Send to Slicer shows stopped working after two minutes, although the dialog said 24 hours. It now works for an hour, or for 24 hours if you copy it, and the dialog says so.
+- A model too large to send to a slicer by link (over 50 MB) stopped with an error. It is now downloaded, with a note to open it in the slicer.
+- The message after Send to Slicer always said an STL was downloaded, whatever the format, and was only in English. It now says the file was downloaded, in your language.
+- Turning the model by dragging while Annotate or Measure is on no longer adds a note or a measuring point where the drag ends.
+- Notes and measurements on a scan, or on a drawing made only of lines, now have markers and labels that fit its size.
+- A link to a distance or an angle now opens Measurements with it highlighted, and a link to a resolved note shows where it is on the model.
+- When two people edit the same note, the later save no longer replaces the other person's text. You see both texts and choose Keep mine or Use theirs. If you have already opened another file, a message tells you and shows what you typed.
+- Text you write in a note is no longer lost without a word: the panel says it is not saved until it is, what you typed last is saved when you leave the page, even on a slow server, and the browser asks before you leave if something could not be saved.
+- If somebody deletes a note while you are writing in it, your text stays and you can save it as a new note.
+- A reply you have started is still there after you close and reopen the panel.
+- The label width settings for annotations and measurements did nothing. They are replaced by label height settings that work; a width you had set before is ignored.
+- On a phone, the buttons for comparing two models are no longer hidden under the table of differences: they sit under the top bar, and the table opens from its Diff button at the bottom of the screen.
+- The comparison buttons (Align, Overlay, Changes, Fit Both) are no longer hidden under the open Tools panel.
+- Model Statistics can be scrolled to its last row on phones, in short windows and at 200% zoom.
+- In Arabic and other right-to-left languages, Reset view no longer lies under Nextcloud's navigation button, and the comparison buttons no longer lie under the 3D controller.
+- On a phone, the navigation closes once you choose By Folders, By Type or another view, instead of staying over the list.
+- The Distance and Angle buttons in Measurements are readable in both the light and the dark theme.
+- Print check has room to scroll on a phone held sideways, and no longer runs under the performance panel.
+- A DXF or DWG drawing no longer runs off the sides when the window changes shape, for example when a phone is turned: it is fitted again, unless you have moved or zoomed it yourself.
+- In the app's file browser, folders, types, years, months and models can be reached with Tab and opened with Enter, in the grid, the list and the search results. Models are links, so they also open in a new tab. In the list, the arrow keys go over folders too.
+- A mesh in Model Statistics' "Per mesh" list can be picked from the keyboard; pressing it again shows all meshes.
+- When a model can't be opened, screen readers announce why, and the demo scene no longer takes its place. A download announces its steps instead of every percent, and opening the viewer with no file no longer says "Loaded Demo Scene".
+- Text that was hard to read on the cards over the model is now clear in the light and the dark theme: the file unit's notes, the Distance / Angle switch, "Show all", note counts, and the Scene Diff table with the key to its changes. Scene Diff now follows the theme like the other cards.
+- The Distance / Angle switch no longer collapses to a thin line when the list of measurements is long.
+- If you hide the original model while comparing, it comes back when you leave the comparison.
+- The note filter in Measurements counts only measurements, and the one in Annotations only annotations. Before, both showed the two together.
+- Lighting presets, measurement units, month names and the names given to new saved views appear in your language. Views you have already saved keep their names. In English, the unit lists now say "Millimetres", "Centimetres" and "Metres", as the file unit list already did.
+- Large models stay sharp on computers that can draw them. Any model of a million faces or more used to be shown blurry and at 30 frames a second, whatever the computer. Now quality is lowered only when the model is seen to draw slowly on your device, one step at a time, and a message says so.
+- The Performance mode you choose is kept. A large model no longer switches it to Low, and the models you open after it are no longer blurry too.
+- A texture, material or glTF buffer you changed shows the next time you open the model. The viewer could go on showing the old one for up to a week. On public links these files are now downloaded at each open.
+- Models that use other files, such as OBJ, FBX, glTF, DAE, 3DS, X3D and USD, show how much has been downloaded, as STL files do, instead of an empty bar.
+- A part you picked in the model statistics stays picked while the model's textures are still loading.
+- The statistics of a model whose file ends in the middle of a triangle show its surface area and volume. They could not be worked out before.
+- Moving on to the next file while a model was still loading, and then back, left an empty view. The model now opens.
+- Models you have paged past in Files no longer keep downloading and drawing in the background.
+- On Nextcloud 31 to 35, turning a model with a finger no longer jumps to the next file. The arrow buttons and keys still change the file.
+- Clicking an earlier version of a model in the Versions tab of the Files sidebar now opens that version instead of an error.
+- Compare's Changes could say "Nothing changed" when a hole had been drilled, filled, widened or moved, a plate made thinner, or a boss or a whole part taken away. It now finds these, and draws what is no longer there faintly in purple where it was. The largest change shown is now measured both ways between the two models, so it can be larger than before.
+- Compare's change colours could vanish when you zoomed in, and the change colours of a scan could be drawn away from it while the two scans stood side by side. They now stay on the model.
+- Align could leave round parts such as flanges, knobs and covers turned the wrong way, or upside down, while reporting a near-perfect fit. It now turns them all the way. An alignment you saved earlier keeps its old position: align and save again to improve it.
+- The file picker for comparing now lists every format that can be compared, including 3MF, STEP and IFC, and files uploaded before the app was installed.
+- Two files with different coordinates no longer end up far apart or on top of each other when compared, and pressing Fit Both again no longer moves them.
+- A file in another unit is now shown beside the open one at its true size when you compare them, and both stay in view even when one is far larger. If the unit would make one file at least a hundred times larger although their numbers are nearly the same, as when millimetres were written into a glTF, the two are shown by their numbers, as before.
+- Comparing two files in the orthographic view showed an empty scene. Both files are now in view.
+- Leaving Compare now puts the open model and the camera back where they were, and shows the model again if you had hidden it.
+- When a file chosen for comparing cannot be opened, a message now names it and gives the reason if there is one, instead of Compare closing without a word.
+- Leaving Compare while a large file was still loading, then comparing with another file, could end the second comparison. It no longer does.
+- Arabic, Persian, Urdu and Hebrew text in DXF and DWG drawings is now written from right to left with its letters joined. It was drawn backwards, letter by letter.
+- A DXF or DWG that holds a 3D object, such as a piece of furniture in a floor plan or a terrain in a survey, now keeps its text, dimensions, hatches and points. They used to disappear. Such a file still opens as a 3D model, and its text and points are not part of its size, of Print check, of a comparison, or of an STL, OBJ, PLY or 3MF made from it.
+- Polylines with a width are now drawn that wide in DXF and DWG drawings, so arrowheads, donuts, walls and thick borders look as they should instead of being thin lines.
+- Arcs, ellipses and hatches in DXF and DWG drawings that set a base angle are no longer turned the wrong way.
+- Points in DXF and DWG drawings no longer disappear when the file sizes them relative to the screen; they show as dots.
+- Text in the title blocks and tags of DXF and DWG drawings now has its own height, colour and layer, and is hidden when its layer is switched off.
+- Curves in DXF and DWG drawings now follow their exact shape, sharp corners included. Circles and arcs stored as splines were slightly off, so measurements on them can change a little. Notes and measurements already saved stay at the same place in the drawing.
+- Layers that a DXF or DWG file uses without declaring them are now listed in Parts, so they can be hidden and shown. What is on them is drawn in the usual line colour.
+- In the statistics of drawings, point clouds and splats, names and values are lined up again instead of running together.
+- LAS, LAZ and XYZ scans whose first points have no colour, intensity or class, or are very dark, now keep those of the rest of the scan.
+- XYZ files written with decimal commas open in the right shape.
+- XYZ files that hold surface directions (normals) no longer show them as false colours and are coloured by height instead. Files with a scanner's intensity before the colour now show the right colours.
+- An E57 scan in which one station has no colour keeps the colours of the others and shows that station in grey. An empty station no longer stops the file from opening.
+- PCD scans with extra fields the viewer doesn't use, such as a 64-bit timestamp, now open.
+- Print check adds up the filament of every extruder for prints sliced with Cura; it counted only the first.
+- Browsing Files: three empty or damaged models in a row (OpenSCAD library files, Git LFS placeholders, cut-off uploads), or OpenSCAD designs that include a file that is not there, no longer stop thumbnails for the rest of the page. Those files are skipped and the other models get their pictures.
+- Replacing a model in the open folder now updates its thumbnail. Before, the old version's picture could stay until the page was reloaded.
+- A model seen before its textures or other files had finished uploading, or an OpenSCAD design seen before the files it includes, now gets its thumbnail once they are there. Before, that browser could skip it for good. For models skipped before this update, use "Retry skipped files" in the personal settings once.
+- A damaged or incomplete IFC, FreeCAD, USDZ, PLY or 3DS file now says that it couldn't be read, in your language. Before, the viewer could show a technical error in English.
+- Link cards in Talk, Text and Deck now show a picture of models the server can draw itself, even if nobody has opened their folder yet.
+- Models that lie directly in your home folder, outside any folder, now show under By Folders and are found by its search. Before, that view left them out.
+- Models in a folder named "0" now show under By Folders. Before, that view left the folder out.
+- The list of your models stays complete while it is re-indexed, and when a re-index is interrupted. Before, it was emptied first and filled again.
+- Opening Favorites without a starred model no longer re-indexes all your files.
+- The temporary copies that Send to slicer makes are now deleted for good, instead of piling up in Deleted files and using your storage quota.
+- Thumbnails of models that were deleted with their folder or account are now removed from the server by a daily job. A model in Deleted files keeps its thumbnail.
+- Turning off Enable Shadows in the personal settings now works. Only Rhino (.3dm) models have shadows, and the setting now says so.
+- Choosing a theme in the personal settings did nothing once a theme had been chosen in the viewer's tools. A theme you pick and save in the settings now takes over in that browser, and the tools show the theme that is really in use. If the viewer in your browser still uses another theme than your settings, the settings page says so and lets you switch to the one in your settings with one click.
+- When your personal settings could not be loaded, the page showed the defaults, and saving then erased your own. It now offers to try again instead.
+- Saving the personal settings no longer undoes Print check choices, or settings changed in another tab, while the page was open.
+- Re-indexing files showed a progress bar under every personal setting and hid the Clear cache and Retry skipped files buttons. There is now one bar, next to Re-index, and the buttons stay.
+- The personal settings page now has a proper heading, also for screen readers.
+- Modifiers, support blockers and enforcers, and negative parts in a slicer's 3MF project no longer show as solid blocks over the model. They are also no longer counted in its size, statistics and Print check, or written to exports. A link to a view that hides some parts of such a project may show all of its parts again, because the project now has fewer of them.
+- Opening a large STEP, IGES, BREP, FreeCAD or IFC file no longer freezes the page while the file is read. The rest of the page keeps working, and Cancel loading or leaving the viewer stops the read.
+- Enter VR no longer puts you inside a model a thousand times too big. The model now stands in front of you at its real size: small parts at table height within reach, larger models on the floor. Models under 5 cm or over 30 m are shown at a round scale, such as 1:20, and a sign beside the model tells you which.
+- Models open as bright as they are coloured, in the full viewer, the preview in Files and public links: white is white, and a plain STL or STEP part is mid grey instead of nearly black. Models are now about three times brighter. If you raised the light intensities in your personal settings to make up for the dark, set Ambient Light Intensity back to 2 and Directional Light Intensity back to 1, or a white model can disappear into the white background.
+- The preview in Files and public links showed the top, front and side of a box in one and the same grey, so square parts looked like a flat shape. Each side now has its own shade, and the back of a model is no longer all dark in either viewer.
+- Rhino (.3dm) models no longer show rings and speckles on their surfaces in the full viewer.
+- A bookmark of a view close to a wall or a detail could open with the nearest parts of the model cut away. It now opens with them drawn, also for bookmarks saved before.
+- Exporting a model, or sending it to a slicer, while Compare is on wrote it shifted to the side, and some formats left it out when it was hidden. It is now written whole and in its own place.
+- A model returned with Reset transform while Compare was on was moved to the side when Compare was closed. It now stays where Reset put it.
+- On right-to-left pages, such as Arabic, the coordinates of notes and measurements, the size in the light viewer and the differences in Compare were shown in reverse order. They now read in the right order, with the sign before the number.
+- A view link with Overlay on first showed another view, for a long time on slow devices or connections, before the one its sender chose, and pulled back a reader who had already turned the model. It now shows the sender's view as soon as the two models are side by side, and leaves the view alone once the reader has moved it.
+
+### Security
+- A public link to a single model no longer gives out the textures and materials beside it when someone else can edit that model on its own, or when the link was made by someone who has only that file. This also applies to links you have already shared: the model then opens without them. Share the folder instead to include them.
+- The stored thumbnail and measured numbers of a shared model no longer include files that some of the people who can open the model cannot see. A model that names other files and is shared on its own may therefore have no stored thumbnail or numbers.
+- When a colleague shares a model with downloading turned off, the viewer now respects it: Export, Save next to the model and Send to Slicer are off and say why. Models still open on Nextcloud 31, while plain images are refused there; on Nextcloud 32 and later, models are refused if the administrator does not allow viewing such files.
+- Deleting an account now also deletes the app's list of its file and folder names. Before, a new account with the same user name was shown the old list.
+
 ## [3.27.1] - 2026-12-23
 
 Drawings show whole in the Files preview, which follows the size of its window.

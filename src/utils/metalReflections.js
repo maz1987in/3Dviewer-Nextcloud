@@ -26,8 +26,12 @@ import { logger } from './logger.js'
 import { variantMaterials } from './materialVariants.js'
 import { ROOM, ROOM_BRIGHTEST, ROOM_DARKEST, ROOM_LEVELS, ROOM_SIZE } from './metalRoom.js'
 
-/** How bright the room is beside the viewer's lamps. */
-const REFLECTION_STRENGTH = 0.35
+/**
+ * How bright the room is beside the lamps. With lamps as strong as they are, a brighter one
+ * turns a white model flat, and to glTF a model that names no material is white metal.
+ * MeshRenderer.php has the same room.
+ */
+const REFLECTION_STRENGTH = 0.25
 
 /** What is this little of a metal, such as the plastic of our own loaders, is left as it is. */
 export const METAL_ABOVE = 0.1

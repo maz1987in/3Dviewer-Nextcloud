@@ -6,12 +6,28 @@ import * as THREE from 'three'
 import { TURNTABLE_DEFAULTS, TURNTABLE_SECONDS, pickRecordingFormat, canRecordVideo, saveFolder, frameCount, orbitPosition, outputSize, turntableFileName } from '../../../src/utils/turntable.js'
 
 describe('pickRecordingFormat', () => {
-	test('prefers VP9 WebM', () => {
-		expect(pickRecordingFormat(() => true)).toEqual({ mimeType: 'video/webm;codecs=vp9', extension: 'webm' })
+	test('prefers MP4 with H.264, which plays on every device it may be sent to', () => {
+		expect(pickRecordingFormat(() => true)).toEqual({ mimeType: 'video/mp4;codecs=avc1', extension: 'mp4' })
+		expect(pickRecordingFormat(() => true, { width: 3840, height: 2160 }).extension).toBe('mp4')
 	})
 
-	test('falls back to MP4 when WebM is unsupported (Safari)', () => {
+	test('records WebM where there is no H.264 (Firefox, Chromium), though an MP4 of another codec could be', () => {
+		expect(pickRecordingFormat((type) => type !== 'video/mp4;codecs=avc1')).toEqual({ mimeType: 'video/webm;codecs=vp9', extension: 'webm' })
+	})
+
+	test('records WebM for a window larger than H.264 encoders take', () => {
+		const large = { width: 5120, height: 2880 }
+		expect(pickRecordingFormat(() => true, large).extension).toBe('webm')
+		expect(pickRecordingFormat((type) => type.startsWith('video/mp4'), large).extension).toBe('mp4')
+	})
+
+	test('records MP4 where there is no WebM (older Safari)', () => {
 		expect(pickRecordingFormat((type) => type.startsWith('video/mp4'))).toEqual({ mimeType: 'video/mp4;codecs=avc1', extension: 'mp4' })
+	})
+
+	test('where MP4 has failed, WebM, and MP4 only when there is nothing else', () => {
+		expect(pickRecordingFormat(() => true, null, { mp4: false })).toEqual({ mimeType: 'video/webm;codecs=vp9', extension: 'webm' })
+		expect(pickRecordingFormat((type) => type.startsWith('video/mp4'), null, { mp4: false }).extension).toBe('mp4')
 	})
 
 	test('pickRecordingFormat returns null when nothing is supported', () => {

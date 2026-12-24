@@ -1,10 +1,18 @@
 <template>
 	<NcSettingsSection
-		:title="t('threedviewer', '3D Viewer Configuration')"
+		:name="t('threedviewer', '3D Viewer Configuration')"
 		:description="t('threedviewer', 'Customize your 3D viewing experience. These settings apply only to you.')"
 		:doc-url="docUrl">
 		<div v-if="loading" class="loading-spinner">
 			<span class="icon-loading-small" /> {{ t('threedviewer', 'Loading settings...') }}
+		</div>
+
+		<!-- Not the form: it would show the defaults as if they were the user's own -->
+		<div v-else-if="loadFailed" class="load-failed" role="alert">
+			<p>{{ t('threedviewer', 'Could not load settings') }}</p>
+			<NcButton variant="primary" @click="fetchSettings">
+				{{ t('threedviewer', 'Retry') }}
+			</NcButton>
 		</div>
 
 		<div v-else class="threedviewer-settings">
@@ -14,8 +22,7 @@
 					<img :src="logoUrl" alt="3D Viewer Logo">
 				</div>
 				<div class="header-content">
-					<h2>{{ t('threedviewer', '3D Viewer') }}</h2>
-					<p>{{ t('threedviewer', 'Configure your personal viewing preferences') }}</p>
+					<p>{{ t('threedviewer', 'The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer.') }}</p>
 				</div>
 			</div>
 
@@ -60,14 +67,15 @@
 						<NcTextField
 							:id="`setting-${key}-${fieldKey}`"
 							class="setting-input-number"
-							:model-value="getValue(key, fieldKey, field.default)"
+							:model-value="emptied === fieldKey ? '' : getValue(key, fieldKey, field.default)"
 							type="number"
 							:label="field.label"
 							:hide-label="true"
 							:step="field.step || 1"
-							:min="field.min"
-							:max="field.max"
-							@update:model-value="val => updateValue(key, fieldKey, Number(val))" />
+							:min="rangeOf(fieldKey).min"
+							:max="rangeOf(fieldKey).max"
+							@update:model-value="val => typeNumber(key, fieldKey, val)"
+							@change="leaveNumber(key, fieldKey)" />
 					</div>
 
 					<!-- Select Input -->
@@ -99,8 +107,8 @@
 							:id="`setting-${key}-${fieldKey}`"
 							type="range"
 							class="setting-slider"
-							:min="field.min"
-							:max="field.max"
+							:min="rangeOf(fieldKey).min"
+							:max="rangeOf(fieldKey).max"
 							:step="field.step || 0.1"
 							:value="getValue(key, fieldKey, field.default)"
 							@input="e => updateValue(key, fieldKey, Number(e.target.value))">
@@ -152,18 +160,6 @@
 							{{ t('threedviewer', 'Re-index now') }}
 						</NcButton>
 					</div>
-					<div v-if="indexProgress" class="index-progress-row">
-						<NcProgressBar :value="indexProgress.percent" :max="100" size="medium" />
-						<span class="index-progress-text">
-							<template v-if="indexProgress.total > 0">
-								{{ indexProgress.processed }} / {{ indexProgress.total }}
-								({{ indexProgress.percent }}%)
-							</template>
-							<template v-else>
-								{{ t('threedviewer', 'Scanning…') }}
-							</template>
-						</span>
-					</div>
 
 					<!-- Custom Clear Cache Field -->
 					<div v-else-if="field.type === 'custom-clear-cache'" class="setting-row">
@@ -171,7 +167,7 @@
 							<label>{{ field.label }}</label>
 							<span v-if="field.description" class="setting-description">{{ field.description }}</span>
 							<span v-if="cacheInfo" class="setting-description cache-info-text">
-								{{ t('threedviewer', '{count} files, {size} MB', { count: cacheInfo.count, size: cacheInfo.sizeMB }) }}
+								{{ t('threedviewer', '{count} files, {size} MB', { count: cacheInfo.count, size: displayNumber(cacheInfo.sizeMB) }) }}
 							</span>
 						</div>
 						<NcButton
@@ -200,6 +196,30 @@
 							</template>
 							{{ t('threedviewer', 'Retry skipped files') }}
 						</NcButton>
+					</div>
+
+					<!-- Otherwise the list shows a theme the viewer does not open in, with no way to choose it -->
+					<div v-if="fieldKey === 'theme.mode' && viewerThemeLabel" class="theme-note">
+						<span class="setting-description">
+							{{ t('threedviewer', 'In this browser, the full 3D Viewer uses another theme, chosen in its tools: {theme}.', { theme: viewerThemeLabel }) }}
+						</span>
+						<NcButton variant="secondary" @click="forgetThemeChoice">
+							{{ t('threedviewer', 'Apply the theme from these settings') }}
+						</NcButton>
+					</div>
+
+					<!-- How far the re-indexing is. Last: a v-if among the rows above ends their chain -->
+					<div v-if="indexProgress && field.type === 'custom-reindex'" class="index-progress-row">
+						<NcProgressBar :value="indexProgress.percent" :max="100" size="medium" />
+						<span class="index-progress-text">
+							<template v-if="indexProgress.total > 0">
+								{{ indexProgress.processed }} / {{ indexProgress.total }}
+								({{ indexProgress.percent }}%)
+							</template>
+							<template v-else>
+								{{ t('threedviewer', 'Scanning…') }}
+							</template>
+						</span>
 					</div>
 				</div>
 			</div>
@@ -250,6 +270,7 @@ import {
 	PERFORMANCE_SETTINGS,
 	CONTROLLER_SETTINGS,
 	THEME_SETTINGS,
+	THEME_CHOICE_KEY,
 	LIGHTING_SETTINGS,
 	ANIMATION_SETTINGS,
 	INTERACTION_SETTINGS,
@@ -257,9 +278,13 @@ import {
 	SLICER_SETTINGS,
 	THUMBNAIL_SETTINGS,
 	CACHE_SETTINGS,
+	SETTING_RANGES,
+	usableSettings,
+	withinRange,
 } from '../config/viewer-config.js'
 import { initCache, clearAll, getCacheStats } from '../utils/dependencyCache.js'
 import { clearSkips } from '../thumbnails/skipList.js'
+import { displayNumber } from '../utils/displayNumber.js'
 
 export default {
 	name: 'PersonalSettings',
@@ -282,6 +307,7 @@ export default {
 			docUrl: 'https://github.com/maz1987in/3Dviewer-Nextcloud',
 			logoUrl: imagePath('threedviewer', 'app-dark.svg'),
 			loading: true,
+			loadFailed: false,
 			saving: false,
 			reindexing: false,
 			// Live indexing progress polled from /api/files/index-status while reindexing
@@ -289,6 +315,10 @@ export default {
 			clearingCache: false,
 			cacheInfo: null,
 			userSettings: {}, // Holds the user's overrides
+			// The number box standing empty while something else is typed in it
+			emptied: null,
+			changedKeys: [], // Settings changed here since the last save
+			viewerTheme: null, // The theme chosen in the viewer's tools, in this browser
 
 			// Define structure for the UI form
 			configSections: {
@@ -330,24 +360,18 @@ export default {
 							description: this.t('threedviewer', 'In MB. Larger files get a thumbnail when opened in the viewer.'),
 							type: 'number',
 							default: THUMBNAIL_SETTINGS.maxFileSizeMB,
-							min: 1,
-							max: 2048,
 						},
 						'thumbnails.timeoutSeconds': {
 							label: this.t('threedviewer', 'Give up on a file after'),
 							description: this.t('threedviewer', 'In seconds, for downloading and rendering one file.'),
 							type: 'number',
 							default: THUMBNAIL_SETTINGS.timeoutSeconds,
-							min: 5,
-							max: 300,
 						},
 						'thumbnails.folderBudgetMB': {
 							label: this.t('threedviewer', 'Download at most, per folder visit'),
 							description: this.t('threedviewer', 'In MB. Background work stops for that visit once this much has been downloaded.'),
 							type: 'number',
 							default: THUMBNAIL_SETTINGS.folderBudgetMB,
-							min: 50,
-							max: 10000,
 						},
 						'thumbnails.retrySkipped': {
 							type: 'custom-retry-skipped',
@@ -365,22 +389,6 @@ export default {
 							description: this.t('threedviewer', 'Vertical field of view in degrees. Higher values show more of the scene.'),
 							type: 'number',
 							default: CAMERA_SETTINGS.fov,
-							min: 30,
-							max: 120,
-						},
-						'camera.near': {
-							label: this.t('threedviewer', 'Near Clipping Plane'),
-							description: this.t('threedviewer', 'Objects closer than this distance will not be rendered.'),
-							type: 'number',
-							default: CAMERA_SETTINGS.near,
-							step: 0.1,
-						},
-						'camera.far': {
-							label: this.t('threedviewer', 'Far Clipping Plane'),
-							description: this.t('threedviewer', 'Objects further than this distance will not be rendered.'),
-							type: 'number',
-							default: CAMERA_SETTINGS.far,
-							step: 10,
 						},
 					},
 				},
@@ -412,8 +420,6 @@ export default {
 							type: 'number',
 							default: GRID_SETTINGS.opacity,
 							step: 0.1,
-							min: 0,
-							max: 1,
 						},
 					},
 				},
@@ -426,12 +432,10 @@ export default {
 							description: this.t('threedviewer', 'Limit FPS to save battery or reduce load (15-120 FPS).'),
 							type: 'number',
 							default: PERFORMANCE_SETTINGS.maxFrameRate,
-							min: 15,
-							max: 120,
 						},
 						'performance.enableShadows': {
 							label: this.t('threedviewer', 'Enable Shadows'),
-							description: this.t('threedviewer', 'Render dynamic shadows (disabling improves performance).'),
+							description: this.t('threedviewer', 'Only Rhino (.3dm) models have shadows. Without them, large ones draw faster.'),
 							type: 'boolean',
 							default: PERFORMANCE_SETTINGS.enableShadows,
 						},
@@ -465,8 +469,6 @@ export default {
 							type: 'number',
 							default: INTERACTION_SETTINGS.zoomSpeed,
 							step: 0.1,
-							min: 0.1,
-							max: 5.0,
 						},
 						'interaction.panSpeed': {
 							label: this.t('threedviewer', 'Pan Speed'),
@@ -474,8 +476,6 @@ export default {
 							type: 'number',
 							default: INTERACTION_SETTINGS.panSpeed,
 							step: 0.1,
-							min: 0.1,
-							max: 5.0,
 						},
 						'interaction.enableDamping': {
 							label: this.t('threedviewer', 'Smooth Movement'),
@@ -495,8 +495,6 @@ export default {
 							type: 'number',
 							default: ANIMATION_SETTINGS.autoRotate.speed,
 							step: 0.1,
-							min: 0.1,
-							max: 10,
 						},
 					},
 				},
@@ -531,8 +529,6 @@ export default {
 							description: this.t('threedviewer', 'When the cache exceeds this size, the oldest entries are automatically removed.'),
 							type: 'number',
 							default: CACHE_SETTINGS.maxSizeMB,
-							min: 10,
-							max: 1000,
 							step: 10,
 						},
 						'cache.maxFileSizeMB': {
@@ -540,8 +536,6 @@ export default {
 							description: this.t('threedviewer', 'Individual files larger than this will not be cached.'),
 							type: 'number',
 							default: CACHE_SETTINGS.maxFileSizeMB,
-							min: 1,
-							max: 100,
 							step: 1,
 						},
 						'cache.expirationDays': {
@@ -549,8 +543,6 @@ export default {
 							description: this.t('threedviewer', 'Cached entries older than this are automatically removed.'),
 							type: 'number',
 							default: CACHE_SETTINGS.expirationDays,
-							min: 1,
-							max: 90,
 							step: 1,
 						},
 						'cache.clear': {
@@ -613,8 +605,6 @@ export default {
 							type: 'number',
 							default: LIGHTING_SETTINGS.ambient.intensity,
 							step: 0.1,
-							min: 0,
-							max: 5,
 						},
 						'lighting.directional.intensity': {
 							label: this.t('threedviewer', 'Directional Light Intensity'),
@@ -622,8 +612,6 @@ export default {
 							type: 'number',
 							default: LIGHTING_SETTINGS.directional.intensity,
 							step: 0.1,
-							min: 0,
-							max: 5,
 						},
 					},
 				},
@@ -636,8 +624,6 @@ export default {
 							description: this.t('threedviewer', 'Radius of measurement points as a percentage of model size.'),
 							type: 'slider',
 							default: VISUAL_SIZING_SETTINGS.measurement.pointSizePercent,
-							min: 0.5,
-							max: 5.0,
 							step: 0.1,
 						},
 						'visualSizing.measurement.lineThicknessPercent': {
@@ -645,36 +631,28 @@ export default {
 							description: this.t('threedviewer', 'Thickness of measurement lines as a percentage of model size.'),
 							type: 'slider',
 							default: VISUAL_SIZING_SETTINGS.measurement.lineThicknessPercent,
-							min: 0.2,
-							max: 3.0,
 							step: 0.1,
 						},
-						'visualSizing.measurement.labelWidthPercent': {
-							label: this.t('threedviewer', 'Measurement label width'),
-							description: this.t('threedviewer', 'Width of measurement labels as a percentage of model size.'),
+						'visualSizing.measurement.labelHeightPercent': {
+							label: this.t('threedviewer', 'Measurement label height'),
+							description: this.t('threedviewer', 'Height of measurement labels as a percentage of model size.'),
 							type: 'slider',
-							default: VISUAL_SIZING_SETTINGS.measurement.labelWidthPercent,
-							min: 5,
-							max: 40,
-							step: 1,
+							default: VISUAL_SIZING_SETTINGS.measurement.labelHeightPercent,
+							step: 0.5,
 						},
 						'visualSizing.annotation.pointSizePercent': {
 							label: this.t('threedviewer', 'Annotation point size'),
 							description: this.t('threedviewer', 'Radius of annotation points as a percentage of model size.'),
 							type: 'slider',
 							default: VISUAL_SIZING_SETTINGS.annotation.pointSizePercent,
-							min: 0.5,
-							max: 5.0,
 							step: 0.1,
 						},
-						'visualSizing.annotation.labelWidthPercent': {
-							label: this.t('threedviewer', 'Annotation label width'),
-							description: this.t('threedviewer', 'Width of annotation labels as a percentage of model size.'),
+						'visualSizing.annotation.labelHeightPercent': {
+							label: this.t('threedviewer', 'Annotation label height'),
+							description: this.t('threedviewer', 'Height of annotation labels as a percentage of model size.'),
 							type: 'slider',
-							default: VISUAL_SIZING_SETTINGS.annotation.labelWidthPercent,
-							min: 5,
-							max: 40,
-							step: 1,
+							default: VISUAL_SIZING_SETTINGS.annotation.labelHeightPercent,
+							step: 0.5,
 						},
 					},
 				},
@@ -693,27 +671,36 @@ export default {
 			}, // End of configSections
 		}
 	},
+
+	computed: {
+		/** The name of the theme the viewer opens in here, when it is not the one in the list. */
+		viewerThemeLabel() {
+			const { options, default: fallback } = this.configSections.appearance.fields['theme.mode']
+			const chosen = options.find((option) => option.value === this.viewerTheme)
+			return chosen && chosen.value !== this.getValue('appearance', 'theme.mode', fallback) ? chosen.label : null
+		},
+	},
 	mounted() {
+		this.readThemeChoice()
 		this.fetchSettings()
 		this.loadCacheInfo()
 	},
 	methods: {
+		displayNumber,
 		t(app, text, vars) {
 			return OC.L10N.translate(app, text, vars)
 		},
 
 		async fetchSettings() {
+			this.loading = true
+			this.loadFailed = false
 			try {
 				const response = await axios.get(generateUrl('/apps/threedviewer/settings'))
-				let settings = response.data.settings || {}
-				// Ensure settings is an object, not an array (PHP empty array -> JSON [])
-				if (Array.isArray(settings)) {
-					settings = {}
-				}
-				this.userSettings = settings
+				// An object also when PHP sends its empty array
+				this.userSettings = usableSettings(response.data.settings || {})
 			} catch (e) {
 				console.error('Error loading settings', e)
-				showError(this.t('threedviewer', 'Could not load settings'))
+				this.loadFailed = true
 			} finally {
 				this.loading = false
 			}
@@ -737,7 +724,8 @@ export default {
 			const keys = path.split('.')
 			const lastKey = keys.pop()
 			const deepObj = keys.reduce((prev, curr) => {
-				if (!prev[curr]) prev[curr] = {}
+				// An empty group comes back from PHP as a list, which would lose the setting
+				if (!prev[curr] || Array.isArray(prev[curr])) prev[curr] = {}
 				return prev[curr]
 			}, obj)
 			deepObj[lastKey] = value
@@ -754,20 +742,106 @@ export default {
 			const newSettings = JSON.parse(JSON.stringify(this.userSettings))
 			this.setNestedValue(newSettings, key, value)
 			this.userSettings = newSettings
+			if (!this.changedKeys.includes(key)) {
+				this.changedKeys.push(key)
+			}
+			if (key === 'theme.mode') {
+				// Save takes the viewer's own choice away
+				this.viewerTheme = null
+			}
+		},
+
+		/**
+		 * What is saved now, with the changes made here over it. The record is saved whole, and
+		 * Print check or another tab may have changed the rest of it since this page read it.
+		 *
+		 * @return {Promise<object>} The settings to save
+		 */
+		async latestWithChanges() {
+			const response = await axios.get(generateUrl('/apps/threedviewer/settings'))
+			const stored = response.data.settings
+			const latest = stored && !Array.isArray(stored) ? stored : {}
+			for (const key of this.changedKeys) {
+				this.setNestedValue(latest, key, this.getNestedValue(this.userSettings, key))
+			}
+			return latest
+		},
+
+		/**
+		 * @param {string} key - A setting's path
+		 * @return {{min: (number|undefined), max: (number|undefined)}} From where to where it goes
+		 */
+		rangeOf(key) {
+			const [min, max] = SETTING_RANGES[key] ?? []
+			return { min, max }
+		},
+
+		/**
+		 * A number is being typed. An emptied box takes the setting away, so the default holds
+		 * again; one out of its range is left until the box is, as 45 is typed by way of 4.
+		 *
+		 * @param {string} section - The section it is in
+		 * @param {string} key - The setting's path
+		 * @param {string|number} typed - What the box holds
+		 */
+		typeNumber(section, key, typed) {
+			const number = typed === '' || typed === null ? NaN : Number(typed)
+			this.emptied = Number.isNaN(number) ? key : null
+			this.updateValue(section, key, Number.isNaN(number) ? undefined : number)
+		},
+
+		/**
+		 * The number box was left: an empty one shows the default, another the number as kept.
+		 *
+		 * @param {string} section - The section it is in
+		 * @param {string} key - The setting's path
+		 */
+		leaveNumber(section, key) {
+			this.emptied = null
+			const value = this.getValue(section, key)
+			if (value !== undefined) {
+				this.updateValue(section, key, withinRange(key, value))
+			}
 		},
 
 		async saveSettings() {
 			this.saving = true
+			let changed = []
 			try {
+				this.userSettings = usableSettings(await this.latestWithChanges())
+				changed = this.changedKeys
+				this.changedKeys = []
 				await axios.put(generateUrl('/apps/threedviewer/settings'), {
 					settings: this.userSettings,
 				})
+				if (changed.includes('theme.mode')) {
+					this.forgetThemeChoice()
+				}
 				showSuccess(this.t('threedviewer', 'Settings saved'))
 			} catch (e) {
 				console.error('Error saving settings', e)
+				this.changedKeys = [...new Set([...this.changedKeys, ...changed])]
 				showError(this.t('threedviewer', 'Could not save settings'))
 			} finally {
 				this.saving = false
+			}
+		},
+
+		readThemeChoice() {
+			try {
+				this.viewerTheme = localStorage.getItem(THEME_CHOICE_KEY)
+			} catch (e) {
+				// Storage is blocked, for the viewer too
+			}
+		},
+
+		/** A theme chosen earlier in the viewer's tools would win over the one saved here. */
+		forgetThemeChoice() {
+			this.viewerTheme = null
+			try {
+				localStorage.removeItem(THEME_CHOICE_KEY)
+			} catch (e) {
+				// Storage is blocked, so there was no choice to keep
 			}
 		},
 
@@ -851,6 +925,8 @@ export default {
 			try {
 				await axios.delete(generateUrl('/apps/threedviewer/settings'))
 				this.userSettings = {}
+				this.changedKeys = []
+				this.forgetThemeChoice()
 				showSuccess(this.t('threedviewer', 'Settings reset to defaults'))
 			} catch (e) {
 				console.error('Error resetting settings', e)
@@ -869,6 +945,14 @@ export default {
 	align-items: center;
 	gap: 10px;
 	padding: 20px;
+}
+
+.load-failed {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 12px;
+	margin-top: 16px;
 }
 
 .threedviewer-settings {
@@ -897,13 +981,6 @@ export default {
 	/* Handle dark mode for the dark icon if necessary, though app-dark is usually for light mode */
 
 	/* filter: invert(1) in dark mode if needed, but usually we trust the theme */
-}
-
-.header-content h2 {
-	margin-bottom: 8px;
-	font-size: 24px;
-	font-weight: bold;
-	color: var(--tdv-color-text);
 }
 
 .header-content p {
@@ -1052,6 +1129,15 @@ input[type="color"] {
 	display: flex;
 	align-items: center;
 	gap: 12px;
+	margin-top: 8px;
+}
+
+.theme-note {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px 32px;
 	margin-top: 8px;
 }
 

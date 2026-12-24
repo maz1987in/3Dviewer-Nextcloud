@@ -26,7 +26,8 @@
  *                    names a unit records it.
  *   e57              a laser scan, in metres by the standard, which the file records. Any scan (a PLY with no faces too)
  *                    is metres unless its file records a unit; see `scanUnit`.
- *   splat, spz       Gaussian splats record no unit; the phone apps that make them work in
+ *   splat, spz, ksplat, sog
+ *                    Gaussian splats record no unit; the phone apps that make them work in
  *                    metres. A splat PLY too (`splatOf`), and its unit can be chosen.
  *
  * millimetres
@@ -119,6 +120,8 @@ export const SOURCE_UNITS = Object.freeze({
 	// Splats: captures are made in metres
 	splat: METRE,
 	spz: METRE,
+	ksplat: METRE,
+	sog: METRE,
 	fbx: CENTIMETRE,
 	dxf: MILLIMETRE,
 	dwg: MILLIMETRE,
@@ -282,7 +285,7 @@ export function viewerScale(root) {
 /** Drawings, whose unit is their header's when it names one: a DXF, and a DWG drawn as one. */
 const DRAWINGS = new Set(['dxf', 'dwg'])
 
-const CHANGEABLE_FORMATS = new Set(['stl', 'obj', 'ply', 'off', '3ds', 'las', 'laz', 'pcd', 'xyz', 'splat', 'spz'])
+const CHANGEABLE_FORMATS = new Set(['stl', 'obj', 'ply', 'off', '3ds', 'las', 'laz', 'pcd', 'xyz', 'splat', 'spz', 'ksplat', 'sog'])
 
 /**
  * A splat's record of itself (splats/loadSplat.js); a PLY is one only when its header says
@@ -376,15 +379,17 @@ export function fileUnitKey(millimetres) {
  * How the panels write a unit: its suffix, or its size in millimetres for a unit with none.
  *
  * @param {number} millimetres - Millimetres per unit
+ * @param {function(number): string} [writeLength] - How the size is written: displayLength
+ *   (displayNumber.js) for a reader
  * @return {string} `in`, `µm`, `2.000 mm`, …
  */
-export function unitSuffix(millimetres) {
+export function unitSuffix(millimetres, writeLength = formatLength) {
 	const key = fileUnitKey(millimetres)
 	if (key) {
 		return FILE_UNITS[key].suffix
 	}
 	const other = OTHER_SUFFIXES.find(([size]) => Math.abs(size - millimetres) < 1e-9 * size)
-	return other ? other[1] : `${formatLength(millimetres)} mm`
+	return other ? other[1] : `${writeLength(millimetres)} mm`
 }
 
 /**

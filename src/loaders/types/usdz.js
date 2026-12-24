@@ -1,7 +1,7 @@
 import { USDLoader } from 'three/examples/jsm/loaders/USDLoader.js'
 import { USDComposer } from 'three/examples/jsm/loaders/usd/USDComposer.js'
 import { BaseLoader, companionLoadingManager } from '../BaseLoader.js'
-import { noGeometry } from '../../utils/error-handler.js'
+import { noGeometry, unreadable } from '../../utils/error-handler.js'
 import { foldPath } from '../usdCompanions.js'
 import { logger } from '../../utils/logger.js'
 
@@ -189,6 +189,8 @@ class UsdzLoader extends BaseLoader {
 			textureDecodes = decodes
 			try {
 				loader.parse(arrayBuffer, '', resolve, reject)
+			} catch (error) {
+				throw unreadable(this.format, error)
 			} finally {
 				textureDecodes = null
 			}
