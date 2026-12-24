@@ -59,6 +59,8 @@ const BREAKER_LIMIT = 3
 // How long a status is trusted. The server draws a folder's models at the rate of about one
 // a second, so an older one may offer a file that has its picture by now
 const STATUS_MAX_AGE_MS = 2000
+// And that of a file the server does not draw, for which another browser would have had to
+const BROWSER_STATUS_MAX_AGE_MS = 60000
 // How many files are asked about again at once: those next in line, since the answer for one
 // far down would be old again by its turn
 const RECHECK_BATCH = 20
@@ -337,13 +339,16 @@ export function createBackgroundQueue(deps) {
 
 	/**
 	 * Before a file is downloaded, make sure its status is fresh: the server may have drawn
-	 * it since. The next files in line are asked about with it.
+	 * it since. The next files in line are asked about with it. When the server can't answer
+	 * now, the status it gave before stands: the upload is checked against the file's
+	 * version, and is not taken for a file that has its picture.
 	 *
 	 * @param {Visit} v - The visit
 	 * @param {number} id - The file about to be processed
 	 */
 	async function recheck(v, id) {
-		const isOld = (each) => now() - v.askedAt.get(each) > STATUS_MAX_AGE_MS
+		const isOld = (each) => now() - v.askedAt.get(each)
+			> (v.statuses.get(each)?.serverDraws ? STATUS_MAX_AGE_MS : BROWSER_STATUS_MAX_AGE_MS)
 		if (!isOld(id)) {
 			return
 		}
@@ -358,7 +363,11 @@ export function createBackgroundQueue(deps) {
 				ids.push(next)
 			}
 		}
-		await updateStatuses(v, ids)
+		try {
+			await updateStatuses(v, ids)
+		} catch (error) {
+			logger.info('backgroundQueue', 'Could not ask for the status again', { error })
+		}
 	}
 
 	/**

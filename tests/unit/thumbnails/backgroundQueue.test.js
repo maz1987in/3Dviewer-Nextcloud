@@ -499,12 +499,15 @@ describe('createBackgroundQueue', () => {
 		// The Files app asks the server for a preview of every row it shows, and the server
 		// draws many formats itself: what was missing when the folder opened may not be now
 
+		// Those the server draws, whose status is soon old
+		const drawable = (id, overrides = {}) => status(id, { serverDraws: true, ...overrides })
+
 		it('a model the server drew while another was processed is not downloaded', async () => {
-			const { queue, deps, table, state } = setup({ statuses: { 1: status(1), 2: status(2), 3: status(3), 4: status(4) } })
+			const { queue, deps, table, state } = setup({ statuses: { 1: drawable(1), 2: drawable(2), 3: drawable(3), 4: drawable(4) } })
 			deps.load.mockImplementationOnce(async () => {
 				state.clock += 5000
-				table.set(2, status(2, { hasThumbnail: true }))
-				table.set(3, status(3, { hasThumbnail: true }))
+				table.set(2, drawable(2, { hasThumbnail: true }))
+				table.set(3, drawable(3, { hasThumbnail: true }))
 				return { mainFile: fakeFile(MB) }
 			})
 
@@ -519,11 +522,11 @@ describe('createBackgroundQueue', () => {
 		it('asks again about at most 20 at a time, and not about those that need nothing', async () => {
 			const ids = Array.from({ length: 40 }, (_, i) => i + 1)
 			const { queue, deps, table, state } = setup({
-				statuses: Object.fromEntries(ids.map((id) => [id, status(id, { canEdit: id !== 3 })])),
+				statuses: Object.fromEntries(ids.map((id) => [id, drawable(id, { canEdit: id !== 3 })])),
 			})
 			deps.load.mockImplementationOnce(async () => {
 				state.clock += 5000
-				ids.forEach((id) => table.set(id, status(id, { hasThumbnail: true })))
+				ids.forEach((id) => table.set(id, drawable(id, { hasThumbnail: true })))
 				return { mainFile: fakeFile(MB) }
 			})
 
@@ -539,10 +542,10 @@ describe('createBackgroundQueue', () => {
 		})
 
 		it('a new version found by asking again is uploaded under its own etag', async () => {
-			const { queue, deps, table, state } = setup({ statuses: { 1: status(1), 2: status(2) } })
+			const { queue, deps, table, state } = setup({ statuses: { 1: drawable(1), 2: drawable(2) } })
 			deps.load.mockImplementationOnce(async () => {
 				state.clock += 5000
-				table.set(2, status(2, { etag: 'etag-2-edited' }))
+				table.set(2, drawable(2, { etag: 'etag-2-edited' }))
 				return { mainFile: fakeFile(MB) }
 			})
 
@@ -553,7 +556,7 @@ describe('createBackgroundQueue', () => {
 		})
 
 		it('a file deleted meanwhile is left out', async () => {
-			const { queue, deps, table, state } = setup({ statuses: { 1: status(1), 2: status(2) } })
+			const { queue, deps, table, state } = setup({ statuses: { 1: drawable(1), 2: drawable(2) } })
 			deps.load.mockImplementationOnce(async () => {
 				state.clock += 5000
 				table.delete(2)
@@ -570,11 +573,11 @@ describe('createBackgroundQueue', () => {
 		it('a model drawn meanwhile does not end the visit for being over the budget left', async () => {
 			const { queue, deps, table, state } = setup({
 				settings: { folderBudgetMB: 50 },
-				statuses: { 1: status(1, { size: 30 * MB }), 2: status(2, { size: 30 * MB }), 3: status(3) },
+				statuses: { 1: drawable(1, { size: 30 * MB }), 2: drawable(2, { size: 30 * MB }), 3: drawable(3) },
 			})
 			deps.load.mockImplementationOnce(async () => {
 				state.clock += 5000
-				table.set(2, status(2, { size: 30 * MB, hasThumbnail: true }))
+				table.set(2, drawable(2, { size: 30 * MB, hasThumbnail: true }))
 				return { mainFile: fakeFile(30 * MB) }
 			})
 
@@ -582,6 +585,41 @@ describe('createBackgroundQueue', () => {
 			await queue.idle()
 
 			expect(loadedIds(deps.load)).toEqual([1, 3])
+		})
+
+		it('a model only the browser can draw is asked about again after a minute, not for every file', async () => {
+			const ids = Array.from({ length: 40 }, (_, i) => i + 1)
+			const { queue, deps, table, state } = setup({
+				statuses: Object.fromEntries(ids.map((id) => [id, status(id, { name: `part-${id}.step` })])),
+			})
+			deps.load.mockImplementation(async (id) => {
+				state.clock += 3000
+				return { mainFile: fakeFile(table.get(id).size) }
+			})
+
+			queue.setFolder('/models', ids, new Set())
+			await queue.idle()
+
+			expect(loadedIds(deps.load)).toEqual(ids)
+			expect(deps.api.fetchStatus.mock.calls.map(([asked]) => asked)).toEqual([ids, ids.slice(21)])
+		})
+
+		it('goes on with what it knows when it could not ask again', async () => {
+			const { queue, deps, state } = setup({ statuses: { 1: drawable(1), 2: drawable(2), 3: drawable(3) } })
+			deps.load.mockImplementation(async () => {
+				state.clock += 5000
+				return { mainFile: fakeFile(MB) }
+			})
+			const { fetchStatus } = deps.api
+			const answer = fetchStatus.getMockImplementation()
+			fetchStatus.mockImplementationOnce(answer).mockRejectedValueOnce(new Error('502'))
+
+			queue.setFolder('/models', [1, 2, 3], new Set())
+			await queue.idle()
+
+			expect(loadedIds(deps.load)).toEqual([1, 2, 3])
+			// A later file is asked about as before
+			expect(fetchStatus).toHaveBeenCalledTimes(3)
 		})
 
 		it('files only the browser can draw go before those the server may draw', async () => {
