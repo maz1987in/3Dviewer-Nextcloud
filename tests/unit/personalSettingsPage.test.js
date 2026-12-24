@@ -4,12 +4,10 @@
 const { mountSfc } = require('./helpers/mountSfc.js')
 const vue = require('vue')
 const config = require('../../src/config/viewer-config.js')
-const theme = require('../../src/composables/useTheme.js')
 
-const plain = { template: '<div><slot /><slot name="action" /></div>' }
+const plain = { template: '<div><slot /></div>' }
 const button = { emits: ['click'], template: '<button type="button" @click="$emit(\'click\')"><slot /></button>' }
 const NcSettingsSection = { props: ['name'], template: '<section><h2>{{ name }}</h2><slot /></section>' }
-const NcEmptyContent = { props: ['name'], template: '<div class="empty">{{ name }}<slot name="action" /></div>' }
 const NcProgressBar = { template: '<progress />' }
 const NcCheckboxRadioSwitch = {
 	props: ['modelValue'],
@@ -35,12 +33,11 @@ const flush = async () => {
 
 async function mount() {
 	page = mountSfc('views/PersonalSettings', {}, new Proxy({
-		'@nextcloud/vue': { NcSettingsSection, NcButton: button, NcCheckboxRadioSwitch, NcTextField: plain, NcSelect, NcSettingsSelectGroup: plain, NcProgressBar, NcEmptyContent },
+		'@nextcloud/vue': { NcSettingsSection, NcButton: button, NcCheckboxRadioSwitch, NcTextField: plain, NcSelect, NcSettingsSelectGroup: plain, NcProgressBar },
 		'@nextcloud/router': { generateUrl: (path) => path, imagePath: () => '' },
 		'@nextcloud/axios': { default: { get, put, post, delete: async () => ({}) } },
 		'@nextcloud/dialogs': { showSuccess: () => {}, showError: () => {} },
 		'../config/viewer-config.js': config,
-		'../composables/useTheme.js': theme,
 	}, { get: (known, name) => known[name] ?? { default: { template: '<i />' } } }))
 	await flush()
 }
@@ -49,6 +46,13 @@ const buttons = (text) => [...page.host.querySelectorAll('button')].filter((b) =
 async function press(text) {
 	buttons(text)[0].click()
 	await flush()
+}
+async function toggle(text) {
+	const label = [...page.host.querySelectorAll('label')].find((l) => l.textContent.trim() === text)
+	const box = label.querySelector('input')
+	box.checked = !box.checked
+	box.dispatchEvent(new Event('change'))
+	await vue.nextTick()
 }
 
 beforeEach(() => {
@@ -82,4 +86,56 @@ test('indexing shows one progress bar, by its own setting, and keeps the buttons
 test('the page has one heading of the second level, with its name in it', async () => {
 	await mount()
 	expect([...page.host.querySelectorAll('h2')].map((h) => h.textContent)).toEqual(['3D Viewer Configuration'])
+})
+
+test('settings that could not be read are not shown as the defaults, and can be read again', async () => {
+	get.mockRejectedValueOnce(new Error('503'))
+	saved = { grid: { visible: false } }
+	await mount()
+	expect(page.host.querySelector('.load-failed').textContent).toContain('Could not load settings')
+	expect(buttons('Save settings')).toHaveLength(0)
+	expect(page.host.querySelectorAll('.setting-field')).toHaveLength(0)
+
+	await press('Retry')
+	expect(page.host.querySelector('.load-failed')).toBeNull()
+	expect(buttons('Save settings')).toHaveLength(1)
+	await press('Save settings')
+	expect(saved).toEqual({ grid: { visible: false } })
+})
+
+test('saving keeps what was saved elsewhere while the page was open', async () => {
+	saved = { grid: { visible: false }, printCheck: { infill: 20 } }
+	await mount()
+	saved = { grid: { visible: false }, printCheck: { infill: 80 }, camera: { fov: 60 } }
+	await toggle('Show Axes')
+	await press('Save settings')
+	expect(saved).toEqual({ grid: { visible: false }, printCheck: { infill: 80 }, camera: { fov: 60 }, axes: { visible: false } })
+})
+
+test('a group saved empty, which PHP sends as a list, takes a new setting', async () => {
+	saved = { axes: [] }
+	await mount()
+	await toggle('Show Axes')
+	await press('Save settings')
+	expect(saved).toEqual({ axes: { visible: false } })
+})
+
+test('nothing is saved when what is saved cannot be read first, and the change stays for the next try', async () => {
+	await mount()
+	await toggle('Show Axes')
+	get.mockRejectedValueOnce(new Error('503'))
+	await press('Save settings')
+	expect(put).not.toHaveBeenCalled()
+	await press('Save settings')
+	expect(saved).toEqual({ axes: { visible: false } })
+})
+
+test('a change that could not be saved is saved by the next try', async () => {
+	await mount()
+	await toggle('Show Axes')
+	put.mockRejectedValueOnce(new Error('503'))
+	await press('Save settings')
+	expect(saved).toEqual({})
+	await press('Save settings')
+	expect(saved).toEqual({ axes: { visible: false } })
 })

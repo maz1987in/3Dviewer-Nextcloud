@@ -7,6 +7,14 @@
 			<span class="icon-loading-small" /> {{ t('threedviewer', 'Loading settings...') }}
 		</div>
 
+		<!-- Not the form: it would show the defaults as if they were the user's own -->
+		<div v-else-if="loadFailed" class="load-failed" role="alert">
+			<p>{{ t('threedviewer', 'Could not load settings') }}</p>
+			<NcButton variant="primary" @click="fetchSettings">
+				{{ t('threedviewer', 'Retry') }}
+			</NcButton>
+		</div>
+
 		<div v-else class="threedviewer-settings">
 			<!-- Header with Logo -->
 			<div class="settings-header">
@@ -283,6 +291,7 @@ export default {
 			docUrl: 'https://github.com/maz1987in/3Dviewer-Nextcloud',
 			logoUrl: imagePath('threedviewer', 'app-dark.svg'),
 			loading: true,
+			loadFailed: false,
 			saving: false,
 			reindexing: false,
 			// Live indexing progress polled from /api/files/index-status while reindexing
@@ -290,6 +299,7 @@ export default {
 			clearingCache: false,
 			cacheInfo: null,
 			userSettings: {}, // Holds the user's overrides
+			changedKeys: [], // Settings changed here since the last save
 
 			// Define structure for the UI form
 			configSections: {
@@ -704,6 +714,8 @@ export default {
 		},
 
 		async fetchSettings() {
+			this.loading = true
+			this.loadFailed = false
 			try {
 				const response = await axios.get(generateUrl('/apps/threedviewer/settings'))
 				let settings = response.data.settings || {}
@@ -714,7 +726,7 @@ export default {
 				this.userSettings = settings
 			} catch (e) {
 				console.error('Error loading settings', e)
-				showError(this.t('threedviewer', 'Could not load settings'))
+				this.loadFailed = true
 			} finally {
 				this.loading = false
 			}
@@ -738,7 +750,8 @@ export default {
 			const keys = path.split('.')
 			const lastKey = keys.pop()
 			const deepObj = keys.reduce((prev, curr) => {
-				if (!prev[curr]) prev[curr] = {}
+				// An empty group comes back from PHP as a list, which would lose the setting
+				if (!prev[curr] || Array.isArray(prev[curr])) prev[curr] = {}
 				return prev[curr]
 			}, obj)
 			deepObj[lastKey] = value
@@ -755,17 +768,41 @@ export default {
 			const newSettings = JSON.parse(JSON.stringify(this.userSettings))
 			this.setNestedValue(newSettings, key, value)
 			this.userSettings = newSettings
+			if (!this.changedKeys.includes(key)) {
+				this.changedKeys.push(key)
+			}
+		},
+
+		/**
+		 * What is saved now, with the changes made here over it. The record is saved whole, and
+		 * Print check or another tab may have changed the rest of it since this page read it.
+		 *
+		 * @return {Promise<object>} The settings to save
+		 */
+		async latestWithChanges() {
+			const response = await axios.get(generateUrl('/apps/threedviewer/settings'))
+			const stored = response.data.settings
+			const latest = stored && !Array.isArray(stored) ? stored : {}
+			for (const key of this.changedKeys) {
+				this.setNestedValue(latest, key, this.getNestedValue(this.userSettings, key))
+			}
+			return latest
 		},
 
 		async saveSettings() {
 			this.saving = true
+			let changed = []
 			try {
+				this.userSettings = await this.latestWithChanges()
+				changed = this.changedKeys
+				this.changedKeys = []
 				await axios.put(generateUrl('/apps/threedviewer/settings'), {
 					settings: this.userSettings,
 				})
 				showSuccess(this.t('threedviewer', 'Settings saved'))
 			} catch (e) {
 				console.error('Error saving settings', e)
+				this.changedKeys = [...new Set([...this.changedKeys, ...changed])]
 				showError(this.t('threedviewer', 'Could not save settings'))
 			} finally {
 				this.saving = false
@@ -852,6 +889,7 @@ export default {
 			try {
 				await axios.delete(generateUrl('/apps/threedviewer/settings'))
 				this.userSettings = {}
+				this.changedKeys = []
 				showSuccess(this.t('threedviewer', 'Settings reset to defaults'))
 			} catch (e) {
 				console.error('Error resetting settings', e)
@@ -870,6 +908,14 @@ export default {
 	align-items: center;
 	gap: 10px;
 	padding: 20px;
+}
+
+.load-failed {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 12px;
+	margin-top: 16px;
 }
 
 .threedviewer-settings {
