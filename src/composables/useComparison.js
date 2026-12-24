@@ -1316,6 +1316,14 @@ export function useComparison() {
 	}
 
 	/**
+	 * Another model has taken the open one's place, and is drawn: the old one is gone, hidden or not
+	 */
+	const originalReplaced = () => {
+		originalShown.value = true
+		hiddenOriginal = null
+	}
+
+	/**
 	 * Toggle comparison model visibility
 	 */
 	const toggleComparisonModel = () => {
@@ -1979,6 +1987,7 @@ export function useComparison() {
 		ensureMatricesValid,
 		fitBothModelsToView,
 		toggleOriginalModel,
+		originalReplaced,
 		toggleComparisonModel,
 		clearComparison,
 		formatFileSize,

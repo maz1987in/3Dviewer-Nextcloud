@@ -5757,6 +5757,7 @@ export default {
 				modelRoot.value = null
 				modelSourceFiles.value = null
 			}
+			comparison.originalReplaced()
 			partsApi.value?.clear()
 			partsRoot = null
 			scadDesign.describe(null)
@@ -6158,7 +6159,7 @@ export default {
 			changesHoverMm,
 			changesToleranceMm,
 			changesPerMillimetre,
-						setChangesTolerance,
+			setChangesTolerance,
 			changesFarMm,
 			setChangesFar,
 			changeLength,

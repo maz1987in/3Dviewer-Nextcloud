@@ -121,6 +121,30 @@ test('each button shows whether it is on: Overlay looks different, and a hidden 
 	await expect(button('Comparison')).toHaveAttribute('aria-pressed', 'true')
 })
 
+test('a file opened while the original is hidden is shown, and its button says so', async ({ page }) => {
+	await mockVersions(page, fixture('owner-two-versions.xml'))
+	const { errors } = await openViewer(page, server.url, MODEL)
+	await page.route('**/apps/threedviewer/api/file/5153*', (route) => route.fulfill({ status: 200, contentType: 'application/octet-stream', body: stlCube(30) }))
+	await versionButton(page).click()
+	await page.locator('.version-row').first().click()
+	const original = page.locator('.comparison-controls').getByRole('button', { name: 'Original', exact: true })
+	await original.click()
+	await expect(original).toHaveAttribute('aria-pressed', 'false')
+
+	/** Whether the open model is drawn, once it is the 30 mm one */
+	const drawn = () => page.evaluate(() => {
+		const viewer = (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer
+		return viewer.modelStats?.boundingBox.x === 30 ? viewer.modelRoot?.visible : null
+	})
+	await page.evaluate(() => (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.onSelectFile({ id: 5153, name: 'other.stl', path: 'other.stl' }))
+	await expect.poll(drawn).toBe(true)
+	await expect(original).toHaveAttribute('aria-pressed', 'true')
+	await original.click()
+	await expect(original).toHaveAttribute('aria-pressed', 'false')
+	expect(await drawn()).toBe(false)
+	expect(errors).toEqual([])
+})
+
 test('Fit Both with Overlay on keeps the overlay and only moves the camera', async ({ page }) => {
 	await mockVersions(page, fixture('owner-two-versions.xml'))
 	await openViewer(page, server.url, MODEL)

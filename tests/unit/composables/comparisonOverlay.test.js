@@ -226,3 +226,15 @@ test('whether each model is shown is told, and the open one comes back when the 
 	expect(openModel.visible).toBe(true)
 	expect([comparison.originalShown.value, comparison.comparisonShown.value]).toEqual([true, true])
 })
+
+test('another model opened during a comparison is shown, and the one hidden before it is let go', async () => {
+	const hidden = loadedModel(cube('a', [0, 0, 0]))
+	const { comparison } = await sideBySide(hidden, loadedModel(cube('a', [0, 0, 0])))
+	comparison.toggleOriginalModel(hidden)
+
+	comparison.originalReplaced()
+	expect(comparison.originalShown.value).toBe(true)
+
+	comparison.clearComparison()
+	expect(hidden.visible).toBe(false)
+})
