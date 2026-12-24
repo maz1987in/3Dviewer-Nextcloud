@@ -38,7 +38,8 @@ function readSeeing(reader, scanner, curr, see) {
 }
 
 /**
- * POLYLINE, keeping the vertex counts of a polygon mesh as `meshM` and `meshN`.
+ * POLYLINE, keeping the vertex counts of a polygon mesh as `meshM` and `meshN`, and widths:
+ * its own, and those its vertices have for the segment after them.
  */
 class MeshPolyline {
 
@@ -48,11 +49,21 @@ class MeshPolyline {
 
 	parseEntity(scanner, curr) {
 		const size = {}
+		const widths = []
+		let holder = size
 		let inHeader = true
 		const entity = readSeeing(this.reader, scanner, curr, ({ code, value }) => {
 			if (code === 0) {
 				// Its vertices have a 71 of their own
 				inHeader = false
+				holder = {}
+				if (value === 'VERTEX') {
+					widths.push(holder)
+				}
+			} else if (code === 40) {
+				holder.startWidth = value
+			} else if (code === 41) {
+				holder.endWidth = value
 			} else if (inHeader && code === 71) {
 				size.meshM = value
 			} else if (inHeader && code === 72) {
@@ -61,6 +72,7 @@ class MeshPolyline {
 				size.meshClosedN = (value & 32) !== 0
 			}
 		})
+		entity.vertices.forEach((vertex, i) => Object.assign(vertex, widths[i]))
 		return Object.assign(entity, size)
 	}
 
