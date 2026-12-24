@@ -6,12 +6,15 @@ namespace OCA\ThreeDViewer\Tests\Unit\Preview;
 
 use OCA\ThreeDViewer\Constants\SupportedFormats;
 use OCA\ThreeDViewer\Preview\ModelPreviewProvider;
+use OCA\ThreeDViewer\Reference\ModelCards;
 use OCA\ThreeDViewer\Service\EmbeddedThumbnailService;
 use OCA\ThreeDViewer\Service\ModelDependencyResolver;
 use OCA\ThreeDViewer\Service\ModelDrawingService;
 use OCA\ThreeDViewer\Service\PathLocator;
 use OCA\ThreeDViewer\Service\ServerThumbnails;
 use OCA\ThreeDViewer\Service\ThumbnailService;
+use OCA\ThreeDViewer\Service\ThumbnailStoreResult;
+use OCP\Collaboration\Reference\IReferenceManager;
 use OCP\Files\File;
 use OCP\Files\FileInfo;
 use OCP\IImage;
@@ -35,6 +38,9 @@ class ModelPreviewProviderTest extends TestCase
     /** @var EmbeddedThumbnailService&MockObject */
     private EmbeddedThumbnailService $embedded;
 
+    /** @var IReferenceManager&MockObject */
+    private IReferenceManager $references;
+
     /** @var LoggerInterface&MockObject */
     private LoggerInterface $logger;
 
@@ -42,12 +48,13 @@ class ModelPreviewProviderTest extends TestCase
     {
         $this->thumbnails = $this->createMock(ThumbnailService::class);
         $this->embedded = $this->createMock(EmbeddedThumbnailService::class);
+        $this->references = $this->createMock(IReferenceManager::class);
         $this->logger = $this->createMock(LoggerInterface::class);
     }
 
     private function provider(?IImage $image = null): RecordingProvider
     {
-        $provider = new RecordingProvider($this->thumbnails, new ServerThumbnails($this->embedded, new ModelDrawingService(new ModelDependencyResolver(new PathLocator()))), $this->logger);
+        $provider = new RecordingProvider($this->thumbnails, new ServerThumbnails($this->embedded, new ModelDrawingService(new ModelDependencyResolver(new PathLocator()))), new ModelCards($this->references, $this->logger), $this->logger);
         $provider->image = $image;
 
         return $provider;
@@ -122,6 +129,35 @@ class ModelPreviewProviderTest extends TestCase
         $image = $this->image();
 
         $this->assertSame($image, $this->provider($image)->getThumbnail($this->file('part.gcode', 7, '"e1"'), 256, 256));
+    }
+
+    public function testAPictureMadeHereClearsTheCachedCardsOfTheModel(): void
+    {
+        $this->thumbnails->method('get')->willReturn(null);
+        $this->thumbnails->method('store')->willReturn(ThumbnailStoreResult::Stored);
+        $this->embedded->method('extract')->willReturn('OWNPNG');
+        $this->references->expects($this->once())->method('invalidateCache')->with('7');
+
+        $this->provider($this->image())->getThumbnail($this->file('part.gcode', 7, '"e1"'), 256, 256);
+    }
+
+    public function testCardsThatCannotBeClearedDoNotCostThePicture(): void
+    {
+        $this->thumbnails->method('get')->willReturn(null);
+        $this->thumbnails->method('store')->willReturn(ThumbnailStoreResult::Stored);
+        $this->embedded->method('extract')->willReturn('OWNPNG');
+        $this->references->method('invalidateCache')->willThrowException(new \RuntimeException('cache down'));
+        $image = $this->image();
+
+        $this->assertSame($image, $this->provider($image)->getThumbnail($this->file('part.gcode', 7, '"e1"'), 256, 256));
+    }
+
+    public function testCardsAreLeftAloneWhenThePictureWasStoredBefore(): void
+    {
+        $this->storeHolds(7, '"e1"');
+        $this->references->expects($this->never())->method('invalidateCache');
+
+        $this->provider($this->image())->getThumbnail($this->file('part.gcode', 7, '"e1"'), 256, 256);
     }
 
     public function testAStoredThumbnailComesBeforeTheFilesOwn(): void

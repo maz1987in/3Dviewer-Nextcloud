@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace OCA\ThreeDViewer\Preview;
 
 use OCA\ThreeDViewer\Constants\SupportedFormats;
+use OCA\ThreeDViewer\Reference\ModelCards;
 use OCA\ThreeDViewer\Service\ServerThumbnails;
 use OCA\ThreeDViewer\Service\ThumbnailService;
+use OCA\ThreeDViewer\Service\ThumbnailStoreResult;
 use OCP\Files\File;
 use OCP\Files\FileInfo;
 use OCP\IImage;
@@ -45,6 +47,7 @@ class ModelPreviewProvider implements IProviderV2
     public function __construct(
         private readonly ThumbnailService $thumbnailService,
         private readonly ServerThumbnails $serverThumbnails,
+        private readonly ModelCards $cards,
         private readonly LoggerInterface $logger,
     ) {
     }
@@ -154,10 +157,15 @@ class ModelPreviewProvider implements IProviderV2
         }
 
         try {
-            $this->thumbnailService->store($fileId, $etag, $png);
+            $stored = $this->thumbnailService->store($fileId, $etag, $png);
         } catch (\Throwable $e) {
             // Shown all the same; it is made again next time
             $this->logger->warning('Could not store the thumbnail made of a model', ['exception' => $e, 'fileId' => $fileId]);
+
+            return $png;
+        }
+        if ($stored === ThumbnailStoreResult::Stored) {
+            $this->cards->forget($fileId);
         }
 
         return $png;

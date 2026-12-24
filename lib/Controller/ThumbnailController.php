@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace OCA\ThreeDViewer\Controller;
 
 use OCA\ThreeDViewer\Constants\SupportedFormats;
-use OCA\ThreeDViewer\Reference\ModelReferenceProvider;
+use OCA\ThreeDViewer\Reference\ModelCards;
 use OCA\ThreeDViewer\Service\ModelFileSupport;
 use OCA\ThreeDViewer\Service\ModelStatsService;
 use OCA\ThreeDViewer\Service\NoteAccess;
@@ -17,7 +17,6 @@ use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\FrontpageRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\JSONResponse;
-use OCP\Collaboration\Reference\IReferenceManager;
 use OCP\Files\File;
 use OCP\Files\IRootFolder;
 use OCP\Files\Node;
@@ -55,7 +54,7 @@ class ThumbnailController extends BaseController
         ModelFileSupport $modelFileSupport,
         LoggerInterface $logger,
         ICacheFactory $cacheFactory,
-        private readonly IReferenceManager $referenceManager,
+        private readonly ModelCards $cards,
         private readonly ModelStatsService $modelStats,
         private readonly ServerThumbnails $serverThumbnails,
     ) {
@@ -123,7 +122,7 @@ class ThumbnailController extends BaseController
         }
 
         if ($result === ThumbnailStoreResult::Stored) {
-            $this->forgetCards($fileId);
+            $this->cards->forget($fileId);
         }
 
         return match ($result) {
@@ -208,23 +207,6 @@ class ThumbnailController extends BaseController
 
         // An empty PHP array would encode as `[]`; the client reads this as a map.
         return new JSONResponse(['files' => (object) $files]);
-    }
-
-    /**
-     * Drop the cached link previews of a model: one resolved before its thumbnail was stored
-     * was made without it. The thumbnail is stored by now, so a failure here is not the
-     * caller's; the previews catch up when Nextcloud's cache expires.
-     */
-    private function forgetCards(int $fileId): void
-    {
-        try {
-            $this->referenceManager->invalidateCache(ModelReferenceProvider::cachePrefixFor($fileId));
-        } catch (\Throwable $e) {
-            $this->logger->warning('ThumbnailController: Could not clear the cached link previews', [
-                'fileId' => $fileId,
-                'exception' => $e,
-            ]);
-        }
     }
 
     /**
