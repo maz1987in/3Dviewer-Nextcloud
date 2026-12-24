@@ -9,5 +9,8 @@
  */
 export const EDGE_LIMITS = Object.freeze({ triangles: 2_000_000, meshes: 4000 })
 
-/** For the viewer in Files and on public links, which is often a phone's */
-export const LIGHT_EDGE_LIMITS = Object.freeze({ triangles: 500_000, meshes: 1000 })
+/**
+ * For the viewer in Files and on public links, which is often a phone's, where drawing each
+ * mesh twice costs far more, and which has no switch to turn them off.
+ */
+export const LIGHT_EDGE_LIMITS = Object.freeze({ triangles: 500_000, meshes: 500 })

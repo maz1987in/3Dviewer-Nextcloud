@@ -5,6 +5,7 @@
 import * as THREE from 'three'
 import { createEdgesWorker } from '../../../src/edges/createEdgesWorker.js'
 import { featureEdges } from '../../../src/edges/featureEdges.js'
+import { LIGHT_EDGE_LIMITS } from '../../../src/edges/limits.js'
 import { drawModelEdges } from '../../../src/edges/modelEdges.js'
 import { rememberFaces } from '../../../src/loaders/brepFaces.js'
 import { NOT_DRAWN_LAYER } from '../../../src/utils/partsTree.js'
@@ -238,6 +239,14 @@ test('a model past the limit gets none', async () => {
 	expect((await draw(shown, { limits: { triangles: 24, meshes: 1 } })).drawn).toBe(false)
 	expect(edgesIn(shown.scene)).toBeUndefined()
 	expect((await draw(shown, { limits: { triangles: 24, meshes: 2 } })).drawn).toBe(true)
+})
+
+test('an assembly of many parts gets them in the full viewer, and not on what is often a phone', async () => {
+	const shape = cube()
+	const parts = Array.from({ length: 600 }, () => new THREE.Mesh(shape, material()))
+	const shown = sceneOf(...parts)
+	expect((await draw(shown, { limits: LIGHT_EDGE_LIMITS })).drawn).toBe(false)
+	expect((await draw(shown)).drawn).toBe(true)
 })
 
 test('taken away, nothing is left, and the model keeps its vertices on the graphics card', async () => {

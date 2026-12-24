@@ -65,7 +65,7 @@ be looked through.
 
 In idle time after the model shows. Small models are worked out on the page, larger ones in a
 worker of their own (`edges/edges.worker.js`), so the page answers meanwhile. Past
-2,000,000 triangles or 4,000 meshes (500,000 and 1,000 in the light viewer) no edges are drawn,
+2,000,000 triangles or 4,000 meshes (500,000 and 500 in the light viewer) no edges are drawn,
 the switch shows off, and pressing it says why. The limits are in `edges/limits.js`.
 
 ## Not in scope
