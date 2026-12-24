@@ -748,8 +748,8 @@ export default {
 
 				if (response && response.data) {
 					const settings = usableSettings(response.data.settings || {})
-					// Set by every fit of the camera. The page offered them once, and a saved pair
-					// still cut the model in the orthographic view, with no way left to change it
+					// Set by every fit of the camera. The page offered them once: a saved pair would
+					// cut what is shown before the first fit, with no way left to change it
 					if (settings.camera) {
 						delete settings.camera.near
 						delete settings.camera.far

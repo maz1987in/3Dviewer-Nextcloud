@@ -112,7 +112,7 @@ test.describe('the 3D tab', () => {
 		const info = await page.request.get(`${INDEX}/apps/threedviewer/api/stats/${fileIds.stl}`, { headers: { requesttoken: await requestToken(page) } })
 
 		expect(info.status()).toBe(200)
-		expect((await info.json()).stats).toMatchObject({ v: 1, kind: 'mesh', triangles: 1, unit: { mm: 1, changeable: true } })
+		expect((await info.json()).stats).toMatchObject({ v: 2, kind: 'mesh', triangles: 1, unit: { mm: 1, changeable: true } })
 	})
 
 	test('says when the unit was set on the file, and follows it without measuring again', async ({ page }) => {

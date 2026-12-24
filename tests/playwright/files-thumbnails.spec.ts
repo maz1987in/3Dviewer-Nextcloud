@@ -25,7 +25,7 @@ async function openFolder(page: Page, files: Record<number, ListedFile>) {
 		const ids = new URL(route.request().url()).searchParams.get('ids')!.split(',')
 		const answer = Object.fromEntries(ids.filter((id) => files[+id]).map((id) => {
 			const { name, etag, body, hasThumbnail = false, serverDraws = false } = files[+id]
-			return [id, { name, dir: '/', size: body.length, etag, canEdit: true, hasThumbnail, serverDraws, hasStats: true }]
+			return [id, { name, dir: '/', size: body.length, etag, canEdit: true, hasThumbnail, serverDraws, hasStats: true, companions: 'any' }]
 		}))
 		return route.fulfill({ json: { files: answer } })
 	})

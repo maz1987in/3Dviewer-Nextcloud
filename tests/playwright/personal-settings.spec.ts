@@ -139,10 +139,14 @@ test('a theme chosen in the viewer is named on the settings page, and gives way 
 	expect(await page.evaluate(`${APP}.themeMode`)).toBe('dark')
 })
 
-test('clipping planes saved before do not cut the model in the orthographic view', async ({ page }) => {
+test('clipping planes saved before do not cut the model, in perspective or in the orthographic view', async ({ page }) => {
 	await settings(page, { camera: { fov: 60, near: 50, far: 60 } })
 	await openViewer(page, server.url, CUBE)
-	expect(await page.evaluate(`(() => { const { camera } = ${APP}.$refs.viewer; camera.toggleCameraProjection(); const { near, far } = camera.camera.value; return { near, far, fov: camera.perspectiveCamera.value.fov } })()`)).toEqual({ near: 0.1, far: 1000, fov: 60 })
+	const range = `(() => { const { camera } = ${APP}.$refs.viewer; const { near, far } = camera.camera.value; return { nearEnough: near < 1, farEnough: far > 1000, fov: camera.perspectiveCamera.value.fov } })()`
+	const whole = { nearEnough: true, farEnough: true, fov: 60 }
+	expect(await page.evaluate(range)).toEqual(whole)
+	await page.evaluate(`${APP}.$refs.viewer.camera.toggleCameraProjection()`)
+	expect(await page.evaluate(range)).toEqual(whole)
 })
 
 for (const shadows of [true, false]) {

@@ -147,6 +147,8 @@ test.describe('resolving', () => {
 		await expect(page.locator('.measurement-item')).toHaveCount(1)
 		await expect(all('.measurement-overlay')).toContainText('1')
 
+		// It is Bob's, so Alice is asked first
+		page.once('dialog', (dialog) => dialog.accept())
 		await page.locator('.measurement-overlay .canvas-panel-delete').click()
 		await expect(page.locator('.measurement-item')).toHaveCount(0)
 		await expect(all('.measurement-overlay')).toHaveCount(0)

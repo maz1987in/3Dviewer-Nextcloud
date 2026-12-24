@@ -919,7 +919,7 @@ test.describe('thumbnail worker', () => {
 
         expect(outcome.error).toBeUndefined()
         const stats = outcome.stats
-        expect(stats).toMatchObject({ v: 1, unit: { changeable: expect.any(Boolean) } })
+        expect(stats).toMatchObject({ v: 2, unit: { changeable: expect.any(Boolean) } })
         expect(['mesh', 'points', 'splats', 'toolpath', 'drawing']).toContain(stats.kind)
         expect(stats.size).toHaveLength(3)
         for (const length of stats.size) {
