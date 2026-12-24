@@ -3,6 +3,7 @@
  * colours of their filaments, and volumes that are only helpers are left out.
  */
 import * as THREE from 'three'
+import { strFromU8, unzipSync } from 'three/examples/jsm/libs/fflate.module.js'
 import { ThreeMfLoader } from '../../../src/loaders/types/threeMF.js'
 import { computeMeshStats } from '../../../src/utils/modelMeasures.js'
 import { bambuProject, BOX_TRIANGLES, boxes, prusaProject } from './fixtures/slicerProjects.js'
@@ -157,6 +158,27 @@ describe('a Bambu Studio or OrcaSlicer project', () => {
 		const [own, top] = meshesOf(painted)[0].material.map(hex)
 		expect(own).toBe('#5A5A5A')
 		expect(top).toBe(colours(object)[3])
+	})
+
+	it.each([
+		['escaped characters', '3D/Objects/Nuts & "Bolts"_1.model', '/3D/Objects/Nuts &amp; &quot;Bolts&quot;_1.model'],
+		['an apostrophe', '3D/Objects/John\'s cube_1.model', '/3D/Objects/John&apos;s cube_1.model'],
+		['characters by number', '3D/Objects/John\'s né_1.model', '/3D/Objects/John&#39;s n&#xE9;_1.model'],
+		['an escaped entity, unescaped once', '3D/Objects/a &lt; b_1.model', '/3D/Objects/a &amp;lt; b_1.model'],
+		['percent-encoding', '3D/Objects/My cube_1.model', '/3D/Objects/My%20cube_1.model'],
+		['a percent sign that encodes nothing', '3D/Objects/100% cube_1.model', '/3D/Objects/100% cube_1.model'],
+	])('finds the model part of an object whose path has %s', async (_, file, path) => {
+		const object = await load(bambuProject([{ file, path, volumes: [{ mesh: box }, { mesh: block, subtype: 'modifier_part' }] }]))
+		expect(colours(object)).toEqual(['#E03030'])
+	})
+
+	it('does not count what is in a comment', async () => {
+		const whole = '3D/3dmodel.model'
+		const text = strFromU8(unzipSync(bambuProject([{ volumes: [{ mesh: box }, { mesh: block, subtype: 'modifier_part' }] }]))[whole])
+		const object = await load(bambuProject([{ volumes: [{ mesh: box }, { mesh: block, subtype: 'modifier_part' }] }], {
+			files: { [whole]: text.replace('<build>', '<!-- <object id="3"> --><build><!-- was\n<item objectid="1"/> -->') },
+		}))
+		expect(colours(object)).toEqual(['#E03030'])
 	})
 
 	it.each([

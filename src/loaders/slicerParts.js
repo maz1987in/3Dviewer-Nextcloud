@@ -22,9 +22,12 @@ const DARK = 0x80 / 255
 const MAX_DEPTH = 32
 
 // A start tag of the elements that make the scene. No `<` can be in one, so a match never
-// reads past the next tag.
-const STRUCTURE_TAG = /<(\/?)(object|component|item|mesh)(\s(?:[^<>"']|"[^"<]*"|'[^'<]*')*)?>/g
+// reads past the next tag. A comment is matched whole, so that no tag in it is.
+const STRUCTURE_TAG = /<!--[\s\S]*?-->|<(\/?)(object|component|item|mesh)(\s(?:[^<>"']|"[^"<]*"|'[^'<]*')*)?>/g
 const PAINTED = /paint_color|mmu_segmentation/
+
+const ENTITY = /&(?:#x([0-9a-f]+)|#(\d+)|(amp|lt|gt|quot|apos));/gi
+const NAMED_ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: '\'' }
 
 /**
  * @typedef {object} ModelPart
@@ -58,7 +61,24 @@ class MismatchError extends Error {}
  */
 function attribute(tag, name) {
 	const match = new RegExp(`\\s(?:[\\w.-]+:)?${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`).exec(tag)
-	return match ? match[1] ?? match[2] : null
+	return match
+		? (match[1] ?? match[2]).replace(ENTITY, (_, hex, decimal, named) => (named
+			? NAMED_ENTITIES[named.toLowerCase()]
+			: String.fromCodePoint(hex ? parseInt(hex, 16) : Number(decimal))))
+		: null
+}
+
+/**
+ * @param {string} path - A model part's, as a component names it
+ * @return {string} It without percent-encoding, which some writers use and others don't
+ */
+function decodedPath(path) {
+	try {
+		return decodeURIComponent(path)
+	} catch {
+		// Not percent-encoded after all
+		return path
+	}
 }
 
 /**
@@ -73,7 +93,7 @@ function readStructure(text, path) {
 	STRUCTURE_TAG.lastIndex = 0
 	for (let match = STRUCTURE_TAG.exec(text); match; match = STRUCTURE_TAG.exec(text)) {
 		const [, end, name, tag = ''] = match
-		if (end) {
+		if (end || !name) {
 			continue
 		}
 		if (name === 'object') {
@@ -108,7 +128,9 @@ function modelParts(bytes) {
 	const parts = new Map()
 	return (path) => {
 		if (!parts.has(path)) {
-			const file = unzipSync(bytes, { filter: ({ name }) => name === path })[path]
+			const decoded = decodedPath(path)
+			const files = unzipSync(bytes, { filter: ({ name }) => name === path || name === decoded })
+			const file = files[path] ?? files[decoded]
 			if (!file) {
 				throw new MismatchError(`no ${path}`)
 			}

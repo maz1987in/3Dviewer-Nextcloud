@@ -54,8 +54,9 @@ const archive = (files) => zipSync(Object.fromEntries(Object.entries({
  * A Bambu Studio or OrcaSlicer project: each object on the plate made of components whose
  * meshes are in a model part of their own.
  *
- * @param {Array<{settings?: object, volumes: Array<{mesh: string, subtype?: string, settings?: object, resources?: string, attributes?: string}>}>} objects -
- *   Each with its settings and its volumes'
+ * @param {Array<{settings?: object, volumes: Array<{mesh: string, subtype?: string, settings?: object, resources?: string, attributes?: string}>, file?: string, path?: string}>} objects -
+ *   Each with its settings and its volumes', and the name of its model part in the archive and
+ *   as its components write it
  * @param {object} [options]
  * @param {?string[]} [options.colours] - The filaments' colours; null for a project without settings
  * @param {Object<string, ?string>} [options.files] - Files to write otherwise, or (null) not at all
@@ -69,19 +70,19 @@ export function bambuProject(objects, { colours = ['#E03030', '#2050D0FF'], file
 	let resources = ''
 	let items = ''
 	let config = ''
-	objects.forEach(({ settings = {}, volumes }, i) => {
-		const path = `3D/Objects/object_${i + 1}.model`
+	objects.forEach((object, i) => {
+		const { settings = {}, volumes, file = `3D/Objects/object_${i + 1}.model`, path = `/${file}` } = object
 		let meshes = ''
 		let components = ''
 		let partSettings = ''
 		for (const { mesh, subtype = 'normal_part', settings: own = {}, resources: colourGroups = '', attributes = '' } of volumes) {
 			const id = next++
 			meshes += `${colourGroups}<object id="${id}" type="${subtype === 'normal_part' ? 'model' : 'other'}"${attributes}>${mesh}</object>`
-			components += `<component p:path="/${path}" objectid="${id}" transform="1 0 0 0 1 0 0 0 1 0 0 0"/>`
+			components += `<component p:path="${path}" objectid="${id}" transform="1 0 0 0 1 0 0 0 1 0 0 0"/>`
 			partSettings += `<part id="${id}" subtype="${subtype}">${metadata(own)}<mesh_stat edges_fixed="0"/></part>`
 		}
 		const id = next++
-		parts[path] = model(namespaces, meshes, '')
+		parts[file] = model(namespaces, meshes, '')
 		resources += `<object id="${id}" type="model"><components>${components}</components></object>`
 		items += `<item objectid="${id}" transform="1 0 0 0 1 0 0 0 1 ${i * 40} 0 0" printable="1"/>`
 		config += `<object id="${id}">${metadata(settings)}${partSettings}</object>`
