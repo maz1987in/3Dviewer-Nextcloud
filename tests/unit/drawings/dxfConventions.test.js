@@ -1,9 +1,11 @@
 /**
  * What DXF files take for granted and dxf-viewer doesn't know: angles that ignore the
- * drawing's base angle, points marked in a share of the view.
+ * drawing's base angle, points marked in a share of the view, layers used without being
+ * declared.
  */
+import { buildDrawing } from '../../../src/drawings/buildDrawing.js'
 import { readDxf } from '../../../src/drawings/readDxf.js'
-import { dxfFile, extent, font } from '../helpers/dxfFile.js'
+import { dxfFile, extent, font, layer, line, ofType } from '../helpers/dxfFile.js'
 
 // dxf-viewer counts its blocks and entities in the console
 beforeAll(() => { jest.spyOn(console, 'log').mockImplementation(() => {}) })
@@ -39,5 +41,31 @@ describe('points', () => {
 	test('with a size of their own keep their symbol, and style 1 draws none', async () => {
 		expect(extent((await read(3, 2)).primitives)).toEqual([[4, 6], [4, 6]])
 		expect((await read(1, 0)).primitives).toEqual([])
+	})
+})
+
+describe('layers the file uses but doesn\'t declare', () => {
+	const read = (parts) => readDxf(dxfFile(parts), font)
+
+	test('are layers of their own, in white', async () => {
+		const content = await read({ entities: [line([0, 0], [1, 0], 'CUT'), line([0, 1], [1, 1], 'ENGRAVE')] })
+
+		expect(content.primitives.map(({ layer: name, color }) => [name, color])).toEqual([['CUT', 0xffffff], ['ENGRAVE', 0xffffff]])
+		expect([...content.layers]).toEqual([['CUT', true], ['ENGRAVE', true]])
+		expect(buildDrawing(content).children.map(({ name }) => name)).toEqual(['CUT', 'ENGRAVE'])
+	})
+
+	test('a name in other capitals is the declared layer', async () => {
+		const content = await read({ layers: [layer('0'), layer('CUT', 1)], entities: [line([0, 0], [1, 0], 'CUT'), line([0, 1], [1, 1], 'Cut')] })
+
+		expect(content.primitives.map(({ layer: name, color }) => [name, color])).toEqual([['CUT', 0xff0000], ['CUT', 0xff0000]])
+		expect([...content.layers.keys()]).toEqual(['0', 'CUT'])
+	})
+
+	test('what a file declares it keeps', async () => {
+		const content = await read({ layers: [layer('0'), layer('OFF', -3)], entities: [line([0, 0], [1, 0], 'OFF')] })
+
+		expect(ofType(content.primitives, 'POLYLINE')[0]).toMatchObject({ layer: 'OFF', color: 0x00ff00 })
+		expect(content.layers.get('OFF')).toBe(false)
 	})
 })

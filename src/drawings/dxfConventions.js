@@ -32,3 +32,33 @@ export function settleHeader(dxf) {
 		header.$PDMODE = DOT
 	}
 }
+
+/**
+ * Declare the layers entities are on that the LAYER table lacks, as minimal files and those
+ * of scripts leave them, in the white CAD programs give them. Names are the same in capitals
+ * or not: an entity takes the spelling of the table, or of the first to use the name.
+ *
+ * @param {object} dxf - The parsed file
+ */
+export function declareLayers(dxf) {
+	dxf.tables ??= {}
+	dxf.tables.layer ??= {}
+	const layers = dxf.tables.layer.layers ??= {}
+	const declared = new Map(Object.values(layers).filter(({ name }) => typeof name === 'string').map(({ name }) => [name.toUpperCase(), name]))
+	const known = new Set(declared.values())
+	for (const { entities } of [dxf, ...Object.values(dxf.blocks ?? {})]) {
+		for (const entity of entities ?? []) {
+			const { layer } = entity
+			if (typeof layer !== 'string' || known.has(layer)) {
+				continue
+			}
+			const key = layer.toUpperCase()
+			if (!declared.has(key)) {
+				declared.set(key, layer)
+				known.add(layer)
+				layers[layer] = { name: layer, visible: true, frozen: false, colorIndex: 7, color: 0xffffff }
+			}
+			entity.layer = declared.get(key)
+		}
+	}
+}
