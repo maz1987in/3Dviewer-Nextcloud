@@ -102,14 +102,14 @@ A comprehensive 3D model viewer application for Nextcloud that supports multiple
 - **Multi-File Models** - Full support for OBJ+MTL+textures and GLTF+bins+images
 - **Personal Settings** - User-specific preferences and settings page integrated with Nextcloud personal settings
 - **Mobile-Optimized UI** - Responsive toolbar with icons-only on small screens, full-screen help panel with sticky header, and performance stats hidden by default on screens ≤768px
-- **Measurement & Annotation Visual Controls** - Customizable sizing controls (point size, line thickness, label width) for measurements and annotations
+- **Measurement & Annotation Visual Controls** - Customizable sizing controls (point size, line thickness, label height) for measurements and annotations
 - **Animation Controls** - Play/pause, loop toggle, timeline scrubber with frame stepping for animated models
 - **Cross-Section Tool** - Interactive clipping plane to slice models along X/Y/Z axes for interior inspection
 - **Lighting Presets** - Quick-switch between Default, Studio, Outdoor, Dramatic, and Flat lighting setups
 - **View Bookmarks** - Save and restore camera positions with display state (grid, axes, wireframe, background)
 - **Exploded View** - Animate multi-mesh models outward from centroid with adjustable factor slider for assembly inspection
 - **Parts Panel** - A tree of the model's parts: hide a part, show only one, zoom to it, and click a part in the model to find it in the list. IFC elements are listed by storey, choosing one shows its type, its material or layers, its classification, the systems and zones it is in, and its property sets, and a switch per IFC type hides every Space, Slab or Furnishing at once, as a switch per layer does a Rhino model's objects. A glTF, Rhino, dotbim or FreeCAD part shows the custom properties, user text or parameters its file holds, a STEP part its part number, description, revision and attributes, and FreeCAD parts carry their FreeCAD names. The filter finds parts by name or by any property value, such as every element with a FireRating of 2HR. Ctrl- or ⌘-click and Shift-click choose several parts to hide, isolate or frame together; on a touch screen, press and hold a part. Ctrl+A (⌘+A) chooses every part listed, such as all of a filter's matches. Works from the keyboard, and opens large assemblies and buildings without drawing every row. Export can write only the parts showing, to pull one part out of an assembly
-- **Performance Scaling** - Automatic performance mode suggestions for large models with configurable triangle count thresholds
+- **Performance Scaling** - A large model that draws slowly on your device is drawn less sharply, a step at a time, so it moves more smoothly. If you chose a performance mode yourself, it is kept, and a lower one is suggested
 - **Cache Insights** - Live dependency cache statistics (size, entries, hit rate) visible in viewer and tools panel
 - **Enhanced Security** - Every action that changes data checks Nextcloud's request token, password-protected shares stay protected (checked by a test over every public route), and slicer temp files have size limits, MIME validation and rolling expiration
 - **Bundle Budget Enforcement** - Automated bundle size checking with historical tracking and CI integration
