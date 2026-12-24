@@ -8,7 +8,7 @@ import { appAssetPath } from '../appAssetPath.js'
 import { BaseLoader } from '../BaseLoader.js'
 import { buildDrawing } from '../../drawings/buildDrawing.js'
 import { readDxf } from '../../drawings/readDxf.js'
-import { noGeometry, unreadable } from '../../utils/error-handler.js'
+import { noGeometry, onlySheets, unreadable } from '../../utils/error-handler.js'
 import { logger } from '../../utils/logger.js'
 
 /** The font text is drawn in: narrow, as CAD's own are, with Latin, Greek and Cyrillic. */
@@ -81,10 +81,12 @@ export class DxfLoader extends BaseLoader {
 		if (content.primitives.length === 0) {
 			const others = content.undrawn.find(({ kind }) => kind === 'external')
 			const sheets = content.undrawn.find(({ kind }) => kind === 'sheets')
-			const nothing = sheets ? `Only sheets laid out for printing, which can't be shown (${sheets.count})` : 'No entities to draw'
+			if (sheets && !content.solids && !others) {
+				throw onlySheets(sheets.count)
+			}
 			throw noGeometry(this.format, content.solids
 				? 'Only ACIS solids, which can\'t be read'
-				: others ? `Only references to other drawings: ${others.names.join(', ')}` : nothing)
+				: others ? `Only references to other drawings: ${others.names.join(', ')}` : 'No entities to draw')
 		}
 		return this.processModel(buildDrawing(content), context)
 	}

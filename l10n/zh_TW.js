@@ -1268,6 +1268,7 @@ OC.L10N.register(
     "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "無法儲存參數集。請確認您有足夠的空間且可以變更此資料夾中的檔案，然後再試一次。",
     "This file also holds things that aren't shown here:" : "此檔案還包含此處未顯示的內容：",
     "Sheets" : "列印配置",
+    "This drawing has no model to show, only sheets laid out for printing, which can't be shown here." : "此圖面中沒有可顯示的模型，只有用於列印的配置，無法在此處顯示。",
     "_This drawing also has %n sheet laid out for printing, which isn't shown here._::_This drawing also has %n sheets laid out for printing, which aren't shown here._" : ["此圖面還包含 %n 個用於列印的配置，此處未顯示。"],
     "Other drawings" : "其他圖面",
     "Images" : "影像",

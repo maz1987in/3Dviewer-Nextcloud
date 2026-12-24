@@ -103,5 +103,6 @@ test('a file with nothing but sheets that can\'t be shown says so', async () => 
 	const error = await new DxfLoader().loadModel(bytesOf, {}).catch((e) => e)
 
 	expect(error.type).toBe(ERROR_TYPES.EMPTY)
+	expect(error.message).toBe('This drawing has no model to show, only sheets laid out for printing, which can\'t be shown here.')
 	expect(String(error.cause?.message ?? error.cause)).toContain('Only sheets laid out for printing, which can\'t be shown (2)')
 })

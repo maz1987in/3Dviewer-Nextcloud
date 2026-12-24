@@ -1462,6 +1462,7 @@
     "The set could not be saved. Check that you have space and can change files in this folder, then try again.": "Nie udało się zapisać zestawu. Sprawdź, czy masz wolne miejsce i możesz zmieniać pliki w tym folderze, a potem spróbuj ponownie.",
     "This file also holds things that aren't shown here:": "Ten plik zawiera też elementy, które nie są tu pokazane:",
     "Sheets": "Arkusze",
+    "This drawing has no model to show, only sheets laid out for printing, which can't be shown here.": "Ten rysunek nie zawiera modelu do pokazania, a jedynie arkusze przygotowane do druku, których nie można tu pokazać.",
     "_This drawing also has %n sheet laid out for printing, which isn't shown here._::_This drawing also has %n sheets laid out for printing, which aren't shown here._": [
       "Ten rysunek zawiera też %n arkusz przygotowany do druku, który nie jest tu pokazany.",
       "Ten rysunek zawiera też %n arkusze przygotowane do druku, które nie są tu pokazane.",

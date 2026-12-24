@@ -1268,6 +1268,7 @@ OC.L10N.register(
     "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "Le jeu n’a pas pu être enregistré. Vérifiez que vous disposez d’espace et pouvez modifier des fichiers dans ce dossier, puis réessayez.",
     "This file also holds things that aren't shown here:" : "Ce fichier contient aussi des éléments qui ne sont pas affichés ici :",
     "Sheets" : "Feuilles",
+    "This drawing has no model to show, only sheets laid out for printing, which can't be shown here." : "Ce dessin ne contient aucun modèle à afficher, seulement des feuilles mises en page pour l’impression, qui ne peuvent pas être affichées ici.",
     "_This drawing also has %n sheet laid out for printing, which isn't shown here._::_This drawing also has %n sheets laid out for printing, which aren't shown here._" : ["Ce dessin contient aussi %n feuille mise en page pour l’impression, qui n’est pas affichée ici.","Ce dessin contient aussi %n feuilles mises en page pour l’impression, qui ne sont pas affichées ici.","Ce dessin contient aussi %n feuilles mises en page pour l’impression, qui ne sont pas affichées ici."],
     "Other drawings" : "Autres dessins",
     "Images" : "Images",

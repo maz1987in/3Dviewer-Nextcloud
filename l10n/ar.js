@@ -1268,6 +1268,7 @@ OC.L10N.register(
     "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "تعذّر حفظ المجموعة. تأكد من توفر مساحة كافية ومن أنه يمكنك تغيير الملفات في هذا المجلد، ثم حاول مرة أخرى.",
     "This file also holds things that aren't shown here:" : "يحتوي هذا الملف أيضًا على عناصر لا تُعرض هنا:",
     "Sheets" : "أوراق",
+    "This drawing has no model to show, only sheets laid out for printing, which can't be shown here." : "لا يحتوي هذا الرسم على نموذج لعرضه، بل على أوراق معدّة للطباعة فقط، ولا يمكن عرضها هنا.",
     "_This drawing also has %n sheet laid out for printing, which isn't shown here._::_This drawing also has %n sheets laid out for printing, which aren't shown here._" : ["لا يحتوي هذا الرسم على أوراق أخرى معدّة للطباعة.","يحتوي هذا الرسم أيضًا على ورقة واحدة معدّة للطباعة لا تُعرض هنا.","يحتوي هذا الرسم أيضًا على ورقتين معدّتين للطباعة لا تُعرضان هنا.","يحتوي هذا الرسم أيضًا على %n أوراق معدّة للطباعة لا تُعرض هنا.","يحتوي هذا الرسم أيضًا على %n ورقة معدّة للطباعة لا تُعرض هنا.","يحتوي هذا الرسم أيضًا على %n ورقة معدّة للطباعة لا تُعرض هنا."],
     "Other drawings" : "رسومات أخرى",
     "Images" : "صور",

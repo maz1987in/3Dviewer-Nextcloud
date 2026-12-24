@@ -1384,6 +1384,7 @@
     "The set could not be saved. Check that you have space and can change files in this folder, then try again.": "No se pudo guardar el conjunto. Compruebe que tiene espacio y puede cambiar archivos en esta carpeta, y vuelva a intentarlo.",
     "This file also holds things that aren't shown here:": "Este archivo también contiene elementos que no se muestran aquí:",
     "Sheets": "Hojas",
+    "This drawing has no model to show, only sheets laid out for printing, which can't be shown here.": "Este dibujo no contiene ningún modelo que mostrar, solo hojas preparadas para imprimir, que no se pueden mostrar aquí.",
     "_This drawing also has %n sheet laid out for printing, which isn't shown here._::_This drawing also has %n sheets laid out for printing, which aren't shown here._": [
       "Este dibujo también tiene %n hoja preparada para imprimir, que no se muestra aquí.",
       "Este dibujo también tiene %n hojas preparadas para imprimir, que no se muestran aquí."
