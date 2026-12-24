@@ -49,6 +49,21 @@ test('a drawing shows its size and layers, and no tool that needs a surface', as
 	expect(errors).toEqual([])
 })
 
+test('a drawing says what of it isn\'t shown, each kind on a row of its own', async ({ page }) => {
+	const image = ['0', 'IMAGE', '8', '0'].join('\n')
+	const { errors } = await open(page, { id: 8806, name: 'images.dxf', body: rectangle(4, [image, image]) })
+
+	await panel(page).getByRole('button', { name: /^Model Statistics/ }).click()
+	const stats = page.locator('.model-stats-overlay')
+	await expect(stats).toContainText('This file also holds things that aren\'t shown here:')
+	const row = stats.locator('.stat-row', { hasText: 'Images:' })
+	await expect(row).toContainText('2')
+	// The count at the far end of it, as in the panel's other rows
+	await expect(row).toHaveCSS('justify-content', 'space-between')
+	await expect(row).toHaveCSS('display', 'flex')
+	expect(errors).toEqual([])
+})
+
 test('Chinese, Japanese and Korean text fetches only the slices of the font it needs', async ({ page }) => {
 	const slices: { url: string, status: number }[] = []
 	page.on('response', (response) => {

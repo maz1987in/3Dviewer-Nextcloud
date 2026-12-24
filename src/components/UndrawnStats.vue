@@ -49,8 +49,9 @@ export default {
 </script>
 
 <style scoped>
-.undrawn-stats-note {
+.undrawn-stats .undrawn-stats-note {
 	margin: 6px 0;
+	color: var(--tdv-hud-text-secondary);
 }
 
 /* A drawing's file name can be longer than the row */
