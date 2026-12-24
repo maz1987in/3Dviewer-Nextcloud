@@ -106,6 +106,8 @@ test('in Files the arrows still change the file, except from a picture reached w
 	await openInFilesViewer(page, server.url, [CUBE, { ...CUBE, id: 7813, name: 'next.stl' }])
 	const canvas = page.locator(`.viewer__file[data-id="${CUBE.id}"] canvas`)
 	await expect(canvas).toHaveAttribute('tabindex', '0', { timeout: 20000 })
+	// Files gives the whole path; the folders are not read out
+	await expect(canvas).toHaveAttribute('aria-label', /^cube\.stl\. Arrow keys turn the model/)
 	await page.evaluate(() => {
 		(window as any).__keys = []
 		// Where Nextcloud's viewer listens

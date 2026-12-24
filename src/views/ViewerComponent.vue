@@ -8,7 +8,7 @@
 			:class="{ 'has-keys': keysSteer }"
 			:tabindex="hasLoaded ? 0 : null"
 			:role="hasLoaded ? 'application' : null"
-			:aria-label="hasLoaded ? `${effectiveFilename}. ${keysHelp}` : null"
+			:aria-label="hasLoaded ? `${effectiveFilename.split('/').pop()}. ${keysHelp}` : null"
 			@focus="onCanvasFocus"
 			@blur="keysSteer = false"
 			@keydown="onCanvasKey" />
