@@ -1063,6 +1063,8 @@ export default {
 		},
 
 		onRecordTurntable() {
+			// A video as large as the window is of all of it, not of the part above the tools panel
+			this.makeRoomForTool(true)
 			this.$refs.viewer?.openTurntable?.()
 		},
 
@@ -1146,6 +1148,11 @@ export default {
 		// tools panel takes the room for them, so it goes; beside them, it stays.
 		makeRoomForTool(started) {
 			if (started && this.isMobile) {
+				// The row that was pressed goes with the panel. Before the card is there, as Print
+				// check gives focus back to what had it then
+				if (document.activeElement?.closest('.slide-out-panel')) {
+					document.querySelector('.tools-btn')?.focus()
+				}
 				this.$refs.toolsPanel?.closePanel()
 			}
 		},

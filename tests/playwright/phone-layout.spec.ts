@@ -9,6 +9,7 @@ import { PROJECT_ROOT, startServer, openViewer, stlCube, type Viewer } from './h
 import { covered, nextcloudPage, type NextcloudPage } from './helpers/nextcloudPage'
 
 const MODEL = { id: 6161, name: 'cube.stl', body: stlCube(20) }
+const DRAWING = { id: 8801, name: 'plate.dxf', body: fs.readFileSync(path.join(PROJECT_ROOT, 'tests/fixtures/drawings/plate.dxf')) }
 const VERSIONS = fs.readFileSync(path.join(PROJECT_ROOT, 'tests/fixtures/versions/owner-two-versions.xml'), 'utf8')
 
 let server: { url: string, close: () => Promise<void> }
@@ -82,7 +83,150 @@ async function compare(page: Page) {
 	await dismissToasts(page)
 }
 
+/**
+ * Where the drawing is on the canvas, in CSS pixels, and how far the camera is from it.
+ * @param page - the page
+ */
+function drawn(page: Page) {
+	return page.evaluate(() => {
+		const viewer = (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer
+		const camera = viewer.camera.camera.value
+		camera.updateMatrixWorld(true)
+		const { width, height } = document.querySelector('.three-viewer > canvas')!.getBoundingClientRect()
+		const xs: number[] = []
+		const ys: number[] = []
+		viewer.modelRoot.updateMatrixWorld(true)
+		viewer.modelRoot.traverse((object: any) => {
+			const points = object.geometry?.attributes?.position
+			for (let i = 0; i < (points?.count ?? 0); i++) {
+				const point = camera.position.clone().fromBufferAttribute(points, i).applyMatrix4(object.matrixWorld).project(camera)
+				xs.push((point.x + 1) / 2 * width)
+				ys.push((1 - point.y) / 2 * height)
+			}
+		})
+		return {
+			left: Math.min(...xs),
+			right: Math.max(...xs),
+			top: Math.min(...ys),
+			width,
+			// 0 until the camera has the shape of the canvas, a frame after the page's layout
+			height: Math.abs(camera.aspect - width / height) < 0.01 ? height : 0,
+			distance: camera.position.length(),
+		}
+	})
+}
+
+/** Whether a drawing wider than the canvas is tall has all of its width on it, and fills that. */
+const fills = ({ left, right, width }: { left: number, right: number, width: number }) => left >= 0 && right <= width && right - left > width * 0.8
+
 test.describe('the tools panel on a phone', () => {
+	for (const [name, card] of [['Measurement', '.measurement-overlay'], ['Annotation', '.annotation-overlay']]) {
+		test(`${name}, started from Print check, is not behind its card`, async ({ page }) => {
+			await open(page, 360, 640)
+			await startTool(page, 'Print check')
+			await expect(page.locator('.print-check-card')).toBeVisible()
+			await startTool(page, name)
+			await expect(page.locator(card)).toBeVisible()
+			expect(await covered(page, `${card} button[aria-label^="Close"]`)).toEqual([])
+			await expect(page.locator('.print-check-card')).toHaveCount(0)
+		})
+	}
+
+	test('a tool started from the keyboard leaves focus in the top bar, not on the page', async ({ page }) => {
+		await open(page, 390, 844)
+		for (const name of ['Measurement', 'Print check']) {
+			await openTools(page)
+			await sheet(page).getByRole('button', { name }).first().focus()
+			await page.keyboard.press('Enter')
+			await expect(sheet(page)).toBeHidden()
+			await expect(page.locator('.tools-btn')).toBeFocused()
+		}
+		// Print check gives focus back to where it was opened from
+		await page.locator('.print-check-close').focus()
+		await page.keyboard.press('Enter')
+		await expect(page.locator('.print-check-card')).toHaveCount(0)
+		await expect(page.locator('.tools-btn')).toBeFocused()
+	})
+
+	test('a screenshot is of the whole viewer, not of the part above the panel', async ({ page }) => {
+		await open(page, 390, 844)
+		await openTools(page)
+		const canvas = () => page.evaluate(() => {
+			const { width, height } = document.querySelector('.three-viewer > canvas') as HTMLCanvasElement
+			return { width, height }
+		})
+		await expect.poll(async () => { const { width, height } = await canvas(); return height / width }).toBeLessThan(1.2)
+		const above = await canvas()
+
+		const row = sheet(page).getByRole('button', { name: 'Screenshot' }).first()
+		if (!await row.isVisible()) await sheet(page).locator('[aria-controls="panel-section-export"]').click()
+		const [download] = await Promise.all([page.waitForEvent('download'), row.click()])
+		const png = fs.readFileSync(await download.path())
+		const [width, height] = [png.readUInt32BE(16), png.readUInt32BE(20)]
+		// The window under Nextcloud's header, in the canvas's own pixels
+		expect(width).toBe(above.width)
+		expect(height / width).toBeCloseTo(794 / 390, 1)
+
+		// The model is in the middle of it, unlike at the top of it
+		const middle = await page.evaluate(async (data) => {
+			const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob())
+			const copy = new OffscreenCanvas(image.width, image.height).getContext('2d')!
+			copy.drawImage(image, 0, 0)
+			const pixel = (x: number, y: number) => [...copy.getImageData(x, y, 1, 1).data].join()
+			return pixel(image.width >> 1, image.height >> 1) !== pixel(image.width >> 1, 2)
+		}, png.toString('base64'))
+		expect(middle).toBe(true)
+		// And the panel has its room back
+		expect(await canvas()).toEqual(above)
+	})
+
+	test('the turntable is recorded from the whole viewer', async ({ page }) => {
+		await open(page, 390, 844)
+		await openTools(page)
+		const row = sheet(page).getByRole('button', { name: 'Record turntable' })
+		if (!await row.isVisible()) await sheet(page).locator('[aria-controls="panel-section-export"]').click()
+		await row.click()
+		await expect(page.getByRole('dialog', { name: 'Record turntable' })).toBeVisible()
+		await expect(sheet(page)).toBeHidden()
+		await expect.poll(() => page.evaluate(() => Math.round(document.querySelector('.three-viewer > canvas')!.getBoundingClientRect().height))).toBe(794)
+	})
+
+	test('a drawing fitted above the panel still fits once the panel is closed, unless it was moved', async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 844 })
+		await nextcloudPage(page)
+		await openViewer(page, server.url, DRAWING, { user: 'alice', openPanel: false })
+		await dismissToasts(page)
+		await openTools(page)
+		await expect.poll(async () => { const { height } = await drawn(page); return height > 0 && height < 500 }).toBe(true)
+		await sheet(page).getByRole('button', { name: 'Fit to View' }).first().click()
+		await expect.poll(async () => fills(await drawn(page))).toBe(true)
+		// Below the top bar, which is over the canvas
+		expect((await drawn(page)).top).toBeGreaterThan(56)
+		await page.locator('.slide-out-panel .close-btn').click()
+		await expect.poll(async () => (await drawn(page)).height).toBe(794)
+		await expect.poll(async () => fills(await drawn(page))).toBe(true)
+
+		// Zoomed by hand, it is left as it is; Reset view then shows all of it
+		await openTools(page)
+		await expect.poll(async () => { const { height } = await drawn(page); return height > 0 && height < 500 }).toBe(true)
+		await page.mouse.move(195, 250)
+		await page.mouse.wheel(0, -600)
+		await expect.poll(async () => fills(await drawn(page))).toBe(false)
+		await page.waitForTimeout(500)
+		const zoomed = await drawn(page)
+		await page.locator('.slide-out-panel .close-btn').click()
+		await expect.poll(async () => (await drawn(page)).height).toBe(794)
+		expect((await drawn(page)).distance).toBeCloseTo(zoomed.distance, 3)
+		await page.locator('.minimal-top-bar [aria-label="Reset view"]').click()
+		await expect.poll(async () => fills(await drawn(page))).toBe(true)
+	})
+
+	test('held sideways, the panel keeps its height for its rows', async ({ page }) => {
+		await open(page, 667, 375)
+		await openTools(page)
+		expect((await sheet(page).locator('.panel-header').boundingBox())!.height).toBeLessThanOrEqual(48)
+	})
+
 	for (const [name, card] of [
 		['Measurement', '.measurement-overlay'],
 		['Annotation', '.annotation-overlay'],

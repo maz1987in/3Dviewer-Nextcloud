@@ -3402,10 +3402,16 @@ export default {
 			}
 		})
 		watch(printCheckActive, (active) => emit('print-check-active', active))
-		// On a phone the statistics lie over every other card, so a tool that starts puts them away
+		// On a phone every card is at the same place. The statistics lie over all the others and
+		// Print check over the measurements and annotations, so a tool that starts puts away
+		// what would hide its own card
 		watch([measurement.isActive, annotation.isActive, comparison.comparisonMode, printCheckActive], (now, before) => {
-			if (props.isMobile && modelStatsComposable.showStats.value && now.some((active, tool) => active && !before[tool])) {
+			const starts = now.map((active, tool) => active && !before[tool])
+			if (props.isMobile && starts.includes(true) && modelStatsComposable.showStats.value) {
 				modelStatsComposable.toggleStatsPanel()
+			}
+			if (props.isMobile && (starts[0] || starts[1])) {
+				printCheck.value?.close()
 			}
 		})
 		// and the comparison's table waits behind its Diff button, so the two models are seen first
@@ -4034,6 +4040,33 @@ export default {
 		}
 
 		/**
+		 * Read the picture as it is without a phone's open tools panel, which has the canvas in
+		 * the height above it. All of it happens before the page is next drawn, so nothing moves.
+		 *
+		 * @template T
+		 * @param {function(): T} capture - Reads the canvas before it returns
+		 * @return {T} What `capture` returned
+		 */
+		const withoutToolsSheet = (capture) => {
+			const sheet = 'tools-sheet-open'
+			if (!container.value?.classList.contains(sheet)) {
+				return capture()
+			}
+			const draw = () => {
+				onWindowResize()
+				camera.render(renderer.value, scene.value)
+			}
+			container.value.classList.remove(sheet)
+			try {
+				draw()
+				return capture()
+			} finally {
+				container.value.classList.add(sheet)
+				draw()
+			}
+		}
+
+		/**
 		 * Handle screenshot capture
 		 * @param {object} options - Screenshot options
 		 */
@@ -4070,7 +4103,7 @@ export default {
 				}
 
 				// Capture and download screenshot
-				await screenshot.captureAndDownload(renderer.value, screenshotOptions)
+				await withoutToolsSheet(() => screenshot.captureAndDownload(renderer.value, screenshotOptions))
 
 				logger.info('ThreeViewer', 'Screenshot captured successfully', {
 					filename: screenshotOptions.filename,

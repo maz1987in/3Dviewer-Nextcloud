@@ -2319,13 +2319,15 @@ export default {
 .slide-out-panel.mobile .close-btn {
 	width: 44px;
 	height: 44px;
+	margin: 0;
 	border-radius: 22px;
 }
 
-/* A phone held sideways: the card keeps its place, and its height goes to the rows */
+/* A phone held sideways: the card or the sheet keeps its place, and its height goes to the rows */
 @media (height <= 500px) {
-	.panel-header {
-		padding-block: 2px;
+	.panel-header,
+	.slide-out-panel.mobile .panel-header {
+		padding-block: 0;
 	}
 
 	.panel-footer {
