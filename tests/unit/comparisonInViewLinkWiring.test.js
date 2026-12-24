@@ -1,6 +1,6 @@
 /**
  * A comparison in a view link, wired through the viewer: captured into the link, dropped from
- * a bookmark's, and put back when a link names one, its camera last. Read out of the
+ * a bookmark's, and put back when a link names one. Read out of the
  * components' source, as the other wiring tests are; the order is pinned in
  * linkedComparison.test.js and the whole in the browser test.
  */
@@ -66,9 +66,11 @@ test('Overlay from a link only for a pair it is offered for, as its button is', 
 	expect(open).toContain("overlayOffered: () => comparison.comparisonSource.value === 'version' || comparison.aligned.value,")
 })
 
-test('the link\'s camera waits two frames, for the fits Overlay and a saved fit ask for', () => {
+test('the link\'s camera is put at once, after one fit, and drops the fits still waiting for a frame', () => {
 	const open = block('function openLinkedComparison(view) {')
-	expect(open).toMatch(/camera: async \(\) => \{[^\n]*\n(\s*\/\/[^\n]*\n)?\s*await new Promise\(\(resolve\) => requestAnimationFrame\(\(\) => requestAnimationFrame\(resolve\)\)\)\s*applyLinkedCamera\(view,/)
+	expect(open).toMatch(/camera: \(\) => \{(\s*\/\/[^\n]*)*\s*fitCameraToModels\([^\n]*\{ now: true \}\)\s*linkCameraPlaced\+\+\s*applyLinkedCamera\(view,/)
+	const fit = block('const fitCameraToModels = (model1, model2, { now = false } = {}) => {')
+	expect(fit).toMatch(/const placed = linkCameraPlaced\s*const frame = \(\) => \{(\s*\/\/[^\n]*)*\s*if \(!comparison\.comparisonModel\.value \|\| placed !== linkCameraPlaced\) \{\s*return/)
 })
 
 test('a size from a link is never kept as the reader\'s own: only the size typed is', () => {
