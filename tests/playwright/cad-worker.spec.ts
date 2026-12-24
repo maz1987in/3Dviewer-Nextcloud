@@ -144,6 +144,22 @@ for (const { kind, script, large } of [
 	expect(errors).toEqual([])
 })
 
+test('leaving the viewer while a large file is being read ends the read', async ({ page }) => {
+	const started = page.waitForEvent('worker')
+	const { errors } = await openViewer(page, server.url, { id: 9802, name: 'left.step', body: manyCubes(1500) }, { user: 'alice', loads: false })
+	const worker = await started
+	let ended = false
+	worker.once('close', () => { ended = true })
+	await page.waitForTimeout(1000)
+	expect(ended).toBe(false)
+
+	await page.getByText('By Type').click()
+	await expect(page.locator('#viewer-wrapper')).toHaveCount(0)
+	// Chromium takes two seconds to end a busy worker; the read itself takes ten or more
+	await expect.poll(() => ended, { timeout: 6000 }).toBe(true)
+	expect(errors).toEqual([])
+})
+
 const CUBE = { colours: ['888888'], size: [10, 10, 10], triangles: 12, element: null }
 const BREP = sample('cax-if-brep', 'as1_pe_203.brep')
 
