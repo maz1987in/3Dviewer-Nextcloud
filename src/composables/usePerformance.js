@@ -402,6 +402,8 @@ const MAX_LONG_FRAMES_LEFT_OUT = 3
 		lastTime.value = performance.now()
 		lastFrameAt = lastTime.value
 		frameCount.value = 0
+		lastFrameLong = false
+		longFramesLeftOut = 0
 	}
 
 	/**
@@ -410,8 +412,6 @@ const MAX_LONG_FRAMES_LEFT_OUT = 3
 	 */
 	const countAfresh = () => {
 		restartFrameCount()
-		lastFrameLong = false
-		longFramesLeftOut = 0
 		awaitingCount = true
 	}
 
@@ -434,15 +434,12 @@ const MAX_LONG_FRAMES_LEFT_OUT = 3
 		const currentTime = performance.now()
 		const isLong = currentTime - lastFrameAt >= LONG_FRAME_MS
 		lastFrameAt = currentTime
-		if (!awaitingCount) {
-			longFramesLeftOut = 0
-		}
 		if (isLong && !lastFrameLong && longFramesLeftOut < MAX_LONG_FRAMES_LEFT_OUT) {
 			// One long frame is work done once, such as a model's first picture or its edges.
 			// A slow device has the next one long too, or more of them, and those are counted
-			restartFrameCount()
+			lastTime.value = currentTime
+			frameCount.value = 0
 			longFramesLeftOut++
-			awaitingCount = true
 		} else {
 			frameCount.value++
 		}
@@ -472,6 +469,7 @@ const MAX_LONG_FRAMES_LEFT_OUT = 3
 			// Reset counters
 			frameCount.value = 0
 			lastTime.value = currentTime
+			longFramesLeftOut = 0
 			awaitingCount = false
 		}
 

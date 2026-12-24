@@ -87,12 +87,13 @@ describe('the first count after a load', () => {
 		expect(monitor.currentFPS.value).toBeLessThan(30)
 	})
 
-	it('is asked for again by a single long frame later, as when edges are worked out', () => {
+	it('stays when a single long frame comes later, as when edges are worked out', () => {
 		monitor.countAfresh()
 		draw(62)
 		draw(1, 2000)
 		expect(monitor.currentFPS.value).toBe(60)
-		expect(monitor.counting()).toBe(true)
+		// Nothing is drawn faster for it: a busy computer needs its time for what keeps it busy
+		expect(monitor.counting()).toBe(false)
 		draw(61)
 		expect(monitor.currentFPS.value).toBe(60)
 		expect(monitor.counting()).toBe(false)
@@ -108,5 +109,13 @@ describe('the first count after a load', () => {
 		}
 		expect(monitor.counting()).toBe(false)
 		expect(monitor.currentFPS.value).toBe(60)
+
+		// Nor by a computer that is busy with something else meanwhile
+		for (let i = 0; i < 10; i++) {
+			draw(1, 1500)
+			monitor.restartFrameCount()
+			expect(monitor.counting()).toBe(false)
+			expect(monitor.currentFPS.value).toBe(60)
+		}
 	})
 })
