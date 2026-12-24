@@ -2,8 +2,9 @@
 	<div class="tdv-panel tdv-panel--floating tdv-panel--hud walk-card"
 		:class="{ 'is-offset': isOffset }"
 		role="group"
-		aria-labelledby="walk-card-title">
-		<!-- Laid out as the keys are, which are the same way round in every language -->
+		aria-labelledby="walk-card-title"
+		@keydown.esc.stop="$emit('close')">
+		<!-- Laid out as the keys are, which are the same way round in every script -->
 		<div class="walk-pad" dir="ltr">
 			<button v-for="way in ways"
 				:key="way.direction"
@@ -35,9 +36,7 @@
 				</button>
 			</div>
 			<p class="tdv-secondary walk-hint">
-				{{ byTouch
-					? t('threedviewer', 'Drag with one finger to look around, and with two to move.')
-					: t('threedviewer', 'Drag to look around. Move with W A S D or the arrow keys, Q and E go down and up, and Shift is faster. Esc stops.') }}
+				{{ hint }}
 			</p>
 			<label class="walk-speed">
 				<!-- TRANSLATORS: How fast one moves through the model -->
@@ -89,14 +88,28 @@ export default {
 	},
 
 	computed: {
+		/** What is on the key for each way */
+		keys() {
+			return Object.fromEntries(Object.entries(this.walker.letters).map(([letter, direction]) => [direction, letter.toUpperCase()]))
+		},
+
+		hint() {
+			if (this.byTouch) {
+				return t('threedviewer', 'Drag with one finger to look around, and with two to move.')
+			}
+			const { forward, left, back, right, down, up } = this.keys
+			// TRANSLATORS: {keys} is four keys, W A S D on most keyboards; {down} and {up} are one each, Q and E
+			return t('threedviewer', 'Drag to look around. Move with {keys} or the arrow keys, {down} and {up} go down and up, and Shift is faster. Esc stops.', { keys: `${forward} ${left} ${back} ${right}`, down, up }, undefined, { escape: false, sanitize: false })
+		},
+
 		ways() {
 			return [
-				{ direction: 'down', key: 'Q', icon: 'ascend', turn: 180, label: t('threedviewer', 'Move down') },
-				{ direction: 'forward', key: 'W', icon: 'arrow', turn: 0, label: t('threedviewer', 'Move forward') },
-				{ direction: 'up', key: 'E', icon: 'ascend', turn: 0, label: t('threedviewer', 'Move up') },
-				{ direction: 'left', key: 'A', icon: 'arrow', turn: -90, label: t('threedviewer', 'Move left') },
-				{ direction: 'back', key: 'S', icon: 'arrow', turn: 180, label: t('threedviewer', 'Move back') },
-				{ direction: 'right', key: 'D', icon: 'arrow', turn: 90, label: t('threedviewer', 'Move right') },
+				{ direction: 'down', key: this.keys.down, icon: 'ascend', turn: 180, label: t('threedviewer', 'Move down') },
+				{ direction: 'forward', key: this.keys.forward, icon: 'arrow', turn: 0, label: t('threedviewer', 'Move forward') },
+				{ direction: 'up', key: this.keys.up, icon: 'ascend', turn: 0, label: t('threedviewer', 'Move up') },
+				{ direction: 'left', key: this.keys.left, icon: 'arrow', turn: -90, label: t('threedviewer', 'Move left') },
+				{ direction: 'back', key: this.keys.back, icon: 'arrow', turn: 180, label: t('threedviewer', 'Move back') },
+				{ direction: 'right', key: this.keys.right, icon: 'arrow', turn: 90, label: t('threedviewer', 'Move right') },
 			]
 		},
 

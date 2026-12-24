@@ -15,7 +15,10 @@
 import { Vector3 } from 'three'
 import { stopGliding } from '../drawings/drawingControls.js'
 import { isShortcutBlocked } from '../utils/toolShortcuts.js'
+import { PLACES } from './letters.js'
 import { paceFor } from './pace.js'
+
+export { lettersHere } from './letters.js'
 
 /** How far up and down one can look: straight up has no left and right */
 const STEEPEST = Math.PI * 85 / 180
@@ -28,7 +31,6 @@ const SWIPE = 4
 /** What is added to a second's way for each unit one is outside the model */
 const APPROACH = 0.7
 
-const LETTERS = { w: 'forward', s: 'back', a: 'left', d: 'right', q: 'down', e: 'up' }
 const ARROWS = { ArrowUp: 'forward', ArrowDown: 'back', ArrowLeft: 'left', ArrowRight: 'right' }
 
 /** What has a use of its own for the arrow keys while the focus is in it */
@@ -39,14 +41,18 @@ const TAKES_ARROWS = '[role="tree"], [role="menu"], [role="menubar"], [role="lis
  * Latin letters by its place.
  *
  * @param {KeyboardEvent} event - The press
+ * @param {Object<string, string>} letters - The way each letter goes (letters.js)
  * @return {string|undefined} A direction, or undefined for a key Walk has no use for
  */
-function directionOf(event) {
+function directionOf(event, letters) {
 	if (Object.hasOwn(ARROWS, event.key)) {
 		return event.target?.closest?.(TAKES_ARROWS) ? undefined : ARROWS[event.key]
 	}
-	const letter = /^[a-z]$/i.test(event.key) ? event.key.toLowerCase() : /^Key([A-Z])$/.exec(event.code)?.[1].toLowerCase()
-	return letter && Object.hasOwn(LETTERS, letter) ? LETTERS[letter] : undefined
+	const letter = String(event.key || '').toLowerCase()
+	if (Object.hasOwn(letters, letter)) {
+		return letters[letter]
+	}
+	return /^[a-z]$/.test(letter) ? undefined : PLACES[event.code]
 }
 
 /**
@@ -58,14 +64,16 @@ function directionOf(event) {
  * @param {HTMLElement} options.element - The canvas
  * @param {THREE.Box3} options.box - Round the model
  * @param {number} options.millimetresPerUnit - Millimetres per scene unit
+ * @param {Object<string, string>} options.letters - The way each letter goes (letters.js)
  * @param {function({moved: boolean}): void} options.onEnd - Called when it ended by itself: with
  *   Escape, or, `moved`, because something else has moved the camera
- * @return {{frame: function(number): void, moving: boolean, pressed: function(string): boolean,
- *   press: function(string): void, release: function(string): void, step: function(string): void,
+ * @return {{letters: Object<string, string>, frame: function(number): void, moving: boolean,
+ *   pressed: function(string): boolean, press: function(string): void,
+ *   release: function(string): void, step: function(string): void,
  *   setRate: function(number): void, leave: function(): void}} `frame` is told the seconds since
  *   the last one before each is drawn; `press`, `release` and `step` are the card's buttons
  */
-export function createWalker({ camera, controls, element, box, millimetresPerUnit, onEnd }) {
+export function createWalker({ camera, controls, element, box, millimetresPerUnit, letters, onEnd }) {
 	const size = Math.max(...box.getSize(new Vector3()).toArray())
 	const { speed, reach, near } = paceFor(size, millimetresPerUnit)
 	let rate = 1
@@ -149,7 +157,7 @@ export function createWalker({ camera, controls, element, box, millimetresPerUni
 			end(false)
 			return
 		}
-		const direction = directionOf(event)
+		const direction = directionOf(event, letters)
 		if (direction) {
 			event.stopPropagation()
 			event.preventDefault()
@@ -274,6 +282,7 @@ export function createWalker({ camera, controls, element, box, millimetresPerUni
 			const share = seconds * (running ? RUN : 1) / Math.max(1, Math.hypot(...ways))
 			go(...ways.map((way) => way * share))
 		},
+		letters,
 		leave,
 	}
 }

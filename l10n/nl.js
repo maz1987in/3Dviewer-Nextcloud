@@ -1323,7 +1323,7 @@ OC.L10N.register(
     "Move down" : "Omlaag bewegen",
     "Look around from inside, and move through the model" : "Van binnen rondkijken en door het model bewegen",
     "Drag with one finger to look around, and with two to move." : "Sleep met één vinger om rond te kijken en met twee om te bewegen.",
-    "Drag to look around. Move with W A S D or the arrow keys, Q and E go down and up, and Shift is faster. Esc stops." : "Sleep om rond te kijken. Beweeg met W A S D of de pijltjestoetsen, Q en E gaan omlaag en omhoog, en met Shift gaat het sneller. Esc stopt.",
+    "Drag to look around. Move with {keys} or the arrow keys, {down} and {up} go down and up, and Shift is faster. Esc stops." : "Sleep om rond te kijken. Beweeg met {keys} of de pijltjestoetsen, {down} en {up} gaan omlaag en omhoog, en met Shift gaat het sneller. Esc stopt.",
     "For buildings, scans and splats: look around from inside. Drag to look around, and move with W A S D or the arrow keys, Q and E for down and up, and Shift for faster. On a touch screen, one finger looks around and two fingers move. Esc stops." : "Voor gebouwen, scans en splats: kijk van binnen rond. Sleep om rond te kijken en beweeg met W A S D of de pijltjestoetsen, Q en E voor omlaag en omhoog, en Shift voor sneller. Op een aanraakscherm kijk je met één vinger rond en beweeg je met twee vingers. Esc stopt."
 },
 "nplurals=2; plural=(n != 1);");

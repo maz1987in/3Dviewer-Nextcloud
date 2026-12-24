@@ -53,7 +53,8 @@ export function useWalk({ camera, modelRoot, millimetresPerUnit, isComparing, is
 		}
 		starting = true
 		try {
-			const { createWalker } = await import('../walk/walker.js')
+			const { createWalker, lettersHere } = await import('../walk/walker.js')
+			const letters = await lettersHere()
 			if (!starting || modelRoot.value !== root || !offered.value || isBusy()) {
 				return
 			}
@@ -63,6 +64,7 @@ export function useWalk({ camera, modelRoot, millimetresPerUnit, isComparing, is
 				element: camera.controls.value.domElement,
 				box: new Box3().setFromObject(root),
 				millimetresPerUnit: millimetresPerUnit.value,
+				letters,
 				// Whatever else moved the camera has said itself what is turned round now
 				onEnd: ({ moved }) => (moved ? (walker.value = null) : stop()),
 			}))

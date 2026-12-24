@@ -1630,7 +1630,7 @@
     "Move down": "التحرك إلى الأسفل",
     "Look around from inside, and move through the model": "النظر حولك من الداخل والتحرك عبر النموذج",
     "Drag with one finger to look around, and with two to move.": "اسحب بإصبع واحد للنظر حولك، وبإصبعين للتحرك.",
-    "Drag to look around. Move with W A S D or the arrow keys, Q and E go down and up, and Shift is faster. Esc stops.": "اسحب للنظر حولك. تحرّك بالمفاتيح W A S D أو بمفاتيح الأسهم، وQ وE للنزول والصعود، وShift للإسراع. Esc للإيقاف.",
+    "Drag to look around. Move with {keys} or the arrow keys, {down} and {up} go down and up, and Shift is faster. Esc stops.": "اسحب للنظر حولك. تحرّك بالمفاتيح {keys} أو بمفاتيح الأسهم، و{down} و{up} للنزول والصعود، وShift للإسراع. Esc للإيقاف.",
     "For buildings, scans and splats: look around from inside. Drag to look around, and move with W A S D or the arrow keys, Q and E for down and up, and Shift for faster. On a touch screen, one finger looks around and two fingers move. Esc stops.": "للمباني والمسوح الضوئية والسبلات: انظر حولك من الداخل. اسحب للنظر حولك، وتحرّك بالمفاتيح W A S D أو بمفاتيح الأسهم، وQ وE للنزول والصعود، وShift للإسراع. على شاشة اللمس، إصبع واحد للنظر حولك وإصبعان للتحرك. Esc للإيقاف."
   },
   "pluralForm": "nplurals=6; plural=n==0?0:n==1?1:n==2?2:n%100>=3 && n%100<=10?3:n%100>=11 && n%100<=99?4:5;"

@@ -1323,7 +1323,7 @@ OC.L10N.register(
     "Move down" : "W dół",
     "Look around from inside, and move through the model" : "Rozejrzyj się od środka i poruszaj się po modelu",
     "Drag with one finger to look around, and with two to move." : "Przeciągnij jednym palcem, aby się rozejrzeć, a dwoma, aby się poruszać.",
-    "Drag to look around. Move with W A S D or the arrow keys, Q and E go down and up, and Shift is faster. Esc stops." : "Przeciągnij, aby się rozejrzeć. Poruszaj się klawiszami W A S D lub strzałkami, Q i E przenoszą w dół i w górę, a Shift przyspiesza. Esc kończy.",
+    "Drag to look around. Move with {keys} or the arrow keys, {down} and {up} go down and up, and Shift is faster. Esc stops." : "Przeciągnij, aby się rozejrzeć. Poruszaj się klawiszami {keys} lub strzałkami, {down} i {up} przenoszą w dół i w górę, a Shift przyspiesza. Esc kończy.",
     "For buildings, scans and splats: look around from inside. Drag to look around, and move with W A S D or the arrow keys, Q and E for down and up, and Shift for faster. On a touch screen, one finger looks around and two fingers move. Esc stops." : "Dla budynków, skanów i splatów: rozejrzyj się od środka. Przeciągnij, aby się rozejrzeć, i poruszaj się klawiszami W A S D lub strzałkami, Q i E przenoszą w dół i w górę, a Shift przyspiesza. Na ekranie dotykowym jeden palec służy do rozglądania się, a dwa do poruszania. Esc kończy."
 },
 "nplurals=4; plural=(n==1 ? 0 : (n%10>=2 && n%10<=4) && (n%100<12 || n%100>14) ? 1 : n!=1 && (n%10>=0 && n%10<=1) || (n%10>=5 && n%10<=9) || (n%100>=12 && n%100<=14) ? 2 : 3);");

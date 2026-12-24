@@ -249,6 +249,20 @@ test.describe('on a phone', () => {
 		await nextcloudPage(page)
 		await openViewer(page, server.url, HOUSE)
 		await row(page).click()
+test('on a French keyboard the same places walk, and the card shows what is on them', async ({ page }) => {
+	await page.addInitScript(() => Object.defineProperty(navigator, 'keyboard', {
+		value: { getLayoutMap: async () => new Map([['KeyW', 'z'], ['KeyA', 'q'], ['KeyS', 's'], ['KeyD', 'd'], ['KeyQ', 'a'], ['KeyE', 'e']]) },
+	}))
+	await openViewer(page, server.url, HOUSE)
+	await standInDoor(page)
+	await row(page).click()
+	await expect(card(page)).toContainText('Move with Z Q S D or the arrow keys, A and E go down and up')
+	const door = await view(page)
+	await walk(page, 'z')
+	expect((await view(page)).position[2]).toBeLessThan(door.position[2] - 0.2)
+	if (process.env.WALK_SHOTS) await page.screenshot({ path: `${process.env.WALK_SHOTS}/french.png` })
+})
+
 		await expect(card(page)).toBeVisible()
 		expect(await covered(page, '.walk-card button')).toEqual([])
 		const edge = (await card(page).boundingBox())!

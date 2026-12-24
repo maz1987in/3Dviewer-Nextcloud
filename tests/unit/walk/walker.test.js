@@ -6,6 +6,7 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { createWalker } from '../../../src/walk/walker.js'
 
+const LETTERS = { w: 'forward', a: 'left', s: 'back', d: 'right', q: 'down', e: 'up' }
 const canvases = []
 const ends = jest.fn()
 let walker = null
@@ -15,8 +16,9 @@ let walker = null
  *
  * @param {object} [options] - Options
  * @param {number[]} [options.from] - Where the camera is
+ * @param {object} [options.letters] - The way each letter goes
  */
-const start = ({ from = [0, 2, 4] } = {}) => {
+const start = ({ from = [0, 2, 4], letters = LETTERS } = {}) => {
 	const element = document.createElement('div')
 	Object.defineProperties(element, { clientWidth: { value: 1000 }, clientHeight: { value: 800 } })
 	// jsdom has no pointer capture
@@ -35,6 +37,7 @@ const start = ({ from = [0, 2, 4] } = {}) => {
 		element,
 		box: new THREE.Box3(new THREE.Vector3(-10, 0, -10), new THREE.Vector3(10, 6, 10)),
 		millimetresPerUnit: 1000,
+		letters,
 		onEnd: ends,
 	})
 	return { camera, controls, element }
@@ -155,15 +158,24 @@ describe('keys', () => {
 
 	it('are the letters on the keys, and their places where the keyboard has no Latin letters', () => {
 		start()
-		// French: the key left of S has Q on it, which goes down as the card says
-		key('keydown', 'q', { code: 'KeyA' })
-		expect(walker.pressed('down')).toBe(true)
-		expect(walker.pressed('left')).toBe(false)
-		key('keyup', 'q', { code: 'KeyA' })
 		// Russian
 		key('keydown', 'ц', { code: 'KeyW' })
 		expect(walker.pressed('forward')).toBe(true)
 		key('keyup', 'ц', { code: 'KeyW' })
+		expect(walker.moving).toBe(false)
+	})
+
+	it('are the keys the card shows on another keyboard, with Shift too', () => {
+		start({ letters: { z: 'forward', q: 'left', s: 'back', d: 'right', a: 'down', e: 'up' } })
+		key('keydown', 'q', { code: 'KeyA' })
+		expect(walker.pressed('left')).toBe(true)
+		expect(walker.pressed('down')).toBe(false)
+		key('keyup', 'q', { code: 'KeyA' })
+		key('keydown', 'Z', { code: 'KeyW', shiftKey: true })
+		expect(walker.pressed('forward')).toBe(true)
+		key('keyup', 'Z', { code: 'KeyW' })
+		// The W down there has no use here
+		key('keydown', 'w', { code: 'KeyZ' })
 		expect(walker.moving).toBe(false)
 	})
 
@@ -332,7 +344,7 @@ describe('leaving', () => {
 		walker.leave()
 		controls.rotateLeft(0.5)
 		controls.update()
-		walker = createWalker({ camera: controls.object, controls, element: controls.domElement, box: new THREE.Box3(new THREE.Vector3(-10, 0, -10), new THREE.Vector3(10, 6, 10)), millimetresPerUnit: 1000, onEnd: ends })
+		walker = createWalker({ camera: controls.object, controls, element: controls.domElement, box: new THREE.Box3(new THREE.Vector3(-10, 0, -10), new THREE.Vector3(10, 6, 10)), millimetresPerUnit: 1000, letters: LETTERS, onEnd: ends })
 		frames(controls, 1)
 		expect(ends).not.toHaveBeenCalled()
 	})

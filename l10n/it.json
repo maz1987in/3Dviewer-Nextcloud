@@ -1498,7 +1498,7 @@
     "Move down": "Vai in basso",
     "Look around from inside, and move through the model": "Guardati intorno dall'interno e muoviti nel modello",
     "Drag with one finger to look around, and with two to move.": "Trascina con un dito per guardarti intorno e con due per muoverti.",
-    "Drag to look around. Move with W A S D or the arrow keys, Q and E go down and up, and Shift is faster. Esc stops.": "Trascina per guardarti intorno. Muoviti con W A S D o i tasti freccia; Q ed E fanno scendere e salire, e Maiusc va più veloce. Esc termina.",
+    "Drag to look around. Move with {keys} or the arrow keys, {down} and {up} go down and up, and Shift is faster. Esc stops.": "Trascina per guardarti intorno. Muoviti con {keys} o i tasti freccia; {down} ed {up} fanno scendere e salire, e Maiusc va più veloce. Esc termina.",
     "For buildings, scans and splats: look around from inside. Drag to look around, and move with W A S D or the arrow keys, Q and E for down and up, and Shift for faster. On a touch screen, one finger looks around and two fingers move. Esc stops.": "Per edifici, scansioni e splat: guardati intorno dall'interno. Trascina per guardarti intorno e muoviti con W A S D o i tasti freccia, Q ed E per scendere e salire, e Maiusc per andare più veloce. Su un touchscreen, un dito serve per guardarsi intorno e due dita per muoversi. Esc termina."
   },
   "pluralForm": "nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;"

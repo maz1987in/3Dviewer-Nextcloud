@@ -1323,7 +1323,7 @@ OC.L10N.register(
     "Move down" : "Вниз",
     "Look around from inside, and move through the model" : "Осмотреться изнутри и перемещаться по модели",
     "Drag with one finger to look around, and with two to move." : "Проведите одним пальцем, чтобы осмотреться, и двумя, чтобы перемещаться.",
-    "Drag to look around. Move with W A S D or the arrow keys, Q and E go down and up, and Shift is faster. Esc stops." : "Перетаскивайте, чтобы осмотреться. Перемещайтесь клавишами W A S D или стрелками; Q и E — вниз и вверх, Shift — быстрее. Esc завершает прогулку.",
+    "Drag to look around. Move with {keys} or the arrow keys, {down} and {up} go down and up, and Shift is faster. Esc stops." : "Перетаскивайте, чтобы осмотреться. Перемещайтесь клавишами {keys} или стрелками; {down} и {up} — вниз и вверх, Shift — быстрее. Esc завершает прогулку.",
     "For buildings, scans and splats: look around from inside. Drag to look around, and move with W A S D or the arrow keys, Q and E for down and up, and Shift for faster. On a touch screen, one finger looks around and two fingers move. Esc stops." : "Для зданий, сканов и сплатов: осмотритесь изнутри. Перетаскивайте, чтобы осмотреться, и перемещайтесь клавишами W A S D или стрелками; Q и E — вниз и вверх, Shift — быстрее. На сенсорном экране один палец поворачивает взгляд, а два перемещают. Esc завершает прогулку."
 },
 "nplurals=4; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : n%10==0 || (n%10>=5 && n%10<=9) || (n%100>=11 && n%100<=14)? 2 : 3);");

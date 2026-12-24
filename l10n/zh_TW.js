@@ -1323,7 +1323,7 @@ OC.L10N.register(
     "Move down" : "向下移動",
     "Look around from inside, and move through the model" : "從內部環顧四周，並在模型中移動",
     "Drag with one finger to look around, and with two to move." : "單指拖曳可環顧四周，雙指拖曳可移動。",
-    "Drag to look around. Move with W A S D or the arrow keys, Q and E go down and up, and Shift is faster. Esc stops." : "拖曳可環顧四周。使用 W A S D 或方向鍵移動，Q 和 E 下降和上升，按住 Shift 更快。Esc 停止。",
+    "Drag to look around. Move with {keys} or the arrow keys, {down} and {up} go down and up, and Shift is faster. Esc stops." : "拖曳可環顧四周。使用 {keys} 或方向鍵移動，{down} 和 {up} 下降和上升，按住 Shift 更快。Esc 停止。",
     "For buildings, scans and splats: look around from inside. Drag to look around, and move with W A S D or the arrow keys, Q and E for down and up, and Shift for faster. On a touch screen, one finger looks around and two fingers move. Esc stops." : "適用於建築、掃描與潑濺：從內部環顧四周。拖曳可環顧四周，使用 W A S D 或方向鍵移動，Q 和 E 下降和上升，按住 Shift 更快。在觸控螢幕上，單指環顧，雙指移動。Esc 停止。"
 },
 "nplurals=1; plural=0;");

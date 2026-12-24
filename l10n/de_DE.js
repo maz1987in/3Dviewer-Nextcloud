@@ -1323,7 +1323,7 @@ OC.L10N.register(
     "Move down" : "Nach unten bewegen",
     "Look around from inside, and move through the model" : "Sich von innen umsehen und durch das Modell bewegen",
     "Drag with one finger to look around, and with two to move." : "Ziehen Sie mit einem Finger, um sich umzusehen, und mit zweien, um sich zu bewegen.",
-    "Drag to look around. Move with W A S D or the arrow keys, Q and E go down and up, and Shift is faster. Esc stops." : "Ziehen Sie, um sich umzusehen. Bewegen Sie sich mit W A S D oder den Pfeiltasten, mit Q und E geht es nach unten und oben, mit Umschalt schneller. Esc beendet es.",
+    "Drag to look around. Move with {keys} or the arrow keys, {down} and {up} go down and up, and Shift is faster. Esc stops." : "Ziehen Sie, um sich umzusehen. Bewegen Sie sich mit {keys} oder den Pfeiltasten, mit {down} und {up} geht es nach unten und oben, mit Umschalt schneller. Esc beendet es.",
     "For buildings, scans and splats: look around from inside. Drag to look around, and move with W A S D or the arrow keys, Q and E for down and up, and Shift for faster. On a touch screen, one finger looks around and two fingers move. Esc stops." : "Für Gebäude, Scans und Splats: Sehen Sie sich von innen um. Ziehen Sie, um sich umzusehen, und bewegen Sie sich mit W A S D oder den Pfeiltasten, mit Q und E nach unten und oben und mit Umschalt schneller. Auf einem Touchscreen sehen Sie sich mit einem Finger um und bewegen sich mit zwei. Esc beendet es."
 },
 "nplurals=2; plural=(n != 1);");
