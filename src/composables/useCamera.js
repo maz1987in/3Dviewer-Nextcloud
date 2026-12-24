@@ -9,9 +9,8 @@ import { VIEWER_CONFIG } from '../config/viewer-config.js'
 import { logger } from '../utils/logger.js'
 import { throttle } from '../utils/mathHelpers.js'
 import { pushAll } from '../utils/arrayHelpers.js'
-import { DEFAULT_CAMERA_FOV } from '../config/cameraDefaults.js'
 import { isFlatDrawing } from '../drawings/drawing.js'
-import { computeCameraFit, facingHeight, TOOLBAR_MARGIN } from '../thumbnails/cameraFit.js'
+import { drawingFit, isAtFit } from '../utils/drawingFit.js'
 
 // CRITICAL FIX: Patch Object3D.updateMatrixWorld to prevent crashes from undefined matrices
 // This handles cases where objects might be missing matrixWorld properties which causes
@@ -63,6 +62,11 @@ export function useCamera() {
 	const baselineTarget = shallowRef(null)
 	const initialTarget = shallowRef(new THREE.Vector3(0, 0, 0))
 	const manuallyPositioned = ref(false)
+	// The drawing last fitted, and where that put the camera; null for anything solid
+	let fittedDrawing = null
+	// A phone's, in CSS pixels, to keep a drawing clear of the top bar: a desktop window has
+	// the height for the margin every drawing gets
+	let canvasHeight = Infinity
 
 	// Camera projection state
 	const cameraType = ref(VIEWER_CONFIG.camera.defaultProjection || 'perspective')
@@ -340,11 +344,10 @@ export function useCamera() {
 			}
 
 			// A drawing is looked at from the front, as close as it fits
-			const facing = isFlatDrawing(obj)
-			const aspect = perspectiveCamera.value?.aspect || 1
-			if (facing) {
-				cameraDistance = computeCameraFit(box, perspectiveCamera.value?.fov ?? DEFAULT_CAMERA_FOV, { facing, aspect, margin: TOOLBAR_MARGIN }).position[2] - center.z
-				camera.value.position.set(center.x, center.y, center.z + cameraDistance)
+			fittedDrawing = isFlatDrawing(obj) ? { box, fit: drawingFit(box, center, perspectiveCamera.value, canvasHeight) } : null
+			if (fittedDrawing) {
+				cameraDistance = fittedDrawing.fit.distance
+				camera.value.position.copy(fittedDrawing.fit.position)
 			} else {
 				// Set camera position at a good angle (offset from center)
 				camera.value.position.set(
@@ -370,7 +373,7 @@ export function useCamera() {
 
 			// Handle orthographic zoom
 			if (cameraType.value === 'orthographic' && orthographicCamera.value) {
-				orthographicCamera.value.zoom = VIEWER_CONFIG.camera.orthographic.frustumSize / (facing ? facingHeight(size, aspect, TOOLBAR_MARGIN) : maxDim)
+				orthographicCamera.value.zoom = fittedDrawing?.fit.zoom ?? VIEWER_CONFIG.camera.orthographic.frustumSize / maxDim
 			}
 
 			camera.value.updateProjectionMatrix()
@@ -618,11 +621,41 @@ export function useCamera() {
 	}
 
 	/**
+	 * Fit the drawing to the canvas's new shape: a phone's tools panel halves the canvas, and
+	 * the drawing fitted above it would run off the sides once the panel is closed. A camera
+	 * somebody has moved since stays where it is, and Reset view goes to the new fit.
+	 */
+	const refitDrawing = () => {
+		if (!controls.value) {
+			return
+		}
+
+		const { box, fit } = fittedDrawing
+		const untouched = isAtFit(camera.value, controls.value.target, fit)
+		const next = drawingFit(box, fit.target, perspectiveCamera.value, canvasHeight)
+		fittedDrawing.fit = next
+		baselineCameraPos.value = next.position.clone()
+		if (!untouched) {
+			return
+		}
+
+		camera.value.position.copy(next.position)
+		camera.value.near = next.distance / 100
+		camera.value.far = next.distance * 100
+		if (camera.value.isOrthographicCamera) {
+			camera.value.zoom = next.zoom
+		}
+		camera.value.updateProjectionMatrix()
+		controls.value.update()
+	}
+
+	/**
 	 * Update camera on window resize
 	 * @param {number} width - New viewport width
 	 * @param {number} height - New viewport height
+	 * @param {boolean} [phone] - On a phone, where the top bar can cover much of the canvas
 	 */
-	const onWindowResize = (width, height) => {
+	const onWindowResize = (width, height, phone = false) => {
 		if (!camera.value) return
 
 		const aspect = width / height
@@ -640,6 +673,13 @@ export function useCamera() {
 			orthographicCamera.value.top = frustumSize / 2
 			orthographicCamera.value.bottom = frustumSize / -2
 			orthographicCamera.value.updateProjectionMatrix()
+		}
+
+		if (width > 0 && height > 0) {
+			canvasHeight = phone ? height : Infinity
+			if (fittedDrawing) {
+				refitDrawing()
+			}
 		}
 
 		logger.info('useCamera', 'Camera updated for resize', { width, height, type: cameraType.value })
@@ -2102,6 +2142,7 @@ export function useCamera() {
 		initialCameraPos.value = null
 		baselineCameraPos.value = null
 		baselineTarget.value = null
+		fittedDrawing = null
 
 		logger.info('useCamera', 'Camera and controls disposed')
 	}

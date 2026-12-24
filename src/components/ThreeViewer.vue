@@ -2676,7 +2676,7 @@ export default {
 			const width = container.value.clientWidth
 			const height = container.value.clientHeight
 
-			camera.onWindowResize(width, height)
+			camera.onWindowResize(width, height, props.isMobile)
 
 			// Update renderer size
 			// We allow setSize to update the style to keep DOM and internal size in sync
