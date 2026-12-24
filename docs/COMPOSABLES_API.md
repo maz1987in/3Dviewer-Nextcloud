@@ -16,7 +16,6 @@ This document provides a comprehensive reference for all Vue composables used in
 - [UI Composables](#ui-composables)
   - [useUI](#useui)
   - [useTheme](#usetheme)
-  - [useMobile](#usemobile)
 - [Feature Composables](#feature-composables)
   - [useAnnotation](#useannotation)
   - [useMeasurement](#usemeasurement)
@@ -328,29 +327,6 @@ export default {
   }
 }
 ```
-
----
-
-### useMobile
-
-**Purpose**: Detects mobile devices and provides mobile-specific utilities.
-
-**Location**: `src/composables/useMobile.js`
-
-**State**:
-- `isMobile` (ref): Mobile device detection
-- `isTablet` (ref): Tablet device detection
-- `touchEnabled` (ref): Touch support detection
-
-**Computed**:
-- `isMobileDevice`: Mobile device state
-- `isTabletDevice`: Tablet device state
-- `hasTouchSupport`: Touch support state
-
-**Methods**:
-- `detectMobile()`: Detect mobile device
-- `detectTablet()`: Detect tablet device
-- `detectTouch()`: Detect touch support
 
 ---
 
@@ -967,4 +943,3 @@ When adding new composables:
 ---
 
 **Last Updated**: 2025-01-XX
-

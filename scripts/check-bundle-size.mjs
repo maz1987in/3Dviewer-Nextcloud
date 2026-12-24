@@ -33,7 +33,9 @@ const BUDGETS = [
   // became modules shared with the viewer-init entry, which main imports (6,278 B).
   // 6700 raw since a public link shows a model's notes: what draws them became chunks both
   // viewers use, two more names in the list of chunks to load ahead (6,579 B).
-  { pattern: /^threedviewer-main\.mjs$/, name: 'main', maxRaw: 6700, maxGzip: 2100 },
+  // 6900 raw since numbers and dates are written for the reader's region: one more chunk both
+  // viewers use, and its name in that list (6,724 B).
+  { pattern: /^threedviewer-main\.mjs$/, name: 'main', maxRaw: 6900, maxGzip: 2100 },
   // The embed page's entry: the token, one request, then the light viewer the share page
   // mounts. No more than main's, which does the same and more.
   { pattern: /^threedviewer-embed\.mjs$/, name: 'embed', maxRaw: 5800, maxGzip: 2100 },

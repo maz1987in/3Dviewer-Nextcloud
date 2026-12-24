@@ -11,6 +11,8 @@
 </template>
 
 <script>
+import { displayCount } from '../utils/displayNumber.js'
+
 /**
  * The statistics panel's rows for what of a DXF or DWG isn't drawn (drawings/undrawn.js),
  * so a plan with something missing isn't taken for the whole one. Loaded as its own chunk,
@@ -41,7 +43,7 @@ export default {
 			return this.undrawn.map(({ kind, count, names }) => ({
 				kind,
 				label: labels[kind],
-				value: kind === 'external' ? names.join(', ') : count.toLocaleString(),
+				value: kind === 'external' ? names.join(', ') : displayCount(count),
 			}))
 		},
 	},

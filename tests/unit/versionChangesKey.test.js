@@ -10,6 +10,7 @@ const MODULES = {
 		translate: (_app, text, vars = {}) => text.replace(/{(\w+)}/g, (_, k) => String(vars[k])),
 		translatePlural: (_app, one, many, count, vars = {}) => (count === 1 ? one : many).replace(/{(\w+)}/g, (_, k) => String(vars[k])),
 	},
+	'../utils/displayNumber.js': require('../../src/utils/displayNumber.js'),
 	'../utils/sourceUnits.js': require('../../src/utils/sourceUnits.js'),
 }
 
@@ -138,7 +139,7 @@ describe('leaving out points far from the mesh', () => {
 	test('the size in use is shown, and the key says how many points it left out', () => {
 		mount({ state: scanMesh({ farMm: 20, leftOut: 1204 }), farMm: 20 })
 		expect(farField().value).toBe('20.0')
-		expect(document.body.textContent).toContain(`${(1204).toLocaleString()} points further than 20 mm left out`)
+		expect(document.body.textContent).toContain(`${(1204).toLocaleString('en')} points further than 20 mm left out`)
 	})
 
 	test('the count of points left out has the grey swatch they are drawn in', () => {

@@ -315,7 +315,6 @@
     "Distance": "거리",
     "Done": "완료",
     "Don’t ask again": "다시 묻지 않음",
-    "Double tap to reset": "두 번 탭하여 초기화",
     "Double-Click": "더블클릭",
     "Download": "다운로드",
     "Download at most, per folder visit": "폴더 방문당 최대 다운로드량",
@@ -334,7 +333,6 @@
     "Drag to Move": "드래그하여 이동",
     "Drag to orbit · double-click a face to snap": "드래그하여 궤도 회전 · 면을 더블클릭하여 맞추기",
     "Drag to reposition controller": "드래그하여 컨트롤러 위치 이동",
-    "Drag to rotate": "드래그하여 회전",
     "Draw calls": "드로 콜",
     "Each to its own file": "부품마다 개별 파일로",
     "Earlier versions": "이전 버전",
@@ -400,7 +398,6 @@
     "File Types": "파일 형식",
     "File colours": "파일 색상",
     "File not found. The file may have been deleted, moved, or you may not have access to it.": "파일을 찾을 수 없습니다. 파일이 삭제 또는 이동되었거나 접근 권한이 없을 수 있습니다.",
-    "File too large ({size}MB). Maximum is 50MB.": "파일이 너무 큽니다({size}MB). 최대 50MB입니다.",
     "File unit": "파일 단위",
     "File units": "파일 단위",
     "Files": "파일",
@@ -676,7 +673,6 @@
     "Performance info": "성능 정보",
     "Perspective": "원근",
     "Pick mesh in viewport": "뷰포트에서 메시 선택",
-    "Pinch to zoom": "손가락을 모으거나 벌려 확대/축소",
     "Placed at real size. Tap somewhere else to move it.": "실제 크기로 배치했습니다. 다른 곳을 탭하면 이동합니다.",
     "Plane": "평면",
     "Plate": "플레이트",
@@ -919,7 +915,6 @@
     "Textures and materials are cached locally in your browser for faster reloads. Configure max size, expiration, or clear the cache in Personal Settings.": "텍스처와 재질은 더 빠르게 다시 불러오도록 브라우저에 로컬로 캐시됩니다. 최대 크기와 만료 기간을 설정하거나 캐시를 지우려면 개인 설정을 사용하십시오.",
     "Textures in subdirectories (like \"Texture/\" folder) are automatically found.": "하위 폴더(예: \"Texture/\" 폴더)에 있는 텍스처는 자동으로 찾습니다.",
     "Textures not supported in preview": "미리 보기에서는 텍스처가 지원되지 않습니다",
-    "The app creates a temporary Nextcloud share link that works with slicer applications. Link expires after 24 hours.": "슬라이서 앱에서 사용할 수 있는 임시 Nextcloud 공유 링크를 만듭니다. 링크는 24시간 후에 만료됩니다.",
     "The dependency cache has been cleared": "종속 파일 캐시를 지웠습니다",
     "The file could not be parsed. The file may be corrupted or in an unsupported format.": "파일을 분석할 수 없습니다. 파일이 손상되었거나 지원되지 않는 형식일 수 있습니다.",
     "The file is invalid or corrupted.": "파일이 잘못되었거나 손상되었습니다.",
@@ -1252,7 +1247,6 @@
     "loading": "불러오는 중",
     "loading…": "불러오는 중…",
     "missing": "없음",
-    "months": "개월",
     "orbit": "궤도 회전",
     "pan": "화면 이동",
     "strength {percent}%": "강도 {percent}%",
@@ -1394,7 +1388,19 @@
     "The model is placed differently here than in its file. A copy as placed leaves out the colours and print settings the file may hold.": "모델이 파일과 다르게 배치되어 있습니다. 배치된 대로 보내는 사본에는 파일에 있을 수 있는 색상과 출력 설정이 포함되지 않습니다.",
     "Arrow keys turn the model, Shift and the arrow keys move it, + and - zoom, and Home shows all of it.": "화살표 키는 모델을 회전하고, Shift와 화살표 키는 이동하며, +와 -는 확대/축소하고, Home은 전체를 표시합니다.",
     "Arrow keys move the drawing, + and - zoom, and Home shows all of it.": "화살표 키는 도면을 이동하고, +와 -는 확대/축소하며, Home은 전체를 표시합니다.",
-    "Hold {key} and scroll to zoom": "확대/축소하려면 {key} 키를 누른 채 스크롤하십시오"
+    "Hold {key} and scroll to zoom": "확대/축소하려면 {key} 키를 누른 채 스크롤하십시오",
+    "Default": "기본",
+    "Studio": "스튜디오",
+    "Outdoor": "야외",
+    "Dramatic": "극적",
+    "Flat": "균일",
+    "Generic Units": "일반 단위",
+    "units": "단위",
+    "vs": "대",
+    "View {number}": "보기 {number}",
+    "_%n month_::_%n months_": [
+      "%n개월"
+    ]
   },
   "pluralForm": "nplurals=1; plural=0;"
 }

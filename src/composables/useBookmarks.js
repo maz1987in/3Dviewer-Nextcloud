@@ -3,6 +3,8 @@
  * Save and restore camera position + display toggles
  */
 
+// eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
+import { translate as t } from '@nextcloud/l10n'
 import { ref } from 'vue'
 import { logger } from '../utils/logger.js'
 
@@ -48,7 +50,7 @@ export function useBookmarks() {
 	/**
 	 * Save the current view as a bookmark.
 	 *
-	 * @param {string} name - What to call it
+	 * @param {?string} name - What to call it; null for its number
 	 * @param {object} [displayState] - The app's display toggles: grid, axes, wireframe, backgroundColor
 	 * @param {object} [model] - The file open, and which of its parts are drawn
 	 * @param {number|string} [model.fileId] - The file
@@ -63,7 +65,7 @@ export function useBookmarks() {
 		}
 
 		const bookmark = {
-			name: name || `View ${bookmarks.value.length + 1}`,
+			name: name || t('threedviewer', 'View {number}', { number: bookmarks.value.length + 1 }),
 			camera: {
 				x: cam.position.x,
 				y: cam.position.y,

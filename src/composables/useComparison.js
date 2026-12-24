@@ -84,6 +84,9 @@ export function useComparison() {
 	const comparisonVersion = shallowRef(null)
 	// Overlay: the earlier version on top of the open model instead of beside it
 	const overlayActive = ref(false)
+	// Whether each model is drawn, for the buttons that hide them
+	const originalShown = ref(true)
+	const comparisonShown = ref(true)
 	// What Overlay moved, and where Compare had put it
 	let overlayPlaced = null
 	// Where the open model stood before it was laid out beside another (compare/openPlace.js)
@@ -1291,9 +1294,22 @@ export function useComparison() {
 	 */
 	const toggleOriginalModel = (model) => {
 		if (model) {
+			// Shown again when the comparison ends, as nothing outside it could
+			if (openPlace?.root !== toRaw(model)) {
+				rememberOpenPlace(model)
+			}
 			model.visible = !model.visible
+			originalShown.value = model.visible
 			logger.info('useComparison', 'Original model visibility toggled', { visible: model.visible })
 		}
+	}
+
+	/**
+	 * Another model has taken the open one's place, and is drawn: the old one is gone, hidden or not
+	 */
+	const originalReplaced = () => {
+		originalShown.value = true
+		openPlace = null
 	}
 
 	/**
@@ -1302,6 +1318,7 @@ export function useComparison() {
 	const toggleComparisonModel = () => {
 		if (comparisonModel.value) {
 			comparisonModel.value.visible = !comparisonModel.value.visible
+			comparisonShown.value = comparisonModel.value.visible
 			logger.info('useComparison', 'Comparison model visibility toggled', {
 				visible: comparisonModel.value.visible,
 			})
@@ -1847,6 +1864,9 @@ export function useComparison() {
 		}
 		overlayPlaced = null
 
+		originalShown.value = true
+		comparisonShown.value = true
+
 		// Dispose animations first
 		disposeComparisonAnimations()
 
@@ -1929,6 +1949,8 @@ export function useComparison() {
 		comparisonSource: readonly(comparisonSource),
 		comparisonVersion: readonly(comparisonVersion),
 		overlayActive: readonly(overlayActive),
+		originalShown: readonly(originalShown),
+		comparisonShown: readonly(comparisonShown),
 		aligned: readonly(aligned),
 		alignMedianMm: readonly(alignMedianMm),
 		alignMostMm: readonly(alignMostMm),
@@ -1965,6 +1987,7 @@ export function useComparison() {
 		fitBothModelsToView,
 		rememberOpenPlace,
 		toggleOriginalModel,
+		originalReplaced,
 		toggleComparisonModel,
 		clearComparison,
 		formatFileSize,

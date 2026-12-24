@@ -2,7 +2,9 @@
 	<div class="file-browser">
 		<!-- Header -->
 		<div class="file-browser-header">
-			<h2>{{ displayTitle }}</h2>
+			<h2 ref="title" tabindex="-1">
+				{{ displayTitle }}
+			</h2>
 			<span v-if="filteredFiles.length > 0" class="file-count">{{ n('threedviewer', '%n file', '%n files', filteredFiles.length) }}</span>
 		</div>
 
@@ -228,12 +230,13 @@
 			<template v-if="showGlobalSearchResults">
 				<div :key="`search-results-${viewMode}`" :class="viewMode === 'list' ? 'file-list' : 'file-grid'">
 					<template v-if="globalSearchResults.length > 0">
-						<div
+						<a
 							v-for="file in globalSearchResults"
 							:key="`search-${file.id}`"
 							class="file-card"
 							:class="{ 'selected': file.id === selectedFileId }"
-							@click="selectFile(file)">
+							:href="fileUrl(file)"
+							@click="openFile(file, $event)">
 							<div class="file-thumbnail">
 								<FileIcon :size="48" />
 								<div class="file-extension">
@@ -252,7 +255,7 @@
 									<span v-if="file.mtime" class="file-date">{{ formatDate(file.mtime) }}</span>
 								</div>
 							</div>
-						</div>
+						</a>
 					</template>
 					<div v-else class="file-browser-empty">
 						<p>{{ t('threedviewer', 'No files match “{query}”', { query: searchQuery }) }}</p>
@@ -273,44 +276,46 @@
 
 				<!-- Types (search-filtered) -->
 				<template v-if="types">
-					<div
+					<button
 						v-for="type in filteredTypesOverview"
 						:key="type.extension"
+						type="button"
 						class="folder-card"
 						@click="navigateType(type)">
-						<div class="folder-thumbnail">
+						<span class="folder-thumbnail">
 							<FileTypeIcon :size="48" />
-						</div>
-						<div class="folder-info">
-							<div class="folder-name" :title="type.name">
+						</span>
+						<span class="folder-info">
+							<span class="folder-name" :title="type.name">
 								{{ type.name }}
-							</div>
-							<div class="folder-meta">
+							</span>
+							<span class="folder-meta">
 								<span>{{ n('threedviewer', '%n file', '%n files', type.files?.length || 0) }}</span>
-							</div>
-						</div>
-					</div>
+							</span>
+						</span>
+					</button>
 				</template>
 
 				<!-- Dates - Show years (search-filtered) -->
 				<template v-if="dates">
-					<div
+					<button
 						v-for="year in filteredDatesOverview"
 						:key="year.year"
+						type="button"
 						class="folder-card"
 						@click="navigateDate(year)">
-						<div class="folder-thumbnail">
+						<span class="folder-thumbnail">
 							<CalendarIcon :size="48" />
-						</div>
-						<div class="folder-info">
-							<div class="folder-name" :title="year.name">
+						</span>
+						<span class="folder-info">
+							<span class="folder-name" :title="year.name">
 								{{ year.name }}
-							</div>
-							<div class="folder-meta">
-								<span>{{ year.months?.length || 0 }} {{ t('threedviewer', 'months') }}</span>
-							</div>
-						</div>
-					</div>
+							</span>
+							<span class="folder-meta">
+								<span>{{ n('threedviewer', '%n month', '%n months', year.months?.length || 0) }}</span>
+							</span>
+						</span>
+					</button>
 				</template>
 			</div>
 		</template>
@@ -320,23 +325,24 @@
 			<div :key="`months-container-${viewMode}`" :class="viewMode === 'list' ? 'file-list' : 'file-grid'">
 				<template v-for="year in dates">
 					<template v-if="year.year === currentDate.year && year.months">
-						<div
+						<button
 							v-for="month in year.months"
 							:key="month.name"
+							type="button"
 							class="folder-card"
 							@click="navigateMonth(year.year, month)">
-							<div class="folder-thumbnail">
+							<span class="folder-thumbnail">
 								<CalendarIcon :size="48" />
-							</div>
-							<div class="folder-info">
-								<div class="folder-name" :title="month.name">
-									{{ month.name }}
-								</div>
-								<div class="folder-meta">
+							</span>
+							<span class="folder-info">
+								<span class="folder-name" :title="monthTitle(month.name)">
+									{{ monthTitle(month.name) }}
+								</span>
+								<span class="folder-meta">
 									<span>{{ n('threedviewer', '%n file', '%n files', month.files?.length || 0) }}</span>
-								</div>
-							</div>
-						</div>
+								</span>
+							</span>
+						</button>
 					</template>
 				</template>
 			</div>
@@ -356,7 +362,6 @@
 		<div v-else-if="!loading && (currentPath || currentType || (currentDate && currentDate.month) || (!folders && !types && !dates && !currentDate))"
 			:key="`file-container-${viewMode}`"
 			:class="viewMode === 'list' ? 'file-list' : 'file-grid'"
-			:tabindex="viewMode === 'list' ? 0 : -1"
 			@keydown="handleKeydown">
 			<!-- Show subfolders if available — also narrowed by the search query
 			     so typing "eye" inside a folder finds both the Eyeball subfolder
@@ -372,12 +377,13 @@
 
 			<!-- Show files - Grid View -->
 			<template v-if="filteredFiles.length > 0 && viewMode === 'grid'">
-				<div
+				<a
 					v-for="file in filteredFiles"
 					:key="`grid-${file.id}`"
 					class="file-card"
 					:class="{ 'selected': file.id === selectedFileId }"
-					@click="selectFile(file)">
+					:href="fileUrl(file)"
+					@click="openFile(file, $event)">
 					<div class="file-thumbnail">
 						<FileIcon :size="48" />
 						<div class="file-extension">
@@ -393,21 +399,19 @@
 							<span v-if="file.mtime" class="file-date">{{ formatDate(file.mtime) }}</span>
 						</div>
 					</div>
-				</div>
+				</a>
 			</template>
 
 			<!-- Show files - List View -->
 			<template v-if="filteredFiles.length > 0 && viewMode === 'list'">
-				<div
-					v-for="(file, index) in filteredFiles"
+				<a
+					v-for="file in filteredFiles"
 					:key="`list-${file.id}`"
 					class="file-list-item"
-					:class="{ 'selected': file.id === selectedFileId, 'focused': focusedIndex === index }"
-					:tabindex="0"
-					@click="selectFile(file)"
-					@keydown.enter="selectFile(file)"
-					@keydown.space.prevent="selectFile(file)"
-					@focus="focusedIndex = index">
+					:class="{ 'selected': file.id === selectedFileId }"
+					:href="fileUrl(file)"
+					@click="openFile(file, $event)"
+					@keydown.space.prevent="selectFile(file)">
 					<div class="file-list-thumbnail">
 						<FileIcon :size="32" />
 						<div class="file-extension-small">
@@ -423,7 +427,7 @@
 							<span v-if="file.mtime" class="file-date">{{ formatDate(file.mtime) }}</span>
 						</div>
 					</div>
-				</div>
+				</a>
 			</template>
 
 			<!-- Empty state if no files and no folders -->
@@ -443,6 +447,8 @@ import FolderHierarchy from './FileBrowser/FolderHierarchy.vue'
 import axios from '@nextcloud/axios'
 import { generateUrl } from '@nextcloud/router'
 import { pushAll } from '../utils/arrayHelpers.js'
+import { displayDate, displayNumber } from '../utils/displayNumber.js'
+import { monthTitle } from '../utils/shownNames.js'
 
 export default {
 	name: 'FileBrowser',
@@ -509,7 +515,6 @@ export default {
 		const savedViewMode = localStorage.getItem('threedviewer:fileBrowserView')
 		return {
 			viewMode: savedViewMode === 'list' ? 'list' : (savedViewMode === 'grid' ? 'grid' : 'grid'),
-			focusedIndex: -1, // For keyboard navigation
 			userSettings: {}, // Store user settings
 			settingsLoaded: false, // Track if settings have been loaded
 			// Search & filter state — see filteredFiles below for how these compose.
@@ -736,7 +741,7 @@ export default {
 						const files = Array.isArray(month.files) ? month.files : []
 						for (const f of files) {
 							if ((f.name || '').toLowerCase().includes(q)) {
-								results.push({ ...f, _searchPath: `${year.year} / ${month.name || month}` })
+								results.push({ ...f, _searchPath: `${year.year} / ${monthTitle(month.name || month)}` })
 							}
 						}
 					}
@@ -781,7 +786,7 @@ export default {
 			}
 			if (this.currentDate) {
 				if (this.currentDate.month) {
-					return `${this.currentDate.year} - ${this.currentDate.month}`
+					return `${this.currentDate.year} - ${monthTitle(this.currentDate.month)}`
 				}
 				return this.currentDate.year
 			}
@@ -870,7 +875,7 @@ export default {
 				}
 				if (this.currentDate.month) {
 					items.push({
-						label: this.currentDate.month,
+						label: monthTitle(this.currentDate.month),
 						type: 'date',
 						year: this.currentDate.year,
 						month: this.currentDate.month,
@@ -901,12 +906,15 @@ export default {
 		// Reset search and filters when the user navigates to a different view.
 		// Without this, switching folders carries over the previous query and
 		// the new folder appears empty for no obvious reason.
-		currentPath() { this.resetFilters() },
-		currentType() { this.resetFilters() },
+		currentPath() { this.keepFocus(); this.resetFilters() },
+		currentType() { this.keepFocus(); this.resetFilters() },
 		currentDate(newVal, oldVal) {
 			// currentDate is an object — only reset on actual identity change,
 			// not on inner-key mutation
-			if (newVal !== oldVal) this.resetFilters()
+			if (newVal !== oldVal) {
+				this.keepFocus()
+				this.resetFilters()
+			}
 		},
 		sort() { this.resetFilters() },
 		// Watch for changes in userSettings to update view mode if setting changes
@@ -926,6 +934,7 @@ export default {
 		this.loadUserSettings()
 	},
 	methods: {
+		monthTitle,
 		async loadUserSettings() {
 			try {
 				const response = await axios.get(generateUrl('/apps/threedviewer/settings'))
@@ -960,65 +969,64 @@ export default {
 				this.viewMode = mode
 				// Save to localStorage - this represents an explicit user choice
 				localStorage.setItem('threedviewer:fileBrowserView', mode)
-				// Reset focus when switching views
-				this.focusedIndex = -1
 			}
 		},
+
+		/**
+		 * The arrow keys, Home and End in the list, over its folders and models alike
+		 *
+		 * @param {KeyboardEvent} event - The key
+		 */
 		handleKeydown(event) {
-			if (this.viewMode !== 'list' || this.filteredFiles.length === 0) {
+			if (this.viewMode !== 'list') {
 				return
 			}
-
-			const files = this.filteredFiles
-			let newIndex = this.focusedIndex
-
-			switch (event.key) {
-			case 'ArrowDown':
-				event.preventDefault()
-				newIndex = this.focusedIndex < files.length - 1 ? this.focusedIndex + 1 : 0
-				this.focusedIndex = newIndex
-				// Focus the element
-				this.$nextTick(() => {
-					const items = this.$el.querySelectorAll('.file-list-item')
-					if (items[newIndex]) {
-						items[newIndex].focus()
-					}
-				})
-				break
-			case 'ArrowUp':
-				event.preventDefault()
-				newIndex = this.focusedIndex > 0 ? this.focusedIndex - 1 : files.length - 1
-				this.focusedIndex = newIndex
-				// Focus the element
-				this.$nextTick(() => {
-					const items = this.$el.querySelectorAll('.file-list-item')
-					if (items[newIndex]) {
-						items[newIndex].focus()
-					}
-				})
-				break
-			case 'Home':
-				event.preventDefault()
-				this.focusedIndex = 0
-				this.$nextTick(() => {
-					const items = this.$el.querySelectorAll('.file-list-item')
-					if (items[0]) {
-						items[0].focus()
-					}
-				})
-				break
-			case 'End':
-				event.preventDefault()
-				this.focusedIndex = files.length - 1
-				this.$nextTick(() => {
-					const items = this.$el.querySelectorAll('.file-list-item')
-					if (items[files.length - 1]) {
-						items[files.length - 1].focus()
-					}
-				})
-				break
+			const rows = [...event.currentTarget.querySelectorAll('.folder-card, .file-list-item')]
+			const at = rows.indexOf(event.target)
+			const to = {
+				ArrowDown: at < rows.length - 1 ? at + 1 : 0,
+				ArrowUp: at > 0 ? at - 1 : rows.length - 1,
+				Home: 0,
+				End: rows.length - 1,
+			}[event.key]
+			if (to === undefined || rows.length === 0) {
+				return
 			}
+			event.preventDefault()
+			rows[to].focus()
 		},
+
+		fileUrl(file) {
+			return generateUrl(`/apps/threedviewer/f/${file.id}`)
+		},
+
+		/**
+		 * A plain click opens the model here; with a modifier the link does what links do
+		 *
+		 * @param {object} file - The model
+		 * @param {MouseEvent} event - The click
+		 */
+		openFile(file, event) {
+			if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
+				return
+			}
+			event.preventDefault()
+			this.selectFile(file)
+		},
+
+		/**
+		 * Opening a folder takes away the card that had the focus. Give it to the new title,
+		 * which says where that led, rather than let it fall back to the page
+		 */
+		keepFocus() {
+			const inside = this.$el?.contains(document.activeElement)
+			this.$nextTick(() => {
+				if (inside && !this.$el?.contains(document.activeElement)) {
+					this.$refs.title?.focus()
+				}
+			})
+		},
+
 		selectFile(file) {
 			this.$emit('select-file', file)
 		},
@@ -1109,7 +1117,7 @@ export default {
 			const sizes = ['B', 'KB', 'MB', 'GB']
 			if (bytes === 0) return '0 B'
 			const i = Math.floor(Math.log(bytes) / Math.log(1024))
-			return Math.round(bytes / Math.pow(1024, i) * 100) / 100 + ' ' + sizes[i]
+			return displayNumber(Math.round(bytes / Math.pow(1024, i) * 100) / 100) + ' ' + sizes[i]
 		},
 
 		/**
@@ -1126,8 +1134,6 @@ export default {
 			} else {
 				this.selectedFormats.push(ext)
 			}
-			// Reset focus when filtering changes the visible row count
-			this.focusedIndex = -1
 		},
 
 		/** Clear search + format + size filters in one go. */
@@ -1135,7 +1141,6 @@ export default {
 			this.searchQuery = ''
 			this.selectedFormats = []
 			this.sizeFilter = 'all'
-			this.focusedIndex = -1
 		},
 
 		/**
@@ -1152,8 +1157,7 @@ export default {
 		},
 		formatDate(timestamp) {
 			if (!timestamp) return ''
-			const date = new Date(timestamp * 1000)
-			return date.toLocaleDateString()
+			return displayDate(timestamp * 1000)
 		},
 		handleBreadcrumbClick(index, item, event) {
 			// Don't navigate if it's the last (current) item
@@ -1481,7 +1485,13 @@ export default {
 	max-height: calc(100vh - 100px);
 }
 
+/* A button, which Nextcloud paints as one of its own; its margin and its border under the
+   pointer come from rules that outrank any class here */
 .folder-card {
+	width: 100%;
+	margin: 0 !important;
+	font-weight: normal;
+	color: var(--tdv-color-text);
 	background: var(--tdv-color-surface);
 	border: 2px solid var(--tdv-color-border);
 	border-radius: 8px;
@@ -1493,8 +1503,18 @@ export default {
 	align-items: center;
 	gap: 12px;
 
+	&:hover,
+	&:focus {
+		background: var(--tdv-color-surface);
+	}
+
+	&:focus-visible {
+		outline: 2px solid var(--tdv-color-primary);
+		outline-offset: 2px;
+	}
+
 	&:hover {
-		border-color: var(--tdv-color-primary);
+		border-color: var(--tdv-color-primary) !important;
 		box-shadow: 0 2px 8px rgb(0, 0, 0, 0.1);
 		transform: translateY(-2px);
 	}
@@ -1523,9 +1543,13 @@ export default {
 	&:hover {
 		background: var(--tdv-color-hover-bg);
 		border-color: transparent;
-		border-bottom-color: var(--tdv-color-border);
+		border-bottom-color: var(--tdv-color-border) !important;
 		transform: none;
 		box-shadow: none;
+	}
+
+	&:focus-visible {
+		outline-offset: -2px;
 	}
 
 	&.selected {
@@ -1579,6 +1603,7 @@ export default {
 }
 
 .file-card {
+	color: var(--tdv-color-text);
 	background: var(--tdv-color-surface);
 	border: 2px solid var(--tdv-color-border);
 	border-radius: 8px;
@@ -1589,6 +1614,11 @@ export default {
 	flex-direction: column;
 	align-items: center;
 	gap: 12px;
+
+	&:focus-visible {
+		outline: 2px solid var(--tdv-color-primary);
+		outline-offset: 2px;
+	}
 
 	&:hover {
 		border-color: var(--tdv-color-primary);
@@ -1638,11 +1668,13 @@ export default {
 
 .file-info,
 .folder-info {
+	display: block;
 	width: 100%;
 	text-align: center;
 }
 
 .folder-name {
+	display: block;
 	font-weight: 500;
 	font-size: 14px;
 	color: var(--tdv-color-text);
@@ -1718,6 +1750,7 @@ export default {
 	border-bottom: 1px solid var(--tdv-color-border);
 	cursor: pointer;
 	transition: all 0.15s ease;
+	color: var(--tdv-color-text);
 	background: var(--tdv-color-surface);
 
 	&:hover {
@@ -1730,12 +1763,7 @@ export default {
 		padding-left: 17px; // Adjust for border
 	}
 
-	&.focused {
-		outline: 2px solid var(--tdv-color-primary);
-		outline-offset: -2px;
-	}
-
-	&:focus {
+	&:focus-visible {
 		outline: 2px solid var(--tdv-color-primary);
 		outline-offset: -2px;
 	}
@@ -1770,9 +1798,13 @@ export default {
 	&:hover {
 		background: var(--tdv-color-hover-bg);
 		border-color: transparent;
-		border-bottom-color: var(--tdv-color-border);
+		border-bottom-color: var(--tdv-color-border) !important;
 		transform: none;
 		box-shadow: none;
+	}
+
+	&:focus-visible {
+		outline-offset: -2px;
 	}
 
 	&.selected {

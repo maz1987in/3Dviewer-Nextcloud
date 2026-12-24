@@ -27,9 +27,6 @@ import { resolve } from 'node:path'
 export const ICONS = {
 	alert: 'Alert',
 	database: 'Database',
-	gestureDoubleTap: 'GestureDoubleTap',
-	gesturePinch: 'GesturePinch',
-	gestureTap: 'GestureTap',
 	package: 'Package',
 	texture: 'ImageOutline',
 	visibility: 'Eye',

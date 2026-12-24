@@ -13,6 +13,7 @@ const MODULES = {
 	'@nextcloud/router': { generateUrl: (path, params = {}) => '/index.php' + path.replace(/{(\w+)}/g, (_, k) => params[k]) },
 	'@nextcloud/auth': { getCurrentUser: () => ({ uid: 'alice' }) },
 	'../utils/davFiles.js': { canShare: async (uid, path) => { asked.push([uid, path]); return permissions.includes('R') } },
+	'../utils/displayNumber.js': require('../../src/utils/displayNumber.js'),
 	'../utils/embedCode.js': {
 		embeddableShares: (shares) => shares.filter((s) => s.isFile && s.canRead && !s.hasPassword),
 		embedSize: (value, fallback) => Number.isFinite(Number(value)) ? Math.min(4000, Math.max(200, Math.round(Number(value)))) : fallback,
@@ -89,8 +90,8 @@ test('several shares: the chosen one, the size and the angle are copied', async 
 
 	const select = byLabel('Public link')
 	expect([...select.options].map((o) => o.textContent.trim())).toEqual([
-		`Shop · ${new Date(100000).toLocaleDateString()}`,
-		`Public link · ${new Date(200000).toLocaleDateString()}`,
+		`Shop · ${new Date(100000).toLocaleDateString('en')}`,
+		`Public link · ${new Date(200000).toLocaleDateString('en')}`,
 	])
 	select.value = '2'
 	select.dispatchEvent(new Event('change'))

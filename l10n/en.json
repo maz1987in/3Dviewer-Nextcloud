@@ -324,7 +324,6 @@
     "Distance": "Distance",
     "Done": "Done",
     "Don’t ask again": "Don’t ask again",
-    "Double tap to reset": "Double tap to reset",
     "Double-Click": "Double-Click",
     "Download": "Download",
     "Download STL": "Download STL",
@@ -344,7 +343,6 @@
     "Drag to Move": "Drag to Move",
     "Drag to orbit · double-click a face to snap": "Drag to orbit · double-click a face to snap",
     "Drag to reposition controller": "Drag to reposition controller",
-    "Drag to rotate": "Drag to rotate",
     "Draw calls": "Draw calls",
     "Drawing": "Drawing",
     "Drawing the design…": "Drawing the design…",
@@ -699,7 +697,6 @@
     "Performance info": "Performance info",
     "Perspective": "Perspective",
     "Pick mesh in viewport": "Pick mesh in viewport",
-    "Pinch to zoom": "Pinch to zoom",
     "Placed at real size. Tap somewhere else to move it.": "Placed at real size. Tap somewhere else to move it.",
     "Plane": "Plane",
     "Plate": "Plate",
@@ -1349,7 +1346,6 @@
     "loading": "loading",
     "loading…": "loading…",
     "missing": "missing",
-    "months": "months",
     "orbit": "orbit",
     "pan": "pan",
     "strength {percent}%": "strength {percent}%",
@@ -1435,6 +1431,19 @@
     ],
     "Arrow keys move the drawing, + and - zoom, and Home shows all of it.": "Arrow keys move the drawing, + and - zoom, and Home shows all of it.",
     "Arrow keys turn the model, Shift and the arrow keys move it, + and - zoom, and Home shows all of it.": "Arrow keys turn the model, Shift and the arrow keys move it, + and - zoom, and Home shows all of it.",
-    "Hold {key} and scroll to zoom": "Hold {key} and scroll to zoom"
+    "Hold {key} and scroll to zoom": "Hold {key} and scroll to zoom",
+    "Default": "Default",
+    "Dramatic": "Dramatic",
+    "Flat": "Flat",
+    "Generic Units": "Generic Units",
+    "Outdoor": "Outdoor",
+    "Studio": "Studio",
+    "View {number}": "View {number}",
+    "_%n month_::_%n months_": [
+      "%n month",
+      "%n months"
+    ],
+    "units": "units",
+    "vs": "vs"
   }
 }

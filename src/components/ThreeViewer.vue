@@ -2,25 +2,25 @@
 	<div ref="container"
 		class="three-viewer"
 		:aria-label="t('threedviewer','3D viewer canvas container')"
-		:class="{ 'mobile': isMobile }">
+		:class="{ 'mobile': isMobile, 'tools-sheet-open': isMobile && toolsPanelOpen }">
 		<!-- Loading state -->
 		<div v-if="isLoading"
 			class="loading"
-			aria-live="polite"
 			:class="{ 'mobile': isMobile }">
 			<div class="loading-content">
-				<div class="loading-text">
+				<!-- Announced step by step: the bar below says how far, and each percent read out would drown it all -->
+				<div class="loading-text" aria-live="polite">
 					<div class="loading-stage">
 						{{ getStageText(progress.stage) }}
 					</div>
 					<div class="loading-details">
 						<span v-if="progress.message">{{ progress.message }}</span>
-						<span v-else-if="progress.total > 0">{{ formatFileSize(progress.loaded) }} / {{ formatFileSize(progress.total) }}</span>
-						<span v-else-if="progress.loaded > 0">{{ formatFileSize(progress.loaded) }}</span>
+						<span v-else-if="progress.total > 0" aria-hidden="true">{{ formatFileSize(progress.loaded) }} / {{ formatFileSize(progress.total) }}</span>
+						<span v-else-if="progress.loaded > 0" aria-hidden="true">{{ formatFileSize(progress.loaded) }}</span>
 						<span v-else>{{ t('threedviewer', 'Loading 3D scene…') }}</span>
 					</div>
 					<!-- Show percentage when available -->
-					<div v-if="progressPercentage > 0" class="loading-percentage">
+					<div v-if="progressPercentage > 0" class="loading-percentage" aria-hidden="true">
 						{{ progressPercentage }}%
 					</div>
 				</div>
@@ -97,11 +97,11 @@
 					<template v-else>
 						<div class="stat-row">
 							<span>{{ t('threedviewer', 'Vertices') }}:</span>
-							<span class="tdv-value stat-value">{{ modelStats.vertices.toLocaleString() }}</span>
+							<span class="tdv-value stat-value">{{ displayCount(modelStats.vertices) }}</span>
 						</div>
 						<div class="stat-row">
 							<span>{{ t('threedviewer', 'Faces') }}:</span>
-							<span class="tdv-value stat-value">{{ modelStats.faces.toLocaleString() }}</span>
+							<span class="tdv-value stat-value">{{ displayCount(modelStats.faces) }}</span>
 						</div>
 						<div class="stat-row">
 							<span>{{ t('threedviewer', 'Meshes') }}:</span>
@@ -141,7 +141,7 @@
 								{{ t('threedviewer', 'loading…') }}
 							</template>
 							<template v-else>
-								{{ modelStats.textureMemoryMB.toFixed(2) }} MB<template v-if="modelStats.texturePendingCount > 0 || modelStats.textureMissingCount > 0">
+								{{ displayNumber(modelStats.textureMemoryMB.toFixed(2)) }} MB<template v-if="modelStats.texturePendingCount > 0 || modelStats.textureMissingCount > 0">
 									<span class="stat-hint">
 										(<template v-if="modelStats.texturePendingCount > 0">+{{ modelStats.texturePendingCount }} {{ t('threedviewer', 'loading') }}<template v-if="modelStats.textureMissingCount > 0">, </template></template><template v-if="modelStats.textureMissingCount > 0">{{ modelStats.textureMissingCount }} {{ t('threedviewer', 'missing') }}</template>)
 									</span>
@@ -197,27 +197,27 @@
 					</div>
 					<div class="stat-row">
 						<span>{{ t('threedviewer', 'Width (X)') }}:</span>
-						<span class="tdv-value stat-value">{{ formatStatNumber(modelStats.boundingBox.x * statsLengthScale) }} {{ statsUnitConfig.suffix }}</span>
+						<span class="tdv-value stat-value">{{ formatStatNumber(modelStats.boundingBox.x * statsLengthScale) }} {{ statsUnitSuffix }}</span>
 					</div>
 					<div class="stat-row">
 						<span>{{ t('threedviewer', 'Height (Y)') }}:</span>
-						<span class="tdv-value stat-value">{{ formatStatNumber(modelStats.boundingBox.y * statsLengthScale) }} {{ statsUnitConfig.suffix }}</span>
+						<span class="tdv-value stat-value">{{ formatStatNumber(modelStats.boundingBox.y * statsLengthScale) }} {{ statsUnitSuffix }}</span>
 					</div>
 					<div v-if="!modelStats.drawing" class="stat-row">
 						<span>{{ t('threedviewer', 'Depth (Z)') }}:</span>
-						<span class="tdv-value stat-value">{{ formatStatNumber(modelStats.boundingBox.z * statsLengthScale) }} {{ statsUnitConfig.suffix }}</span>
+						<span class="tdv-value stat-value">{{ formatStatNumber(modelStats.boundingBox.z * statsLengthScale) }} {{ statsUnitSuffix }}</span>
 					</div>
 					<div v-if="isSurfaceModel" class="stat-row">
 						<span>{{ t('threedviewer', 'Surface Area') }}:</span>
-						<span class="tdv-value stat-value">{{ formatStatNumber(activeSurfaceArea * statsAreaScale) }} {{ statsUnitConfig.suffix }}²</span>
+						<span class="tdv-value stat-value">{{ formatStatNumber(activeSurfaceArea * statsAreaScale) }} {{ statsUnitSuffix }}²</span>
 					</div>
 					<div v-if="isSurfaceModel" class="stat-row">
 						<span>{{ t('threedviewer', 'Mesh Volume') }}:</span>
-						<span class="tdv-value stat-value">{{ formatStatNumber(activeVolume * statsVolumeScale) }} {{ statsUnitConfig.suffix }}³</span>
+						<span class="tdv-value stat-value">{{ formatStatNumber(activeVolume * statsVolumeScale) }} {{ statsUnitSuffix }}³</span>
 					</div>
 					<div v-if="!activeMeshStats && !modelStats.drawing" class="stat-row">
 						<span>{{ t('threedviewer', 'Bounding Box Vol.') }}:</span>
-						<span class="tdv-value stat-value">{{ formatStatNumber(modelStats.volume * statsVolumeScale) }} {{ statsUnitConfig.suffix }}³</span>
+						<span class="tdv-value stat-value">{{ formatStatNumber(modelStats.volume * statsVolumeScale) }} {{ statsUnitSuffix }}³</span>
 					</div>
 					<!-- Per-mesh breakdown (only when >1 mesh) -->
 					<div v-if="!modelStats.drawing && modelStats.perMesh && modelStats.perMesh.length > 1" class="per-mesh-panel">
@@ -225,20 +225,22 @@
 							<span>{{ t('threedviewer', 'Per mesh') }} ({{ modelStats.perMesh.length }})</span>
 						</div>
 						<ul class="per-mesh-list">
-							<li
-								v-for="mesh in modelStats.perMesh"
-								:key="mesh.uuid"
-								class="per-mesh-item"
-								:class="{ 'is-selected': statsSelectedMeshUuid === mesh.uuid }"
-								:title="t('threedviewer', 'Click to focus this mesh')"
-								@click="selectStatsMesh(mesh.uuid)">
-								<span class="per-mesh-name">{{ mesh.name }}</span>
-								<span class="per-mesh-meta">
-									{{ formatStatNumber(mesh.surfaceArea * statsAreaScale) }} {{ statsUnitConfig.suffix }}² ·
-									{{ formatStatNumber(mesh.volume * statsVolumeScale) }} {{ statsUnitConfig.suffix }}³
-								</span>
-								<span v-if="mesh.watertight === false" class="per-mesh-flag" :title="t('threedviewer', 'Open mesh — volume is approximate')"><ViewerIcon name="alert" :size="13" /></span>
-								<span v-else-if="mesh.watertight === true" class="per-mesh-flag per-mesh-flag-ok" :title="t('threedviewer', 'Watertight')"><ViewerIcon name="check" :size="13" /></span>
+							<li v-for="mesh in modelStats.perMesh" :key="mesh.uuid">
+								<button
+									type="button"
+									class="per-mesh-item"
+									:class="{ 'is-selected': statsSelectedMeshUuid === mesh.uuid }"
+									:aria-pressed="statsSelectedMeshUuid === mesh.uuid ? 'true' : 'false'"
+									:title="t('threedviewer', 'Click to focus this mesh')"
+									@click="selectStatsMesh(mesh.uuid)">
+									<span class="per-mesh-name">{{ mesh.name }}</span>
+									<span class="per-mesh-meta">
+										{{ formatStatNumber(mesh.surfaceArea * statsAreaScale) }} {{ statsUnitSuffix }}² ·
+										{{ formatStatNumber(mesh.volume * statsVolumeScale) }} {{ statsUnitSuffix }}³
+									</span>
+									<span v-if="mesh.watertight === false" class="per-mesh-flag" :title="t('threedviewer', 'Open mesh — volume is approximate')"><ViewerIcon name="alert" :size="13" /></span>
+									<span v-else-if="mesh.watertight === true" class="per-mesh-flag per-mesh-flag-ok" :title="t('threedviewer', 'Watertight')"><ViewerIcon name="check" :size="13" /></span>
+								</button>
 							</li>
 						</ul>
 					</div>
@@ -267,7 +269,7 @@
 					<h4>{{ t('threedviewer', 'File') }}</h4>
 					<div class="stat-row">
 						<span>{{ t('threedviewer', 'Size') }}:</span>
-						<span class="tdv-value stat-value">{{ modelStats.fileSizeMB.toFixed(2) }} MB</span>
+						<span class="tdv-value stat-value">{{ displayNumber(modelStats.fileSizeMB.toFixed(2)) }} MB</span>
 					</div>
 					<div class="stat-row">
 						<span>{{ t('threedviewer', 'Format') }}:</span>
@@ -278,7 +280,10 @@
 		</div>
 
 		<!-- Error display -->
-		<div v-if="hasError && errorState" class="error-display" :class="{ 'mobile': isMobile, 'is-offset': toolsPanelOpen && !isMobile }">
+		<div v-if="hasError && errorState"
+			role="alert"
+			class="error-display"
+			:class="{ 'mobile': isMobile, 'is-offset': toolsPanelOpen && !isMobile }">
 			<div class="error-content">
 				<div class="error-icon">
 					<ViewerIcon name="alert" :size="32" />
@@ -316,8 +321,8 @@
 
 		<!-- A large file takes a while to download and read: what is happening, and a way out -->
 		<div v-if="isComparisonMode && isComparisonLoading"
-			class="comparison-controls comparison-loading"
-			:class="{ mobile: isMobile }"
+			class="comparison-controls comparison-loading tdv-panel--hud"
+			:class="{ mobile: isMobile, 'is-offset': toolsPanelOpen && !isMobile }"
 			role="status">
 			<span>{{ t('threedviewer', 'Loading…') }}</span>
 			<span v-if="comparisonFilenameRef" class="comparison-loading-name">{{ comparisonFilenameRef }}</span>
@@ -327,14 +332,25 @@
 		</div>
 
 		<!-- Comparison controls -->
-		<div v-if="isComparisonMode && hasComparisonModel" class="comparison-controls" :class="{ 'mobile': isMobile }">
+		<div v-if="isComparisonMode && hasComparisonModel"
+			ref="comparisonBar"
+			class="comparison-controls tdv-panel--hud"
+			:class="{ 'mobile': isMobile, 'is-offset': toolsPanelOpen && !isMobile }">
 			<div class="comparison-buttons">
-				<button class="comparison-btn" :title="t('threedviewer', 'Toggle original model')" @click="toggleOriginalModel">
-					<ViewerIcon class="btn-icon" name="visibility" :size="18" />
+				<button type="button"
+					class="comparison-btn"
+					:aria-pressed="originalShown ? 'true' : 'false'"
+					:title="t('threedviewer', 'Toggle original model')"
+					@click="toggleOriginalModel">
+					<ViewerIcon class="btn-icon" :name="originalShown ? 'visibility' : 'visibilityOff'" :size="18" />
 					<span class="btn-text">{{ t('threedviewer', 'Original') }}</span>
 				</button>
-				<button class="comparison-btn" :title="t('threedviewer', 'Toggle comparison model')" @click="toggleComparisonModel">
-					<ViewerIcon class="btn-icon" name="visibility" :size="18" />
+				<button type="button"
+					class="comparison-btn"
+					:aria-pressed="comparisonShown ? 'true' : 'false'"
+					:title="t('threedviewer', 'Toggle comparison model')"
+					@click="toggleComparisonModel">
+					<ViewerIcon class="btn-icon" :name="comparisonShown ? 'visibility' : 'visibilityOff'" :size="18" />
 					<span class="btn-text">{{ t('threedviewer', 'Comparison') }}</span>
 				</button>
 				<!-- Only once Compare has laid the two out: diffStats is filled in after that. Align
@@ -391,7 +407,8 @@
 		<!-- Comparison diff overlay (vertex/face/bbox deltas) -->
 		<PrintCheckCard v-if="printCheckActive"
 			:state="printCheckState"
-			:class="{ 'beside-stats': showModelStats && !!modelStats }"
+			:class="{ mobile: isMobile, 'beside-stats': showModelStats && !!modelStats, 'above-performance': performancePanelHeight > 0 }"
+			:style="{ '--performance-panel-height': `${performancePanelHeight}px` }"
 			@close="printCheck.close()"
 			@set-unit="onSetFileUnit"
 			@set-printer="printCheck.setPrinter"
@@ -429,8 +446,9 @@
 
 		<div
 			v-if="isComparisonMode && hasComparisonModel && diffStats && showDiffOverlay"
-			class="comparison-diff-overlay"
-			:class="{ 'mobile': isMobile, 'is-offset': toolsPanelOpen && !isMobile }">
+			class="comparison-diff-overlay tdv-panel--hud"
+			:class="{ 'mobile': isMobile, 'is-offset': toolsPanelOpen && !isMobile }"
+			:style="{ '--comparison-bar-height': `${comparisonBarHeight}px` }">
 			<div class="diff-header">
 				<span class="diff-title">{{ t('threedviewer', 'Scene Diff') }}</span>
 				<button
@@ -442,7 +460,7 @@
 			</div>
 			<div class="diff-labels">
 				<span class="diff-label diff-label-orig" :title="diffStats.originalLabel">{{ truncateLabel(diffStats.originalLabel) }}</span>
-				<span class="diff-label-vs">vs</span>
+				<span class="diff-label-vs">{{ t('threedviewer', 'vs') }}</span>
 				<span class="diff-label diff-label-comp" :title="diffStats.comparisonLabel">{{ truncateLabel(diffStats.comparisonLabel) }}</span>
 			</div>
 			<table class="diff-table">
@@ -465,10 +483,10 @@
 					<tr v-if="diffStats.original.points || diffStats.comparison.points">
 						<td>{{ t('threedviewer', 'Points') }}</td>
 						<td class="diff-col-orig">
-							{{ diffStats.original.points.toLocaleString() }}
+							{{ displayCount(diffStats.original.points) }}
 						</td>
 						<td class="diff-col-comp">
-							{{ diffStats.comparison.points.toLocaleString() }}
+							{{ displayCount(diffStats.comparison.points) }}
 						</td>
 						<td class="diff-col-delta" :class="diffDeltaClass(diffStats.delta.points)">
 							{{ formatDeltaInt(diffStats.delta.points) }}
@@ -478,10 +496,10 @@
 						<tr>
 							<td>{{ t('threedviewer', 'Vertices') }}</td>
 							<td class="diff-col-orig">
-								{{ diffStats.original.vertices.toLocaleString() }}
+								{{ displayCount(diffStats.original.vertices) }}
 							</td>
 							<td class="diff-col-comp">
-								{{ diffStats.comparison.vertices.toLocaleString() }}
+								{{ displayCount(diffStats.comparison.vertices) }}
 							</td>
 							<td class="diff-col-delta" :class="diffDeltaClass(diffStats.delta.vertices)">
 								{{ formatDeltaInt(diffStats.delta.vertices) }}
@@ -490,10 +508,10 @@
 						<tr>
 							<td>{{ t('threedviewer', 'Faces') }}</td>
 							<td class="diff-col-orig">
-								{{ diffStats.original.faces.toLocaleString() }}
+								{{ displayCount(diffStats.original.faces) }}
 							</td>
 							<td class="diff-col-comp">
-								{{ diffStats.comparison.faces.toLocaleString() }}
+								{{ displayCount(diffStats.comparison.faces) }}
 							</td>
 							<td class="diff-col-delta" :class="diffDeltaClass(diffStats.delta.faces)">
 								{{ formatDeltaInt(diffStats.delta.faces) }}
@@ -515,49 +533,49 @@
 					<tr>
 						<td>{{ t('threedviewer', 'BBox X') }}</td>
 						<td class="diff-col-orig">
-							{{ diffLength(diffStats.original.bbox.x).toFixed(2) }} {{ statsUnitConfig.suffix }}
+							{{ displayNumber(diffLength(diffStats.original.bbox.x).toFixed(2)) }} {{ statsUnitSuffix }}
 						</td>
 						<td class="diff-col-comp">
-							{{ diffLength(diffStats.comparison.bbox.x).toFixed(2) }} {{ statsUnitConfig.suffix }}
+							{{ displayNumber(diffLength(diffStats.comparison.bbox.x).toFixed(2)) }} {{ statsUnitSuffix }}
 						</td>
 						<td class="diff-col-delta" :class="diffDeltaClass(diffStats.delta.bbox.x)">
-							{{ formatDeltaFloat(diffLength(diffStats.delta.bbox.x)) }} {{ statsUnitConfig.suffix }}
+							{{ formatDeltaFloat(diffLength(diffStats.delta.bbox.x)) }} {{ statsUnitSuffix }}
 						</td>
 					</tr>
 					<tr>
 						<td>{{ t('threedviewer', 'BBox Y') }}</td>
 						<td class="diff-col-orig">
-							{{ diffLength(diffStats.original.bbox.y).toFixed(2) }} {{ statsUnitConfig.suffix }}
+							{{ displayNumber(diffLength(diffStats.original.bbox.y).toFixed(2)) }} {{ statsUnitSuffix }}
 						</td>
 						<td class="diff-col-comp">
-							{{ diffLength(diffStats.comparison.bbox.y).toFixed(2) }} {{ statsUnitConfig.suffix }}
+							{{ displayNumber(diffLength(diffStats.comparison.bbox.y).toFixed(2)) }} {{ statsUnitSuffix }}
 						</td>
 						<td class="diff-col-delta" :class="diffDeltaClass(diffStats.delta.bbox.y)">
-							{{ formatDeltaFloat(diffLength(diffStats.delta.bbox.y)) }} {{ statsUnitConfig.suffix }}
+							{{ formatDeltaFloat(diffLength(diffStats.delta.bbox.y)) }} {{ statsUnitSuffix }}
 						</td>
 					</tr>
 					<tr>
 						<td>{{ t('threedviewer', 'BBox Z') }}</td>
 						<td class="diff-col-orig">
-							{{ diffLength(diffStats.original.bbox.z).toFixed(2) }} {{ statsUnitConfig.suffix }}
+							{{ displayNumber(diffLength(diffStats.original.bbox.z).toFixed(2)) }} {{ statsUnitSuffix }}
 						</td>
 						<td class="diff-col-comp">
-							{{ diffLength(diffStats.comparison.bbox.z).toFixed(2) }} {{ statsUnitConfig.suffix }}
+							{{ displayNumber(diffLength(diffStats.comparison.bbox.z).toFixed(2)) }} {{ statsUnitSuffix }}
 						</td>
 						<td class="diff-col-delta" :class="diffDeltaClass(diffStats.delta.bbox.z)">
-							{{ formatDeltaFloat(diffLength(diffStats.delta.bbox.z)) }} {{ statsUnitConfig.suffix }}
+							{{ formatDeltaFloat(diffLength(diffStats.delta.bbox.z)) }} {{ statsUnitSuffix }}
 						</td>
 					</tr>
 					<tr>
 						<td>{{ t('threedviewer', 'Diagonal') }}</td>
 						<td class="diff-col-orig">
-							{{ diffLength(diffStats.original.bboxDiagonal).toFixed(2) }} {{ statsUnitConfig.suffix }}
+							{{ displayNumber(diffLength(diffStats.original.bboxDiagonal).toFixed(2)) }} {{ statsUnitSuffix }}
 						</td>
 						<td class="diff-col-comp">
-							{{ diffLength(diffStats.comparison.bboxDiagonal).toFixed(2) }} {{ statsUnitConfig.suffix }}
+							{{ displayNumber(diffLength(diffStats.comparison.bboxDiagonal).toFixed(2)) }} {{ statsUnitSuffix }}
 						</td>
 						<td class="diff-col-delta" :class="diffDeltaClass(diffStats.delta.bboxDiagonal)">
-							{{ formatDeltaFloat(diffLength(diffStats.delta.bboxDiagonal)) }} {{ statsUnitConfig.suffix }}
+							{{ formatDeltaFloat(diffLength(diffStats.delta.bboxDiagonal)) }} {{ statsUnitSuffix }}
 						</td>
 					</tr>
 				</tbody>
@@ -591,7 +609,7 @@
 				:format="changeLength"
 				:chosenMm="changesToleranceMm"
 				:perMillimetre="changesPerMillimetre"
-				:unitSuffix="changesUnitSuffix"
+				:unitSuffix="statsUnitSuffix"
 				:farMm="changesFarMm"
 				@setTolerance="setChangesTolerance"
 				@setFar="setChangesFar" />
@@ -609,7 +627,7 @@
 		</div>
 
 		<!-- Performance Stats Overlay (Dev/Debug) -->
-		<div v-if="showPerformanceStats && performance && currentFPS > 0 && !isMobile" class="tdv-hud performance-stats">
+		<div v-if="showPerformanceStats && performance && currentFPS > 0" ref="performancePanel" class="tdv-hud performance-stats">
 			<div class="stats-header">
 				<span class="stats-title">{{ t('threedviewer', 'Performance') }}</span>
 				<button
@@ -629,16 +647,16 @@
 				<div class="tdv-hud-row stat-item">
 					<!-- TRANSLATORS: Time taken to draw one frame of the 3D view, in milliseconds -->
 					<span class="tdv-hud-label">{{ t('threedviewer', 'Frame time') }}</span>
-					<span class="tdv-hud-value stat-value">{{ currentFrameTime?.toFixed(1) }}ms</span>
+					<span class="tdv-hud-value stat-value">{{ displayNumber(currentFrameTime?.toFixed(1) ?? '') }}ms</span>
 				</div>
 				<div class="tdv-hud-row stat-item">
 					<span class="tdv-hud-label">{{ t('threedviewer', 'Memory') }}</span>
-					<span class="tdv-hud-value stat-value">{{ currentMemoryUsage?.toFixed(1) }}MB</span>
+					<span class="tdv-hud-value stat-value">{{ displayNumber(currentMemoryUsage?.toFixed(1) ?? '') }}MB</span>
 				</div>
 				<div class="tdv-hud-row stat-item">
 					<!-- TRANSLATORS: Render resolution, shown as a multiple of the screen's pixels such as 1.50x -->
 					<span class="tdv-hud-label">{{ t('threedviewer', 'Quality') }}</span>
-					<span class="tdv-hud-value stat-value">{{ currentPixelRatio?.toFixed(2) }}x</span>
+					<span class="tdv-hud-value stat-value">{{ displayNumber(currentPixelRatio?.toFixed(2) ?? '') }}x</span>
 				</div>
 				<div class="tdv-hud-row stat-item">
 					<!-- TRANSLATORS: Number of draw calls the graphics card makes per frame -->
@@ -647,11 +665,11 @@
 				</div>
 				<div class="tdv-hud-row stat-item">
 					<span class="tdv-hud-label">{{ t('threedviewer', 'Triangles') }}</span>
-					<span class="tdv-hud-value stat-value">{{ (currentTriangles / 1000).toFixed(1) }}K</span>
+					<span class="tdv-hud-value stat-value">{{ displayNumber((currentTriangles / 1000).toFixed(1)) }}K</span>
 				</div>
 				<div v-if="cacheStats.enabled" class="tdv-hud-row stat-item cache-stats">
 					<span class="tdv-hud-label">{{ t('threedviewer', 'Cache') }}</span>
-					<span class="tdv-hud-value stat-value">{{ cacheStats.sizeMB.toFixed(1) }}MB</span>
+					<span class="tdv-hud-value stat-value">{{ displayNumber(cacheStats.sizeMB.toFixed(1)) }}MB</span>
 				</div>
 				<div v-if="cacheStats.enabled && cacheStats.hits + cacheStats.misses > 0" class="tdv-hud-row stat-item cache-stats">
 					<!-- TRANSLATORS: Models loaded from the browser cache -->
@@ -666,24 +684,9 @@
 				<div v-if="cacheStats.enabled && cacheStats.hits + cacheStats.misses > 0" class="tdv-hud-row stat-item cache-stats">
 					<span class="tdv-hud-label">{{ t('threedviewer', 'Hit Rate') }}</span>
 					<span class="tdv-hud-value stat-value" :class="{ 'good': cacheStats.hitRate >= 70, 'warning': cacheStats.hitRate >= 50 && cacheStats.hitRate < 70, 'poor': cacheStats.hitRate < 50 }">
-						{{ cacheStats.hitRate.toFixed(1) }}%
+						{{ displayNumber(cacheStats.hitRate.toFixed(1)) }}%
 					</span>
 				</div>
-			</div>
-		</div>
-		<!-- Mobile gesture hints -->
-		<div v-if="isMobile && !isLoading && modelRoot" class="mobile-hints">
-			<div class="hint-item">
-				<ViewerIcon class="hint-icon" name="gestureTap" :size="18" />
-				<span class="hint-text">{{ t('threedviewer', 'Drag to rotate') }}</span>
-			</div>
-			<div class="hint-item">
-				<ViewerIcon class="hint-icon" name="gesturePinch" :size="18" />
-				<span class="hint-text">{{ t('threedviewer', 'Pinch to zoom') }}</span>
-			</div>
-			<div class="hint-item">
-				<ViewerIcon class="hint-icon" name="gestureDoubleTap" :size="18" />
-				<span class="hint-text">{{ t('threedviewer', 'Double tap to reset') }}</span>
 			</div>
 		</div>
 
@@ -756,10 +759,10 @@
 				<p v-if="notesReadOnly" class="canvas-panel-hint">
 					{{ t('threedviewer', 'Measurements you take here aren’t saved.') }}
 				</p>
-				<NoteReviewBar v-if="noteCounts.all > 0"
+				<NoteReviewBar v-if="measurementCounts.all > 0"
 					:model-value="noteFilter"
 					@update:model-value="noteFilter = $event"
-					:counts="noteCounts"
+					:counts="measurementCounts"
 					:show-resolved="sharedNotes.showResolved.value"
 					@update:show-resolved="sharedNotes.setShowResolved" />
 				<div class="measurement-list">
@@ -810,19 +813,19 @@
 							</button>
 						</div>
 						<div class="measurement-distance">
-							{{ m.formatted || (m.distance.toFixed(2) + ' units') }}
+							{{ m.formatted }}
 						</div>
 						<div class="canvas-panel-row">
 							<span>{{ t('threedviewer', 'Point 1') }}</span>
-							<span class="point-coords">({{ m.point1.x.toFixed(2) }}, {{ m.point1.y.toFixed(2) }}, {{ m.point1.z.toFixed(2) }})</span>
+							<span class="point-coords">{{ displayPoint(m.point1) }}</span>
 						</div>
 						<div v-if="m.vertex" class="canvas-panel-row">
 							<span>{{ t('threedviewer', 'Corner') }}</span>
-							<span class="point-coords">({{ m.vertex.x.toFixed(2) }}, {{ m.vertex.y.toFixed(2) }}, {{ m.vertex.z.toFixed(2) }})</span>
+							<span class="point-coords">{{ displayPoint(m.vertex) }}</span>
 						</div>
 						<div class="canvas-panel-row">
 							<span>{{ t('threedviewer', 'Point 2') }}</span>
-							<span class="point-coords">({{ m.point2.x.toFixed(2) }}, {{ m.point2.y.toFixed(2) }}, {{ m.point2.z.toFixed(2) }})</span>
+							<span class="point-coords">{{ displayPoint(m.point2) }}</span>
 						</div>
 						<NoteThread v-if="hasThread(m)"
 							:item="m"
@@ -898,10 +901,10 @@
 				<p v-else-if="!notePlacementHeld" class="canvas-panel-hint">
 					{{ t('threedviewer', 'Click the model to place a note at that point.') }}
 				</p>
-				<NoteReviewBar v-if="noteCounts.all > 0"
+				<NoteReviewBar v-if="annotationCounts.all > 0"
 					:model-value="noteFilter"
 					@update:model-value="noteFilter = $event"
-					:counts="noteCounts"
+					:counts="annotationCounts"
 					:show-resolved="sharedNotes.showResolved.value"
 					@update:show-resolved="sharedNotes.setShowResolved" />
 				<div class="annotation-list">
@@ -1023,7 +1026,7 @@
 							@input="updateAnnotationText(annotation.id, $event.target.value)">
 						<div class="canvas-panel-row">
 							<span>{{ t('threedviewer', 'Position') }}</span>
-							<span class="point-coords">({{ annotation.point.x.toFixed(2) }}, {{ annotation.point.y.toFixed(2) }}, {{ annotation.point.z.toFixed(2) }})</span>
+							<span class="point-coords">{{ displayPoint(annotation.point) }}</span>
 						</div>
 						<NoteThread v-if="hasThread(annotation)"
 							:item="annotation"
@@ -1074,6 +1077,7 @@ import CircularController from './CircularController.vue'
 import { useCamera } from '../composables/useCamera.js'
 import { useModelLoading } from '../composables/useModelLoading.js'
 import { graphicsError, isModelError } from '../utils/error-handler.js'
+import { useElementHeight } from '../composables/useElementHeight.js'
 import { useComparison, MULTI_FILE_FORMATS } from '../composables/useComparison.js'
 import { useTurntable } from '../composables/useTurntable.js'
 import { saveFolder } from '../utils/turntable.js'
@@ -1103,7 +1107,9 @@ import { changesPairName, changesSizesKey, readChangesSizes, writeChangesSizes }
 import { awaitStatusBeforeDownload, scheduleCapture } from '../thumbnails/captureFromViewer.js'
 import { measurementsFromJson, measurementsToJson } from '../utils/measurementJson.js'
 import { notesFileInModelSpace, notesFileInSceneSpace } from '../utils/notesFileSpace.js'
-import { millimetresPerUnit, millimetresPerFileUnit, defaultDisplayUnit, formatLength, changeDigits } from '../utils/sourceUnits.js'
+import { millimetresPerUnit, millimetresPerFileUnit, defaultDisplayUnit, changeDigits } from '../utils/sourceUnits.js'
+import { unitText } from '../utils/shownNames.js'
+import { displayCount, displayLength, displayNumber, displayPoint } from '../utils/displayNumber.js'
 import { usePerformance } from '../composables/usePerformance.js'
 import { useSlowModel } from '../composables/useSlowModel.js'
 import { useExport, getGeometryStats } from '../composables/useExport.js'
@@ -1211,6 +1217,9 @@ export default {
 		// Shows a toast once this viewer has gone, as another file's took its place: a change to
 		// a note may be refused after that
 		pushToast: { type: Function, default: null },
+		// A phone's width: the cards take the width, and the tools panel is a sheet along the
+		// bottom. For the layout only; the camera is the same everywhere.
+		isMobile: { type: Boolean, default: false },
 	},
 	// Declared and never sent is as misleading as sent and never declared: nine of these
 	// named toolbar actions the viewer stopped emitting long ago, and among them sat the
@@ -1261,7 +1270,16 @@ export default {
 		const aborting = ref(false)
 		const initializing = ref(true) // Show loading during initial setup
 		const animationFrameId = ref(null) // Track animation frame for cleanup
-		const showPerformanceStats = ref(!props.isMobile && typeof window !== 'undefined' && window.innerWidth > 768) // Toggle for performance stats overlay (hidden by default on mobile or small screens)
+		// The performance panel, which the frame rate in the top bar shows and hides. It starts
+		// hidden where it has no room: on a phone, and in a window too short for it and a card
+		// above it, such as a phone held sideways
+		const showPerformanceStats = ref(!props.isMobile && window.innerWidth > 768 && window.innerHeight >= 600)
+		// What stands under the row of comparison buttons, and above the performance panel,
+		// follows their heights: the buttons wrap, and the panel has rows that come and go
+		const comparisonBar = ref(null)
+		const comparisonBarHeight = useElementHeight(comparisonBar)
+		const performancePanel = ref(null)
+		const performancePanelHeight = useElementHeight(performancePanel)
 		const isInitialized = ref(false) // Guard to prevent multiple initializations
 		const cacheStats = ref({ enabled: false, count: 0, sizeMB: 0, hits: 0, misses: 0, hitRate: 0 }) // Cache statistics
 		// One-shot viewport mesh-pick mode toggled from the stats panel
@@ -1376,7 +1394,6 @@ export default {
 		watch(webxr.isSupported, (supported) => emit('vrSupportChanged', supported))
 
 		// Computed properties
-		const isMobile = computed(() => camera.isMobile.value)
 		const isLoading = computed(() => initializing.value || modelLoading.isLoading.value)
 		const hasError = computed(() => modelLoading.hasError.value)
 		const canRetry = computed(() => modelLoading.canRetry.value)
@@ -1506,7 +1523,7 @@ export default {
 				}
 				const width = container.value.clientWidth || container.value.offsetWidth || 800
 				const height = container.value.clientHeight || container.value.offsetHeight || 600
-				camera.initCamera(width, height, isMobile.value)
+				camera.initCamera(width, height)
 
 				// Setup controls
 				await camera.setupControls(renderer.value)
@@ -1576,7 +1593,8 @@ export default {
 					try {
 						await loadModel(props.fileId)
 					} catch (error) {
-						// Don't show demo scene - the error box says why, over an empty scene
+						// Reported by loadModel, and the error box says why. The demo scene behind it
+						// would pass for the file
 						if (error.name !== 'AbortError' && !unmounted) {
 							logger.warn('ThreeViewer', 'Failed to load initial model', error)
 						}
@@ -2719,7 +2737,7 @@ export default {
 			const width = container.value.clientWidth
 			const height = container.value.clientHeight
 
-			camera.onWindowResize(width, height)
+			camera.onWindowResize(width, height, props.isMobile)
 
 			// Update renderer size
 			// We allow setSize to update the style to keep DOM and internal size in sync
@@ -2819,8 +2837,9 @@ export default {
 			isPickingMesh.value = !isPickingMesh.value
 		}
 
+		// Its row is a toggle: pressed again, it shows all the meshes
 		const selectStatsMesh = (uuid) => {
-			modelStatsComposable.selectMesh(uuid)
+			modelStatsComposable.selectMesh(modelStatsComposable.selectedMeshUuid.value === uuid ? null : uuid)
 		}
 
 		const clearStatsMeshSelection = () => {
@@ -3299,8 +3318,9 @@ export default {
 		// any saved note to someone who may reply to it
 		const hasThread = (note) => isSharedNote(note) && (notesCanEdit.value || isResolved(note) || (note.meta?.replies?.length ?? 0) > 0)
 
-		// What each choice of the notes list's filter would show
-		const noteCounts = computed(() => countByState([...annotation.annotations.value, ...measurement.measurements.value]))
+		// What each choice of the notes list's filter would show, in the list it is over
+		const annotationCounts = computed(() => countByState(annotation.annotations.value))
+		const measurementCounts = computed(() => countByState(measurement.measurements.value))
 		const noteMatches = (note) => matchesFilter(note, noteFilter.value)
 
 		// A note nobody can change shows its text with the people it mentions by name
@@ -3457,6 +3477,24 @@ export default {
 		// Which way is up in the files made for printing: as chosen in Print check for this file
 		const exportUp = computed(() => printCheck.value?.chosenUp.value ?? 'y')
 		watch(exportUp, (up) => emit('exportUpChanged', up), { immediate: true })
+		// On a phone every card is at the same place. The statistics lie over all the others and
+		// Print check over the measurements and annotations, so a tool that starts puts away
+		// what would hide its own card
+		watch([measurement.isActive, annotation.isActive, comparison.comparisonMode, printCheckActive], (now, before) => {
+			const starts = now.map((active, tool) => active && !before[tool])
+			if (props.isMobile && starts.includes(true) && modelStatsComposable.showStats.value) {
+				modelStatsComposable.toggleStatsPanel()
+			}
+			if (props.isMobile && (starts[0] || starts[1])) {
+				printCheck.value?.close()
+			}
+		})
+		// and the comparison's table waits behind its Diff button, so the two models are seen first
+		watch(comparison.diffStats, (stats, before) => {
+			if (props.isMobile && stats && !before) {
+				comparison.dismissDiffOverlay()
+			}
+		})
 		// Comparing and print-checking at once would measure two models as one
 		watch(() => comparison.comparisonMode.value, (comparing) => {
 			if (comparing) {
@@ -3932,12 +3970,12 @@ export default {
 		const formatStatNumber = (value) => {
 			if (value == null || !isFinite(value)) return '0'
 			const abs = Math.abs(value)
-			if (abs === 0) return '0.00'
-			if (abs >= 1e6) return value.toExponential(2)
-			if (abs >= 1000) return value.toLocaleString(undefined, { maximumFractionDigits: 1 })
+			if (abs === 0) return displayNumber('0.00')
+			if (abs >= 1e6) return displayNumber(value.toExponential(2))
+			if (abs >= 1000) return displayCount(value, 1)
 			// Two decimals, or as many as three significant figures need: 0.05 m is
 			// 0.0500, not 0.05, and 0.0004 m is 0.000400
-			return formatLength(value, 2)
+			return displayLength(value, 2)
 		}
 
 		/**
@@ -3949,7 +3987,7 @@ export default {
 			if (value == null || !isFinite(value)) return '—'
 			if (value === 0) return '0'
 			const sign = value > 0 ? '+' : ''
-			return `${sign}${value.toLocaleString()}`
+			return `${sign}${displayCount(value)}`
 		}
 
 		/**
@@ -3959,10 +3997,12 @@ export default {
 		 */
 		const formatDeltaFloat = (value) => {
 			if (value == null || !isFinite(value)) return '—'
-			if (Math.abs(value) < 0.005) return '0.00'
+			if (Math.abs(value) < 0.005) return displayNumber('0.00')
 			const sign = value > 0 ? '+' : ''
-			return `${sign}${value.toFixed(2)}`
+			return `${sign}${displayNumber(value.toFixed(2))}`
 		}
+
+		const statsUnitSuffix = computed(() => unitText(modelStatsComposable.unitConfig.value))
 
 		/**
 		 * A comparison length, kept in millimetres, in the stats panel's display unit;
@@ -3989,12 +4029,11 @@ export default {
 			const value = diffLength(millimetres)
 			const size = Math.abs(value)
 			const sign = signed && size > 0 ? (value > 0 ? '+' : '−') : ''
-			return `${sign}${changeDigits(size)} ${modelStatsComposable.unitConfig.value.suffix}`
+			return `${sign}${displayNumber(changeDigits(size))} ${statsUnitSuffix.value}`
 		}
 
 		// The key's size field reads and writes the panel's unit
 		const changesPerMillimetre = computed(() => diffLength(1))
-		const changesUnitSuffix = computed(() => modelStatsComposable.unitConfig.value.suffix)
 
 		/**
 		 * Pick a CSS class for the diff column based on delta sign.
@@ -4115,6 +4154,33 @@ export default {
 		}
 
 		/**
+		 * Read the picture as it is without a phone's open tools panel, which has the canvas in
+		 * the height above it. All of it happens before the page is next drawn, so nothing moves.
+		 *
+		 * @template T
+		 * @param {function(): T} capture - Reads the canvas before it returns
+		 * @return {T} What `capture` returned
+		 */
+		const withoutToolsSheet = (capture) => {
+			const sheet = 'tools-sheet-open'
+			if (!container.value?.classList.contains(sheet)) {
+				return capture()
+			}
+			const draw = () => {
+				onWindowResize()
+				camera.render(renderer.value, scene.value)
+			}
+			container.value.classList.remove(sheet)
+			try {
+				draw()
+				return capture()
+			} finally {
+				container.value.classList.add(sheet)
+				draw()
+			}
+		}
+
+		/**
 		 * Handle screenshot capture
 		 * @param {object} options - Screenshot options
 		 */
@@ -4151,7 +4217,7 @@ export default {
 				}
 
 				// Capture and download screenshot
-				await screenshot.captureAndDownload(renderer.value, screenshotOptions)
+				await withoutToolsSheet(() => screenshot.captureAndDownload(renderer.value, screenshotOptions))
 
 				logger.info('ThreeViewer', 'Screenshot captured successfully', {
 					filename: screenshotOptions.filename,
@@ -4272,7 +4338,7 @@ export default {
 					emit('push-toast', {
 						type: 'warning',
 						title: t('threedviewer', 'Large Model'),
-						message: t('threedviewer', '{count}M triangles — export may take a while', { count: (stats.triangles / 1_000_000).toFixed(1) }),
+						message: t('threedviewer', '{count}M triangles — export may take a while', { count: displayNumber((stats.triangles / 1_000_000).toFixed(1)) }),
 					})
 				} else if (stats.triangles > 500_000) {
 					emit('push-toast', {
@@ -5832,6 +5898,7 @@ export default {
 				modelRoot.value = null
 				modelSourceFiles.value = null
 			}
+			comparison.originalReplaced()
 			partsApi.value?.clear()
 			partsRoot = null
 			scadDesign.describe(null)
@@ -6159,7 +6226,6 @@ export default {
 			initializing,
 
 			// Computed
-			isMobile,
 			isLoading,
 			hasError,
 			canRetry,
@@ -6229,6 +6295,8 @@ export default {
 			onTurntableSaveFailed,
 			onTurntableRecordFailed,
 			overlayActive: comparison.overlayActive,
+			originalShown: comparison.originalShown,
+			comparisonShown: comparison.comparisonShown,
 			versionPicker,
 			startVersionComparison,
 			onVersionPicked,
@@ -6240,7 +6308,6 @@ export default {
 			changesHoverMm,
 			changesToleranceMm,
 			changesPerMillimetre,
-			changesUnitSuffix,
 			setChangesTolerance,
 			changesFarMm,
 			setChangesFar,
@@ -6263,6 +6330,10 @@ export default {
 			performanceModeLabel,
 			currentPixelRatio: performance.currentPixelRatio,
 			showPerformanceStats,
+			comparisonBar,
+			comparisonBarHeight,
+			performancePanel,
+			performancePanelHeight,
 			cacheStats,
 
 			// Animation
@@ -6310,7 +6381,7 @@ export default {
 			showModelStats: modelStatsComposable.showStats,
 			statsCurrentUnit: modelStatsComposable.currentUnit,
 			statsAvailableUnits: computed(() => modelStatsComposable.getAvailableUnits()),
-			statsUnitConfig: modelStatsComposable.unitConfig,
+			statsUnitSuffix,
 			statsLengthScale: modelStatsComposable.lengthScale,
 			statsAreaScale: modelStatsComposable.areaScale,
 			statsVolumeScale: modelStatsComposable.volumeScale,
@@ -6357,7 +6428,8 @@ export default {
 			isHighlightedNote,
 			hasThread,
 			noteFilter,
-			noteCounts,
+			annotationCounts,
+			measurementCounts,
 			noteMatches,
 			annotationFieldValue,
 			expandMentions,
@@ -6394,6 +6466,9 @@ export default {
 			toggleStatsMeshPick,
 			copyMeasurementReport,
 			formatStatNumber,
+			displayCount,
+			displayNumber,
+			displayPoint,
 			formatDeltaInt,
 			formatDeltaFloat,
 			diffLength,
@@ -6440,6 +6515,20 @@ export default {
 	height: 100%;
 	min-height: 400px; /* Ensure minimum height for proper canvas sizing */
 	overflow: hidden;
+}
+
+/* The model above the tools panel, in the height that leaves, less the panel's round corners */
+.three-viewer.tools-sheet-open {
+	height: calc(100% - var(--tdv-tools-sheet-height) + var(--tdv-radius-dialog));
+	min-height: 0;
+}
+
+/* Shorter than that minimum, a phone held sideways would have the end of every card off
+   the screen, and nowhere to scroll from but the canvas, which turns the model instead */
+@media (height <= 500px) {
+	.three-viewer {
+		min-height: 240px;
+	}
 }
 
 /* Ensure canvas always fills container */
@@ -6607,13 +6696,15 @@ export default {
  */
 .model-stats-overlay {
 	position: absolute;
-	top: 80px;
+	top: calc(var(--tdv-topbar-height) + 24px);
 	inset-inline-start: 20px;
 	z-index: 300;
 	display: flex;
 	flex-direction: column;
-	width: 320px;
-	max-height: 600px;
+	width: min(320px, calc(100% - 40px));
+
+	/* Never past the end of the viewer, where its last rows could not be scrolled to */
+	max-height: min(600px, calc(100% - var(--tdv-topbar-height) - 44px));
 }
 
 .stats-panel-header {
@@ -6821,13 +6912,14 @@ export default {
  * One chip, three foregrounds — the same treatment the HUD gives a live value, for the
  * same reason: the state is in the word, and a filled panel-status chip on this surface is
  * a bright block that draws the eye to whichever badge happens to be showing rather than
- * to the one that says something is wrong.
+ * to the one that says something is wrong. Outlined, as the status colours are picked for
+ * the panel's own surface.
  */
 .stats-badge {
 	display: inline-block;
-	padding: 4px 8px;
+	padding: 3px 7px;
+	border: 1px solid var(--tdv-hud-border);
 	border-radius: 4px;
-	background: var(--tdv-hud-chip-bg);
 	font-size: 12px;
 	font-weight: 500;
 	cursor: default;
@@ -6867,7 +6959,7 @@ export default {
 .stats-link-btn.stats-link-btn {
 	background: transparent;
 	border: none;
-	color: #90caf9;
+	color: var(--tdv-hud-accent-text);
 	font-size: 12px;
 	cursor: pointer;
 	padding: 0;
@@ -6878,7 +6970,7 @@ export default {
 .stats-link-btn.stats-link-btn:focus,
 .stats-link-btn.stats-link-btn:focus-visible {
 	background: transparent;
-	color: #bbdefb;
+	color: var(--tdv-hud-text);
 }
 
 /* Nextcloud's pressed rule carries enough `:not()`s to outscore the doubled class, and a
@@ -6886,7 +6978,7 @@ export default {
    the page's pressed colours for as long as it holds focus. */
 .stats-link-btn.stats-link-btn:active {
 	background: transparent !important;
-	color: #bbdefb !important;
+	color: var(--tdv-hud-text) !important;
 }
 
 .per-mesh-panel {
@@ -6912,26 +7004,52 @@ export default {
 	gap: 4px;
 }
 
-.per-mesh-item {
+/* Doubled, like the panel's other buttons; the margin comes from a Nextcloud rule that
+   outranks that too. */
+.per-mesh-item.per-mesh-item {
 	display: grid;
 	grid-template-columns: 1fr auto auto;
 	column-gap: 8px;
 	align-items: center;
+	width: 100%;
+	min-height: 0;
+	margin: 0 !important;
 	padding: 6px 8px;
+	border: none;
 	background: var(--tdv-hud-sunken-bg);
 	border-radius: 4px;
 	font-size: 12px;
+	font-weight: normal;
+	text-align: start;
 	cursor: pointer;
 	transition: background-color 0.15s ease;
 }
 
-.per-mesh-item:hover {
+.per-mesh-item.per-mesh-item:hover,
+.per-mesh-item.per-mesh-item:focus {
 	background: var(--tdv-hud-hover-bg);
 }
 
-.per-mesh-item.is-selected {
+.per-mesh-item.per-mesh-item:active {
+	background: var(--tdv-hud-hover-bg) !important;
+}
+
+.per-mesh-item.per-mesh-item.is-selected {
 	background: rgb(33 150 243 / 28%);
 	outline: 1px solid rgb(33 150 243 / 55%);
+}
+
+/* After the picked row's outline, which it replaces, and inside the row: the list scrolls,
+   and would cut a ring drawn around it */
+.per-mesh-item.per-mesh-item:focus-visible {
+	outline: 2px solid var(--tdv-hud-text);
+	outline-offset: -2px;
+}
+
+.per-mesh-item:hover .per-mesh-meta,
+.per-mesh-item:focus .per-mesh-meta,
+.per-mesh-item.is-selected .per-mesh-meta {
+	color: var(--tdv-hud-text);
 }
 
 .per-mesh-name {
@@ -7001,11 +7119,15 @@ export default {
 }
 
 /* Mobile adjustments for stats panel */
+
+/* Over the comparison and Print check, which are at the same place on a phone. Part of the
+   model stays in sight, to pick a mesh on. */
 .model-stats-overlay.mobile {
-	top: 60px;
+	top: calc(var(--tdv-topbar-height) + 10px);
 	inset-inline: 10px;
+	z-index: 310;
 	width: auto;
-	max-height: 500px;
+	max-height: min(60%, calc(100% - var(--tdv-topbar-height) - 20px));
 }
 
 .model-stats-overlay.mobile .stats-panel-header {
@@ -7187,9 +7309,7 @@ export default {
 	position: absolute;
 	top: 60px; /* Position below main toolbar */
 	inset-inline-end: 8px;
-	z-index: 10;
-	background: rgb(0 0 0 / 45%);
-	backdrop-filter: blur(8px);
+	z-index: 160; /* Over the 3D controller, which is in this corner right to left */
 	padding: 6px 8px;
 	border-radius: 8px;
 	display: flex;
@@ -7197,15 +7317,22 @@ export default {
 	gap: 6px;
 	align-items: center;
 	transition: all 0.3s ease;
-	border: 1px solid rgb(255 255 255 / 10%);
+	border: 1px solid var(--tdv-hud-border);
 	box-shadow: 0 4px 12px rgb(0 0 0 / 15%);
+	max-width: calc(100% - 16px);
+}
+
+/* Beside the tools panel while it is open: it is where Compare is started. The buttons wrap
+   before they reach the 3D controller, which starts in the other corner. */
+.comparison-controls.is-offset {
+	inset-inline-end: 352px;
+	max-width: max(190px, calc(100% - 352px - 262px));
 }
 
 .comparison-loading {
 	flex-direction: row;
 	gap: 8px;
-	max-width: 320px;
-	color: #fff;
+	max-width: min(320px, calc(100% - 16px));
 	font-size: 12px;
 }
 
@@ -7229,19 +7356,36 @@ export default {
 
 .comparison-diff-overlay {
 	position: absolute;
-	top: 110px; /* Sit just below comparison-controls */
+
+	/* Just below comparison-controls, however many rows its buttons take */
+	--diff-top: calc(64px + var(--comparison-bar-height, 46px));
+
+	top: var(--diff-top);
 	inset-inline-end: 8px;
-	z-index: 10;
-	background: rgb(0 0 0 / 55%);
-	backdrop-filter: blur(8px);
-	color: #fff;
+	z-index: 160;
 	padding: 8px 10px 10px;
 	border-radius: 8px;
-	border: 1px solid rgb(255 255 255 / 10%);
+	border: 1px solid var(--tdv-hud-border);
 	box-shadow: 0 4px 12px rgb(0 0 0 / 25%);
 	min-width: 250px;
 	max-width: 320px;
+	max-height: calc(100% - var(--diff-top) - 8px);
+	overflow-y: auto;
 	font-size: 11px;
+	display: flex;
+	flex-direction: column;
+
+	/* The compared model's colour, against the panel's surface in either theme; the open
+	   model's is the accent */
+	--diff-comparison: #ffc78f;
+}
+
+.theme--dark .comparison-diff-overlay {
+	--diff-comparison: #8a3d00;
+}
+
+.comparison-diff-overlay > * {
+	flex-shrink: 0;
 }
 
 /* Beside the tools panel while it is open, as the measurement panel is: under it, the
@@ -7264,7 +7408,7 @@ export default {
 
 .comparison-diff-overlay .diff-close-btn {
 	background: transparent;
-	color: #fff;
+	color: var(--tdv-hud-text);
 	border: none;
 	font-size: 18px;
 	line-height: 1;
@@ -7275,7 +7419,7 @@ export default {
 }
 
 .comparison-diff-overlay .diff-close-btn:hover {
-	background: rgb(255 255 255 / 12%);
+	background: var(--tdv-hud-hover-bg);
 }
 
 .comparison-diff-overlay .diff-labels {
@@ -7283,7 +7427,6 @@ export default {
 	align-items: center;
 	gap: 6px;
 	font-size: 10px;
-	opacity: 0.85;
 	margin-bottom: 6px;
 	flex-wrap: nowrap;
 }
@@ -7297,23 +7440,23 @@ export default {
 }
 
 .comparison-diff-overlay .diff-label-orig {
-	color: #8fd6ff;
+	color: var(--tdv-hud-accent-text);
 }
 
 .comparison-diff-overlay .diff-label-comp {
-	color: #ffc78f;
+	color: var(--diff-comparison);
 	text-align: end;
 }
 
 .comparison-diff-overlay .diff-label-vs {
 	flex: 0 0 auto;
-	opacity: 0.6;
+	color: var(--tdv-hud-text-secondary);
 }
 
 .comparison-diff-overlay .diff-aligned {
 	margin: 6px 0 0;
 	font-size: 11px;
-	opacity: 0.85;
+	color: var(--tdv-hud-text-secondary);
 }
 
 .comparison-diff-overlay .diff-aligned-action {
@@ -7339,40 +7482,39 @@ export default {
 .comparison-diff-overlay .diff-table th:first-child,
 .comparison-diff-overlay .diff-table td:first-child {
 	text-align: start;
-	opacity: 0.85;
+	color: var(--tdv-hud-text-secondary);
 }
 
 .comparison-diff-overlay .diff-table thead th {
 	font-weight: 600;
 	font-size: 10px;
-	opacity: 0.7;
-	border-bottom: 1px solid rgb(255 255 255 / 12%);
+	border-bottom: 1px solid var(--tdv-hud-border);
 }
 
 .comparison-diff-overlay .diff-table tbody tr + tr td {
-	border-top: 1px solid rgb(255 255 255 / 6%);
+	border-top: 1px solid var(--tdv-hud-sunken-bg);
 }
 
 .comparison-diff-overlay .diff-col-orig {
-	color: #8fd6ff;
+	color: var(--tdv-hud-accent-text);
 }
 
 .comparison-diff-overlay .diff-col-comp {
-	color: #ffc78f;
+	color: var(--diff-comparison);
 }
 
 .comparison-diff-overlay .diff-col-delta.delta-pos {
-	color: #7fdc7f;
+	color: var(--tdv-hud-success);
 	font-weight: 600;
 }
 
 .comparison-diff-overlay .diff-col-delta.delta-neg {
-	color: #ff8a80;
+	color: var(--tdv-hud-error);
 	font-weight: 600;
 }
 
 .comparison-diff-overlay .diff-col-delta.delta-zero {
-	opacity: 0.6;
+	color: var(--tdv-hud-text-secondary);
 }
 
 .comparison-diff-overlay.mobile {
@@ -7381,15 +7523,31 @@ export default {
 	inset-inline: 8px;
 	min-width: 0;
 	max-width: none;
+	max-height: min(40%, calc(100% - var(--tdv-topbar-height) - var(--comparison-bar-height, 46px) - 16px));
 }
 
+/* Where the card is too short for both, the key to the colours comes before the table: it is
+   what Changes was pressed for */
+.comparison-diff-overlay.mobile .diff-table,
+.comparison-diff-overlay.mobile .diff-aligned {
+	order: 1;
+}
+
+@media (height <= 500px) {
+	.comparison-diff-overlay .diff-table,
+	.comparison-diff-overlay .diff-aligned {
+		order: 1;
+	}
+}
+
+/* Outlined, and filled while what it turns on is on */
 .comparison-btn.comparison-btn {
 	font-size: 11px;
 	line-height: 1;
 	padding: 6px 8px;
-	background: var(--tdv-color-primary);
-	color: #fff;
-	border: none;
+	background: transparent;
+	color: var(--tdv-hud-text);
+	border: 1px solid var(--tdv-hud-text-secondary);
 	border-radius: 6px;
 	cursor: pointer;
 	display: flex;
@@ -7399,9 +7557,14 @@ export default {
 	touch-action: manipulation;
 	min-height: 32px;
 	font-weight: 500;
-	box-shadow: 0 2px 4px rgb(0 0 0 / 10%);
 	position: relative;
 	overflow: hidden;
+}
+
+.comparison-btn.comparison-btn[aria-pressed="true"] {
+	background: var(--tdv-color-primary);
+	color: var(--tdv-color-on-primary);
+	border-color: var(--tdv-color-primary);
 }
 
 .comparison-btn.comparison-btn::before {
@@ -7419,14 +7582,30 @@ export default {
 	inset-inline-start: 100%;
 }
 
-.comparison-btn.comparison-btn:hover {
+.comparison-btn.comparison-btn:hover,
+.comparison-btn.comparison-btn:focus {
+	background: var(--tdv-hud-hover-bg);
+	color: var(--tdv-hud-text);
+}
+
+.comparison-btn.comparison-btn[aria-pressed="true"]:hover,
+.comparison-btn.comparison-btn[aria-pressed="true"]:focus {
 	background: var(--tdv-color-primary-hover);
+	color: var(--tdv-color-on-primary);
+}
+
+.comparison-btn.comparison-btn:hover {
 	transform: translateY(-1px);
 }
 
-.comparison-btn.comparison-btn:focus-visible {
-	outline: 2px solid var(--tdv-color-on-primary);
-	outline-offset: 2px;
+.comparison-btn.comparison-btn:active {
+	background: var(--tdv-hud-hover-bg) !important;
+	color: var(--tdv-hud-text) !important;
+}
+
+.comparison-btn.comparison-btn[aria-pressed="true"]:active {
+	background: var(--tdv-color-primary-hover) !important;
+	color: var(--tdv-color-on-primary) !important;
 }
 
 .btn-icon {
@@ -7439,77 +7618,16 @@ export default {
 	white-space: nowrap;
 }
 
-/* Mobile-specific styles for comparison controls */
+/* On a phone: across the screen under the bar, wrapping, with buttons a thumb can press.
+   They keep their words, as two of them have the same icon. */
 .comparison-controls.mobile {
-	top: 50px; /* Adjust for mobile toolbar height */
+	top: calc(var(--tdv-topbar-height) + 4px);
 	inset-inline: 4px;
-	flex-direction: row;
-	justify-content: space-between;
-	padding: 6px 8px;
-	border-radius: 8px;
-}
-
-.comparison-controls.mobile .comparison-buttons {
-	flex: 1;
-	justify-content: flex-start;
+	max-width: none;
 }
 
 .comparison-controls.mobile .comparison-btn {
-	font-size: 10px;
-	padding: 6px 8px;
-	min-height: 44px; /* iOS recommended touch target size */
-	border-radius: 6px;
-}
-
-.comparison-controls.mobile .btn-icon {
-	font-size: 14px;
-}
-
-.comparison-controls.mobile .btn-text {
-	font-size: 9px;
-}
-
-/* Landscape mobile optimization */
-@media (width <= 768px) and (orientation: landscape) {
-	.comparison-controls.mobile {
-		top: 40px;
-		inset-inline: 2px;
-		padding: 4px 6px;
-	}
-
-	.comparison-controls.mobile .comparison-btn {
-		padding: 4px 6px;
-		min-height: 36px;
-	}
-}
-
-/* Very small screens */
-@media (width <= 480px) {
-	.comparison-controls.mobile .btn-text {
-		display: none; /* Hide text on very small screens, show only icons */
-	}
-
-	.comparison-controls.mobile .comparison-btn {
-		padding: 8px;
-		min-width: 44px;
-		justify-content: center;
-	}
-}
-
-/* Dark theme support for comparison controls */
-.theme--dark .comparison-controls {
-	background: rgb(30 30 30 / 80%);
-	border-color: rgb(255 255 255 / 20%);
-	box-shadow: 0 4px 12px rgb(0 0 0 / 30%);
-}
-
-.theme--dark .comparison-btn {
-	background: var(--tdv-color-primary);
-	color: var(--tdv-color-on-primary);
-}
-
-.theme--dark .comparison-btn:hover {
-	background: var(--tdv-color-primary-hover);
+	min-height: 44px;
 }
 
 /* Accessibility improvements for comparison controls */
@@ -7526,7 +7644,7 @@ export default {
 	}
 
 	.comparison-controls {
-		border: 2px solid rgb(255 255 255 / 50%);
+		border: 2px solid var(--tdv-hud-text-secondary);
 	}
 }
 
@@ -7542,46 +7660,6 @@ export default {
 
 	.comparison-controls {
 		transition: none;
-	}
-}
-
-.mobile-hints {
-	position: absolute;
-	bottom: 20px;
-	inset-inline: 20px;
-	display: flex;
-	justify-content: space-around;
-	z-index: 100;
-}
-
-.hint-item {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 5px;
-	color: white;
-	background: rgb(0 0 0 / 70%);
-	padding: 10px;
-	border-radius: 5px;
-}
-
-.hint-icon {
-	font-size: 20px;
-}
-
-.hint-text {
-	font-size: 12px;
-}
-
-@media (width <= 768px) {
-.mobile-hints {
-		flex-direction: column;
-		gap: 10px;
-	}
-
-	.hint-item {
-		flex-direction: row;
-		justify-content: center;
 	}
 }
 
@@ -7857,8 +7935,10 @@ export default {
 	font-weight: var(--tdv-font-weight-bold);
 }
 
-/* Distance or angle: the panel is narrow, so the two halves share its width. */
+/* Distance or angle: the panel is narrow, so the two halves share its width. It clips its
+   corners, so a list longer than the panel would press it flat rather than scroll. */
 .measurement-mode {
+	flex-shrink: 0;
 	width: 100%;
 }
 
@@ -7890,11 +7970,12 @@ export default {
 	border-color: var(--tdv-hud-text);
 }
 
+/* Outlined rather than filled: the status colours are picked for the panel's own surface */
 .annotation-sync-pill {
 	display: inline-flex;
 	align-items: center;
-	padding: 2px 9px;
-	background: var(--tdv-hud-chip-bg);
+	padding: 1px 8px;
+	border: 1px solid var(--tdv-hud-border);
 	border-radius: 10px;
 	color: var(--tdv-hud-text);
 	font-size: 11px;
@@ -7922,7 +8003,7 @@ export default {
 		top: calc(var(--tdv-topbar-height) + 10px);
 		inset-inline: 10px;
 		width: auto;
-		max-height: 300px;
+		max-height: min(300px, calc(100% - var(--tdv-topbar-height) - 20px));
 	}
 
 	.canvas-panel-content {

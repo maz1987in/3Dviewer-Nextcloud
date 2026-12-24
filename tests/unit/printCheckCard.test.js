@@ -8,13 +8,14 @@ const printers = require('../../src/printCheck/printers.js')
 const formatDuration = require('../../src/printCheck/formatDuration.js')
 const repairText = require('../../src/printCheck/repairText.js')
 
-jest.mock('@nextcloud/l10n', () => ({ translate: (_app, text, vars = {}) => text.replace(/{(\w+)}/g, (_, k) => String(vars[k])) }), { virtual: true })
+jest.mock('@nextcloud/l10n', () => ({ getCanonicalLocale: () => 'en', translate: (_app, text, vars = {}) => text.replace(/{(\w+)}/g, (_, k) => String(vars[k])) }), { virtual: true })
 
 const MODULES = {
 	'./ViewerIcon.vue': { default: { name: 'ViewerIcon', props: ['name', 'size'], template: '<i />' } },
 	'../printCheck/printers.js': printers,
 	'../printCheck/formatDuration.js': formatDuration,
 	'../printCheck/repairText.js': repairText,
+	'../utils/displayNumber.js': require('../../src/utils/displayNumber.js'),
 	'./FileUnitControl.vue': { default: { name: 'FileUnitControl', props: ['unit', 'controlId', 'selectClass'], emits: ['set'], template: '<div class="file-unit-stub" :data-key="unit.key" @click="$emit(\'set\', \'in\')" />' } },
 }
 

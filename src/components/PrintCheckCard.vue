@@ -362,10 +362,10 @@
 						<div aria-live="polite">
 							<template v-if="state.thickness.state === 'done'">
 								<ul class="print-check-legend">
-									<li><span class="print-check-swatch print-check-swatch--thin" aria-hidden="true" />{{ t('threedviewer', 'Thinner than {min} mm', { min: state.settings.minThickness }) }}</li>
+									<li><span class="print-check-swatch print-check-swatch--thin" aria-hidden="true" />{{ t('threedviewer', 'Thinner than {min} mm', { min: displayNumber(state.settings.minThickness) }) }}</li>
 									<li><span class="print-check-swatch print-check-swatch--near" aria-hidden="true" />{{ t('threedviewer', 'Under {near} mm', { near: round(state.settings.minThickness * NEAR_THIN_FACTOR, 2) }) }}</li>
 								</ul>
-								<p>{{ t('threedviewer', '{percent} % of the surface is thinner than {min} mm', { percent: Math.round(state.thickness.share * 100), min: state.settings.minThickness }) }}</p>
+								<p>{{ t('threedviewer', '{percent} % of the surface is thinner than {min} mm', { percent: Math.round(state.thickness.share * 100), min: displayNumber(state.settings.minThickness) }) }}</p>
 								<p v-if="state.thickness.sampled" class="tdv-secondary">
 									{{ t('threedviewer', 'Checked a sample of points on this large model') }}
 								</p>
@@ -395,6 +395,7 @@ import ViewerIcon from './ViewerIcon.vue'
 import FileUnitControl from './FileUnitControl.vue'
 import { PRINTERS, MATERIALS, OVERHANG_ANGLE_RANGE, NEAR_THIN_FACTOR } from '../printCheck/printers.js'
 import { formatDuration } from '../printCheck/formatDuration.js'
+import { displayNumber } from '../utils/displayNumber.js'
 import { problemLines, repeatedVerticesNote, doneLines, leftLines } from '../printCheck/repairText.js'
 
 export default {
@@ -533,6 +534,7 @@ export default {
 		},
 
 		formatDuration,
+		displayNumber,
 		saveRepaired() {
 			if (!this.state.repair.busy) {
 				this.$emit('repair', 'save', this.repairFormat)
@@ -551,7 +553,7 @@ export default {
 		 * @return {string} It rounded, without trailing zeros: 80, 12.4
 		 */
 		round(value, decimals) {
-			return String(Number(value.toFixed(decimals)))
+			return displayNumber(Number(value.toFixed(decimals)))
 		},
 
 		/**
@@ -560,7 +562,7 @@ export default {
 		 * @return {string} It rounded, trailing zeros kept: 1.0
 		 */
 		fixed(value, decimals) {
-			return value.toFixed(decimals)
+			return displayNumber(value.toFixed(decimals))
 		},
 	},
 }
@@ -576,21 +578,34 @@ export default {
  */
 .print-check-card {
 	position: absolute;
-	top: 80px;
+	top: calc(var(--tdv-topbar-height) + 24px);
 	inset-inline-start: 20px;
 	z-index: 300;
 	display: flex;
 	flex-direction: column;
-	width: 320px;
-
-	/* Ends above the performance HUD in the bottom corner, which is drawn over it: the
-	   card scrolls instead of putting its last controls under the HUD */
-	max-height: calc(100% - 300px);
+	width: min(320px, calc(100% - 40px));
+	max-height: calc(100% - var(--tdv-topbar-height) - 44px);
 	min-height: 160px;
+}
+
+/* Ends above the performance HUD in the bottom corner, which is drawn over it: the card
+   scrolls instead of putting its last controls under the HUD. 60px is its own distance from
+   the bar, the HUD's from the bottom, and a gap. */
+.print-check-card.above-performance {
+	max-height: calc(100% - var(--tdv-topbar-height) - 60px - var(--performance-panel-height));
 }
 
 .print-check-card.beside-stats {
 	inset-inline-start: 360px;
+	max-height: calc(100% - var(--tdv-topbar-height) - 44px);
+}
+
+/* Across a phone's width, with part of the model in sight below: it is what is coloured */
+.print-check-card.mobile {
+	top: calc(var(--tdv-topbar-height) + 10px);
+	inset-inline: 10px;
+	width: auto;
+	max-height: 60%;
 }
 
 .print-check-header {
@@ -633,7 +648,6 @@ export default {
 	color: var(--tdv-hud-text);
 }
 
-.print-check-body .tdv-secondary,
 .print-check-body .tdv-section-label {
 	color: var(--tdv-hud-text-secondary);
 }

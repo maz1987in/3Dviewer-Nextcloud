@@ -10,6 +10,7 @@ import { logger } from '../utils/logger.js'
 import { getBoundingInfo } from '../utils/three-utils.js'
 import { VIEWER_CONFIG } from '../config/viewer-config.js'
 import { displayLengthFactor, formatLength } from '../utils/sourceUnits.js'
+import { unitName, unitText } from '../utils/shownNames.js'
 import { withPartsTogether } from '../utils/viewerTransforms.js'
 import { computeMeshStats, getGeometryStats, getMaterials, getTextures, isNotMeasured, measuredBox } from '../utils/modelMeasures.js'
 
@@ -396,8 +397,8 @@ export function useModelStats() {
 	const getAvailableUnits = () => {
 		return Object.entries(UNIT_SCALES).map(([key, config]) => ({
 			value: key,
-			label: config.label,
-			suffix: config.suffix,
+			label: unitName(key),
+			suffix: unitText(config),
 		}))
 	}
 

@@ -14,7 +14,19 @@ import { Vector3 } from 'three'
 const FACING_MARGIN = 1.08
 
 /** The same in the full viewer, whose toolbar covers the top of the view. */
-export const TOOLBAR_MARGIN = 1.22
+const TOOLBAR_MARGIN = 1.22
+
+/** The height that toolbar covers, with a little room under it, in CSS pixels. */
+const BAR = 62
+
+/**
+ * The same for a canvas of a certain height. The toolbar covers more of a short one, such as
+ * the one above a phone's tools panel, up to where the drawing has half of it.
+ *
+ * @param {number} height - The canvas's height in CSS pixels
+ * @return {number} See `facingHeight`
+ */
+export const toolbarMargin = (height) => Math.max(TOOLBAR_MARGIN, 1 / Math.max(0.5, 1 - 2 * BAR / height))
 
 /**
  * @param {THREE.Vector3} size - A drawing's size

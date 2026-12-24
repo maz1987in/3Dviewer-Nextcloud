@@ -8,11 +8,6 @@
 	-->
 	<Teleport to="body">
 		<div class="slide-out-panel-wrapper">
-			<!-- Backdrop (mobile only) -->
-			<div v-if="isOpen && isMobile"
-				class="panel-backdrop"
-				@click="closePanel" />
-
 			<!-- Slide-Out Panel -->
 			<transition name="slide-panel">
 				<div v-if="isOpen"
@@ -671,7 +666,7 @@
 										</button>
 									</div>
 									<div class="timeline-time">
-										{{ animationCurrentTime.toFixed(2) }}s / {{ animationDuration.toFixed(2) }}s
+										{{ displayNumber(animationCurrentTime.toFixed(2)) }}s / {{ displayNumber(animationDuration.toFixed(2)) }}s
 									</div>
 								</div>
 							</div>
@@ -896,7 +891,7 @@
 									<div class="cache-info">
 										<div class="cache-stat-row">
 											<span class="cache-stat-label">{{ t('threedviewer', 'Size') }}:</span>
-											<span class="cache-stat-value">{{ cacheStats.sizeMB.toFixed(1) }} MB</span>
+											<span class="cache-stat-value">{{ displayNumber(cacheStats.sizeMB.toFixed(1)) }} MB</span>
 										</div>
 										<div class="cache-stat-row">
 											<span class="cache-stat-label">{{ t('threedviewer', 'Files') }}:</span>
@@ -905,7 +900,7 @@
 										<div v-if="cacheStats.hits + cacheStats.misses > 0" class="cache-stat-row">
 											<span class="cache-stat-label">{{ t('threedviewer', 'Hit Rate') }}:</span>
 											<span class="cache-stat-value" :class="{ 'good': cacheStats.hitRate >= 70, 'warning': cacheStats.hitRate >= 50 && cacheStats.hitRate < 70, 'poor': cacheStats.hitRate < 50 }">
-												{{ cacheStats.hitRate.toFixed(1) }}%
+												{{ displayNumber(cacheStats.hitRate.toFixed(1)) }}%
 											</span>
 										</div>
 									</div>
@@ -944,6 +939,7 @@ import ToggleSwitchRow from './ToggleSwitchRow.vue'
 import VariantSelect from './VariantSelect.vue'
 import { isShortcutBlocked, shortcutFor, shortcutKey, hasOpenModal } from '../utils/toolShortcuts.js'
 import { VIEWER_CONFIG } from '../config/viewer-config.js'
+import { displayDate, displayNumber } from '../utils/displayNumber.js'
 import { arButtonLabel, isArBusy } from '../utils/viewInAr.js'
 import { offersChosenOnly, offersEachFile, offersShownOnly } from '../utils/shownOnlyOffer.js'
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
@@ -1201,6 +1197,11 @@ export default {
 		 */
 		watch(isOpen, (open) => {
 			emit(open ? 'panel-opened' : 'panel-closed')
+			// Kept for a desktop window only: on a phone the panel takes half the screen, and
+			// the next model should open in all of it
+			if (props.isMobile) {
+				return
+			}
 			try { localStorage.setItem('3dviewer-panel-open', String(open)) } catch { /* ignore */ }
 		})
 
@@ -1251,7 +1252,7 @@ export default {
 
 		onMounted(() => {
 			try {
-				const savedState = localStorage.getItem('3dviewer-panel-open')
+				const savedState = props.isMobile ? null : localStorage.getItem('3dviewer-panel-open')
 				if (savedState !== null) isOpen.value = savedState === 'true'
 
 				const savedSections = localStorage.getItem('3dviewer-panel-sections')
@@ -1416,7 +1417,7 @@ export default {
 
 		const gcodeLayerHeight = computed(() => (props.gcodeLayerZ === null
 			? ''
-			: t('threedviewer', 'Height {height} mm', { height: Number(props.gcodeLayerZ).toFixed(2) })))
+			: t('threedviewer', 'Height {height} mm', { height: displayNumber(Number(props.gcodeLayerZ).toFixed(2)) })))
 
 		// What a screen reader says for the slider: the layer and its height, not "3"
 		const gcodeLayerValueText = computed(() => {
@@ -1454,9 +1455,10 @@ export default {
 			emit('copy-public-view-link', id)
 		}
 
-		const formatShareDate = (seconds) => new Date(seconds * 1000).toLocaleDateString()
+		const formatShareDate = (seconds) => displayDate(seconds * 1000)
 
 		return {
+			displayNumber,
 			t,
 			unavailable,
 			off,
@@ -1510,18 +1512,6 @@ export default {
 </script>
 
 <style scoped>
-
-/* Backdrop (mobile only) */
-.panel-backdrop {
-	position: fixed;
-	top: 0;
-	inset-inline: 0;
-	bottom: 0;
-	background: rgb(0, 0, 0, 0.5);
-	z-index: 1001;
-	backdrop-filter: blur(4px);
-}
-
 /*
  * The mockup floats this as a card inset from the viewer's edges rather than filling the
  * right side to the corners.
@@ -2323,15 +2313,47 @@ export default {
 	transform: translateX(100%);
 }
 
-/* Mobile Styles */
+/*
+ * On a phone, a sheet along the bottom: over the lower half at most, and with no dimming
+ * behind it. Its controls change the model, so the model stays in sight and in reach above
+ * them (.three-viewer's `tools-sheet-open` in ThreeViewer.vue).
+ */
 .slide-out-panel.mobile {
 	top: auto;
 	inset-inline: 0;
 	bottom: 0;
 	width: 100%;
-	max-height: 70vh;
+	height: var(--tdv-tools-sheet-height);
 	border: none;
 	border-radius: var(--tdv-radius-dialog) var(--tdv-radius-dialog) 0 0;
+}
+
+/* No keyboard to press T on, and the room is the rows' */
+.slide-out-panel.mobile .panel-footer {
+	display: none;
+}
+
+.slide-out-panel.mobile .panel-header {
+	padding: 6px 12px 6px 20px;
+}
+
+.slide-out-panel.mobile .close-btn {
+	width: 44px;
+	height: 44px;
+	margin: 0;
+	border-radius: 22px;
+}
+
+/* A phone held sideways: the card or the sheet keeps its place, and its height goes to the rows */
+@media (height <= 500px) {
+	.panel-header,
+	.slide-out-panel.mobile .panel-header {
+		padding-block: 0;
+	}
+
+	.panel-footer {
+		display: none;
+	}
 }
 
 .slide-panel-enter-from.mobile,

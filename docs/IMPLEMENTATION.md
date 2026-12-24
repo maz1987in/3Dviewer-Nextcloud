@@ -685,7 +685,6 @@ All checked bundles within budget ✅
 - useCamera.js
 - useComparison.js
 - useMeasurement.js
-- useMobile.js
 - useModelLoading.js
 - usePerformance.js
 - useScene.js

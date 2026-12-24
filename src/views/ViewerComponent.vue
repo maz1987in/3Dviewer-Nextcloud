@@ -338,6 +338,7 @@ import { sidesOf, sizeNote } from '../utils/sizeOrder.js'
 import { steerByKey } from '../utils/viewKeys.js'
 import { shareScrolling, shareSwipes } from '../utils/framedScrolling.js'
 import { defaultDisplayUnit, displayLengthFactor, isUnitChangeable, millimetresPerFileUnit, millimetresPerUnit } from '../utils/sourceUnits.js'
+import { displayCount, displayNumber } from '../utils/displayNumber.js'
 import { MULTI_FILE_FORMATS, VIEWER_CONFIG } from '../config/viewer-config.js'
 import { useViewInAR } from '../composables/useViewInAR.js'
 import { AR_PATH, arButtonLabel, isArBusy, lightViewerOffersAr } from '../utils/viewInAr.js'
@@ -355,7 +356,7 @@ const LightViewerNotes = defineAsyncComponent(() => import('../components/LightV
 /** How long a View in AR message stays, in ms; an error stays longer, to be read */
 const AR_MESSAGE_MS = { status: 6000, alert: 10000 }
 
-const inMegabytes = (bytes) => `${Math.round(bytes / 1024 / 1024 * 10) / 10} MB`
+const inMegabytes = (bytes) => `${displayNumber(Math.round(bytes / 1024 / 1024 * 10) / 10)} MB`
 
 export default {
 	name: 'ViewerComponent',
@@ -533,7 +534,7 @@ export default {
 			const root = this.linkModel
 			const display = VIEWER_CONFIG.measurement.unitScales[defaultDisplayUnit(name, root, this.chosenUnit)]
 			const factor = displayLengthFactor(display, millimetresPerUnit(name, root, this.chosenUnit), millimetresPerFileUnit(name, root, this.chosenUnit))
-			const fmt = (v) => v < 0.01 ? v.toExponential(1) : v.toFixed(2)
+			const fmt = (v) => displayNumber(v < 0.01 ? v.toExponential(1) : v.toFixed(2))
 			return `${sidesOf(this.modelSize, isFlatDrawing(root)).map((side) => fmt(side * factor)).join(' × ')} ${display.suffix}`
 		},
 
@@ -1281,7 +1282,7 @@ export default {
 		},
 
 		formatNumber(n) {
-			return typeof n === 'number' ? n.toLocaleString() : n
+			return typeof n === 'number' ? displayCount(n) : n
 		},
 
 		/**

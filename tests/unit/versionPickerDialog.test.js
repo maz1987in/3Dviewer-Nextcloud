@@ -9,6 +9,7 @@ const { mountSfc } = require('./helpers/mountSfc.js')
 const MODULES = {
 	'./ViewerIcon.vue': { default: { name: 'ViewerIcon', props: ['name', 'size'], template: '<i />' } },
 	'../composables/useFocusTrap.js': { useFocusTrap: () => ({ activate: jest.fn(), deactivate: jest.fn() }) },
+	'../utils/displayNumber.js': require('../../src/utils/displayNumber.js'),
 	'../utils/fileVersions.js': { formatVersionDate: (ms) => `date:${ms}` },
 }
 

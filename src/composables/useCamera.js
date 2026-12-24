@@ -12,7 +12,7 @@ import { pushAll } from '../utils/arrayHelpers.js'
 import { DEFAULT_CAMERA_FOV } from '../config/cameraDefaults.js'
 import { isFlatDrawing } from '../drawings/drawing.js'
 import { steerAsDrawing, steerAsModel, steersDrawing, stopGliding } from '../drawings/drawingControls.js'
-import { computeCameraFit, distanceHoldingSides, heightHolding, TOOLBAR_MARGIN } from '../thumbnails/cameraFit.js'
+import { computeCameraFit, distanceHoldingSides, heightHolding, toolbarMargin } from '../thumbnails/cameraFit.js'
 
 // CRITICAL FIX: Patch Object3D.updateMatrixWorld to prevent crashes from undefined matrices
 // This handles cases where objects might be missing matrixWorld properties which causes
@@ -64,6 +64,9 @@ export function useCamera() {
 	let fitted = null
 	const initialTarget = shallowRef(new THREE.Vector3(0, 0, 0))
 	const manuallyPositioned = ref(false)
+	// A phone's, in CSS pixels, to keep a drawing clear of the top bar: a desktop window has
+	// the height for the margin every drawing gets
+	let canvasHeight = Infinity
 
 	// Camera projection state
 	const cameraType = ref(VIEWER_CONFIG.camera.defaultProjection || 'perspective')
@@ -376,7 +379,7 @@ export function useCamera() {
 	 */
 	const openingView = () => {
 		const { fov = DEFAULT_CAMERA_FOV, aspect = 1 } = perspectiveCamera.value ?? {}
-		const fit = fitted && computeCameraFit(fitted.box, fov, { facing: fitted.facing, aspect, margin: TOOLBAR_MARGIN })
+		const fit = fitted && computeCameraFit(fitted.box, fov, { facing: fitted.facing, aspect, margin: toolbarMargin(canvasHeight) })
 		return fit ? { position: new THREE.Vector3(...fit.position), target: new THREE.Vector3(...fit.target) } : null
 	}
 
@@ -684,12 +687,14 @@ export function useCamera() {
 	 * Update camera on window resize
 	 * @param {number} width - New viewport width
 	 * @param {number} height - New viewport height
+	 * @param {boolean} [phone] - On a phone, where the top bar can cover much of the canvas
 	 */
-	const onWindowResize = (width, height) => {
+	const onWindowResize = (width, height, phone = false) => {
 		if (!camera.value) return
 
 		const aspect = width / height
-		// Still as it opened: framed again for the new size, as turning a phone cuts the sides off
+		// Still as it opened: framed again for the new size, as turning a phone, or closing the
+		// tools panel under half of its canvas, cuts the sides off
 		const opening = openingView()
 		const unmoved = opening && camera.value.position.distanceTo(opening.position) < camera.value.near
 			&& controls.value?.target.distanceTo(opening.target) < camera.value.near
@@ -708,6 +713,9 @@ export function useCamera() {
 			orthographicCamera.value.top = frustumSize / 2
 			orthographicCamera.value.bottom = frustumSize / -2
 			orthographicCamera.value.updateProjectionMatrix()
+		}
+		if (height > 0) {
+			canvasHeight = phone ? height : Infinity
 		}
 		if (unmoved) {
 			resetView()

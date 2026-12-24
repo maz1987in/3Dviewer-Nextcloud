@@ -195,6 +195,7 @@ import { showWarning } from '@nextcloud/dialogs'
 import { useSlicerIntegration } from '../composables/useSlicerIntegration.js'
 import { useFocusTrap } from '../composables/useFocusTrap.js'
 import { logger } from '../utils/logger.js'
+import { displayNumber } from '../utils/displayNumber.js'
 import { uploadTempFile, deleteTempFile } from '../utils/slicerApi.js'
 import { holdsDrafting } from '../drawings/drawing.js'
 import { tempFiles } from '../utils/tempFiles.js'
@@ -643,7 +644,7 @@ export default {
 				}
 
 				exportMessage.value = sizeMB > 5
-					? t('threedviewer', 'Uploading {size}MB...', { size: sizeMB.toFixed(1) })
+					? t('threedviewer', 'Uploading {size}MB...', { size: displayNumber(sizeMB.toFixed(1)) })
 					: t('threedviewer', 'Creating temporary share link...')
 
 				try {

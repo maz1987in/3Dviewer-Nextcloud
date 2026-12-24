@@ -315,7 +315,6 @@
     "Distance": "距離",
     "Done": "完了",
     "Don’t ask again": "今後表示しない",
-    "Double tap to reset": "ダブルタップでリセット",
     "Double-Click": "ダブルクリック",
     "Download": "ダウンロード",
     "Download at most, per folder visit": "1回のフォルダー表示あたりの最大ダウンロード量",
@@ -334,7 +333,6 @@
     "Drag to Move": "ドラッグで移動",
     "Drag to orbit · double-click a face to snap": "ドラッグで回転・面をダブルクリックでその向きに合わせる",
     "Drag to reposition controller": "ドラッグしてコントローラーを移動",
-    "Drag to rotate": "ドラッグで回転",
     "Draw calls": "ドローコール",
     "Each to its own file": "パーツごとに個別のファイル",
     "Earlier versions": "以前のバージョン",
@@ -400,7 +398,6 @@
     "File Types": "ファイルの種類",
     "File colours": "ファイルの色",
     "File not found. The file may have been deleted, moved, or you may not have access to it.": "ファイルが見つかりません。削除または移動されたか、アクセス権がない可能性があります。",
-    "File too large ({size}MB). Maximum is 50MB.": "ファイルが大きすぎます（{size}MB）。上限は50MBです。",
     "File unit": "ファイルの単位",
     "File units": "ファイルの単位",
     "Files": "ファイル",
@@ -676,7 +673,6 @@
     "Performance info": "パフォーマンス情報",
     "Perspective": "透視投影",
     "Pick mesh in viewport": "ビューポートでメッシュを選択",
-    "Pinch to zoom": "ピンチでズーム",
     "Placed at real size. Tap somewhere else to move it.": "実寸で配置しました。別の場所をタップすると移動します。",
     "Plane": "平面",
     "Plate": "プレート",
@@ -919,7 +915,6 @@
     "Textures and materials are cached locally in your browser for faster reloads. Configure max size, expiration, or clear the cache in Personal Settings.": "テクスチャとマテリアルは再読み込みを速くするため、ブラウザーにローカルでキャッシュされます。最大サイズや有効期限の設定、キャッシュのクリアは個人設定で行えます。",
     "Textures in subdirectories (like \"Texture/\" folder) are automatically found.": "サブフォルダー（「Texture/」フォルダーなど）にあるテクスチャも自動で検出されます。",
     "Textures not supported in preview": "プレビューではテクスチャに対応していません",
-    "The app creates a temporary Nextcloud share link that works with slicer applications. Link expires after 24 hours.": "スライサーアプリで使えるNextcloudの一時的な共有リンクを作成します。リンクは24時間後に期限切れになります。",
     "The dependency cache has been cleared": "依存ファイルのキャッシュをクリアしました",
     "The file could not be parsed. The file may be corrupted or in an unsupported format.": "ファイルを解析できませんでした。ファイルが破損しているか、対応していない形式の可能性があります。",
     "The file is invalid or corrupted.": "ファイルが無効か、破損しています。",
@@ -1252,7 +1247,6 @@
     "loading": "読み込み中",
     "loading…": "読み込み中…",
     "missing": "見つかりません",
-    "months": "か月",
     "orbit": "回転",
     "pan": "パン",
     "strength {percent}%": "強さ{percent}%",
@@ -1394,7 +1388,19 @@
     "The model is placed differently here than in its file. A copy as placed leaves out the colours and print settings the file may hold.": "モデルの配置がファイルと異なります。ここでの配置どおりのコピーには、ファイルに含まれる色や印刷設定は含まれません。",
     "Arrow keys turn the model, Shift and the arrow keys move it, + and - zoom, and Home shows all of it.": "矢印キーでモデルを回転、Shift と矢印キーで移動、+ と - でズーム、Home で全体を表示します。",
     "Arrow keys move the drawing, + and - zoom, and Home shows all of it.": "矢印キーで図面を移動、+ と - でズーム、Home で全体を表示します。",
-    "Hold {key} and scroll to zoom": "{key} を押しながらスクロールするとズームします"
+    "Hold {key} and scroll to zoom": "{key} を押しながらスクロールするとズームします",
+    "Default": "デフォルト",
+    "Studio": "スタジオ",
+    "Outdoor": "屋外",
+    "Dramatic": "ドラマチック",
+    "Flat": "フラット",
+    "Generic Units": "汎用単位",
+    "units": "単位",
+    "vs": "対",
+    "View {number}": "ビュー {number}",
+    "_%n month_::_%n months_": [
+      "%nか月"
+    ]
   },
   "pluralForm": "nplurals=1; plural=0;"
 }

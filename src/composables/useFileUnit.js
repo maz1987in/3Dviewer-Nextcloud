@@ -8,6 +8,7 @@
  */
 
 import { ref } from 'vue'
+import { displayLength } from '../utils/displayNumber.js'
 import { FILE_UNITS, fileUnitKey, isUnitChangeable, millimetresPerFileUnit, unitSuffix } from '../utils/sourceUnits.js'
 
 /**
@@ -27,7 +28,7 @@ export function useFileUnit() {
 	const describeUnit = (millimetres, source) => ({
 		millimetres,
 		key: fileUnitKey(millimetres),
-		suffix: unitSuffix(millimetres),
+		suffix: unitSuffix(millimetres, displayLength),
 		source,
 	})
 

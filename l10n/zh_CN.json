@@ -315,7 +315,6 @@
     "Distance": "距离",
     "Done": "完成",
     "Don’t ask again": "不再询问",
-    "Double tap to reset": "双击以重置",
     "Double-Click": "双击",
     "Download": "下载",
     "Download at most, per folder visit": "每次访问文件夹最多下载",
@@ -334,7 +333,6 @@
     "Drag to Move": "拖动以移动",
     "Drag to orbit · double-click a face to snap": "拖动以环绕 · 双击某个面以切换到该视图",
     "Drag to reposition controller": "拖动以调整控制器位置",
-    "Drag to rotate": "拖动以旋转",
     "Draw calls": "绘制调用",
     "Each to its own file": "每个部件单独存为一个文件",
     "Earlier versions": "早期版本",
@@ -400,7 +398,6 @@
     "File Types": "文件类型",
     "File colours": "文件颜色",
     "File not found. The file may have been deleted, moved, or you may not have access to it.": "未找到文件。该文件可能已被删除或移动，或者您可能无权访问。",
-    "File too large ({size}MB). Maximum is 50MB.": "文件过大（{size} MB）。最大为 50 MB。",
     "File unit": "文件单位",
     "File units": "文件单位",
     "Files": "文件",
@@ -676,7 +673,6 @@
     "Performance info": "性能信息",
     "Perspective": "透视",
     "Pick mesh in viewport": "在视口中选取网格",
-    "Pinch to zoom": "双指缩放",
     "Placed at real size. Tap somewhere else to move it.": "已按实际尺寸放置。点按其他位置可移动它。",
     "Plane": "平面",
     "Plate": "打印盘",
@@ -919,7 +915,6 @@
     "Textures and materials are cached locally in your browser for faster reloads. Configure max size, expiration, or clear the cache in Personal Settings.": "纹理和材质会缓存在您的浏览器本地，以加快重新加载速度。可在个人设置中配置最大大小、过期时间或清除缓存。",
     "Textures in subdirectories (like \"Texture/\" folder) are automatically found.": "会自动查找子目录（如“Texture/”文件夹）中的纹理。",
     "Textures not supported in preview": "预览中不支持纹理",
-    "The app creates a temporary Nextcloud share link that works with slicer applications. Link expires after 24 hours.": "本应用会创建一个可供切片软件使用的临时 Nextcloud 共享链接。链接在 24 小时后过期。",
     "The dependency cache has been cleared": "依赖缓存已清除",
     "The file could not be parsed. The file may be corrupted or in an unsupported format.": "无法解析该文件。文件可能已损坏或格式不受支持。",
     "The file is invalid or corrupted.": "文件无效或已损坏。",
@@ -1252,7 +1247,6 @@
     "loading": "正在加载",
     "loading…": "正在加载…",
     "missing": "缺失",
-    "months": "个月",
     "orbit": "环绕",
     "pan": "平移",
     "strength {percent}%": "强度 {percent}%",
@@ -1394,7 +1388,19 @@
     "The model is placed differently here than in its file. A copy as placed leaves out the colours and print settings the file may hold.": "模型在此处的摆放与文件中不同。按此处摆放的副本不包含文件中可能有的颜色和打印设置。",
     "Arrow keys turn the model, Shift and the arrow keys move it, + and - zoom, and Home shows all of it.": "方向键旋转模型，Shift 加方向键移动模型，+ 和 - 缩放，Home 显示整个模型。",
     "Arrow keys move the drawing, + and - zoom, and Home shows all of it.": "方向键移动图纸，+ 和 - 缩放，Home 显示整张图纸。",
-    "Hold {key} and scroll to zoom": "按住 {key} 并滚动即可缩放"
+    "Hold {key} and scroll to zoom": "按住 {key} 并滚动即可缩放",
+    "Default": "默认",
+    "Studio": "影棚",
+    "Outdoor": "户外",
+    "Dramatic": "戏剧",
+    "Flat": "平光",
+    "Generic Units": "通用单位",
+    "units": "单位",
+    "vs": "对比",
+    "View {number}": "视图 {number}",
+    "_%n month_::_%n months_": [
+      "%n 个月"
+    ]
   },
   "pluralForm": "nplurals=1; plural=0;"
 }

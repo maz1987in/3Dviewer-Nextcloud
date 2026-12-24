@@ -49,7 +49,7 @@
 </template>
 
 <script>
-import { NcAppNavigation, NcAppNavigationItem, NcEmptyContent } from '@nextcloud/vue'
+import { NcAppNavigation, NcAppNavigationItem, NcEmptyContent, useIsMobile } from '@nextcloud/vue'
 
 import FolderIcon from 'vue-material-design-icons/Folder.vue'
 import FileIcon from 'vue-material-design-icons/File.vue'
@@ -63,6 +63,8 @@ import ViewDashboardIcon from 'vue-material-design-icons/ViewDashboard.vue'
 
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import axios from '@nextcloud/axios'
+// eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
+import { emit as emitNextcloud } from '@nextcloud/event-bus'
 import { generateUrl } from '@nextcloud/router'
 import { pushAll } from '../utils/arrayHelpers.js'
 
@@ -95,6 +97,11 @@ export default {
 		},
 	},
 	emits: ['navigate-all', 'navigate-viewer', 'open-sample'],
+
+	setup() {
+		// Below this width Nextcloud lays the navigation over the page
+		return { navigationCovers: useIsMobile() }
+	},
 
 	data() {
 		return {
@@ -235,6 +242,12 @@ export default {
 			if (event) {
 				event.preventDefault()
 				event.stopPropagation()
+			}
+
+			// Laid over the page, the navigation hides the list just asked for. Nextcloud closes
+			// it for entries that are links, which these are not; now, not once the list is in
+			if (this.navigationCovers) {
+				emitNextcloud('toggle-navigation', { open: false })
 			}
 
 			// Always allow switching to viewer mode, even if already in viewer mode

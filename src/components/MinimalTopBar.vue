@@ -256,9 +256,11 @@ export default {
 	 * content, inside this bar's own box. The previous bar reserved 45px for it with no
 	 * recorded reason; loading the app on a Nextcloud 34 confirmed the toggle is there,
 	 * centred around 33px in, so 45px is what keeps Reset from sitting underneath a
-	 * button belonging to something else.
+	 * button belonging to something else. By start and end, not left and right: the toggle
+	 * is at the right in a right-to-left language.
 	 */
-	padding: 0 12px 0 45px;
+	padding-block: 0;
+	padding-inline: 45px 12px;
 }
 
 .bar-cluster {
@@ -408,7 +410,7 @@ export default {
 
 .minimal-top-bar.mobile {
 	gap: 4px;
-	padding: 0 8px 0 45px;
+	padding-inline: 45px 8px;
 }
 
 .minimal-top-bar.mobile .btn-text {
@@ -434,7 +436,7 @@ export default {
 @media (width <= 480px) {
 	.minimal-top-bar {
 		gap: 2px;
-		padding: 0 4px 0 45px;
+		padding-inline: 45px 4px;
 	}
 
 	/* The health dot alone: the number is in its label and in the panel it opens. The bar

@@ -63,6 +63,7 @@ function open(props = {}) {
 			}),
 		},
 		'../composables/useFocusTrap.js': { useFocusTrap: () => ({ activate: () => {}, deactivate: () => {} }) },
+		'../utils/displayNumber.js': require('../../src/utils/displayNumber.js'),
 		'../utils/logger.js': { logger: { info: () => {}, warn: () => {}, error: () => {} } },
 		'../utils/slicerApi.js': { uploadTempFile, deleteTempFile },
 		'../drawings/drawing.js': drawing,
