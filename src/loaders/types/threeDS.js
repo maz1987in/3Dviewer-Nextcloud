@@ -1,6 +1,6 @@
 import { TDSLoader } from 'three/examples/jsm/loaders/TDSLoader.js'
 import { BaseLoader, companionLoadingManager, requestedFileNames } from '../BaseLoader.js'
-import { noGeometry } from '../../utils/error-handler.js'
+import { noGeometry, unreadable } from '../../utils/error-handler.js'
 
 /**
  * 3DS loader class
@@ -72,7 +72,12 @@ class ThreeDSLoader extends BaseLoader {
 		this.loader.setResourcePath('')
 
 		// Parse the 3DS file directly from arrayBuffer
-		const object3D = this.loader.parse(arrayBuffer)
+		let object3D
+		try {
+			object3D = this.loader.parse(arrayBuffer)
+		} catch (error) {
+			throw unreadable('3DS', error)
+		}
 
 		if (!object3D || object3D.children.length === 0) {
 			throw noGeometry('3DS', 'No valid geometry found in 3DS file')

@@ -736,7 +736,7 @@ describe('loadModelForBackground in the queue', () => {
 
 		expect(deps.render).not.toHaveBeenCalled()
 		expect(deps.api.uploadThumbnail).not.toHaveBeenCalled()
-		expect(deps.skips.markSkipped.mock.calls).toEqual([[30, 'e30']])
+		expect(deps.skips.markSkipped.mock.calls).toEqual([[30, 'e30', { temporary: true }]])
 	})
 
 	it('an OBJ whose MTL in a subfolder names ../textures/wood.png fetches textures/wood.png, renders and uploads', async () => {
@@ -856,7 +856,7 @@ describe('loadModelForBackground in the queue', () => {
 
 		expect(deps.render).not.toHaveBeenCalled()
 		expect(deps.api.uploadThumbnail).not.toHaveBeenCalled()
-		expect(deps.skips.markSkipped.mock.calls).toEqual([[90, 'e90']])
+		expect(deps.skips.markSkipped.mock.calls).toEqual([[90, 'e90', { temporary: true }]])
 	})
 
 	it('an FBX naming its texture above its folder, as 3ds Max writes, fetches it by name beside the model, renders and uploads', async () => {
@@ -922,7 +922,7 @@ describe('loadModelForBackground in the queue', () => {
 
 		expect(deps.render).not.toHaveBeenCalled()
 		expect(deps.api.uploadThumbnail).not.toHaveBeenCalled()
-		expect(deps.skips.markSkipped.mock.calls).toEqual([[130, 'e130'], [131, 'e131']])
+		expect(deps.skips.markSkipped.mock.calls).toEqual([[130, 'e130', { temporary: true }], [131, 'e131', { temporary: true }]])
 	})
 
 	describe('with the real loader drawing the model', () => {
@@ -1068,6 +1068,6 @@ describe('loadModelForBackground in the queue', () => {
 
 		expect(deps.render).not.toHaveBeenCalled()
 		expect(deps.api.uploadThumbnail).not.toHaveBeenCalled()
-		expect(deps.skips.markSkipped.mock.calls).toEqual([[60, 'e60'], [61, 'e61']])
+		expect(deps.skips.markSkipped.mock.calls).toEqual([[60, 'e60', { temporary: true }], [61, 'e61', { temporary: true }]])
 	})
 })

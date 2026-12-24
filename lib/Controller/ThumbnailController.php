@@ -5,20 +5,20 @@ declare(strict_types=1);
 namespace OCA\ThreeDViewer\Controller;
 
 use OCA\ThreeDViewer\Constants\SupportedFormats;
-use OCA\ThreeDViewer\Reference\ModelReferenceProvider;
+use OCA\ThreeDViewer\Reference\ModelCards;
 use OCA\ThreeDViewer\Service\CompanionAudience;
 use OCA\ThreeDViewer\Service\CompanionReach;
 use OCA\ThreeDViewer\Service\ModelFileSupport;
 use OCA\ThreeDViewer\Service\ModelStatsService;
 use OCA\ThreeDViewer\Service\NoteAccess;
 use OCA\ThreeDViewer\Service\ResponseBuilder;
+use OCA\ThreeDViewer\Service\ServerThumbnails;
 use OCA\ThreeDViewer\Service\ThumbnailService;
 use OCA\ThreeDViewer\Service\ThumbnailStoreResult;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\FrontpageRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\JSONResponse;
-use OCP\Collaboration\Reference\IReferenceManager;
 use OCP\Files\File;
 use OCP\Files\IRootFolder;
 use OCP\Files\Node;
@@ -56,9 +56,10 @@ class ThumbnailController extends BaseController
         ModelFileSupport $modelFileSupport,
         LoggerInterface $logger,
         ICacheFactory $cacheFactory,
-        private readonly IReferenceManager $referenceManager,
+        private readonly ModelCards $cards,
         private readonly ModelStatsService $modelStats,
         private readonly CompanionAudience $audience,
+        private readonly ServerThumbnails $serverThumbnails,
     ) {
         parent::__construct($appName, $request, $responseBuilder, $modelFileSupport, $logger, $cacheFactory);
         $this->rootFolder = $rootFolder;
@@ -124,7 +125,7 @@ class ThumbnailController extends BaseController
         }
 
         if ($result === ThumbnailStoreResult::Stored) {
-            $this->forgetCards($fileId);
+            $this->cards->forget($fileId);
         }
 
         return match ($result) {
@@ -138,7 +139,9 @@ class ThumbnailController extends BaseController
      * Report, for up to 200 files, what the browser needs to thumbnail the ones that lack one.
      *
      * Files the user cannot read, folders and non-model files are left out, so the answer
-     * says nothing about whether such an id exists. `hasStats` says whether the current
+     * says nothing about whether such an id exists. `serverDraws` says the server may make the
+     * file's thumbnail itself when its preview is asked for, so the browser leaves it to last.
+     * `hasStats` says whether the current
      * version was measured (ModelStatsService), which the browser does as it renders.
      * `companions` says which of the files the model names may show in either, for one the
      * browser may still make: CompanionReach.
@@ -186,6 +189,7 @@ class ThumbnailController extends BaseController
                     'etag' => $etag,
                     'canEdit' => $access->canEdit,
                     'hasThumbnail' => $this->thumbnailService->has($id, $etag),
+                    'serverDraws' => $this->serverThumbnails->mayMake($file->getName(), (int) $file->getSize()),
                     'hasStats' => false,
                     // The shares are only looked up for what is still to be made
                     'companions' => CompanionReach::None->value,
@@ -224,23 +228,6 @@ class ThumbnailController extends BaseController
 
         // An empty PHP array would encode as `[]`; the client reads this as a map.
         return new JSONResponse(['files' => (object) $files]);
-    }
-
-    /**
-     * Drop the cached link previews of a model: one resolved before its thumbnail was stored
-     * was made without it. The thumbnail is stored by now, so a failure here is not the
-     * caller's; the previews catch up when Nextcloud's cache expires.
-     */
-    private function forgetCards(int $fileId): void
-    {
-        try {
-            $this->referenceManager->invalidateCache(ModelReferenceProvider::cachePrefixFor($fileId));
-        } catch (\Throwable $e) {
-            $this->logger->warning('ThumbnailController: Could not clear the cached link previews', [
-                'fileId' => $fileId,
-                'exception' => $e,
-            ]);
-        }
     }
 
     /**

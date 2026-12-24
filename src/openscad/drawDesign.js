@@ -29,10 +29,12 @@ export const ENGINE_EXPORTS = Object.freeze({ memalign: 'bc', stackRestore: 'ec'
 /** A design that was not drawn, and why: `empty`, `depth`, `design` (OpenSCAD's words) or `download`. */
 export class ScadError extends Error {
 
-	constructor(kind, message) {
+	constructor(kind, message, missing = []) {
 		super(message)
 		this.name = 'ScadError'
 		this.kind = kind
+		// The files it names that were not found, which may be the reason
+		this.missing = missing
 	}
 
 }
@@ -235,9 +237,9 @@ export async function drawDesign({ name, files: given, settings = [], describe =
 	if (stopped || !drawn.output) {
 		const error = stopped ?? drawn.log.find((line) => line.startsWith('ERROR:'))
 		if (!error || error.includes('object is empty')) {
-			throw new ScadError('empty', missing.length > 0 ? missing.join(', ') : 'Nothing to draw')
+			throw new ScadError('empty', missing.length > 0 ? missing.join(', ') : 'Nothing to draw', missing)
 		}
-		throw new ScadError('design', own(error.slice('ERROR:'.length).trim()))
+		throw new ScadError('design', own(error.slice('ERROR:'.length).trim()), missing)
 	}
 	return {
 		solid: flat ? null : readOff(new TextDecoder().decode(drawn.output)),

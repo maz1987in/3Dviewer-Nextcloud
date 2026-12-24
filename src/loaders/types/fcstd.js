@@ -3,7 +3,7 @@ import { unzip } from 'three/examples/jsm/libs/fflate.module.js'
 import { BaseLoader } from '../BaseLoader.js'
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import { translate as t } from '@nextcloud/l10n'
-import { ERROR_TYPES, modelError, noGeometry } from '../../utils/error-handler.js'
+import { ERROR_TYPES, modelError, noGeometry, unreadable } from '../../utils/error-handler.js'
 import { getOcct, buildGroupFromOccResult } from '../occt-runtime.js'
 import { setFileProperties } from '../../utils/fileProperties.js'
 import { paintResult, shapeLooks } from '../freecadColours.js'
@@ -523,7 +523,7 @@ class FcstdLoader extends BaseLoader {
 		const bytes = new Uint8Array(arrayBuffer)
 		return new Promise((resolve, reject) => {
 			unzip(bytes, (err, unzipped) => {
-				if (err) reject(err)
+				if (err) reject(unreadable('FCStd', err))
 				else resolve(unzipped)
 			})
 		})
