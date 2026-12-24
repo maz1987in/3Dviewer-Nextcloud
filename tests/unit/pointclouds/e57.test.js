@@ -192,3 +192,33 @@ test('fields that never line up into a record are refused, not held', async () =
 
 	await expect(read(new Blob([file]), { budget: 10 })).rejects.toThrow('don\'t line up')
 })
+
+describe('stations that record different things', () => {
+	const COLOURED = [
+		...CARTESIAN,
+		...['Red', 'Green', 'Blue'].map((c) => ({ name: `color${c}`, type: 'Integer', min: 0, max: 255 })),
+		{ name: 'intensity', type: 'Integer', min: 0, max: 100 },
+	]
+	const coloured = { fields: COLOURED, records: [[1, 2, 3, 200, 100, 50, 100]] }
+	const plain = { fields: CARTESIAN, records: [[4, 5, 6]] }
+
+	test.each([['last', [coloured, plain], 0], ['first', [plain, coloured], 1]])('one without colours, %s, leaves the others theirs and is grey', async (_, scans, at) => {
+		const { sink } = await read(new Blob([e57File({ scans })]), { budget: 10 })
+
+		expect(sink.count).toBe(2)
+		expect(Array.from(sink.colors.slice(at * 3, at * 3 + 3))).toEqual([200, 100, 50])
+		const other = 1 - at
+		expect(Array.from(sink.colors.slice(other * 3, other * 3 + 3))).toEqual([158, 158, 158])
+		expect([sink.intensity[at], sink.intensity[other]]).toEqual([65535, 0])
+	})
+
+	test.each([
+		['whose fields have no range', ['X', 'Y', 'Z'].map((a) => ({ name: `cartesian${a}`, type: 'Integer', min: 0, max: 0 }))],
+		['without coordinates', [{ name: 'intensity', type: 'Integer', min: 0, max: 100 }]],
+	])('an empty one %s does not refuse the file', async (_, fields) => {
+		const { sink } = await read(new Blob([e57File({ scans: [coloured, { fields, records: [] }] })]), { budget: 10 })
+
+		expect(sink.count).toBe(1)
+		near(world(sink, 0), [1, 2, 3])
+	})
+})

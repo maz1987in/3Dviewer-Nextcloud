@@ -24,6 +24,8 @@ const FIELD_BUFFER_MAX_BYTES = 1024 ** 2
 const DATA_PACKET = 1
 const INDEX_PACKET = 0
 const EMPTY_PACKET = 2
+/** The colour of points whose scan has none, beside scans that do: a grey, not a dark surface. */
+const NO_COLOUR = [158, 158, 158]
 
 /**
  * @param {number[]} q - A unit quaternion, w x y z
@@ -76,19 +78,21 @@ export async function read(blob, { budget, onProgress = () => {}, signal }) {
 		throw new ScanError('its XML is too large')
 	}
 	const xml = await new LogicalStream(blob, header.xmlOffset, header.pageSize).read(header.xmlLength)
-	const scans = e57Scans(new TextDecoder().decode(xml))
-	if (!scans.length) {
+	const held = e57Scans(new TextDecoder().decode(xml))
+	if (!held.length) {
 		throw new ScanError('it holds no scans')
 	}
+	// A station that measured nothing may not even describe its points
+	const scans = held.filter((scan) => scan.recordCount !== 0)
 	for (const scan of scans) {
 		const names = new Set(scan.fields.map((f) => f.name))
 		scan.kind = KINDS.find(({ position }) => position.every((n) => names.has(n)))
 		if (!scan.kind) {
 			throw new ScanError('a scan has no x, y and z')
 		}
+		scan.attributes = { color: ['colorRed', 'colorGreen', 'colorBlue'].every((n) => names.has(n)), intensity: names.has('intensity') }
 	}
-	const has = (name) => scans.every((scan) => scan.fields.some((f) => f.name === name))
-	const attributes = { color: has('colorRed') && has('colorGreen') && has('colorBlue'), intensity: has('intensity') }
+	const attributes = { color: scans.some((scan) => scan.attributes.color), intensity: scans.some((scan) => scan.attributes.intensity) }
 	const total = scans.reduce((n, scan) => n + scan.recordCount, 0)
 	// Records a scan marks invalid (a direction with no range: the sky, often half a scan)
 	// hold no point, so the record count is only an upper bound, and thinning by it would
@@ -98,7 +102,7 @@ export async function read(blob, { budget, onProgress = () => {}, signal }) {
 
 	let done = 0
 	for (const scan of scans) {
-		await readScan(blob, header, scan, sink, attributes, signal)
+		await readScan(blob, header, scan, sink, signal)
 		done += scan.recordCount
 		onProgress(total ? done / total : 1)
 	}
@@ -112,10 +116,9 @@ export async function read(blob, { budget, onProgress = () => {}, signal }) {
  * @param {object} header - From e57Header
  * @param {object} scan - From e57Scans
  * @param {PointSink} sink - Where the points go
- * @param {{color: boolean, intensity: boolean}} attributes - What every scan records
  * @param {AbortSignal} [signal] - Stops the read between packets
  */
-async function readScan(blob, header, scan, sink, attributes, signal) {
+async function readScan(blob, header, scan, sink, signal) {
 	const stream = new LogicalStream(blob, scan.fileOffset, header.pageSize)
 	const section = new DataView((await stream.read(32)).slice().buffer)
 	if (section.getUint8(0) !== 1) {
@@ -187,8 +190,8 @@ async function readScan(blob, header, scan, sink, attributes, signal) {
 				continue
 			}
 			const [x, y, z] = place(scan.rotation, toCartesian(values[first], values[second], values[third]), scan.translation)
-			const [r, g, b] = attributes.color ? rgb.map((i, c) => Math.round(unit(values[i], scan.color[c]) * 255)) : [0, 0, 0]
-			sink.add(x, y, z, r, g, b, attributes.intensity ? Math.round(unit(values[intensity], scan.intensity) * 65535) : 0)
+			const [r, g, b] = scan.attributes.color ? rgb.map((i, c) => Math.round(unit(values[i], scan.color[c]) * 255)) : NO_COLOUR
+			sink.add(x, y, z, r, g, b, scan.attributes.intensity ? Math.round(unit(values[intensity], scan.intensity) * 65535) : 0)
 		}
 	}
 }
