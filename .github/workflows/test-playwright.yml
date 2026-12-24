@@ -55,7 +55,14 @@ jobs:
     needs: changes
     if: needs.changes.outputs.src != 'false'
 
-    name: Playwright Tests
+    # One machine takes over 18 minutes for the whole suite. A part that fails leaves the
+    # others running, so that one run shows every failure
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+
+    name: Playwright Tests ${{ matrix.shard }}/4
 
     steps:
       - name: Checkout
@@ -95,13 +102,13 @@ jobs:
         run: npm run build
 
       - name: Run Playwright Tests
-        run: npx playwright test
+        run: npx playwright test --shard=${{ matrix.shard }}/4
 
       - name: Upload report on failure
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: playwright-report/
           retention-days: 7
 
