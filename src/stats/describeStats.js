@@ -12,6 +12,7 @@
  * Plain module, no Vue: the strings are the component's.
  */
 
+import { displayLength } from '../utils/displayNumber.js'
 import { FILE_UNITS, unitSuffix } from '../utils/sourceUnits.js'
 
 /** Survey formats are Z up, everything else Y up; the viewer's `defaultUp` (pointclouds/upAxis.js). */
@@ -51,7 +52,7 @@ export function unitOf(stats, chosen) {
 	}
 	return {
 		millimetres: stats.unit.mm,
-		suffix: unitSuffix(stats.unit.mm),
+		suffix: unitSuffix(stats.unit.mm, displayLength),
 		source: stats.unit.changeable ? 'default' : 'file',
 	}
 }

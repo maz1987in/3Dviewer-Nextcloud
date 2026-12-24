@@ -1174,7 +1174,6 @@ OC.L10N.register(
     "loading" : "載入中",
     "loading…" : "正在載入……",
     "missing" : "遺失",
-    "months" : "個月",
     "orbit" : "環繞",
     "pan" : "平移",
     "strength {percent}%" : "強度 {percent}%",
@@ -1261,6 +1260,16 @@ OC.L10N.register(
     "Saving the set…" : "正在儲存參數集…",
     "Saved as the set “{name}”." : "已另存為參數集「{name}」。",
     "The JSON file beside the design holds something else, so the set was not saved in it." : "設計旁的 JSON 檔案包含其他內容，因此未將參數集儲存到其中。",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "無法儲存參數集。請確認您有足夠的空間且可以變更此資料夾中的檔案，然後再試一次。"
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "無法儲存參數集。請確認您有足夠的空間且可以變更此資料夾中的檔案，然後再試一次。",
+    "Default" : "預設",
+    "Studio" : "攝影棚",
+    "Outdoor" : "戶外",
+    "Dramatic" : "戲劇",
+    "Flat" : "平光",
+    "Generic Units" : "通用單位",
+    "units" : "單位",
+    "vs" : "對比",
+    "View {number}" : "檢視 {number}",
+    "_%n month_::_%n months_" : ["%n 個月"]
 },
 "nplurals=1; plural=0;");

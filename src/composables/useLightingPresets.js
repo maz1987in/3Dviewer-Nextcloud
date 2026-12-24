@@ -6,6 +6,7 @@
 import { ref } from 'vue'
 import { logger } from '../utils/logger.js'
 import { LIGHTING_PRESETS } from '../config/lightingPresets.js'
+import { lightingPresetName } from '../utils/shownNames.js'
 
 const PRESETS = LIGHTING_PRESETS
 
@@ -75,7 +76,7 @@ export function useLightingPresets() {
 	 * @return {Array<{name: string, label: string}>}
 	 */
 	const getPresets = () => {
-		return Object.entries(PRESETS).map(([name, p]) => ({ name, label: p.label }))
+		return Object.keys(PRESETS).map((name) => ({ name, label: lightingPresetName(name) }))
 	}
 
 	const dispose = () => {

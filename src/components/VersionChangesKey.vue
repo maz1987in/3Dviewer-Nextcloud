@@ -42,7 +42,7 @@
 			</template>
 			<p v-if="state.state === 'done' && state.leftOut > 0" class="diff-changes-note diff-changes-left-out">
 				<span class="diff-swatch diff-swatch-left-out" aria-hidden="true" />
-				{{ n('threedviewer', '{count} point further than {size} left out', '{count} points further than {size} left out', state.leftOut, { count: state.leftOut.toLocaleString(), size: format(state.farMm) }) }}
+				{{ n('threedviewer', '{count} point further than {size} left out', '{count} points further than {size} left out', state.leftOut, { count: displayCount(state.leftOut), size: format(state.farMm) }) }}
 			</p>
 			<!-- Every point the far size keeps is within the smallest change: none can be coloured.
 				The change's size has been through the model's unit and back, so equal is within a rounding -->
@@ -99,6 +99,7 @@
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import { translate as t, translatePlural as n } from '@nextcloud/l10n'
 import { computed, ref, watch } from 'vue'
+import { displayCount } from '../utils/displayNumber.js'
 import { changeDigits } from '../utils/sourceUnits.js'
 
 /**
@@ -192,6 +193,7 @@ export default {
 		return {
 			t,
 			n,
+			displayCount,
 			sizeDraft: size.draft,
 			onSizeInput: size.input,
 			onSizeChange: size.change,
@@ -211,7 +213,7 @@ export default {
 .diff-changes {
 	margin-top: 8px;
 	padding-top: 6px;
-	border-top: 1px solid rgb(255 255 255 / 12%);
+	border-top: 1px solid var(--tdv-hud-border);
 }
 
 .diff-changes-key {
@@ -233,7 +235,7 @@ export default {
 	width: 12px;
 	height: 12px;
 	border-radius: 3px;
-	border: 1px solid rgb(255 255 255 / 40%);
+	border: 1px solid var(--tdv-hud-text-secondary);
 }
 
 /* changeColours ADDED_COLOR, REMOVED_COLOR and LEFT_OUT_COLOR */
@@ -271,7 +273,7 @@ export default {
 
 .diff-changes-note {
 	margin: 0;
-	opacity: 0.85;
+	color: var(--tdv-hud-text-secondary);
 	font-variant-numeric: tabular-nums;
 }
 </style>

@@ -171,7 +171,7 @@
 							<label>{{ field.label }}</label>
 							<span v-if="field.description" class="setting-description">{{ field.description }}</span>
 							<span v-if="cacheInfo" class="setting-description cache-info-text">
-								{{ t('threedviewer', '{count} files, {size} MB', { count: cacheInfo.count, size: cacheInfo.sizeMB }) }}
+								{{ t('threedviewer', '{count} files, {size} MB', { count: cacheInfo.count, size: displayNumber(cacheInfo.sizeMB) }) }}
 							</span>
 						</div>
 						<NcButton
@@ -260,6 +260,7 @@ import {
 } from '../config/viewer-config.js'
 import { initCache, clearAll, getCacheStats } from '../utils/dependencyCache.js'
 import { clearSkips } from '../thumbnails/skipList.js'
+import { displayNumber } from '../utils/displayNumber.js'
 
 export default {
 	name: 'PersonalSettings',
@@ -698,6 +699,7 @@ export default {
 		this.loadCacheInfo()
 	},
 	methods: {
+		displayNumber,
 		t(app, text, vars) {
 			return OC.L10N.translate(app, text, vars)
 		},

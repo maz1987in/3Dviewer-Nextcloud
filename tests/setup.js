@@ -16,3 +16,7 @@ if (typeof globalThis.TextDecoder === 'undefined') {
 if (typeof globalThis.TextEncoder === 'undefined') {
 	globalThis.TextEncoder = TextEncoder
 }
+
+// Numbers are shown by the reader's region, which @nextcloud/l10n takes from the page and
+// otherwise from the machine: tests read English wherever they run
+globalThis._nc_l10n_locale = 'en'

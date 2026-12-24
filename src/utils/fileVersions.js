@@ -15,6 +15,7 @@
 
 import axios from '@nextcloud/axios'
 import { generateRemoteUrl } from '@nextcloud/router'
+import { displayDate } from './displayNumber.js'
 
 const DAV = 'DAV:'
 const NC = 'http://nextcloud.org/ns'
@@ -150,5 +151,5 @@ export async function fetchVersion(version, { signal, responseType = 'arraybuffe
  * @return {string} The date and time
  */
 export function formatVersionDate(mtime) {
-	return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(mtime))
+	return displayDate(mtime, { dateStyle: 'medium', timeStyle: 'short' })
 }

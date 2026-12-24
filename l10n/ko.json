@@ -1251,7 +1251,6 @@
     "loading": "불러오는 중",
     "loading…": "불러오는 중…",
     "missing": "없음",
-    "months": "개월",
     "orbit": "궤도 회전",
     "pan": "화면 이동",
     "strength {percent}%": "강도 {percent}%",
@@ -1338,7 +1337,19 @@
     "Saving the set…": "세트를 저장하는 중…",
     "Saved as the set “{name}”.": "'{name}' 세트로 저장했습니다.",
     "The JSON file beside the design holds something else, so the set was not saved in it.": "디자인 옆의 JSON 파일에 다른 내용이 들어 있어 세트를 저장하지 않았습니다.",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again.": "세트를 저장할 수 없습니다. 공간이 충분하고 이 폴더의 파일을 변경할 수 있는지 확인한 후 다시 시도하십시오."
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again.": "세트를 저장할 수 없습니다. 공간이 충분하고 이 폴더의 파일을 변경할 수 있는지 확인한 후 다시 시도하십시오.",
+    "Default": "기본",
+    "Studio": "스튜디오",
+    "Outdoor": "야외",
+    "Dramatic": "극적",
+    "Flat": "균일",
+    "Generic Units": "일반 단위",
+    "units": "단위",
+    "vs": "대",
+    "View {number}": "보기 {number}",
+    "_%n month_::_%n months_": [
+      "%n개월"
+    ]
   },
   "pluralForm": "nplurals=1; plural=0;"
 }

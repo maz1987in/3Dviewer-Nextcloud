@@ -12,7 +12,9 @@ import {
 	raycastIntersection,
 	updateTextMesh,
 } from '../utils/modelScaleUtils.js'
-import { displayLengthFactor, formatLength } from '../utils/sourceUnits.js'
+import { displayLengthFactor } from '../utils/sourceUnits.js'
+import { displayLength, displayNumber } from '../utils/displayNumber.js'
+import { unitName, unitText } from '../utils/shownNames.js'
 import { applyMarkerLook } from '../utils/noteReview.js'
 import { createPointFollowers } from '../utils/pointFollowers.js'
 
@@ -68,7 +70,7 @@ export function measurementNumbers(list) {
 export function formatAngle(angle) {
 	return {
 		value: angle,
-		formatted: `${angle.toFixed(2)}°`,
+		formatted: `${displayNumber(angle.toFixed(2))}°`,
 		unit: 'deg',
 		suffix: '°',
 	}
@@ -291,7 +293,7 @@ export function useMeasurement() {
 		const realDistance = threeJsDistance * displayLengthFactor(unitConfig, modelScale.value, fileScale.value)
 		return {
 			value: realDistance,
-			formatted: `${formatLength(realDistance)} ${unitConfig.suffix}`,
+			formatted: `${displayLength(realDistance)} ${unitText(unitConfig)}`,
 			unit: currentUnit.value,
 			suffix: unitConfig.suffix,
 		}
@@ -410,8 +412,8 @@ export function useMeasurement() {
 	const getAvailableUnits = () => {
 		return Object.entries(UNIT_SCALES).map(([key, config]) => ({
 			value: key,
-			label: config.label,
-			suffix: config.suffix,
+			label: unitName(key),
+			suffix: unitText(config),
 		}))
 	}
 

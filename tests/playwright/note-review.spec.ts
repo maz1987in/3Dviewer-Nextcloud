@@ -136,6 +136,22 @@ const markers = (page: Page) => page.evaluate(() => {
 })
 
 test.describe('resolving', () => {
+	test('each card counts its own notes, and has no filter without any', async ({ page }) => {
+		const measured = { ...note(2, ''), type: 'measurement', payload: { space: 'model', points: [{ x: 0, y: 0, z: 0 }, { x: 5, y: 0, z: 0 }] } } as unknown as Note
+		const all = (overlay: string) => page.locator(`${overlay} .note-filters [data-filter="all"]`)
+		await openWithNotes(page, [note(1, 'Hole'), measured, note(3, 'Rim')])
+		await expect(all('.annotation-overlay')).toContainText('2')
+
+		await page.locator('.annotation-overlay .canvas-panel-close').click()
+		await page.keyboard.press('m')
+		await expect(page.locator('.measurement-item')).toHaveCount(1)
+		await expect(all('.measurement-overlay')).toContainText('1')
+
+		await page.locator('.measurement-overlay .canvas-panel-delete').click()
+		await expect(page.locator('.measurement-item')).toHaveCount(0)
+		await expect(all('.measurement-overlay')).toHaveCount(0)
+	})
+
 	test('the filter shows All, Open and Resolved with their counts, and a resolved note stays in the list', async ({ page }) => {
 		await openWithNotes(page, [note(1, 'Hole'), resolved(2, 'Edge'), note(3, 'Rim')])
 

@@ -207,3 +207,34 @@ test('clearing without the scene still takes the model out of it', async () => {
 	expect(wrapper.parent).toBeNull()
 	expect(scene.children).not.toContain(wrapper)
 })
+
+test('whether each model is shown is told, and the open one comes back when the comparison ends', async () => {
+	const openModel = loadedModel(cube('a', [0, 0, 0]))
+	const { comparison } = await sideBySide(openModel, loadedModel(cube('a', [0, 0, 0])))
+	expect([comparison.originalShown.value, comparison.comparisonShown.value]).toEqual([true, true])
+
+	comparison.toggleOriginalModel(openModel)
+	comparison.toggleComparisonModel()
+	expect([openModel.visible, comparison.comparisonModel.value.visible]).toEqual([false, false])
+	expect([comparison.originalShown.value, comparison.comparisonShown.value]).toEqual([false, false])
+
+	comparison.toggleComparisonModel()
+	expect(comparison.comparisonShown.value).toBe(true)
+
+	comparison.toggleComparisonModel()
+	comparison.clearComparison()
+	expect(openModel.visible).toBe(true)
+	expect([comparison.originalShown.value, comparison.comparisonShown.value]).toEqual([true, true])
+})
+
+test('another model opened during a comparison is shown, and the one hidden before it is let go', async () => {
+	const hidden = loadedModel(cube('a', [0, 0, 0]))
+	const { comparison } = await sideBySide(hidden, loadedModel(cube('a', [0, 0, 0])))
+	comparison.toggleOriginalModel(hidden)
+
+	comparison.originalReplaced()
+	expect(comparison.originalShown.value).toBe(true)
+
+	comparison.clearComparison()
+	expect(hidden.visible).toBe(false)
+})

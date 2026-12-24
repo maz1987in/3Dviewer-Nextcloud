@@ -1399,7 +1399,9 @@ export default {
 			this.$nextTick(() => {
 				this.updateAnimationState()
 			})
-			this.pushToast({ type: 'success', title: this.tSuccessTitle(), message: this.tLoadedMessage(meta.filename) })
+			if (meta.fileId !== 'demo') {
+				this.pushToast({ type: 'success', title: this.tSuccessTitle(), message: this.tLoadedMessage(meta.filename) })
+			}
 		},
 		onAnimationsInitialized(data) {
 			this.hasAnimations = data.hasAnimations || false
@@ -1875,8 +1877,7 @@ export default {
 		// Bookmarks
 		onAddBookmark() {
 			if (this.$refs.viewer?.bookmarksComposable) {
-				const name = `View ${(this.bookmarksList.length || 0) + 1}`
-				this.$refs.viewer.bookmarksComposable.addBookmark(name, {
+				this.$refs.viewer.bookmarksComposable.addBookmark(null, {
 					grid: this.grid,
 					axes: this.axes,
 					wireframe: this.wireframe,

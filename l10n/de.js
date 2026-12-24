@@ -1174,7 +1174,6 @@ OC.L10N.register(
     "loading" : "werden geladen",
     "loading…" : "wird geladen…",
     "missing" : "fehlend",
-    "months" : "Monate",
     "orbit" : "Drehen",
     "pan" : "Verschieben",
     "strength {percent}%" : "Stärke {percent} %",
@@ -1261,6 +1260,16 @@ OC.L10N.register(
     "Saving the set…" : "Satz wird gespeichert …",
     "Saved as the set “{name}”." : "Als Satz „{name}“ gespeichert.",
     "The JSON file beside the design holds something else, so the set was not saved in it." : "Die JSON-Datei neben dem Entwurf enthält etwas anderes, daher wurde der Satz nicht darin gespeichert.",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "Der Satz konnte nicht gespeichert werden. Prüfe, ob du genug Speicherplatz hast und Dateien in diesem Ordner ändern darfst, und versuche es erneut."
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "Der Satz konnte nicht gespeichert werden. Prüfe, ob du genug Speicherplatz hast und Dateien in diesem Ordner ändern darfst, und versuche es erneut.",
+    "Default" : "Standard",
+    "Studio" : "Studio",
+    "Outdoor" : "Außen",
+    "Dramatic" : "Dramatisch",
+    "Flat" : "Gleichmäßig",
+    "Generic Units" : "Allgemeine Einheiten",
+    "units" : "Einheiten",
+    "vs" : "vs.",
+    "View {number}" : "Ansicht {number}",
+    "_%n month_::_%n months_" : ["%n Monat","%n Monate"]
 },
 "nplurals=2; plural=(n != 1);");

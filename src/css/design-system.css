@@ -77,7 +77,8 @@
 	--tdv-canvas-dark: #171717;
 	--tdv-hud-bg: rgb(24, 24, 24, 0.85);
 	--tdv-hud-text: #f5f5f5;
-	--tdv-hud-text-secondary: #aaa;
+	--tdv-hud-text-secondary: #bbb;
+	--tdv-hud-accent-text: #90caf9;
 	--tdv-hud-chip-bg: rgb(255, 255, 255, 0.15);
 	--tdv-hud-chip-text: #ccc;
 	--tdv-hud-hover-bg: rgb(255, 255, 255, 0.12);
@@ -259,7 +260,8 @@ body.theme--light {
 	--tdv-canvas-dark: #171717;
 	--tdv-hud-bg: rgb(24, 24, 24, 0.85);
 	--tdv-hud-text: #f5f5f5;
-	--tdv-hud-text-secondary: #aaa;
+	--tdv-hud-text-secondary: #bbb;
+	--tdv-hud-accent-text: #90caf9;
 	--tdv-hud-chip-bg: rgb(255, 255, 255, 0.15);
 	--tdv-hud-chip-text: #ccc;
 	--tdv-hud-hover-bg: rgb(255, 255, 255, 0.12);
@@ -278,6 +280,7 @@ body.theme--dark {
 	--tdv-hud-bg: rgb(252, 252, 252, 0.92);
 	--tdv-hud-text: #222;
 	--tdv-hud-text-secondary: #595959;
+	--tdv-hud-accent-text: #0b5394;
 	--tdv-hud-chip-bg: rgb(0, 0, 0, 0.08);
 	--tdv-hud-chip-text: #333;
 	--tdv-hud-hover-bg: rgb(0, 0, 0, 0.06);
@@ -491,6 +494,11 @@ body.theme--dark {
 	color: var(--tdv-hud-text);
 }
 
+/* The page's secondary text is picked for the page's surface, which this is the opposite of */
+.tdv-panel--hud .tdv-secondary {
+	color: var(--tdv-hud-text-secondary);
+}
+
 .tdv-panel-header {
 	display: flex;
 	align-items: center;
@@ -701,13 +709,19 @@ body.theme--dark {
 	border-color: var(--tdv-hud-text-secondary);
 }
 
-.tdv-panel--hud .tdv-segmented button[aria-pressed="false"] {
+.tdv-panel--hud .tdv-segmented button:not([aria-pressed="true"]) {
 	background: transparent;
 	color: var(--tdv-hud-text);
 }
 
-.tdv-panel--hud .tdv-segmented button[aria-pressed="false"]:hover {
+.tdv-panel--hud .tdv-segmented button:not([aria-pressed="true"]):hover,
+.tdv-panel--hud .tdv-segmented button:not([aria-pressed="true"]):focus {
 	background: var(--tdv-hud-hover-bg);
+}
+
+.tdv-panel--hud .tdv-segmented button:not([aria-pressed="true"]):active {
+	background: var(--tdv-hud-hover-bg) !important;
+	color: var(--tdv-hud-text) !important;
 }
 
 .tdv-panel--hud .tdv-segmented button[aria-pressed="true"] {

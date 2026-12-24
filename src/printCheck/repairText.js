@@ -7,13 +7,14 @@
  * What Print check says about a mesh's problems and about a repair, in plain words: one
  * line for each thing, so each is translated whole and none is a sentence built from parts.
  */
+import { displayCount } from '../utils/displayNumber.js'
 
 /**
  * @param {number} count - A count
  * @return {string} It with the reader's thousands separator: 1,204
  */
 export function formatCount(count) {
-	return Number(count).toLocaleString()
+	return displayCount(Number(count))
 }
 
 /**

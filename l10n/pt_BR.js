@@ -1174,7 +1174,6 @@ OC.L10N.register(
     "loading" : "carregando",
     "loading…" : "carregando…",
     "missing" : "faltando",
-    "months" : "meses",
     "orbit" : "órbita",
     "pan" : "panorâmica",
     "strength {percent}%" : "força {percent}%",
@@ -1261,6 +1260,16 @@ OC.L10N.register(
     "Saving the set…" : "Salvando o conjunto…",
     "Saved as the set “{name}”." : "Salvo como o conjunto “{name}”.",
     "The JSON file beside the design holds something else, so the set was not saved in it." : "O arquivo JSON ao lado do projeto contém outra coisa, então o conjunto não foi salvo nele.",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "Não foi possível salvar o conjunto. Verifique se você tem espaço e pode alterar arquivos nesta pasta e tente novamente."
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "Não foi possível salvar o conjunto. Verifique se você tem espaço e pode alterar arquivos nesta pasta e tente novamente.",
+    "Default" : "Padrão",
+    "Studio" : "Estúdio",
+    "Outdoor" : "Ar livre",
+    "Dramatic" : "Dramática",
+    "Flat" : "Uniforme",
+    "Generic Units" : "Unidades genéricas",
+    "units" : "unidades",
+    "vs" : "vs",
+    "View {number}" : "Vista {number}",
+    "_%n month_::_%n months_" : ["%n mês","%n meses","%n meses"]
 },
 "nplurals=3; plural=(n == 0 || n == 1) ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;");

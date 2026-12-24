@@ -126,12 +126,12 @@
 <script>
 import { NcButton, NcLoadingIcon, NcNoteCard } from '@nextcloud/vue'
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
-import { getCanonicalLocale, translate, translatePlural } from '@nextcloud/l10n'
+import { translate, translatePlural } from '@nextcloud/l10n'
 import { generateUrl } from '@nextcloud/router'
 import { describeStats } from '../../stats/describeStats.js'
 import { loadTabState } from '../../stats/loadTabState.js'
 import { formatDuration } from '../../printCheck/formatDuration.js'
-import { formatLength } from '../../utils/sourceUnits.js'
+import { displayCount, displayLength } from '../../utils/displayNumber.js'
 import { logger } from '../../utils/logger.js'
 import { openFromSidebar } from '../../viewer/sidebarOpen.js'
 
@@ -343,7 +343,7 @@ export default {
 		 * @return {string} The number as the viewer's panels write it
 		 */
 		formatQuantity(value) {
-			return formatLength(value, 2)
+			return displayLength(value, 2)
 		},
 
 		/**
@@ -351,7 +351,7 @@ export default {
 		 * @return {string} The number with the user's digit grouping
 		 */
 		formatCount(value) {
-			return new Intl.NumberFormat(getCanonicalLocale()).format(value)
+			return displayCount(value)
 		},
 
 		formatDuration,

@@ -1174,7 +1174,6 @@ OC.L10N.register(
     "loading" : "загружается",
     "loading…" : "загрузка…",
     "missing" : "не найдено",
-    "months" : "месяцев",
     "orbit" : "вращение",
     "pan" : "сдвиг",
     "strength {percent}%" : "сила {percent} %",
@@ -1261,6 +1260,16 @@ OC.L10N.register(
     "Saving the set…" : "Сохранение набора…",
     "Saved as the set “{name}”." : "Сохранено как набор «{name}».",
     "The JSON file beside the design holds something else, so the set was not saved in it." : "JSON-файл рядом с моделью содержит другие данные, поэтому набор в нём не сохранён.",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "Не удалось сохранить набор. Проверьте, есть ли свободное место и можете ли вы изменять файлы в этой папке, затем повторите попытку."
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "Не удалось сохранить набор. Проверьте, есть ли свободное место и можете ли вы изменять файлы в этой папке, затем повторите попытку.",
+    "Default" : "По умолчанию",
+    "Studio" : "Студия",
+    "Outdoor" : "Улица",
+    "Dramatic" : "Драматичное",
+    "Flat" : "Ровное",
+    "Generic Units" : "Условные единицы",
+    "units" : "ед.",
+    "vs" : "и",
+    "View {number}" : "Вид {number}",
+    "_%n month_::_%n months_" : ["%n месяц","%n месяца","%n месяцев","%n месяца"]
 },
 "nplurals=4; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : n%10==0 || (n%10>=5 && n%10<=9) || (n%100>=11 && n%100<=14)? 2 : 3);");

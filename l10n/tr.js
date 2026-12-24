@@ -1174,7 +1174,6 @@ OC.L10N.register(
     "loading" : "yükleniyor",
     "loading…" : "yükleniyor…",
     "missing" : "eksik",
-    "months" : "ay",
     "orbit" : "döndürme",
     "pan" : "kaydırma",
     "strength {percent}%" : "güç %{percent}",
@@ -1261,6 +1260,16 @@ OC.L10N.register(
     "Saving the set…" : "Küme kaydediliyor…",
     "Saved as the set “{name}”." : "“{name}” kümesi olarak kaydedildi.",
     "The JSON file beside the design holds something else, so the set was not saved in it." : "Tasarımın yanındaki JSON dosyası başka bir şey içeriyor, bu yüzden küme ona kaydedilmedi.",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "Küme kaydedilemedi. Boş alanınız olduğunu ve bu klasördeki dosyaları değiştirebildiğinizi denetleyip yeniden deneyin."
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "Küme kaydedilemedi. Boş alanınız olduğunu ve bu klasördeki dosyaları değiştirebildiğinizi denetleyip yeniden deneyin.",
+    "Default" : "Varsayılan",
+    "Studio" : "Stüdyo",
+    "Outdoor" : "Dış mekan",
+    "Dramatic" : "Dramatik",
+    "Flat" : "Düz",
+    "Generic Units" : "Genel birimler",
+    "units" : "birim",
+    "vs" : "ve",
+    "View {number}" : "Görünüm {number}",
+    "_%n month_::_%n months_" : ["%n ay","%n ay"]
 },
 "nplurals=2; plural=(n > 1);");

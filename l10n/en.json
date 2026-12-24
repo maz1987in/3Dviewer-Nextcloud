@@ -1323,7 +1323,6 @@
     "loading": "loading",
     "loading…": "loading…",
     "missing": "missing",
-    "months": "months",
     "orbit": "orbit",
     "pan": "pan",
     "strength {percent}%": "strength {percent}%",
@@ -1377,6 +1376,19 @@
     "{user} resolved a note on {file}": "{user} resolved a note on {file}",
     "Δ": "Δ",
     "−Y up": "−Y up",
-    "−Z up": "−Z up"
+    "−Z up": "−Z up",
+    "Default": "Default",
+    "Dramatic": "Dramatic",
+    "Flat": "Flat",
+    "Generic Units": "Generic Units",
+    "Outdoor": "Outdoor",
+    "Studio": "Studio",
+    "View {number}": "View {number}",
+    "_%n month_::_%n months_": [
+      "%n month",
+      "%n months"
+    ],
+    "units": "units",
+    "vs": "vs"
   }
 }
