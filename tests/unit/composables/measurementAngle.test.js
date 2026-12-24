@@ -68,8 +68,8 @@ describe('computeAngle', () => {
 })
 
 describe('angle mode', () => {
-	it('offers distance and angle', () => {
-		expect(MEASUREMENT_MODES).toEqual(['distance', 'angle'])
+	it('offers distance, angle and diameter', () => {
+		expect(MEASUREMENT_MODES).toEqual(['distance', 'angle', 'diameter'])
 	})
 
 	it('rejects a mode it does not know', () => {

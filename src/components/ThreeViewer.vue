@@ -724,6 +724,13 @@
 						@click="measurement.setMode('angle')">
 						{{ t('threedviewer', 'Angle') }}
 					</button>
+					<!-- A scan has no walls to follow; one opened with the mode on can still leave it -->
+					<button v-if="!isScan || measurementMode === 'diameter'"
+						type="button"
+						:aria-pressed="measurementMode === 'diameter' ? 'true' : 'false'"
+						@click="measurement.setMode('diameter')">
+						{{ t('threedviewer', 'Diameter') }}
+					</button>
 				</div>
 				<div class="canvas-panel-actions">
 					<select v-model="currentUnitModel"
@@ -744,6 +751,13 @@
 						{{ t('threedviewer', 'Clear all') }}
 					</button>
 				</div>
+				<!-- Only where there is a touch screen: a mouse has Shift, and what is marked under it -->
+				<label v-if="isSurfaceModel && measurementMode !== 'diameter' && !notePlacementHeld" class="measurement-snap">
+					<input type="checkbox"
+						:checked="measurementSnapping"
+						@change="measurement.setSnapping($event.target.checked)">
+					{{ t('threedviewer', 'Snap to corners and edges') }}
+				</label>
 				<!-- Opened by a note link: for reading, until the user asks to measure -->
 				<button v-if="notePlacementHeld"
 					type="button"
@@ -751,7 +765,18 @@
 					@click="notePlacementHeld = false">
 					{{ t('threedviewer', 'Add measurements') }}
 				</button>
-				<p v-else class="canvas-panel-hint">
+				<!-- As a tip: a line more here covers more of the model. A drawing and a scan pick
+					what was drawn or scanned, with nothing to hold -->
+				<p v-else-if="measurementMode === 'diameter'"
+					class="canvas-panel-hint"
+					role="status">
+					{{ measurementRoundMissed
+						? t('threedviewer', 'No round hole or shaft found there. Click its wall or its rim.')
+						: t('threedviewer', 'Click the wall or the rim of a round hole or shaft.') }}
+				</p>
+				<p v-else
+					class="canvas-panel-hint"
+					:title="isSurfaceModel ? t('threedviewer', 'Points snap to corners and edges. Hold Shift to place a point freely.') : null">
 					{{ measurementMode === 'angle'
 						? t('threedviewer', 'Click three points on the model; the second is the corner.')
 						: t('threedviewer', 'Click two points on the model to measure.') }}
@@ -776,7 +801,7 @@
 						tabindex="-1"
 						@click="onNoteCardClick(m)">
 						<div class="canvas-panel-card-header">
-							<!-- Distances and angles are numbered separately -->
+							<!-- Distances, angles and diameters are numbered separately -->
 							<span class="canvas-panel-card-title">{{ measurementTitle(m) }}</span>
 							<button type="button"
 								class="tdv-btn tdv-btn--icon canvas-panel-link"
@@ -790,7 +815,9 @@
 								class="tdv-btn tdv-btn--icon canvas-panel-delete"
 								:aria-label="m.type === 'angle'
 									? t('threedviewer', 'Delete angle {number}', { number: measurementNumber.get(m.id) })
-									: t('threedviewer', 'Delete measurement {number}', { number: measurementNumber.get(m.id) })"
+									: m.type === 'diameter'
+										? t('threedviewer', 'Delete diameter {number}', { number: measurementNumber.get(m.id) })
+										: t('threedviewer', 'Delete measurement {number}', { number: measurementNumber.get(m.id) })"
 								:title="t('threedviewer', 'Delete')"
 								@click="deleteMeasurement(m)">
 								<ViewerIcon name="delete" :size="16" />
@@ -815,7 +842,11 @@
 						<div class="measurement-distance">
 							{{ m.formatted }}
 						</div>
-						<div class="canvas-panel-row">
+						<div v-if="m.type === 'diameter'" class="canvas-panel-row">
+							<span>{{ t('threedviewer', 'Centre') }}</span>
+							<span class="point-coords">{{ displayPoint(m.midpoint) }}</span>
+						</div>
+						<div v-if="m.type !== 'diameter'" class="canvas-panel-row">
 							<span>{{ t('threedviewer', 'Point 1') }}</span>
 							<span class="point-coords">{{ displayPoint(m.point1) }}</span>
 						</div>
@@ -823,7 +854,7 @@
 							<span>{{ t('threedviewer', 'Corner') }}</span>
 							<span class="point-coords">{{ displayPoint(m.vertex) }}</span>
 						</div>
-						<div class="canvas-panel-row">
+						<div v-if="m.type !== 'diameter'" class="canvas-panel-row">
 							<span>{{ t('threedviewer', 'Point 2') }}</span>
 							<span class="point-coords">{{ displayPoint(m.point2) }}</span>
 						</div>
@@ -1038,11 +1069,16 @@
 			</div>
 		</div>
 
-		<!-- Circular 3D Controller -->
+		<WalkCard v-if="walker"
+			:walker="walker"
+			:isOffset="toolsPanelOpen && !isMobile"
+			@close="toggleWalk" />
+
+		<!-- Circular 3D Controller: not while walking, as its ring turns the model -->
 		<CircularController
 			:main-camera="camera.camera.value"
 			:main-controls="camera.controls.value"
-			:visible="showController"
+			:visible="showController && !walker"
 			:persist-position="persistControllerPosition"
 			:is-mobile="isMobile"
 			:panOnly="slidesOnly"
@@ -1080,6 +1116,7 @@ import { graphicsError, isModelError } from '../utils/error-handler.js'
 import { useElementHeight } from '../composables/useElementHeight.js'
 import { useComparison, MULTI_FILE_FORMATS } from '../composables/useComparison.js'
 import { useTurntable } from '../composables/useTurntable.js'
+import { useWalk } from '../composables/useWalk.js'
 import { saveFolder } from '../utils/turntable.js'
 import { ExportSaveError, exportSaveErrorMessage } from '../utils/exportErrors.js'
 import { listVersions, formatVersionDate } from '../utils/fileVersions.js'
@@ -1094,6 +1131,7 @@ import { createNotesApi } from '../utils/notesApi.js'
 import { guardUnsavedNotes } from '../utils/unsavedNotesGuard.js'
 import { createCanvasPress } from '../utils/canvasPress.js'
 import { readyMarkers } from '../utils/markerScale.js'
+import { createSnapHover } from '../utils/snapHover.js'
 import { deletionQuestion } from '../utils/noteDeletion.js'
 import { createFileSettingsApi } from '../utils/fileSettingsApi.js'
 import { useDownloadAllowed } from '../composables/useDownloadAllowed.js'
@@ -1179,6 +1217,8 @@ export default {
 		UndrawnStats: defineAsyncComponent(() => import('./UndrawnStats.vue')),
 		// Loaded the first time someone records a turntable
 		TurntableDialog: defineAsyncComponent(() => import('./TurntableDialog.vue')),
+		// Loaded the first time someone walks through a building or a scan
+		WalkCard: defineAsyncComponent(() => import('./WalkCard.vue')),
 		// Review of a note — its filter, its thread, and the field that offers people to
 		// mention — loads when a notes panel opens
 		NoteReviewBar: defineAsyncComponent(() => import('./NoteReviewBar.vue')),
@@ -1228,7 +1268,7 @@ export default {
 	// Declared and never sent is as misleading as sent and never declared: nine of these
 	// named toolbar actions the viewer stopped emitting long ago, and among them sat the
 	// three mode toggles it did send and nothing received.
-	emits: ['model-loaded', 'error', 'measurement-active', 'annotation-active', 'comparison-active', 'print-check-active', 'cycle-performance-mode', 'push-toast', 'loading-state-changed', 'fps-updated', 'animations-initialized', 'view-applied', 'edgesFitChanged', 'point-cloud-changed', 'splat-changed', 'variant-changed', 'design-changed', 'parts-ready', 'ar-path-changed', 'ar-state-changed', 'cache-stats-changed', 'vrStateChanged', 'vrSupportChanged', 'export-save-changed', 'download-allowed-changed', 'exportUpChanged'],
+	emits: ['model-loaded', 'error', 'measurement-active', 'annotation-active', 'comparison-active', 'print-check-active', 'cycle-performance-mode', 'push-toast', 'loading-state-changed', 'fps-updated', 'animations-initialized', 'view-applied', 'edgesFitChanged', 'point-cloud-changed', 'splat-changed', 'variant-changed', 'design-changed', 'parts-ready', 'ar-path-changed', 'ar-state-changed', 'cache-stats-changed', 'vrStateChanged', 'vrSupportChanged', 'export-save-changed', 'download-allowed-changed', 'exportUpChanged', 'walkChanged'],
 	setup(props, { emit }) {
 		// Refs
 		const container = ref(null)
@@ -1435,6 +1475,10 @@ export default {
 		const isSurfaceModel = computed(() => {
 			const stats = modelStatsComposable.modelStats.value
 			return Boolean(stats) && !stats.isPointCloud && !stats.isSplat && !stats.drawing
+		})
+		const isScan = computed(() => {
+			const stats = modelStatsComposable.modelStats.value
+			return Boolean(stats?.isPointCloud || stats?.isSplat)
 		})
 		const activeSurfaceArea = computed(() => {
 			const focus = activeMeshStats.value
@@ -2575,6 +2619,7 @@ export default {
 			|| Boolean(animation.mixer.value && animation.isPlaying.value)
 			|| Boolean(comparison.comparisonMixer.value)
 			|| camera.autoRotate.value
+			|| walk.moving()
 			|| Boolean(splatHost?.busy)
 			// A frame left out on purpose would read as a slow one
 			|| slowModel.measuring()
@@ -2633,6 +2678,7 @@ export default {
 				return
 			}
 
+			walk.frame(step)
 			// Update controls
 			camera.updateControls()
 
@@ -2675,6 +2721,8 @@ export default {
 		}
 
 		const canvasPress = createCanvasPress()
+		// Marks the corner or edge a click would measure from
+		let snapHover = null
 
 		// eslint-disable-next-line no-unused-vars -- Kept for potential future use (event listener setup logic)
 		const setupEventListeners = () => {
@@ -2699,6 +2747,12 @@ export default {
 				renderer.value.domElement.addEventListener('click', onCanvasClick)
 				renderer.value.domElement.addEventListener('pointerdown', onCanvasPointerDown)
 				renderer.value.domElement.addEventListener('pointermove', canvasPress.move)
+				snapHover = createSnapHover({
+					canvas: renderer.value.domElement,
+					preview: (event) => measurement.previewSnap(event, camera.camera.value),
+					clear: measurement.clearSnapPreview,
+					blocked: () => !measurement.isActive.value || noteFocus.placementHeld.value || isPickingMesh.value,
+				})
 			}
 		}
 
@@ -3560,6 +3614,24 @@ export default {
 				turntableOpen.value = true
 			}
 		}
+		// Walk: looking around from inside. Whatever else needs the camera ends it
+		const walk = useWalk({
+			camera,
+			modelRoot,
+			millimetresPerUnit: modelMillimetresPerUnit,
+			isComparing: () => comparison.comparisonMode.value,
+			isBusy: () => webxr.isSessionActive.value || viewInAR.state.value === 'active' || turntableOpen.value
+				|| camera.autoRotate.value || camera.cameraType.value === 'orthographic' || transformGizmo.isActive.value,
+			notify,
+			t,
+		})
+		watch([walk.offered, walk.active], ([offered, active]) => emit('walkChanged', { offered, active }), { immediate: true })
+		const toggleCameraProjection = () => {
+			// How large the other view shows the model comes from the point turned round, which Walk keeps close
+			walk.stop()
+			camera.toggleCameraProjection()
+		}
+
 		// "Save next to the model" for an export: only for someone logged in who may add
 		// files to the model's folder, asked once per folder (a read-only share has no C)
 		const canSaveExport = ref(false)
@@ -4082,11 +4154,13 @@ export default {
 		 * note made here and never sent ('local') is theirs to change without them; a
 		 * 'private' note is a legacy annotation nothing would save a change to.
 		 */
-		// Each measurement's number in the panel, distances and angles counted apart
+		// Each measurement's number in the panel, distances, angles and diameters counted apart
 		const measurementNumber = computed(() => measurementNumbers(measurement.measurements.value))
 		const measurementTitle = (m) => (m.type === 'angle'
 			? t('threedviewer', 'Angle {number}', { number: measurementNumber.value.get(m.id) })
-			: `${t('threedviewer', 'Measurement')} ${measurementNumber.value.get(m.id)}`)
+			: m.type === 'diameter'
+				? t('threedviewer', 'Diameter {number}', { number: measurementNumber.value.get(m.id) })
+				: `${t('threedviewer', 'Measurement')} ${measurementNumber.value.get(m.id)}`)
 
 		const canChangeNote = (item) => notesCanEdit.value || item.meta?.saveState === 'local'
 
@@ -4604,12 +4678,13 @@ export default {
 				const doc = notesFileInModelSpace({
 					...annotation.exportAsJSON(props.filename || ''),
 					version: 3,
-					// Distances under `measurements`, angles under `angles` (see measurementJson.js)
+					// Distances, angles and diameters, each under a key of its own (see measurementJson.js)
 					...measurementsToJson(listed),
 				}, toRaw(modelRoot.value), {
 					annotations: annotation.annotations.value.map(sharedNotes.placeOnModel),
-					measurements: listed.filter(m => m.type !== 'angle').map(sharedNotes.placeOnModel),
+					measurements: listed.filter(m => m.type === 'distance').map(sharedNotes.placeOnModel),
 					angles: listed.filter(m => m.type === 'angle').map(sharedNotes.placeOnModel),
+					diameters: listed.filter(m => m.type === 'diameter').map(sharedNotes.placeOnModel),
 				})
 				const blob = new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' })
 				const url = URL.createObjectURL(blob)
@@ -4626,7 +4701,7 @@ export default {
 				emit('push-toast', {
 					type: 'success',
 					title: t('threedviewer', 'Annotations exported'),
-					message: t('threedviewer', '{count} note(s) saved to JSON', { count: doc.annotations.length + doc.measurements.length + doc.angles.length }),
+					message: t('threedviewer', '{count} note(s) saved to JSON', { count: doc.annotations.length + doc.measurements.length + doc.angles.length + doc.diameters.length }),
 				})
 			} catch (error) {
 				logger.error('ThreeViewer', 'Failed to export annotations', error)
@@ -4653,7 +4728,7 @@ export default {
 				const parsed = notesFileInSceneSpace(JSON.parse(text), toRaw(modelRoot.value))
 				const result = annotation.importFromJSON(parsed)
 				// Each measurement is added whole, not click by click: the panel's Distance /
-				// Angle switch must not decide how many of the file's points make one, and a
+				// Angle / Diameter switch must not decide how many of the file's points make one, and a
 				// half-taken measurement is dropped rather than paired with them.
 				const { items, skipped } = measurementsFromJson(parsed)
 				for (const { type, points } of items) {
@@ -6127,6 +6202,7 @@ export default {
 			printCheckGone = true
 			printCheck.value?.dispose()
 			turntable.dispose()
+			walk.stop()
 			scadDesign.dispose()
 			versionListing?.abort()
 			renderer.value?.domElement?.removeEventListener('pointermove', onPrintCheckHover)
@@ -6169,6 +6245,7 @@ export default {
 				renderer.value.domElement.removeEventListener('pointerdown', onCanvasPointerDown)
 				renderer.value.domElement.removeEventListener('pointermove', canvasPress.move)
 			}
+			snapHover?.dispose()
 
 			metalReflections?.dispose()
 			if (renderer.value) {
@@ -6243,6 +6320,8 @@ export default {
 			measurementCount: measurement.measurementCount,
 			measurements: measurement.measurements,
 			measurementMode: measurement.mode,
+			measurementRoundMissed: measurement.roundMissed,
+			measurementSnapping: measurement.snapping,
 			measurementNumber,
 
 			// Annotation
@@ -6289,6 +6368,8 @@ export default {
 			turntableFolder,
 			turntableModelName,
 			openTurntable,
+			walker: walk.walker,
+			toggleWalk: walk.toggle,
 			onTurntableSaved,
 			onTurntableSaveFailed,
 			onTurntableRecordFailed,
@@ -6376,6 +6457,7 @@ export default {
 			// Model stats
 			modelStats: modelStatsComposable.modelStats,
 			isSurfaceModel,
+			isScan,
 			showModelStats: modelStatsComposable.showStats,
 			statsCurrentUnit: modelStatsComposable.currentUnit,
 			statsAvailableUnits: computed(() => modelStatsComposable.getAvailableUnits()),
@@ -6413,7 +6495,7 @@ export default {
 			getStageText,
 			formatFileSize,
 			toggleAutoRotate: camera.toggleAutoRotate,
-			toggleCameraProjection: camera.toggleCameraProjection,
+			toggleCameraProjection,
 			resetView,
 			fitToView,
 			getShareableViewLink,
@@ -7945,7 +8027,7 @@ export default {
 	font-weight: var(--tdv-font-weight-bold);
 }
 
-/* Distance or angle: the panel is narrow, so the two halves share its width. It clips its
+/* Distance, angle or diameter: the panel is narrow, so they share its width. It clips its
    corners, so a list longer than the panel would press it flat rather than scroll. */
 .measurement-mode {
 	flex-shrink: 0;
@@ -7956,6 +8038,23 @@ export default {
 	flex: 1;
 	height: 32px;
 	padding: 0 12px;
+}
+
+.measurement-snap {
+	display: none;
+	flex-shrink: 0;
+	align-items: center;
+	gap: 8px;
+	color: var(--tdv-hud-text);
+	font-size: var(--tdv-font-size-secondary);
+	cursor: pointer;
+}
+
+@media (any-pointer: coarse) {
+	.measurement-snap {
+		display: flex;
+		min-height: 34px;
+	}
 }
 
 .annotation-text-input {

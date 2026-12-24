@@ -33,6 +33,16 @@ describe('measurementsToJson', () => {
 		])
 	})
 
+	it('writes a diameter under a key of its own, and reads it back', () => {
+		const diameter = { type: 'diameter', point1: v(5, 0, 0), point2: v(-5, 0, 0), point3: v(0, 5, 0), midpoint: v(0, 0, 0), distance: 10 }
+		const doc = JSON.parse(JSON.stringify(measurementsToJson([...listed, diameter])))
+		expect(doc.diameters).toEqual([{ point1: { x: 5, y: 0, z: 0 }, point2: { x: -5, y: 0, z: 0 }, point3: { x: 0, y: 5, z: 0 } }])
+		// A version from before diameters reads the distances, and none that is a diameter
+		expect(oldImport(doc)).toHaveLength(2)
+		expect(doc.angles).toHaveLength(1)
+		expect(measurementsFromJson(doc).items.at(-1)).toEqual({ type: 'diameter', points: [{ x: 5, y: 0, z: 0 }, { x: -5, y: 0, z: 0 }, { x: 0, y: 5, z: 0 }] })
+	})
+
 	it('gives an older viewer only the distances, so no angle comes back as one', () => {
 		const doc = JSON.parse(JSON.stringify({ version: 2, annotations: [], ...measurementsToJson(listed) }))
 		expect(oldImport(doc)).toHaveLength(2)

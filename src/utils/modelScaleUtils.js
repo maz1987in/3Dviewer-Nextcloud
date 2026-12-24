@@ -8,6 +8,8 @@ import { logError } from './error-handler.js'
 import { MARKER_COLORS } from '../config/viewer-config.js'
 import { cutPlanes, keptByCut } from './cutPlanes.js'
 import { curvesOf } from '../drawings/curveCentres.js'
+import { MOUSE_REACH, RIM_BEND, TOUCH_REACH, edgesUnder, snapOnSurfaces } from './surfaceSnap.js'
+import { curveOf, pointsRound, rimOf, softRimOf, wallOf } from './roundFeature.js'
 
 /**
  * True if an object is viewer furniture — a gizmo, a picker, a helper, or one of the
@@ -630,10 +632,11 @@ function nearestCentre(drawn, ray, pixel, planes, surface) {
  * @param {THREE.Ray} ray - The click's ray
  * @param {number} pixel - The size of a pixel at the drawing
  * @param {?object} [centre] - The nearest centre of a curve (nearestCentre)
+ * @param {boolean} [ends] - Whether an end is meant by a click near it
  * @return {?object} The hit, its `point` moved to the end it means; null when the click is
  *   not near enough to any
  */
-function nearestOnLines(hits, ray, pixel, centre = null) {
+function nearestOnLines(hits, ray, pixel, centre = null, ends = true) {
 	let end = centre
 	let line = null
 	const vertex = new THREE.Vector3()
@@ -646,7 +649,7 @@ function nearestOnLines(hits, ray, pixel, centre = null) {
 		// A point along a curve is where it was drawn from, and no end of anything
 		const inner = curvesOf(hit.object)?.inner
 		for (const index of [hit.index, hit.index + 1]) {
-			if (inner?.[index]) {
+			if (!ends || inner?.[index]) {
 				continue
 			}
 			vertex.fromBufferAttribute(positions, index).applyMatrix4(hit.object.matrixWorld)
@@ -671,6 +674,8 @@ function nearestOnLines(hits, ray, pixel, centre = null) {
  * @param {Function} options.filterMesh - Optional filter function (mesh => boolean)
  * @param {boolean} options.recursive - Recursive intersection (default: true)
  * @param {boolean} options.useCache - Whether to use object caching (default: true)
+ * @param {boolean} options.ends - Whether the end of a drawing's line, or the centre of a curve,
+ *   is meant by a click near it (default: true); else it is the line that was clicked
  * @param {number} options.maxDistance - Maximum raycast distance (default: none). It was 1000
  *   units once, which a model over a metre, in millimetres, is seen from farther than
  * @return {THREE.Intersection|null} The nearest intersection or null if there is none
@@ -680,6 +685,7 @@ export function raycastHit(event, camera, scene, options = {}) {
 		filterMesh = (mesh) => mesh.isMesh && mesh.visible,
 		recursive = true,
 		useCache = true,
+		ends = true,
 		maxDistance = Infinity,
 	} = options
 
@@ -743,8 +749,8 @@ export function raycastHit(event, camera, scene, options = {}) {
 			&& (!planes.length || keptByCut(hit.point, planes))
 			&& (!surface || hit.distance <= surface.distance + LINE_END_PICK_PX * pixel))
 		const drawn = intersectableObjects.filter((object) => isDrawingLine(object) && isDrawn(object))
-		const centre = nearestCentre(drawn, raycaster.ray, pixel, planes, surface)
-		return nearestOnLines(onLines, raycaster.ray, pixel, centre) ?? surface
+		const centre = ends ? nearestCentre(drawn, raycaster.ray, pixel, planes, surface) : null
+		return nearestOnLines(onLines, raycaster.ray, pixel, centre, ends) ?? surface
 
 	} catch (error) {
 		logError('modelScaleUtils', 'Failed to perform raycasting', error)
@@ -807,6 +813,94 @@ export function raycastIntersection(event, camera, scene, options = {}) {
 		return null
 	}
 	return hitPoint(hit)
+}
+
+/**
+ * How the surfaces of a scene are seen from a click, for surfaceSnap.js.
+ *
+ * @param {MouseEvent} event - Mouse event over the canvas
+ * @param {THREE.Camera} camera - The camera it is seen through
+ * @param {THREE.Scene} scene - The scene
+ * @param {function(THREE.Object3D): boolean} filterMesh - What may be picked, as for `raycastHit`
+ * @return {{meshes: THREE.Mesh[], drawing: boolean, view: object}} The surfaces drawn, whether
+ *   it is a drawing, and the view
+ */
+function surfacesUnder(event, camera, scene, filterMesh) {
+	const objects = getCachedIntersectableObjects(scene, filterMesh, `${scene.id || 'default'}_${filterMesh.toString().slice(0, 50)}`)
+	const { left, top, width, height } = event.target.getBoundingClientRect()
+	const pointer = new THREE.Vector2((event.clientX - left) / width * 2 - 1, 1 - (event.clientY - top) / height * 2)
+	return {
+		meshes: objects.filter((object) => object.isMesh && isDrawn(object)),
+		drawing: objects.some(isDrawingLine),
+		view: { camera, pointer, width, height },
+	}
+}
+
+/**
+ * The corner or edge of a surface, or the marked centre, that a click near it means
+ * (surfaceSnap.js). Not on a drawing, whose lines are what is picked there.
+ *
+ * @param {MouseEvent} event - Mouse event over the canvas
+ * @param {THREE.Camera} camera - The camera it is seen through
+ * @param {THREE.Scene} scene - The scene
+ * @param {object} options - Options
+ * @param {function(THREE.Object3D): boolean} options.filterMesh - What may be picked, as for `raycastHit`
+ * @param {boolean} [options.touch] - Whether a finger made the click
+ * @param {THREE.Vector3[]} [options.centres] - Points marked over the model, reached as corners are
+ * @return {?{point: THREE.Vector3, kind: 'corner'|'edge'|'centre'}} What it means; null when
+ *   nothing is near
+ */
+export function snapToSurface(event, camera, scene, { filterMesh, touch = false, centres = [] }) {
+	try {
+		const { meshes, drawing, view } = surfacesUnder(event, camera, scene, filterMesh)
+		return drawing ? null : snapOnSurfaces(meshes, view, { reach: touch ? TOUCH_REACH : MOUSE_REACH, centres })
+	} catch (error) {
+		logError('modelScaleUtils', 'Failed to find a corner or edge', error)
+		return null
+	}
+}
+
+/**
+ * The round hole or shaft a click is on, by its rim when the click is near one, or else by its
+ * wall; on a drawing, the circle or arc (roundFeature.js).
+ *
+ * @param {MouseEvent} event - Mouse click event
+ * @param {THREE.Camera} camera - The camera it is seen through
+ * @param {THREE.Scene} scene - The scene
+ * @param {object} options - Options
+ * @param {function(THREE.Object3D): boolean} options.filterMesh - What may be picked, as for `raycastHit`
+ * @param {boolean} [options.touch] - Whether a finger made the click
+ * @return {?THREE.Vector3[]} Three points on its circle, the first two opposite each other;
+ *   null when nothing round is there
+ */
+export function roundAt(event, camera, scene, { filterMesh, touch = false }) {
+	try {
+		const { meshes, drawing, view } = surfacesUnder(event, camera, scene, filterMesh)
+		const eye = new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld)
+		if (camera.isOrthographicCamera) {
+			// Seen from everywhere alike: from far away is the same
+			eye.addScaledVector(new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 2), camera.far * 1000)
+		}
+		const reach = (touch ? TOUCH_REACH : MOUSE_REACH).edge
+		const [edge] = drawing ? [] : edgesUnder(meshes, view, reach)
+		let round = edge && rimOf(edge)
+		if (!round) {
+			const hit = raycastHit(event, camera, scene, { filterMesh, ends: false })
+			if (hit && isDrawingLine(hit.object)) {
+				round = curveOf(hit)
+			} else if (hit?.object.isMesh) {
+				round = wallOf(hit, eye)
+			}
+		}
+		if (!round && !drawing) {
+			// After the wall, whose sides bend as much where it is cut into few
+			round = softRimOf(edgesUnder(meshes, view, reach, { most: 3, bend: RIM_BEND }))
+		}
+		return round && pointsRound(round, eye)
+	} catch (error) {
+		logError('modelScaleUtils', 'Failed to find a round hole or shaft', error)
+		return null
+	}
 }
 
 /**

@@ -102,7 +102,7 @@ export function useNoteFocus({ annotation, measurement, sharedNotes, filter, con
 		}
 		if (!tool || placementHeld.value) { return }
 		const before = listed().map(({ id }) => id)
-		tool.handleClick(event, camera)
+		tool.handleClick(event, camera, touch)
 		const placed = listed().find(({ id }) => !before.includes(id))
 		if (placed) { await startWriting(placed, touch) }
 	}

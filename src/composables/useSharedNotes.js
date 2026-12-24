@@ -125,15 +125,15 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 	const isCurrent = (gen) => gen === generation
 
 	/**
-	 * The server's type for an item: the measurement tool keeps distances and angles, and
-	 * an angle is stored as a type of its own. A viewer from before angles lists only the
-	 * types it knows, so it skips an angle rather than draw it as a distance between its
-	 * first two points.
+	 * The server's type for an item: the measurement tool keeps distances, angles and
+	 * diameters, and an angle or a diameter is stored as a type of its own. A viewer from
+	 * before angles lists only the types it knows, so it skips an angle rather than draw it
+	 * as a distance between its first two points, and one from before diameters skips those.
 	 * @param {'annotation'|'measurement'} kind - the tool the item belongs to
 	 * @param {object} item - the reactive list entry
-	 * @return {'annotation'|'measurement'|'angle'} the note type
+	 * @return {'annotation'|'measurement'|'angle'|'diameter'} the note type
 	 */
-	const noteType = (kind, item) => (kind === 'measurement' && item.type === 'angle' ? 'angle' : kind)
+	const noteType = (kind, item) => (kind === 'measurement' && ['angle', 'diameter'].includes(item.type) ? item.type : kind)
 
 	/**
 	 * @param {'annotation'|'measurement'} kind - the note kind
@@ -151,6 +151,10 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 		if (item.type === 'angle') {
 			// Point, corner, point: the corner is the middle one
 			return { space: 'model', points: [toModel(item.point1), toModel(item.vertex), toModel(item.point2)] }
+		}
+		if (item.type === 'diameter') {
+			// Three points of its circle, the first two opposite each other
+			return { space: 'model', points: [toModel(item.point1), toModel(item.point2), toModel(item.point3)] }
 		}
 		return { space: 'model', points: [toModel(item.point1), toModel(item.point2)] }
 	}
@@ -492,6 +496,10 @@ export function useSharedNotes({ annotation, measurement, getModelRoot, notify =
 				pointToScene(payload.points[2], payload.space, root),
 				meta,
 			))
+			itemApi.set(item, recordOf({ api: notesApi, gen, root, where: storedAt('measurement') }))
+			applyLook('measurement', item)
+		} else if (note.type === 'diameter') {
+			const item = track(measurement.addDiameterFromNote(payload.points.map((point) => pointToScene(point, payload.space, root)), meta))
 			itemApi.set(item, recordOf({ api: notesApi, gen, root, where: storedAt('measurement') }))
 			applyLook('measurement', item)
 		}

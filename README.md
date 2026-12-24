@@ -1,6 +1,6 @@
 # 3D Viewer for Nextcloud
 
-[![Version](https://img.shields.io/badge/version-3.27.1-blue)](https://github.com/maz1987in/3Dviewer-Nextcloud/releases)
+[![Version](https://img.shields.io/badge/version-3.28.0-blue)](https://github.com/maz1987in/3Dviewer-Nextcloud/releases)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-orange)](LICENSE)
 [![Nextcloud](https://img.shields.io/badge/Nextcloud-31--36-0082c9)](https://nextcloud.com)
 [![Update nextcloud/ocp](https://github.com/maz1987in/3Dviewer-Nextcloud/actions/workflows/update-nextcloud-ocp-matrix.yml/badge.svg)](https://github.com/maz1987in/3Dviewer-Nextcloud/actions/workflows/update-nextcloud-ocp-matrix.yml)
@@ -124,6 +124,9 @@ A comprehensive 3D model viewer application for Nextcloud that supports multiple
 - **Links to a View** - "Copy link to this view" (or the L key) copies a link that reopens the model as you see it: the same camera, shading, lighting, cross-section and exploded view, the same parts hidden, isolated or chosen, the same settings of an OpenSCAD design, and the same comparison, with an earlier version or another file, its Overlay and its Changes. Notes and bookmarks have links of their own. The link points at the file, so only people who can open it see it
 - **Link Previews** - A link to a model in Talk, Text, Collectives or Deck shows as a card with its thumbnail, name, format and size and an "Open in 3D Viewer" button, for people who can open the file. A share link to a model shows one too, on public pages as well. "3D models" in the Smart Picker finds a model by name and inserts its link
 - **Embed on Other Websites** - Once an admin lists the sites allowed (Administration settings › 3D Viewer › Embedding), "Copy embed code" copies a frame that shows a public link's model on such a site, with full screen, a download when the link allows it and a link to open it in Nextcloud. If the link later gets a password, expires or is deleted, the frame says so
+- **Snapping and Diameters** - Measuring a 3D part snaps to its corners and edges, with a marker that shows where the point will land; Diameter reads a round hole or shaft and its centre. Hold Shift to place a point freely
+- **Edges** - Outlines drawn over the shading, on by default for STEP, IGES, BREP and FreeCAD files
+- **Walk** - Look around a building, a scan or a splat from inside, with the keyboard, the mouse or touch
 - **Shared Notes** - Annotations, distance and angle measurements are saved with the model and shown to everyone signed in who can open it; anyone who can edit the model can add or change them
 - **Note Notifications** - A note added to a model notifies its owner and the people who have written notes on it, one notification for a run of notes, opening the model at the note. Adding, changing, resolving, replying to and deleting notes shows in the Activity stream of everyone who can open the model, under a "3D Viewer" filter. Neither says what a note says
 - **Note Review** - Resolve a note and open it again, filter the list by All, Unresolved and Resolved, reply to a note in a thread, and type @ to mention a colleague, who is notified and taken to the note. A resolved note stays in the list and its marker is hidden or dimmed. Public links open the model without its notes
@@ -298,9 +301,19 @@ This project is licensed under the **AGPL-3.0 License**. See [LICENSE](LICENSE) 
 
 ## 📊 Version
 
-**Current Version**: 3.27.1
-**Released**: December 23, 2026
+**Current Version**: 3.28.0
+**Released**: December 24, 2026
 **Requires**: Nextcloud 31 -- 36
+
+### What's New in 3.28.0
+
+- Models open as bright as they are coloured, and STEP, IGES, BREP and FreeCAD files show their edges; an Edges switch does the same for any model
+- Measuring snaps to corners and edges, and a new Diameter measurement reads holes and shafts
+- Walk looks around a building, scan or splat from inside, and VR shows models at their real size, with controllers
+- 3MF projects from Bambu Studio, OrcaSlicer and PrusaSlicer open in the colours of their filaments, and FreeCAD, Rhino, FBX, OBJ, X3D and DAE models look closer to the program they came from
+- Large CAD files no longer freeze the page while they are read, and a model left standing still uses less battery
+- On phones the Tools panel leaves the model in view, and the comparison and measuring cards no longer cover each other
+- A link to a single model no longer gives out files beside it that not everyone may see: share the folder to include its textures
 
 ### What's New in 3.27.1
 

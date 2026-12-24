@@ -29,6 +29,7 @@ function fakeTool(kind) {
 		addAnnotationFromNote: (point, text, meta) => make({ point, text }, meta),
 		addMeasurementFromNote: (p1, p2, meta) => make({ type: 'distance', point1: p1, point2: p2 }, meta),
 		addAngleFromNote: (p1, vertex, p2, meta) => make({ type: 'angle', point1: p1, vertex, point2: p2 }, meta),
+		addDiameterFromNote: ([point1, point2, point3], meta) => make({ type: 'diameter', point1, point2, point3 }, meta),
 		userAdd: (fields) => { const item = make(fields); hooks.added?.(item); return item },
 		userEditText: (item, text) => { item.text = text; hooks.changed?.(item) },
 		deleteAnnotation: remove,
@@ -447,6 +448,48 @@ test('a stale list() resolving after a newer load() draws nothing and leaves can
 	expect(annotation.items[0].meta.noteId).toBe(9)
 	expect(notes.canEdit.value).toBe(false)
 	expect(notes.status.value).toBe('readonly')
+})
+
+/*
+ * A diameter is a type of its own as well, three points of its circle: a viewer from before
+ * diameters skips it.
+ */
+describe('diameters', () => {
+	const points = [{ x: 5, y: 0, z: 0 }, { x: -5, y: 0, z: 0 }, { x: 0, y: 5, z: 0 }]
+
+	test('is saved as a diameter note, in model space', async () => {
+		const { measurement, notes } = setup()
+		const api = fakeApi()
+		await notes.load(api)
+		const item = measurement.userAdd({
+			type: 'diameter',
+			point1: new THREE.Vector3(15, 0, 0),
+			point2: new THREE.Vector3(5, 0, 0),
+			point3: new THREE.Vector3(10, 5, 0),
+		})
+		await flushPromises()
+		expect(api.create).toHaveBeenCalledWith('diameter', { space: 'model', points })
+		expect(item.meta.saveState).toBe('saved')
+	})
+
+	test('stored, it is drawn back in scene space, with its author', async () => {
+		const { measurement, notes } = setup()
+		const api = fakeApi({
+			list: jest.fn().mockResolvedValue({
+				canEdit: false,
+				notes: [{ id: 9, type: 'diameter', payload: { space: 'model', points }, author: { uid: 'bob', displayName: 'Bob' } }],
+				private: [],
+			}),
+		})
+		await notes.load(api)
+		expect(measurement.items).toHaveLength(1)
+		const [diameter] = measurement.items
+		expect(diameter.type).toBe('diameter')
+		expect(diameter.point1.x).toBeCloseTo(15)
+		expect(diameter.point2.x).toBeCloseTo(5)
+		expect(diameter.point3.y).toBeCloseTo(5)
+		expect(diameter.meta).toMatchObject({ noteId: 9, saveState: 'shared' })
+	})
 })
 
 /*
