@@ -13,6 +13,8 @@ import { useExport } from '../../../src/composables/useExport.js'
 import { build3MF } from '../../../src/utils/threeMFWriter.js'
 import { buildUsdz } from '../../../src/utils/usdz.js'
 import { parseInMillimetres } from '../../../src/utils/slicerExport.js'
+import { useTransformGizmo } from '../../../src/composables/useTransformGizmo.js'
+import { MOVED_BY, withOwnTransforms } from '../../../src/utils/viewerTransforms.js'
 
 jest.mock('@nextcloud/dialogs', () => ({ getFilePickerBuilder: jest.fn() }), { virtual: true })
 jest.mock('../../../src/loaders/registry.js', () => ({ loadModelByExtension: jest.fn() }))
@@ -21,6 +23,21 @@ jest.mock('../../../src/loaders/multiFileHelpers.js', () => ({ getFileIdByPath: 
 jest.mock('../../../src/utils/logger.js', () => ({
 	logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() },
 }))
+
+jest.mock('three/examples/jsm/controls/TransformControls.js', () => {
+	const { Object3D } = jest.requireActual('three')
+	return {
+		TransformControls: class {
+			setMode() {}
+			setSize() {}
+			getHelper() { return new Object3D() }
+			addEventListener() {}
+			attach() {}
+			detach() {}
+			dispose() {}
+		},
+	}
+})
 
 // GLTFExporter reads its Blob back with a FileReader, which Node does not have
 beforeAll(() => {
@@ -166,4 +183,68 @@ test('once Compare is left, an export has nothing to put back', async () => {
 	expected.updateMatrixWorld(true)
 
 	expect(said('exportAsOBJ', await written('exportAsOBJ', open))).toBe(said('exportAsOBJ', await written('exportAsOBJ', expected)))
+})
+
+describe('a model moved with the transform tool before Compare', () => {
+	/** The model moved by 20 in x from where it was loaded, then compared, with its transform tool. */
+	async function movedThenCompared() {
+		const open = box()
+		const gizmo = useTransformGizmo()
+		await gizmo.init(new THREE.Scene(), new THREE.PerspectiveCamera(), {}, null)
+		gizmo.toggle(open)
+		moveBy(open, 20)
+		return { open, gizmo, comparison: laidOut(open) }
+	}
+	function moveBy(open, x) {
+		open.position.x += x
+		open.updateMatrixWorld(true)
+	}
+	const placed = (x) => {
+		const model = box()
+		moveBy(model, x)
+		return model
+	}
+
+	it.each(METHODS)('%s writes it where it was moved to, and where it was loaded after Reset', async (method) => {
+		const { open, gizmo } = await movedThenCompared()
+		expect(said(method, await written(method, open))).toBe(said(method, await written(method, placed(20))))
+
+		gizmo.resetTransform()
+
+		expect(said(method, await written(method, open))).toBe(said(method, await written(method, box())))
+	})
+
+	it('a move made after Reset starts from where it was loaded', async () => {
+		const { open, gizmo, comparison } = await movedThenCompared()
+		gizmo.resetTransform()
+		moveBy(open, 7)
+
+		expect(said('exportAsSTL', await written('exportAsSTL', open))).toBe(said('exportAsSTL', await written('exportAsSTL', placed(7))))
+		comparison.clearComparison()
+		expect(open.position.toArray()).toEqual([12, 10, -3])
+	})
+
+	it('laid out again after Reset, it is written where it was loaded, and goes back there', async () => {
+		const { open, gizmo, comparison } = await movedThenCompared()
+		gizmo.resetTransform()
+		comparison.fitBothModelsToView(open, comparison.comparisonModel.value ?? box(), jest.fn(), open.parent, 1)
+		expect(open.position.x).not.toBeCloseTo(5, 1)
+
+		expect(said('exportAsSTL', await written('exportAsSTL', open))).toBe(said('exportAsSTL', await written('exportAsSTL', box())))
+		comparison.clearComparison()
+		expect(open.position.toArray()).toEqual([5, 10, -3])
+	})
+
+	it('Send to Slicer writes a copy standing as the original file does where it was loaded', async () => {
+		const { open } = await movedThenCompared()
+		const beside = open.position.toArray()
+		const matrix = (root) => parseInMillimetres(root, 1, (model) => {
+			let found = null
+			model.traverse((node) => { found = node.isMesh ? node.matrixWorld.toArray() : found })
+			return found
+		})
+
+		expect(withOwnTransforms(open, () => matrix(open), { movedBy: [MOVED_BY.gizmo] })).toEqual(matrix(box()))
+		expect(open.position.toArray()).toEqual(beside)
+	})
 })

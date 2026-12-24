@@ -12,6 +12,8 @@
  * Plain module, no Vue and no DOM: ownDisplayState.js, which a Web Worker reads, imports it.
  */
 
+import { ownTransformOf } from '../utils/viewerTransforms.js'
+
 // The open model -> its place, from when Compare first lays it out or hides it until it is left
 const places = new WeakMap()
 
@@ -27,8 +29,22 @@ export function placeOf(root) {
 }
 
 /**
+ * The transform tool's Reset has put a model where it was loaded, off Compare's layout: that is
+ * now its own place, and what moves it next moves it from there.
+ *
+ * @param {THREE.Object3D} root - The model
+ */
+export function placeReset(root) {
+	const place = places.get(root)
+	if (place) {
+		place.position = root.position.clone()
+		place.laid = null
+	}
+}
+
+/**
  * Where a model stands without the shift Compare made: a move made with the transform tool
- * meanwhile is kept, and one that tool's Reset already returned to its place stays there.
+ * meanwhile is kept.
  *
  * @param {object} place - From `placeOf`
  * @return {?THREE.Vector3} Its position, or null when it stands there already
@@ -38,7 +54,14 @@ function ownPosition(place) {
 	if (!laid || root.position.equals(position)) {
 		return null
 	}
-	return root.position.equals(laid) ? position.clone() : root.position.clone().sub(laid).add(position)
+	if (root.position.equals(laid)) {
+		return position.clone()
+	}
+	// Where it was loaded, as `withOwnTransforms` puts it for a copy standing as its file does
+	if (ownTransformOf(root)?.position.equals(root.position)) {
+		return null
+	}
+	return root.position.clone().sub(laid).add(position)
 }
 
 /**
