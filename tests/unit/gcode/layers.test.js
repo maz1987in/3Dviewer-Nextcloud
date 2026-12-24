@@ -75,6 +75,17 @@ describe('a file without layer marks', () => {
 		expect(heights(readToolpath(scarf({ layers: 50 })).layers)).toEqual(upTo(50))
 	})
 
+	it('has one for each layer that starts by climbing into it, however thin', () => {
+		const layer = (n) => `G1 X0 Y0 Z${(0.1 * n).toFixed(1)} E.1\n${Array.from({ length: 20 }, (_, i) => `G1 ${turn(i, 20)} E.1`).join('\n')}`
+		const { layers } = readToolpath(`M83\n${Array.from({ length: 100 }, (_, i) => layer(i + 1)).join('\n')}`)
+		expect(heights(layers)).toEqual(upTo(100).map((z) => Math.round(z * 500) / 1000))
+	})
+
+	it('has a layer for each turn of a vase whose heights are rounded', () => {
+		const text = vase({ turns: 50 }).replace(/Z(\d+\.\d{3})/g, (_, z) => `Z${Number(z).toFixed(2)}`)
+		expect(readToolpath(text).layers.length).toBeLessThan(60)
+	})
+
 	it('keeps a layer of a single move', () => {
 		const text = `M83\n${Array.from({ length: 1000 }, (_, i) => `G1 Z${(0.1 * (i + 1)).toFixed(1)}\nG1 X${i % 2 ? 0 : 10} E1`).join('\n')}`
 		expect(readToolpath(text).layers).toHaveLength(1000)
@@ -132,5 +143,50 @@ describe('cutting', () => {
 	it('keeps the passes of a pocket, each at its depth', () => {
 		const pass = (depth) => `G0 X0 Y0\nG1 Z-${depth}\nG1 X10\nG1 Y10\nG1 X0\nG1 Y0\nG0 Z5`
 		expect(heights(readToolpath(`G21 G90\n${[1, 2, 3].map(pass).join('\n')}`).layers)).toEqual([-1, -2, -3])
+	})
+
+	// Down to each depth on a slope, as one straight move or a helix of many, then round the part
+	const ramped = ({ parts, passes, ramp, moves }) => {
+		const lines = ['G21 G90', 'G0 Z5']
+		for (let part = 0; part < parts; part++) {
+			lines.push(`G0 X${part * 50} Y0`, 'G1 Z0')
+			for (let pass = 1; pass <= passes; pass++) {
+				for (let n = 1; n <= ramp; n++) {
+					const [x, y] = turn(n, 36, 5).match(/-?[\d.]+/g).map(Number)
+					lines.push(`G1 X${(part * 50 + x).toFixed(3)} Y${y} Z${(1 - pass - n / ramp).toFixed(4)}`)
+				}
+				for (let n = 1; n <= moves; n++) {
+					const [x, y] = turn(n, moves).match(/-?[\d.]+/g).map(Number)
+					lines.push(`G1 X${(part * 50 + x).toFixed(3)} Y${y}`)
+				}
+			}
+			lines.push('G0 Z5')
+		}
+		return lines.join('\n')
+	}
+
+	it('keeps the passes of a pocket entered by a helix, each at its depth', () => {
+		const { layers } = readToolpath(ramped({ parts: 1, passes: 20, ramp: 36, moves: 60 }))
+		expect(heights(layers.filter(({ z }) => z !== null))).toEqual(Array.from({ length: 20 }, (_, i) => -1 - i))
+		expect(layers.length).toBeLessThan(50)
+		expect(segments(layers)).toBe(1 + 20 * 96)
+	})
+
+	it('keeps the passes of many parts, each entered by a ramp', () => {
+		const { layers } = readToolpath(ramped({ parts: 220, passes: 3, ramp: 1, moves: 4 }))
+		expect(heights(layers).filter((z) => z < 0)).toEqual(Array.from({ length: 220 }, () => [-1, -2, -3]).flat())
+	})
+
+	it('takes a relief with rounded heights and flat ground in batches too', () => {
+		const lines = ['G21 G90', 'G0 Z5']
+		for (let y = 0; y < 200; y++) {
+			for (let n = 0; n < 200; n++) {
+				const x = y % 2 ? 199 - n : n
+				lines.push(`G1 X${x} Y${y} Z${Math.min(-2, -3 + 2 * Math.sin(x / 30) * Math.cos(y / 30)).toFixed(1)}`)
+			}
+		}
+		const { layers } = readToolpath(lines.join('\n'))
+		expect(segments(layers)).toBe(200 * 200)
+		expect(layers.length).toBeLessThan(500)
 	})
 })

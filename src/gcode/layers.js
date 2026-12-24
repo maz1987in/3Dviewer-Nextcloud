@@ -29,6 +29,8 @@ const LAYER_RANGE = [0.04, 1]
 const MOST_PRINTED = 5000
 const MOST_CUT = 500
 const BATCH = 250
+// The fewest moves that go round a part
+const FEWEST_ROUND = 3
 
 /**
  * @typedef {object} ToolpathRun
@@ -49,7 +51,43 @@ export const isLayerMark = (comment) => LAYER_MARK.test(comment)
  * @return {boolean} Whether the first climbs or descends as it goes along; a mill's plunge,
  *   straight down, only starts a pass
  */
-const isSloped = ({ z, positions }) => Math.abs(positions[1] - z) > SAME_HEIGHT && (positions[0] !== positions[3] || positions[2] !== positions[5])
+const startsSloped = ({ z, positions }) => Math.abs(positions[1] - z) > SAME_HEIGHT && (positions[0] !== positions[3] || positions[2] !== positions[5])
+
+/**
+ * @param {ToolpathRun} run - Moves
+ * @return {{ count: number, turns: boolean }} How many of them are level, and whether those
+ *   turn by a right angle or more
+ */
+function levelMoves({ positions }) {
+	let count = 0
+	let turns = false
+	let dx = 0
+	let dz = 0
+	for (let i = 0; i < positions.length; i += 6) {
+		if (Math.abs(positions[i + 1] - positions[i + 4]) <= SAME_HEIGHT) {
+			const x = positions[i + 3] - positions[i]
+			const z = positions[i + 5] - positions[i + 2]
+			if (count === 0) {
+				dx = x
+				dz = z
+			}
+			count++
+			// Not to the last digit: a right angle's corners are rounded in the file
+			turns ||= x * dx + z * dz <= 0.01 * Math.hypot(x, z) * Math.hypot(dx, dz)
+		}
+	}
+	return { count, turns }
+}
+
+/**
+ * @param {ToolpathRun} run - Cutting moves that start on a slope
+ * @return {boolean} Whether they are a pass at one depth, only entered by a ramp or a helix: it
+ *   goes round something, or is long. A relief has level stretches too, short and straight on
+ */
+function isRampedPass(run) {
+	const { count, turns } = levelMoves(run)
+	return count >= BATCH || (count >= FEWEST_ROUND && turns)
+}
 
 /**
  * @param {ToolpathRun[]} runs - Runs next to each other
@@ -83,8 +121,10 @@ function layerHeight(runs) {
 	const steps = []
 	let top = null
 	for (const run of runs) {
-		if (!isSloped(run)) {
-			if (top !== null && run.z - top > SAME_HEIGHT) {
+		// A layer may start with a move that climbs into it
+		if (levelMoves(run).count * 2 > run.kinds.length) {
+			// Less than a layer is a vase whose heights are rounded
+			if (top !== null && run.z - top > LAYER_RANGE[0] - SAME_HEIGHT) {
 				steps.push(run.z - top)
 			}
 			top = Math.max(top ?? run.z, run.z)
@@ -92,7 +132,7 @@ function layerHeight(runs) {
 	}
 	steps.sort((a, b) => a - b)
 	const step = steps[Math.floor(steps.length / 2)] ?? USUAL_LAYER
-	return Math.min(LAYER_RANGE[1], Math.max(LAYER_RANGE[0], step))
+	return Math.min(LAYER_RANGE[1], step)
 }
 
 /**
@@ -107,7 +147,7 @@ function byHeight(runs, extrudes) {
 	const height = layerHeight(runs)
 	let group = null
 	for (const run of runs) {
-		const sloped = isSloped(run)
+		const sloped = startsSloped(run) && (extrudes || !isRampedPass(run))
 		if (extrudes && sloped && group && run.z <= group.top + SAME_HEIGHT && run.z > group.top - height - SAME_HEIGHT) {
 			group.runs.push(run)
 			group.z = Math.max(group.z, run.z)
