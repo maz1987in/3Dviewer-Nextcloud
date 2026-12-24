@@ -1021,8 +1021,9 @@ export function useCamera() {
 				if (!obj.modelViewMatrix || !(obj.modelViewMatrix instanceof THREE.Matrix4)) {
 					obj.modelViewMatrix = new THREE.Matrix4()
 				}
-				// Only call updateMatrix() if it exists and object is Object3D-like
-				if (typeof obj.updateMatrix === 'function' && obj.isObject3D !== false) {
+				// Only call updateMatrix() if it exists, and not on an object that sets its own
+				// matrix (an overlay following the model): it would be put back at the origin
+				if (typeof obj.updateMatrix === 'function' && obj.matrixAutoUpdate !== false) {
 					obj.updateMatrix()
 				}
 			} else if (hasMatrix || hasMatrixWorld || typeof obj.updateMatrixWorld === 'function') {
@@ -1215,8 +1216,8 @@ export function useCamera() {
 
 			// Only call updateMatrixWorld if object has the method
 			if (typeof obj.updateMatrixWorld === 'function' && obj.isObject3D !== false) {
-				// Call updateMatrix first if needed
-				if (typeof obj.updateMatrix === 'function') {
+				// Call updateMatrix first if needed, as above
+				if (typeof obj.updateMatrix === 'function' && obj.matrixAutoUpdate !== false) {
 					obj.updateMatrix()
 				}
 
