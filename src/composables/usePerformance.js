@@ -332,8 +332,8 @@ export function usePerformance() {
 			})
 		}
 
-		// Set shadows
-		renderer.shadowMap.enabled = shadows.value
+		// Set shadows, unless the user turned them off in the settings
+		renderer.shadowMap.enabled = shadows.value && VIEWER_CONFIG.performance.enableShadows !== false
 		// Deprecated in three r184; see the note in useScene.js.
 		renderer.shadowMap.type = shadows.value ? THREE.PCFShadowMap : THREE.BasicShadowMap
 

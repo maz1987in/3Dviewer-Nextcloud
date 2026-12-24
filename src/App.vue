@@ -273,7 +273,6 @@
 					:zoom-speed="zoomSpeed"
 					:pan-speed="panSpeed"
 					:enable-damping="enableDamping"
-					:enable-shadows="enableShadows"
 					:enable-antialiasing="enableAntialiasing"
 					:enable-thumbnails="enableThumbnails"
 					:performance-mode="performanceMode"
@@ -398,7 +397,6 @@ export default {
 			panSpeed: VIEWER_CONFIG.interaction.panSpeed,
 			enableDamping: VIEWER_CONFIG.interaction.enableDamping,
 			// Performance
-			enableShadows: VIEWER_CONFIG.performance.enableShadows,
 			enableAntialiasing: VIEWER_CONFIG.performance.enableAntialiasing,
 			// Thumbnails
 			enableThumbnails: true,
@@ -709,6 +707,12 @@ export default {
 
 				if (response && response.data) {
 					const settings = response.data.settings || {}
+					// Set by every fit of the camera. The page offered them once, and a saved pair
+					// still cut the model in the orthographic view, with no way left to change it
+					if (settings.camera) {
+						delete settings.camera.near
+						delete settings.camera.far
+					}
 
 					// Deep merge settings into VIEWER_CONFIG
 					this.deepMerge(VIEWER_CONFIG, settings)
@@ -745,7 +749,6 @@ export default {
 						if (typeof settings.interaction.enableDamping === 'boolean') this.enableDamping = settings.interaction.enableDamping
 					}
 					if (settings.performance) {
-						if (typeof settings.performance.enableShadows === 'boolean') this.enableShadows = settings.performance.enableShadows
 						if (typeof settings.performance.enableAntialiasing === 'boolean') this.enableAntialiasing = settings.performance.enableAntialiasing
 					}
 					if (settings.thumbnails) {

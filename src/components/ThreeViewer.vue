@@ -1108,7 +1108,6 @@ export default {
 		zoomSpeed: { type: Number, default: 1.0 },
 		panSpeed: { type: Number, default: 1.0 },
 		enableDamping: { type: Boolean, default: true },
-		enableShadows: { type: Boolean, default: true },
 		enableAntialiasing: { type: Boolean, default: true },
 		ambientLightIntensity: { type: Number, default: 2.0 },
 		directionalLightIntensity: { type: Number, default: 1.0 },
@@ -5680,21 +5679,6 @@ export default {
 		// Watch for G-code single color prop changes
 		watch(() => props.gcodeSingleColor, (newColor) => {
 			setGcodeColorScheme(props.gcodeColorMode, newColor)
-		})
-
-		// Watch for shadow/AA changes (requires renderer update)
-		watch(() => props.enableShadows, (enabled) => {
-			if (renderer.value) {
-				renderer.value.shadowMap.enabled = enabled
-				// Re-traverse scene to update materials
-				if (scene.value) {
-					scene.value.traverse((child) => {
-						if (child.isMesh && child.material) {
-							child.material.needsUpdate = true
-						}
-					})
-				}
-			}
 		})
 
 		// Emit loading state changes

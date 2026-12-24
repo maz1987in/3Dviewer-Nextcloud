@@ -139,3 +139,15 @@ test('a change that could not be saved is saved by the next try', async () => {
 	await press('Save settings')
 	expect(saved).toEqual({ axes: { visible: false } })
 })
+
+test('every setting on the page has a default', async () => {
+	await mount()
+	const values = [...page.host.querySelectorAll('.slider-value')].map((v) => v.textContent.trim())
+	expect(values.length).toBeGreaterThan(0)
+	expect(values.filter((v) => !/^\(\d+(\.\d+)?%\)$/.test(v))).toEqual([])
+})
+
+test('the page offers no setting the viewer has no use for', async () => {
+	await mount()
+	expect(page.host.textContent).not.toContain('Clipping Plane')
+})
