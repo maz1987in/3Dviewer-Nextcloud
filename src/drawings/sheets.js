@@ -10,6 +10,8 @@
  * others in a block.
  */
 
+import { handleOf } from './dxfAnnotations.js'
+
 /** A block's flag for being another file's drawing. */
 export const EXTERNAL = 4
 
@@ -18,8 +20,8 @@ const SHEET = /^[*$]paper_space(\d*)$/i
 
 /**
  * How many sheets have something on them that isn't drawn. Nearly every file has two that
- * nobody used, with the viewports CAD programs give them; a viewport shows the model, which is
- * drawn, and the parser passes it over (dxfReaders.js), so it never counts here.
+ * nobody used, with the viewports CAD programs give them. A viewport shows the model, which is
+ * drawn, so it never counts here (dxfEntities.js takes it out), nor does the outline it is cut to.
  *
  * @param {object} dxf - The parsed file, as for `undrawnOf` (undrawn.js)
  * @param {boolean} modelOnly - Whether the open sheet isn't drawn either
@@ -31,7 +33,7 @@ export function sheetsLeftOut(dxf, modelOnly, visible) {
 	const contentOf = ({ entities, undrawn }) => [...entities ?? [], ...undrawn ?? []]
 	const shows = (entity) => {
 		// An ATTDEF is the pattern of a block's attribute
-		if (!visible(entity) || entity.type === 'ATTDEF') {
+		if (!visible(entity) || entity.type === 'ATTDEF' || dxf.viewportOutlines?.has(handleOf(entity.handle))) {
 			return false
 		}
 		const { type, name } = entity

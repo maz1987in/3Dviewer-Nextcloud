@@ -45,6 +45,15 @@ test('nor of one where nothing would be seen', async () => {
 	expect(await sheets({ layers, blocks })).toBe(0)
 })
 
+test('nor of one whose viewport is cut to an outline drawn on it, which is no more than the viewport', async () => {
+	const outline = [0, 'LWPOLYLINE', 5, 'A1', 100, 'AcDbEntity', 8, '0', 100, 'AcDbPolyline', 90, 3, 70, 1, 10, 0, 20, 0, 10, 9, 20, 0, 10, 9, 20, 9]
+	const cut = [0, 'VIEWPORT', 5, 'A2', 100, 'AcDbEntity', 8, '0', 100, 'AcDbViewport', 10, 5, 20, 4, 40, 12, 41, 9, 68, 2, 69, 2, 340, 'a1']
+
+	expect(await sheets({ blocks: [on('0', outline, cut)], entities: [MODEL, active(outline), active(cut)] })).toBe(0)
+	expect(await sheets({ blocks: [on('0', outline, cut, text)] })).toBe(1)
+	expect(await sheets({ blocks: [on('0', outline, viewport(2))] })).toBe(1)
+})
+
 test('counts a sheet for what the viewer can\'t draw too, and for another drawing\'s title block', async () => {
 	const frame = block('frame', [], { groups: [1, 'frame.dwg'] }).map((value, i, all) => (all[i - 1] === 70 ? 4 : value))
 	const blocks = [frame, block('TITLE', [text]), block('SET', [insert('TITLE')]), on('0', [0, 'IMAGE', 8, '0']), on('1', insert('frame')), on('2', insert('SET'))]

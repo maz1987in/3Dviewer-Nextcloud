@@ -246,8 +246,26 @@ class PlainEntity {
 
 }
 
+/**
+ * VIEWPORT, by the handle of what it is cut to, as `outline`: that is an entity of the sheet
+ * and shows no more than the viewport's edge (sheets.js). None for a plain rectangle.
+ */
+class Viewport {
+
+	constructor() {
+		this.reader = new PlainEntity(true)
+	}
+
+	parseEntity(scanner, curr) {
+		const { type, groups } = this.reader.parseEntity(scanner, curr)
+		return { type, outline: groups.find(({ code }) => code === 340)?.value ?? null }
+	}
+
+}
+Viewport.ForEntityName = 'VIEWPORT'
+
 /** What is between entities, or no entity that is seen, and so not missed. */
-const NOT_SEEN = new Set(['SEQEND', 'VERTEX', 'ENDBLK', 'ENDSEC', 'EOF', 'VIEWPORT', 'LIGHT', 'SUN', 'CAMERA', 'WIPEOUT',
+const NOT_SEEN = new Set(['SEQEND', 'VERTEX', 'ENDBLK', 'ENDSEC', 'EOF', 'LIGHT', 'SUN', 'CAMERA', 'WIPEOUT',
 	'SECTIONOBJECT', 'LAYOUTPRINTCONFIG', 'POSITIONMARKER', 'GEOPOSITIONMARKER'])
 
 /**
@@ -257,7 +275,7 @@ const NOT_SEEN = new Set(['SEQEND', 'VERTEX', 'ENDBLK', 'ENDSEC', 'EOF', 'VIEWPO
  * @param {object} parser - A DxfParser
  */
 export function registerReaders(parser) {
-	const readers = [MeshPolyline, PlainAttribute, WeightedSpline, WeightedHatch, Trace, blockDimension('ARC_DIMENSION', 8), blockDimension('LARGE_RADIAL_DIMENSION', 9)]
+	const readers = [MeshPolyline, PlainAttribute, WeightedSpline, WeightedHatch, Trace, Viewport, blockDimension('ARC_DIMENSION', 8), blockDimension('LARGE_RADIAL_DIMENSION', 9)]
 	readers.forEach((reader) => parser.registerEntityHandler(reader))
 	const [kept, plain] = [new PlainEntity(true), new PlainEntity(false)]
 	parser._entityHandlers = new Proxy(parser._entityHandlers, {
