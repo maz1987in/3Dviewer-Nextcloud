@@ -127,7 +127,7 @@ describe('saving', () => {
 test('PersonalSettings save keeps printCheck: it PUTs the whole blob it loaded', () => {
 	const source = readFileSync(join(__dirname, '..', '..', '..', 'src', 'views', 'PersonalSettings.vue'), 'utf8')
 	// What it loads is every saved preference, the viewer's printCheck among them
-	expect(source).toMatch(/let settings = response\.data\.settings \|\| \{\}[\s\S]*?this\.userSettings = settings/)
+	expect(source).toMatch(/this\.userSettings = usableSettings\(response\.data\.settings \|\| \{\}\)/)
 	// and what it saves is that same object, changed only where the page changed it
 	expect(source).toMatch(/axios\.put\(generateUrl\('\/apps\/threedviewer\/settings'\), \{\s*settings: this\.userSettings,\s*\}\)/)
 	expect(source).toMatch(/updateValue\(section, key, value\) \{[\s\S]*?JSON\.parse\(JSON\.stringify\(this\.userSettings\)\)/)

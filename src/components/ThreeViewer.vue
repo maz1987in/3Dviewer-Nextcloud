@@ -1437,7 +1437,7 @@ export default {
 				lightingPresets.init(sceneLights)
 
 				// Initialize bookmarks
-				bookmarksComposable.init(camera.camera.value, camera.controls.value)
+				bookmarksComposable.init(() => camera.camera.value, camera.controls.value, camera.toggleCameraProjection)
 
 				// Register camera + scene with the progressive texture scheduler so
 				// any queued textures get re-ordered by frustum visibility before
@@ -1463,10 +1463,9 @@ export default {
 					try {
 						await loadModel(props.fileId)
 					} catch (error) {
-						// Only show demo if initialization failed and it's not an abort
+						// Don't show demo scene - the error box says why, over an empty scene
 						if (error.name !== 'AbortError' && !unmounted) {
-							logger.warn('ThreeViewer', 'Failed to load initial model, showing demo scene', error)
-							await createDemoScene()
+							logger.warn('ThreeViewer', 'Failed to load initial model', error)
 						}
 					}
 				} else {
@@ -1479,6 +1478,10 @@ export default {
 				// A Cancel pressed while getting ready was for this load; with no file, there was none
 				if (cancelledLoad > loadSerial) {
 					cancelledLoad = null
+				}
+
+				if (unmounted) {
+					return
 				}
 
 				// Initialization complete - hide loading indicator
@@ -1631,27 +1634,47 @@ export default {
 			}
 		}
 
+		/**
+		 * Put a grid of this size on the scene, in place of the one there. It is there when
+		 * switched off too, only not drawn, so switching it on has one to show.
+		 *
+		 * @param {number} size - How wide it is
+		 * @param {number} divisions - In how many cells
+		 */
+		const putGrid = (size, divisions) => {
+			if (grid.value) {
+				scene.value.remove(grid.value)
+				grid.value.dispose()
+			}
+			// Custom palette colour wins over the default so user-chosen grid tint applies
+			const palette = themeComposable.getEffectivePalette?.()
+			const gridColor = palette?.gridColor || VIEWER_CONFIG.grid.colorGrid
+			grid.value = markRaw(new THREE.GridHelper(size, divisions, gridColor, gridColor))
+			grid.value.userData.span = [size, divisions]
+			grid.value.material.opacity = VIEWER_CONFIG.grid?.opacity || 1.0
+			grid.value.material.transparent = VIEWER_CONFIG.grid?.transparent || false
+			grid.value.visible = props.showGrid
+			scene.value.add(grid.value)
+		}
+
+		/**
+		 * Put axes of this size on the scene, in place of the ones there, drawn or not as the grid is.
+		 *
+		 * @param {number} size - How long each is
+		 */
+		const putAxes = (size) => {
+			if (axes.value) {
+				scene.value.remove(axes.value)
+				axes.value.dispose()
+			}
+			axes.value = markRaw(new THREE.AxesHelper(size))
+			axes.value.visible = props.showAxes
+			scene.value.add(axes.value)
+		}
+
 		const setupHelpers = () => {
-			// Grid helper - use config values for consistency; custom palette
-			// color wins over the default so user-chosen grid tint applies.
-			if (props.showGrid) {
-				const gridSize = VIEWER_CONFIG.grid?.defaultSize || 10
-				const gridDivisions = VIEWER_CONFIG.grid?.defaultDivisions || 10
-				const palette = themeComposable.getEffectivePalette?.()
-				const gridColor = palette?.gridColor || VIEWER_CONFIG.grid.colorGrid
-
-				grid.value = markRaw(new THREE.GridHelper(gridSize, gridDivisions, gridColor, gridColor))
-				grid.value.material.opacity = VIEWER_CONFIG.grid?.opacity || 1.0
-				grid.value.material.transparent = VIEWER_CONFIG.grid?.transparent || false
-				scene.value.add(grid.value)
-			}
-
-			// Axes helper - use config value for consistency
-			if (props.showAxes) {
-				const axesSize = VIEWER_CONFIG.axes?.size || 5
-				axes.value = markRaw(new THREE.AxesHelper(axesSize))
-				scene.value.add(axes.value)
-			}
+			putGrid(VIEWER_CONFIG.grid?.defaultSize || 10, VIEWER_CONFIG.grid?.defaultDivisions || 10)
+			putAxes(VIEWER_CONFIG.axes?.size || 5)
 		}
 
 		/**
@@ -1659,27 +1682,13 @@ export default {
 		 * without toggling showGrid. Called by the palette watcher below.
 		 */
 		const rebuildGridForPalette = () => {
-			if (!scene.value) return
-			if (grid.value) {
-				scene.value.remove(grid.value)
-				grid.value.geometry?.dispose?.()
-				if (Array.isArray(grid.value.material)) {
-					grid.value.material.forEach(m => m.dispose?.())
-				} else {
-					grid.value.material?.dispose?.()
-				}
-				grid.value = null
+			if (!scene.value || !grid.value) {
+				return
 			}
-			if (props.showGrid) {
-				const gridSize = VIEWER_CONFIG.grid?.defaultSize || 10
-				const gridDivisions = VIEWER_CONFIG.grid?.defaultDivisions || 10
-				const palette = themeComposable.getEffectivePalette?.()
-				const gridColor = palette?.gridColor || VIEWER_CONFIG.grid.colorGrid
-				grid.value = markRaw(new THREE.GridHelper(gridSize, gridDivisions, gridColor, gridColor))
-				grid.value.material.opacity = VIEWER_CONFIG.grid?.opacity || 1.0
-				grid.value.material.transparent = VIEWER_CONFIG.grid?.transparent || false
-				scene.value.add(grid.value)
-			}
+			const { position, quaternion, userData } = grid.value
+			putGrid(...userData.span)
+			grid.value.position.copy(position)
+			grid.value.quaternion.copy(quaternion)
 		}
 
 		/**
@@ -2030,13 +2039,14 @@ export default {
 					explodedView.init(modelRoot.value)
 					// The camera was fitted to the parts together, and spread they can leave
 					// the view: fit it again to what is shown, unless a shared link chose the
-					// view. Grid, cut bounds and statistics stay those of the assembled model,
-					// as when Exploded view is switched on by hand, and a thumbnail makes a fit
-					// of its own.
+					// view. Grid and statistics stay those of the assembled model, as when
+					// Exploded view is switched on by hand, and a thumbnail makes a fit of its
+					// own.
 					if (!cameraFromUrl && explodedView.isActive.value && explodedView.factor.value > 0) {
 						modelRoot.value.updateMatrixWorld(true)
 						camera.fitCameraToObject(modelRoot.value)
 					}
+					measureCut()
 
 					// Collect G-code layers for the layer slider (none for other formats)
 					gcodeLayers.init(modelRoot.value)
@@ -2450,7 +2460,9 @@ export default {
 		 * @param {THREE.Object3D} obj - 3D object to fit grid to
 		 */
 		const updateGridSize = (obj) => {
-			if (!grid.value || !obj) return
+			if (!scene.value || !obj) {
+				return
+			}
 
 			try {
 				const box = new THREE.Box3().setFromObject(obj)
@@ -2493,55 +2505,23 @@ export default {
 					divisions = 100
 				}
 
-				// Calculate grid position (always at y=0)
-				const gridY = 0
-
-				// Update grid. Rebuilt at the model's scale, so the colour has to be given
-				// again — from the palette, the same as when it was first built. A literal
-				// here is what made the grid green whatever the theme said: the setting
-				// applied, and then the first model to load painted over it.
-				scene.value.remove(grid.value)
-				const palette = themeComposable.getEffectivePalette?.()
-				const gridColor = palette?.gridColor || VIEWER_CONFIG.grid.colorGrid
-				grid.value = new THREE.GridHelper(gridSize, divisions, gridColor, gridColor)
-				grid.value.material.opacity = VIEWER_CONFIG.grid.opacity
-				grid.value.material.transparent = VIEWER_CONFIG.grid.transparent
-
-				// Position grid at the origin
-				grid.value.position.set(0, gridY, 0)
+				// Rebuilt at the model's scale, at the origin
+				putGrid(gridSize, divisions)
 				if (isFlatDrawing(obj)) {
 					// Graph paper behind a drawing: a floor would be seen through its lower half
 					grid.value.rotation.x = Math.PI / 2
 					grid.value.position.set(0, box.getCenter(new THREE.Vector3()).y, box.min.z - maxDim * 1e-3)
 				}
 
-				scene.value.add(grid.value)
-
-				// Update axes size and position
-				if (axes.value && props.showAxes) {
-					// Remove old axes
-					scene.value.remove(axes.value)
-
-					// Calculate axes size based on model dimensions (25% of max dimension, minimum 5)
-					const axesSize = Math.max(maxDim * 0.25, 5)
-
-					// Create new axes with appropriate size
-					axes.value = new THREE.AxesHelper(axesSize)
-
-					// Position at origin
-					axes.value.position.set(0, gridY, 0)
-
-					// Add to scene
-					scene.value.add(axes.value)
-				}
+				// Axes a quarter of the model, minimum 5
+				const axesSize = Math.max(maxDim * 0.25, 5)
+				putAxes(axesSize)
 
 				logger.info('ThreeViewer', 'Grid and axes updated', {
 					gridSize,
 					divisions,
 					maxDim,
-					axesSize: axes.value ? Math.max(maxDim * 0.25, 5) : 'not visible',
-					gridPosition: { x: 0, y: gridY, z: 0 },
-					axesPosition: axes.value ? { x: 0, y: gridY, z: 0 } : 'not visible',
+					axesSize,
 				})
 			} catch (error) {
 				logger.error('ThreeViewer', 'Failed to update grid size', error)
@@ -3100,13 +3080,17 @@ export default {
 		/**
 		 * The view this viewer is showing, as a link records it.
 		 *
-		 * @param {{position: number[], target: number[]}|null} [at] - another camera place,
-		 *   in this viewer's scene (a bookmark's); the current camera's by default
+		 * @param {{position: number[], target: number[], zoom: (number|undefined), projection: (string|undefined)}|null} [at] -
+		 *   another camera place, in this viewer's scene (a bookmark's); the current camera's by default
 		 * @return {object|null} a ViewState (utils/viewLink.js), null before a model is shown
 		 */
 		const getViewState = (at = null) => captureViewState({
 			camera: at && camera.camera?.value
-				? { position: new THREE.Vector3(...at.position), zoom: camera.camera.value.zoom, isOrthographicCamera: camera.camera.value.isOrthographicCamera }
+				? {
+					position: new THREE.Vector3(...at.position),
+					zoom: at.zoom ?? camera.camera.value.zoom,
+					isOrthographicCamera: at.projection ? at.projection === 'orthographic' : camera.camera.value.isOrthographicCamera,
+				}
 				: camera.camera?.value,
 			controls: at ? { target: new THREE.Vector3(...at.target) } : camera.controls?.value,
 			model: modelRoot.value,
@@ -3471,6 +3455,7 @@ export default {
 						filename: () => props.filename,
 						fileId: () => props.fileId,
 						renderer: () => renderer.value,
+						onLaid: () => measureCut(),
 						// What a repaired file needs to be saved next to the model, or downloaded
 						// as Export does: saved only where Export's save is offered
 						repairExport: () => ({
@@ -3736,6 +3721,31 @@ export default {
 			}
 			transformGizmo.toggle(toRaw(modelRoot.value))
 		}
+
+		/**
+		 * Spread Cross-Section's sliders over everything shown, as it is placed now: the parts
+		 * moved or taken apart, and a model compared. Measured as the model was opened, a cut at
+		 * zero took away what had left that box.
+		 */
+		function measureCut() {
+			const root = toRaw(modelRoot.value)
+			if (!root || !clippingPlane.isActive.value) {
+				return
+			}
+			const shown = new THREE.Box3().setFromObject(root)
+			const compared = toRaw(comparison.comparisonModel.value)
+			if (compared) {
+				// Over a model that moved, it follows with the next frame
+				comparison.syncOverlay(root)
+				shown.union(new THREE.Box3().setFromObject(compared))
+			}
+			if (!shown.isEmpty()) {
+				clippingPlane.updateBounds(shown)
+			}
+		}
+		// The comparison's own moves measure it as they place the models (fitCameraToModels)
+		watch(() => [clippingPlane.isActive.value, clippingPlane.mode.value, explodedView.factor.value, comparison.comparisonModel.value], measureCut)
+		transformGizmo.onMove(measureCut)
 
 		const setTransformMode = (newMode) => {
 			transformGizmo.setMode(newMode)
@@ -4411,11 +4421,11 @@ export default {
 				camera.fitCameraToObject(object, placed.getCenter(new THREE.Vector3()))
 			}
 			updateGridSize(object)
-			clippingPlane.updateBounds(placed)
 			if (props.showFaceLabels) {
 				faceLabels.addFaceLabels(object, scene.value)
 			}
 			explodedView.init(object)
+			measureCut()
 			clippingPlane.aroundMaterialSwap(() => renderMode.init(object))
 			syncParts()
 			if (props.wireframe) {
@@ -4927,38 +4937,8 @@ export default {
 						return
 					}
 
-					const center = combinedBox.getCenter(new THREE.Vector3())
-					const size = combinedBox.getSize(new THREE.Vector3())
-					const maxDim = Math.max(size.x, size.y, size.z)
-
-					// Calculate camera distance using FOV-based calculation
-					const fov = camera.camera.value.fov * (Math.PI / 180)
-					const cameraDistance = Math.abs(maxDim / Math.sin(fov / 2)) * 1.2
-
-					// Position camera to view both models at a good angle
-					camera.camera.value.position.set(
-						center.x + cameraDistance * 0.7,
-						center.y + cameraDistance * 0.7,
-						center.z + cameraDistance * 0.7,
-					)
-
-					// Set camera target to center of both models
-					// Don't call controls.update() here as isPositioningCamera flag is set
-					if (camera.controls.value) {
-						camera.controls.value.target.copy(center)
-						// Update camera matrices instead
-						camera.camera.value.updateMatrixWorld(false)
-					}
-
-					logger.info('ThreeViewer', 'Camera positioned for both models', {
-						center: { x: center.x, y: center.y, z: center.z },
-						cameraDistance,
-						cameraPosition: {
-							x: camera.camera.value.position.x,
-							y: camera.camera.value.position.y,
-							z: camera.camera.value.position.z,
-						},
-					})
+					camera.frameBox(combinedBox, 1.45)
+					measureCut()
 
 					// Reset flag after positioning is complete
 					if (camera.isPositioningCamera !== undefined) {
@@ -4990,6 +4970,7 @@ export default {
 			versionChanges.value?.clear()
 			if (comparison.comparisonSource.value === 'version') {
 				comparison.syncOverlay(root)
+				measureCut()
 			} else {
 				comparison.setOverlay(false, root, fitCameraToModels, scene.value)
 			}
@@ -5485,20 +5466,8 @@ export default {
 			if (!camera.camera.value || !camera.controls.value) return
 
 			try {
-			// Get current camera position and target
-				const direction = camera.camera.value.position.clone()
-					.sub(camera.controls.value.target)
-
-				// Calculate zoom factor (zoom in = positive delta, zoom out = negative delta)
-				const zoomAmount = delta * 0.2 // Adjust sensitivity
-				const scale = Math.exp(-zoomAmount)
-
-				// Apply zoom by scaling the direction vector
-				direction.multiplyScalar(scale)
-				camera.camera.value.position.copy(camera.controls.value.target).add(direction)
-
-				// Update controls
-				camera.controls.value.update()
+				// Zoom in = positive delta, zoom out = negative delta
+				camera.zoomBy(Math.exp(delta * 0.2)) // Adjust sensitivity
 
 				const currentDistance = camera.getCameraDistance()
 				logger.info('ThreeViewer', 'Camera zoomed from controller', { delta, newDistance: currentDistance })
@@ -5688,6 +5657,14 @@ export default {
 					directionalLight.intensity = newIntensity
 					logger.info('ThreeViewer', 'Directional light intensity updated', { intensity: newIntensity })
 				}
+			}
+		})
+
+		// Orthographic has a camera of its own: what was given the other one follows
+		watch(camera.camera, (active) => {
+			if (active) {
+				transformGizmo.setCamera(toRaw(active))
+				progressiveTexturesComposable.setStreamingContext(active, scene.value)
 			}
 		})
 
@@ -6010,6 +5987,8 @@ export default {
 
 		onBeforeUnmount(() => {
 			unmounted = true
+			// A model still on its way is for nobody
+			cancelLoad()
 			// Ends a running print-check worker and takes its overlays out of the scene
 			printCheckGone = true
 			printCheck.value?.dispose()
@@ -6968,13 +6947,19 @@ export default {
 
 .error-display {
 	position: absolute;
-	top: 20px;
+	top: calc(var(--tdv-topbar-height) + 16px);
 	inset-inline: 20px;
-	background: rgb(255 0 0 / 90%);
-	color: white;
+	background: var(--tdv-color-surface);
+	color: var(--tdv-color-text);
 	padding: 20px;
+	border: 1px solid var(--tdv-color-error);
+	border-inline-start-width: 4px;
 	border-radius: 8px;
 	z-index: 1001;
+}
+
+.error-display .error-icon {
+	color: var(--tdv-color-error);
 }
 
 /* Clear of the open tool panel, which stacks above the viewer's content */

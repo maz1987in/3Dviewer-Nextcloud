@@ -11,7 +11,7 @@ import { throttle } from '../utils/mathHelpers.js'
 import { pushAll } from '../utils/arrayHelpers.js'
 import { DEFAULT_CAMERA_FOV } from '../config/cameraDefaults.js'
 import { isFlatDrawing } from '../drawings/drawing.js'
-import { computeCameraFit, facingHeight, TOOLBAR_MARGIN } from '../thumbnails/cameraFit.js'
+import { computeCameraFit, distanceHoldingSides, heightHolding, TOOLBAR_MARGIN } from '../thumbnails/cameraFit.js'
 
 // CRITICAL FIX: Patch Object3D.updateMatrixWorld to prevent crashes from undefined matrices
 // This handles cases where objects might be missing matrixWorld properties which causes
@@ -59,8 +59,8 @@ export function useCamera() {
 	const camera = shallowRef(null)
 	const controls = shallowRef(null)
 	const initialCameraPos = shallowRef(null)
-	const baselineCameraPos = shallowRef(null)
-	const baselineTarget = shallowRef(null)
+	// What the last fit framed: Reset view frames it again, in the view and projection there are then
+	let fitted = null
 	const initialTarget = shallowRef(new THREE.Vector3(0, 0, 0))
 	const manuallyPositioned = ref(false)
 
@@ -298,6 +298,69 @@ export function useCamera() {
 	}
 
 	/**
+	 * How far up and down an orthographic view reaches for the model to look as large as
+	 * a perspective camera shows it from a distance.
+	 *
+	 * @param {number} distance - That distance
+	 * @return {number} The height
+	 */
+	const heightSeenFrom = (distance) => 2 * Math.tan((perspectiveCamera.value?.fov ?? DEFAULT_CAMERA_FOV) * (Math.PI / 180) / 2) * distance
+
+	/**
+	 * Put the camera somewhere, looking at a point: the drawing range, the point everything
+	 * turns round and, in orthographic, the zoom follow.
+	 *
+	 * @param {THREE.Vector3} position - Where the camera goes
+	 * @param {THREE.Vector3} target - What it looks at
+	 * @param {number} height - How high the view is there, for an orthographic camera
+	 */
+	const placeCamera = (position, target, height) => {
+		const away = position.distanceTo(target)
+		camera.value.position.copy(position)
+		camera.value.lookAt(target)
+		camera.value.near = away / 100
+		camera.value.far = away * 100
+		camera.value.zoom = camera.value.isOrthographicCamera ? VIEWER_CONFIG.camera.orthographic.frustumSize / height : 1
+		camera.value.updateProjectionMatrix()
+		controls.value.target.copy(target)
+		controls.value.update()
+		modelCenter.value.copy(target)
+		distance.value = away
+	}
+
+	/**
+	 * @return {{position: THREE.Vector3, target: THREE.Vector3}|null} Where the last fit puts
+	 *   the camera, in the view there is now
+	 */
+	const openingView = () => {
+		const { fov = DEFAULT_CAMERA_FOV, aspect = 1 } = perspectiveCamera.value ?? {}
+		const fit = fitted && computeCameraFit(fitted.box, fov, { facing: fitted.facing, aspect, margin: TOOLBAR_MARGIN })
+		return fit ? { position: new THREE.Vector3(...fit.position), target: new THREE.Vector3(...fit.target) } : null
+	}
+
+	/**
+	 * Reset camera to where the last fit put it
+	 */
+	const resetView = () => {
+		if (!camera.value || !controls.value) return
+
+		try {
+			const opening = openingView()
+			if (opening) {
+				placeCamera(opening.position, opening.target, heightSeenFrom(opening.position.distanceTo(opening.target)))
+			} else if (initialCameraPos.value) {
+				camera.value.position.copy(initialCameraPos.value)
+				controls.value.target.copy(initialTarget.value)
+				controls.value.update()
+			}
+
+			logger.info('useCamera', 'View reset to baseline/initial position')
+		} catch (error) {
+			logger.error('useCamera', 'Failed to reset view', error)
+		}
+	}
+
+	/**
 	 * Fit camera to an object
 	 * @param {THREE.Object3D} obj - Object to fit camera to
 	 * @param {THREE.Vector3} [forcedCenter] - Optional forced center to look at (skips bounding box center calculation for target)
@@ -324,71 +387,19 @@ export function useCamera() {
 				logger.warn('useCamera', 'Object has empty bounding box, cannot fit camera')
 				return
 			}
-
-			const size = box.getSize(new THREE.Vector3())
-			const center = forcedCenter ? forcedCenter.clone() : box.getCenter(new THREE.Vector3())
-			const maxDim = Math.max(size.x, size.y, size.z)
-
-			// Calculate optimal camera distance based on camera type
-			let cameraDistance
-			if (cameraType.value === 'perspective' && perspectiveCamera.value) {
-				const fov = perspectiveCamera.value.fov * (Math.PI / 180)
-				cameraDistance = Math.abs(maxDim / Math.sin(fov / 2)) * 0.75
-			} else {
-				// For orthographic, use a fixed distance relationship
-				cameraDistance = maxDim * 2
+			if (forcedCenter) {
+				box.translate(forcedCenter.clone().sub(box.getCenter(new THREE.Vector3())))
 			}
 
 			// A drawing is looked at from the front, as close as it fits
-			const facing = isFlatDrawing(obj)
-			const aspect = perspectiveCamera.value?.aspect || 1
-			if (facing) {
-				cameraDistance = computeCameraFit(box, perspectiveCamera.value?.fov ?? DEFAULT_CAMERA_FOV, { facing, aspect, margin: TOOLBAR_MARGIN }).position[2] - center.z
-				camera.value.position.set(center.x, center.y, center.z + cameraDistance)
-			} else {
-				// Set camera position at a good angle (offset from center)
-				camera.value.position.set(
-					center.x + cameraDistance * 0.5,
-					center.y + cameraDistance * 0.5,
-					center.z + cameraDistance,
-				)
-			}
-
-			// Look at center
-			camera.value.lookAt(center)
-
-			// Update controls target and controls
-			if (controls.value) {
-				controls.value.target.copy(center)
-				controls.value.update()
-				controls.value.enabled = true
-			}
-
-			// Update camera near/far planes
-			camera.value.near = cameraDistance / 100
-			camera.value.far = cameraDistance * 100
-
-			// Handle orthographic zoom
-			if (cameraType.value === 'orthographic' && orthographicCamera.value) {
-				orthographicCamera.value.zoom = VIEWER_CONFIG.camera.orthographic.frustumSize / (facing ? facingHeight(size, aspect, TOOLBAR_MARGIN) : maxDim)
-			}
-
-			camera.value.updateProjectionMatrix()
-
-			// Update model center for camera controls
-			modelCenter.value.copy(center)
-
-			// Update distance value
-			distance.value = camera.value.position.distanceTo(center)
-
-			// Save this as the baseline position for reset
-			baselineCameraPos.value = camera.value.position.clone()
-			baselineTarget.value = controls.value.target.clone()
+			fitted = { box, facing: isFlatDrawing(obj) }
+			resetView()
+			controls.value.enabled = true
 
 			logger.info('useCamera', 'Camera fitted to object', {
-				center: { x: center.x, y: center.y, z: center.z },
-				size: { x: size.x, y: size.y, z: size.z },
-				cameraDistance,
+				center: { ...modelCenter.value },
+				size: { ...box.getSize(new THREE.Vector3()) },
+				cameraDistance: distance.value,
 				type: cameraType.value,
 			})
 		} catch (error) {
@@ -476,29 +487,30 @@ export function useCamera() {
 	}
 
 	/**
-	 * Reset camera to initial position
+	 * Look at the middle of a box, far enough to see all of it. Reset view still goes back to
+	 * the last fit.
+	 *
+	 * @param {THREE.Box3} box - What to show
+	 * @param {number} [padding] - Padding factor
+	 * @param {THREE.Vector3} [from] - Which way the camera is from it
 	 */
-	const resetView = () => {
-		if (!camera.value || !controls.value) return
-
-		try {
-			if (baselineCameraPos.value && baselineTarget.value) {
-				camera.value.position.copy(baselineCameraPos.value)
-				controls.value.target.copy(baselineTarget.value)
-			} else if (initialCameraPos.value) {
-				camera.value.position.copy(initialCameraPos.value)
-				controls.value.target.copy(initialTarget.value)
-			}
-
-			controls.value.update()
-			logger.info('useCamera', 'View reset to baseline/initial position')
-		} catch (error) {
-			logger.error('useCamera', 'Failed to reset view', error)
+	const frameBox = (box, padding = 1.2, from = new THREE.Vector3(1, 1, 1)) => {
+		if (!camera.value || !controls.value || box.isEmpty()) {
+			return
 		}
+
+		const { fov = DEFAULT_CAMERA_FOV, aspect = 1 } = perspectiveCamera.value ?? {}
+		const direction = from.clone().normalize()
+		const center = box.getCenter(new THREE.Vector3())
+		const size = box.getSize(new THREE.Vector3())
+		const length = Math.max(size.x, size.y, size.z) * padding
+		const away = distanceHoldingSides(box, direction, fov, aspect, Math.abs(length / Math.sin(fov * (Math.PI / 180) / 2)))
+		placeCamera(center.clone().addScaledVector(direction, away), center, heightHolding(box, direction, aspect, length))
 	}
 
 	/**
-	 * Fit camera to view with padding
+	 * Fit camera to view with padding, from the angle it has
+	 *
 	 * @param {THREE.Object3D} obj - Object to fit to
 	 * @param {number} padding - Padding factor
 	 */
@@ -510,33 +522,34 @@ export function useCamera() {
 		}
 
 		try {
-			const box = new THREE.Box3().setFromObject(obj)
-			if (box.isEmpty()) return
+			const from = camera.value.position.clone().sub(controls.value.target)
+			frameBox(new THREE.Box3().setFromObject(obj), padding, from.lengthSq() > 0 ? from : undefined)
 
-			const size = box.getSize(new THREE.Vector3())
-			const maxDim = Math.max(size.x, size.y, size.z)
-
-			let distance
-			if (cameraType.value === 'perspective' && perspectiveCamera.value) {
-				const fov = perspectiveCamera.value.fov * (Math.PI / 180)
-				distance = Math.abs(maxDim / Math.sin(fov / 2)) * padding
-			} else {
-				// For orthographic, adjust zoom instead
-				distance = maxDim * padding
-				if (orthographicCamera.value) {
-					orthographicCamera.value.zoom = VIEWER_CONFIG.camera.orthographic.frustumSize / (maxDim * padding)
-					orthographicCamera.value.updateProjectionMatrix()
-				}
-			}
-
-			const direction = camera.value.position.clone().sub(controls.value.target).normalize()
-			camera.value.position.copy(controls.value.target).add(direction.multiplyScalar(distance))
-			controls.value.update()
-
-			logger.info('useCamera', 'Camera fitted to view', { distance, padding, type: cameraType.value })
+			logger.info('useCamera', 'Camera fitted to view', { distance: distance.value, padding, type: cameraType.value })
 		} catch (error) {
 			logger.error('useCamera', 'Failed to fit to view', error)
 		}
+	}
+
+	/**
+	 * Bring the model closer, or send it away
+	 *
+	 * @param {number} scale - How many times larger it is seen
+	 */
+	const zoomBy = (scale) => {
+		if (!camera.value || !controls.value) {
+			return
+		}
+
+		if (camera.value.isOrthographicCamera) {
+			// A place nearer the model shows it no larger here
+			camera.value.zoom = THREE.MathUtils.clamp(camera.value.zoom * scale, controls.value.minZoom, controls.value.maxZoom)
+			camera.value.updateProjectionMatrix()
+		} else {
+			const from = camera.value.position.clone().sub(controls.value.target).divideScalar(scale)
+			camera.value.position.copy(controls.value.target).add(from)
+		}
+		controls.value.update()
 	}
 
 	/**
@@ -626,6 +639,11 @@ export function useCamera() {
 		if (!camera.value) return
 
 		const aspect = width / height
+		// Still as it opened: framed again for the new size, as turning a phone cuts the sides off
+		const opening = openingView()
+		const unmoved = opening && camera.value.position.distanceTo(opening.position) < camera.value.near
+			&& controls.value?.target.distanceTo(opening.target) < camera.value.near
+			&& (!camera.value.isOrthographicCamera || Math.abs(camera.value.zoom * heightSeenFrom(distance.value) / VIEWER_CONFIG.camera.orthographic.frustumSize - 1) < 0.01)
 
 		// Update both cameras
 		if (perspectiveCamera.value) {
@@ -640,6 +658,9 @@ export function useCamera() {
 			orthographicCamera.value.top = frustumSize / 2
 			orthographicCamera.value.bottom = frustumSize / -2
 			orthographicCamera.value.updateProjectionMatrix()
+		}
+		if (unmoved) {
+			resetView()
 		}
 
 		logger.info('useCamera', 'Camera updated for resize', { width, height, type: cameraType.value })
@@ -1281,27 +1302,13 @@ export function useCamera() {
 			}
 		}
 
-		// Update distance from OrbitControls if auto-rotate is enabled
-		// This allows zoom to work during auto-rotate
-		if (autoRotateEnabled.value && controls.value) {
-			const currentDistance = camera.value.position.distanceTo(modelCenter.value)
-			if (Math.abs(currentDistance - distance.value) > 0.1) {
-				// Distance changed by OrbitControls zoom - update our tracked distance
-				distance.value = currentDistance
-			}
-		}
-
-		// Custom auto-rotate functionality (uses manual camera positioning instead of OrbitControls.autoRotate)
-		if (autoRotateEnabled.value && !isMouseDown.value) {
-			rotationY.value += autoRotateSpeed.value * 0.01
-
-			// Update camera position based on current rotation around model center
-			const x = modelCenter.value.x + Math.sin(rotationY.value) * Math.cos(rotationX.value) * distance.value
-			const y = modelCenter.value.y + Math.sin(rotationX.value) * distance.value
-			const z = modelCenter.value.z + Math.cos(rotationY.value) * Math.cos(rotationX.value) * distance.value
-
-			camera.value.position.set(x, y, z)
-			camera.value.lookAt(modelCenter.value)
+		// Custom auto-rotate functionality (uses manual camera positioning instead of OrbitControls.autoRotate).
+		// Turned on from where the camera is each time, round what it looks at: the angle someone
+		// chose is kept, and a zoom, a fit or a linked view while it turns is too
+		if (autoRotateEnabled.value && !isMouseDown.value && controls.value) {
+			const { target } = controls.value
+			camera.value.position.sub(target).applyAxisAngle(camera.value.up, autoRotateSpeed.value * 0.01).add(target)
+			camera.value.lookAt(target)
 		}
 
 		// Render with error handling to prevent crashes from invalid matrices or bounding spheres
@@ -1643,6 +1650,10 @@ export function useCamera() {
 				newCamera.zoom = 1
 			}
 
+			// Drawn as far as the other one was: a large model is further than the range a camera starts with
+			newCamera.near = currentCamera.near
+			newCamera.far = currentCamera.far
+
 			// Update projection matrix
 			newCamera.updateProjectionMatrix()
 
@@ -1889,8 +1900,7 @@ export function useCamera() {
 		perspectiveCamera.value = null
 		orthographicCamera.value = null
 		initialCameraPos.value = null
-		baselineCameraPos.value = null
-		baselineTarget.value = null
+		fitted = null
 
 		logger.info('useCamera', 'Camera and controls disposed')
 	}
@@ -1918,6 +1928,8 @@ export function useCamera() {
 		fitBothModelsToView,
 		resetView,
 		fitToView,
+		frameBox,
+		zoomBy,
 		toggleAutoRotate,
 		setAutoRotateSpeed,
 		setZoomSpeed,

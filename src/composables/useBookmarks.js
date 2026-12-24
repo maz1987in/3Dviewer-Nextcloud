@@ -26,16 +26,20 @@ export function bookmarkParts(bookmark, fileId) {
 
 export function useBookmarks() {
 	const bookmarks = ref([])
-	const cameraRef = ref(null)
+	let activeCamera = () => null
+	let toggleProjection = null
 	const controlsRef = ref(null)
 
 	/**
-	 * Initialise with camera and controls references
-	 * @param {THREE.Camera} camera
-	 * @param {OrbitControls} controls
+	 * Initialise with the viewer's camera and controls
+	 *
+	 * @param {function(): THREE.Camera} camera - The camera in use: each projection has its own
+	 * @param {OrbitControls} controls - Its controls
+	 * @param {function(): void} [toggle] - Switches the viewer to the other projection
 	 */
-	const init = (camera, controls) => {
-		cameraRef.value = camera
+	const init = (camera, controls, toggle = null) => {
+		activeCamera = camera
+		toggleProjection = toggle
 		controlsRef.value = controls
 		loadFromStorage()
 		logger.info('useBookmarks', 'Initialized', { count: bookmarks.value.length })
@@ -51,7 +55,7 @@ export function useBookmarks() {
 	 * @param {?{count: number, runs: number[]}} [model.parts] - null while nothing is hidden
 	 */
 	const addBookmark = (name, displayState = {}, { fileId = null, parts = null } = {}) => {
-		const cam = cameraRef.value
+		const cam = activeCamera()
 		const ctrl = controlsRef.value
 		if (!cam) {
 			logger.warn('useBookmarks', 'Cannot save: no camera')
@@ -72,6 +76,8 @@ export function useBookmarks() {
 					z: ctrl.target.z,
 				}
 				: { x: 0, y: 0, z: 0 },
+			zoom: cam.zoom,
+			projection: cam.isOrthographicCamera ? 'orthographic' : 'perspective',
 			display: { ...displayState },
 			createdAt: Date.now(),
 		}
@@ -94,10 +100,19 @@ export function useBookmarks() {
 		const bookmark = bookmarks.value[index]
 		if (!bookmark) return null
 
-		const cam = cameraRef.value
+		// Projection first: switching it afterwards would recompute the zoom. A bookmark from before
+		// these were kept opens as the viewer is
+		if (bookmark.projection && (bookmark.projection === 'orthographic') !== Boolean(activeCamera()?.isOrthographicCamera)) {
+			toggleProjection?.()
+		}
+		const cam = activeCamera()
 		const ctrl = controlsRef.value
 		if (!cam) return null
 
+		if (bookmark.zoom > 0) {
+			cam.zoom = bookmark.zoom
+			cam.updateProjectionMatrix()
+		}
 		cam.position.set(bookmark.camera.x, bookmark.camera.y, bookmark.camera.z)
 		if (ctrl && bookmark.target) {
 			ctrl.target.set(bookmark.target.x, bookmark.target.y, bookmark.target.z)
@@ -146,7 +161,8 @@ export function useBookmarks() {
 	}
 
 	const dispose = () => {
-		cameraRef.value = null
+		activeCamera = () => null
+		toggleProjection = null
 		controlsRef.value = null
 		logger.info('useBookmarks', 'Disposed')
 	}

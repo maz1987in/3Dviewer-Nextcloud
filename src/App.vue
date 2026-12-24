@@ -13,7 +13,7 @@
 	<NcContent app-name="threedviewer">
 		<FileNavigation
 			ref="fileNavigation"
-			:selected-file-id="fileId"
+			:selected-file-id="openFileId"
 			:default-sort="defaultSort"
 			:restore-sort-state="handleRestoreSortState"
 			@select-file="onSelectFile"
@@ -36,7 +36,7 @@
 				:current-path="browserPath"
 				:current-type="browserType"
 				:current-date="browserDate"
-				:selected-file-id="fileId"
+				:selected-file-id="openFileId"
 				@select-file="onSelectFile"
 				@navigate-folder="onNavigateFolder"
 				@navigate-type="onNavigateType"
@@ -83,7 +83,7 @@
 
 				<!-- Minimal Top Bar -->
 				<MinimalTopBar
-					:model-name="filename"
+					:model-name="openFilename"
 					:is-loading="isLoading"
 					:fps="fps"
 					:show-performance="showPerformance"
@@ -252,7 +252,7 @@
 				<!-- 3D Viewer -->
 				<ThreeViewer
 					v-if="prefsLoaded"
-					key="three-viewer"
+					:key="`three-viewer-${viewerKey}`"
 					ref="viewer"
 					:tools-panel-open="toolsPanelOpen"
 					:file-id="currentFileId"
@@ -277,6 +277,7 @@
 					:enable-antialiasing="enableAntialiasing"
 					:enable-thumbnails="enableThumbnails"
 					:performance-mode="performanceMode"
+					@vue:mounted="onViewerMounted"
 					@measurement-active="measurementMode = $event"
 					@annotation-active="annotationMode = $event"
 					@comparison-active="comparisonMode = $event"
@@ -318,7 +319,7 @@ import { NcContent, NcAppContent } from '@nextcloud/vue'
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import axios from '@nextcloud/axios'
 import { generateUrl } from '@nextcloud/router'
-import { VIEWER_CONFIG, SLICER_SETTINGS } from './config/viewer-config.js'
+import { VIEWER_CONFIG, SLICER_SETTINGS, usableSettings } from './config/viewer-config.js'
 import { applyCacheConfig } from './utils/dependencyCache.js'
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import { getCurrentUser } from '@nextcloud/auth'
@@ -363,6 +364,8 @@ export default {
 			currentFileId: initialFileId,
 			currentFilename: initialFilename,
 			currentDir: initialDir,
+			// Another one puts a new viewer on the page, as coming from the file browser does
+			viewerKey: 0,
 			defaultSort: 'viewer', // Always start in viewer mode regardless of prior preference
 			// File browser state
 			showFileBrowser: false, // Default to viewer, show browser only when navigating to folders/types/dates
@@ -527,6 +530,16 @@ export default {
 		}
 	},
 	computed: {
+		// The file open now, which the props name only until another one is picked
+		openFileId() {
+			return Number(this.currentFileId) || null
+		},
+
+		// Its name; a file picked in the app comes with its path
+		openFilename() {
+			return this.currentFilename?.split('/').pop() || null
+		},
+
 		isGcodeModel() {
 			return this.toolpath !== null
 		},
@@ -631,6 +644,10 @@ export default {
 			this.currentFileId = Number(window.__TEST_FILE_ID)
 		}
 
+		// Back and Forward go between the files opened here, the first one too
+		window.history.replaceState({ ...window.history.state, ...this.openFile() }, '')
+		window.addEventListener('popstate', this.onHistoryMove)
+
 		// Detect mobile device
 		this.detectMobile()
 		if (this.isMobile) {
@@ -659,6 +676,7 @@ export default {
 	},
 	beforeUnmount() {
 		window.removeEventListener('resize', this.detectMobile)
+		window.removeEventListener('popstate', this.onHistoryMove)
 	},
 	methods: {
 		parseFileId() {
@@ -707,7 +725,7 @@ export default {
 				clearTimeout(timeoutId)
 
 				if (response && response.data) {
-					const settings = response.data.settings || {}
+					const settings = usableSettings(response.data.settings || {})
 
 					// Deep merge settings into VIEWER_CONFIG
 					this.deepMerge(VIEWER_CONFIG, settings)
@@ -825,35 +843,36 @@ export default {
 		/**
 		 * A tool left on from the previous model is closed when it is off for this one: its
 		 * switch is gated now, so it could not be turned off, and a measurement or a note
-		 * would go on picking points on a splat's renderer. Shading is left as it is: it
-		 * changes nothing on a scan or a splat, and is the person's own for the next mesh.
+		 * would go on picking points on a splat's renderer. The viewer is asked what is on, as
+		 * these only toggle: a copy of it left behind would switch a tool on. Shading is left as
+		 * it is: it changes nothing on a scan or a splat, and is the person's own for the next mesh.
 		 */
 		closeOffTools() {
 			const viewer = this.$refs.viewer
 			if (!viewer) {
 				return
 			}
-			if (this.isOff('measure') && this.measurementMode) {
+			if (this.isOff('measure') && viewer.measurementActive) {
 				viewer.toggleMeasurementMode?.()
 			}
-			if (this.isOff('notes') && this.annotationMode) {
+			if (this.isOff('notes') && viewer.annotationActive) {
 				viewer.toggleAnnotationMode?.()
 			}
-			if (this.isOff('compare') && this.comparisonMode) {
+			if (this.isOff('compare') && viewer.isComparisonMode) {
 				viewer.toggleComparisonMode?.()
 			}
-			if (this.isOff('printCheck') && this.printCheckActive) {
+			if (this.isOff('printCheck') && viewer.printCheckActive) {
 				viewer.togglePrintCheck?.()
 			}
-			if (this.isOff('crossSection') && this.clippingActive && viewer.clippingPlane) {
+			if (this.isOff('crossSection') && viewer.clippingPlane?.isActive.value) {
 				viewer.clippingPlane.toggle()
-				this.clippingActive = viewer.clippingPlane.isActive.value ?? viewer.clippingPlane.isActive
+				this.clippingActive = false
 			}
-			if (this.isOff('transform') && this.transformGizmoActive && viewer.transformGizmo) {
+			if (this.isOff('transform') && viewer.transformGizmo?.isActive.value) {
 				viewer.toggleTransformGizmo()
-				this.transformGizmoActive = viewer.transformGizmo.isActive.value ?? viewer.transformGizmo.isActive
+				this.transformGizmoActive = false
 			}
-			if (this.isOff('exploded') && this.explodedViewActive && viewer.explodedView) {
+			if (this.isOff('exploded') && viewer.explodedView?.isActive.value) {
 				viewer.explodedView.toggle()
 				this.updateAnimationState()
 			}
@@ -872,10 +891,44 @@ export default {
 		 * @param {{wireframe: (boolean|undefined), projection: string}} applied - what only the app can set
 		 */
 		onViewApplied({ wireframe, projection }) {
-			const viewer = this.$refs.viewer
-			if (!viewer) return
+			if (!this.$refs.viewer) {
+				return
+			}
 			if (wireframe !== undefined) this.wireframe = wireframe
 			this.cameraType = projection
+			this.copyTools()
+		},
+
+		/**
+		 * A viewer has come on the page, with no model in it yet and its tools as they start:
+		 * another file has a new one. What the tools panel shows of the last one goes with it.
+		 */
+		onViewerMounted() {
+			const viewer = this.$refs.viewer
+			Object.assign(this, {
+				modelLoaded: false,
+				pointCloud: null,
+				splat: null,
+				drawing: false,
+				toolpath: null,
+				variants: null,
+				scadDesign: null,
+				partsApi: null,
+				arPath: null,
+				arState: 'idle',
+				offTools: [],
+				measurementMode: viewer.measurementActive,
+				annotationMode: viewer.annotationActive,
+				comparisonMode: viewer.isComparisonMode,
+				printCheckActive: viewer.printCheckActive,
+				cameraType: viewer.cameraType,
+			})
+			this.copyTools()
+		},
+
+		/** Copy how the viewer's tools are set into the state the tools panel reads. */
+		copyTools() {
+			const viewer = this.$refs.viewer
 			this.renderMode = viewer.renderMode.mode.value
 			this.lightingPreset = viewer.lightingPresets.currentPreset.value
 			const clip = viewer.clippingPlane
@@ -921,6 +974,8 @@ export default {
 			const view = bookmark && viewer?.getViewState?.({
 				position: [bookmark.camera.x, bookmark.camera.y, bookmark.camera.z],
 				target: [bookmark.target.x, bookmark.target.y, bookmark.target.z],
+				zoom: bookmark.zoom,
+				projection: bookmark.projection,
 			})
 			// And its parts, when it was saved on this file
 			const parts = bookmark && bookmarkParts(bookmark, this.currentFileId)
@@ -1356,7 +1411,9 @@ export default {
 			this.$nextTick(() => {
 				this.updateAnimationState()
 			})
-			this.pushToast({ type: 'success', title: this.tSuccessTitle(), message: this.tLoadedMessage(meta.filename) })
+			if (meta.fileId !== 'demo') {
+				this.pushToast({ type: 'success', title: this.tSuccessTitle(), message: this.tLoadedMessage(meta.filename) })
+			}
 		},
 		onAnimationsInitialized(data) {
 			this.hasAnimations = data.hasAnimations || false
@@ -1401,6 +1458,44 @@ export default {
 			this.isLoading = false
 			this.modelLoaded = false
 		},
+		/**
+		 * @return {{fileId: ?(number|string), filename: ?string, dir: ?string}} The file open now, or
+		 *   none, as its place in the history holds it
+		 */
+		openFile() {
+			return { fileId: this.currentFileId, filename: this.currentFilename, dir: this.currentDir }
+		},
+
+		/**
+		 * @param {{fileId: ?(number|string), filename: ?string, dir: ?string}} file - What the viewer shows from now on
+		 */
+		showFile({ fileId, filename, dir }) {
+			this.currentFileId = fileId
+			this.currentFilename = filename
+			this.currentDir = dir
+			// Switch to viewer mode
+			this.showFileBrowser = false
+			this.$refs.fileNavigation?.setActiveSort('viewer')
+		},
+
+		/**
+		 * Back or Forward was pressed: the address is that place's already, and its file is shown.
+		 *
+		 * @param {PopStateEvent} event - With what was kept for the place
+		 */
+		onHistoryMove({ state }) {
+			// A place just made by a link within the page, such as Nextcloud's "Skip to main
+			// content", holds nothing: Back to it later has to find the file open now
+			if (!state || !('fileId' in state)) {
+				window.history.replaceState({ ...state, ...this.openFile() }, '')
+				return
+			}
+			if (this.showFileBrowser || String(state.fileId) !== String(this.currentFileId)) {
+				this.viewerKey++
+				this.showFile(state)
+			}
+		},
+
 		onSelectFile(file) {
 			// Load file in the same viewer area (no page reload)
 			if (file && file.id) {
@@ -1409,18 +1504,14 @@ export default {
 					this.saveBrowserStateSnapshot()
 				}
 
-				this.currentFileId = file.id
+				const isAnother = String(file.id) !== String(this.currentFileId)
 				// Use path from backend response (formatFileIndex returns 'path' and 'folder_path')
-				this.currentFilename = file.path || file.name || null
-				this.currentDir = file.folder_path || null
-
-				// Switch to viewer mode
-				this.showFileBrowser = false
-				this.$refs.fileNavigation?.setActiveSort('viewer')
+				this.showFile({ fileId: file.id, filename: file.path || file.name || null, dir: file.folder_path || null })
 
 				// Update URL without page reload using history API
-				const url = generateUrl(`/apps/threedviewer/f/${file.id}`)
-				window.history.pushState({ fileId: file.id }, '', url)
+				if (isAnother) {
+					window.history.pushState(this.openFile(), '', generateUrl(`/apps/threedviewer/f/${file.id}`))
+				}
 
 				// Save selected file ID to config
 				this.saveSelectedFileId(file.id)
@@ -1484,14 +1575,8 @@ export default {
 			this.lastSortState = null
 		},
 		onNavigateViewer() {
-			// Switch to viewer mode - hide file browser and show 3D viewer in default/empty state
+			// Hide the file browser; the viewer shows the file that is open, as it did before, or none
 			this.showFileBrowser = false
-			this.currentFileId = null
-			this.currentFilename = null
-			this.currentDir = null
-			this.selectedFileId = null
-			// Update URL to remove file ID and show default viewer
-			window.history.pushState({}, '', generateUrl('/apps/threedviewer/'))
 		},
 		onNavigateAll(data) {
 			if (data.resetState) {
@@ -1856,6 +1941,7 @@ export default {
 					this.partsApi?.showAll()
 				}
 				const display = this.$refs.viewer.bookmarksComposable.loadBookmark(index)
+				this.cameraType = this.$refs.viewer.cameraType
 				if (display) {
 					if (display.grid !== undefined) this.grid = display.grid
 					if (display.axes !== undefined) this.axes = display.axes

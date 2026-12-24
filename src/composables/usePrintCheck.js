@@ -206,9 +206,10 @@ function createThicknessMaterial(minimum, clippingPlanes = null) {
  * @param {unknown} [viewer.repairExport] - What a repaired file needs: `canSave` (may it be
  *   written next to the model), `userId`, `folder`, `modelName`, `notify(toast)` and
  *   `download(blob, name)`
+ * @param {() => void} [viewer.onLaid] - Told when a lay, or its undo, has turned the model
  * @return {object} Print check's state and methods
  */
-export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, filename, fileId, renderer = null, repairExport = null }) {
+export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, filename, fileId, renderer = null, repairExport = null, onLaid = null }) {
 	const active = ref(false)
 	const settings = ref(null)
 	const up = ref('y')
@@ -1143,6 +1144,7 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 		canUndoLay.value = true
 		alreadyBest.value = false
 		bestSideFailed.value = false
+		onLaid?.()
 	}
 
 	/**
@@ -1256,6 +1258,7 @@ export function usePrintCheck({ scene, modelRoot, camera, controls, mmPerUnit, f
 		root.scale.copy(was.scale)
 		root.updateMatrixWorld(true)
 		layPlacement.copy(root.matrixWorld)
+		onLaid?.()
 	}
 
 	/**

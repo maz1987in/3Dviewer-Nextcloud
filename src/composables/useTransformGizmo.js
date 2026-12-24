@@ -20,6 +20,8 @@ export function useTransformGizmo() {
 	let scene = null
 	let orbitControls = null
 	let attachedObject = null
+	// Told whenever the object is moved, by the handles or back by Reset
+	let onMoved = null
 	/**
 	 * Remember an object's transform as the one Reset returns it to: the loader's own
 	 * rotation (3MF is turned Z-up to Y-up) and rescale (FBX and OBJ shrink a large model
@@ -52,6 +54,8 @@ export function useTransformGizmo() {
 			controls = new TransformControls(rawCamera, rawRenderer.domElement)
 			controls.setMode(mode.value)
 			controls.setSize(0.8)
+
+			controls.addEventListener('objectChange', () => onMoved?.())
 
 			// The visual gizmo is a separate Object3D obtained via getHelper()
 			helper = controls.getHelper()
@@ -109,6 +113,17 @@ export function useTransformGizmo() {
 	}
 
 	/**
+	 * Draw and pick the handles with the camera in use: each projection has its own.
+	 *
+	 * @param {THREE.Camera} camera - The viewer's camera
+	 */
+	const setCamera = (camera) => {
+		if (controls) {
+			controls.camera = camera
+		}
+	}
+
+	/**
 	 * Return the attached object to its transform as loaded. Identity would undo what the
 	 * loader set: the FBX and OBJ rescale, whose factor sourceUnits.js still divides out,
 	 * so readings came out 1/viewerScale too large, and the 3MF Z-up turn.
@@ -126,6 +141,7 @@ export function useTransformGizmo() {
 			attachedObject.scale.set(1, 1, 1)
 		}
 		attachedObject.updateMatrixWorld?.(true)
+		onMoved?.()
 		logger.info('useTransformGizmo', 'Transform reset')
 	}
 
@@ -154,8 +170,10 @@ export function useTransformGizmo() {
 		init,
 		toggle,
 		setMode,
+		setCamera,
 		rememberTransform,
 		resetTransform,
+		onMove: (callback) => { onMoved = callback },
 		dispose,
 	}
 }
