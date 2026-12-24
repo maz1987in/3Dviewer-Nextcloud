@@ -299,6 +299,7 @@ import { AR_PATH, arButtonLabel, isArBusy, lightViewerOffersAr } from '../utils/
 import { offToolsFor } from '../utils/offTools.js'
 import { skippedFilesToast } from '../utils/skippedFilesToast.js'
 import { missingFilesToast } from '../utils/missingFilesToast.js'
+import { applyPreviewSettings } from '../utils/previewSettings.js'
 
 // Only an OpenSCAD design with settings needs these, so they load with the first one
 const ScadControls = defineAsyncComponent(() => import('../components/ScadControls.vue'))
@@ -433,6 +434,7 @@ export default {
 			isAnimationPlaying: false,
 			// Thumbnail setting
 			enableThumbnails: true, // Default to enabled
+			savedSettings: null, // The user's own, once they arrive (previewSettings.js)
 			// Stats panel
 			showStats: false,
 			modelStats: null,
@@ -602,8 +604,8 @@ export default {
 			active: this.active,
 		})
 
-		// Load thumbnail setting from user preferences
-		this.loadThumbnailSetting()
+		// Load the user's preferences
+		this.loadSettings()
 
 		// Set up CSP error listener to detect texture loading failures
 		this.setupCSPErrorListener()
@@ -720,9 +722,10 @@ export default {
 		},
 
 		/**
-		 * Load the thumbnail setting from user preferences
+		 * Load the user's preferences: whether to make thumbnails, and how the model is shown.
+		 * The model is not held back for them; they are here long before it, as a rule.
 		 */
-		async loadThumbnailSetting() {
+		async loadSettings() {
 			// Per-user preferences do not exist for an anonymous share visitor; the
 			// request would 401 and the default below is the right answer anyway.
 			if (isPublicShare()) {
@@ -734,9 +737,23 @@ export default {
 				if (settings.thumbnails && typeof settings.thumbnails.enabled === 'boolean') {
 					this.enableThumbnails = settings.thumbnails.enabled
 				}
+				this.savedSettings = markRaw(settings)
+				// A model already framed was framed for the field of view it has
+				this.applySettings(this.fittedAt ? null : this.camera)
 			} catch (error) {
 				// Default to enabled if settings can't be loaded
-				logger.warn('ViewerComponent', 'Could not load thumbnail setting, using default', error)
+				logger.warn('ViewerComponent', 'Could not load the settings, using the defaults', error)
+			}
+		},
+
+		/**
+		 * Show the model as the user's preferences say, if both are here.
+		 *
+		 * @param {?object} camera - The camera, unless its field of view has to stay
+		 */
+		applySettings(camera) {
+			if (this.savedSettings && this.scene && this.controls) {
+				applyPreviewSettings(this.savedSettings, { scene: this.scene, camera, controls: this.controls })
 			}
 		},
 
@@ -1239,6 +1256,7 @@ export default {
 					directionalPosition: { x: 1, y: 1, z: 1 },
 					directionalShadows: false, // Match our original settings
 				})
+				this.applySettings(this.camera)
 
 				// Load model
 				this.updateProgress(true, 40, this.t('threedviewer', 'Loading 3D model...'), '', false)

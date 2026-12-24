@@ -22,7 +22,7 @@
 					<img :src="logoUrl" alt="3D Viewer Logo">
 				</div>
 				<div class="header-content">
-					<p>{{ t('threedviewer', 'Configure your personal viewing preferences') }}</p>
+					<p>{{ t('threedviewer', 'The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer.') }}</p>
 				</div>
 			</div>
 
