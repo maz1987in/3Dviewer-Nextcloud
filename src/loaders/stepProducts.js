@@ -789,15 +789,21 @@ function* decodedPieces(bytes) {
 }
 
 /**
+ * @param {Uint8Array} bytes - A STEP file
+ * @return {ReturnType<typeof readStepProducts>} Its products, by name
+ */
+export function readProducts(bytes) {
+	return readStepProducts(decodedPieces(bytes))
+}
+
+/**
  * Keep each product's data on the parts named after it.
  *
  * @param {object} root - The model OCCT's result was built into (a THREE.Object3D)
- * @param {ArrayBuffer|Uint8Array} buffer - The STEP file
+ * @param {ReturnType<typeof readStepProducts>} products - The file's products, by name
  * @return {number} How many parts were given data
  */
-export function attachStepProducts(root, buffer) {
-	const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer)
-	const products = readStepProducts(decodedPieces(bytes))
+export function attachStepProducts(root, products) {
 	let count = 0
 	if (products.size === 0) {
 		return count
