@@ -25,7 +25,7 @@ const edges = (page: Page, lite = false) => page.evaluate((isLite) => {
 		? (document.querySelector('#threedviewer-public') as any)._vnode.component.subTree.component.proxy
 		: (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer
 	const groups = viewer.scene.children.filter((child: any) => child.name === 'model-edges')
-	return groups.flatMap((group: any) => group.children.filter((line: any) => line.visible).map((line: any) => line.geometry.index.count / 2))
+	return groups.flatMap((group: any) => group.children.filter((line: any) => line.visible && (line.layers.mask & 1)).map((line: any) => line.geometry.index.count / 2))
 }, lite)
 
 const edgesSwitch = (page: Page) => page.locator('.slide-out-panel').getByRole('switch', { name: 'Edges', exact: true })
@@ -112,6 +112,38 @@ test('they go where the part goes, and hide with it', async ({ page }) => {
 	expect(apart).toBe(0)
 	await page.evaluate(() => { (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer.modelRoot.visible = false })
 	await expect.poll(() => edges(page)).toEqual([])
+})
+
+/** A cube in a cube beside it, as a part modelled inside another is in a glTF. */
+function boltInHousing(): ViewerModel {
+	const corners = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]]
+	const quads = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]]
+	const triangles = Buffer.from(new Float32Array(quads.flatMap(([a, b, c, d]) => [a, b, c, a, c, d].flatMap((i) => corners[i]))).buffer)
+	return {
+		id: 7804,
+		name: 'housing.gltf',
+		body: JSON.stringify({
+			asset: { version: '2.0' },
+			scene: 0,
+			scenes: [{ nodes: [0] }],
+			nodes: [{ name: 'Housing', mesh: 0, children: [1] }, { name: 'Bolt', mesh: 0, translation: [2, 0, 0] }],
+			meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
+			buffers: [{ byteLength: triangles.length, uri: `data:application/octet-stream;base64,${triangles.toString('base64')}` }],
+			bufferViews: [{ buffer: 0, byteLength: triangles.length }],
+			accessors: [{ bufferView: 0, componentType: 5126, count: 36, type: 'VEC3', min: [0, 0, 0], max: [1, 1, 1] }],
+		}),
+	}
+}
+
+test('isolating a part inside another leaves no edges of the one around it', async ({ page }) => {
+	const { errors } = await open(page, boltInHousing(), { query: `view=${link({ b: 1 })}` })
+	await expect.poll(() => edges(page)).toEqual([12, 12])
+	const panel = page.locator('.slide-out-panel')
+	await panel.getByRole('button', { name: 'Parts', exact: true }).click()
+	await panel.getByRole('treeitem', { name: /^Bolt/ }).click()
+	await panel.getByRole('button', { name: 'Isolate', exact: true }).click()
+	await expect.poll(() => edges(page)).toEqual([12])
+	expect(errors).toEqual([])
 })
 
 /** A square sheet of 2 x cells x cells triangles as a binary STL: more than are worked out on the page. */

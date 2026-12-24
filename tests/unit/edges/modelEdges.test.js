@@ -7,6 +7,7 @@ import { createEdgesWorker } from '../../../src/edges/createEdgesWorker.js'
 import { featureEdges } from '../../../src/edges/featureEdges.js'
 import { drawModelEdges } from '../../../src/edges/modelEdges.js'
 import { rememberFaces } from '../../../src/loaders/brepFaces.js'
+import { NOT_DRAWN_LAYER } from '../../../src/utils/partsTree.js'
 
 jest.mock('../../../src/edges/createEdgesWorker.js', () => ({ createEdgesWorker: jest.fn() }))
 
@@ -97,6 +98,22 @@ test('a part hidden, or alone among the hidden, has its lines hidden with it', a
 	expect(visible()).toEqual([false, false])
 	shown.root.visible = group.visible = true
 	expect(visible()).toEqual([true, true])
+})
+
+test('a part whose own surface is not drawn has no lines, while a part inside it has', async () => {
+	const housing = new THREE.Mesh(cube(), material())
+	const bolt = new THREE.Mesh(cube(), material())
+	housing.add(bolt)
+	const shown = sceneOf(housing)
+	await draw(shown)
+	const camera = new THREE.PerspectiveCamera()
+	const seen = () => linesIn(shown.scene).map((line) => line.visible && line.layers.test(camera.layers))
+	expect(seen()).toEqual([true, true])
+	// As isolating the bolt does
+	housing.layers.set(NOT_DRAWN_LAYER)
+	expect(seen()).toEqual([false, true])
+	housing.layers.mask = 1
+	expect(seen()).toEqual([true, true])
 })
 
 test('a dark part has light lines, and one drawn over in another shading follows that', async () => {

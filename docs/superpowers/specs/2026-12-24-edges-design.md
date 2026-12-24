@@ -44,7 +44,8 @@ Each shares with its mesh:
   laid on a face, in an animation and in a comparison, with nothing to keep in step;
 - the vertices, and with them the bones, morph targets and copies of a skinned, morphed or
   instanced mesh;
-- its visibility, looked up as each frame is drawn, so hide and isolate count.
+- its visibility, looked up as each frame is drawn, and its layers, which Isolate uses to leave
+  out a mesh around the isolated part, so hide and isolate count.
 
 The cross-section cuts what the renderer draws, lines included.
 

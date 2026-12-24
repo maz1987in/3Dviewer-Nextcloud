@@ -109,6 +109,8 @@ function linesOn(mesh, lines, material) {
 	object.matrixWorldAutoUpdate = false
 	object.matrixWorld = mesh.matrixWorld
 	object.morphTargetInfluences = mesh.morphTargetInfluences
+	// A mesh isolated around a part inside it stays `visible`, on a layer that is not drawn
+	object.layers = mesh.layers
 	// three.js draws anything with these as it does the mesh: posed, or once for each copy
 	if (mesh.isSkinnedMesh) {
 		const { skeleton, bindMode, bindMatrix, bindMatrixInverse } = mesh
