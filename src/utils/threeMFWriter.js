@@ -22,6 +22,7 @@
 
 import { Matrix4 } from 'three'
 import { Zip, ZipDeflate, strToU8 } from 'three/examples/jsm/libs/fflate.module.js'
+import { withOwnPlace } from '../compare/openPlace.js'
 import { drawnMeshes } from './drawnMeshes.js'
 
 const CONTENT_TYPES = '<?xml version="1.0" encoding="UTF-8"?>\n'
@@ -192,7 +193,7 @@ function placements(object, millimetresPerUnit, up) {
  * @yields {string} the next piece of XML
  */
 function* modelXml(object, millimetresPerUnit, state, scope = (fn) => fn(), up = 'y') {
-	const list = scope(() => placements(object, millimetresPerUnit, up))
+	const list = withOwnPlace(object, () => scope(() => placements(object, millimetresPerUnit, up)))
 	state.total = list.reduce((sum, { mesh }) => sum + (mesh.geometry?.attributes?.position?.count ?? 0), 0) || 1
 	state.done = 0
 	state.objectCount = 0

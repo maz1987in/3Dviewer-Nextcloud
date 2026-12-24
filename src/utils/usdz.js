@@ -9,6 +9,7 @@
  */
 
 import { Group } from 'three'
+import { withOwnPlace } from '../compare/openPlace.js'
 import { NothingToExportError } from './exportErrors.js'
 import { metalOf, reflectsWhole } from './metalReflections.js'
 
@@ -51,15 +52,18 @@ export function hasSurfaces(object, { points = false } = {}) {
  * @throws {NothingToExportError} When the model has no triangles to write
  */
 export async function buildUsdz(object, { millimetresPerUnit = 1 } = {}) {
-	if (!hasSurfaces(object)) {
+	if (!withOwnPlace(object, () => hasSurfaces(object))) {
 		throw new NothingToExportError('USDZ')
 	}
 	const { USDZExporter } = await import('three/examples/jsm/exporters/USDZExporter.js')
 	const { drawnTree } = await import('./drawnMeshes.js')
-	object.updateWorldMatrix(true, true)
-	// The exporter knows no bones, morph targets or instances: in the pose it is in, each copy its own
-	const drawn = drawnTree(object)
-	return withUsdMaterials(drawn, () => new USDZExporter().parseAsync(inMetres(drawn, millimetresPerUnit)))
+	// The exporter has read every matrix by the time it returns its promise
+	return withOwnPlace(object, () => {
+		object.updateWorldMatrix(true, true)
+		// The exporter knows no bones, morph targets or instances: in the pose it is in, each copy its own
+		const drawn = drawnTree(object)
+		return withUsdMaterials(drawn, () => new USDZExporter().parseAsync(inMetres(drawn, millimetresPerUnit)))
+	})
 }
 
 /**

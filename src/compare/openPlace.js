@@ -7,7 +7,13 @@
  * Where the open model stood before Compare laid it out beside another. Leaving Compare puts it
  * back there: Reset view, the grid and a view link all frame the model where the viewer put it
  * when it loaded, and the button that shows a hidden model again goes with the comparison bar.
+ * An export written meanwhile is of the model there too, not of the layout (withOwnPlace).
+ *
+ * Plain module, no Vue and no DOM: ownDisplayState.js, which a Web Worker reads, imports it.
  */
+
+// The open model -> its place, from when Compare first lays it out or hides it until it is left
+const places = new WeakMap()
 
 /**
  * @param {THREE.Object3D} root - The open model
@@ -15,25 +21,77 @@
  *   place now; `laid` is set to where Compare then puts it
  */
 export function placeOf(root) {
-	return { root, position: root.position.clone(), visible: root.visible, laid: null }
+	const place = { root, position: root.position.clone(), visible: root.visible, laid: null }
+	places.set(root, place)
+	return place
 }
 
 /**
- * Take Compare's layout away again. Only the shift it made is undone, so a model moved with
- * the transform tool meanwhile keeps its move; one that tool's Reset already returned to its
- * place stays there.
+ * Where a model stands without the shift Compare made: a move made with the transform tool
+ * meanwhile is kept, and one that tool's Reset already returned to its place stays there.
+ *
+ * @param {object} place - From `placeOf`
+ * @return {?THREE.Vector3} Its position, or null when it stands there already
+ */
+function ownPosition(place) {
+	const { root, position, laid } = place
+	if (!laid || root.position.equals(position)) {
+		return null
+	}
+	return root.position.equals(laid) ? position.clone() : root.position.clone().sub(laid).add(position)
+}
+
+/**
+ * Take Compare's layout away again, for good.
  *
  * @param {object} place - From `placeOf`
  */
 export function putBack(place) {
-	const { root, position, visible, laid } = place
+	const { root, visible } = place
+	const own = ownPosition(place)
+	places.delete(root)
 	root.visible = visible
-	if (laid && !root.position.equals(position)) {
-		if (root.position.equals(laid)) {
-			root.position.copy(position)
-		} else {
-			root.position.sub(laid).add(position)
-		}
+	if (own) {
+		root.position.copy(own)
 		root.updateMatrixWorld(true)
+	}
+}
+
+/**
+ * Whether Compare has a model elsewhere than its own place, or hidden.
+ *
+ * @param {THREE.Object3D} root - The model
+ * @return {boolean}
+ */
+export function isLaidOut(root) {
+	const place = places.get(root)
+	return Boolean(place) && (ownPosition(place) !== null || root.visible !== place.visible)
+}
+
+/**
+ * Run `fn` with a model in its own place and showing, whatever Compare does with it, then put
+ * it back as Compare has it. World matrices are brought up to date both ways. Synchronous, so
+ * nothing else can draw the model in between.
+ *
+ * @param {THREE.Object3D} root - The model
+ * @param {() => unknown} fn - A single synchronous read of the model
+ * @return {unknown} What `fn` returns
+ */
+export function withOwnPlace(root, fn) {
+	if (!isLaidOut(root)) {
+		return fn()
+	}
+	const place = places.get(root)
+	const laid = { position: root.position.clone(), visible: root.visible }
+	const stand = (position, visible) => {
+		root.visible = visible
+		root.position.copy(position)
+		root.updateMatrixWorld(true)
+	}
+	stand(ownPosition(place) ?? root.position, place.visible)
+	try {
+		return fn()
+	} finally {
+		stand(laid.position, laid.visible)
 	}
 }

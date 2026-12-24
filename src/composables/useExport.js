@@ -9,6 +9,7 @@ import { translate as t } from '@nextcloud/l10n'
 import { NothingToExportError } from '../utils/exportErrors.js'
 import { buildUsdz, hasSurfaces, inMetres } from '../utils/usdz.js'
 import { withExportState, withMillimetres } from '../utils/ownDisplayState.js'
+import { isLaidOut, withOwnPlace } from '../compare/openPlace.js'
 import { showsViewerValues, giveOwnMaterialCopies } from '../utils/viewerMaterialProps.js'
 import { holdsDrafting } from '../drawings/drawing.js'
 import { logger } from '../utils/logger.js'
@@ -59,9 +60,10 @@ async function loadShown(shownOnly, chosen, shape = null) {
 /**
  * The model a GLB or USDZ is written from: the model itself, or a copy. Those two
  * exporters read the model across `await`s, so neither the parts left out
- * (shownForExport.js) nor the viewer's material values (viewerMaterialProps.js) can be
- * set aside in the model for them. A copy holds only the parts showing, and copies of
- * the materials the viewer changed, with their own values.
+ * (shownForExport.js), the viewer's material values (viewerMaterialProps.js) nor the place
+ * Compare gave it (compare/openPlace.js) can be set aside in the model for them. A copy holds
+ * only the parts showing, in the model's own place, and copies of the materials the viewer
+ * changed, with their own values.
  *
  * @param {THREE.Object3D} object - The model, in the state the export writes
  * @param {?object} shown - shownForExport.js, for only the parts showing
@@ -70,11 +72,14 @@ async function loadShown(shownOnly, chosen, shape = null) {
  * @throws {NothingToExportError} When no surface is showing
  */
 async function exportInput(object, shown, format) {
-	if (!shown && !showsViewerValues(object)) {
+	const laidOut = isLaidOut(object)
+	if (!shown && !laidOut && !showsViewerValues(object)) {
 		return object
 	}
 	const { clone } = await import('three/examples/jsm/utils/SkeletonUtils.js')
-	const copy = shown ? shown.copyShown(object, clone) : clone(object)
+	// A copy of all of it, for Compare, shares `userData` as one of the parts showing does
+	const parts = shown ?? (laidOut ? (await import('../utils/shownForExport.js')).exportScope({ shown: false }) : null)
+	const copy = withOwnPlace(object, () => (parts ? parts.copyShown(object, clone) : clone(object)))
 	if (shown && !hasSurfaces(copy)) {
 		throw new NothingToExportError(format)
 	}
@@ -102,7 +107,7 @@ function writeSync(object, shown, format, parse) {
 		return withExportState(object, parse)
 	}
 	const plan = shown.planShownOnly(object)
-	if (!shown.withPlan(plan, () => hasSurfaces(object))) {
+	if (!shown.withPlan(plan, () => withOwnPlace(object, () => hasSurfaces(object)))) {
 		throw new NothingToExportError(format)
 	}
 	return withExportState(object, () => shown.withPlan(plan, parse))
@@ -430,7 +435,7 @@ export function useExport() {
 			throw new Error('No object provided for export')
 		}
 		const shown = await loadShown(shownOnly, chosen, asSeen ? null : object)
-		const check = () => hasSurfaces(object, { points })
+		const check = () => withOwnPlace(object, () => hasSurfaces(object, { points }))
 		if (!(shown ? shown.withShownOnly(object, check) : check())) {
 			const error = new NothingToExportError(label)
 			exportError.value = error.message
@@ -501,11 +506,7 @@ export function useExport() {
 			const drawn = []
 			const walk = typeof obj.traverseVisible === 'function' ? 'traverseVisible' : 'traverse'
 			const collect = () => obj[walk]((child) => { if (child.isMesh || child.isPoints) drawn.push(child) })
-			if (shown) {
-				shown.withShownOnly(obj, collect)
-			} else {
-				collect()
-			}
+			withOwnPlace(obj, () => (shown ? shown.withShownOnly(obj, collect) : collect()))
 			const visibleOnly = { traverse: (callback) => drawn.forEach(callback) }
 			return withExportState(obj, () => withMillimetres(obj, millimetresPerUnit, () => new PLYExporter().parse(drawnModel(visibleOnly), null, { binary: true, littleEndian: true }), { zUp: up !== 'z' }))
 		},
