@@ -384,6 +384,15 @@ class FileController extends BaseController
             // Build hierarchical structure based on sort mode
             $response = $this->buildHierarchicalResponse($files, $sort, $userId, $favoriteFileIds);
 
+            // The tree has folders only, and the models of the home itself are in none of
+            // them. Asked for by the app's browser: without it, the answer is the list alone.
+            if ($sort === 'folders' && filter_var($this->request->getParam('home'), FILTER_VALIDATE_BOOLEAN)) {
+                return new JSONResponse([
+                    'folders' => $response,
+                    'files' => $this->homeFiles($files, $favoriteFileIds),
+                ]);
+            }
+
             return new JSONResponse($response);
         } catch (\Throwable $e) {
             return $this->handleException($e);
@@ -567,7 +576,7 @@ class FileController extends BaseController
         foreach ($files as $file) {
             $folderPath = $file->getFolderPath();
             if (empty($folderPath)) {
-                // Root level files - we don't show root as a folder
+                // Root level files - we don't show root as a folder (see homeFiles)
                 continue;
             } else {
                 // Build the folder path structure
@@ -619,6 +628,24 @@ class FileController extends BaseController
         $filtered = $this->filterFoldersWith3DFiles($flattened);
 
         return $filtered;
+    }
+
+    /**
+     * The models of the home itself, which the folder tree leaves out.
+     *
+     * @param \OCA\ThreeDViewer\Db\FileIndex[] $files
+     * @return list<array<string, mixed>>
+     */
+    private function homeFiles(array $files, array $favoriteFileIds): array
+    {
+        $home = [];
+        foreach ($files as $file) {
+            if ($file->getFolderPath() === '' && $this->modelFileSupport->isModel(strtolower($file->getExtension() ?? ''))) {
+                $home[] = $this->formatFileIndex($file, $favoriteFileIds);
+            }
+        }
+
+        return $home;
     }
 
     /**

@@ -221,7 +221,7 @@
 		</div>
 
 		<!-- Folders/Types/Dates Grid (only show when no specific folder/type/date is selected) -->
-		<template v-else-if="!loading && (folders || types || dates) && !currentPath && !currentType && !currentDate">
+		<template v-else-if="!loading && !showsHome && (folders || types || dates) && !currentPath && !currentType && !currentDate">
 			<!-- Global recursive search results — used at the overview level
 			     when the user has typed a query. Walks the whole tree and
 			     shows matching files as a flat grid with their path. -->
@@ -350,10 +350,10 @@
 			</template>
 		</NcEmptyContent>
 
-		<!-- File Grid/List: the files of a selected folder/type/month, or a flat list
-		     with no overview behind it (Favorites). An empty flat list is caught by the
-		     empty state above. -->
-		<div v-else-if="!loading && (currentPath || currentType || (currentDate && currentDate.month) || (!folders && !types && !dates && !currentDate))"
+		<!-- File Grid/List: the files of a selected folder/type/month, those of the home
+		     folder beside its folders, or a flat list with no overview behind it
+		     (Favorites). An empty flat list is caught by the empty state above. -->
+		<div v-else-if="!loading && (showsHome || currentPath || currentType || (currentDate && currentDate.month) || (!folders && !types && !dates && !currentDate))"
 			:key="`file-container-${viewMode}`"
 			:class="viewMode === 'list' ? 'file-list' : 'file-grid'"
 			:tabindex="viewMode === 'list' ? 0 : -1"
@@ -715,6 +715,8 @@ export default {
 			}
 
 			if (Array.isArray(this.folders)) {
+				// The home folder's own models are in none of its folders
+				walkFolder({ files: this.files }, '')
 				for (const f of this.folders) walkFolder(f, '')
 			}
 			// Types: each entry has its own `files` array (no children).
@@ -771,6 +773,13 @@ export default {
 		 */
 		showGlobalSearchResults() {
 			return this.globalSearchResults !== null
+		},
+		/**
+		 * True when the Folders overview is of a home folder with models of its own: shown
+		 * as any folder is, its folders and then its files.
+		 */
+		showsHome() {
+			return !!this.folders && !this.currentPath && this.files.length > 0 && !this.showGlobalSearchResults
 		},
 		displayTitle() {
 			if (this.currentPath) {

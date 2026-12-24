@@ -2159,7 +2159,7 @@ The integrated File Browser allows users to navigate and manage 3D models direct
 **Architecture:**
 - **Frontend**: `FileBrowser.vue` serves as the main container, managing state for current path, filter mode (folder, type, date), and selection.
 - **Backend**: `FileController` provides specialized endpoints:
-  - `GET /api/files/list`: Returns files and folders for a specific path or filter.
+  - `GET /api/files/list`: Returns files and folders for a specific path or filter. `sort=folders` answers the tree of folders alone; with `home=1`, `{folders, files}`, where `files` are the models that lie in the home folder itself and so in none of the folders.
   - `GET /api/files/find`: Searches for files based on criteria.
 - **Navigation**: Implements a breadcrumb-based navigation system similar to Nextcloud Files.
 - **Filtering**:

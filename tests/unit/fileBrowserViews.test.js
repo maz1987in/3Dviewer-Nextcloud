@@ -13,6 +13,8 @@
 
 const { readFileSync } = require('fs')
 const { join } = require('path')
+const { nextTick } = require('vue')
+const { mountSfc } = require('./helpers/mountSfc.js')
 
 const SOURCE = readFileSync(
 	join(__dirname, '..', '..', 'src', 'components', 'FileBrowser.vue'),
@@ -54,6 +56,7 @@ function rendered(state) {
 		folders: null,
 		types: null,
 		dates: null,
+		showsHome: false,
 		currentPath: null,
 		currentType: null,
 		currentDate: null,
@@ -94,4 +97,64 @@ test('a selected folder still renders its files', () => {
 test('a year in the Dates view still lists its months, not the grid', () => {
 	const dates = [{ year: 2026, months: [] }]
 	expect(rendered({ dates, currentDate: { year: 2026 } })).toBe('template')
+})
+
+describe('models in the home folder itself', () => {
+	const icon = { default: { template: '<i />' } }
+	const MODULES = {
+		'@nextcloud/vue': {
+			NcEmptyContent: { props: ['name'], template: '<div class="empty">{{ name }}</div>' },
+			NcBreadcrumbs: { template: '<ul><slot /></ul>' },
+			NcBreadcrumb: { props: ['name'], template: '<li>{{ name }}</li>' },
+		},
+		'vue-material-design-icons/File.vue': icon,
+		'vue-material-design-icons/FileCode.vue': icon,
+		'vue-material-design-icons/Calendar.vue': icon,
+		'./FileBrowser/FolderHierarchy.vue': { default: { props: ['folder'], template: '<div class="folder">{{ folder.name }}</div>' } },
+		'@nextcloud/axios': { default: { get: async () => ({ data: { settings: {} } }) } },
+		'@nextcloud/router': { generateUrl: (path) => path },
+		'../utils/arrayHelpers.js': { pushAll: (target, items) => target.push(...items) },
+	}
+	const folders = [{ name: 'parts', path: 'parts', children: [], files: [{ id: 2, name: 'gear.stl', extension: 'stl' }] }]
+	const home = { id: 1, name: 'home.stl', extension: 'stl', folder_path: '' }
+	const mount = (props) => mountSfc('FileBrowser', { sort: 'folders', folders, files: [home], ...props }, MODULES)
+	const names = (host, selector) => [...host.querySelectorAll(selector)].map((element) => element.textContent.trim())
+
+	afterEach(() => document.body.replaceChildren())
+
+	test('show beside the folders, and open', () => {
+		const { host, events } = mount()
+
+		expect(names(host, '.folder')).toEqual(['parts'])
+		expect(names(host, '.file-name')).toEqual(['home.stl'])
+		host.querySelector('.file-card').click()
+		expect(events).toEqual([['select-file', [home]]])
+	})
+
+	test('show when there is no folder with a model', () => {
+		const { host } = mount({ folders: [] })
+
+		expect(names(host, '.file-name')).toEqual(['home.stl'])
+		expect(host.querySelector('.empty')).toBeNull()
+	})
+
+	test('are found by the search, as those in the folders are', async () => {
+		const { host } = mount()
+		const search = host.querySelector('input[type=search]')
+
+		search.value = 'home'
+		search.dispatchEvent(new Event('input'))
+		await nextTick()
+		expect(names(host, '.file-name')).toEqual(['home.stl'])
+
+		search.value = 'gear'
+		search.dispatchEvent(new Event('input'))
+		await nextTick()
+		expect(names(host, '.file-name')).toEqual(['gear.stl'])
+	})
+})
+
+test('the folders view keeps its overview while no model lies in the home folder', () => {
+	expect(rendered({ folders: [{ name: 'models' }], showsHome: false })).toBe('template')
+	expect(rendered({ folders: [{ name: 'models' }], showsHome: true, filteredFiles: [MODEL] })).toBe('file-grid')
 })

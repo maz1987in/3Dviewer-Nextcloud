@@ -1527,8 +1527,8 @@ export default {
 				this.browserTypes = null
 				this.browserDates = null
 			} else {
-				// Show folders/types/dates structure, not files
-				this.browserFiles = []
+				// Show folders/types/dates structure, and the files in no folder: the home's own
+				this.browserFiles = Array.isArray(data.files) ? data.files : []
 				// If folders/types/dates are not provided OR this is from a breadcrumb click,
 				// trigger FileNavigation to reload
 				// This happens when navigating from breadcrumb click in FileBrowser

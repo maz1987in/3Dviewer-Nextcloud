@@ -299,4 +299,62 @@ class FileControllerTest extends TestCase
         sort($names);
         $this->assertSame($names, $shown);
     }
+
+    private static function indexed(int $id, string $folder, string $name): \OCA\ThreeDViewer\Db\FileIndex
+    {
+        $file = new \OCA\ThreeDViewer\Db\FileIndex();
+        $file->setFileId($id);
+        $file->setName($name);
+        $file->setPath($folder === '' ? $name : $folder . '/' . $name);
+        $file->setFolderPath($folder);
+        $file->setExtension(pathinfo($name, PATHINFO_EXTENSION));
+        $file->setMtime(1700000000);
+        $file->setSize(10);
+        $file->setYear(2023);
+        $file->setMonth(11);
+
+        return $file;
+    }
+
+    /** @param array<string, string> $params */
+    private function listing(array $params): mixed
+    {
+        $this->request->method('getParam')->willReturnCallback(static fn (string $key, mixed $default = null): mixed => $params[$key] ?? $default);
+        $this->fileIndexMapper->method('getFilesByUser')->willReturn([
+            self::indexed(1, '', 'home.stl'),
+            self::indexed(2, 'parts', 'gear.stl'),
+            self::indexed(3, '', 'home.png'),
+        ]);
+
+        return (new FileController(
+            'threedviewer',
+            $this->request,
+            $this->rootFolder,
+            $this->userSession,
+            $this->fileIndexMapper,
+            $this->fileIndexService,
+            $this->createMock(ITagManager::class),
+            new ModelFileSupport(),
+            $this->responseBuilder,
+            $this->logger,
+            $this->cacheFactory,
+            new PathLocator()
+        ))->listFiles()->getData();
+    }
+
+    /** They are in no folder's card, so the folder view showed them nowhere. */
+    public function testTheFolderViewHasTheModelsOfTheHomeItself(): void
+    {
+        $data = $this->listing(['sort' => 'folders', 'home' => '1']);
+
+        $this->assertSame(['parts'], array_column($data['folders'], 'path'));
+        $this->assertSame(['home.stl'], array_column($data['files'], 'name'));
+        $this->assertSame('', $data['files'][0]['folder_path']);
+    }
+
+    /** What other clients read since the first version */
+    public function testTheFolderTreeAloneIsStillAList(): void
+    {
+        $this->assertSame(['parts'], array_column($this->listing(['sort' => 'folders']), 'path'));
+    }
 }

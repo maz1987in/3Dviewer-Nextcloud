@@ -101,6 +101,7 @@ export default {
 			currentSort: this.defaultSort,
 			loading: false,
 			folderItems: [],
+			homeFiles: [], // The models of the home folder itself, which are in none of the folders
 			typeItems: [],
 			dateItems: [],
 			favoriteFiles: [],
@@ -124,7 +125,7 @@ export default {
 			case 'viewer':
 				return false // Viewer mode doesn't show file list
 			case 'folders':
-				return this.folderItems.length === 0
+				return this.folderItems.length === 0 && this.homeFiles.length === 0
 			case 'type':
 				return this.typeItems.length === 0
 			case 'date':
@@ -142,14 +143,7 @@ export default {
 		if (this.currentSort !== 'viewer') {
 			await this.loadFiles()
 			// Emit initial navigation with folder/type/date structure
-			// Don't include files for folders/type/date modes - show structure first
-			this.$emit('navigate-all', {
-				sort: this.currentSort,
-				folders: this.currentSort === 'folders' ? this.folderItems : null,
-				types: this.currentSort === 'type' ? this.typeItems : null,
-				dates: this.currentSort === 'date' ? this.dateItems : null,
-				files: this.currentSort === 'favorites' ? this.favoriteFiles : [], // Empty for folders/type/date, only files for favorites
-			})
+			this.$emit('navigate-all', this.listing(this.currentSort))
 		}
 	},
 
@@ -161,6 +155,7 @@ export default {
 				const response = await axios.get(url, {
 					params: {
 						sort: this.currentSort,
+						...(this.currentSort === 'folders' ? { home: 1 } : {}),
 					},
 				})
 
@@ -206,7 +201,8 @@ export default {
 				// Viewer mode doesn't load files
 				break
 			case 'folders':
-				this.folderItems = Array.isArray(data) ? data : []
+				this.folderItems = Array.isArray(data?.folders) ? data.folders : []
+				this.homeFiles = Array.isArray(data?.files) ? data.files : []
 				break
 			case 'type':
 				this.typeItems = Array.isArray(data) ? data : []
@@ -265,20 +261,28 @@ export default {
 			await this.loadFiles()
 
 			// Emit navigation event with folder/type/date structure for main content
-			// Don't include files for folders/type/date modes - show structure first
-			this.$emit('navigate-all', {
-				sort: mode,
-				folders: mode === 'folders' ? this.folderItems : null,
-				types: mode === 'type' ? this.typeItems : null,
-				dates: mode === 'date' ? this.dateItems : null,
-				files: mode === 'favorites' ? this.favoriteFiles : [], // Empty for folders/type/date, only files for favorites
-			})
+			this.$emit('navigate-all', this.listing(mode))
+		},
+
+		/**
+		 * What the main content shows for a sort mode: the structure first. Files only
+		 * where they are in no part of it: favorites, and those of the home folder itself.
+		 * @param {string} sort - the sort mode
+		 */
+		listing(sort) {
+			return {
+				sort,
+				folders: sort === 'folders' ? this.folderItems : null,
+				types: sort === 'type' ? this.typeItems : null,
+				dates: sort === 'date' ? this.dateItems : null,
+				files: { favorites: this.favoriteFiles, folders: this.homeFiles }[sort] ?? [],
+			}
 		},
 
 		getAllFilesForSort(sort) {
 			switch (sort) {
 			case 'folders':
-				return this.getAllFilesFromFolders(this.folderItems)
+				return [...this.homeFiles, ...this.getAllFilesFromFolders(this.folderItems)]
 			case 'type':
 				return this.typeItems.flatMap(type => type.files || [])
 			case 'date':
