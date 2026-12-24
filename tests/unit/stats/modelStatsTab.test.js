@@ -6,6 +6,7 @@ const vue = require('vue')
 const { mountSfc } = require('../helpers/mountSfc.js')
 const describeStats = require('../../../src/stats/describeStats.js')
 const loadTabState = require('../../../src/stats/loadTabState.js')
+const sizeOrder = require('../../../src/utils/sizeOrder.js')
 const sourceUnits = require('../../../src/utils/sourceUnits.js')
 
 jest.mock('../../../src/utils/logger.js', () => ({
@@ -39,6 +40,7 @@ const MODULES = {
 	'../../stats/describeStats.js': describeStats,
 	'../../stats/loadTabState.js': loadTabState,
 	'../../printCheck/formatDuration.js': { formatDuration: (seconds) => `${Math.round(seconds / 60)} min` },
+	'../../utils/sizeOrder.js': sizeOrder,
 	'../../utils/sourceUnits.js': sourceUnits,
 	'../../viewer/sidebarOpen.js': require('../../../src/viewer/sidebarOpen.js'),
 	'../../utils/logger.js': require('../../../src/utils/logger.js'),

@@ -1397,6 +1397,8 @@ export function namesAnImage(source) {
  *   model have arrived, and of how many, 0 when the server did not say
  * @param {function(number): void} [options.onCompanionBytes] - Told how many bytes of the files
  *   it names have arrived, over them all; 0 as they are about to be looked for
+ * @param {Response} [options.response] - The model's own download, when it is not the file as
+ *   it is now but an earlier version, already asked for
  * @return {Promise<object>} The model and its files, see loadWithDependencies
  */
 export function loadModelWithDependencies(fileId, filename, extension, dirPath, options = {}) {
@@ -1412,10 +1414,11 @@ export function loadModelWithDependencies(fileId, filename, extension, dirPath, 
  * @param {AbortSignal} [options.signal] - Stops it
  * @param {function(number, number): void} [options.onModelBytes] - The model's progress
  * @param {function(number): void} [options.onCompanionBytes] - Its companions'
+ * @param {Response} [options.response] - The model's own download, already asked for
  * @return {Promise<object>} The model as a File, its dependencies, and what it names that was
  *   not found
  */
-async function loadWithDependencies(fileId, filename, extension, dirPath, { signal, onModelBytes, onCompanionBytes = () => {} }) {
+async function loadWithDependencies(fileId, filename, extension, dirPath, { signal, response: asked, onModelBytes, onCompanionBytes = () => {} }) {
 	logger.info('MultiFileHelpers', ' Loading model with dependencies:', {
 		fileId,
 		filename,
@@ -1425,7 +1428,7 @@ async function loadWithDependencies(fileId, filename, extension, dirPath, { sign
 
 	// Fetch main file
 	// buildFileUrl resolves to the token-keyed public route on a share page.
-	const response = await fetch(buildFileUrl(fileId), { signal })
+	const response = asked ?? await fetch(buildFileUrl(fileId), { signal })
 
 	if (!response.ok) {
 		// Try to extract error message from response

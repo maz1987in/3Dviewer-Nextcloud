@@ -5,6 +5,7 @@
 
 import { ref, computed, readonly } from 'vue'
 import { drawingOf } from '../drawings/drawing.js'
+import { sidesOf } from '../utils/sizeOrder.js'
 import { logger } from '../utils/logger.js'
 import { getBoundingInfo } from '../utils/three-utils.js'
 import { VIEWER_CONFIG } from '../config/viewer-config.js'
@@ -424,7 +425,9 @@ export function useModelStats() {
 		lines.push(`# Model measurements (${u.label})`)
 		if (stats.format) lines.push(`Format: ${stats.format.toUpperCase()}`)
 		lines.push('')
-		lines.push(`Bounding box:  ${fmt(stats.boundingBox.x * L)} × ${fmt(stats.boundingBox.y * L)} × ${fmt(stats.boundingBox.z * L)} ${u.suffix}`)
+		const flat = Boolean(stats.drawing)
+		const sides = sidesOf(stats.boundingBox, flat).map((side) => fmt(side * L)).join(' × ')
+		lines.push(`Bounding box:  ${sides} ${u.suffix} (${flat ? 'width × height' : 'width × depth × height'})`)
 		lines.push(`Surface area:  ${fmt(stats.surfaceArea * A)} ${u.suffix}²`)
 		lines.push(`Mesh volume:   ${fmt(stats.meshVolume * V)} ${u.suffix}³`)
 		lines.push(`BBox volume:   ${fmt(stats.volume * V)} ${u.suffix}³`)

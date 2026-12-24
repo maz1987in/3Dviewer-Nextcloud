@@ -1304,6 +1304,9 @@ OC.L10N.register(
     "Send" : "Senden",
     "As placed here" : "Wie hier platziert",
     "The original file" : "Die Originaldatei",
-    "The model is placed differently here than in its file. A copy as placed leaves out the colours and print settings the file may hold." : "Das Modell ist hier anders platziert als in seiner Datei. Eine Kopie wie platziert enthält die Farben und Druckeinstellungen nicht, die die Datei haben kann."
+    "The model is placed differently here than in its file. A copy as placed leaves out the colours and print settings the file may hold." : "Das Modell ist hier anders platziert als in seiner Datei. Eine Kopie wie platziert enthält die Farben und Druckeinstellungen nicht, die die Datei haben kann.",
+    "Arrow keys turn the model, Shift and the arrow keys move it, + and - zoom, and Home shows all of it." : "Pfeiltasten drehen das Modell, Umschalt und Pfeiltasten verschieben es, + und - zoomen, und Pos1 zeigt es ganz.",
+    "Arrow keys move the drawing, + and - zoom, and Home shows all of it." : "Pfeiltasten verschieben die Zeichnung, + und - zoomen, und Pos1 zeigt sie ganz.",
+    "Hold {key} and scroll to zoom" : "Zum Zoomen {key} gedrückt halten und scrollen"
 },
 "nplurals=2; plural=(n != 1);");

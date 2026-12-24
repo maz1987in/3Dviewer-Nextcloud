@@ -13,15 +13,18 @@ const between = (from, to) => {
 	expect(start).toBeGreaterThan(-1)
 	return viewer.slice(start, viewer.indexOf(to, start))
 }
-const loadModel = between('async loadModel(THREE)', 'this.updateProgress(true, 0, this.t(\'threedviewer\', \'Downloading model...\')')
+const initViewer = between('async initViewer() {', 'async loadModelWithFiles(')
+const loadModel = between('async loadModel(THREE, controller)', 'this.updateProgress(true, 0, this.t(\'threedviewer\', \'Downloading model...\')')
 
 it('has something to stop before the download starts, and hands it over', () => {
-	const made = loadModel.indexOf('this.loadController = controller')
+	const made = initViewer.indexOf('this.loadController = new AbortController()')
 	expect(made).toBeGreaterThan(-1)
-	expect(made).toBeLessThan(loadModel.indexOf('await loadModelWithDependencies('))
-	expect(loadModel).toMatch(/signal: controller\.signal/)
+	expect(made).toBeLessThan(initViewer.indexOf('await this.loadModel(THREE, controller)'))
+	expect(loadModel).toMatch(/const \{ signal \} = controller/)
+	expect(loadModel).toMatch(/await loadModelWithDependencies\([^;]*\{\s*signal,/)
 	// One for the load: a second, made for the loader, would leave the first's downloads be
-	expect(between('async loadModelWithFiles(', 'async loadModel(THREE)')).not.toContain('new AbortController')
+	expect(between('async loadModelWithFiles(', 'async loadModel(THREE, controller)')).not.toContain('new AbortController')
+	expect(loadModel).not.toContain('new AbortController')
 })
 
 it('says how much has arrived', () => {
@@ -33,9 +36,12 @@ it('stops when it is closed, and when Files goes on to another file before it is
 	expect(between('beforeUnmount()', 'removeEventListener')).toContain('this.loadController?.abort()')
 	expect(between('} else if (!newActive && oldActive) {', '// Watch for file changes')).toMatch(/if \(!this\.settled\) \{\s*this\.loadController\?\.abort\(\)/)
 	// Closed while the thumbnail's status is awaited, it downloads nothing
-	expect(loadModel).toMatch(/if \(this\.loadingCancelled\) \{\s*return null/)
+	const awaited = loadModel.indexOf('await awaitStatusBeforeDownload(')
+	const stopped = loadModel.indexOf('signal.throwIfAborted()', awaited)
+	expect(stopped).toBeGreaterThan(awaited)
+	expect(stopped).toBeLessThan(loadModel.indexOf('await loadModelWithDependencies('))
 })
 
 it('is not started again as a single file once it is stopped', () => {
-	expect(loadModel).toMatch(/if \([^{]*controller\.signal\.aborted\) \{\s*throw error/)
+	expect(loadModel).toMatch(/if \([^{]*\bsignal\.aborted\) \{\s*throw error/)
 })

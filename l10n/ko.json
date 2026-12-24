@@ -1389,7 +1389,10 @@
     "Send": "보내기",
     "As placed here": "여기에 배치된 대로",
     "The original file": "원본 파일",
-    "The model is placed differently here than in its file. A copy as placed leaves out the colours and print settings the file may hold.": "모델이 파일과 다르게 배치되어 있습니다. 배치된 대로 보내는 사본에는 파일에 있을 수 있는 색상과 출력 설정이 포함되지 않습니다."
+    "The model is placed differently here than in its file. A copy as placed leaves out the colours and print settings the file may hold.": "모델이 파일과 다르게 배치되어 있습니다. 배치된 대로 보내는 사본에는 파일에 있을 수 있는 색상과 출력 설정이 포함되지 않습니다.",
+    "Arrow keys turn the model, Shift and the arrow keys move it, + and - zoom, and Home shows all of it.": "화살표 키는 모델을 회전하고, Shift와 화살표 키는 이동하며, +와 -는 확대/축소하고, Home은 전체를 표시합니다.",
+    "Arrow keys move the drawing, + and - zoom, and Home shows all of it.": "화살표 키는 도면을 이동하고, +와 -는 확대/축소하며, Home은 전체를 표시합니다.",
+    "Hold {key} and scroll to zoom": "확대/축소하려면 {key} 키를 누른 채 스크롤하십시오"
   },
   "pluralForm": "nplurals=1; plural=0;"
 }

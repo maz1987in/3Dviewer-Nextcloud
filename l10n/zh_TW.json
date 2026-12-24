@@ -1389,7 +1389,10 @@
     "Send": "傳送",
     "As placed here": "依此處的擺放",
     "The original file": "原始檔案",
-    "The model is placed differently here than in its file. A copy as placed leaves out the colours and print settings the file may hold.": "模型在此處的擺放與檔案中不同。依此處擺放的副本不包含檔案中可能有的顏色和列印設定。"
+    "The model is placed differently here than in its file. A copy as placed leaves out the colours and print settings the file may hold.": "模型在此處的擺放與檔案中不同。依此處擺放的副本不包含檔案中可能有的顏色和列印設定。",
+    "Arrow keys turn the model, Shift and the arrow keys move it, + and - zoom, and Home shows all of it.": "方向鍵旋轉模型，Shift 加方向鍵移動模型，+ 和 - 縮放，Home 顯示整個模型。",
+    "Arrow keys move the drawing, + and - zoom, and Home shows all of it.": "方向鍵移動圖面，+ 和 - 縮放，Home 顯示整張圖面。",
+    "Hold {key} and scroll to zoom": "按住 {key} 並捲動即可縮放"
   },
   "pluralForm": "nplurals=1; plural=0;"
 }

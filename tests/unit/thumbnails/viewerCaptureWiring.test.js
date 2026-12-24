@@ -48,7 +48,7 @@ describe('ViewerComponent capture wiring', () => {
 	})
 
 	test('loadModel reads the file id once, at the start, for the status and the downloads', () => {
-		const loadModel = methodText(source, 'async loadModel(THREE)')
+		const loadModel = methodText(source, 'async loadModel(THREE, controller)')
 		const withFiles = methodText(source, 'async loadModelWithFiles(')
 
 		expect(loadModel).toMatch(/const fileId = this\.fileid/)
@@ -57,7 +57,7 @@ describe('ViewerComponent capture wiring', () => {
 	})
 
 	test('loadModel awaits the status before either download starts', () => {
-		const loadModel = methodText(source, 'async loadModel(THREE)')
+		const loadModel = methodText(source, 'async loadModel(THREE, controller)')
 		const awaited = loadModel.indexOf('await awaitStatusBeforeDownload(')
 
 		expect(awaited).toBeGreaterThan(-1)

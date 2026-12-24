@@ -35,6 +35,7 @@ export default {
 	// Accept all props the Viewer passes
 	props: {
 		davPath: { type: String, default: '' },
+		source: { type: String, default: '' },
 		filename: { type: String, default: '' },
 		basename: { type: String, default: '' },
 		mime: { type: String, default: '' },
@@ -43,7 +44,7 @@ export default {
 		files: { type: Array, default: () => [] },
 	},
 
-	emits: ['update:loaded', 'error', 'model-loaded'],
+	emits: ['update:loaded', 'update:canSwipe', 'error', 'model-loaded'],
 
 	data() {
 		return {
@@ -55,20 +56,39 @@ export default {
 	watch: {
 		// Sync all prop changes into the Vue 3 reactive bridge
 		davPath(v) { if (this._bridge) this._bridge.davPath = v },
+		source(v) {
+			if (this._bridge) {
+				this._bridge.source = v
+			}
+		},
 		filename(v) { if (this._bridge) this._bridge.filename = v },
 		basename(v) { if (this._bridge) this._bridge.basename = v },
 		mime(v) { if (this._bridge) this._bridge.mime = v },
 		fileid(v) { if (this._bridge) this._bridge.fileid = v },
-		active(v) { if (this._bridge) this._bridge.active = v },
+		active(v) {
+			if (this._bridge) this._bridge.active = v
+			if (v) {
+				this.$emit('update:canSwipe', false)
+			}
+		},
 		files(v) { if (this._bridge) this._bridge.files = v },
 	},
 
 	mounted() {
 		this.mountVue3App()
+		// A drag across the model turns it: the Viewer would take it for a swipe to the next
+		// file. Said again each time the file is shown (the `active` watcher above).
+		if (this.active) {
+			this.$emit('update:canSwipe', false)
+		}
 	},
 
 	// Vue 2 lifecycle hook name
 	beforeDestroy() {
+		// The Viewer keeps the answer after it closes, and a photo opened next can be swiped
+		if (this.active) {
+			this.$emit('update:canSwipe', true)
+		}
 		if (this._vue3App) {
 			this._vue3App.unmount()
 			this._vue3App = null
@@ -91,6 +111,7 @@ export default {
 				// tracks this object, so changes trigger re-renders automatically
 				const bridge = reactive({
 					davPath: this.davPath,
+					source: this.source,
 					filename: this.filename,
 					basename: this.basename,
 					mime: this.mime,
@@ -105,6 +126,7 @@ export default {
 					render() {
 						return h(ViewerComponent, {
 							davPath: bridge.davPath,
+							source: bridge.source,
 							filename: bridge.filename,
 							basename: bridge.basename,
 							mime: bridge.mime,

@@ -1518,7 +1518,10 @@
     "Send": "Wyślij",
     "As placed here": "Tak jak ustawiono tutaj",
     "The original file": "Oryginalny plik",
-    "The model is placed differently here than in its file. A copy as placed leaves out the colours and print settings the file may hold.": "Model jest tutaj ustawiony inaczej niż w swoim pliku. Kopia tak ustawionego modelu nie zawiera kolorów ani ustawień druku, które może mieć plik."
+    "The model is placed differently here than in its file. A copy as placed leaves out the colours and print settings the file may hold.": "Model jest tutaj ustawiony inaczej niż w swoim pliku. Kopia tak ustawionego modelu nie zawiera kolorów ani ustawień druku, które może mieć plik.",
+    "Arrow keys turn the model, Shift and the arrow keys move it, + and - zoom, and Home shows all of it.": "Klawisze strzałek obracają model, Shift i klawisze strzałek go przesuwają, + i - zmieniają powiększenie, a Home pokazuje go w całości.",
+    "Arrow keys move the drawing, + and - zoom, and Home shows all of it.": "Klawisze strzałek przesuwają rysunek, + i - zmieniają powiększenie, a Home pokazuje go w całości.",
+    "Hold {key} and scroll to zoom": "Przytrzymaj {key} i przewijaj, aby zmienić powiększenie"
   },
   "pluralForm": "nplurals=4; plural=(n==1 ? 0 : (n%10>=2 && n%10<=4) && (n%100<12 || n%100>14) ? 1 : n!=1 && (n%10>=0 && n%10<=1) || (n%10>=5 && n%10<=9) || (n%100>=12 && n%100<=14) ? 2 : 3);"
 }

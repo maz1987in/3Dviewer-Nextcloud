@@ -1475,7 +1475,10 @@
     "Send": "Invia",
     "As placed here": "Come posizionato qui",
     "The original file": "Il file originale",
-    "The model is placed differently here than in its file. A copy as placed leaves out the colours and print settings the file may hold.": "Il modello è posizionato qui diversamente che nel suo file. Una copia come posizionato non contiene i colori e le impostazioni di stampa che il file può avere."
+    "The model is placed differently here than in its file. A copy as placed leaves out the colours and print settings the file may hold.": "Il modello è posizionato qui diversamente che nel suo file. Una copia come posizionato non contiene i colori e le impostazioni di stampa che il file può avere.",
+    "Arrow keys turn the model, Shift and the arrow keys move it, + and - zoom, and Home shows all of it.": "I tasti freccia ruotano il modello, Maiusc e i tasti freccia lo spostano, + e - regolano lo zoom e Home lo mostra per intero.",
+    "Arrow keys move the drawing, + and - zoom, and Home shows all of it.": "I tasti freccia spostano il disegno, + e - regolano lo zoom e Home lo mostra per intero.",
+    "Hold {key} and scroll to zoom": "Tieni premuto {key} e scorri per lo zoom"
   },
   "pluralForm": "nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;"
 }

@@ -1304,6 +1304,9 @@ OC.L10N.register(
     "Send" : "送信",
     "As placed here" : "ここでの配置どおり",
     "The original file" : "元のファイル",
-    "The model is placed differently here than in its file. A copy as placed leaves out the colours and print settings the file may hold." : "モデルの配置がファイルと異なります。ここでの配置どおりのコピーには、ファイルに含まれる色や印刷設定は含まれません。"
+    "The model is placed differently here than in its file. A copy as placed leaves out the colours and print settings the file may hold." : "モデルの配置がファイルと異なります。ここでの配置どおりのコピーには、ファイルに含まれる色や印刷設定は含まれません。",
+    "Arrow keys turn the model, Shift and the arrow keys move it, + and - zoom, and Home shows all of it." : "矢印キーでモデルを回転、Shift と矢印キーで移動、+ と - でズーム、Home で全体を表示します。",
+    "Arrow keys move the drawing, + and - zoom, and Home shows all of it." : "矢印キーで図面を移動、+ と - でズーム、Home で全体を表示します。",
+    "Hold {key} and scroll to zoom" : "{key} を押しながらスクロールするとズームします"
 },
 "nplurals=1; plural=0;");

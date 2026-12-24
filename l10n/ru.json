@@ -1518,7 +1518,10 @@
     "Send": "Отправить",
     "As placed here": "Как расположена здесь",
     "The original file": "Исходный файл",
-    "The model is placed differently here than in its file. A copy as placed leaves out the colours and print settings the file may hold.": "Модель расположена здесь иначе, чем в файле. Копия в этом положении не содержит цвета и настройки печати, которые могут быть в файле."
+    "The model is placed differently here than in its file. A copy as placed leaves out the colours and print settings the file may hold.": "Модель расположена здесь иначе, чем в файле. Копия в этом положении не содержит цвета и настройки печати, которые могут быть в файле.",
+    "Arrow keys turn the model, Shift and the arrow keys move it, + and - zoom, and Home shows all of it.": "Клавиши со стрелками вращают модель, Shift и клавиши со стрелками сдвигают её, + и - меняют масштаб, а Home показывает её целиком.",
+    "Arrow keys move the drawing, + and - zoom, and Home shows all of it.": "Клавиши со стрелками сдвигают чертёж, + и - меняют масштаб, а Home показывает его целиком.",
+    "Hold {key} and scroll to zoom": "Удерживайте {key} и прокручивайте, чтобы изменить масштаб"
   },
   "pluralForm": "nplurals=4; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : n%10==0 || (n%10>=5 && n%10<=9) || (n%100>=11 && n%100<=14)? 2 : 3);"
 }

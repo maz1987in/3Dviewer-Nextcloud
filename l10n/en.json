@@ -1430,6 +1430,9 @@
     "_Its reply will be deleted too._::_Its %n replies will be deleted too._": [
       "Its reply will be deleted too.",
       "Its %n replies will be deleted too."
-    ]
+    ],
+    "Arrow keys move the drawing, + and - zoom, and Home shows all of it.": "Arrow keys move the drawing, + and - zoom, and Home shows all of it.",
+    "Arrow keys turn the model, Shift and the arrow keys move it, + and - zoom, and Home shows all of it.": "Arrow keys turn the model, Shift and the arrow keys move it, + and - zoom, and Home shows all of it.",
+    "Hold {key} and scroll to zoom": "Hold {key} and scroll to zoom"
   }
 }

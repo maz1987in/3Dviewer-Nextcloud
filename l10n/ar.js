@@ -1304,6 +1304,9 @@ OC.L10N.register(
     "Send" : "إرسال",
     "As placed here" : "كما وُضع هنا",
     "The original file" : "الملف الأصلي",
-    "The model is placed differently here than in its file. A copy as placed leaves out the colours and print settings the file may hold." : "النموذج موضوع هنا بشكل مختلف عمّا في ملفه. النسخة كما وُضعت هنا لا تتضمن الألوان وإعدادات الطباعة التي قد يحتويها الملف."
+    "The model is placed differently here than in its file. A copy as placed leaves out the colours and print settings the file may hold." : "النموذج موضوع هنا بشكل مختلف عمّا في ملفه. النسخة كما وُضعت هنا لا تتضمن الألوان وإعدادات الطباعة التي قد يحتويها الملف.",
+    "Arrow keys turn the model, Shift and the arrow keys move it, + and - zoom, and Home shows all of it." : "مفاتيح الأسهم تدير النموذج، وShift مع مفاتيح الأسهم تحركه، و+ و- للتكبير والتصغير، وHome يعرضه كاملًا.",
+    "Arrow keys move the drawing, + and - zoom, and Home shows all of it." : "مفاتيح الأسهم تحرك الرسم، و+ و- للتكبير والتصغير، وHome يعرضه كاملًا.",
+    "Hold {key} and scroll to zoom" : "اضغط مع الاستمرار على {key} ومرّر للتكبير أو التصغير"
 },
 "nplurals=6; plural=n==0?0:n==1?1:n==2?2:n%100>=3 && n%100<=10?3:n%100>=11 && n%100<=99?4:5;");

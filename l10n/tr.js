@@ -1304,6 +1304,9 @@ OC.L10N.register(
     "Send" : "Gönder",
     "As placed here" : "Burada yerleştirildiği gibi",
     "The original file" : "Özgün dosya",
-    "The model is placed differently here than in its file. A copy as placed leaves out the colours and print settings the file may hold." : "Model burada dosyasındakinden farklı yerleştirilmiş. Yerleştirildiği gibi gönderilen kopya, dosyada bulunabilecek renkleri ve baskı ayarlarını içermez."
+    "The model is placed differently here than in its file. A copy as placed leaves out the colours and print settings the file may hold." : "Model burada dosyasındakinden farklı yerleştirilmiş. Yerleştirildiği gibi gönderilen kopya, dosyada bulunabilecek renkleri ve baskı ayarlarını içermez.",
+    "Arrow keys turn the model, Shift and the arrow keys move it, + and - zoom, and Home shows all of it." : "Ok tuşları modeli döndürür, Shift ve ok tuşları taşır, + ve - yakınlaştırıp uzaklaştırır, Home ise tamamını gösterir.",
+    "Arrow keys move the drawing, + and - zoom, and Home shows all of it." : "Ok tuşları çizimi taşır, + ve - yakınlaştırıp uzaklaştırır, Home ise tamamını gösterir.",
+    "Hold {key} and scroll to zoom" : "Yakınlaştırmak için {key} tuşunu basılı tutup kaydırın"
 },
 "nplurals=2; plural=(n > 1);");

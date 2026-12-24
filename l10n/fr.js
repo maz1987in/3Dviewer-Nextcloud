@@ -1304,6 +1304,9 @@ OC.L10N.register(
     "Send" : "Envoyer",
     "As placed here" : "Tel que placé ici",
     "The original file" : "Le fichier d’origine",
-    "The model is placed differently here than in its file. A copy as placed leaves out the colours and print settings the file may hold." : "Le modèle est placé ici autrement que dans son fichier. Une copie tel que placé ne contient pas les couleurs ni les réglages d’impression que le fichier peut contenir."
+    "The model is placed differently here than in its file. A copy as placed leaves out the colours and print settings the file may hold." : "Le modèle est placé ici autrement que dans son fichier. Une copie tel que placé ne contient pas les couleurs ni les réglages d’impression que le fichier peut contenir.",
+    "Arrow keys turn the model, Shift and the arrow keys move it, + and - zoom, and Home shows all of it." : "Les touches fléchées font tourner le modèle, Maj et les touches fléchées le déplacent, + et - zooment, et Origine l’affiche en entier.",
+    "Arrow keys move the drawing, + and - zoom, and Home shows all of it." : "Les touches fléchées déplacent le dessin, + et - zooment, et Origine l’affiche en entier.",
+    "Hold {key} and scroll to zoom" : "Maintenez {key} enfoncée et faites défiler pour zoomer"
 },
 "nplurals=3; plural=(n == 0 || n == 1) ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;");

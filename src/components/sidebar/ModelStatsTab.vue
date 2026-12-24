@@ -131,6 +131,7 @@ import { generateUrl } from '@nextcloud/router'
 import { describeStats } from '../../stats/describeStats.js'
 import { loadTabState } from '../../stats/loadTabState.js'
 import { formatDuration } from '../../printCheck/formatDuration.js'
+import { sizeNote } from '../../utils/sizeOrder.js'
 import { formatLength } from '../../utils/sourceUnits.js'
 import { logger } from '../../utils/logger.js'
 import { openFromSidebar } from '../../viewer/sidebarOpen.js'
@@ -199,27 +200,7 @@ export default {
 			return `${numbers} ${this.rows.unit.suffix}`
 		},
 		unitNote() {
-			if (this.rows.dimensions.depth === null) {
-				return this.flatUnitNote
-			}
-			switch (this.rows.unit.source) {
-			case 'chosen':
-				return this.t('threedviewer', 'Width × depth × height, in the unit set for this file')
-			case 'default':
-				return this.t('threedviewer', 'Width × depth × height. This format records no unit, so {unit} is a guess; it can be set on the file in 3D Viewer.', { unit: this.rows.unit.suffix })
-			default:
-				return this.t('threedviewer', 'Width × depth × height, in the unit the file records')
-			}
-		},
-		flatUnitNote() {
-			switch (this.rows.unit.source) {
-			case 'chosen':
-				return this.t('threedviewer', 'Width × height, in the unit set for this file')
-			case 'default':
-				return this.t('threedviewer', 'Width × height. This file names no unit, so {unit} is a guess; it can be set on the file in 3D Viewer.', { unit: this.rows.unit.suffix })
-			default:
-				return this.t('threedviewer', 'Width × height, in the unit the file records')
-			}
+			return sizeNote(this.rows.unit.source, this.rows.dimensions.depth === null, this.rows.unit.suffix)
 		},
 		noteCount() {
 			return this.state.info?.notes.count ?? 0

@@ -1304,6 +1304,9 @@ OC.L10N.register(
     "Send" : "Versturen",
     "As placed here" : "Zoals hier geplaatst",
     "The original file" : "Het originele bestand",
-    "The model is placed differently here than in its file. A copy as placed leaves out the colours and print settings the file may hold." : "Het model is hier anders geplaatst dan in zijn bestand. Een kopie zoals geplaatst bevat niet de kleuren en printinstellingen die het bestand kan hebben."
+    "The model is placed differently here than in its file. A copy as placed leaves out the colours and print settings the file may hold." : "Het model is hier anders geplaatst dan in zijn bestand. Een kopie zoals geplaatst bevat niet de kleuren en printinstellingen die het bestand kan hebben.",
+    "Arrow keys turn the model, Shift and the arrow keys move it, + and - zoom, and Home shows all of it." : "Pijltjestoetsen draaien het model, Shift met de pijltjestoetsen verplaatst het, + en - zoomen, en Home toont het helemaal.",
+    "Arrow keys move the drawing, + and - zoom, and Home shows all of it." : "Pijltjestoetsen verplaatsen de tekening, + en - zoomen, en Home toont hem helemaal.",
+    "Hold {key} and scroll to zoom" : "Houd {key} ingedrukt en scrol om te zoomen"
 },
 "nplurals=2; plural=(n != 1);");

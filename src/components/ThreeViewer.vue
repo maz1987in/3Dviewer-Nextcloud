@@ -1028,6 +1028,8 @@
 			:visible="showController"
 			:persist-position="persistControllerPosition"
 			:is-mobile="isMobile"
+			:panOnly="slidesOnly"
+			@recentre="camera.recentreDrawing"
 			@camera-rotate="handleControllerRotate"
 			@camera-zoom="handleControllerZoom"
 			@cameraPan="handleControllerPan"
@@ -3375,6 +3377,12 @@ export default {
 				updateCacheStats()
 			}
 		})
+		// A drawing slides and is never tilted, but for a model beside it that has to be turned
+		watch(() => comparison.comparisonModel.value, (compared) => camera.steerBeside(compared))
+		const slidesOnly = computed(() => {
+			const compared = comparison.comparisonModel.value
+			return isFlatDrawing(modelRoot.value) && (!compared || isFlatDrawing(compared))
+		})
 
 		const printCheckActive = computed(() => printCheck.value?.active.value ?? false)
 		// The wall thickness under the pointer, in mm, once a check has run
@@ -4408,7 +4416,8 @@ export default {
 
 			const placed = new THREE.Box3().setFromObject(object)
 			const grown = sizeOf(object) / oldSize
-			if (!(grown > 0.5 && grown < 1.5)) {
+			// One turns flat, or stops being it, only here: the fit steers it as what it is
+			if (!(grown > 0.5 && grown < 1.5) || isFlatDrawing(object) !== isFlatDrawing(old)) {
 				camera.fitCameraToObject(object, placed.getCenter(new THREE.Vector3()))
 			}
 			updateGridSize(object)
@@ -6082,6 +6091,7 @@ export default {
 			grid,
 			axes,
 			modelRoot,
+			slidesOnly,
 			pointCloud,
 			setColourBy,
 			setPointSize,
