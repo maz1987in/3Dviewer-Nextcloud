@@ -4028,7 +4028,9 @@ export default {
 			const value = diffLength(millimetres)
 			const size = Math.abs(value)
 			const sign = signed && size > 0 ? (value > 0 ? '+' : '−') : ''
-			return `${sign}${displayNumber(changeDigits(size))} ${statsUnitSuffix.value}`
+			const written = `${sign}${displayNumber(changeDigits(size))} ${statsUnitSuffix.value}`
+			// Set in a sentence: marked left to right, a right-to-left one leaves the sign before the number
+			return sign ? `\u2066${written}\u2069` : written
 		}
 
 		// The key's size field reads and writes the panel's unit
@@ -7481,6 +7483,15 @@ export default {
 	color: var(--tdv-hud-text-secondary);
 }
 
+/* Numbers run left to right in every language, so a difference keeps its sign before it */
+.comparison-diff-overlay .diff-table td:not(:first-child) {
+	direction: ltr;
+}
+
+[dir="rtl"] .comparison-diff-overlay .diff-table td:not(:first-child) {
+	text-align: start;
+}
+
 .comparison-diff-overlay .diff-table thead th {
 	font-weight: 600;
 	font-size: 10px;
@@ -7900,7 +7911,10 @@ export default {
 	font-size: var(--tdv-font-size-secondary);
 }
 
+/* Left to right in every language: right to left, the commas would turn it into (z, y, x) */
 .point-coords {
+	direction: ltr;
+	unicode-bidi: isolate;
 	color: var(--tdv-hud-text);
 	font-family: var(--tdv-font-mono);
 	font-size: var(--tdv-font-size-label);

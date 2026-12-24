@@ -34,9 +34,10 @@ Five loose ends, each small, each something a person meets:
 
 ### 2. Say which way the numbers run
 
-`dir="ltr"` in a `<bdi>` where a line of numbers has an order: a point's coordinates, the light
-viewer's size, a difference with its sign. The sidebar does the same. One number and its unit
-stay as they are: they read well either way.
+Left to right where a line of numbers has an order: a point's coordinates, the light viewer's
+size (`<bdi dir="ltr">`, as the sidebar has it), the numbers of Compare's table and the change
+under the pointer, for their sign. Elsewhere one number and its unit stay as they are: they
+read well either way.
 
 ### 3. The link's camera at once, and nothing after it
 

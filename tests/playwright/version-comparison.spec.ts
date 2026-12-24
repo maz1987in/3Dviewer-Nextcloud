@@ -522,7 +522,7 @@ test('pointing at the coloured model reads the change there', async ({ page }) =
 	await page.mouse.move(target.x, target.y)
 	await page.mouse.move(target.x + 2, target.y + 2)
 
-	await expect(page.locator('.diff-changes')).toContainText(/Here: −\d/)
+	await expect(page.locator('.diff-changes')).toContainText(/Here: \u2066−\d[^\u2069]*mm\u2069/)
 })
 
 test('leaving comparison takes the change colours with it', async ({ page }) => {
