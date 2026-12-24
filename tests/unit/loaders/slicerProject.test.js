@@ -135,7 +135,28 @@ describe('a Bambu Studio or OrcaSlicer project', () => {
 	it('lifts a filament too dark to show its shape, and no other', async () => {
 		const volumes = [1, 2, 3, 4].map((extruder) => ({ mesh: box, settings: { extruder } }))
 		const object = await load(bambuProject([{ volumes }], { colours: ['#000000', '#161620', '#0A2989', '#FFFFFF'] }))
-		expect(colours(object)).toEqual(['#5A5A5A', '#50505A', '#0A2989', '#FFFFFF'])
+		const [black, tinted, ...others] = colours(object)
+		expect(black).toBe('#5A5A5A')
+		expect(parseInt(tinted.slice(5), 16) - parseInt(tinted.slice(1, 3), 16)).toBe(0x20 - 0x16)
+		expect(others).toEqual(['#0A2989', '#FFFFFF'])
+	})
+
+	it('keeps dark filaments apart, the lighter one lighter', async () => {
+		const greys = ['#000000', '#2B2B2B', '#3F3F3F', '#545454', '#7F7F7F', '#808080']
+		const object = await load(bambuProject([{ volumes: greys.map((_, i) => ({ mesh: box, settings: { extruder: i + 1 } })) }], { colours: greys }))
+		const drawn = colours(object).map((colour) => parseInt(colour.slice(1, 3), 16))
+		// Black and dark grey are the pair to tell apart, the last two next to the same
+		expect(drawn[3] - drawn[0]).toBeGreaterThanOrEqual(24)
+		expect(drawn[1] - drawn[0]).toBeGreaterThanOrEqual(12)
+		expect(drawn[3]).toBeGreaterThan(drawn[2])
+		expect(drawn[2]).toBeGreaterThan(drawn[1])
+		expect(drawn[4]).toBeLessThanOrEqual(drawn[5])
+		expect(drawn[5]).toBe(0x80)
+
+		const painted = await load(bambuProject([{ volumes: [{ mesh: boxes([{ paint: { 2: '8', 3: '8' } }]) }] }], { colours: ['#000000', '#545454'] }))
+		const [own, top] = meshesOf(painted)[0].material.map(hex)
+		expect(own).toBe('#5A5A5A')
+		expect(top).toBe(colours(object)[3])
 	})
 
 	it.each([

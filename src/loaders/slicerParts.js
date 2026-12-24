@@ -15,6 +15,8 @@ import { readSlicerProject } from './slicerProject.js'
 
 /** The brightest channel of a colour is at least this, or a part's shape can't be seen in it */
 const DARKEST = 0x5a / 255
+/** From here up a colour is drawn as it is; below, colours are moved closer together */
+const DARK = 0x80 / 255
 
 /** How deep components nest; an object can't hold itself, but a damaged file may say so */
 const MAX_DEPTH = 32
@@ -249,12 +251,12 @@ function extractTriangles(geometry, first, last) {
 
 /**
  * @param {string} colour - A filament's, `#rrggbb`
- * @return {Color} What to draw it in: itself, or a near-black lifted to a dark grey with the
- *   same tint
+ * @return {Color} What to draw it in: itself, or a dark one lifted, black to a dark grey, with
+ *   the same tint. The darker, the more, so that no two filaments become one colour.
  */
 function drawnColour(colour) {
 	const channels = [1, 3, 5].map((at) => parseInt(colour.slice(at, at + 2), 16) / 255)
-	const lift = Math.max(0, DARKEST - Math.max(...channels))
+	const lift = DARKEST * Math.max(0, 1 - Math.max(...channels) / DARK)
 	return new Color().setRGB(...channels.map((channel) => channel + lift), SRGBColorSpace)
 }
 

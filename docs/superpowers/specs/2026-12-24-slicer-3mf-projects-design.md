@@ -35,7 +35,7 @@ Taken from the slicers' source (BambuStudio `bbs_3mf.cpp`, PrusaSlicer `3mf.cpp`
 - **Left out rather than hidden.** A hidden volume would still count in the size, the statistics and Print check.
 - **One mesh a part, one group of triangles a colour**, as STEP parts with painted faces are. Print check and Parts see the part whole.
 - **Split triangles are split, and their neighbours with them.** A stroke cuts a triangle at the middles of its sides. Drawn just so, the triangle beside it has a corner in the middle of its side, which Print check would call a hole. So each triangle with such a corner on a side is cut there as well, and a closed mesh stays closed. Past 1,500,000 triangles in a part, each triangle is drawn whole, in the filament that covers most of it.
-- **Near-black filament is lifted to a dark grey** (`#5a5a5a` for black). The colour alone would hide the shape: a black surface takes no light.
+- **Dark filaments are lifted**, black to a dark grey (`#5a5a5a`). The colour alone would hide the shape: a black surface takes no light. The lift gets smaller up to `#808080`, where it ends, so black and dark grey in one project stay apart.
 - **Damaged or unknown codes** are drawn in the part's own filament.
 - **The server leaves these files to the browser.** Nearly all carry the slicer's own picture, which is used first, so a second reader of the slicers' settings in PHP would serve few files and could only drift from this one.
 
