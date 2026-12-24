@@ -289,14 +289,20 @@ class SupportedFormatsTest extends TestCase
         $this->assertSame(SupportedFormats::EXT_MIME_MAP, SupportedFormats::mappableExtensions(['xyz' => 'application/x-xyz-pointcloud']));
     }
 
-    /** Gaussian splats: the antimatter15 .splat and Niantic's .spz (src/splats/). */
+    /** Gaussian splats: the antimatter15 .splat, Niantic's .spz, .ksplat and PlayCanvas's .sog (src/splats/). */
     public function testSplatFormatsAreRegistered(): void
     {
         $this->assertSame(['model/x-gaussian-splat'], SupportedFormats::EXT_MIME_MAP['splat']);
         $this->assertSame(['model/x-spz'], SupportedFormats::EXT_MIME_MAP['spz']);
         $this->assertSame('model/x-gaussian-splat', SupportedFormats::CONTENT_TYPE_MAP['splat']);
         $this->assertSame('model/x-spz', SupportedFormats::CONTENT_TYPE_MAP['spz']);
-        $this->assertSame(['splat', 'spz'], SupportedFormats::SPLAT_EXTENSIONS);
+        foreach (['ksplat' => 'model/x-ksplat', 'sog' => 'model/x-sog'] as $ext => $mime) {
+            $this->assertSame([$mime], SupportedFormats::EXT_MIME_MAP[$ext]);
+            $this->assertSame($mime, SupportedFormats::CONTENT_TYPE_MAP[$ext]);
+            $this->assertTrue(SupportedFormats::isSupported($ext));
+            $this->assertMatchesRegularExpression(SupportedFormats::getPreviewMimeRegex(), $mime);
+        }
+        $this->assertSame(['splat', 'spz', 'ksplat', 'sog'], SupportedFormats::SPLAT_EXTENSIONS);
         $this->assertSame(1024 ** 3, SupportedFormats::SPLAT_MAX_BYTES);
     }
 

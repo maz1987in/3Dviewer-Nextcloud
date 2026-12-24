@@ -1,6 +1,6 @@
 /**
  * What a splat's download is held to: this device's ceiling (splatBudget.js), refused in
- * a splat's words. A .splat or .spz is held to it from the start; a PLY, which may be a
+ * a splat's words. A .splat, .spz, .ksplat or .sog is held to it from the start; a PLY, which may be a
  * scan or a mesh, once its header has come in and says it is a splat.
  */
 import { plyHeader } from '../pointclouds/readers/plyPoints.js'

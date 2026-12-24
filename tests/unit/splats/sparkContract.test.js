@@ -21,7 +21,7 @@ const NAMES = {
 		/dispose\(\): void;/,
 	],
 	SparkRenderer: [/renderer: THREE\.WebGLRenderer;/, /update\(\{ scene, camera, \}: \{[^}]*\}\): Promise<void>;/, /dispose\(\): void;/],
-	defines: [/enum SplatFileType \{[^}]*SPLAT = "splat"/],
+	defines: [/enum SplatFileType \{[^}]*SPLAT = "splat"/, /KSPLAT = "ksplat"/, /PCSOGSZIP = "pcsogszip"/],
 }
 
 describe('the Spark this app is built against', () => {

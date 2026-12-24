@@ -1426,7 +1426,8 @@
       "OpenSCAD a signalé un problème dans ce modèle, une partie peut donc manquer ou être fausse : {problem}",
       "OpenSCAD a signalé %n problèmes dans ce modèle, des parties peuvent donc manquer ou être fausses. Le premier : {problem}",
       "OpenSCAD a signalé %n problèmes dans ce modèle, des parties peuvent donc manquer ou être fausses. Le premier : {problem}"
-    ]
+    ],
+    "This splat takes {size} once unpacked. The viewer opens splats up to {limit} on this device.": "Ce splat fait {size} une fois décompressé. Sur cet appareil, la visionneuse ouvre les splats jusqu’à {limit}."
   },
   "pluralForm": "nplurals=3; plural=(n == 0 || n == 1) ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;"
 }

@@ -1267,6 +1267,7 @@ OC.L10N.register(
     "The JSON file beside the design holds something else, so the set was not saved in it." : "Die JSON-Datei neben dem Entwurf enthält etwas anderes, daher wurde der Satz nicht darin gespeichert.",
     "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "Der Satz konnte nicht gespeichert werden. Prüfe, ob du genug Speicherplatz hast und Dateien in diesem Ordner ändern darfst, und versuche es erneut.",
     "Parts of the model may be missing or wrong. OpenSCAD reported:" : "Teile des Modells könnten fehlen oder falsch sein. OpenSCAD meldete:",
-    "_OpenSCAD reported a problem with this design, so part of it may be missing or wrong: {problem}_::_OpenSCAD reported %n problems with this design, so parts of it may be missing or wrong. The first: {problem}_" : ["OpenSCAD meldete ein Problem mit diesem Entwurf, ein Teil davon könnte fehlen oder falsch sein: {problem}","OpenSCAD meldete %n Probleme mit diesem Entwurf, Teile davon könnten fehlen oder falsch sein. Das erste: {problem}"]
+    "_OpenSCAD reported a problem with this design, so part of it may be missing or wrong: {problem}_::_OpenSCAD reported %n problems with this design, so parts of it may be missing or wrong. The first: {problem}_" : ["OpenSCAD meldete ein Problem mit diesem Entwurf, ein Teil davon könnte fehlen oder falsch sein: {problem}","OpenSCAD meldete %n Probleme mit diesem Entwurf, Teile davon könnten fehlen oder falsch sein. Das erste: {problem}"],
+    "This splat takes {size} once unpacked. The viewer opens splats up to {limit} on this device." : "Dieser Splat ist entpackt {size} groß. Der Viewer öffnet auf diesem Gerät Splats bis {limit}."
 },
 "nplurals=2; plural=(n != 1);");

@@ -1426,7 +1426,8 @@
       "O OpenSCAD informou um problema neste projeto, então uma parte pode estar faltando ou errada: {problem}",
       "O OpenSCAD informou %n problemas neste projeto, então algumas partes podem estar faltando ou erradas. O primeiro: {problem}",
       "O OpenSCAD informou %n problemas neste projeto, então algumas partes podem estar faltando ou erradas. O primeiro: {problem}"
-    ]
+    ],
+    "This splat takes {size} once unpacked. The viewer opens splats up to {limit} on this device.": "Este splat ocupa {size} depois de descompactado. O visualizador abre splats de até {limit} neste dispositivo."
   },
   "pluralForm": "nplurals=3; plural=(n == 0 || n == 1) ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;"
 }

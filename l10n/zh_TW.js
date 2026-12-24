@@ -1267,6 +1267,7 @@ OC.L10N.register(
     "The JSON file beside the design holds something else, so the set was not saved in it." : "設計旁的 JSON 檔案包含其他內容，因此未將參數集儲存到其中。",
     "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "無法儲存參數集。請確認您有足夠的空間且可以變更此資料夾中的檔案，然後再試一次。",
     "Parts of the model may be missing or wrong. OpenSCAD reported:" : "模型的某些部分可能遺漏或有誤。OpenSCAD 回報：",
-    "_OpenSCAD reported a problem with this design, so part of it may be missing or wrong: {problem}_::_OpenSCAD reported %n problems with this design, so parts of it may be missing or wrong. The first: {problem}_" : ["OpenSCAD 回報此設計有 %n 個問題，某些部分可能遺漏或有誤。第一個：{problem}"]
+    "_OpenSCAD reported a problem with this design, so part of it may be missing or wrong: {problem}_::_OpenSCAD reported %n problems with this design, so parts of it may be missing or wrong. The first: {problem}_" : ["OpenSCAD 回報此設計有 %n 個問題，某些部分可能遺漏或有誤。第一個：{problem}"],
+    "This splat takes {size} once unpacked. The viewer opens splats up to {limit} on this device." : "此潑濺解壓縮後大小為 {size}。在此裝置上，檢視器最多可開啟 {limit} 的潑濺。"
 },
 "nplurals=1; plural=0;");

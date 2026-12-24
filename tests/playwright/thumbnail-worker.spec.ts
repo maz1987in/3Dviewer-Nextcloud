@@ -546,6 +546,8 @@ const SAMPLES: Sample[] = [
   // Gaussian splats, drawn by Spark inside the worker after its sort
   { name: 'splat', extension: 'splat', files: [`${FIXTURES}splats/grid.splat`] },
   { name: 'spz', extension: 'spz', files: [`${FIXTURES}splats/grid.spz`] },
+  { name: 'ksplat', extension: 'ksplat', files: [`${FIXTURES}splats/grid.ksplat`] },
+  { name: 'sog', extension: 'sog', files: [`${FIXTURES}splats/grid.sog`] },
   { name: 'splat ply', extension: 'ply', files: [`${FIXTURES}splats/grid.ply`] },
   { name: 'thinned splat', extension: 'splat', files: [`${GENERATED}many.splat`] },
   // A binary USD stage in centimetres, Z-up, with its texture inside the package

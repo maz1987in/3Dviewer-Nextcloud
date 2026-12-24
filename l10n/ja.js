@@ -1267,6 +1267,7 @@ OC.L10N.register(
     "The JSON file beside the design holds something else, so the set was not saved in it." : "デザインの横にある JSON ファイルには別の内容が入っているため、セットは保存されませんでした。",
     "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "セットを保存できませんでした。空き容量と、このフォルダーのファイルを変更する権限があることを確認してから、もう一度お試しください。",
     "Parts of the model may be missing or wrong. OpenSCAD reported:" : "モデルの一部が欠けているか、正しくない可能性があります。OpenSCAD の報告:",
-    "_OpenSCAD reported a problem with this design, so part of it may be missing or wrong: {problem}_::_OpenSCAD reported %n problems with this design, so parts of it may be missing or wrong. The first: {problem}_" : ["OpenSCAD がこのデザインについて%n件の問題を報告しました。一部が欠けているか、正しくない可能性があります。最初の問題: {problem}"]
+    "_OpenSCAD reported a problem with this design, so part of it may be missing or wrong: {problem}_::_OpenSCAD reported %n problems with this design, so parts of it may be missing or wrong. The first: {problem}_" : ["OpenSCAD がこのデザインについて%n件の問題を報告しました。一部が欠けているか、正しくない可能性があります。最初の問題: {problem}"],
+    "This splat takes {size} once unpacked. The viewer opens splats up to {limit} on this device." : "このスプラットは展開すると{size}になります。このデバイスでビューアーが開けるスプラットは最大{limit}です。"
 },
 "nplurals=1; plural=0;");

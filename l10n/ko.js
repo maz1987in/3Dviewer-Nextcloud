@@ -1267,6 +1267,7 @@ OC.L10N.register(
     "The JSON file beside the design holds something else, so the set was not saved in it." : "디자인 옆의 JSON 파일에 다른 내용이 들어 있어 세트를 저장하지 않았습니다.",
     "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "세트를 저장할 수 없습니다. 공간이 충분하고 이 폴더의 파일을 변경할 수 있는지 확인한 후 다시 시도하십시오.",
     "Parts of the model may be missing or wrong. OpenSCAD reported:" : "모델의 일부가 없거나 잘못되었을 수 있습니다. OpenSCAD 보고 내용:",
-    "_OpenSCAD reported a problem with this design, so part of it may be missing or wrong: {problem}_::_OpenSCAD reported %n problems with this design, so parts of it may be missing or wrong. The first: {problem}_" : ["OpenSCAD에서 이 디자인의 문제 %n개를 보고했습니다. 일부가 없거나 잘못되었을 수 있습니다. 첫 번째: {problem}"]
+    "_OpenSCAD reported a problem with this design, so part of it may be missing or wrong: {problem}_::_OpenSCAD reported %n problems with this design, so parts of it may be missing or wrong. The first: {problem}_" : ["OpenSCAD에서 이 디자인의 문제 %n개를 보고했습니다. 일부가 없거나 잘못되었을 수 있습니다. 첫 번째: {problem}"],
+    "This splat takes {size} once unpacked. The viewer opens splats up to {limit} on this device." : "이 스플랫은 압축을 풀면 {size}입니다. 이 기기에서 뷰어는 최대 {limit}의 스플랫을 열 수 있습니다."
 },
 "nplurals=1; plural=0;");

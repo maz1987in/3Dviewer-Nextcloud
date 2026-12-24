@@ -999,6 +999,7 @@
     "This side already has the least overhang": "This side already has the least overhang",
     "This splat couldn't be read.": "This splat couldn't be read.",
     "This splat is {size}. The viewer opens splats up to {limit} on this device.": "This splat is {size}. The viewer opens splats up to {limit} on this device.",
+    "This splat takes {size} once unpacked. The viewer opens splats up to {limit} on this device.": "This splat takes {size} once unpacked. The viewer opens splats up to {limit} on this device.",
     "This version": "This version",
     "This {format} file couldn't be read. It may be damaged or incomplete.": "This {format} file couldn't be read. It may be damaged or incomplete.",
     "Thumbnails": "Thumbnails",
