@@ -123,6 +123,7 @@
 					:grid="grid"
 					:axes="axes"
 					:wireframe="wireframe"
+					:edges="edges && edgesFit"
 					:model-loaded="modelLoaded"
 					:has-multiple-source-files="hasMultipleSourceFiles"
 					:performance-mode="performanceMode"
@@ -204,6 +205,7 @@
 					@toggle-grid="grid = !grid"
 					@toggle-axes="axes = !axes"
 					@toggle-wireframe="onToggleWireframe"
+					@toggleEdges="onToggleEdges"
 					@toggle-measurement="onToggleMeasurement"
 					@toggle-annotation="onToggleAnnotation"
 					@toggle-comparison="onToggleComparison"
@@ -267,6 +269,7 @@
 					:show-grid="grid"
 					:show-axes="axes"
 					:wireframe="wireframe"
+					:edges="edges"
 					:background="background"
 					:gcode-color-mode="shownGcodeColorMode"
 					:gcode-single-color="gcodeSingleColor"
@@ -290,6 +293,7 @@
 					@model-loaded="onModelLoaded"
 					@cache-stats-changed="cacheStats = $event"
 					@view-applied="onViewApplied"
+					@edgesFitChanged="edgesFit = $event"
 					@point-cloud-changed="onPointCloudChanged"
 					@variant-changed="variants = $event"
 					@design-changed="scadDesign = $event"
@@ -329,6 +333,7 @@ import { generateUrl } from '@nextcloud/router'
 import { VIEWER_CONFIG, SLICER_SETTINGS, usableSettings } from './config/viewer-config.js'
 import { applyCacheConfig } from './utils/dependencyCache.js'
 import { refreshPlace } from './utils/browserPlace.js'
+import { edgesKind, readEdgesChoice, saveEdgesChoice } from './edges/edgesChoice.js'
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import { getCurrentUser } from '@nextcloud/auth'
 import { isPublicShare } from './composables/usePublicShare.js'
@@ -404,6 +409,12 @@ export default {
 			// The wireframe this user chose, which is what gets saved: a view link can show
 			// the model in wireframe without making it their preference
 			ownWireframe: false,
+			// Whether CAD files and other files open with their edges drawn (edges/edgesChoice.js),
+			// and what a view link or a bookmark shows instead, for the file open now
+			edgesChoice: readEdgesChoice(),
+			viewEdges: null,
+			// False for a model too large for them
+			edgesFit: true,
 			background: '#f5f5f5',
 			autoRotate: false,
 			autoRotateSpeed: 2.0,
@@ -560,6 +571,10 @@ export default {
 
 		isGcodeModel() {
 			return this.toolpath !== null
+		},
+
+		edges() {
+			return this.viewEdges ?? this.edgesChoice[edgesKind(this.currentFilename)]
 		},
 		// "By type" stays chosen for the next file, but shows the gradient in one that names no types
 		shownGcodeColorMode() {
@@ -910,17 +925,33 @@ export default {
 			this.wireframe = !this.wireframe
 			this.ownWireframe = this.wireframe
 		},
+
+		onToggleEdges() {
+			if (this.isOff('shading')) {
+				return
+			}
+			if (!this.edgesFit) {
+				this.pushToast({ type: 'info', title: this.t('threedviewer', 'Edges'), message: this.t('threedviewer', 'This model is too large for its edges to be drawn.') })
+				return
+			}
+			this.edgesChoice = { ...this.edgesChoice, [edgesKind(this.currentFilename)]: !this.edges }
+			this.viewEdges = null
+			saveEdgesChoice(this.edgesChoice)
+		},
 		/**
 		 * A view link has been applied to the viewer: copy what it set into the state the
 		 * tools panel reads. None of it is saved as this user's preference.
 		 *
-		 * @param {{wireframe: (boolean|undefined), projection: string}} applied - what only the app can set
+		 * @param {{wireframe: (boolean|undefined), edges: (boolean|undefined), projection: string}} applied - what only the app can set
 		 */
-		onViewApplied({ wireframe, projection }) {
+		onViewApplied({ wireframe, edges, projection }) {
 			if (!this.$refs.viewer) {
 				return
 			}
 			if (wireframe !== undefined) this.wireframe = wireframe
+			if (edges !== undefined) {
+				this.viewEdges = edges
+			}
 			this.cameraType = projection
 			this.copyTools()
 		},
@@ -939,6 +970,8 @@ export default {
 				toolpath: null,
 				variants: null,
 				scadDesign: null,
+				viewEdges: null,
+				edgesFit: true,
 				partsApi: null,
 				arPath: null,
 				arState: 'idle',
@@ -1984,6 +2017,7 @@ export default {
 					grid: this.grid,
 					axes: this.axes,
 					wireframe: this.wireframe,
+					edges: this.edges,
 					backgroundColor: this.background,
 				}, {
 					fileId: this.currentFileId,
@@ -2010,6 +2044,10 @@ export default {
 					if (display.wireframe !== undefined) {
 						this.wireframe = display.wireframe
 						this.ownWireframe = display.wireframe
+					}
+					// Shown, and not chosen: a bookmark is kept for every file, CAD or not
+					if (display.edges !== undefined) {
+						this.viewEdges = display.edges
 					}
 					if (display.backgroundColor) this.background = display.backgroundColor
 				}

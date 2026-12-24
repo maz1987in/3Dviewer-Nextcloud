@@ -1530,7 +1530,10 @@
     "Apply the theme from these settings": "Использовать тему из этих настроек",
     "In this browser, the full 3D Viewer uses another theme, chosen in its tools: {theme}.": "В этом браузере полный 3D Viewer использует другую тему, выбранную в его инструментах: {theme}.",
     "Only Rhino (.3dm) models have shadows. Without them, large ones draw faster.": "Тени есть только у моделей Rhino (.3dm). Без них большие модели отображаются быстрее.",
-    "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer.": "Предпросмотр, который открывается из приложения «Файлы», использует вашу тему, поле зрения, качество текстур, скорость масштабирования и сдвига, плавное движение и освещение. Сетка, контроллер камеры, автовращение и остальные параметры просмотра действуют только в полном 3D Viewer."
+    "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer.": "Предпросмотр, который открывается из приложения «Файлы», использует вашу тему, поле зрения, качество текстур, скорость масштабирования и сдвига, плавное движение и освещение. Сетка, контроллер камеры, автовращение и остальные параметры просмотра действуют только в полном 3D Viewer.",
+    "Edges": "Рёбра",
+    "Draw the outlines of each part over its shading. CAD files (STEP, IGES, BREP and FreeCAD) open with them.": "Рисует контуры каждой детали поверх её закраски. Файлы САПР (STEP, IGES, BREP и FreeCAD) открываются с ними.",
+    "This model is too large for its edges to be drawn.": "Эта модель слишком велика, чтобы нарисовать её рёбра."
   },
   "pluralForm": "nplurals=4; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : n%10==0 || (n%10>=5 && n%10<=9) || (n%100>=11 && n%100<=14)? 2 : 3);"
 }

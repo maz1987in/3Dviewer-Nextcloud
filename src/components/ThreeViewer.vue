@@ -1138,6 +1138,8 @@ import { useBookmarks } from '../composables/useBookmarks.js'
 import { useExplodedView } from '../composables/useExplodedView.js'
 import { useGcodeLayers } from '../composables/useGcodeLayers.js'
 import { useRenderMode } from '../composables/useRenderMode.js'
+import { useModelEdges } from '../composables/useModelEdges.js'
+import { outlinedMeshes, withinEdgeLimits } from '../edges/outlinedMeshes.js'
 import { useTransformGizmo } from '../composables/useTransformGizmo.js'
 import { useWebXR } from '../composables/useWebXR.js'
 import { useViewInAR } from '../composables/useViewInAR.js'
@@ -1190,6 +1192,8 @@ export default {
 		showAxes: { type: Boolean, default: true },
 		showFaceLabels: { type: Boolean, default: false },
 		wireframe: { type: Boolean, default: false },
+		// The model's edges drawn over its shading (edges/modelEdges.js)
+		edges: { type: Boolean, default: false },
 		background: { type: String, default: null },
 		performanceMode: { type: String, default: 'auto' },
 		themeMode: { type: String, default: 'auto' },
@@ -1223,7 +1227,7 @@ export default {
 	// Declared and never sent is as misleading as sent and never declared: nine of these
 	// named toolbar actions the viewer stopped emitting long ago, and among them sat the
 	// three mode toggles it did send and nothing received.
-	emits: ['model-loaded', 'error', 'measurement-active', 'annotation-active', 'comparison-active', 'print-check-active', 'cycle-performance-mode', 'push-toast', 'loading-state-changed', 'fps-updated', 'animations-initialized', 'view-applied', 'point-cloud-changed', 'splat-changed', 'variant-changed', 'design-changed', 'parts-ready', 'ar-path-changed', 'ar-state-changed', 'cache-stats-changed', 'vrStateChanged', 'vrSupportChanged', 'export-save-changed', 'download-allowed-changed', 'exportUpChanged'],
+	emits: ['model-loaded', 'error', 'measurement-active', 'annotation-active', 'comparison-active', 'print-check-active', 'cycle-performance-mode', 'push-toast', 'loading-state-changed', 'fps-updated', 'animations-initialized', 'view-applied', 'edgesFitChanged', 'point-cloud-changed', 'splat-changed', 'variant-changed', 'design-changed', 'parts-ready', 'ar-path-changed', 'ar-state-changed', 'cache-stats-changed', 'vrStateChanged', 'vrSupportChanged', 'export-save-changed', 'download-allowed-changed', 'exportUpChanged'],
 	setup(props, { emit }) {
 		// Refs
 		const container = ref(null)
@@ -1364,6 +1368,7 @@ export default {
 		const explodedView = useExplodedView()
 		const gcodeLayers = useGcodeLayers()
 		const renderMode = useRenderMode()
+		const modelEdges = useModelEdges()
 		// The Parts panel's state (composables/usePartsTree.js), loaded as its own chunk
 		// the first time its section is opened on a model with parts
 		const partsApi = shallowRef(null)
@@ -3024,7 +3029,7 @@ export default {
 
 		/**
 		 * Apply the rest of a view link: shading, lighting, the cut and the exploded view.
-		 * Wireframe is the app's to set, so it travels in `view-applied` with the rest; the
+		 * Wireframe and Edges are the app's to set, so they travel in `view-applied` with the rest; the
 		 * app mirrors all of it for the tools panel without saving any as a preference.
 		 *
 		 * @param {object} view - a ViewState
@@ -3067,6 +3072,7 @@ export default {
 			}
 			emit('view-applied', {
 				wireframe: unshaded ? undefined : view.wireframe,
+				edges: unshaded ? undefined : view.edges,
 				projection: camera.camera?.value?.isOrthographicCamera ? 'orthographic' : 'perspective',
 			})
 		}
@@ -3139,6 +3145,7 @@ export default {
 			model: modelRoot.value,
 			renderMode: renderMode.mode.value,
 			wireframe: props.wireframe,
+			edges: props.edges,
 			lightingPreset: lightingPresets.currentPreset.value,
 			variant: variantsOf(modelRoot.value)?.shown,
 			clipping: {
@@ -5753,6 +5760,16 @@ export default {
 			}
 		})
 
+		// The compared model has its edges too, but not as Overlay's ghost, which is there to be
+		// looked through
+		watch(
+			() => [props.edges, modelRoot.value, comparison.comparisonModel.value, comparison.overlayActive.value],
+			([on, root, compared, ghost]) => modelEdges.show(scene.value, on && root ? [root, ghost ? null : compared] : []),
+		)
+
+		// Whether the open model is small enough to have them, for the switch
+		watch(modelRoot, (root) => emit('edgesFitChanged', withinEdgeLimits(outlinedMeshes(toRaw(root)))))
+
 		watch(() => props.background, (val) => {
 			if (scene.value) {
 				scene.value.background = val ? new THREE.Color(val) : null
@@ -6181,6 +6198,7 @@ export default {
 			explodedView.dispose()
 			partsApi.value?.dispose()
 			gcodeLayers.dispose()
+			modelEdges.clear()
 			renderMode.dispose()
 			transformGizmo.dispose()
 

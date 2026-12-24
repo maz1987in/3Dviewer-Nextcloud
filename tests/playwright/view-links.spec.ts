@@ -280,9 +280,10 @@ test('a user who manages a link share copies its URL with the camera', async ({ 
 	await page.locator('.slide-out-panel').getByRole('button', { name: /^Copy public link to this view/ }).click()
 	const copied = new URL(await page.evaluate(() => navigator.clipboard.readText()))
 	expect(`${copied.origin}${copied.pathname}`).toBe('https://cloud.test/s/tok21')
-	// A public page applies the camera only, so that is all the link carries
+	// A public page applies the camera and shows the edges or not, so that is all the link carries
 	const view = decode(copied.searchParams.get('view')!)
-	expect(Object.keys(view)).toEqual(['c'])
+	expect(Object.keys(view)).toEqual(['c', 'b'])
+	expect(view.b).toBe(0)
 	near(view.c.p, [30, 40, 50])
 })
 

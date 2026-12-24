@@ -1311,6 +1311,9 @@ OC.L10N.register(
     "Apply the theme from these settings" : "이 설정의 테마 사용",
     "In this browser, the full 3D Viewer uses another theme, chosen in its tools: {theme}." : "이 브라우저에서 전체 3D Viewer는 도구에서 선택한 다른 테마를 사용합니다: {theme}",
     "Only Rhino (.3dm) models have shadows. Without them, large ones draw faster." : "Rhino(.3dm) 모델에만 그림자가 있습니다. 그림자가 없으면 큰 모델이 더 빨리 그려집니다.",
-    "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer." : "파일에서 열리는 미리보기에는 테마, 시야각, 텍스처 품질, 확대/축소 및 화면 이동 속도, 부드러운 이동, 조명 설정이 적용됩니다. 그리드, 카메라 컨트롤러, 자동 회전 및 기타 보기 설정은 전체 3D Viewer에서만 적용됩니다."
+    "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer." : "파일에서 열리는 미리보기에는 테마, 시야각, 텍스처 품질, 확대/축소 및 화면 이동 속도, 부드러운 이동, 조명 설정이 적용됩니다. 그리드, 카메라 컨트롤러, 자동 회전 및 기타 보기 설정은 전체 3D Viewer에서만 적용됩니다.",
+    "Edges" : "모서리",
+    "Draw the outlines of each part over its shading. CAD files (STEP, IGES, BREP and FreeCAD) open with them." : "각 부품의 윤곽선을 음영 위에 그립니다. CAD 파일(STEP, IGES, BREP, FreeCAD)은 윤곽선이 표시된 상태로 열립니다.",
+    "This model is too large for its edges to be drawn." : "이 모델은 너무 커서 모서리를 그릴 수 없습니다."
 },
 "nplurals=1; plural=0;");

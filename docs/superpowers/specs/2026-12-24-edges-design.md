@@ -13,7 +13,8 @@ only lines were Wireframe's, which replace the surface with every triangle of th
   are remembered apart: turning Edges off for CAD does not depend on, or change, what an STL
   opens with.
 - The light viewer (Files, public links, embeds) draws them for the same CAD files. It has no
-  shading controls, so it has no switch.
+  shading controls, so it has no switch, and follows the full viewer's for CAD files in the same
+  browser.
 - A view link carries them (`b`), and a bookmark does. A link shows edges without making them
   the reader's own choice, as with Wireframe; so does a bookmark, since bookmarks are kept for
   every file together and one saved on a STEP should not turn edges on for each STL.
@@ -21,8 +22,8 @@ only lines were Wireframe's, which replace the surface with every triangle of th
 ## Which lines
 
 - **CAD**: OCCT says which triangles belong to which face (`brep_faces`), so the lines are the
-  borders between faces, however flat they meet. A round hole has its rims and no line down its
-  side. `loaders/brepFaces.js` keeps the face of each vertex: OCCT gives every face vertices of
+  borders between faces, however flat they meet. A round hole has its rims, and a line down
+  its side only where the file splits it into halves. `loaders/brepFaces.js` keeps the face of each vertex: OCCT gives every face vertices of
   its own, so this holds however the triangles are put in order (they are sorted by colour).
 - **Everything else**: where two triangles meet at more than 30 degrees, and where one has no
   neighbour. three's `EdgesGeometry` does the same with a string per vertex, which takes seconds
@@ -43,7 +44,7 @@ Each shares with its mesh:
   laid on a face, in an animation and in a comparison, with nothing to keep in step;
 - the vertices, and with them the bones, morph targets and copies of a skinned, morphed or
   instanced mesh;
-- its visibility, looked up as each frame is drawn, so hide, isolate and G-code's layers count.
+- its visibility, looked up as each frame is drawn, so hide and isolate count.
 
 The cross-section cuts what the renderer draws, lines included.
 
@@ -60,8 +61,9 @@ be looked through.
 ## When
 
 In idle time after the model shows. Small models are worked out on the page, larger ones in a
-worker of their own (`edges/edges.worker.js`), so the page answers meanwhile. Past a limit of
-triangles or parts no edges are drawn, the switch shows off, and pressing it says why.
+worker of their own (`edges/edges.worker.js`), so the page answers meanwhile. Past
+2,000,000 triangles or 4,000 meshes (500,000 and 1,000 in the light viewer) no edges are drawn,
+the switch shows off, and pressing it says why. The limits are in `edges/limits.js`.
 
 ## Not in scope
 

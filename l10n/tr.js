@@ -1311,6 +1311,9 @@ OC.L10N.register(
     "Apply the theme from these settings" : "Bu ayarlardaki temayı kullan",
     "In this browser, the full 3D Viewer uses another theme, chosen in its tools: {theme}." : "Bu tarayıcıda tam 3D Viewer, kendi araçlarında seçilen başka bir temayı kullanıyor: {theme}.",
     "Only Rhino (.3dm) models have shadows. Without them, large ones draw faster." : "Yalnızca Rhino (.3dm) modellerinin gölgeleri vardır. Gölgeler olmadan büyük modeller daha hızlı çizilir.",
-    "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer." : "Dosyalar uygulamasından açılan ön izleme temanızı, görüş alanınızı, doku kalitenizi, yakınlaştırma ve kaydırma hızınızı, yumuşak hareket ve aydınlatma ayarlarınızı kullanır. Izgara, kamera denetleyicisi, otomatik döndürme ve diğer görüntüleme ayarları yalnızca tam 3D Viewer içinde geçerlidir."
+    "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer." : "Dosyalar uygulamasından açılan ön izleme temanızı, görüş alanınızı, doku kalitenizi, yakınlaştırma ve kaydırma hızınızı, yumuşak hareket ve aydınlatma ayarlarınızı kullanır. Izgara, kamera denetleyicisi, otomatik döndürme ve diğer görüntüleme ayarları yalnızca tam 3D Viewer içinde geçerlidir.",
+    "Edges" : "Kenarlar",
+    "Draw the outlines of each part over its shading. CAD files (STEP, IGES, BREP and FreeCAD) open with them." : "Her parçanın ana hatlarını gölgelendirmesinin üzerine çizer. CAD dosyaları (STEP, IGES, BREP ve FreeCAD) bunlarla açılır.",
+    "This model is too large for its edges to be drawn." : "Bu model, kenarları çizilemeyecek kadar büyük."
 },
 "nplurals=2; plural=(n > 1);");

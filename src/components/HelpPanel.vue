@@ -145,6 +145,13 @@
 								</div>
 							</div>
 							<div class="help-item">
+								<ViewerIcon class="help-icon" name="edges" :size="18" />
+								<div class="help-text">
+									<h4>{{ t('threedviewer', 'Edges') }}</h4>
+									<p>{{ t('threedviewer', 'Draw the outlines of each part over its shading. CAD files (STEP, IGES, BREP and FreeCAD) open with them.') }}</p>
+								</div>
+							</div>
+							<div class="help-item">
 								<ViewerIcon class="help-icon" name="palette" :size="18" />
 								<div class="help-text">
 									<h4>{{ t('threedviewer', 'Background Color') }}</h4>

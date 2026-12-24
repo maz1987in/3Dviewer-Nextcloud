@@ -1618,7 +1618,10 @@
     "Apply the theme from these settings": "استخدام السمة من هذه الإعدادات",
     "In this browser, the full 3D Viewer uses another theme, chosen in its tools: {theme}.": "في هذا المتصفح، يستخدم 3D Viewer الكامل سمة أخرى اختيرت من أدواته: {theme}.",
     "Only Rhino (.3dm) models have shadows. Without them, large ones draw faster.": "نماذج Rhino (‎.3dm) وحدها لها ظلال. من دونها تُرسم النماذج الكبيرة بسرعة أكبر.",
-    "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer.": "تستخدم المعاينة التي تُفتح من تطبيق الملفات السمة ومجال الرؤية وجودة الخامات وسرعة التكبير والتحريك والحركة السلسة والإضاءة التي اخترتها. أما الشبكة والتحكم في الكاميرا والدوران التلقائي وبقية إعدادات العرض فلا تنطبق إلا في 3D Viewer الكامل."
+    "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer.": "تستخدم المعاينة التي تُفتح من تطبيق الملفات السمة ومجال الرؤية وجودة الخامات وسرعة التكبير والتحريك والحركة السلسة والإضاءة التي اخترتها. أما الشبكة والتحكم في الكاميرا والدوران التلقائي وبقية إعدادات العرض فلا تنطبق إلا في 3D Viewer الكامل.",
+    "Edges": "الحواف",
+    "Draw the outlines of each part over its shading. CAD files (STEP, IGES, BREP and FreeCAD) open with them.": "رسم حدود كل جزء فوق تظليله. تُفتح ملفات CAD (‏STEP وIGES وBREP وFreeCAD) والحواف ظاهرة فيها.",
+    "This model is too large for its edges to be drawn.": "هذا النموذج أكبر من أن تُرسم حوافه."
   },
   "pluralForm": "nplurals=6; plural=n==0?0:n==1?1:n==2?2:n%100>=3 && n%100<=10?3:n%100>=11 && n%100<=99?4:5;"
 }

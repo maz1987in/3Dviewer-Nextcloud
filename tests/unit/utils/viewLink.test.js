@@ -105,6 +105,21 @@ describe('a view in a link', () => {
 	})
 })
 
+describe('the edges of a view', () => {
+	const camera = { position: [1, 2, 3], target: [0, 0, 0], zoom: 1, projection: 'perspective' }
+
+	it.each([true, false])('a link says whether they are drawn (%s), to the light viewer too', (edges) => {
+		expect(decodeView(encodeView({ camera, edges })).edges).toBe(edges)
+		expect(publicView({ camera, edges })).toEqual({ camera, edges })
+	})
+
+	it('a link that does not say, or says neither, leaves them to the reader', () => {
+		expect(decodeView(encodeView({ camera }))).not.toHaveProperty('edges')
+		expect(publicView({ camera })).toEqual({ camera })
+		expect(decodeView(raw({ c: { p: [1, 2, 3], t: [0, 0, 0], z: 1, o: 0 }, b: 2 }))).not.toHaveProperty('edges')
+	})
+})
+
 describe('a scan\'s view', () => {
 	const scan = { camera: full.camera, pointSize: 3.5, colourBy: 'intensity' }
 

@@ -318,6 +318,9 @@ import { useCamera } from '../composables/useCamera.js'
 import { useAnimation } from '../composables/useAnimation.js'
 import { awaitStatusBeforeDownload, scheduleCapture } from '../thumbnails/captureFromViewer.js'
 import { useScreenshot } from '../composables/useScreenshot.js'
+import { useModelEdges } from '../composables/useModelEdges.js'
+import { edgesKind, readEdgesChoice } from '../edges/edgesChoice.js'
+import { LIGHT_EDGE_LIMITS } from '../edges/limits.js'
 import { logger } from '../utils/logger.js'
 import { createErrorState, downloadError, graphicsError, isModelError, outOfMemory } from '../utils/error-handler.js'
 import { computeCameraFit } from '../thumbnails/cameraFit.js'
@@ -440,6 +443,7 @@ export default {
 			cameraComposable,
 			animationComposable,
 			screenshotComposable,
+			modelEdges: useModelEdges({ limits: LIGHT_EDGE_LIMITS }),
 			viewInAR,
 			arPath: viewInAR.path,
 			arState: viewInAR.state,
@@ -450,6 +454,8 @@ export default {
 		return {
 			// The model a view link's camera is held relative to (utils/viewLink.js)
 			linkModel: null,
+			// Whether a view link shows the model with its edges; null where none says
+			linkEdges: null,
 			// The looks the model comes in (utils/materialVariants.js), null when it has one only
 			variants: null,
 			// Whether an OpenSCAD design's settings show, and whether it may be downloaded as an STL
@@ -2045,6 +2051,7 @@ export default {
 				this.designModel.show = (drawn) => this.showRedrawn(drawn, THREE)
 				this.offerDesignDownload(object)
 				this.applyLinkedView(box)
+				this.showEdges()
 			} catch (error) {
 				logger.error('ViewerComponent', 'Failed to fit camera to model', error)
 			}
@@ -2065,7 +2072,7 @@ export default {
 
 		/**
 		 * Put the camera where a view link says, the first time this page shows a model
-		 * (utils/viewLink.js), show its variant, hide the parts it hides and draw a design
+		 * (utils/viewLink.js), show its variant and its edges, hide the parts it hides and draw a design
 		 * with its settings. This viewer has
 		 * no shading modes, cut or exploded view, so these are all of a link it applies; and it draws in perspective only, so an orthographic link's zoom is left
 		 * out. The link holds the camera relative to the
@@ -2077,6 +2084,7 @@ export default {
 		 */
 		applyLinkedView(box) {
 			const view = takeViewFromUrl()
+			this.linkEdges = view?.edges ?? null
 			if (!view || !this.linkModel) return
 			if (view.variant !== undefined) this.selectVariant(view.variant)
 			if (view.design) {
@@ -2084,6 +2092,15 @@ export default {
 			}
 			if (view.parts) this.applyLinkedParts(view.parts)
 			this.applyLinkedCamera(view, box)
+		},
+
+		/**
+		 * Draw the model's edges where the link says, or else for a CAD file, unless this
+		 * browser's user turned them off for those in the full viewer; there is no switch here.
+		 */
+		showEdges() {
+			const shown = this.linkEdges ?? (edgesKind(this.effectiveFilename) === 'cad' && readEdgesChoice().cad)
+			this.modelEdges.show(this.scene, shown ? [this.linkModel] : [])
 		},
 
 		/**
@@ -2197,6 +2214,7 @@ export default {
 				this.showWhole()
 			}
 			this.computeModelStats()
+			this.showEdges()
 		},
 
 		/** Save the design, drawn as it is now, as an STL. */
@@ -2229,6 +2247,9 @@ export default {
 			if (!this.camera || !this.controls) return
 			const view = { camera: cameraFromScene(this.camera, this.controls, this.linkModel) }
 			if (this.linkParts) view.parts = this.linkParts
+			if (this.linkEdges !== null) {
+				view.edges = this.linkEdges
+			}
 			if (Number.isInteger(this.variants?.shown)) view.variant = this.variants.shown
 			const design = this.designControls.changes()
 			if (design) view.design = design
@@ -2342,6 +2363,7 @@ export default {
 		 */
 		cleanup() {
 			logger.info('ViewerComponent', 'Starting cleanup for model', { filename: this.filename })
+			this.modelEdges.clear()
 			this.dropSplatHost()
 
 			// Dispose of geometries, materials, and textures; a splat's splats are Spark's

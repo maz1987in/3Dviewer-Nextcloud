@@ -256,6 +256,10 @@
 									:label="t('threedviewer', 'Wireframe')"
 									v-bind="unavailable('shading')"
 									@toggle="off('shading') || emit('toggle-wireframe')" />
+								<ToggleSwitchRow :checked="edges"
+									:label="t('threedviewer', 'Edges')"
+									v-bind="unavailable('shading')"
+									@toggle="off('shading') || emit('toggleEdges')" />
 								<!-- Render mode: inspection shading in place of the model's materials -->
 								<div class="tool-group">
 									<!-- A heading for the group, not a <label>: there is no one control it names -->
@@ -979,6 +983,7 @@ export default {
 		grid: { type: Boolean, default: true },
 		axes: { type: Boolean, default: true },
 		wireframe: { type: Boolean, default: false },
+		edges: { type: Boolean, default: false },
 
 		// Tool states
 		measurementMode: { type: Boolean, default: false },
@@ -1112,6 +1117,7 @@ export default {
 		'toggle-grid',
 		'toggle-axes',
 		'toggle-wireframe',
+		'toggleEdges',
 		'toggle-measurement',
 		'toggle-annotation',
 		'toggle-comparison',

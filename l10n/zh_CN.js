@@ -1311,6 +1311,9 @@ OC.L10N.register(
     "Apply the theme from these settings" : "使用此设置中的主题",
     "In this browser, the full 3D Viewer uses another theme, chosen in its tools: {theme}." : "在此浏览器中，完整的 3D Viewer 使用在其工具中选择的另一个主题：{theme}。",
     "Only Rhino (.3dm) models have shadows. Without them, large ones draw faster." : "只有 Rhino（.3dm）模型有阴影。不显示阴影时，大型模型绘制得更快。",
-    "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer." : "从“文件”打开的预览会使用您的主题、视野、纹理质量、缩放和平移速度、平滑移动和光照设置。栅格、相机控制器、自动旋转及其他查看设置仅在完整的 3D Viewer 中生效。"
+    "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer." : "从“文件”打开的预览会使用您的主题、视野、纹理质量、缩放和平移速度、平滑移动和光照设置。栅格、相机控制器、自动旋转及其他查看设置仅在完整的 3D Viewer 中生效。",
+    "Edges" : "边线",
+    "Draw the outlines of each part over its shading. CAD files (STEP, IGES, BREP and FreeCAD) open with them." : "在着色之上绘制每个零件的轮廓线。CAD 文件（STEP、IGES、BREP 和 FreeCAD）打开时会显示轮廓线。",
+    "This model is too large for its edges to be drawn." : "此模型过大，无法绘制其边线。"
 },
 "nplurals=1; plural=0;");
