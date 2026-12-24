@@ -1728,8 +1728,9 @@ export default {
 			const [, main] = viewerLights
 			main.castShadow = castShadow
 			main.shadow.mapSize.set(shadowMapSize, shadowMapSize)
-			// Without it a surface shades itself in moiré rings
-			main.shadow.normalBias = 0.05
+			// Without it a surface shades itself in moiré rings. Not a normalBias, which puts a
+			// surface that faces away, as many of Rhino's do, wholly in its own shadow.
+			main.shadow.bias = -0.0001
 			scene.value.add(...viewerLights)
 		}
 

@@ -101,37 +101,51 @@ test('a white cube is white and keeps its form in every lighting preset', async 
 	expect(new Set(looks).size).toBe(looks.length)
 })
 
-test('a Rhino model\'s surface does not shade itself in rings', async ({ page }) => {
-	const body = fs.readFileSync(path.join(PROJECT_ROOT, 'tests', 'fixtures', 'shapes.3dm'))
-	await openViewer(page, server.url, { id: 9602, name: 'shapes.3dm', body }, { user: 'alice', openPanel: false })
-	await hideLines(page)
-	// The sheet hides nothing of itself from the main light, so its shadow changes nothing
-	const changed = await page.evaluate(async () => {
-		const viewer = (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer
-		const { renderer, scene, camera } = viewer
-		const main = scene.children.find((child: any) => child.isDirectionalLight)
-		const grab = () => {
-			renderer.render(scene, camera.camera.value)
-			const { width, height } = renderer.domElement
-			const copy = document.createElement('canvas')
-			copy.width = width
-			copy.height = height
-			const context = copy.getContext('2d')!
-			context.drawImage(renderer.domElement, 0, 0)
-			return context.getImageData(0, 0, width, height).data
-		}
-		const shaded = grab()
-		main.castShadow = false
-		const plain = grab()
-		let model = 0
-		let differ = 0
-		for (let i = 0; i < plain.length; i += 4) {
-			if (plain[i + 3] !== 255 || plain[i] === plain[0]) continue
-			model++
-			if (Math.abs(plain[i] - shaded[i]) > 6) differ++
-		}
-		return { model, share: differ / model }
+// Rhino surfaces often face away from the viewer, and are drawn on both sides
+for (const facing of ['towards', 'away from']) {
+	test(`a Rhino surface that faces ${facing} the viewer does not shade itself`, async ({ page }) => {
+		const body = fs.readFileSync(path.join(PROJECT_ROOT, 'tests', 'fixtures', 'shapes.3dm'))
+		await openViewer(page, server.url, { id: 9602, name: 'shapes.3dm', body }, { user: 'alice', openPanel: false })
+		await hideLines(page)
+		// The sheet hides nothing of itself from the main light, so its shadow changes nothing
+		const changed = await page.evaluate(async (turnOver) => {
+			const viewer = (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer
+			const { renderer, scene, camera } = viewer
+			const main = scene.children.find((child: any) => child.isDirectionalLight)
+			const grab = () => {
+				renderer.render(scene, camera.camera.value)
+				const { width, height } = renderer.domElement
+				const copy = document.createElement('canvas')
+				copy.width = width
+				copy.height = height
+				const context = copy.getContext('2d')!
+				context.drawImage(renderer.domElement, 0, 0)
+				return context.getImageData(0, 0, width, height).data
+			}
+			let turned = 0
+			scene.traverse((object: any) => {
+				if (!turnOver || !object.isMesh || !object.receiveShadow) return
+				const { index, attributes: { normal } } = object.geometry
+				index.array.reverse()
+				index.needsUpdate = true
+				for (let i = 0; i < normal.array.length; i++) normal.array[i] *= -1
+				normal.needsUpdate = true
+				turned++
+			})
+			const shaded = grab()
+			main.castShadow = false
+			const plain = grab()
+			let model = 0
+			let differ = 0
+			for (let i = 0; i < plain.length; i += 4) {
+				if (plain[i + 3] !== 255 || plain[i] === plain[0]) continue
+				model++
+				if (Math.abs(plain[i] - shaded[i]) > 6) differ++
+			}
+			return { turned, model, share: differ / model }
+		}, facing === 'away from')
+		expect(changed.turned > 0).toBe(facing === 'away from')
+		expect(changed.model).toBeGreaterThan(1000)
+		expect(changed.share).toBeLessThan(0.02)
 	})
-	expect(changed.model).toBeGreaterThan(1000)
-	expect(changed.share).toBeLessThan(0.02)
-})
+}

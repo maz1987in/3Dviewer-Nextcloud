@@ -78,6 +78,7 @@ number chosen to make up for the dark from one chosen for its look.
 
 - Edges drawn over the shading.
 - Shadows. Only Rhino models have them. They get a bias, or the stronger light shows the moiré
-  rings of a surface that shades itself.
+  rings of a surface that shades itself. It is one of depth, not along the normal: Rhino
+  surfaces often face away from the viewer, and that would put them in their own shadow.
 - Thumbnails, and the light of View in AR, which has lights of its own.
 - Drawings, point clouds, splats and G-code, which are not lit.
