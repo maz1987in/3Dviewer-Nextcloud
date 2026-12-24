@@ -1442,7 +1442,8 @@
     "Apply the theme from these settings": "Usar el tema de estos ajustes",
     "In this browser, the full 3D Viewer uses another theme, chosen in its tools: {theme}.": "En este navegador, el 3D Viewer completo usa otro tema, elegido en sus herramientas: {theme}.",
     "Only Rhino (.3dm) models have shadows. Without them, large ones draw faster.": "Solo los modelos de Rhino (.3dm) tienen sombras. Sin ellas, los modelos grandes se dibujan más rápido.",
-    "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer.": "La vista previa que se abre desde Archivos usa su tema, campo de visión, calidad de texturas, velocidad de zoom y de desplazamiento, movimiento suave e iluminación. La cuadrícula, el controlador de cámara, la rotación automática y los demás ajustes de visualización solo se aplican en el 3D Viewer completo."
+    "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer.": "La vista previa que se abre desde Archivos usa su tema, campo de visión, calidad de texturas, velocidad de zoom y de desplazamiento, movimiento suave e iluminación. La cuadrícula, el controlador de cámara, la rotación automática y los demás ajustes de visualización solo se aplican en el 3D Viewer completo.",
+    "Points snap to corners and edges. Hold Shift to place a point freely.": "Los puntos se ajustan a las esquinas y los bordes. Mantenga pulsada la tecla Mayús para colocar un punto libremente."
   },
   "pluralForm": "nplurals=2; plural=(n != 1);"
 }

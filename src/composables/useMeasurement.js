@@ -10,6 +10,7 @@ import {
 	isHelperMesh,
 	isDrawingLine,
 	raycastIntersection,
+	snapToSurface,
 	updateTextMesh,
 } from '../utils/modelScaleUtils.js'
 import { displayLengthFactor } from '../utils/sourceUnits.js'
@@ -18,6 +19,7 @@ import { unitName, unitText } from '../utils/shownNames.js'
 import { applyMarkerLook } from '../utils/noteReview.js'
 import { createPointFollowers } from '../utils/pointFollowers.js'
 import { labelLimit, lineLimit, pointLimit } from '../utils/markerScale.js'
+import { createSnapMarker } from '../utils/snapMarker.js'
 
 // Unit conversion factors from config
 const UNIT_SCALES = VIEWER_CONFIG.measurement.unitScales
@@ -124,6 +126,8 @@ export function useMeasurement() {
 	const measurementGroup = shallowRef(null)
 	const pendingPointMeshes = [] // markers for points not yet part of a measurement
 	const measurementObjects = new Map() // measurement id -> { points, lines, text }
+	// What a click would pick, marked under the pointer before it is made
+	const snapMarker = createSnapMarker(() => measurementGroup.value)
 
 	let noteHooks = {}
 	const setNoteHooks = (hooks) => { noteHooks = hooks || {} }
@@ -284,6 +288,7 @@ export function useMeasurement() {
 		isActive.value = !isActive.value
 		if (!isActive.value) {
 			clearCurrentMeasurement()
+			snapMarker.hide()
 		}
 	}
 
@@ -418,8 +423,24 @@ export function useMeasurement() {
 		}))
 	}
 
-	// Handle mouse click for point selection
-	const handleClick = (event, camera) => {
+	/*
+	 * The model, and nothing else the viewer put in the scene. Filtering only by
+	 * name and visibility let the click land on TransformControls' picker — an
+	 * invisible material on a visible object, sized so a drag cannot run off it —
+	 * so a point clicked on the model was placed on a plane in front of it and the
+	 * marker floated clear of the surface.
+	 */
+	const isMeasurable = (mesh) => (mesh.isMesh || mesh.isPoints || isDrawingLine(mesh)) && mesh.visible && !isHelperMesh(mesh)
+
+	/**
+	 * Handle mouse click for point selection: the corner or edge near it, unless Shift asks
+	 * for the point itself.
+	 *
+	 * @param {MouseEvent} event - the click
+	 * @param {THREE.Camera} camera - what the model is seen through
+	 * @param {boolean} [touch] - whether a finger made the click, which reaches further
+	 */
+	const handleClick = (event, camera, touch = false) => {
 		if (!isActive.value) {
 			return
 		}
@@ -429,16 +450,9 @@ export function useMeasurement() {
 		}
 
 		try {
-			// Use shared raycasting utility with custom filter
-			/*
-			 * The model, and nothing else the viewer put in the scene. Filtering only by
-			 * name and visibility let the click land on TransformControls' picker — an
-			 * invisible material on a visible object, sized so a drag cannot run off it —
-			 * so a point clicked on the model was placed on a plane in front of it and the
-			 * marker floated clear of the surface.
-			 */
-			const point = raycastIntersection(event, camera, sceneRef.value, {
-				filterMesh: (mesh) => (mesh.isMesh || mesh.isPoints || isDrawingLine(mesh)) && mesh.visible && !isHelperMesh(mesh),
+			const snapped = event.shiftKey ? null : snapToSurface(event, camera, sceneRef.value, { filterMesh: isMeasurable, touch })
+			const point = snapped?.point ?? raycastIntersection(event, camera, sceneRef.value, {
+				filterMesh: isMeasurable,
 				recursive: true,
 			})
 
@@ -548,6 +562,25 @@ export function useMeasurement() {
 		const min = modelMaxDim * ((basePercent * minFactor) / 100)
 		const max = modelMaxDim * ((basePercent * maxFactor) / 100)
 		return Math.min(Math.max(target, min), max)
+	}
+
+	/**
+	 * Mark the corner or edge a click here would pick, or nothing when it would pick the
+	 * point itself.
+	 *
+	 * @param {MouseEvent} event - the pointer, over the canvas
+	 * @param {THREE.Camera} camera - what the model is seen through
+	 */
+	const previewSnap = (event, camera) => {
+		const snapped = isActive.value && sceneRef.value && !event.shiftKey
+			? snapToSurface(event, camera, sceneRef.value, { filterMesh: isMeasurable })
+			: null
+		if (snapped) {
+			// Larger than a point: it is there only while the pointer is
+			snapMarker.show(snapped, () => markerSize(MEASUREMENT_SIZING.pointSizePercent, 1.5, 0.666, 2) * 4)
+		} else {
+			snapMarker.hide()
+		}
 	}
 
 	// Create visual indicator for a point
@@ -799,6 +832,7 @@ export function useMeasurement() {
 		measurementObjects.forEach(({ points: p, lines, text }) => [...p, ...lines, text].forEach(disposeObject))
 		measurementObjects.clear()
 		pendingPointMeshes.splice(0).forEach(disposeObject)
+		snapMarker.hide()
 
 		// Anything else left in the group
 		if (measurementGroup.value) {
@@ -870,6 +904,8 @@ export function useMeasurement() {
 		updateVisualScale,
 		toggleMeasurement,
 		handleClick,
+		previewSnap,
+		clearSnapPreview: snapMarker.hide,
 		setNoteHooks,
 		setMarkerLook,
 		addMeasurementPoint,

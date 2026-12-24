@@ -751,7 +751,11 @@
 					@click="notePlacementHeld = false">
 					{{ t('threedviewer', 'Add measurements') }}
 				</button>
-				<p v-else class="canvas-panel-hint">
+				<!-- As a tip: a line more here covers more of the model. A drawing and a scan pick
+					what was drawn or scanned, with nothing to hold -->
+				<p v-else
+					class="canvas-panel-hint"
+					:title="isSurfaceModel ? t('threedviewer', 'Points snap to corners and edges. Hold Shift to place a point freely.') : null">
 					{{ measurementMode === 'angle'
 						? t('threedviewer', 'Click three points on the model; the second is the corner.')
 						: t('threedviewer', 'Click two points on the model to measure.') }}
@@ -1094,6 +1098,7 @@ import { createNotesApi } from '../utils/notesApi.js'
 import { guardUnsavedNotes } from '../utils/unsavedNotesGuard.js'
 import { createCanvasPress } from '../utils/canvasPress.js'
 import { readyMarkers } from '../utils/markerScale.js'
+import { createSnapHover } from '../utils/snapHover.js'
 import { deletionQuestion } from '../utils/noteDeletion.js'
 import { createFileSettingsApi } from '../utils/fileSettingsApi.js'
 import { useDownloadAllowed } from '../composables/useDownloadAllowed.js'
@@ -2695,6 +2700,8 @@ export default {
 		}
 
 		const canvasPress = createCanvasPress()
+		// Marks the corner or edge a click would measure from
+		let snapHover = null
 
 		// eslint-disable-next-line no-unused-vars -- Kept for potential future use (event listener setup logic)
 		const setupEventListeners = () => {
@@ -2719,6 +2726,12 @@ export default {
 				renderer.value.domElement.addEventListener('click', onCanvasClick)
 				renderer.value.domElement.addEventListener('pointerdown', onCanvasPointerDown)
 				renderer.value.domElement.addEventListener('pointermove', canvasPress.move)
+				snapHover = createSnapHover({
+					canvas: renderer.value.domElement,
+					preview: (event) => measurement.previewSnap(event, camera.camera.value),
+					clear: measurement.clearSnapPreview,
+					blocked: () => !measurement.isActive.value || noteFocus.placementHeld.value || isPickingMesh.value,
+				})
 			}
 		}
 
@@ -6156,6 +6169,7 @@ export default {
 				renderer.value.domElement.removeEventListener('pointerdown', onCanvasPointerDown)
 				renderer.value.domElement.removeEventListener('pointermove', canvasPress.move)
 			}
+			snapHover?.dispose()
 
 			metalReflections?.dispose()
 			if (renderer.value) {

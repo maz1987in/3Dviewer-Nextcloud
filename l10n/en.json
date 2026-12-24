@@ -1442,6 +1442,7 @@
     "Apply the theme from these settings": "Apply the theme from these settings",
     "In this browser, the full 3D Viewer uses another theme, chosen in its tools: {theme}.": "In this browser, the full 3D Viewer uses another theme, chosen in its tools: {theme}.",
     "Only Rhino (.3dm) models have shadows. Without them, large ones draw faster.": "Only Rhino (.3dm) models have shadows. Without them, large ones draw faster.",
-    "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer.": "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer."
+    "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer.": "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer.",
+    "Points snap to corners and edges. Hold Shift to place a point freely.": "Points snap to corners and edges. Hold Shift to place a point freely."
   }
 }

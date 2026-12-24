@@ -8,6 +8,7 @@ import { logError } from './error-handler.js'
 import { MARKER_COLORS } from '../config/viewer-config.js'
 import { cutPlanes, keptByCut } from './cutPlanes.js'
 import { curvesOf } from '../drawings/curveCentres.js'
+import { MOUSE_REACH, TOUCH_REACH, snapOnSurfaces } from './surfaceSnap.js'
 
 /**
  * True if an object is viewer furniture — a gizmo, a picker, a helper, or one of the
@@ -807,6 +808,36 @@ export function raycastIntersection(event, camera, scene, options = {}) {
 		return null
 	}
 	return hitPoint(hit)
+}
+
+/**
+ * The corner or edge of a surface, or the marked centre, that a click near it means
+ * (surfaceSnap.js). Not on a drawing, whose lines are what is picked there.
+ *
+ * @param {MouseEvent} event - Mouse event over the canvas
+ * @param {THREE.Camera} camera - The camera it is seen through
+ * @param {THREE.Scene} scene - The scene
+ * @param {object} options - Options
+ * @param {function(THREE.Object3D): boolean} options.filterMesh - What may be picked, as for `raycastHit`
+ * @param {boolean} [options.touch] - Whether a finger made the click
+ * @param {THREE.Vector3[]} [options.centres] - Points marked over the model, reached as corners are
+ * @return {?{point: THREE.Vector3, kind: 'corner'|'edge'|'centre'}} What it means; null when
+ *   nothing is near
+ */
+export function snapToSurface(event, camera, scene, { filterMesh, touch = false, centres = [] }) {
+	try {
+		const objects = getCachedIntersectableObjects(scene, filterMesh, `${scene.id || 'default'}_${filterMesh.toString().slice(0, 50)}`)
+		if (objects.some(isDrawingLine)) {
+			return null
+		}
+		const { left, top, width, height } = event.target.getBoundingClientRect()
+		const pointer = new THREE.Vector2((event.clientX - left) / width * 2 - 1, 1 - (event.clientY - top) / height * 2)
+		const meshes = objects.filter((object) => object.isMesh && isDrawn(object))
+		return snapOnSurfaces(meshes, { camera, pointer, width, height }, { reach: touch ? TOUCH_REACH : MOUSE_REACH, centres })
+	} catch (error) {
+		logError('modelScaleUtils', 'Failed to find a corner or edge', error)
+		return null
+	}
 }
 
 /**

@@ -1311,6 +1311,7 @@ OC.L10N.register(
     "Apply the theme from these settings" : "この設定のテーマを使用",
     "In this browser, the full 3D Viewer uses another theme, chosen in its tools: {theme}." : "このブラウザーでは、フル機能の3D Viewerは、そのツールで選択された別のテーマを使用しています：{theme}",
     "Only Rhino (.3dm) models have shadows. Without them, large ones draw faster." : "影が付くのはRhino（.3dm）モデルだけです。影をなくすと、大きなモデルの描画が速くなります。",
-    "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer." : "「ファイル」から開くプレビューには、テーマ、視野角、テクスチャの品質、ズームとパンの速度、スムーズな移動、ライティングの設定が使われます。グリッド、カメラコントローラー、自動回転、その他の表示設定は、フル機能の3D Viewerでのみ適用されます。"
+    "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer." : "「ファイル」から開くプレビューには、テーマ、視野角、テクスチャの品質、ズームとパンの速度、スムーズな移動、ライティングの設定が使われます。グリッド、カメラコントローラー、自動回転、その他の表示設定は、フル機能の3D Viewerでのみ適用されます。",
+    "Points snap to corners and edges. Hold Shift to place a point freely." : "点は角や辺に吸着します。Shift キーを押したままにすると、自由な位置に点を置けます。"
 },
 "nplurals=1; plural=0;");
