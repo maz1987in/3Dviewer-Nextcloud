@@ -44,7 +44,7 @@ export function framePair(camera, box) {
  * surfaces apart less well.
  *
  * @param {Array<?THREE.Camera>} cameras - The viewer's, with and without perspective
- * @return {Function} Puts them back
+ * @return {function(): void} Puts them back
  */
 export function rememberClipping(cameras) {
 	const ranges = cameras.filter(Boolean).map((camera) => ({ camera, near: camera.near, far: camera.far }))
