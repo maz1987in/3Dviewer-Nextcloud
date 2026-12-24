@@ -14,10 +14,10 @@
  *      file `name`; `statsOnly` measures it and draws nothing, which needs no WebGL
  * Out: { ok: true, blob, stats? } (no blob for `statsOnly`; `stats` is null when the model
  *      could not be measured) or { ok: false, error, stage, empty?, refused?, tooLarge?,
- *      unreadable? }, where `stage` is 'load' when the loader could not read the model and
+ *      unreadable?, missingFiles? }, where `stage` is 'load' when the loader could not read the model and
  *      'render' when drawing it failed; `tooLarge` when its XML was longer than the parser
  *      takes or the browser ran out of room for it; `unreadable` when its loader found it
- *      damaged or of a kind it does not read
+ *      damaged or of a kind it does not read; `missingFiles` names the files it lacks
  *
  * The job loads nothing but the files it was handed, its own data: and blob: URLs and the
  * app's decoder assets (see workerResources.js). A model that names anything else fails
@@ -234,6 +234,8 @@ self.onmessage = async ({ data }) => {
 			message.empty = true
 		} else if (type === ERROR_TYPES.PARSING || type === ERROR_TYPES.FORMAT) {
 			message.unreadable = true
+		} else if (error?.missingFiles?.length > 0) {
+			message.missingFiles = error.missingFiles
 		}
 		self.postMessage(message)
 	}

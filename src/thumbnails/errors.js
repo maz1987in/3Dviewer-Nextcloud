@@ -112,6 +112,26 @@ export class ThumbnailUnreadableError extends Error {
 }
 
 /**
+ * Thrown when a model turned out, on loading it, to name files that are not there: which
+ * files an OpenSCAD design lacks, only drawing it tells. The file is skipped for a while,
+ * as one whose companions were not found before (backgroundLoad.js), and like that says
+ * nothing about the browser.
+ */
+export class ThumbnailIncompleteError extends Error {
+
+	/**
+	 * @param {string} message - What the loader said
+	 * @param {string[]} missingFiles - The files that are not there, as the model names them
+	 */
+	constructor(message, missingFiles) {
+		super(message)
+		this.name = 'ThumbnailIncompleteError'
+		this.missingFiles = missingFiles
+	}
+
+}
+
+/**
  * Thrown when a background download would go past what is left of the folder-visit
  * budget. The visit stops there; the file is not skipped.
  */

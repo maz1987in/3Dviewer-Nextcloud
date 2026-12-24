@@ -42,7 +42,15 @@ it('draws it again with other settings, without asking for them again', async ()
 it('says what is missing, and makes no thumbnail without it', async () => {
 	mockRun.mockResolvedValue(drawn({ missing: ['gone.stl'] }))
 	expect((await load()).missingFiles).toEqual(['gone.stl'])
-	await expect(load({ thumbnail: true })).rejects.toThrow('gone.stl')
+	await expect(load({ thumbnail: true })).rejects.toMatchObject({ message: 'Missing files: gone.stl', missingFiles: ['gone.stl'] })
+})
+
+it.each(['empty', 'design'])('a thumbnail that fails for a file that is missing says which, not that it is the design (%s)', async (kind) => {
+	// What the design draws is in the missing file, or an assert() stops it without
+	mockRun.mockRejectedValue(Object.assign(new Error('Nothing to draw'), { kind, missing: ['parts/part.scad'] }))
+
+	await expect(load({ thumbnail: true })).rejects.toMatchObject({ missingFiles: ['parts/part.scad'] })
+	expect(isModelError(await load().catch((error) => error))).toBe(true)
 })
 
 it.each([

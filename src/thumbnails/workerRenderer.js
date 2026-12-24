@@ -16,9 +16,9 @@
 
 import { generateFilePath } from '@nextcloud/router'
 import { createThumbnailWorker } from './createThumbnailWorker.js'
-import { EmptyModelError, ThumbnailEnvironmentError, ThumbnailRefusedError, ThumbnailTimeoutError, ThumbnailTooLargeError, ThumbnailUnreadableError } from './errors.js'
+import { EmptyModelError, ThumbnailEnvironmentError, ThumbnailIncompleteError, ThumbnailRefusedError, ThumbnailTimeoutError, ThumbnailTooLargeError, ThumbnailUnreadableError } from './errors.js'
 
-export { ThumbnailEnvironmentError, ThumbnailRefusedError, ThumbnailTimeoutError, ThumbnailTooLargeError, ThumbnailUnreadableError }
+export { ThumbnailEnvironmentError, ThumbnailIncompleteError, ThumbnailRefusedError, ThumbnailTimeoutError, ThumbnailTooLargeError, ThumbnailUnreadableError }
 export { AMBIGUOUS_FORMATS, canRenderInBackground, isThumbnailFormat } from './formats.js'
 
 /**
@@ -56,6 +56,7 @@ function abortError() {
  *   message that could not be read, or could not render (WebGL); not the file's fault
  * @throws {ThumbnailTooLargeError} When the model is more than the worker parses or has room for
  * @throws {ThumbnailUnreadableError} When its loader found the model damaged, or of a kind it does not read
+ * @throws {ThumbnailIncompleteError} When it names files that are not there
  * @throws {Error} When loading it failed and the loader did not say why
  */
 export function renderInWorker(job, options = {}) {
@@ -140,6 +141,8 @@ function runInWorker(job, { timeoutMs, signal } = {}, result) {
 				settle(reject, new ThumbnailTooLargeError(data.error || 'Model too large for a background thumbnail'))
 			} else if (data?.unreadable) {
 				settle(reject, new ThumbnailUnreadableError(data.error || 'The model could not be read'))
+			} else if (data?.missingFiles) {
+				settle(reject, new ThumbnailIncompleteError(data.error || 'Files the model names are missing', data.missingFiles))
 			} else if (data?.stage === 'render' || data?.stage === 'environment') {
 				// The model loaded and drawing it failed (WebGL in this browser), or a loader
 				// chunk could not be fetched: either way not the file's fault

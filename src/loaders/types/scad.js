@@ -34,6 +34,17 @@ function worded(error) {
 }
 
 /**
+ * A thumbnail is not made without a file the design names: it would stay, without what is
+ * missing. The thumbnailer waits for the file, by its name.
+ *
+ * @param {string[]} missing - The files that were not found
+ * @return {Error}
+ */
+function lacks(missing) {
+	return Object.assign(new Error(`Missing files: ${missing.join(', ')}`), { missingFiles: missing })
+}
+
+/**
  * OpenSCAD designs (src/openscad/): programs that make a model, drawn by OpenSCAD itself.
  */
 class ScadLoader extends BaseLoader {
@@ -59,12 +70,7 @@ class ScadLoader extends BaseLoader {
 			],
 			parameters: null,
 		}
-		const result = await this.draw(design, {}, context)
-		if (context.thumbnail && result.missingFiles.length > 0) {
-			// The thumbnail would stay, without what is missing
-			throw new Error(`Missing files: ${result.missingFiles.join(', ')}`)
-		}
-		return result
+		return this.draw(design, {}, context)
 	}
 
 	/**
@@ -86,7 +92,10 @@ class ScadLoader extends BaseLoader {
 				describe: design.parameters === null && !context.thumbnail,
 			}, { signal: context.abortController?.signal, inline })
 		} catch (error) {
-			throw worded(error)
+			throw context.thumbnail && error?.missing?.length > 0 ? lacks(error.missing) : worded(error)
+		}
+		if (context.thumbnail && drawn.missing.length > 0) {
+			throw lacks(drawn.missing)
 		}
 		design.parameters ??= readParameters(drawn.parameters)
 

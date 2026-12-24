@@ -17,7 +17,8 @@
  * model the loader cannot parse, a model that names a URL outside the files it was handed
  * (refused by the worker), or a model that with its companions needs more than a whole
  * folder budget. A companion the model declares that cannot be found skips it for a while
- * only: the folder may be one that files are still being uploaded to.
+ * only: the folder may be one that files are still being uploaded to. For an OpenSCAD
+ * design it is the worker that finds this out.
  * Failures of the browser or the network (no WebGL in a worker, a worker that will not
  * start or crashes, a network error or a 5xx) never skip a file. A one-time capability
  * probe before the first download, and a breaker after BREAKER_LIMIT failures of that
@@ -41,6 +42,7 @@ import {
 	EmptyModelError,
 	ThumbnailBudgetError,
 	ThumbnailEnvironmentError,
+	ThumbnailIncompleteError,
 	ThumbnailRefusedError,
 	ThumbnailTimeoutError,
 	ThumbnailTooLargeError,
@@ -197,9 +199,11 @@ export function createBackgroundQueue(deps) {
 	 * @property {number[]} pending - Ids waiting to be processed, in order
 	 * @property {Map<number, ThumbnailStatus>} statuses - Status by id, as last fetched
 	 * @property {Map<number, number>} askedAt - When each status was asked for
-	 * @property {Map<number, {etag: string, lacks: string, tries: number}>} incomplete - Models
-	 *   skipped for a companion that was not there: the version, the companion's name, and how
-	 *   often it has been looked for
+	 * @property {Map<number, {etag: string, lacks: Set<string>, tries: number}>} incomplete - Models
+	 *   that lacked companions: the version, the names of those still not there, and how often
+	 *   they have been looked for
+	 * @property {Set<string>} arrived - Names of the files that arrived since the model being
+	 *   processed was taken up
 	 * @property {number} budget - Bytes this visit may still download
 	 * @property {boolean} ended - No more work will be done for this visit
 	 * @property {boolean} running - A loop is working on this visit
@@ -358,6 +362,30 @@ export function createBackgroundQueue(deps) {
 	}
 
 	/**
+	 * Skip a model that lacks companions it names, for a while: they may still be uploading,
+	 * and `filesChanged` has it tried again once they are there. If they have arrived since it
+	 * was taken up, it goes back in line instead.
+	 *
+	 * @param {Visit} v - The visit
+	 * @param {number} id - File id
+	 * @param {string} etag - Its version
+	 * @param {string[]} missing - The companions that were looked for and not found
+	 */
+	const setAside = (v, id, etag, missing) => {
+		const tries = (v.incomplete.get(id)?.tries ?? 0) + 1
+		const lacks = new Set(missing.map(nameKey).filter((name) => !v.arrived.has(name)))
+		v.incomplete.set(id, { etag, lacks, tries })
+		if (lacks.size === 0 && tries <= MAX_COMPANION_RETRIES) {
+			// A model replaced meanwhile is in line already, or about to be
+			if (v.statuses.get(id)?.etag === etag) {
+				v.pending.push(id)
+			}
+		} else {
+			skips.markSkipped(id, etag, { temporary: true })
+		}
+	}
+
+	/**
 	 * Decide, before anything is downloaded, whether a file gets a thumbnail now. A file
 	 * that does not fit what is left of the budget ends the visit: nothing more is
 	 * downloaded, and the file is not skipped. One larger than a whole folder budget can
@@ -394,6 +422,7 @@ export function createBackgroundQueue(deps) {
 	 */
 	async function processFile(v, id, status) {
 		const extension = extensionOf(status.name)
+		v.arrived.clear()
 		const timeoutMs = settings.timeoutSeconds * 1000
 		const deadline = now() + timeoutMs
 		const files = await download(v, id, status, extension, timeoutMs)
@@ -428,6 +457,11 @@ export function createBackgroundQueue(deps) {
 		} catch (error) {
 			if (!isCurrent(v)) {
 				// Aborted because the user left; not the file's fault
+				return
+			}
+			if (error instanceof ThumbnailIncompleteError) {
+				logger.info('backgroundQueue', 'The model names files that are not there', { fileId: id, missingFiles: error.missingFiles })
+				setAside(v, id, status.etag, error.missingFiles)
 				return
 			}
 			if (error instanceof ThumbnailTimeoutError) {
@@ -561,10 +595,8 @@ export function createBackgroundQueue(deps) {
 				// Still uploading, or gone; the viewer looks further for them and makes the
 				// first thumbnail
 				logger.info('backgroundQueue', 'Declared companions not found', { fileId: id, missingFiles })
-				skips.markSkipped(id, status.etag, { temporary: true })
 				// The first is the one that was looked for; the rest were not, once it was missing
-				const tries = (v.incomplete.get(id)?.tries ?? 0) + 1
-				v.incomplete.set(id, { etag: status.etag, lacks: nameKey(missingFiles[0]), tries })
+				setAside(v, id, status.etag, missingFiles.slice(0, 1))
 				return null
 			}
 			return { mainFile, dependencies }
@@ -722,6 +754,7 @@ export function createBackgroundQueue(deps) {
 					statuses: new Map(),
 					askedAt: new Map(),
 					incomplete: new Map(),
+					arrived: new Set(),
 					budget: settings.folderBudgetMB * BYTES_PER_MB,
 					ended: false,
 					running: false,
@@ -739,8 +772,8 @@ export function createBackgroundQueue(deps) {
 		 * that lists them gets them their thumbnail in the same visit. One being processed is
 		 * finished first; the server turns its upload down as stale.
 		 *
-		 * So is a model skipped because it lacked one of them: a folder's files arrive in any
-		 * order, and the model is often there before its textures.
+		 * So is a model skipped because it lacked some of them, once the last is there: a
+		 * folder's files arrive in any order, and the model is often there before its textures.
 		 *
 		 * @param {Map<number, string>} versions - The files' current ETags, by file id
 		 * @param {Set<string>} [names] - The files' names
@@ -750,11 +783,14 @@ export function createBackgroundQueue(deps) {
 				const status = visit?.statuses.get(id)
 				if (status && status.etag !== etag) {
 					forget(visit, id)
+					visit.incomplete.delete(id)
 				}
 			}
-			const arrived = new Set([...names].map(nameKey))
+			const arrived = [...names].map(nameKey)
+			arrived.forEach((name) => visit?.arrived.add(name))
 			for (const [id, { etag, lacks, tries }] of visit?.incomplete ?? []) {
-				if (arrived.has(lacks) && tries <= MAX_COMPANION_RETRIES) {
+				const found = arrived.filter((name) => lacks.delete(name))
+				if (found.length > 0 && lacks.size === 0 && tries <= MAX_COMPANION_RETRIES) {
 					skips.unmarkSkipped?.(id, etag)
 					forget(visit, id)
 				}

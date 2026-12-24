@@ -34,6 +34,14 @@ async function openFolder(page: Page, files: Record<number, ListedFile>) {
 		downloaded.push(id)
 		return route.fulfill({ contentType: 'application/octet-stream', body: files[id].body })
 	})
+	// How a companion is looked for, by its path
+	await page.route('**/apps/threedviewer/api/files/find*', (route) => {
+		const name = new URL(route.request().url()).searchParams.get('path')
+		const found = Object.entries(files).find(([, file]) => file.name === name)
+		return found
+			? route.fulfill({ json: { id: +found[0], name, size: found[1].body.length } })
+			: route.fulfill({ status: 404, json: {} })
+	})
 	await page.route('**/apps/threedviewer/api/thumbnail/*', (route) => {
 		const url = new URL(route.request().url())
 		uploaded.push(`${url.pathname.split('/').pop()}:${url.searchParams.get('etag')}`)
@@ -71,6 +79,36 @@ test('three files that hold no model in a row do not keep the next from its thum
 
 	await expect(picture(page, 4)).toBeVisible({ timeout: 40000 })
 	expect(downloaded).toEqual([1, 2, 3, 4])
+})
+
+test('three OpenSCAD designs in a row that include a file that is not there do not either', async ({ page }) => {
+	test.setTimeout(90000)
+	const { downloaded, uploaded } = await openFolder(page, {
+		1: { name: 'a.scad', etag: 'a', body: 'include <x1.scad>\ncube(5);' },
+		2: { name: 'b.scad', etag: 'b', body: 'use <x2.scad>\npart();' },
+		3: { name: 'c.scad', etag: 'c', body: 'include <x3.scad>\nassert(size > 1);\ncube(size);' },
+		4: { name: 'cube.stl', etag: 'd', body: stlCube(10) },
+	})
+
+	await expect(picture(page, 4)).toBeVisible({ timeout: 80000 })
+	expect(downloaded).toEqual([1, 2, 3, 4])
+	expect(uploaded).toEqual(['4:d'])
+	const skips = await page.evaluate(() => JSON.parse(localStorage.getItem('threedviewer:thumbnailSkips')!))
+	// Each for a while only, as the file may still be uploading
+	expect(Object.values(skips).map((skip: any) => skip.tries)).toEqual([1, 1, 1])
+})
+
+test('an OpenSCAD design gets its picture once the file it includes is uploaded', async ({ page }) => {
+	test.setTimeout(90000)
+	const files: Record<number, ListedFile> = { 1: { name: 'a.scad', etag: 'a', body: 'include <part.scad>\npart();' } }
+	const { uploaded } = await openFolder(page, files)
+	await page.waitForFunction(() => localStorage.getItem('threedviewer:thumbnailSkips') !== null, null, { timeout: 40000 })
+
+	files[2] = { name: 'part.scad', etag: 'p', body: 'module part() { cube([10, 20, 30]); }' }
+	await page.evaluate(() => (window as any)._nc_event_bus.emit('files:node:created', { fileid: 2, basename: 'part.scad', attributes: { etag: 'p' } }))
+
+	await expect(picture(page, 1)).toBeVisible({ timeout: 40000 })
+	expect(uploaded).toEqual(['1:a'])
 })
 
 test('a model replaced in the open folder gets the picture of its new version', async ({ page }) => {

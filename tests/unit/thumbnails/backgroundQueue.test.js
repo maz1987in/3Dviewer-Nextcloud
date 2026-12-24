@@ -3,6 +3,7 @@ import {
 	EmptyModelError,
 	ThumbnailBudgetError,
 	ThumbnailEnvironmentError,
+	ThumbnailIncompleteError,
 	ThumbnailRefusedError,
 	ThumbnailTimeoutError,
 	ThumbnailTooLargeError,
@@ -1248,6 +1249,76 @@ describe('createBackgroundQueue', () => {
 
 				expect(deps.load).toHaveBeenCalledTimes(4)
 				expect(deps.api.uploadThumbnail).not.toHaveBeenCalled()
+			})
+
+			describe('of an OpenSCAD design, which only drawing it tells', () => {
+				const lacking = (...names) => async () => {
+					throw new ThumbnailIncompleteError(`Missing files: ${names.join(', ')}`, names)
+				}
+
+				it('three in a row are skipped for a while, and the next model gets its thumbnail', async () => {
+					const { queue, deps } = setup({ statuses: { 1: status(1), 2: status(2), 3: status(3), 4: status(4) } })
+					deps.render
+						.mockImplementationOnce(lacking('x1.scad'))
+						.mockImplementationOnce(lacking('x2.scad'))
+						.mockImplementationOnce(lacking('x3.scad'))
+
+					queue.setFolder('/models', [1, 2, 3, 4], new Set())
+					await queue.idle()
+
+					expect(deps.skips.markSkipped.mock.calls).toEqual([1, 2, 3].map((id) => [id, `etag-${id}`, { temporary: true }]))
+					expect(deps.api.uploadThumbnail.mock.calls.map(([id]) => id)).toEqual([4])
+				})
+
+				it('it is tried again once all the files it lacked are there', async () => {
+					const { queue, deps } = setup({ statuses: { 1: status(1, { name: 'box.scad' }) } })
+					deps.render.mockImplementationOnce(lacking('lib/Part.scad', 'logo.svg'))
+					queue.setFolder('/models', [1], new Set())
+					await queue.idle()
+
+					queue.filesChanged(new Map([[8, 'e8']]), new Set(['part.scad']))
+					queue.setFolder('/models', [1], new Set())
+					await queue.idle()
+					expect(loadedIds(deps.load)).toEqual([1])
+
+					queue.filesChanged(new Map([[9, 'e9']]), new Set(['logo.svg']))
+					queue.setFolder('/models', [1], new Set())
+					await queue.idle()
+					expect(loadedIds(deps.load)).toEqual([1, 1])
+					expect(deps.api.uploadThumbnail).toHaveBeenCalledWith(1, 'etag-1', PNG)
+				})
+
+				it('a file that arrived while it was being drawn is not waited for again', async () => {
+					const { queue, deps } = setup({ statuses: { 1: status(1, { name: 'box.scad' }) } })
+					deps.render.mockImplementationOnce(async () => {
+						queue.filesChanged(new Map([[8, 'e8']]), new Set(['part.scad']))
+						queue.setFolder('/models', [1, 8], new Set())
+						return lacking('part.scad')()
+					})
+
+					queue.setFolder('/models', [1], new Set())
+					await queue.idle()
+
+					expect(loadedIds(deps.load)).toEqual([1, 1])
+					expect(deps.skips.markSkipped).not.toHaveBeenCalled()
+					expect(deps.api.uploadThumbnail).toHaveBeenCalledWith(1, 'etag-1', PNG)
+				})
+
+				it('a design replaced together with the file it lacked is drawn once more, not twice', async () => {
+					const { queue, deps, table } = setup({ statuses: { 1: status(1, { name: 'box.scad' }) } })
+					deps.render.mockImplementationOnce(async () => {
+						table.set(1, status(1, { name: 'box.scad', etag: 'new' }))
+						queue.filesChanged(new Map([[8, 'e8'], [1, 'new']]), new Set(['part.scad', 'box.scad']))
+						queue.setFolder('/models', [1, 8], new Set())
+						return lacking('part.scad')()
+					})
+
+					queue.setFolder('/models', [1], new Set())
+					await queue.idle()
+
+					expect(loadedIds(deps.load)).toEqual([1, 1])
+					expect(deps.api.uploadThumbnail.mock.calls).toEqual([[1, 'new', PNG]])
+				})
 			})
 		})
 

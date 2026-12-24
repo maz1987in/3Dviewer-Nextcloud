@@ -3,6 +3,7 @@ import {
 	measureInWorker,
 	renderInWorker,
 	ThumbnailEnvironmentError,
+	ThumbnailIncompleteError,
 	ThumbnailRefusedError,
 	ThumbnailTimeoutError,
 	ThumbnailTooLargeError,
@@ -237,6 +238,17 @@ describe('renderInWorker', () => {
 		expect(error.message).toMatch(/too large/)
 		// The file's size, not the browser: not an environment failure
 		expect(error).not.toBeInstanceOf(ThumbnailEnvironmentError)
+	})
+
+	it('a model that names files that are not there rejects with their names', async () => {
+		const promise = renderInWorker(job(), { timeoutMs: 30000 })
+		const [worker] = workers
+
+		worker.emit({ ok: false, error: 'Missing files: part.scad', stage: 'load', missingFiles: ['part.scad'] })
+
+		const error = await promise.catch(e => e)
+		expect(error).toBeInstanceOf(ThumbnailIncompleteError)
+		expect(error.missingFiles).toEqual(['part.scad'])
 	})
 
 	it('a failure while drawing, or a loader chunk that would not load, is the environment\'s', async () => {

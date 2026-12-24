@@ -70,6 +70,14 @@ describe('the worker\'s answer for a file that can\'t be drawn', () => {
 		load.mockRestore()
 	})
 
+	it('a design whose included files are not there says which', async () => {
+		const { default: ScadLoader } = await import('../../../src/loaders/types/scad.js')
+		const load = jest.spyOn(ScadLoader.prototype, 'loadModel').mockRejectedValueOnce(Object.assign(new Error('Missing files: part.scad'), { missingFiles: ['part.scad'] }))
+
+		expect(await answer('scad', 'include <part.scad>\npart();')).toMatchObject({ ok: false, missingFiles: ['part.scad'] })
+		load.mockRestore()
+	})
+
 	it('an error no loader worded stays a plain failure', async () => {
 		const { default: OffLoader } = await import('../../../src/loaders/types/off.js')
 		const load = jest.spyOn(OffLoader.prototype, 'loadModel').mockRejectedValueOnce(new Error('WebAssembly is blocked'))
