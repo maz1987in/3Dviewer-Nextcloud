@@ -1265,6 +1265,8 @@ OC.L10N.register(
     "Saving the set…" : "正在保存参数集…",
     "Saved as the set “{name}”." : "已另存为参数集“{name}”。",
     "The JSON file beside the design holds something else, so the set was not saved in it." : "设计旁边的 JSON 文件包含其他内容，因此未将参数集保存到其中。",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "无法保存参数集。请检查是否有足够空间以及是否可以更改此文件夹中的文件，然后重试。"
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "无法保存参数集。请检查是否有足够空间以及是否可以更改此文件夹中的文件，然后重试。",
+    "Parts of the model may be missing or wrong. OpenSCAD reported:" : "模型的某些部分可能缺失或有误。OpenSCAD 报告：",
+    "_OpenSCAD reported a problem with this design, so part of it may be missing or wrong: {problem}_::_OpenSCAD reported %n problems with this design, so parts of it may be missing or wrong. The first: {problem}_" : ["OpenSCAD 报告此设计有 %n 个问题，某些部分可能缺失或有误。第一个：{problem}"]
 },
 "nplurals=1; plural=0;");

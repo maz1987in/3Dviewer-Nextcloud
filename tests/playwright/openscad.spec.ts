@@ -25,6 +25,7 @@ const PLAIN: ViewerModel = { id: 9702, name: 'plain.scad', body: 'cube(10);' }
 const USES: ViewerModel = { id: 9703, name: 'uses.scad', body: 'use <parts/pin.scad>\ninclude <MCAD/units.scad>\npin(2*mm);\nimport("gone.stl");' }
 const FLAT: ViewerModel = { id: 9704, name: 'plate.scad', body: 'n = 2; // [1:5]\nsquare([40, 20]); translate([50, 0]) text(str(n));' }
 const BROKEN: ViewerModel = { id: 9705, name: 'broken.scad', body: 'cube(1);\ncube(;' }
+const FAULTY: ViewerModel = { id: 9706, name: 'faulty.scad', body: 'lid = true;\ncube(10);\nif (lid) rounded_lid(5);\ntranslate([20, 0, 0]) cube([10, 10, heigth]);' }
 
 const VISITOR: Viewer = { user: null, publicToken: 'scad', lite: true }
 
@@ -100,6 +101,24 @@ test('a setting the design refuses says why, and leaves the model', async ({ pag
 	await panel.getByRole('button', { name: 'Reset' }).click()
 	await expect(panel.getByRole('alert')).toBeEmpty()
 	expect((await stl(page)).extent).toEqual([20, 10, 5])
+})
+
+test('a design OpenSCAD drew without a part says so, until a setting puts it right', async ({ page }) => {
+	await openViewer(page, server.url, FAULTY, { user: 'alice' })
+	await expect(page.getByText(/^OpenSCAD reported 3 problems with this design.*rounded_lid/)).toBeVisible()
+	const problems = page.locator('#panel-section-customize').getByRole('listitem')
+	await expect(problems).toHaveText([
+		'Ignoring unknown module \'rounded_lid\' in file faulty.scad, line 3',
+		'Ignoring unknown variable "heigth" in file faulty.scad, line 4',
+		/^Unable to convert cube/,
+	])
+	await page.locator('#panel-section-customize').getByRole('checkbox', { name: 'lid' }).uncheck()
+	await drawn(page)
+	await expect(problems).toHaveCount(2)
+
+	await openViewer(page, server.url, FAULTY, VISITOR)
+	await page.getByRole('button', { name: 'Customize' }).click()
+	await expect(page.locator('#viewer-design-panel').getByRole('listitem')).toHaveCount(3)
 })
 
 test('a design without settings has none to show', async ({ page }) => {

@@ -120,6 +120,33 @@ const NOT_FOUND = /(?:Can't (?:find|open) (?:include file|library|import file|fi
 // not the design; others leave one shape out, or name a missing file, and the rest is right
 const STOPPED = /^ERROR: (?:Assertion|Recursion detected|Parser error|.*counter exceeded limit)/
 
+// What OpenSCAD reports of a shape it left out or could not read. Some of it changes nothing
+// in the model: a value given twice, the design's own camera, and a mesh it goes on to mend,
+// which has an error of its own when that fails
+const PROBLEM = /^(?:ERROR|WARNING): (.+)/
+const HARMLESS = /was assigned on line \d+ but was overwritten|^Viewall and autocenter|^PolySet -> Manifold conversion failed/
+/** Problems passed on, and the length of each: a loop can report thousands */
+const MAX_PROBLEMS = 20
+const MAX_PROBLEM_LENGTH = 300
+
+/**
+ * @param {string[]} log - What OpenSCAD said
+ * @return {string[]} The problems in it, each once, without the files it did not find
+ */
+function problemsIn(log) {
+	const found = new Set()
+	for (const line of log) {
+		const problem = NOT_FOUND.test(line) ? null : PROBLEM.exec(line)?.[1]
+		if (problem && !HARMLESS.test(problem)) {
+			found.add(problem.slice(0, MAX_PROBLEM_LENGTH))
+		}
+		if (found.size === MAX_PROBLEMS) {
+			break
+		}
+	}
+	return [...found]
+}
+
 /**
  * @param {object} job - What to draw
  * @param {string} job.name - The design's file name
@@ -130,7 +157,7 @@ const STOPPED = /^ERROR: (?:Assertion|Recursion detected|Parser error|.*counter 
  * @param {object} [job.assets] - What an earlier job downloaded, by name; this one's are added
  * @return {Promise<object>} `solid`, its triangles by colour (readOff), or `flat`, a flat
  *   design's outline as a DXF file; `missing`, the files it names that were not found;
- *   `parameters`, as OpenSCAD lists them; and `assets`
+ *   `problems`, what else OpenSCAD reported, in its words; `parameters`, as OpenSCAD lists them; and `assets`
  * @throws {ScadError}
  */
 export async function drawDesign({ name, files: given, settings = [], describe = false, assets = {} }) {
@@ -204,6 +231,7 @@ export async function drawDesign({ name, files: given, settings = [], describe =
 		solid: flat ? null : readOff(new TextDecoder().decode(drawn.output)),
 		flat: flat ? drawn.output : null,
 		missing,
+		problems: problemsIn(drawn.log).map(own),
 		parameters,
 		assets,
 	}

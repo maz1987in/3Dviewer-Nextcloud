@@ -1039,6 +1039,8 @@ import { useClippingPlane } from '../composables/useClippingPlane.js'
 import { applyCameraState } from '../utils/cameraUrlState.js'
 import { copyText } from '../utils/clipboard.js'
 import { useScadDesign } from '../composables/useScadDesign.js'
+import { reportOf } from '../openscad/designs.js'
+import { problemsToast } from '../openscad/problemsToast.js'
 import { showVariant, variantsOf } from '../utils/materialVariants.js'
 import { createMetalReflections } from '../utils/metalReflections.js'
 import { buildViewUrl, captureViewState, cameraToScene, isUsableCamera, takeViewFromUrl } from '../utils/viewLink.js'
@@ -2118,6 +2120,10 @@ export default {
 						})
 
 						warnings.push(missingFilesToast(missingFiles, missingTextures))
+					}
+					const problems = problemsToast(reportOf(modelRoot.value).problems)
+					if (problems) {
+						warnings.push(problems)
 					}
 					// Named, but more than the viewer fetches: not looked for, so not called missing
 					const skipped = skippedFilesToast(loadedModel.skippedFiles)

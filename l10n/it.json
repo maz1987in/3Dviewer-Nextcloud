@@ -1420,7 +1420,13 @@
     "Saving the set…": "Salvataggio del set in corso…",
     "Saved as the set “{name}”.": "Salvato come set «{name}».",
     "The JSON file beside the design holds something else, so the set was not saved in it.": "Il file JSON accanto al progetto contiene altro, quindi il set non è stato salvato al suo interno.",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again.": "Non è stato possibile salvare il set. Controlla di avere spazio e di poter modificare i file in questa cartella, poi riprova."
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again.": "Non è stato possibile salvare il set. Controlla di avere spazio e di poter modificare i file in questa cartella, poi riprova.",
+    "Parts of the model may be missing or wrong. OpenSCAD reported:": "Alcune parti del modello potrebbero mancare o essere sbagliate. OpenSCAD ha segnalato:",
+    "_OpenSCAD reported a problem with this design, so part of it may be missing or wrong: {problem}_::_OpenSCAD reported %n problems with this design, so parts of it may be missing or wrong. The first: {problem}_": [
+      "OpenSCAD ha segnalato un problema in questo progetto, quindi una parte potrebbe mancare o essere sbagliata: {problem}",
+      "OpenSCAD ha segnalato %n problemi in questo progetto, quindi alcune parti potrebbero mancare o essere sbagliate. Il primo: {problem}",
+      "OpenSCAD ha segnalato %n problemi in questo progetto, quindi alcune parti potrebbero mancare o essere sbagliate. Il primo: {problem}"
+    ]
   },
   "pluralForm": "nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;"
 }

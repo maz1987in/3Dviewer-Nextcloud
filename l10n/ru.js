@@ -1265,6 +1265,8 @@ OC.L10N.register(
     "Saving the set…" : "Сохранение набора…",
     "Saved as the set “{name}”." : "Сохранено как набор «{name}».",
     "The JSON file beside the design holds something else, so the set was not saved in it." : "JSON-файл рядом с моделью содержит другие данные, поэтому набор в нём не сохранён.",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "Не удалось сохранить набор. Проверьте, есть ли свободное место и можете ли вы изменять файлы в этой папке, затем повторите попытку."
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "Не удалось сохранить набор. Проверьте, есть ли свободное место и можете ли вы изменять файлы в этой папке, затем повторите попытку.",
+    "Parts of the model may be missing or wrong. OpenSCAD reported:" : "Части модели могут отсутствовать или быть неверными. OpenSCAD сообщил:",
+    "_OpenSCAD reported a problem with this design, so part of it may be missing or wrong: {problem}_::_OpenSCAD reported %n problems with this design, so parts of it may be missing or wrong. The first: {problem}_" : ["OpenSCAD сообщил о проблеме в этой модели, поэтому часть её может отсутствовать или быть неверной: {problem}","OpenSCAD сообщил о %n проблемах в этой модели, поэтому её части могут отсутствовать или быть неверными. Первая: {problem}","OpenSCAD сообщил о %n проблемах в этой модели, поэтому её части могут отсутствовать или быть неверными. Первая: {problem}","OpenSCAD сообщил о %n проблемах в этой модели, поэтому её части могут отсутствовать или быть неверными. Первая: {problem}"]
 },
 "nplurals=4; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : n%10==0 || (n%10>=5 && n%10<=9) || (n%100>=11 && n%100<=14)? 2 : 3);");

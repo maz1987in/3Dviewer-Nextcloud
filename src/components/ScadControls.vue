@@ -107,6 +107,19 @@
 		<p role="alert" class="scad-error">
 			{{ design.error }}
 		</p>
+		<!-- What OpenSCAD drew without, above the button that takes the model away -->
+		<div role="status">
+			<template v-if="design.problems.length > 0 && !design.error">
+				<p class="scad-status">
+					{{ t('threedviewer', 'Parts of the model may be missing or wrong. OpenSCAD reported:') }}
+				</p>
+				<ul class="scad-problems">
+					<li v-for="problem in design.problems" :key="problem">
+						{{ problem }}
+					</li>
+				</ul>
+			</template>
+		</div>
 		<form v-if="naming"
 			class="scad-naming"
 			@submit.prevent="save"
@@ -428,6 +441,15 @@ select.scad-field.scad-field {
 
 .scad-error {
 	color: var(--tdv-color-error);
+}
+
+.scad-problems {
+	margin: 4px 0 0;
+	padding-inline-start: 18px;
+	list-style: disc;
+	color: var(--tdv-color-text);
+	font-size: var(--tdv-font-size-label);
+	overflow-wrap: anywhere;
 }
 
 .scad-actions {

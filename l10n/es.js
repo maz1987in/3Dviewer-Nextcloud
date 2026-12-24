@@ -1265,6 +1265,8 @@ OC.L10N.register(
     "Saving the set…" : "Guardando el conjunto…",
     "Saved as the set “{name}”." : "Guardado como el conjunto «{name}».",
     "The JSON file beside the design holds something else, so the set was not saved in it." : "El archivo JSON junto al diseño contiene otra cosa, así que el conjunto no se guardó en él.",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "No se pudo guardar el conjunto. Compruebe que tiene espacio y puede cambiar archivos en esta carpeta, y vuelva a intentarlo."
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "No se pudo guardar el conjunto. Compruebe que tiene espacio y puede cambiar archivos en esta carpeta, y vuelva a intentarlo.",
+    "Parts of the model may be missing or wrong. OpenSCAD reported:" : "Puede que falten partes del modelo o que estén mal. OpenSCAD informó:",
+    "_OpenSCAD reported a problem with this design, so part of it may be missing or wrong: {problem}_::_OpenSCAD reported %n problems with this design, so parts of it may be missing or wrong. The first: {problem}_" : ["OpenSCAD informó de un problema en este diseño, así que puede que falte una parte o que esté mal: {problem}","OpenSCAD informó de %n problemas en este diseño, así que puede que falten partes o que estén mal. El primero: {problem}"]
 },
 "nplurals=2; plural=(n != 1);");

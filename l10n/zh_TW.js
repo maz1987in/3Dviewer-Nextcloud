@@ -1265,6 +1265,8 @@ OC.L10N.register(
     "Saving the set…" : "正在儲存參數集…",
     "Saved as the set “{name}”." : "已另存為參數集「{name}」。",
     "The JSON file beside the design holds something else, so the set was not saved in it." : "設計旁的 JSON 檔案包含其他內容，因此未將參數集儲存到其中。",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "無法儲存參數集。請確認您有足夠的空間且可以變更此資料夾中的檔案，然後再試一次。"
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "無法儲存參數集。請確認您有足夠的空間且可以變更此資料夾中的檔案，然後再試一次。",
+    "Parts of the model may be missing or wrong. OpenSCAD reported:" : "模型的某些部分可能遺漏或有誤。OpenSCAD 回報：",
+    "_OpenSCAD reported a problem with this design, so part of it may be missing or wrong: {problem}_::_OpenSCAD reported %n problems with this design, so parts of it may be missing or wrong. The first: {problem}_" : ["OpenSCAD 回報此設計有 %n 個問題，某些部分可能遺漏或有誤。第一個：{problem}"]
 },
 "nplurals=1; plural=0;");

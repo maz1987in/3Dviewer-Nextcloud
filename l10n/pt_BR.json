@@ -1420,7 +1420,13 @@
     "Saving the set…": "Salvando o conjunto…",
     "Saved as the set “{name}”.": "Salvo como o conjunto “{name}”.",
     "The JSON file beside the design holds something else, so the set was not saved in it.": "O arquivo JSON ao lado do projeto contém outra coisa, então o conjunto não foi salvo nele.",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again.": "Não foi possível salvar o conjunto. Verifique se você tem espaço e pode alterar arquivos nesta pasta e tente novamente."
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again.": "Não foi possível salvar o conjunto. Verifique se você tem espaço e pode alterar arquivos nesta pasta e tente novamente.",
+    "Parts of the model may be missing or wrong. OpenSCAD reported:": "Partes do modelo podem estar faltando ou erradas. O OpenSCAD informou:",
+    "_OpenSCAD reported a problem with this design, so part of it may be missing or wrong: {problem}_::_OpenSCAD reported %n problems with this design, so parts of it may be missing or wrong. The first: {problem}_": [
+      "O OpenSCAD informou um problema neste projeto, então uma parte pode estar faltando ou errada: {problem}",
+      "O OpenSCAD informou %n problemas neste projeto, então algumas partes podem estar faltando ou erradas. O primeiro: {problem}",
+      "O OpenSCAD informou %n problemas neste projeto, então algumas partes podem estar faltando ou erradas. O primeiro: {problem}"
+    ]
   },
   "pluralForm": "nplurals=3; plural=(n == 0 || n == 1) ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;"
 }

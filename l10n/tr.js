@@ -1265,6 +1265,8 @@ OC.L10N.register(
     "Saving the set…" : "Küme kaydediliyor…",
     "Saved as the set “{name}”." : "“{name}” kümesi olarak kaydedildi.",
     "The JSON file beside the design holds something else, so the set was not saved in it." : "Tasarımın yanındaki JSON dosyası başka bir şey içeriyor, bu yüzden küme ona kaydedilmedi.",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "Küme kaydedilemedi. Boş alanınız olduğunu ve bu klasördeki dosyaları değiştirebildiğinizi denetleyip yeniden deneyin."
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "Küme kaydedilemedi. Boş alanınız olduğunu ve bu klasördeki dosyaları değiştirebildiğinizi denetleyip yeniden deneyin.",
+    "Parts of the model may be missing or wrong. OpenSCAD reported:" : "Modelin bazı bölümleri eksik veya hatalı olabilir. OpenSCAD şunları bildirdi:",
+    "_OpenSCAD reported a problem with this design, so part of it may be missing or wrong: {problem}_::_OpenSCAD reported %n problems with this design, so parts of it may be missing or wrong. The first: {problem}_" : ["OpenSCAD bu tasarımda bir sorun bildirdi, bu yüzden bir bölümü eksik veya hatalı olabilir: {problem}","OpenSCAD bu tasarımda %n sorun bildirdi, bu yüzden bazı bölümleri eksik veya hatalı olabilir. İlki: {problem}"]
 },
 "nplurals=2; plural=(n > 1);");

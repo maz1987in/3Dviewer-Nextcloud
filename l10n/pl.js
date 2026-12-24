@@ -1265,6 +1265,8 @@ OC.L10N.register(
     "Saving the set…" : "Zapisywanie zestawu…",
     "Saved as the set “{name}”." : "Zapisano jako zestaw „{name}”.",
     "The JSON file beside the design holds something else, so the set was not saved in it." : "Plik JSON obok projektu zawiera coś innego, więc zestaw nie został w nim zapisany.",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "Nie udało się zapisać zestawu. Sprawdź, czy masz wolne miejsce i możesz zmieniać pliki w tym folderze, a potem spróbuj ponownie."
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "Nie udało się zapisać zestawu. Sprawdź, czy masz wolne miejsce i możesz zmieniać pliki w tym folderze, a potem spróbuj ponownie.",
+    "Parts of the model may be missing or wrong. OpenSCAD reported:" : "Niektórych części modelu może brakować lub mogą być błędne. OpenSCAD zgłosił:",
+    "_OpenSCAD reported a problem with this design, so part of it may be missing or wrong: {problem}_::_OpenSCAD reported %n problems with this design, so parts of it may be missing or wrong. The first: {problem}_" : ["OpenSCAD zgłosił problem z tym projektem, więc jego części może brakować lub może być błędna: {problem}","OpenSCAD zgłosił %n problemy z tym projektem, więc niektórych jego części może brakować lub mogą być błędne. Pierwszy: {problem}","OpenSCAD zgłosił %n problemów z tym projektem, więc niektórych jego części może brakować lub mogą być błędne. Pierwszy: {problem}","OpenSCAD zgłosił %n problemów z tym projektem, więc niektórych jego części może brakować lub mogą być błędne. Pierwszy: {problem}"]
 },
 "nplurals=4; plural=(n==1 ? 0 : (n%10>=2 && n%10<=4) && (n%100<12 || n%100>14) ? 1 : n!=1 && (n%10>=0 && n%10<=1) || (n%10>=5 && n%10<=9) || (n%100>=12 && n%100<=14) ? 2 : 3);");

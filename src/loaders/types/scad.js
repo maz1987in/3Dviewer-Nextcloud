@@ -91,7 +91,7 @@ class ScadLoader extends BaseLoader {
 		design.parameters ??= readParameters(drawn.parameters)
 
 		const model = drawn.flat ? await this.flatModel(drawn.flat) : this.solidModel(drawn.solid)
-		recordDesign(model, design)
+		recordDesign(model, design, { missing: drawn.missing, problems: drawn.problems })
 		return { ...this.processModel(model, context), missingFiles: drawn.missing }
 	}
 
