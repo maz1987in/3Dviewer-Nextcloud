@@ -357,6 +357,7 @@ export function useCamera() {
 	 */
 	const placeCamera = (position, target, height) => {
 		const away = position.distanceTo(target)
+		stopGliding(controls.value)
 		camera.value.position.copy(position)
 		camera.value.lookAt(target)
 		camera.value.near = away / 100
@@ -386,11 +387,11 @@ export function useCamera() {
 		if (!camera.value || !controls.value) return
 
 		try {
-			stopGliding(controls.value)
 			const opening = openingView()
 			if (opening) {
 				placeCamera(opening.position, opening.target, heightSeenFrom(opening.position.distanceTo(opening.target)))
 			} else if (initialCameraPos.value) {
+				stopGliding(controls.value)
 				camera.value.position.copy(initialCameraPos.value)
 				controls.value.target.copy(initialTarget.value)
 				controls.value.update()
@@ -551,6 +552,9 @@ export function useCamera() {
 		const size = box.getSize(new THREE.Vector3())
 		const length = Math.max(size.x, size.y, size.z) * padding
 		const away = distanceHoldingSides(box, direction, fov, aspect, Math.abs(length / Math.sin(fov * (Math.PI / 180) / 2)))
+		if (!(away > 0)) {
+			return
+		}
 		placeCamera(center.clone().addScaledVector(direction, away), center, heightHolding(box, direction, aspect, length))
 	}
 
@@ -938,8 +942,9 @@ export function useCamera() {
 				if (!obj.modelViewMatrix || !(obj.modelViewMatrix instanceof THREE.Matrix4)) {
 					obj.modelViewMatrix = new THREE.Matrix4()
 				}
-				// Only call updateMatrix() if it exists and object is Object3D-like
-				if (typeof obj.updateMatrix === 'function' && obj.matrixAutoUpdate !== false && obj.isObject3D !== false) {
+				// Only call updateMatrix() if it exists, and not on an object that sets its own
+				// matrix (an overlay following the model): it would be put back at the origin
+				if (typeof obj.updateMatrix === 'function' && obj.matrixAutoUpdate !== false) {
 					obj.updateMatrix()
 				}
 			} else if (hasMatrix || hasMatrixWorld || typeof obj.updateMatrixWorld === 'function') {
@@ -1132,7 +1137,7 @@ export function useCamera() {
 
 			// Only call updateMatrixWorld if object has the method
 			if (typeof obj.updateMatrixWorld === 'function' && obj.isObject3D !== false) {
-				// Call updateMatrix first if needed
+				// Call updateMatrix first if needed, as above
 				if (typeof obj.updateMatrix === 'function' && obj.matrixAutoUpdate !== false) {
 					obj.updateMatrix()
 				}

@@ -209,7 +209,11 @@ const BUDGETS = [
   // 192000 and 60500 since meshes that make up one surface are found and mended as one part
   // (src/printCheck/partGroups.js), and faces two solids share no longer hide the holes and
   // the inside-out parts around them: 188.9 KB raw / 59.1 KB gzip with them.
-  { pattern: /^print-check-worker-[\w-]+\.mjs$/, name: 'print-check-worker', maxRaw: 192000, maxGzip: 60500 },
+  // 204000 and 65000 for Changes measured between a mesh's vertices and in both directions,
+  // which cuts the faces finer to do it (src/compare/fineCut.js), and Align's last step, which
+  // fits a round part to the other's surface (src/compare/alignSurface.js): 199,680 B raw /
+  // 63.2 KB gzip with them.
+  { pattern: /^print-check-worker-[\w-]+\.mjs$/, name: 'print-check-worker', maxRaw: 204000, maxGzip: 65000 },
   // The point-cloud worker's entry: it picks a reader for the file and sends the points
   // back. Each reader is a chunk of its own, loaded for its format only.
   { pattern: /^point-cloud-worker-[\w-]+\.mjs$/, name: 'point-cloud-worker', maxRaw: 40000, maxGzip: 14000 },

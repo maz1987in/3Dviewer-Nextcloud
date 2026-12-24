@@ -45,22 +45,25 @@ function visibleInWorld(object) {
  * @param {THREE.Mesh} source - The part it covers
  * @param {THREE.Material} material - What it is drawn with
  * @param {Object<string, THREE.BufferAttribute>} [extraAttributes] - Per-vertex data the
- *   material reads, kept on the overlay's geometry so the model's stays as it is
+ *   material reads, kept on the overlay's geometry so the model's stays as it is. With a
+ *   `position` and an `index` of its own, the overlay is drawn by those: the part cut finer
  * @param {boolean} [held] - Kept out of sight until `hold(false)`
  * @param {object} [part] - Which of what it draws, from drawnMeshes.drawnParts
  * @return {{object: THREE.Mesh, sync: function(): void, hold: function(boolean): void, dispose: function(): void}} The overlay
  */
 export function createSurfaceOverlay(scene, source, material, extraAttributes = {}, held = false, part = drawnParts(source)[0]) {
 	const geometry = new THREE.BufferGeometry()
-	for (const name of ['position', 'normal']) {
+	const { index: ownIndex = null, ...ownAttributes } = extraAttributes
+	// The part's normals are for its own vertices, not for those of an overlay cut finer
+	for (const name of ownAttributes.position ? [] : ['position', 'normal']) {
 		if (part.geometry.attributes[name]) {
 			geometry.setAttribute(name, part.geometry.attributes[name])
 		}
 	}
-	if (part.geometry.index) {
-		geometry.setIndex(part.geometry.index)
+	if (ownIndex ?? part.geometry.index) {
+		geometry.setIndex(ownIndex ?? part.geometry.index)
 	}
-	for (const [name, attribute] of Object.entries(extraAttributes)) {
+	for (const [name, attribute] of Object.entries(ownAttributes)) {
 		geometry.setAttribute(name, attribute)
 	}
 
@@ -104,7 +107,9 @@ export function createSurfaceOverlay(scene, source, material, extraAttributes = 
 				geometry.deleteAttribute(name)
 			}
 		}
-		geometry.setIndex(null)
+		if (!ownIndex) {
+			geometry.setIndex(null)
+		}
 		geometry.dispose()
 	}
 	return { object, sync, hold, dispose }

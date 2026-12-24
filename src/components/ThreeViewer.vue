@@ -314,6 +314,18 @@
 			</div>
 		</div>
 
+		<!-- A large file takes a while to download and read: what is happening, and a way out -->
+		<div v-if="isComparisonMode && isComparisonLoading"
+			class="comparison-controls comparison-loading"
+			:class="{ mobile: isMobile }"
+			role="status">
+			<span>{{ t('threedviewer', 'Loading…') }}</span>
+			<span v-if="comparisonFilenameRef" class="comparison-loading-name">{{ comparisonFilenameRef }}</span>
+			<button type="button" class="comparison-btn" @click="toggleComparisonMode">
+				<span class="btn-text">{{ t('threedviewer', 'Cancel') }}</span>
+			</button>
+		</div>
+
 		<!-- Comparison controls -->
 		<div v-if="isComparisonMode && hasComparisonModel" class="comparison-controls" :class="{ 'mobile': isMobile }">
 			<div class="comparison-buttons">
@@ -554,7 +566,9 @@
 			<p v-if="aligned && alignMedianMm !== null" class="diff-aligned">
 				{{ alignmentSaved
 					? t('threedviewer', 'Aligned as saved: half the points within {size}', { size: changeLength(alignMedianMm) })
-					: t('threedviewer', 'Aligned: half the points within {size}', { size: changeLength(alignMedianMm) }) }}
+					: (alignMostMm !== null
+						? t('threedviewer', 'Aligned: half the points within {size}, 95% within {most}', { size: changeLength(alignMedianMm), most: changeLength(alignMostMm) })
+						: t('threedviewer', 'Aligned: half the points within {size}', { size: changeLength(alignMedianMm) })) }}
 				<button v-if="alignmentCanSave"
 					type="button"
 					class="diff-aligned-action"
@@ -1109,6 +1123,8 @@ import { problemsToast } from '../openscad/problemsToast.js'
 import { showVariant, variantsOf } from '../utils/materialVariants.js'
 import { createMetalReflections } from '../utils/metalReflections.js'
 import { buildViewUrl, captureViewState, cameraToScene, isUsableCamera, takeViewFromUrl } from '../utils/viewLink.js'
+import { comparisonFailed } from '../compare/comparisonFailed.js'
+import { framePair, rememberClipping } from '../compare/pairCamera.js'
 import { linkedComparison, comparedPath, applyLinkedComparison } from '../utils/linkedComparison.js'
 import { firstDrawn } from '../utils/modelScaleUtils.js'
 import { useLightingPresets } from '../composables/useLightingPresets.js'
@@ -1437,6 +1453,7 @@ export default {
 			// A comparison on screen: its table is measured again in the new unit
 			if (comparison.diffStats.value) {
 				comparison.setFileUnit(fileUnit.chosen.value)
+				layOtherFileInUnit()
 				comparison.computeDiffStats(modelRoot.value, props.filename || '', modelMillimetresPerUnit.value, diffLabels())
 			}
 		}
@@ -3383,6 +3400,30 @@ export default {
 			const compared = comparison.comparisonModel.value
 			return isFlatDrawing(modelRoot.value) && (!compared || isFlatDrawing(compared))
 		})
+		// Leaving Compare puts the open model back where it stood, and the camera with it: Compare
+		// moved both to show two models. At once, before a design drawn again replaces the model
+		let cameraBeforeCompare = null
+		const rememberCamera = () => {
+			const view = camera.camera.value
+			const controls = camera.controls.value
+			cameraBeforeCompare = view && controls
+				? { root: toRaw(modelRoot.value), orthographic: Boolean(view.isOrthographicCamera), position: view.position.clone(), target: controls.target.clone(), zoom: view.zoom, putClippingBack: rememberClipping([camera.perspectiveCamera.value, camera.orthographicCamera.value]) }
+				: null
+		}
+		watch(() => comparison.comparisonMode.value, (comparing) => {
+			const before = cameraBeforeCompare
+			if (comparing || !before) {
+				return
+			}
+			cameraBeforeCompare = null
+			const view = camera.camera.value
+			if (before.root === toRaw(modelRoot.value) && view) {
+				before.putClippingBack()
+				// The zoom is the projection's own, which may have been switched meanwhile
+				const zoom = before.orthographic === Boolean(view.isOrthographicCamera) ? before.zoom : view.zoom
+				applyCameraState(view, camera.controls.value, { ...before, zoom })
+			}
+		}, { flush: 'sync' })
 
 		const printCheckActive = computed(() => printCheck.value?.active.value ?? false)
 		// The wall thickness under the pointer, in mm, once a check has run
@@ -4775,14 +4816,16 @@ export default {
 			try {
 				await loadVersionComparison(version)
 			} catch (error) {
-				renderPaused.value = false
-				if (error?.name !== 'AbortError') {
-					emit('push-toast', {
-						message: t('threedviewer', "Couldn't open the version from {date}", { date: formatVersionDate(version.mtime) }),
-						type: 'error',
-						timeout: 5000,
-					})
+				// Stopped by leaving comparison: it is left already, and may be another by now
+				if (error?.name === 'AbortError') {
+					return
 				}
+				renderPaused.value = false
+				emit('push-toast', {
+					message: t('threedviewer', "Couldn't open the version from {date}", { date: formatVersionDate(version.mtime) }),
+					type: 'error',
+					timeout: 5000,
+				})
 				if (comparison.isComparisonMode.value) {
 					comparison.clearComparison()
 					comparison.toggleComparisonMode()
@@ -4837,6 +4880,7 @@ export default {
 					// Entering comparison mode - open native file picker
 					comparison.toggleComparisonMode()
 
+					let picked = null
 					try {
 						const filePath = await comparison.openFilePicker()
 
@@ -4848,28 +4892,22 @@ export default {
 							return
 						}
 
-						// Load the selected model
-						const context = {
-							THREE,
-							scene: scene.value,
-							abortController: new AbortController(),
-							applyWireframe: props.wireframe,
-							ensurePlaceholderRemoved: () => {},
-							wireframe: props.wireframe,
-							// A scan is turned the way the open scan is
-							scanUp: modelRoot.value?.userData?.tdvPointCloud?.up ?? null,
-						}
-
-						await comparison.loadComparisonModelFromPath(filePath, context)
-
-						addLoadedComparisonModel()
+						picked = filePath
+						await loadFileComparison(filePath)
 					} catch (error) {
+						// Stopped by leaving comparison while it loaded: it is left already, and may
+						// be another by now
+						if (error?.name === 'AbortError') {
+							return
+						}
+						if (picked === null) {
+							// The picker itself failed: said below
+							throw error
+						}
 						// Ensure rendering is resumed on error
 						renderPaused.value = false
-						// Stopped by leaving comparison while it loaded: it is left already
-						if (error?.name !== 'AbortError') {
-							logger.error('ThreeViewer', 'Failed to load comparison model', error)
-						}
+						logger.error('ThreeViewer', 'Failed to load comparison model', error)
+						notify(comparisonFailed(picked, error))
 						if (comparison.isComparisonMode.value) {
 							comparison.toggleComparisonMode()
 						}
@@ -4905,6 +4943,10 @@ export default {
 			// Fit function callback
 			// Use requestAnimationFrame to defer camera updates until after current render cycle
 			requestAnimationFrame(() => {
+				// Compare left meanwhile: the camera is back where it was
+				if (!comparison.comparisonModel.value) {
+					return
+				}
 				try {
 					// Set flag to prevent OrbitControls from updating during this operation
 					if (camera.isPositioningCamera !== undefined) {
@@ -4937,7 +4979,7 @@ export default {
 						return
 					}
 
-					camera.frameBox(combinedBox, 1.45)
+					framePair(camera, combinedBox)
 					measureCut()
 
 					// Reset flag after positioning is complete
@@ -5251,15 +5293,29 @@ export default {
 			}
 
 			try {
+				if (cameraBeforeCompare?.root !== toRaw(modelRoot.value)) {
+					rememberCamera()
+				}
 				// First position the models side by side
 				// Pass scene to ensure entire scene hierarchy is validated
-				comparison.fitBothModelsToView(modelRoot.value, comparison.comparisonModel.value, fitCameraToModels, scene.value)
+				comparison.fitBothModelsToView(modelRoot.value, comparison.comparisonModel.value, fitCameraToModels, scene.value, modelMillimetresPerUnit.value)
 			} catch (error) {
 				logger.error('ThreeViewer', 'Failed to fit both models to view', error)
 				// Ensure flag is reset even on error
 				if (camera.isPositioningCamera !== undefined) {
 					camera.isPositioningCamera.value = false
 				}
+			}
+		}
+
+		/**
+		 * The open file's unit changed: another file keeps its own and is drawn in the open
+		 * one's, so it is laid out again, beside it. Its alignment went with the old unit.
+		 */
+		function layOtherFileInUnit() {
+			if (comparison.comparisonSource.value === 'file') {
+				comparison.setOverlay(false, modelRoot.value, fitCameraToModels, scene.value)
+				fitBothModelsToView()
 			}
 		}
 
@@ -5278,6 +5334,9 @@ export default {
 			}
 			// An alignment holds through a turn: it is from one root's own space to the other's,
 			// and a turn only turns the roots
+			// The turn gave the scan a new place on the grid, and fitted the camera to it
+			comparison.rememberOpenPlace(root)
+			rememberCamera()
 			const overlay = comparison.overlayActive.value
 			if (overlay) {
 				comparison.setOverlay(false, root, fitCameraToModels, scene.value)
@@ -6142,6 +6201,7 @@ export default {
 			comparisonSource: comparison.comparisonSource,
 			aligned: comparison.aligned,
 			alignMedianMm: comparison.alignMedianMm,
+			alignMostMm: comparison.alignMostMm,
 			alignProgress,
 			toggleAlign,
 			alignmentSaved,
@@ -7139,6 +7199,25 @@ export default {
 	transition: all 0.3s ease;
 	border: 1px solid rgb(255 255 255 / 10%);
 	box-shadow: 0 4px 12px rgb(0 0 0 / 15%);
+}
+
+.comparison-loading {
+	flex-direction: row;
+	gap: 8px;
+	max-width: 320px;
+	color: #fff;
+	font-size: 12px;
+}
+
+.comparison-loading-name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* A long name gives way, not the button */
+.comparison-loading .comparison-btn {
+	flex-shrink: 0;
 }
 
 .comparison-buttons {

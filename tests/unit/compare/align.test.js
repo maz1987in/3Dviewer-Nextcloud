@@ -3,7 +3,9 @@
  * never by resizing it.
  */
 import * as THREE from 'three'
-import { alignPoints, symmetricEigen } from '../../../src/compare/align.js'
+import { alignPoints } from '../../../src/compare/align.js'
+import { symmetricEigen } from '../../../src/compare/matrix3.js'
+import { samplePointsWithNormals } from '../../../src/compare/samplePoints.js'
 
 function random(seed) {
 	let s = seed >>> 0
@@ -179,6 +181,67 @@ test('progress is reported, in order, and ends at its total', () => {
 	const [done, total] = calls.at(-1)
 	expect(done).toBe(total)
 	expect(calls.map(([d]) => d)).toEqual([...calls.map(([d]) => d)].sort((a, b) => a - b))
+})
+
+describe('round parts, whose turn only a small feature tells', () => {
+	const pin = (radius, height, x, y, z) => {
+		const geometry = new THREE.CylinderGeometry(radius, radius, height, 48)
+		geometry.rotateX(Math.PI / 2)
+		return geometry.translate(x, y, z + height / 2)
+	}
+	const block = (w, d, h, x, y, z) => new THREE.BoxGeometry(w, d, h).translate(x, y, z + h / 2)
+	const plateWithHoles = (radius, depth, holes) => {
+		const circle = (x, y, r) => Array.from({ length: 64 }, (_, i) => new THREE.Vector2(x + r * Math.cos(Math.PI * i / 32), y + r * Math.sin(Math.PI * i / 32)))
+		const shape = new THREE.Shape(circle(0, 0, radius))
+		holes.forEach(([x, y, r]) => shape.holes.push(new THREE.Path(circle(x, y, r))))
+		return new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false })
+	}
+	const bolts = Array.from({ length: 6 }, (_, i) => [35 * Math.cos(Math.PI * i / 3), 35 * Math.sin(Math.PI * i / 3), 4])
+	/** The part's points as Align takes them; `seed` for the one and the other. */
+	const sampled = (geometries, seed) => {
+		const root = new THREE.Group()
+		geometries.forEach((geometry) => root.add(new THREE.Mesh(geometry, new THREE.MeshBasicMaterial())))
+		return samplePointsWithNormals(root, 10000, seed)
+	}
+
+	test.each([
+		['a disc with one boss', [pin(50, 6, 0, 0, 0), pin(5, 8, 35, 0, 6)], 1, [0, 0, 0], 40],
+		['a knob with a pointer', [pin(20, 15, 0, 0, 0), block(8, 1.5, 1, 14, 0, 15)], 1, [0, 0, 0], 109],
+		// As good upside down: its middle is where it belongs either way
+		['a flange with six holes', [plateWithHoles(50, 8, bolts)], 6, [0, 0, 4], 40],
+	])('%s, turned and moved, is turned back', (name, geometries, folds, middle, angle) => {
+		const target = sampled(geometries, 2)
+		const source = sampled(geometries, 1)
+		const move = new THREE.Matrix4().makeRotationZ(THREE.MathUtils.degToRad(angle)).setPosition(120, -40, 15)
+		const result = alignPoints(moved(source.points, move), target.points, { targetNormals: target.normals, sourceNormals: moved(source.normals, new THREE.Matrix4().extractRotation(move)) })
+
+		const left = new THREE.Matrix4().fromArray(result.matrix).multiply(move)
+		const x = new THREE.Vector3(1, 0, 0).transformDirection(left)
+		const fold = 360 / folds
+		const turned = THREE.MathUtils.radToDeg(Math.atan2(x.y, x.x))
+		expect(Math.abs(turned - Math.round(turned / fold) * fold)).toBeLessThan(0.2)
+		expect(Math.abs(x.z)).toBeLessThan(0.004)
+		expect(new THREE.Vector3(...middle).applyMatrix4(left).distanceTo(new THREE.Vector3(...middle))).toBeLessThan(0.1)
+		expect(result.refused).toBe(false)
+		// Nearly every point lies on the other, as the figure beside the median says
+		expect(result.most).toBeLessThan(0.1)
+	})
+
+	test('a part that fits as well turned is left as it is', () => {
+		const flange = [plateWithHoles(50, 8, bolts)]
+		const [target, source] = [sampled(flange, 2), sampled(flange, 1)]
+		const { matrix } = alignPoints(source.points, target.points, { targetNormals: target.normals, sourceNormals: source.normals })
+		new THREE.Matrix4().toArray().forEach((value, i) => expect(Math.abs(matrix[i] - value)).toBeLessThan(0.02))
+	})
+
+	test('a part that differs says so in the figure for nearly all its points, not in the median', () => {
+		const disc = [pin(50, 6, 0, 0, 0)]
+		const target = sampled(disc, 2)
+		const source = sampled([...disc, pin(12, 8, 30, 0, 6)], 1)
+		const result = alignPoints(source.points, target.points, { targetNormals: target.normals, sourceNormals: source.normals })
+		expect(result.median).toBeLessThan(0.1)
+		expect(result.most).toBeGreaterThan(1)
+	})
 })
 
 test('eigen pairs of a symmetric matrix', () => {

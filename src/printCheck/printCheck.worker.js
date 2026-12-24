@@ -20,8 +20,8 @@
  *        millimetresPerUnit }
  *      { id, type: 'thickness', parts: [{ positions, index, normals }], budget }
  *      { id, type: 'repair', parts: [{ positions, index }], millimetresPerUnit }
- *      { id, type: 'changes', parts: [{ positions, index }], split }    the open version's
- *                                                                        parts, then the earlier's
+ *      { id, type: 'changes', parts: [{ positions, index }], split,     the open version's
+ *        tolerance }                                                     parts, then the earlier's
  *      { id, type: 'cloudChanges', parts: [{ positions }, { positions }], matrices,
  *        millimetresPerUnit, toleranceMm }                               the open scan, then the
  *                                                                        earlier, each moved by
@@ -85,7 +85,7 @@ function transformPoints(positions, m) {
 let held = []
 
 self.onmessage = (event) => {
-	const { id, type, parts, budget, scales, millimetresPerUnit, toleranceMm, farMm, split, matrices, matrix, sign } = event.data
+	const { id, type, parts, budget, scales, millimetresPerUnit, toleranceMm, farMm, split, tolerance, matrices, matrix, sign } = event.data
 	try {
 		if (type === 'load') {
 			held = parts
@@ -151,9 +151,11 @@ self.onmessage = (event) => {
 		}
 		if (type === 'changes') {
 			const result = measureChanges(parts.slice(0, split), parts.slice(split), {
+				tolerance,
 				onProgress: (done, total) => self.postMessage({ id, type: 'progress', done, total }),
 			})
-			self.postMessage({ id, type: 'result', result }, result.distance.map((values) => values.buffer))
+			const arrays = [...result.distance, ...result.cut.flatMap((cut) => Object.values(cut ?? {})), ...Object.values(result.gone ?? {})]
+			self.postMessage({ id, type: 'result', result }, arrays.map((values) => values.buffer))
 			return
 		}
 		if (type === 'align') {

@@ -15,11 +15,15 @@
  * then the smallest median gap, is refined with all of them. Each ICP round pairs every point
  * with the nearest point of the other model (compare/pointTree.js), leaves out pairs much
  * further apart than the median once it has settled, and finds the turn and move that bring
- * the pairs closest (Horn's method). When too few points come close, the other model is
+ * the pairs closest (Horn's method). A model fitted to one with a surface is then brought
+ * closer to that surface, which also finds how a round part is turned (compare/alignSurface.js).
+ * When too few points come close, the other model is
  * fitted to this one and the fit turned round: the open model may be the part. Plain
  * JavaScript: it runs in the print-check worker.
  */
 
+import { createSurfaceFit, surfaceWork } from './alignSurface.js'
+import { apply, multiply, symmetricEigen, transpose } from './matrix3.js'
 import { buildPointTree } from './pointTree.js'
 
 // Every start is tried on this many points for a few rounds; the best few go on with more
@@ -41,64 +45,9 @@ const TRIM = 2.5
 // A fit is refused when fewer than this share of the points are within NEAR of the size
 const MIN_INLIERS = 0.5
 const NEAR = 0.02
-
-/**
- * The eigenvalues and eigenvectors of a symmetric matrix (cyclic Jacobi).
- *
- * @param {number[][]} matrix - n × n, symmetric
- * @return {{values: number[], vectors: number[][]}} Values from the largest down; the k-th
- *   vector is column k of `vectors`
- */
-export function symmetricEigen(matrix) {
-	const n = matrix.length
-	const a = matrix.map((row) => row.slice())
-	const v = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => (i === j ? 1 : 0)))
-	for (let sweep = 0; sweep < 64; sweep++) {
-		let off = 0
-		for (let p = 0; p < n; p++) {
-			for (let q = p + 1; q < n; q++) {
-				off += a[p][q] * a[p][q]
-			}
-		}
-		if (off < 1e-30) {
-			break
-		}
-		for (let p = 0; p < n; p++) {
-			for (let q = p + 1; q < n; q++) {
-				if (Math.abs(a[p][q]) < 1e-300) {
-					continue
-				}
-				const theta = (a[q][q] - a[p][p]) / (2 * a[p][q])
-				const t = Math.sign(theta || 1) / (Math.abs(theta) + Math.sqrt(theta * theta + 1))
-				const c = 1 / Math.sqrt(t * t + 1)
-				const s = t * c
-				for (let k = 0; k < n; k++) {
-					const akp = a[k][p]
-					const akq = a[k][q]
-					a[k][p] = c * akp - s * akq
-					a[k][q] = s * akp + c * akq
-				}
-				for (let k = 0; k < n; k++) {
-					const apk = a[p][k]
-					const aqk = a[q][k]
-					a[p][k] = c * apk - s * aqk
-					a[q][k] = s * apk + c * aqk
-				}
-				for (let k = 0; k < n; k++) {
-					const vkp = v[k][p]
-					const vkq = v[k][q]
-					v[k][p] = c * vkp - s * vkq
-					v[k][q] = s * vkp + c * vkq
-				}
-			}
-		}
-	}
-	const order = Array.from({ length: n }, (_, i) => i).sort((i, j) => a[j][j] - a[i][i])
-	return {
-		values: order.map((i) => a[i][i]),
-		vectors: v.map((row) => order.map((i) => row[i])),
-	}
-}
+// The share of the points the second figure of a fit is for: the median says nothing of the few
+// that show a part turned, or changed
+const MOST = 0.95
 
 const determinant = (m) => m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0])
 
@@ -143,12 +92,6 @@ function axesOf(points, c) {
 	}
 	return vectors
 }
-
-const multiply = (a, b) => a.map((row) => [0, 1, 2].map((k) => row[0] * b[0][k] + row[1] * b[1][k] + row[2] * b[2][k]))
-
-const transpose = (m) => [0, 1, 2].map((r) => [0, 1, 2].map((k) => m[k][r]))
-
-const apply = (r, p) => [0, 1, 2].map((k) => r[k][0] * p[0] + r[k][1] * p[1] + r[k][2] * p[2])
 
 /**
  * The 24 turns of a cube: every signed permutation matrix whose determinant is 1.
@@ -234,15 +177,15 @@ function strided(points, count) {
  * @param {?Float32Array} [options.targetNormals] - The same for the target
  * @param {function(number, number): void} [options.onProgress] - `(done, total)`, in points
  *   paired
- * @return {{matrix: number[], median: number, inliers: number, refused: boolean}} The turn
+ * @return {{matrix: number[], median: number, most: ?number, inliers: number, refused: boolean}} The turn
  *   and move from source to target (4 × 4, column-major); the median gap of the fit, to the
- *   other model's surface where it has normals and to its nearest point where not; the share
- *   of the points within 2 % of the size; and whether that is too few
+ *   other model's surface where it has normals and to its nearest point where not; for a
+ *   surface, the gap 95 % of the points are within; the share of the points within 2 % of the size; and whether that is too few
  */
 export function alignPoints(source, target, { diagonal = null, sourceNormals = null, targetNormals = null, onProgress = null } = {}) {
 	const size = diagonal ?? diagonalOf(target)
 	// Both ways are counted from the start; a fit that needs only one jumps to the end
-	const total = workOf(source.length / 3) + workOf(target.length / 3)
+	const total = workOf(source.length / 3, Boolean(targetNormals)) + workOf(target.length / 3, Boolean(sourceNormals))
 	let done = 0
 	const step = Math.max(1, Math.floor(total / 100))
 	let reported = 0
@@ -271,6 +214,7 @@ export function alignPoints(source, target, { diagonal = null, sourceNormals = n
 	return {
 		matrix: [r[0][0], r[1][0], r[2][0], 0, r[0][1], r[1][1], r[2][1], 0, r[0][2], r[1][2], r[2][2], 0, t[0], t[1], t[2], 1],
 		median: fit.median,
+		most: fit.most ?? null,
 		inliers: fit.inliers,
 		refused: !(fit.inliers >= MIN_INLIERS),
 	}
@@ -281,12 +225,14 @@ const STARTS = 2 + 24 * 7
 
 /**
  * @param {number} count - Points of the model moved
+ * @param {boolean} toSurface - Whether the other model has a surface
  * @return {number} Points paired in fitting it one way
  */
-function workOf(count) {
+function workOf(count, toSurface) {
 	return STARTS * (SCREEN_ROUNDS + 1) * Math.min(count, SCREEN_SAMPLE)
 		+ SHORTLIST * (START_ROUNDS + 1) * Math.min(count, START_SAMPLE)
 		+ (FINAL_ROUNDS + 1) * count
+		+ (toSurface ? surfaceWork(count) + count : 0)
 }
 
 /**
@@ -430,40 +376,24 @@ function fitOneWay(source, target, targetNormals, size, advance) {
 	const better = (a, b) => (a.inliers !== b.inliers ? b.inliers - a.inliers : a.median - b.median)
 	const screened = starts.map((start) => refine(screen, start, SCREEN_ROUNDS, false)).sort(better)
 	const shortlist = screened.slice(0, SHORTLIST).map((start) => refine(sample, start, START_ROUNDS, false)).sort(better)
-	/**
-	 * The median gap of a fit to the target's surface: a point near the target is measured
-	 * along the normal of its nearest target point, so the gap is not the spacing of the
-	 * target's points; one further than 2 % of the size stays as far as that point, so a
-	 * part slid past an edge is not measured to the plane beyond it.
-	 *
-	 * @param {Float32Array} points - The source points
-	 * @param {{r: number[][], t: number[]}} fit - The fit
-	 * @param {number} limit - The size the 2 % is of
-	 * @return {number} The median
-	 */
-	const surfaceMedian = (points, fit, limit) => {
-		const count = points.length / 3
-		const gaps = new Float32Array(count)
-		const [[r00, r01, r02], [r10, r11, r12], [r20, r21, r22]] = fit.r
-		for (let i = 0; i < count; i++) {
-			const x = points[i * 3]
-			const y = points[i * 3 + 1]
-			const z = points[i * 3 + 2]
-			const mx = r00 * x + r01 * y + r02 * z + fit.t[0]
-			const my = r10 * x + r11 * y + r12 * z + fit.t[1]
-			const mz = r20 * x + r21 * y + r22 * z + fit.t[2]
-			const gap = Math.sqrt(tree.nearestSq(mx, my, mz))
-			const j = tree.lastFound()
-			gaps[i] = gap > NEAR * limit || j < 0
-				? gap
-				: Math.abs((mx - targetPoints[j * 3]) * normals[j * 3] + (my - targetPoints[j * 3 + 1]) * normals[j * 3 + 1] + (mz - targetPoints[j * 3 + 2]) * normals[j * 3 + 2])
-		}
-		gaps.sort()
-		return count > 0 ? gaps[Math.floor((count - 1) / 2)] : Infinity
-	}
-
 	const final = refine(source, shortlist[0], FINAL_ROUNDS, true)
-	return { ...final, median: normals ? surfaceMedian(source, final, size) : final.median }
+	if (!normals || source.length === 0) {
+		return final
+	}
+	// Fitted to the points so far: brought closer to the surface they are on, which also tells
+	// apart the turns of a round part
+	const surface = createSurfaceFit({ tree, points: targetPoints, normals, centre: targetCentre, size }, advance)
+	// Not a fit that will be refused: the other way round is tried then
+	const fit = final.inliers < MIN_INLIERS
+		? final
+		: surface.closest(source, (count) => strided(source, count), sourceCentre, starts[0], final, [...shortlist, ...screened])
+	const gaps = surface.gaps(source, fit)
+	const within = (share) => gaps[Math.floor((gaps.length - 1) * share)]
+	let near = 0
+	while (near < gaps.length && gaps[near] <= NEAR * size) {
+		near++
+	}
+	return { ...fit, median: within(0.5), most: within(MOST), inliers: Math.round((near / gaps.length) * 1000) / 1000 }
 }
 
 /**
