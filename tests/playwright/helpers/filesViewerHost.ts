@@ -3,7 +3,8 @@
  * main.js registers, mounts the handler's own component (ViewerWrapper) for a file and its
  * neighbours, and pages between them as the app's Viewer.vue does. Each file keeps its
  * component while it is the one shown or beside it; only `active` changes, and the ones not
- * shown are moved out of the window, still laid out.
+ * shown are moved out of the window, still laid out. The boxes around them are sized as in the
+ * app: as much room is left below a file as its title bar takes above it.
  */
 import type { Page } from '@playwright/test'
 
@@ -20,11 +21,24 @@ const HTML = `<!doctype html><html><head data-user="alice" data-user-displayname
 	<link rel="stylesheet" href="/css/threedviewer-main.css">
 	<style>
 		html, body { margin: 0; height: 100%; }
-		#viewer { position: relative; width: 100vw; height: 100vh; overflow: hidden; background: #000; }
-		.viewer__file { width: 100%; height: 100%; }
+		:root { --header-height: 50px; }
+		.modal-mask { position: fixed; inset: 0; z-index: 9998; background: rgb(0 0 0 / 92%); color: #fff; }
+		.modal-header { position: absolute; z-index: 10001; top: 0; inset-inline: 0; height: var(--header-height); }
+		.modal-wrapper { display: flex; height: 100%; }
+		.modal-wrapper > button { position: absolute; z-index: 10000; top: calc(50% - 150px); height: 300px; padding: 0; border: 0; background: transparent; color: #fff; }
+		.prev { inset-inline-start: 2px; }
+		.next { inset-inline-end: 2px; }
+		.button-vue__icon { display: flex; width: 34px; height: 34px; }
+		.modal-container { position: absolute; top: var(--header-height); bottom: var(--header-height); width: 100%; }
+		.modal-container__content { width: 100%; height: 100%; overflow: auto; }
+		#viewer, .viewer__file { width: 100%; height: 100%; }
 		.viewer__file--hidden { position: absolute; z-index: -1; left: -10000px; }
 	</style>
-	</head><body><div id="viewer"></div>
+	</head><body><div class="modal-mask viewer"><div class="modal-header"></div><div class="modal-wrapper modal-wrapper--full">
+		<button class="prev" aria-label="Previous"><span class="button-vue__icon"></span></button>
+		<div class="modal-container"><div class="modal-container__content"><div id="viewer"></div></div></div>
+		<button class="next" aria-label="Next"><span class="button-vue__icon"></span></button>
+	</div></div>
 	<script>
 		window._oc_webroot = ''
 		window._oc_config = {}
@@ -72,10 +86,13 @@ export async function openInFilesViewer(page: Page, url: string, files: HostedFi
 		const shown: Record<string, any> = {}
 		for (const [index, { id, name, props }] of list.entries()) {
 			const place = document.createElement('div')
-			place.className = `viewer__file${index === 0 ? '' : ' viewer__file--hidden'}`
+			place.className = `viewer__file viewer__file--${index === 0 ? 'active' : 'hidden'}`
 			place.dataset.id = String(id)
 			const element = document.createElement('div')
-			element.style.cssText = 'width: 100%; height: 100%'
+			// The styles of the component's own render function
+			component.render((_tag: string, { style }: { style: Record<string, string> }) => {
+				for (const [name, value] of Object.entries(style)) name.startsWith('--') ? element.style.setProperty(name, value) : ((element.style as any)[name] = value)
+			})
 			place.append(element)
 			document.getElementById('viewer')!.append(place)
 			const instance: any = {
@@ -94,6 +111,7 @@ export async function openInFilesViewer(page: Page, url: string, files: HostedFi
 				if (instance.active === active) continue
 				instance.active = active
 				instance.place.classList.toggle('viewer__file--hidden', !active)
+				instance.place.classList.toggle('viewer__file--active', active)
 				component.watch.active.call(instance, active)
 			}
 		}

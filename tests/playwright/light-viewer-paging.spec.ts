@@ -70,7 +70,7 @@ test('a model out of sight is not drawn, and is again on coming back', async ({ 
 	await page.setViewportSize({ width: 900, height: 600 })
 	await showFile(page, 1)
 	await expect.poll(() => drawsOf(page, 1)).toBeGreaterThan(0)
-	await expect.poll(() => fileOf(page, 1).locator('canvas').evaluate((canvas) => [canvas.clientWidth, canvas.clientHeight])).toEqual([900, 600])
+	await expect.poll(() => fileOf(page, 1).locator('canvas').evaluate((canvas) => [canvas.clientWidth, canvas.clientHeight])).toEqual([900, 550])
 	await expect(fileOf(page, 1).locator('.viewer-bottom-actions')).toBeVisible()
 })
 

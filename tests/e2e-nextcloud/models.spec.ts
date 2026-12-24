@@ -41,6 +41,28 @@ for (const model of Object.values(MODELS)) {
 	})
 }
 
+test('the preview reaches the bottom of the window, and the arrows beside it can be seen', async ({ page }) => {
+	await page.goto(`${INDEX}/apps/files/`)
+	await waitForModelHandler(page)
+	await page.locator(`[data-cy-files-list-row-name="${MODELS.stl.remote}"] [data-cy-files-list-row-name-link]`).click()
+	await expectModelShown(page)
+
+	const canvas = page.locator('.threedviewer-wrapper').filter({ has: page.locator('.viewer-bottom-actions') }).locator('canvas.threedviewer-canvas')
+	const window = page.viewportSize()!
+	await expect.poll(() => canvas.evaluate((element) => {
+		const { left, right, bottom } = element.getBoundingClientRect()
+		return [left, right, bottom].map(Math.round)
+	})).toEqual([0, window.width, window.height])
+	// Its top is right below the title bar, which hides nothing of it
+	const header = await page.locator('.modal-header').evaluate((element) => element.getBoundingClientRect().bottom)
+	const top = await canvas.evaluate((element) => element.getBoundingClientRect().top)
+	expect(top).toBeGreaterThanOrEqual(header - 1)
+	expect(top).toBeLessThan(header + 20)
+
+	const arrow = page.locator('.modal-mask').locator('.prev, .next').locator('.button-vue__icon').first()
+	await expect(arrow).toHaveCSS('background-color', 'rgba(0, 0, 0, 0.55)')
+})
+
 test('the navigation icon is served', async ({ page }) => {
 	// The icon is requested when the apps menu opens; Nextcloud 31 has no menu where the window
 	// has room for the apps, and shows them in the header. Where Nextcloud writes its URL is the

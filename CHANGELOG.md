@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- The preview in Files reaches the bottom of the window. Nextcloud's viewer leaves room below a file, which showed as a dark strip under a model.
+- The arrows to the previous and next file can be seen on a model. They are white, and so was nearly everything behind them; they have a dark disc now, like the buttons on the model.
+- The frame rate shown is the one the model is drawn at. After loading a large model it could stay at a few frames a second, in red, until the model was moved.
+
 ## [3.28.0] - 2026-12-24
 
 Models open brighter and with their edges drawn, measuring snaps to corners and reads diameters, you can walk through buildings and scans, and well over a hundred fixes, among them stricter rules for what a shared link gives out.

@@ -22,10 +22,13 @@ export default {
 		return h('div', {
 			ref: 'container',
 			style: {
+				// From the title bar to the bottom of the window, as Nextcloud's PDF viewer has it:
+				// the Viewer leaves as much room below a file as its title bar takes above it.
+				position: 'absolute',
+				top: '0',
+				insetInlineStart: '0',
 				width: '100%',
-				// The room the Viewer gives a file: the window without its title bar. As tall as
-				// the window, the top and bottom of the picture were outside what it shows.
-				height: '100%',
+				height: 'calc(100% + var(--header-height, 0px))',
 				'--threedviewer-overlay-top': '16px',
 				'--threedviewer-overlay-bottom': '12px',
 			},
