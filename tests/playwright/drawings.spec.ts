@@ -64,6 +64,35 @@ test('a drawing says what of it isn\'t shown, each kind on a row of its own', as
 	expect(errors).toEqual([])
 })
 
+test('a label and a survey point beside a cube are seen with it, and are none of its size or faces', async ({ page }) => {
+	const at = (corners: number[][]) => ['0', '3DFACE', '8', 'CUBE', ...corners.flatMap(([x, y, z], i) => [10 + i, x, 20 + i, y, 30 + i, z])].join('\n')
+	const cube = [
+		[[0, 0, 0], [0, 20, 0], [20, 20, 0], [20, 0, 0]], [[0, 0, 20], [20, 0, 20], [20, 20, 20], [0, 20, 20]],
+		[[0, 0, 0], [20, 0, 0], [20, 0, 20], [0, 0, 20]], [[20, 0, 0], [20, 20, 0], [20, 20, 20], [20, 0, 20]],
+		[[20, 20, 0], [0, 20, 0], [0, 20, 20], [20, 20, 20]], [[0, 20, 0], [0, 0, 0], [0, 0, 20], [0, 20, 20]],
+	].map(at)
+	const label = ['0', 'TEXT', '8', 'NOTES', '62', '1', '10', '26', '20', '0', '30', '0', '40', '5', '1', 'PART No. 12'].join('\n')
+	const point = ['0', 'POINT', '8', 'SURVEY', '10', '0', '20', '40', '30', '0'].join('\n')
+	const body = ['0', 'SECTION', '2', 'HEADER', '9', '$INSUNITS', '70', '4', '0', 'ENDSEC', '0', 'SECTION', '2', 'ENTITIES', ...cube, label, point, '0', 'ENDSEC', '0', 'EOF', ''].join('\n')
+	const { errors } = await open(page, { id: 8809, name: 'part.dxf', body })
+
+	await panel(page).getByRole('button', { name: /^Print check/ }).click()
+	const card = page.locator('.print-check-card')
+	await expect(card).toContainText('Fits the build volume')
+	await card.locator('#print-check-printer').selectOption('custom')
+	await card.locator('#print-check-width').fill('10')
+	await card.locator('#print-check-width').dispatchEvent('change')
+	await expect(card).toContainText('10 mm too wide')
+
+	// The light viewer counts for itself
+	await openViewer(page, server.url, { id: 8810, name: 'part.dxf', body }, { user: null, publicToken: 'part', lite: true })
+	await page.locator('[aria-controls="viewer-stats-panel"]').click()
+	const stats = page.locator('.viewer-stats-panel')
+	await expect(stats).toContainText('20.00 × 20.00 × 20.00 mm')
+	await expect(stats.locator('.stats-row', { hasText: 'Faces' })).toContainText('12')
+	expect(errors).toEqual([])
+})
+
 test('Chinese, Japanese and Korean text fetches only the slices of the font it needs', async ({ page }) => {
 	const slices: { url: string, status: number }[] = []
 	page.on('response', (response) => {
