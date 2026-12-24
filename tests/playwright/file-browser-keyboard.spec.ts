@@ -135,6 +135,12 @@ test('a mesh in Model Statistics is picked and let go from the keyboard', async 
 	await page.keyboard.press('Enter')
 	await expect(rows.first()).toHaveAttribute('aria-pressed', 'true')
 	await expect(page.locator('.stats-selected-row')).toBeVisible()
+	// Picked and focused: the ring is stronger than the picked row's own outline
+	const ring = () => rows.first().evaluate((el) => {
+		const { outlineWidth, outlineColor } = getComputedStyle(el)
+		return [outlineWidth, outlineColor === getComputedStyle(el.querySelector('.per-mesh-name')!).color]
+	})
+	expect(await ring()).toEqual(['2px', true])
 	await page.keyboard.press('Enter')
 	await expect(rows.first()).toHaveAttribute('aria-pressed', 'false')
 	await expect(page.locator('.stats-selected-row')).toHaveCount(0)

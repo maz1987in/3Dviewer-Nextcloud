@@ -6858,14 +6858,16 @@ export default {
 	background: var(--tdv-hud-hover-bg) !important;
 }
 
-/* Inside the row: the list scrolls, and would cut a ring drawn around it */
-.per-mesh-item.per-mesh-item:focus-visible {
-	outline-offset: -2px;
-}
-
 .per-mesh-item.per-mesh-item.is-selected {
 	background: rgb(33 150 243 / 28%);
 	outline: 1px solid rgb(33 150 243 / 55%);
+}
+
+/* After the picked row's outline, which it replaces, and inside the row: the list scrolls,
+   and would cut a ring drawn around it */
+.per-mesh-item.per-mesh-item:focus-visible {
+	outline: 2px solid var(--tdv-hud-text);
+	outline-offset: -2px;
 }
 
 .per-mesh-item.is-selected .per-mesh-meta {
