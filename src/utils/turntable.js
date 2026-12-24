@@ -32,14 +32,17 @@ const SIZES = Object.freeze({ '720p': { width: 1280, height: 720 }, '1080p': { w
  *
  * @param {function(string): boolean} isTypeSupported - MediaRecorder.isTypeSupported
  * @param {{width: number, height: number}} [size] - The video's size, once it is known
+ * @param {object} [options] - Options
+ * @param {boolean} [options.mp4] - False where MP4 has failed: one only when there is nothing else
  * @return {?{mimeType: string, extension: 'webm'|'mp4'}} The format, or null when it can
  *   record none of them
  */
-export function pickRecordingFormat(isTypeSupported, size = null) {
+export function pickRecordingFormat(isTypeSupported, size = null, { mp4 = true } = {}) {
 	const formats = size && size.width * size.height > H264_PIXELS
 		? [...FORMATS.filter((format) => format !== H264), H264]
 		: FORMATS
-	return formats.find((format) => isTypeSupported(format.mimeType)) ?? null
+	const supported = formats.filter((format) => isTypeSupported(format.mimeType))
+	return (mp4 ? null : supported.find((format) => format.extension !== 'mp4')) ?? supported[0] ?? null
 }
 
 /**
@@ -57,15 +60,16 @@ export function canRecordVideo(env = globalThis) {
  *
  * @param {object} [env] - Where MediaRecorder lives (tests pass their own)
  * @param {{width: number, height: number}} [size] - The video's size, once it is known
+ * @param {object} [options] - As pickRecordingFormat's
  * @return {?{mimeType: string, extension: 'webm'|'mp4'}} The format, or null without a
  *   MediaRecorder or a format it can record
  */
-export function recorderFormat(env = globalThis, size = null) {
+export function recorderFormat(env = globalThis, size = null, options = {}) {
 	const Recorder = env.MediaRecorder
 	if (typeof Recorder !== 'function' || typeof Recorder.isTypeSupported !== 'function') {
 		return null
 	}
-	return pickRecordingFormat((type) => Recorder.isTypeSupported(type), size)
+	return pickRecordingFormat((type) => Recorder.isTypeSupported(type), size, options)
 }
 
 /**

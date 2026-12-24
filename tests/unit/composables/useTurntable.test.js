@@ -197,7 +197,11 @@ test('an orthographic camera is widened to the video\'s shape, then put back', a
 	expect([camera.left, camera.right, camera.top, camera.bottom]).toEqual([-4, 4, 3, -3])
 })
 
+/** A browser that records nothing but MP4, so there is nothing else to try. */
+const onlyMp4 = () => FakeRecorder.isTypeSupported.mockImplementation((type) => type.startsWith('video/mp4'))
+
 test('a recorder that stops on its own ends the recording with an error and puts everything back', async () => {
+	onlyMp4()
 	const { turntable, renderer, size, renderPaused } = setup()
 	renderer.render.mockImplementation(() => {
 		if (renderer.render.mock.calls.length === 5) {
@@ -214,6 +218,7 @@ test('a recorder that stops on its own ends the recording with an error and puts
 })
 
 test('a recorder that stops on its own without an error still ends the recording', async () => {
+	onlyMp4()
 	const { turntable, renderer } = setup()
 	renderer.render.mockImplementation(() => {
 		if (renderer.render.mock.calls.length === 5) {
@@ -223,6 +228,127 @@ test('a recorder that stops on its own without an error still ends the recording
 	})
 	await expect(turntable.record({ seconds: 4, size: '720p', direction: 'cw' })).rejects.toThrow()
 	expect(turntable.isRecording.value).toBe(false)
+})
+
+describe('a browser that says it records MP4 and cannot', () => {
+	/** Every recorder made, by the type it was asked for. */
+	let asked
+	beforeEach(() => { asked = [] })
+
+	/**
+	 * A FakeRecorder whose MP4 recordings fail in one way.
+	 * @param {object} ways - Methods for an MP4 recorder, in place of its own
+	 * @param {function(string): void} [ways.make] - Runs as it is made
+	 */
+	const failing = ({ make = () => {}, ...ways }) => {
+		global.MediaRecorder = class extends FakeRecorder {
+			constructor(stream, options) {
+				super(stream, options)
+				asked.push(options.mimeType)
+				if (options.mimeType.startsWith('video/mp4')) {
+					make()
+					Object.assign(this, ways)
+				}
+			}
+		}
+	}
+
+	test.each([
+		['refuses to be made', { make() { throw new DOMException('no encoder', 'NotSupportedError') } }],
+		['refuses to start', { start() { throw new DOMException('no encoder', 'NotSupportedError') } }],
+		['fails as it starts', {
+			start() {
+				this.state = 'recording'
+				setTimeout(() => {
+					this.state = 'inactive'
+					this.onerror?.({ error: new Error('encoder failed') })
+					this.onstop?.()
+				}, 0)
+			},
+		}],
+		['stops on its own', { start() { setTimeout(() => this.onstop?.(), 0) } }],
+		['gives an empty file', {
+			stop() {
+				this.state = 'inactive'
+				this.ondataavailable?.({ data: new Blob([]) })
+				setTimeout(() => this.onstop?.(), 0)
+			},
+		}],
+	])('records the turn again as WebM when it %s', async (how, ways) => {
+		failing(ways)
+		const { turntable, camera, size, renderPaused } = setup()
+
+		const result = await turntable.record({ seconds: 4, size: '720p' })
+
+		expect(asked).toEqual(['video/mp4;codecs=avc1', 'video/webm;codecs=vp9'])
+		expect(result).toMatchObject({ extension: 'webm', complete: true })
+		expect(result.blob.type).toBe('video/webm')
+		expect(result.blob.size).toBeGreaterThan(0)
+		expect(turntable.stoppedReason.value).toBeNull()
+		expect(size).toEqual({ x: 800, y: 600 })
+		expect(camera.position.distanceTo(new THREE.Vector3(0, 2, 10))).toBeLessThan(1e-9)
+		expect(renderPaused.value).toBe(false)
+	})
+
+	test('the video holds one whole turn, not the part recorded before it failed', async () => {
+		failing({})
+		const { turntable, renderer, camera } = setup()
+		const angles = []
+		renderer.render.mockImplementation(() => {
+			angles.push(Math.atan2(camera.position.x, camera.position.z))
+			if (angles.length === 50) {
+				FakeRecorder.last.state = 'inactive'
+				FakeRecorder.last.onerror?.({ error: new Error('encoder failed') })
+			}
+		})
+		await turntable.record({ seconds: 4, size: '720p' })
+		expect(angles).toHaveLength(50 + 120)
+		expect(angles[50]).toBeCloseTo(0, 9)
+		expect(turntable.progress.value).toBe(1)
+	})
+
+	test('the next video as large starts as WebM; a smaller one tries MP4 again', async () => {
+		failing({ start() { throw new Error('no encoder') } })
+		const { turntable } = setup()
+		await turntable.record({ seconds: 4, size: '1080p' })
+		asked = []
+		await turntable.record({ seconds: 4, size: '1080p' })
+		expect(asked).toEqual(['video/webm;codecs=vp9'])
+		asked = []
+		await turntable.record({ seconds: 4, size: '720p' })
+		expect(asked[0]).toBe('video/mp4;codecs=avc1')
+	})
+
+	test('one stopped by the reader is not recorded again', async () => {
+		failing({
+			stop() {
+				this.state = 'inactive'
+				setTimeout(() => this.onstop?.(), 0)
+			},
+		})
+		const { turntable, renderer } = setup()
+		renderer.render.mockImplementation(() => { if (renderer.render.mock.calls.length === 5) turntable.stop() })
+		const result = await turntable.record({ seconds: 4, size: '720p' })
+		expect(result.complete).toBe(false)
+		expect(asked).toHaveLength(1)
+	})
+
+	test('a frame that cannot be drawn is no fault of the format', async () => {
+		failing({})
+		const { turntable, renderer } = setup()
+		renderer.render.mockImplementation(() => { throw new Error('context lost') })
+		await expect(turntable.record({ seconds: 4, size: '720p' })).rejects.toThrow('context lost')
+		expect(asked).toHaveLength(1)
+	})
+
+	test('WebM failing too is an error', async () => {
+		global.MediaRecorder = class extends FakeRecorder {
+			start() { throw new Error(`no encoder for ${this.options.mimeType}`) }
+		}
+		const { turntable } = setup()
+		await expect(turntable.record({ seconds: 4, size: '720p' })).rejects.toThrow('no encoder for video/webm;codecs=vp9')
+		expect(turntable.isRecording.value).toBe(false)
+	})
 })
 
 test('a viewer loop that was already paused stays paused afterwards', async () => {

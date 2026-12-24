@@ -25,6 +25,11 @@ describe('pickRecordingFormat', () => {
 		expect(pickRecordingFormat((type) => type.startsWith('video/mp4'))).toEqual({ mimeType: 'video/mp4;codecs=avc1', extension: 'mp4' })
 	})
 
+	test('where MP4 has failed, WebM, and MP4 only when there is nothing else', () => {
+		expect(pickRecordingFormat(() => true, null, { mp4: false })).toEqual({ mimeType: 'video/webm;codecs=vp9', extension: 'webm' })
+		expect(pickRecordingFormat((type) => type.startsWith('video/mp4'), null, { mp4: false }).extension).toBe('mp4')
+	})
+
 	test('pickRecordingFormat returns null when nothing is supported', () => {
 		expect(pickRecordingFormat(() => false)).toBeNull()
 	})
