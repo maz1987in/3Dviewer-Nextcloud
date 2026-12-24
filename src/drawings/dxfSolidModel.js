@@ -15,6 +15,7 @@
 
 import { Matrix4, Vector3 } from 'three'
 import { OcsBasis } from 'dxf-viewer/src/math/Ocs.js'
+import { alongSpline } from './splines.js'
 
 /** Entities that only a drawing holds. */
 const DRAFTING = new Set(['TEXT', 'MTEXT', 'DIMENSION', 'HATCH', 'ATTRIB', 'ATTDEF'])
@@ -25,9 +26,6 @@ const FLAT_SHARE = 1e-3
 /** Segments of a full circle, and the fewest of any arc. */
 const CIRCLE_SEGMENTS = 64
 const ARC_SEGMENTS = 4
-
-/** Points drawn for each span of a spline. */
-const SPLINE_STEPS = 8
 
 /** Blocks within blocks that are followed. */
 const MAX_DEPTH = 16
@@ -107,54 +105,6 @@ function bulged(vertices, closed, z) {
 	}
 	if (closed && points.length > 1) {
 		points.push(points[0].clone())
-	}
-	return points
-}
-
-/**
- * A point of a B-spline, by de Boor's algorithm.
- *
- * @param {object} spline - The SPLINE entity
- * @param {number} span - The knot span the parameter is in
- * @param {number} u - The parameter
- * @return {Vector3} The point
- */
-function splinePoint(spline, span, u) {
-	const degree = spline.degreeOfSplineCurve
-	const knots = spline.knotValues
-	const d = Array.from({ length: degree + 1 }, (_, i) => point(spline.controlPoints[span - degree + i]))
-	for (let r = 1; r <= degree; r++) {
-		for (let j = degree; j >= r; j--) {
-			const low = knots[span - degree + j]
-			const width = knots[j + 1 + span - r] - low
-			d[j].lerpVectors(d[j - 1], d[j], width > 0 ? (u - low) / width : 0)
-		}
-	}
-	return d[degree]
-}
-
-/**
- * @param {object} spline - A SPLINE entity
- * @return {Vector3[]} Points along it: its curve, or its fit points when it has no more
- */
-function alongSpline(spline) {
-	const degree = spline.degreeOfSplineCurve
-	const controls = spline.controlPoints ?? []
-	const knots = spline.knotValues ?? []
-	if (!(degree >= 1) || controls.length <= degree || knots.length < controls.length + degree + 1) {
-		const through = spline.fitPoints ?? controls
-		return through.map((p) => point(p))
-	}
-	const points = []
-	for (let span = degree; span < controls.length; span++) {
-		const from = knots[span]
-		const to = knots[span + 1]
-		if (!(to > from)) {
-			continue
-		}
-		for (let i = points.length ? 1 : 0; i <= SPLINE_STEPS; i++) {
-			points.push(splinePoint(spline, span, from + (to - from) * i / SPLINE_STEPS))
-		}
 	}
 	return points
 }

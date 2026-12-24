@@ -8,8 +8,14 @@
  * CAD programs do laid out here.
  */
 
+import { Entity } from 'dxf-viewer/src/DxfScene.js'
 import { ParseSpecialChars } from 'dxf-viewer/src/TextRenderer.js'
 import { LineTypeScene } from './lineTypes.js'
+import { alongSpline, throughFitPoints } from './splines.js'
+
+/** A HATCH edge's kinds. */
+const LINE_EDGE = 1
+const SPLINE_EDGE = 4
 
 /**
  * The scene a DXF drawing is laid out in.
@@ -42,6 +48,49 @@ export class DrawingScene extends LineTypeScene {
 			widthFactor: entity.scale || 1,
 			layer: this._GetEntityLayer(placed, blockCtx),
 			color: this._GetEntityColor(insert && entity.colorIndex === 0 ? insert : placed, blockCtx),
+		})
+	}
+
+	/**
+	 * A spline: dxf-viewer ignores its weights, and cuts its corners off.
+	 *
+	 * @param {object} entity - The SPLINE entity
+	 * @param {?object} blockCtx - The block it is in
+	 * @yields {object} Its line
+	 */
+	* _DecomposeSpline(entity, blockCtx = null) {
+		const vertices = alongSpline(entity).map(({ x, y }) => ({ x, y }))
+		if (vertices.length > 1) {
+			yield new Entity({
+				type: Entity.Type.POLYLINE,
+				vertices,
+				layer: this._GetEntityLayer(entity, blockCtx),
+				color: this._GetEntityColor(entity, blockCtx),
+				lineType: this._GetLineType(entity, null, blockCtx),
+			})
+		}
+	}
+
+	/**
+	 * The outlines of a hatch, the splines in them as they are drawn alone.
+	 *
+	 * @param {object} entity - The HATCH entity
+	 * @return {object[]} The outlines, as dxf-viewer gives them
+	 */
+	_GetHatchBoundaryLoops(entity) {
+		if (!entity.boundaryLoops?.some((loop) => loop.edges?.some(({ type }) => type === SPLINE_EDGE))) {
+			return super._GetHatchBoundaryLoops(entity)
+		}
+		const straightened = (edge) => {
+			if (edge.type !== SPLINE_EDGE) {
+				return [edge]
+			}
+			const points = !edge.controlPoints && edge.fitPoints?.length > 1 ? throughFitPoints(edge.fitPoints, Boolean(edge.periodic)) : alongSpline(edge)
+			return points.slice(1).map((end, i) => ({ type: LINE_EDGE, start: points[i], end }))
+		}
+		return super._GetHatchBoundaryLoops({
+			...entity,
+			boundaryLoops: entity.boundaryLoops.map((loop) => (loop.edges ? { ...loop, edges: loop.edges.flatMap(straightened) } : loop)),
 		})
 	}
 

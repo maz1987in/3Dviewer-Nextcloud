@@ -3,7 +3,7 @@
  */
 import { buildDrawing } from '../../../src/drawings/buildDrawing.js'
 import { readDxf } from '../../../src/drawings/readDxf.js'
-import { block, dxfFile, extent, font, layer, line, ofType } from '../helpers/dxfFile.js'
+import { areaOf, block, dxfFile, extent, font, layer, line, ofType } from '../helpers/dxfFile.js'
 
 // dxf-viewer counts its blocks and entities in the console
 beforeAll(() => { jest.spyOn(console, 'log').mockImplementation(() => {}) })
@@ -54,5 +54,73 @@ describe('a block\'s attribute', () => {
 		const multiline = await read({ layers: LAYERS, blocks: [tag], entities: [insert, [...attribute([8, 'A']), ...embedded], [0, 'SEQEND']] })
 
 		expect(multiline.primitives).toEqual(content.primitives)
+	})
+})
+
+describe('a spline', () => {
+	const spline = (degree, knots, points, weights = []) => [0, 'SPLINE', 8, '0', 70, weights.length ? 4 : 8, 71, degree, 72, knots.length, 73, points.length, 74, 0,
+		...knots.flatMap((k) => [40, k]), ...weights.flatMap((w) => [41, w]), ...points.flatMap(([x, y, z = 0]) => [10, x, 20, y, 30, z])]
+	const HALF = Math.SQRT1_2
+	/** A circle of radius 10 as CAD programs write one in NURBS: nine points, four quarters. */
+	const CIRCLE = {
+		knots: [0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 4],
+		points: [[10, 0], [10, 10], [0, 10], [-10, 10], [-10, 0], [-10, -10], [0, -10], [10, -10], [10, 0]],
+		weights: [1, HALF, 1, HALF, 1, HALF, 1, HALF, 1],
+	}
+	/** A 100 x 100 square of four cubics, its knots spaced unevenly. */
+	const third = (a, b) => [1, 2].map((i) => a.map((value, axis) => value + (b[axis] - value) * i / 3))
+	const CORNERS = [[0, 0], [100, 0], [100, 100], [0, 100], [0, 0]]
+	const SQUARE = {
+		knots: [0, 0, 0, 0, 1, 1, 1, 4, 4, 4, 5.5, 5.5, 5.5, 9, 9, 9, 9],
+		points: [CORNERS[0], ...CORNERS.slice(1).flatMap((corner, i) => [...third(CORNERS[i], corner), corner])],
+	}
+	const nearest = (vertices, [x, y]) => Math.min(...vertices.map((v) => Math.hypot(v[0] - x, v[1] - y)))
+
+	test('with weights is the circle it stands for, as smooth as one', async () => {
+		const { primitives: [circle] } = await read({ entities: [spline(2, CIRCLE.knots, CIRCLE.points, CIRCLE.weights)] })
+
+		for (const [x, y] of circle.vertices) {
+			expect(Math.hypot(x, y)).toBeCloseTo(10, 4)
+		}
+		// 5 degrees a segment, as arcs are drawn
+		expect(circle.vertices.length).toBeGreaterThanOrEqual(72)
+		expect(circle.vertices.length).toBeLessThan(100)
+	})
+
+	test('goes through its corners', async () => {
+		const { primitives: [square] } = await read({ entities: [spline(3, SQUARE.knots, SQUARE.points)] })
+
+		for (const corner of CORNERS) {
+			expect(nearest(square.vertices, corner)).toBeLessThan(1e-4)
+		}
+	})
+
+	test('at the edge of a hatch does both', async () => {
+		const edge = ({ degree, knots, points, weights = [] }) => [72, 4, 94, degree, 73, weights.length ? 1 : 0, 74, 0, 95, knots.length, 96, points.length,
+			...knots.flatMap((k) => [40, k]), ...points.flatMap(([x, y], i) => [10, x, 20, y, ...(weights.length ? [42, weights[i]] : [])]), 97, 0]
+		const hatch = (what) => [0, 'HATCH', 8, '0', 10, 0, 20, 0, 30, 0, 2, 'SOLID', 70, 1, 71, 0, 91, 1, 92, 1, 93, 1, ...edge(what), 97, 0, 75, 0, 76, 1, 98, 0]
+
+		const disc = await read({ entities: [hatch({ degree: 2, ...CIRCLE })] })
+		const square = await read({ entities: [hatch({ degree: 3, ...SQUARE })] })
+
+		disc.primitives.flatMap(({ vertices }) => vertices).forEach(([x, y]) => expect(Math.hypot(x, y)).toBeCloseTo(10, 4))
+		expect(areaOf(square.primitives)).toBeCloseTo(10000, 1)
+	})
+
+	test('without knots, or with weights that make no sense, is still drawn', async () => {
+		const points = [[0, 0], [10, 10], [20, 10], [30, 0]]
+		const plain = await read({ entities: [spline(3, [0, 0, 0, 0, 1, 1, 1, 1], points)] })
+
+		expect((await read({ entities: [spline(3, [0, 0, 0, 0, 1, 1, 1, 1], points, [1, 0, -1, 1])] })).primitives).toEqual(plain.primitives)
+		expect((await read({ entities: [spline(3, [], points)] })).primitives).toHaveLength(1)
+	})
+
+	test('in space has its weights too', async () => {
+		const upright = CIRCLE.points.map(([x, y]) => [x, 0, y])
+
+		const { flat, primitives: [circle] } = await read({ entities: [spline(2, CIRCLE.knots, upright, CIRCLE.weights)] })
+
+		expect(flat).toBe(false)
+		circle.vertices.forEach(([x, , z]) => expect(Math.hypot(x, z)).toBeCloseTo(10, 9))
 	})
 })
