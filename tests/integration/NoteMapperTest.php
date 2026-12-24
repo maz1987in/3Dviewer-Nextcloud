@@ -67,6 +67,19 @@ class NoteMapperTest extends TestCase
         $this->mapper->findInFile($this->fileId, $note->getId());
     }
 
+    public function testHoldingANoteChangesNothingInIt(): void
+    {
+        $note = $this->insert($this->fileId, 'held');
+        $other = $this->insert($this->fileId, 'other');
+
+        $this->mapper->hold($note->getId());
+
+        $held = $this->mapper->findInFile($this->fileId, $note->getId());
+        $this->assertSame($note->getPayload(), $held->getPayload());
+        $this->assertSame($note->getUpdatedAt(), $held->getUpdatedAt());
+        $this->assertSame($other->getUpdatedAt(), $this->mapper->findInFile($this->fileId, $other->getId())->getUpdatedAt());
+    }
+
     public function testDeleteOrphansKeepsNotesOfExistingFiles(): void
     {
         $kept = $this->insert($this->fileId, 'kept');

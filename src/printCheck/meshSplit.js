@@ -95,7 +95,7 @@ export function splitNonManifoldEdges(points, tri, edges, separation) {
 	const partner = new Map()
 	const wedges = new Map()
 	for (const halves of splittable) {
-		const around = facesRound(points, tri, halves)
+		const around = facesRound(points, tri, halves, separation)
 		const pairs = pairByArcs(around.faces, arcOf(tri[halves[0]]))
 			?? pairByArcs(around.faces, arcOf(tri[next(halves[0])]))
 			?? pairByAngle(around.faces)
@@ -174,14 +174,19 @@ function previous(h) {
  * the right-hand rule. A face whose half-edge runs u to v faces towards larger angles, so its
  * solid lies towards smaller ones; a face running v to u, the other way.
  *
+ * Where two solids share a face, their walls there are at the same angle. The one whose solid
+ * lies towards smaller angles goes first, so that each solid's two walls are neighbours, at
+ * every edge of the shared face.
+ *
  * @param {Float64Array} points - xyz of each welded vertex
  * @param {Int32Array} tri - Welded corners
  * @param {number[]} halves - The edge's half-edges
+ * @param {number} separation - Two faces nowhere further apart than this are at the same angle
  * @return {{faces: Array<{h: number, forward: boolean, angle: number}>, ref: number[], side: number[]}}
  *   The faces by angle, `forward` when the half-edge runs u to v; and the two unit vectors,
  *   square to the edge, that angles are measured from (0) and towards (a quarter turn)
  */
-function facesRound(points, tri, halves) {
+function facesRound(points, tri, halves, separation) {
 	const u = tri[halves[0]]
 	const v = tri[next(halves[0])]
 	const d = unit([points[v * 3] - points[u * 3], points[v * 3 + 1] - points[u * 3 + 1], points[v * 3 + 2] - points[u * 3 + 2]])
@@ -191,15 +196,34 @@ function facesRound(points, tri, halves) {
 		const w = tri[next(next(h))]
 		const r = [points[w * 3] - points[u * 3], points[w * 3 + 1] - points[u * 3 + 1], points[w * 3 + 2] - points[u * 3 + 2]]
 		const along = dot(r, d)
-		const across = unit([r[0] - along * d[0], r[1] - along * d[1], r[2] - along * d[2]])
+		const out = [r[0] - along * d[0], r[1] - along * d[1], r[2] - along * d[2]]
+		const across = unit(out)
 		if (!ref) {
 			ref = across
 			side = cross(d, ref)
 		}
 		const angle = Math.atan2(dot(across, side), dot(across, ref))
-		return { h, forward: tri[h] === u, angle: angle < 0 ? angle + TAU : angle }
+		return { h, forward: tri[h] === u, angle: angle < 0 ? angle + TAU : angle, reach: Math.hypot(...out) }
 	})
 	faces.sort((p, q) => p.angle - q.angle)
+	const together = (p, q) => {
+		const gap = Math.abs(p.angle - q.angle)
+		return Math.min(gap, TAU - gap) * Math.min(p.reach, q.reach) <= separation
+	}
+	// Those just short of a full turn are beside the first ones, at 0
+	while (faces.at(-1).angle > Math.PI && together(faces.at(-1), faces[0])) {
+		const last = faces.pop()
+		faces.unshift({ ...last, angle: last.angle - TAU })
+	}
+	for (let from = 0; from < faces.length;) {
+		let to = from + 1
+		while (to < faces.length && together(faces[from], faces[to])) {
+			to++
+		}
+		const same = faces.slice(from, to).sort((p, q) => q.forward - p.forward)
+		faces.splice(from, to - from, ...same)
+		from = to
+	}
 	return { faces, ref, side }
 }
 

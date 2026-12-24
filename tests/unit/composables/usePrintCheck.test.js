@@ -4,7 +4,7 @@
  */
 import { setCutPlanes } from '../../../src/utils/cutPlanes.js'
 import * as THREE from 'three'
-import { ref, nextTick } from 'vue'
+import { isRef, ref, nextTick } from 'vue'
 import { usePrintCheck } from '../../../src/composables/usePrintCheck.js'
 import { openSurfaceSession, analyzeParts, measureThickness, repairParts } from '../../../src/printCheck/printCheckClient.js'
 import { measureSurface } from '../../../src/printCheck/surfaceMeasures.js'
@@ -73,7 +73,7 @@ function setup({ filename = 'cube.stl', size = 10, fileId = 1, mmPerUnit = () =>
 		controls: () => controls,
 		mmPerUnit,
 		filename: () => filename,
-		fileId: () => fileId,
+		fileId: () => (isRef(fileId) ? fileId.value : fileId),
 		renderer: () => renderer,
 		repairExport,
 	})
@@ -662,7 +662,7 @@ describe('mesh problems and repair', () => {
 	test('the repaired model is written as an STL of its real size, ready to save or download', async () => {
 		useRealMeshWork()
 		checkClosed.mockResolvedValue([OPEN])
-		const { printCheck } = setupOpenCube({ size: 20 })
+		const { printCheck } = setupOpenCube({ size: 20, fileId: 720 })
 		printCheck.open()
 		await flush()
 		expect(await printCheck.buildRepairedFile('stl')).toBeNull()
@@ -1455,5 +1455,267 @@ describe('laying the model on a face', () => {
 		printCheck.setLaying(true)
 
 		expect(printCheck.laying.value).toBe(false)
+	})
+})
+
+describe('a model drawn otherwise than its geometry has it', () => {
+	/** Signed volume of a part as the worker is sent it: positive when its faces point out. */
+	const volumeOf = ({ positions, index }) => {
+		const at = (i) => new THREE.Vector3().fromArray(positions, (index ? index[i] : i) * 3)
+		let volume = 0
+		for (let i = 0; i < (index ? index.length : positions.length / 3); i += 3) {
+			volume += at(i).dot(at(i + 1).cross(at(i + 2))) / 6
+		}
+		return volume
+	}
+
+	/** The test cube, drawn three times along x instead: 10 mm wide, at 0, 20 and 50. */
+	function setupCopies(options) {
+		const result = setup(options)
+		const copies = new THREE.InstancedMesh(result.mesh.geometry, result.mesh.material, 3)
+		;[0, 20, 50].forEach((x, i) => copies.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x, 0, 0)))
+		result.root.remove(result.mesh)
+		result.root.add(copies)
+		return { ...result, copies }
+	}
+
+	test('every copy of a repeated part is measured and shaded', async () => {
+		const { scene, root, printCheck } = setupCopies()
+		const without = setup()
+		without.printCheck.open()
+		printCheck.open()
+		await flush()
+
+		expect(printCheck.fit.value.size.width).toBeCloseTo(60, 6)
+		// One copy of the geometry for the worker, whichever the number of its places
+		const [parts] = openSurfaceSession.mock.calls.at(-1)
+		expect(parts).toHaveLength(3)
+		expect(new Set(parts.map((part) => part.positions)).size).toBe(1)
+		expect(printCheck.estimate.value.grams).toBeCloseTo(without.printCheck.estimate.value.grams * 3, 6)
+		expect(analyze.mock.calls.at(-1)[0]).toHaveLength(3)
+		expect(overlays(scene, root).length).toBe(overlays(without.scene, without.root).length + 2)
+	})
+
+	test('the walls of a mirrored part are measured inward, and those of every copy', async () => {
+		measureThickness.mockImplementation((parts) => Promise.resolve(parts.map((part, i) => ({
+			thickness: new Float32Array(24).fill(i + 1), triangleThickness: new Float32Array(12).fill(i + 1), sampled: false,
+		}))))
+		const mirrored = setup()
+		mirrored.mesh.scale.x = -1
+		mirrored.printCheck.open()
+		await mirrored.printCheck.runThickness()
+		expect(volumeOf(measureThickness.mock.calls[0][0][0])).toBeCloseTo(1000, 3)
+
+		const { copies, printCheck } = setupCopies()
+		printCheck.open()
+		await printCheck.runThickness()
+		expect(measureThickness.mock.calls[1][0]).toHaveLength(3)
+		expect(printCheck.thicknessAt({ object: copies, instanceId: 2, faceIndex: 0 })).toBe(3)
+		printCheck.setMinThickness(1.5)
+		expect(printCheck.thickness.value.share).toBeCloseTo(1 / 3, 9)
+	})
+
+	test('a repair is given the mirrored part facing out, and every copy', async () => {
+		analyze.mockResolvedValue([{ ...CLEAN, fixable: true }])
+		repairParts.mockReturnValue(new Promise(() => {}))
+		const mirrored = setup()
+		mirrored.mesh.scale.x = -1
+		mirrored.printCheck.open()
+		await flush()
+		mirrored.printCheck.runRepair()
+		expect(volumeOf(repairParts.mock.calls[0][0][0])).toBeCloseTo(1000, 3)
+
+		const { printCheck } = setupCopies()
+		printCheck.open()
+		await flush()
+		printCheck.runRepair()
+		expect(repairParts.mock.calls[1][0].map((part) => Math.min(...part.positions.filter((value, i) => i % 3 === 0)))).toEqual([-5, 15, 45])
+	})
+
+	test('a part a morph target stretches is measured stretched', async () => {
+		const { mesh, printCheck } = setup()
+		const long = mesh.geometry.attributes.position.clone()
+		long.array.forEach((value, i) => { long.array[i] = i % 3 === 0 ? value * 3 : value })
+		mesh.geometry.morphAttributes.position = [long]
+		mesh.updateMorphTargets()
+		mesh.morphTargetInfluences[0] = 1
+		printCheck.open()
+		await flush()
+
+		expect(printCheck.fit.value.size.width).toBeCloseTo(30, 6)
+	})
+
+	test('a repeated part is laid on the face clicked of the copy clicked', async () => {
+		const { root, copies, printCheck, camera } = setupCopies({ fileId: 900 })
+		// The copy at 20 lies on its side: its own +y points along -x
+		copies.setMatrixAt(1, new THREE.Matrix4().makeRotationZ(Math.PI / 2).setPosition(20, 5, 0))
+		copies.computeBoundingSphere()
+		root.updateMatrixWorld(true)
+		printCheck.open()
+		await flush()
+		printCheck.setLaying(true)
+		camera.position.set(12.5, 60, 0)
+		camera.lookAt(12.5, 0, 0)
+		camera.updateMatrixWorld(true)
+		const target = { getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }) }
+
+		printCheck.layAt({ target, clientX: 50, clientY: 50 }, camera)
+
+		// Clicked from above, so what was the top is the bottom now: the model is upside down
+		expect(new THREE.Vector3(0, 1, 0).applyQuaternion(root.quaternion).y).toBeCloseTo(-1, 6)
+		// Every copy is above the floor the first stood on
+		expect(new THREE.Box3().setFromObject(root).min.y).toBeCloseTo(0, 6)
+	})
+})
+
+describe('a solid whose sides are meshes of their own', () => {
+	/** The test cube, its first three sides in one mesh and the others in another. */
+	function setupHalves() {
+		const result = setup()
+		const { geometry } = result.mesh
+		const corners = Array.from(geometry.index.array)
+		const rest = geometry.clone()
+		geometry.setIndex(corners.slice(0, 18))
+		rest.setIndex(corners.slice(18))
+		// A part to the front, so the two are not simply all there is
+		const other = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1).translate(30, 0.5, 0), result.mesh.material)
+		result.root.add(other, new THREE.Mesh(rest, result.mesh.material))
+		result.root.updateMatrixWorld(true)
+		return result
+	}
+
+	test('is estimated as the one solid it is, once the closed check has said so', async () => {
+		const answer = deferred()
+		checkClosed.mockReturnValue(answer.promise)
+		const whole = setup()
+		whole.printCheck.open()
+		const { printCheck } = setupHalves()
+		printCheck.open()
+		await flush()
+		answer.resolve([{ ...CLOSED, members: [0, 2] }, { ...CLOSED, members: [1] }])
+		await Promise.resolve()
+		// What each half encloses on its own is nobody's volume
+		expect(printCheck.estimate.value).toBeNull()
+		await flush()
+
+		expect(printCheck.closed.value).toBe('closed')
+		expect(measureRequests.at(-1).groups).toEqual([[0, 2]])
+		// The cube's 1000 mm3 and the small one's 1
+		printCheck.setInfill(100)
+		whole.printCheck.setInfill(100)
+		expect(printCheck.estimate.value.grams / whole.printCheck.estimate.value.grams).toBeCloseTo(1.001, 4)
+	})
+
+	test('the closed check and the analysis are told where the parts are', async () => {
+		const { printCheck } = setupHalves()
+		const asked = []
+		const { openSurfaceSession: open } = jest.requireMock('../../../src/printCheck/printCheckClient.js')
+		const make = open.getMockImplementation()
+		open.mockImplementation((parts) => ({ ...make(parts), checkClosed: (request) => { asked.push(request); return Promise.resolve([CLOSED]) } }))
+		printCheck.open()
+		await flush()
+
+		expect(asked[0].matrices).toHaveLength(3)
+		expect(asked[0].millimetresPerUnit).toBe(1)
+		const [, options] = analyzeParts.mock.calls.at(-1)
+		expect(options.matrices).toHaveLength(3)
+		expect(options.millimetresPerUnit).toBe(1)
+	})
+})
+
+describe('wall thickness, and the model scaled', () => {
+	const measuredAt = (value) => ({ thickness: new Float32Array(24).fill(value), triangleThickness: new Float32Array(12).fill(value), sampled: false })
+
+	test('a result measured at another scale goes, and is offered again; moving and turning keep it', async () => {
+		measureThickness.mockResolvedValue([measuredAt(2)])
+		const { scene, root, printCheck } = setup()
+		printCheck.open()
+		await flush()
+		const before = overlays(scene, root).length
+		await printCheck.runThickness()
+		expect(overlays(scene, root).length).toBe(before + 1)
+
+		root.position.set(3, 4, 5)
+		root.rotation.set(0.3, 1.2, -0.4)
+		root.updateMatrixWorld(true)
+		printCheck.onFrame()
+		expect(printCheck.thickness.value.state).toBe('done')
+
+		root.scale.setScalar(0.25)
+		root.updateMatrixWorld(true)
+		printCheck.onFrame()
+		expect(printCheck.thickness.value).toMatchObject({ state: 'idle', share: 0 })
+		expect(printCheck.thicknessAt({ object: root.children[0], faceIndex: 0 })).toBeNull()
+		expect(overlays(scene, root).length).toBe(before)
+	})
+
+	test('a check still running when the model is scaled is ended', async () => {
+		measureThickness.mockImplementation((parts, { signal }) => new Promise((resolve, reject) => {
+			signal.addEventListener('abort', () => reject(new DOMException('cancelled', 'AbortError')))
+		}))
+		const { root, printCheck } = setup()
+		printCheck.open()
+		await flush()
+		const running = printCheck.runThickness()
+		root.scale.x = 2
+		root.updateMatrixWorld(true)
+		printCheck.onFrame()
+		await running
+
+		expect(measureThickness.mock.calls[0][1].signal.aborted).toBe(true)
+		expect(printCheck.thickness.value.state).toBe('idle')
+	})
+})
+
+describe('which way is up, for the files written of the model', () => {
+	test('is the open file\'s choice, kept once Print check has closed, and Y up for another file', () => {
+		const file = ref(701)
+		const { printCheck } = setup({ fileId: file })
+		expect(printCheck.chosenUp.value).toBe('y')
+		printCheck.open()
+		printCheck.setUp('z')
+		expect(printCheck.chosenUp.value).toBe('z')
+		printCheck.close()
+		expect(printCheck.chosenUp.value).toBe('z')
+		file.value = 702
+		expect(printCheck.chosenUp.value).toBe('y')
+	})
+
+	test('a pillar laid on its widest side on the Z up bed is written lying on it', async () => {
+		const { STLExporter } = jest.requireActual('three/examples/jsm/exporters/STLExporter.js')
+		const { STLLoader } = jest.requireActual('three/examples/jsm/loaders/STLLoader.js')
+		const { parseInMillimetres } = jest.requireActual('../../../src/utils/slicerExport.js')
+		const { root, mesh, printCheck } = setup({ fileId: 703 })
+		mesh.geometry = new THREE.BoxGeometry(10, 20, 60)
+		printCheck.open()
+		printCheck.setUp('z')
+		await flush()
+		await printCheck.layBestSide()
+
+		const bytes = parseInMillimetres(root, 1, (model) => new STLExporter().parse(model, { binary: true }), { up: printCheck.chosenUp.value })
+		const geometry = new STLLoader().parse(bytes.buffer)
+		geometry.computeBoundingBox()
+		expect(geometry.boundingBox.getSize(new THREE.Vector3()).z).toBeCloseTo(10, 3)
+	})
+
+	test('goes into the repaired file', async () => {
+		analyze.mockResolvedValue([{ ...CLEAN, fixable: true }])
+		const { positions, index } = { positions: Float32Array.from(new THREE.BoxGeometry(1, 2, 6).attributes.position.array), index: Uint32Array.from(new THREE.BoxGeometry(1, 2, 6).index.array) }
+		repairParts.mockResolvedValue([{ positions, index, patchStart: 12, summary: {}, after: CLEAN, closedReport: CLOSED }])
+		const { printCheck } = setup({ fileId: 704 })
+		printCheck.open()
+		printCheck.setUp('z')
+		await flush()
+		await printCheck.runRepair()
+		const { blob } = await printCheck.buildRepairedFile('stl')
+		const bytes = await new Promise((resolve) => {
+			const reader = new FileReader()
+			reader.onload = () => resolve(reader.result)
+			reader.readAsArrayBuffer(blob)
+		})
+		const { STLLoader } = jest.requireActual('three/examples/jsm/loaders/STLLoader.js')
+		const geometry = new STLLoader().parse(bytes)
+		geometry.computeBoundingBox()
+		expect(geometry.boundingBox.max.z).toBeCloseTo(3, 5)
 	})
 })

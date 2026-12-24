@@ -77,6 +77,7 @@
 					:shown-only="slicerShownOnly"
 					:chosenParts="slicerChosen"
 					:hold-model="holdModelForSlicer"
+					:exportUp="exportUp"
 					@close="showSlicerModal = false"
 					@success="onSlicerSuccess"
 					@error="onSlicerError" />
@@ -177,6 +178,7 @@
 					:exporting="exporting"
 					:can-save-export="canSaveExport"
 					:download-off="downloadOff"
+					:exportUp="exportUp"
 					:is-mobile="isMobile"
 					:cache-stats="cacheStats"
 					:custom-palette="customPalette"
@@ -254,6 +256,7 @@
 				<ThreeViewer
 					v-if="prefsLoaded"
 					:key="`three-viewer-${viewerKey}`"
+					:pushToast="pushToast"
 					ref="viewer"
 					:tools-panel-open="toolsPanelOpen"
 					:file-id="currentFileId"
@@ -294,6 +297,7 @@
 					@ar-path-changed="arPath = $event"
 					@export-save-changed="canSaveExport = $event"
 					@download-allowed-changed="downloadOff = !$event"
+					@exportUpChanged="exportUp = $event"
 					@ar-state-changed="arState = $event"
 					@vrStateChanged="webxrActive = $event"
 					@vrSupportChanged="webxrSupported = $event"
@@ -524,6 +528,8 @@ export default {
 			canSaveExport: false,
 			// Whether whoever shared the model turned downloading off (useDownloadAllowed)
 			downloadOff: false,
+			// Which way is up in files made for printing, as chosen in Print check
+			exportUp: 'y',
 			// WebXR
 			webxrSupported: false,
 			webxrActive: false,
@@ -1263,8 +1269,8 @@ export default {
 			// Show success toast
 			this.pushToast({
 				message: method === 'url-scheme'
-					? 'Model sent to slicer'
-					: 'STL downloaded successfully',
+					? this.t('threedviewer', 'Model sent to the slicer')
+					: this.t('threedviewer', 'File downloaded'),
 				type: 'success',
 				duration: 3000,
 			})

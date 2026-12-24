@@ -95,6 +95,17 @@ function worldPoint(positions, v, e, out, at) {
 }
 
 /**
+ * Whether a matrix mirrors, which leaves every triangle it moves facing the other way: the
+ * viewer draws such a part from its other side, and so it is measured.
+ *
+ * @param {ArrayLike<number>} e - A Matrix4's 16 elements, column-major
+ * @return {boolean} It does
+ */
+export function mirrors(e) {
+	return e[0] * (e[5] * e[10] - e[9] * e[6]) - e[4] * (e[1] * e[10] - e[9] * e[2]) + e[8] * (e[1] * e[6] - e[5] * e[2]) < 0
+}
+
+/**
  * @param {Float64Array} p - A point at offset `at`
  * @param {number} at - Its offset
  * @param {number[]} axis - A direction, xyz
@@ -159,6 +170,7 @@ export function overhangAreas(parts, matrices, up, thresholdDeg, bedHeight, bedE
 			return
 		}
 		const e = matrices[i]
+		const outward = mirrors(e) ? -1 : 1
 		const { positions, index } = part
 		const triangles = (index ? index.length : positions.length / 3) / 3
 		for (let t = 0; t < triangles; t++) {
@@ -183,7 +195,7 @@ export function overhangAreas(parts, matrices, up, thresholdDeg, bedHeight, bedE
 			const area = twiceArea / 2
 			totalArea += area
 
-			const inverse = 1 / twiceArea
+			const inverse = outward / twiceArea
 			nx *= inverse
 			ny *= inverse
 			nz *= inverse
@@ -209,9 +221,13 @@ export function overhangAreas(parts, matrices, up, thresholdDeg, bedHeight, bedE
  *
  * @param {MeasuredPart[]} parts - The parts; only surface parts count
  * @param {ArrayLike<number>[]} matrices - Each part's world matrix, 16 elements
+ * @param {number[][]} [groups] - Parts that are pieces of one surface (partGroups.js), as
+ *   their places in the list: what they enclose is only known of them together
  * @return {{volume: number, area: number}} The two
  */
-export function volumeAndArea(parts, matrices) {
+export function volumeAndArea(parts, matrices, groups = []) {
+	const together = new Map(groups.flatMap((members, g) => members.map((i) => [i, g])))
+	const enclosed = new Float64Array(groups.length)
 	let volume = 0
 	let area = 0
 	const p = [0, 0, 0, 0, 0, 0, 0, 0, 0]
@@ -247,8 +263,13 @@ export function volumeAndArea(parts, matrices) {
 			const wz = cz - az
 			area += Math.hypot(uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx) / 2
 		}
-		volume += Math.abs(signed)
+		if (together.has(i)) {
+			enclosed[together.get(i)] += mirrors(e) ? -signed : signed
+		} else {
+			volume += Math.abs(signed)
+		}
 	})
+	enclosed.forEach((signed) => { volume += Math.abs(signed) })
 	return { volume, area }
 }
 
@@ -262,14 +283,15 @@ export function volumeAndArea(parts, matrices) {
  * @param {{up: number[], width: number[], depth: number[]}} request.axes - The bed's axes
  * @param {number} request.thresholdDeg - The overhang angle
  * @param {number} request.bedEpsilon - How close to the bed counts as on it, in scene units
+ * @param {number[][]} [request.groups] - Parts that are pieces of one surface, for the volume
  * @return {{extent: ?{min: number[], max: number[]}, overhangArea: number, totalArea: number, volume: number, area: number}}
  *   The measurements; `extent` as from extentAlong
  */
-export function measureSurface(parts, { matrices, axes, thresholdDeg, bedEpsilon }) {
+export function measureSurface(parts, { matrices, axes, thresholdDeg, bedEpsilon, groups }) {
 	const extent = extentAlong(parts, matrices, axes)
 	// As `modelExtentMm` gives it for a model with no finite vertex: everything at 0
 	const bedHeight = extent ? extent.min[1] : 0
 	const { overhangArea, totalArea } = overhangAreas(parts, matrices, axes.up, thresholdDeg, bedHeight, bedEpsilon)
-	const { volume, area } = volumeAndArea(parts, matrices)
+	const { volume, area } = volumeAndArea(parts, matrices, groups)
 	return { extent, overhangArea, totalArea, volume, area }
 }

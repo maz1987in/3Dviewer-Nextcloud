@@ -13,6 +13,7 @@
 
 import * as THREE from 'three'
 import { isDrafting } from '../drawings/drawing.js'
+import { drawnParts, placeOf } from '../utils/drawnMeshes.js'
 import { withPartsTogether } from '../utils/viewerTransforms.js'
 
 /**
@@ -28,7 +29,8 @@ export function bedAxes(up) {
 }
 
 /**
- * The model's size along the bed's axes, from its vertices in world space.
+ * The model's size along the bed's axes, from its vertices in world space, as it is drawn: in
+ * its pose, and every copy of a repeated part.
  *
  * @param {THREE.Object3D} root - The model
  * @param {{up: THREE.Vector3, width: THREE.Vector3, depth: THREE.Vector3}} axes - From bedAxes
@@ -49,15 +51,19 @@ export function modelExtentMm(root, axes, mmPerUnit) {
 			if (!(child.isMesh || child.isPoints || child.isLine) || !position || child.userData?.viewerOverlay || isDrafting(child)) {
 				return
 			}
-			for (let i = 0; i < position.count; i++) {
-				vertex.fromBufferAttribute(position, i).applyMatrix4(child.matrixWorld)
-				if (!Number.isFinite(vertex.x) || !Number.isFinite(vertex.y) || !Number.isFinite(vertex.z)) {
-					continue
+			drawnParts(child).forEach((part) => {
+				const drawn = part.geometry.attributes.position
+				const place = placeOf(part)
+				for (let i = 0; i < drawn.count; i++) {
+					vertex.fromBufferAttribute(drawn, i).applyMatrix4(place)
+					if (!Number.isFinite(vertex.x) || !Number.isFinite(vertex.y) || !Number.isFinite(vertex.z)) {
+						continue
+					}
+					const along = [vertex.dot(axes.width), vertex.dot(axes.up), vertex.dot(axes.depth)]
+					min.set(Math.min(min.x, along[0]), Math.min(min.y, along[1]), Math.min(min.z, along[2]))
+					max.set(Math.max(max.x, along[0]), Math.max(max.y, along[1]), Math.max(max.z, along[2]))
 				}
-				const along = [vertex.dot(axes.width), vertex.dot(axes.up), vertex.dot(axes.depth)]
-				min.set(Math.min(min.x, along[0]), Math.min(min.y, along[1]), Math.min(min.z, along[2]))
-				max.set(Math.max(max.x, along[0]), Math.max(max.y, along[1]), Math.max(max.z, along[2]))
-			}
+			})
 		})
 	})
 

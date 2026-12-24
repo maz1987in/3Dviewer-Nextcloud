@@ -56,7 +56,8 @@ export function isHelperMesh(obj) {
  *
  * The single source for every marker size in the viewer. It returns the fallback when the
  * scene holds no model yet — measuring nothing gives zero, and a marker sized from zero is
- * invisible rather than merely wrong.
+ * invisible rather than merely wrong. The model is whatever a click can land on, so a scan
+ * and a drawing made of lines alone are measured as a mesh is.
  *
  * @param {THREE.Scene} scene - the scene to measure
  * @param {number} fallback - what to report when there is no model in it
@@ -68,7 +69,7 @@ export function getModelMaxDimension(scene, fallback) {
 	const box = new THREE.Box3()
 	let found = false
 	scene.traverse((child) => {
-		if (!child.isMesh || isHelperMesh(child)) return
+		if (!isPickable(child) || isHelperMesh(child)) return
 		found = true
 		box.union(new THREE.Box3().setFromObject(child))
 	})
@@ -113,7 +114,7 @@ export function calculateModelScale(scene, options = {}) {
 		// Find all meshes in the scene (excluding specified elements)
 		const meshes = []
 		scene.traverse((child) => {
-			if (child.isMesh && !isHelperMesh(child) && !shouldExcludeMesh(child, excludeNames)) {
+			if (isPickable(child) && !isHelperMesh(child) && !shouldExcludeMesh(child, excludeNames)) {
 				meshes.push(child)
 			}
 		})

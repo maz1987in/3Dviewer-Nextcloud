@@ -26,7 +26,7 @@ import { withOwnDisplayState } from '../utils/ownDisplayState.js'
 import { isUnitChangeable, millimetresPerFileUnit, viewerScale } from '../utils/sourceUnits.js'
 
 /** The version of the stored shape; ModelStatsService::VERSION */
-export const STATS_VERSION = 1
+export const STATS_VERSION = 2
 
 // Surface area and volume read every triangle: past this many, the model is counted and
 // sized but its area and volume are left out

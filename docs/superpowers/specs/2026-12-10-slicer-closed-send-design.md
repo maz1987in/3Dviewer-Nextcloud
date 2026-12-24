@@ -15,7 +15,7 @@ whenever the slicer path ran.
 
 - Once the dialog is closed, or another send starts, a send changes nothing the person sees.
 - A send closed before its link came opens no slicer and downloads nothing.
-- The temporary file a send uploaded is still removed after two minutes.
+- The temporary file a send uploaded is still removed later (see Decisions).
 
 ## Approaches
 
@@ -29,5 +29,7 @@ whenever the slicer path ran.
 
 ## Decisions
 
-- The two-minute cleanup of the uploaded file is scheduled as soon as the upload answers,
-  so a stale send still removes it.
+- The cleanup of the uploaded file is scheduled as soon as the upload answers, so a stale
+  send still removes it. It was two minutes, which a slicer slow to start, or waiting at a
+  question of its own, outlasted; it is now an hour, two minutes once another file is sent,
+  and left to the server's 24 hours once the link was copied (`src/utils/tempFiles.js`).

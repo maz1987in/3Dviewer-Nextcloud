@@ -62,6 +62,8 @@ export function overhangShare(meshes, up, thresholdDeg, bedHeight, bedEpsilon) {
 		const index = mesh.geometry.index
 		const triangles = (index ? index.count : position.count) / 3
 		const matrix = mesh.matrixWorld
+		// A mirrored mesh is drawn from the other side of its triangles
+		const outward = matrix.determinant() < 0 ? -1 : 1
 
 		for (let t = 0; t < triangles; t++) {
 			const i = t * 3
@@ -77,7 +79,7 @@ export function overhangShare(meshes, up, thresholdDeg, bedHeight, bedEpsilon) {
 			const area = twiceArea / 2
 			totalArea += area
 
-			const angle = overhangAngleDeg(normal.divideScalar(twiceArea), up)
+			const angle = overhangAngleDeg(normal.multiplyScalar(outward / twiceArea), up)
 			if (angle === null || angle <= thresholdDeg) {
 				continue
 			}

@@ -84,6 +84,13 @@ describe('extractModelStats of a mesh', () => {
 		expect(stats.watertight).toBe(true)
 	})
 
+	it('has the volume of a closed box, whose corners the file stores once for each face', () => {
+		const root = new Group()
+		root.add(box(1, 2, 3))
+
+		expect(extractModelStats(root, { filename: 'part.step' })).toMatchObject({ volume: 6, watertight: true })
+	})
+
 	it('measures the volume of a mesh that cannot be checked, as the viewer does, and says it was not checked', () => {
 		// An STL has no shared vertices to check edges with
 		const root = new Group()

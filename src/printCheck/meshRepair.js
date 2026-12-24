@@ -238,9 +238,14 @@ export function repairMesh(part, { onProgress } = {}) {
 	if (before.splittableEdges > 0) {
 		const separation = 2 * Math.max(tolerance, bounds.extent * SEPARATION_SHARE_OF_EXTENT)
 		const split = splitNonManifoldEdges(inspected.points, inspected.tri, inspected.edges, separation)
-		splitEdges = split.split
-		if (splitEdges > 0) {
-			mesh = { points: split.points, tri: split.tri, ...topologyOf(split.points, split.tri, bounds.extent, split.points.length / 3) }
+		if (split.split > 0) {
+			const topology = topologyOf(split.points, split.tri, bounds.extent, split.points.length / 3)
+			// Only what is separated now: faces paired wrongly would still meet somewhere
+			const separated = before.nonManifoldEdges - topology.edges.nonManifold
+			if (separated > 0) {
+				splitEdges = separated
+				mesh = { points: split.points, tri: split.tri, ...topology }
+			}
 		}
 	}
 	const { points, tri, orientation, volumes, holes, turned, edges } = mesh

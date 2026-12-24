@@ -34,6 +34,32 @@
 						{{ t('threedviewer', 'Send your model to a slicer. Formats you mark as passthrough are sent as-is when the slicer opens them; everything else is converted.') }}
 					</p>
 
+					<!--
+						Offered for a file that would go as it is, but was turned or scaled here: a
+						copy as placed leaves things out that the file holds, so neither goes unsaid
+					-->
+					<div v-if="!exporting && offersOriginal" class="placing">
+						<div class="format-selector">
+							<span id="slicer-placing-label" class="format-label">{{ t('threedviewer', 'Send') }}</span>
+							<div class="format-buttons"
+								role="group"
+								aria-labelledby="slicer-placing-label"
+								aria-describedby="slicer-placing-note">
+								<button v-for="original in [false, true]"
+									:key="String(original)"
+									class="format-btn"
+									:class="{ active: sendOriginal === original }"
+									:aria-pressed="sendOriginal === original"
+									@click="sendOriginal = original">
+									{{ original ? t('threedviewer', 'The original file') : t('threedviewer', 'As placed here') }}
+								</button>
+							</div>
+						</div>
+						<p id="slicer-placing-note" class="placing-note">
+							{{ t('threedviewer', 'The model is placed differently here than in its file. A copy as placed leaves out the colours and print settings the file may hold.') }}
+						</p>
+					</div>
+
 					<!-- Export Format Selector -->
 					<!--
 						One row, per the sheet. The label was a `<label>` with no `for`, stacked
@@ -44,7 +70,7 @@
 					<div v-if="!exporting && !isPassthrough" class="format-selector">
 						<span id="slicer-format-label" class="format-label">{{ t('threedviewer', 'Format') }}</span>
 						<div class="format-buttons" role="group" aria-labelledby="slicer-format-label">
-							<button v-for="fmt in ['stl', 'obj', 'ply']"
+							<button v-for="fmt in formats"
 								:key="fmt"
 								class="format-btn"
 								:class="{ active: selectedFormat === fmt }"
@@ -136,7 +162,8 @@
 							readonly
 							:aria-label="t('threedviewer', 'Share link')"
 							class="share-link-input"
-							@focus="$event.target.select()">
+							@focus="$event.target.select()"
+							@copy="keepLink">
 						<button class="copy-btn"
 							:aria-label="t('threedviewer', 'Copy link')"
 							:title="t('threedviewer', 'Copy link')"
@@ -149,7 +176,7 @@
 					<div v-if="!exporting" class="modal-info">
 						<p class="info-text">
 							<ViewerIcon class="info-icon" name="hint" :size="18" />
-							<strong>{{ t('threedviewer', 'Tip:') }}</strong> {{ t('threedviewer', 'The app creates a temporary Nextcloud share link that works with slicer applications. Link expires after 24 hours.') }}
+							<strong>{{ t('threedviewer', 'Tip:') }}</strong> {{ t('threedviewer', 'The app creates a temporary Nextcloud share link that works with slicer applications. The link works for one hour, or for 24 hours if you copy it.') }}
 						</p>
 					</div>
 				</div>
@@ -170,7 +197,9 @@ import { useFocusTrap } from '../composables/useFocusTrap.js'
 import { logger } from '../utils/logger.js'
 import { uploadTempFile, deleteTempFile } from '../utils/slicerApi.js'
 import { holdsDrafting } from '../drawings/drawing.js'
-import { parseInMillimetres, sendsFileAsIs, sendFormat, hasSurface, sentName } from '../utils/slicerExport.js'
+import { tempFiles } from '../utils/tempFiles.js'
+import { withOwnTransforms, MOVED_BY } from '../utils/viewerTransforms.js'
+import { parseInMillimetres, sendsFileAsIs, sendFormat, hasSurface, sentName, placedOtherwise } from '../utils/slicerExport.js'
 
 export default {
 	name: 'SlicerModal',
@@ -239,6 +268,13 @@ export default {
 			type: Function,
 			default: () => () => {},
 		},
+
+		// Which way is up in the copy, as chosen in Print check: 'y', turned to the slicer's
+		// Z up, or 'z', written as it is
+		exportUp: {
+			type: String,
+			default: 'y',
+		},
 	},
 
 	emits: ['close', 'success', 'error'],
@@ -259,6 +295,18 @@ export default {
 		const uploadProgress = ref(0)
 		const selectedFormat = ref(props.exportFormat || 'stl')
 		const lastShareUrl = ref(null)
+		// The id of the file that link is for
+		let lastFileId = null
+		const uploaded = tempFiles({
+			remove: (id) => {
+				// A link to nothing is not left to copy
+				if (id === lastFileId) {
+					lastShareUrl.value = null
+				}
+				deleteTempFile(id)
+					.catch(err => logger.warn('SlicerModal', 'Auto-cleanup failed', err))
+			},
+		})
 		const copied = ref(false)
 		const sourceExtension = computed(() => {
 			if (!props.filename) return ''
@@ -284,8 +332,11 @@ export default {
 		})
 		const lastUsedSlicer = computed(() => slicerIntegration.lastUsedSlicer.value)
 
-		// Whether current file is a passthrough format (no conversion needed)
-		const isPassthrough = computed(() => sendsFileAsIs({
+		// Whether the model is placed otherwise here than its file has it, as the dialog opened
+		const placedHere = ref(false)
+		// Whether the file is sent as it is all the same
+		const sendOriginal = ref(false)
+		const goesAsIs = (moved) => sendsFileAsIs({
 			extension: sourceExtension.value,
 			passthroughFormats: props.passthroughFormats,
 			fileId: props.fileId,
@@ -293,7 +344,26 @@ export default {
 			millimetresPerUnit: props.millimetresPerUnit,
 			shownOnly: props.shownOnly,
 			chosen: props.chosenParts,
-		}))
+			moved,
+		})
+		// Whether there is a choice: its file would go as it is, were it not for the placing
+		const offersOriginal = computed(() => placedHere.value && goesAsIs(false) && !goesAsIs(true))
+		// Whether current file is a passthrough format (no conversion needed)
+		const isPassthrough = computed(() => goesAsIs(placedHere.value && !sendOriginal.value))
+		// A 3MF sent as placed stays a 3MF unless another is picked: it keeps its parts
+		const formats = computed(() => (offersOriginal.value && sourceExtension.value === '3mf' ? ['3mf', 'stl', 'obj', 'ply'] : ['stl', 'obj', 'ply']))
+		const noteHowPlaced = () => {
+			placedHere.value = placedOtherwise(toRaw(props.modelObject), { extension: sourceExtension.value, up: props.exportUp })
+			sendOriginal.value = false
+			if (formats.value.includes('3mf')) {
+				selectedFormat.value = '3mf'
+			} else if (selectedFormat.value === '3mf') {
+				selectedFormat.value = props.exportFormat
+			}
+		}
+		if (props.isOpen) {
+			noteHowPlaced()
+		}
 
 		/**
 		 * Close the modal
@@ -351,6 +421,13 @@ export default {
 			? (await import('../utils/shownForExport.js')).exportScope({ shown: props.shownOnly, chosen: props.chosenParts && toRaw(props.chosenParts).map((node) => toRaw(node)), drafting: false })
 			: null)
 
+		// Writes the model as it is to be sent: as placed here or, for a slicer that does not
+		// open the original file asked for, a copy standing as that file does
+		const asSent = (fn) => (offersOriginal.value && sendOriginal.value
+			? withOwnTransforms(toRaw(props.modelObject), fn, { movedBy: [MOVED_BY.gizmo] })
+			: fn())
+		const upSent = () => (offersOriginal.value && sendOriginal.value ? 'y' : props.exportUp)
+
 		const exportModel = async (format = 'stl') => {
 			if (!props.modelObject) {
 				throw new Error('No model object provided')
@@ -370,7 +447,7 @@ export default {
 					const exporter = new STLExporter()
 					exportMessage.value = t('threedviewer', 'Converting to STL format...')
 					await new Promise(resolve => setTimeout(resolve, 100))
-					const result = parseInMillimetres(props.modelObject, props.millimetresPerUnit, () => exporter.parse(props.modelObject, { binary: true }), { shown })
+					const result = asSent(() => parseInMillimetres(props.modelObject, props.millimetresPerUnit, (model) => exporter.parse(model, { binary: true }), { shown, up: upSent() }))
 					exportMessage.value = t('threedviewer', 'Creating file...')
 					await new Promise(resolve => setTimeout(resolve, 100))
 					// Match useExport.js: STL is a first-class format with a registered MIME.
@@ -380,7 +457,7 @@ export default {
 					const exporter = new OBJExporter()
 					exportMessage.value = t('threedviewer', 'Converting to OBJ format...')
 					await new Promise(resolve => setTimeout(resolve, 100))
-					const result = parseInMillimetres(props.modelObject, props.millimetresPerUnit, () => exporter.parse(props.modelObject), { shown })
+					const result = asSent(() => parseInMillimetres(props.modelObject, props.millimetresPerUnit, (model) => exporter.parse(model), { shown, up: upSent() }))
 					exportMessage.value = t('threedviewer', 'Creating file...')
 					await new Promise(resolve => setTimeout(resolve, 100))
 					exportedBlob = new Blob([result], { type: 'model/obj' })
@@ -390,7 +467,7 @@ export default {
 					exportMessage.value = t('threedviewer', 'Converting to PLY format...')
 					await new Promise(resolve => setTimeout(resolve, 100))
 					// parse(object, onDone, options): passed second, the options were ignored
-					const result = parseInMillimetres(props.modelObject, props.millimetresPerUnit, () => exporter.parse(props.modelObject, null, { binary: true, littleEndian: true }), { shown })
+					const result = asSent(() => parseInMillimetres(props.modelObject, props.millimetresPerUnit, (model) => exporter.parse(model, null, { binary: true, littleEndian: true }), { shown, up: upSent() }))
 					exportMessage.value = t('threedviewer', 'Creating file...')
 					await new Promise(resolve => setTimeout(resolve, 100))
 					exportedBlob = new Blob([result], { type: 'application/octet-stream' })
@@ -398,13 +475,13 @@ export default {
 					exportMessage.value = t('threedviewer', 'Converting to 3MF format…')
 					const { build3MF } = await import('../utils/threeMFWriter.js')
 					// Written in millimetres, as the other formats; null when there is no mesh to write
-					const scope = shown ? (fn) => shown.withShownOnly(props.modelObject, fn) : undefined
+					const scope = (fn) => (shown ? shown.withShownOnly(props.modelObject, fn) : asSent(fn))
 					// Its parts together and every part in it, as the other formats are written
 					// (withExportState): the 3MF is written across `await`s
 					const release = props.holdModel({ shownOnly: props.shownOnly })
 					let result
 					try {
-						result = await build3MF(props.modelObject, { millimetresPerUnit: props.millimetresPerUnit, scope })
+						result = await build3MF(props.modelObject, { millimetresPerUnit: props.millimetresPerUnit, scope, up: upSent() })
 					} finally {
 						release()
 					}
@@ -455,11 +532,15 @@ export default {
 			return blob
 		}
 
+		// The link shown was copied, so its file stays for as long as the dialog says
+		const keepLink = () => uploaded.keep(lastFileId)
+
 		/**
 		 * Copy last share link to clipboard
 		 */
 		const copyShareLink = async () => {
 			if (!lastShareUrl.value) return
+			keepLink()
 			try {
 				await navigator.clipboard.writeText(lastShareUrl.value)
 			} catch {
@@ -534,26 +615,30 @@ export default {
 					return
 				}
 
-				if (slicer.supportLevel === 'download-only') {
+				// Downloads the file for the person to open by hand, saying why
+				const handOver = async (message) => {
 					exporting.value = true
 					downloadBlob(blob, filename)
 					slicerIntegration.saveLastUsedSlicer(slicerId)
-					exportMessage.value = t('threedviewer', '{name} cannot open a file from a Nextcloud link, so it was downloaded. Open it in {name}.', { name: slicer.name })
-					logger.info('SlicerModal', 'Downloaded for a slicer no link opens', { slicerId, filename })
+					exportMessage.value = message
+					logger.info('SlicerModal', 'Downloaded, to open by hand', { slicerId, filename })
 					await new Promise(resolve => setTimeout(resolve, 3500))
 					if (stale()) {
 						return
 					}
 					emit('success', { slicerId, method: 'download' })
 					exporting.value = false
+				}
+
+				if (slicer.supportLevel === 'download-only') {
+					await handOver(t('threedviewer', '{name} cannot open a file from a Nextcloud link, so it was downloaded. Open it in {name}.', { name: slicer.name }))
 					return
 				}
 
 				// Check size before uploading
 				const sizeMB = blob.size / 1024 / 1024
 				if (sizeMB > 50) {
-					errorMessage.value = t('threedviewer', 'File too large ({size}MB). Maximum is 50MB.', { size: sizeMB.toFixed(1) })
-					exporting.value = false
+					await handOver(t('threedviewer', 'Too large to send by link, so it was downloaded. Open it in {name}.', { name: slicer.name }))
 					return
 				}
 
@@ -568,18 +653,15 @@ export default {
 						throw new Error('Server did not return download URL')
 					}
 
-					// Auto-cleanup after 2 minutes (share will auto-expire tomorrow anyway),
-					// whatever becomes of this send
-					setTimeout(() => {
-						deleteTempFile(data.fileId)
-							.catch(err => logger.warn('SlicerModal', 'Auto-cleanup failed', err))
-					}, 120000)
+					// Removed later, whatever becomes of this send
+					uploaded.add(data.fileId)
 					// Closed before the link came: the slicer is not opened
 					if (stale()) {
 						return
 					}
 
 					lastShareUrl.value = data.downloadUrl
+					lastFileId = data.fileId
 
 					logger.info('SlicerModal', 'Got public share URL', {
 						url: data.downloadUrl,
@@ -707,6 +789,7 @@ export default {
 		// Trap is installed after nextTick so v-if has rendered the modal element.
 		watch(() => props.isOpen, (isOpen) => {
 			if (isOpen) {
+				noteHowPlaced()
 				nextTick(() => focusTrap.activate())
 			} else {
 				// A send under way changes nothing from here on
@@ -716,6 +799,7 @@ export default {
 				errorMessage.value = null
 				exportMessage.value = ''
 				uploadProgress.value = 0
+				lastShareUrl.value = null
 				copied.value = false
 			}
 		})
@@ -751,12 +835,16 @@ export default {
 			lastShareUrl,
 			copied,
 			isPassthrough,
+			offersOriginal,
+			sendOriginal,
+			formats,
 			closeModal,
 			handleBackdropClick,
 			handleImageError,
 			handleOpenInSlicer,
 			clearError,
 			copyShareLink,
+			keepLink,
 		}
 	},
 }
@@ -954,6 +1042,17 @@ export default {
 	overflow: hidden;
 	border: 2px solid var(--tdv-color-primary);
 	border-radius: 20px;
+}
+
+.placing .format-selector {
+	margin-bottom: 8px;
+}
+
+.placing-note {
+	margin: 0 0 16px;
+	font-size: 13px;
+	line-height: 1.5;
+	color: var(--tdv-color-text-secondary);
 }
 
 /*

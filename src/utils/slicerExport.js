@@ -6,25 +6,62 @@
  */
 
 import { withExportState, withMillimetres } from './ownDisplayState.js'
+import { drawnModel } from './drawnMeshes.js'
+import { ownTransformOf } from './viewerTransforms.js'
+
+// Always sent as they are: a print, not a model there is anything to write anew from
+const GCODE_FORMATS = ['gcode', 'bgcode', 'gco', 'nc', 'g', 'gx']
+// Turned from their own Z up to the viewer's Y up as they are opened (loaders/types)
+const Z_UP_FORMATS = ['stl', '3mf', 'ply']
+// Below this the model is where it was, give or take the rounding of a turn and back
+const SAME = 1e-6
 
 /**
  * Write the model with an exporter, as an export writes it, in millimetres and with Z up.
  *
  * @param {THREE.Object3D} object - The model
  * @param {number} millimetresPerUnit - Millimetres per scene unit (utils/sourceUnits.js)
- * @param {Function} parse - A single synchronous exporter `parse()`
+ * @param {Function} parse - A single synchronous exporter `parse()` of the model it is given:
+ *   this one, with its meshes as they are drawn (drawnMeshes.js)
  * @param {object} [options] - Options
  * @param {?object} [options.shown] - shownForExport.js's `exportScope`, to write only the parts showing or chosen:
  *   listed before withExportState shows the hidden ones again, left out around `parse`
  *   itself (passed in, so it loads only for such an export)
+ * @param {string} [options.up] - `'z'` for a model whose Z axis is up, as chosen in Print
+ *   check: it is not turned
  * @return {*} What `parse` returns
  */
-export function parseInMillimetres(object, millimetresPerUnit, parse, { shown = null } = {}) {
+export function parseInMillimetres(object, millimetresPerUnit, parse, { shown = null, up = 'y' } = {}) {
+	const write = () => parse(drawnModel(object))
+	const zUp = up !== 'z'
 	if (!shown) {
-		return withExportState(object, () => withMillimetres(object, millimetresPerUnit, parse, { zUp: true }))
+		return withExportState(object, () => withMillimetres(object, millimetresPerUnit, write, { zUp }))
 	}
 	const plan = shown.planShownOnly(object)
-	return withExportState(object, () => withMillimetres(object, millimetresPerUnit, () => shown.withPlan(plan, parse), { zUp: true }))
+	return withExportState(object, () => withMillimetres(object, millimetresPerUnit, () => shown.withPlan(plan, write), { zUp }))
+}
+
+/**
+ * Whether the model stands otherwise in the viewer than a slicer would stand its file:
+ * turned or scaled by hand or laid on a face, or stood on another axis in Print check. One
+ * only moved does not count, as a slicer puts a model on the bed itself.
+ *
+ * @param {?THREE.Object3D} object - The model
+ * @param {object} file - What is known of the open file
+ * @param {string} file.extension - Its lower-case extension
+ * @param {string} [file.up] - Which way is up, as chosen in Print check: 'y' or 'z'
+ * @return {boolean}
+ */
+export function placedOtherwise(object, { extension, up = 'y' }) {
+	if (!object) {
+		return false
+	}
+	if (up === 'z' && Z_UP_FORMATS.includes(extension)) {
+		return true
+	}
+	const own = ownTransformOf(object)
+	return own !== null
+		&& (Math.abs(object.quaternion.dot(own.quaternion)) < 1 - SAME || object.scale.distanceTo(own.scale) > SAME * own.scale.length())
 }
 
 /**
@@ -42,11 +79,16 @@ export function parseInMillimetres(object, millimetresPerUnit, parse, { shown = 
  * @param {boolean} [file.shownOnly] - Only the parts showing are to be sent, which the
  *   file, holding every part, is not
  * @param {?THREE.Object3D[]} [file.chosen] - Only these parts are to be sent, likewise
+ * @param {boolean} [file.moved] - It is to be sent as placed in the viewer, which the file
+ *   is not (placedOtherwise)
  * @return {boolean}
  */
-export function sendsFileAsIs({ extension, passthroughFormats, fileId, unitChosen, millimetresPerUnit, shownOnly = false, chosen = null }) {
+export function sendsFileAsIs({ extension, passthroughFormats, fileId, unitChosen, millimetresPerUnit, shownOnly = false, chosen = null, moved = false }) {
 	const list = Array.isArray(passthroughFormats) ? passthroughFormats.map((format) => String(format).toLowerCase()) : []
 	if (shownOnly || chosen || !extension || !list.includes(extension) || !fileId) {
+		return false
+	}
+	if (moved && !GCODE_FORMATS.includes(extension)) {
 		return false
 	}
 	return !unitChosen || millimetresPerUnit === 1

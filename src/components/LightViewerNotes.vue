@@ -30,6 +30,7 @@ import NoteThread from './NoteThread.vue'
 import { useAnnotation } from '../composables/useAnnotation.js'
 import { measurementNumbers, useMeasurement } from '../composables/useMeasurement.js'
 import { useSharedNotes } from '../composables/useSharedNotes.js'
+import { readyMarkers } from '../utils/markerScale.js'
 import { countByState, isResolved, matchesFilter } from '../utils/noteReview.js'
 import { defaultDisplayUnit, millimetresPerFileUnit, millimetresPerUnit } from '../utils/sourceUnits.js'
 
@@ -93,17 +94,11 @@ export default {
 		})
 		const counts = computed(() => countByState(rows.value.map(({ item }) => item)))
 
-		/** @param {object} camera - The THREE.Camera the frame is drawn with */
-		const onFrame = (camera) => {
+		/** @param {object} viewer - What the frame is drawn with, as markerScale.readyMarkers takes it */
+		const onFrame = (viewer) => {
 			annotation.follow()
 			measurement.follow()
-			for (const group of groups) {
-				for (const marker of group.children) {
-					if (marker.userData.isBillboard) {
-						marker.lookAt(camera.position)
-					}
-				}
-			}
+			groups.forEach((group) => readyMarkers(group, viewer))
 		}
 		expose({ onFrame })
 

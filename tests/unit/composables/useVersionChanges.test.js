@@ -307,3 +307,56 @@ test('a terrain from a DXF is compared by its surface, not its survey points or 
 	expect([original, compared]).toMatchObject([{ faces: 1, meshes: 1, points: 0 }, { faces: 1, meshes: 1, points: 0 }])
 	expect(original.bbox.x).toBeCloseTo(10)
 })
+
+describe('a model drawn otherwise than its geometry has it', () => {
+	/** Signed volume of a part as it is measured: positive when its faces point out. */
+	const volumeOf = ({ positions, index }) => {
+		const at = (i) => new THREE.Vector3().fromArray(positions, index[i] * 3)
+		let volume = 0
+		for (let i = 0; i < index.length; i += 3) {
+			volume += at(i).dot(at(i + 1).cross(at(i + 2))) / 6
+		}
+		return volume
+	}
+
+	test('a mirrored part faces out in both versions, so added is not taken for removed', async () => {
+		const left = cube([0, 0, 0], 2)
+		const right = cube([3, 0, 0], 2)
+		left.scale.x = -1
+		const earlierLeft = cube([0, 0, 0], 2)
+		earlierLeft.scale.x = -1
+		const openModel = loadedModel(left, right)
+		const { changes, earlier } = await compare(openModel, loadedModel(earlierLeft, cube([3, 0, 0], 2)))
+		answerAll(0)
+
+		await changes.run(openModel, earlier)
+
+		const [current, previous] = measureChanges.mock.calls[0]
+		for (const part of [...current, ...previous]) {
+			expect(volumeOf(part)).toBeCloseTo(8, 4)
+		}
+	})
+
+	test('every copy of a repeated part is measured, coloured and read on its own', async () => {
+		const copies = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial(), 2)
+		copies.setMatrixAt(0, new THREE.Matrix4())
+		copies.setMatrixAt(1, new THREE.Matrix4().makeTranslation(4, 0, 0))
+		const openModel = loadedModel(copies)
+		const { scene, changes, earlier } = await compare(openModel, loadedModel(cube([0, 0, 0])))
+		measureChanges.mockImplementation((current) => Promise.resolve({
+			distance: current.map((part, i) => new Float32Array(part.positions.length / 3).fill(i)), largestAdded: 1, largestRemoved: 0,
+		}))
+
+		await changes.run(openModel, earlier)
+
+		expect(measureChanges.mock.calls[0][0]).toHaveLength(2)
+		const drawn = extras(scene, openModel, earlier)
+		expect(drawn.map((overlay) => overlay.geometry.attributes.change.array[0])).toEqual([0, 1])
+		openModel.updateMatrixWorld(true)
+		const second = new THREE.Vector3(4.2, 0.1, 0.5).applyMatrix4(copies.matrixWorld)
+		const ray = new THREE.Raycaster(second.clone().add(new THREE.Vector3(0, 0, 9)), new THREE.Vector3(0, 0, -1))
+		const [hit] = ray.intersectObject(copies)
+		expect(hit.instanceId).toBe(1)
+		expect(changes.changeAt(hit)).toBeCloseTo(1, 6)
+	})
+})

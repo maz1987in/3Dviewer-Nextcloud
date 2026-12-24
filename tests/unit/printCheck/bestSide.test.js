@@ -214,3 +214,16 @@ describe('the flat sides tried', () => {
 		expect(sides[0][0]).toBeCloseTo(-1, 5)
 	})
 })
+
+test('a bracket mirrored by its transform is laid on the same side as one that is not', () => {
+	const stood = new THREE.Matrix4().makeRotationZ(-Math.PI / 2)
+	const mirrored = BRACKET.map(() => new THREE.Matrix4().makeScale(1, 1, -1).multiply(stood).toArray())
+
+	const result = bestSide(BRACKET, { ...REQUEST, matrices: mirrored })
+	const plain = bestSide(BRACKET, { ...REQUEST, matrices: BRACKET.map(() => stood.toArray()) })
+
+	expect(result.better).toBe(true)
+	expect(close(result.down, plain.down)).toBe(true)
+	expect(result.overhangArea).toBeCloseTo(0, 6)
+	expect(result.current.overhangArea).toBeCloseTo(plain.current.overhangArea, 6)
+})

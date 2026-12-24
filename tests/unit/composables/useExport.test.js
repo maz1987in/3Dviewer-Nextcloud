@@ -75,8 +75,10 @@ function fakeMesh({ positions, index, material }) {
 		isMesh: true,
 		geometry,
 		material,
+		children: [],
 		// Where it is: an STL is written turned Z up from it
 		matrixWorld: new Matrix4(),
+		updateWorldMatrix() {},
 		traverse(cb) { cb(this) },
 	}
 }
@@ -84,7 +86,9 @@ function fakeMesh({ positions, index, material }) {
 function fakeGroup(children) {
 	return {
 		isMesh: false,
+		children,
 		matrixWorld: new Matrix4(),
+		updateWorldMatrix() {},
 		traverse(cb) {
 			cb(this)
 			for (const c of children) c.traverse(cb)

@@ -31,7 +31,7 @@ class ModelStatsServiceTest extends TestCase
     private static function mesh(array $over = []): array
     {
         return array_replace([
-            'v' => 1,
+            'v' => ModelStatsService::VERSION,
             'kind' => 'mesh',
             'size' => [120.5, 45, 80],
             'unit' => ['mm' => 1, 'changeable' => true],
@@ -81,7 +81,7 @@ class ModelStatsServiceTest extends TestCase
 
     public function testNormalizeFillsWhatAClientLeftOut(): void
     {
-        $stats = ModelStatsService::normalize(['v' => 1, 'kind' => 'points', 'size' => [1, 2, 3], 'unit' => ['mm' => 1000, 'changeable' => false], 'points' => 5.0]);
+        $stats = ModelStatsService::normalize(['v' => ModelStatsService::VERSION, 'kind' => 'points', 'size' => [1, 2, 3], 'unit' => ['mm' => 1000, 'changeable' => false], 'points' => 5.0]);
 
         $this->assertSame(5, $stats['points']);
         $this->assertSame(0, $stats['triangles']);
@@ -101,8 +101,8 @@ class ModelStatsServiceTest extends TestCase
     {
         return [
             'unknown field' => [self::mesh(['extra' => 1])],
-            'wrong version' => [self::mesh(['v' => 2])],
-            'string version' => [self::mesh(['v' => '1'])],
+            'wrong version' => [self::mesh(['v' => ModelStatsService::VERSION + 1])],
+            'string version' => [self::mesh(['v' => (string) ModelStatsService::VERSION])],
             'unknown kind' => [self::mesh(['kind' => 'cad'])],
             'kind not a string' => [self::mesh(['kind' => ['mesh']])],
             'size too short' => [self::mesh(['size' => [1, 2]])],
@@ -196,6 +196,18 @@ class ModelStatsServiceTest extends TestCase
         $this->assertSame(ModelStatsStoreResult::Exists, $this->service->store(7, 'etag-1', self::mesh(['triangles' => 99]), 'bob'));
     }
 
+    public function testWhatAnEarlierReleaseMeasuredIsMeasuredAgain(): void
+    {
+        $old = $this->row('etag-1');
+        $old->setStats((string) json_encode(['v' => 1] + self::mesh(['volume' => null, 'watertight' => false])));
+        $this->mapper->method('findByFile')->willReturn($old);
+        $this->assertNull($this->service->get(7, 'etag-1'), 'not shown, and not an error');
+
+        $this->mapper->expects($this->once())->method('update')->willReturnArgument(0);
+        $this->assertSame(ModelStatsStoreResult::Stored, $this->service->store(7, 'etag-1', self::mesh(['volume' => 6.0, 'watertight' => true]), 'bob'));
+        $this->assertSame(6.0, $this->service->get(7, 'etag-1')['volume'] ?? null);
+    }
+
     public function testANewerVersionReplacesTheNumbersOfAnEarlierOne(): void
     {
         $old = $this->row('etag-1');
@@ -269,7 +281,7 @@ class ModelStatsServiceTest extends TestCase
     public function testGetDoesNotTrustWhatIsStored(): void
     {
         $row = $this->row('etag-1');
-        $row->setStats('{"v":1,"kind":"mesh","size":[1,2,3],"unit":{"mm":1,"changeable":true},"triangles":-5}');
+        $row->setStats('{"v":' . ModelStatsService::VERSION . ',"kind":"mesh","size":[1,2,3],"unit":{"mm":1,"changeable":true},"triangles":-5}');
         $this->mapper->method('findByFile')->willReturn($row);
         $this->assertNull($this->service->get(7, 'etag-1'), 'a row that no longer passes the gate is not shown');
 
@@ -279,7 +291,7 @@ class ModelStatsServiceTest extends TestCase
 
     public function testMeasuredNamesTheFilesWhoseCurrentVersionHasNumbers(): void
     {
-        $this->mapper->method('findEtags')->with([1, 2, 3])->willReturn([1 => 'a', 2 => 'old', 9 => 'z']);
+        $this->mapper->method('findEtags')->with([1, 2, 3], '{"v":' . ModelStatsService::VERSION . ',')->willReturn([1 => 'a', 2 => 'old', 9 => 'z']);
 
         $this->assertSame([1], $this->service->measured([1 => 'a', 2 => 'new', 3 => 'c']));
         $this->assertSame([], $this->service->measured([]));

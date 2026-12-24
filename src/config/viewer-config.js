@@ -338,7 +338,8 @@ export const THUMBNAIL_SETTINGS = {
 
 /**
  * Visual sizing settings for measurements and annotations.
- * Values are expressed as percentages of the model's maximum dimension.
+ * Values are expressed as percentages of the model's maximum dimension. Near a detail they
+ * are held to a size on the screen, in proportion to these (utils/markerScale.js).
  * These act as defaults and can be overridden by per-user preferences.
  */
 export const VISUAL_SIZING_SETTINGS = {
@@ -1197,9 +1198,9 @@ export const SETTING_RANGES = Object.freeze({
 	'lighting.directional.intensity': [0, 5],
 	'visualSizing.measurement.pointSizePercent': [0.5, 5],
 	'visualSizing.measurement.lineThicknessPercent': [0.2, 3],
-	'visualSizing.measurement.labelWidthPercent': [5, 40],
+	'visualSizing.measurement.labelHeightPercent': [1, 10],
 	'visualSizing.annotation.pointSizePercent': [0.5, 5],
-	'visualSizing.annotation.labelWidthPercent': [5, 40],
+	'visualSizing.annotation.labelHeightPercent': [1, 10],
 })
 
 /**

@@ -190,6 +190,7 @@ export default {
 .toast.info { border-inline-start: 4px solid var(--tdv-color-primary); }
 .toast.warning { border-inline-start: 4px solid var(--tdv-color-warning); }
 .toast .title { display:block; font-weight:600; margin-bottom:2px; }
+.toast .msg { white-space: pre-line; overflow-wrap: anywhere; }
 .toast .close { position:absolute; top:4px; inset-inline-end:6px; background:transparent; border:none; color:currentcolor; font-size:16px; cursor:pointer; padding:0; }
 .toast .close:focus-visible { outline:2px solid var(--tdv-color-primary); outline-offset:2px; }
 

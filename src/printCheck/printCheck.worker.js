@@ -13,9 +13,11 @@
  *
  * In:  { id, type: 'load', parts: [{ positions, index, surface }] }      a session's model
  *      { id, type: 'measure', matrices, axes, thresholdDeg, bedEpsilon } on that model
- *      { id, type: 'closed' }                                            on that model
+ *        , groups                                                         and its joined parts
+ *      { id, type: 'closed', matrices, millimetresPerUnit }              on that model
  *      { id, type: 'bestSide', matrices, axes, thresholdDeg, bedEpsilon } on that model
- *      { id, type: 'analyze', parts: [{ positions, index }], scales }
+ *      { id, type: 'analyze', parts: [{ positions, index }], scales, matrices,
+ *        millimetresPerUnit }
  *      { id, type: 'thickness', parts: [{ positions, index, normals }], budget }
  *      { id, type: 'repair', parts: [{ positions, index }], millimetresPerUnit }
  *      { id, type: 'changes', parts: [{ positions, index }], split }    the open version's
@@ -36,7 +38,8 @@
  *      { id, type: 'result', result } or { id, type: 'error', message }
  *
  * The mesh analysis and the repair (meshAnalysis.js, meshRepair.js) are the same plain
- * modules the tests run. Each works on a copy of the model in a worker of its own, which is
+ * modules the tests run. Meshes that are pieces of one surface (partGroups.js) are looked at
+ * and mended as one, here and by the closed check. Each works on a copy of the model in a worker of its own, which is
  * ended to cancel it.
  *
  * Compare's "Changes" (compare/versionChanges.js) runs here too, in a worker of its own: it
@@ -49,6 +52,7 @@
 import { edgeReport } from './closedMesh.js'
 import { analyzeMesh } from './meshAnalysis.js'
 import { repairMesh } from './meshRepair.js'
+import { groupParts } from './partGroups.js'
 import { measurePartThickness } from './thickness.js'
 import { measureSurface } from './surfaceMeasures.js'
 import { bestSide } from './bestSide.js'
@@ -97,20 +101,47 @@ self.onmessage = (event) => {
 			return
 		}
 		if (type === 'closed') {
-			self.postMessage({ id, type: 'result', result: held.filter((part) => part.surface).map((part) => edgeReport(part)) })
+			// A part drawn many times is sent as the same part each time, and gone through once
+			const known = new Map()
+			held.forEach((part) => part.surface && !known.has(part) && known.set(part, edgeReport(part)))
+			const surfaces = held.map((_, i) => i).filter((i) => held[i].surface)
+			const reports = groupParts(surfaces.map((i) => held[i]), {
+				matrices: matrices && surfaces.map((i) => matrices[i]),
+				millimetresPerUnit,
+				mayBeOpen: (i) => !!matrices && !known.get(held[surfaces[i]]).closed,
+			}).map(({ members, mesh }) => ({
+				...(mesh ? edgeReport(mesh) : known.get(held[surfaces[members[0]]])),
+				members: members.map((i) => surfaces[i]),
+			}))
+			self.postMessage({ id, type: 'result', result: reports })
 			return
 		}
 		if (type === 'analyze') {
 			// What is wrong with each mesh, in a worker of its own (see printCheckClient.analyzeParts);
 			// `scales` is the millimetres in one of each part's own units
-			const result = parts.map((part, i) => analyzeMesh({ positions: part.positions, index: part.index, millimetresPerUnit: scales?.[i] }))
+			const known = new Map()
+			const own = parts.map((part, i) => {
+				const key = scales?.[i]
+				if (!known.has(part)) {
+					known.set(part, new Map())
+				}
+				const at = known.get(part)
+				if (!at.has(key)) {
+					at.set(key, analyzeMesh({ positions: part.positions, index: part.index, millimetresPerUnit: key }))
+				}
+				return at.get(key)
+			})
+			// Parts that are open on their own may be closed together, which their places tell
+			const result = groupParts(parts, { matrices, millimetresPerUnit, mayBeOpen: (i) => !!matrices && own[i].openEdges > 0 })
+				.map(({ members, mesh }) => (mesh ? analyzeMesh({ ...mesh, millimetresPerUnit }) : own[members[0]]))
 			self.postMessage({ id, type: 'result', result })
 			return
 		}
 		if (type === 'repair') {
-			const repaired = parts.map((part, i) => {
+			const meshes = groupParts(parts, { millimetresPerUnit }).map(({ members, mesh }) => mesh ?? parts[members[0]])
+			const repaired = meshes.map((part, i) => {
 				const result = repairMesh({ positions: part.positions, index: part.index, millimetresPerUnit }, {
-					onProgress: (fraction) => self.postMessage({ id, type: 'progress', done: Math.round(((i + fraction) / parts.length) * 1000), total: 1000 }),
+					onProgress: (fraction) => self.postMessage({ id, type: 'progress', done: Math.round(((i + fraction) / meshes.length) * 1000), total: 1000 }),
 				})
 				// The closed-mesh check, run on the result
 				return { ...result, closedReport: edgeReport({ positions: result.positions, index: result.index }) }

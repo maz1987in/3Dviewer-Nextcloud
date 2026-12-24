@@ -13,9 +13,16 @@
 
 import * as THREE from 'three'
 import { holdsDrafting, isDrafting } from '../drawings/drawing.js'
+import { edgeReport } from '../printCheck/closedMesh.js'
+import { surfacePart } from '../printCheck/surfaceMeasures.js'
+import { copiesOf, posedGeometry } from './drawnMeshes.js'
 
-// Skip watertightness detection above this triangle count per mesh (24 bytes a triangle)
+// Skip watertightness detection above this triangle count per mesh (it is counted on the
+// page's own thread as a model opens)
 export const WATERTIGHT_MAX_TRIANGLES = 500000
+// How many triangles the area of a mesh's unevenly scaled copies is worked out from, in all,
+// as this runs there too
+const COPIES_MAX_TRIANGLES = 1000000
 
 /**
  * Whether an object of the scene graph is there for something else than the model's shape: a
@@ -172,16 +179,19 @@ export const getGeometryStats = (object3D) => {
 		} else if (child.isMesh) {
 			meshes++
 			if (child.geometry) {
+				// Every copy drawn counts, as it does in the bounding box
+				const copies = child.isInstancedMesh ? child.count : 1
+
 				// Count vertices
 				if (child.geometry.attributes.position) {
-					vertices += child.geometry.attributes.position.count
+					vertices += child.geometry.attributes.position.count * copies
 				}
 
 				// Count faces
 				if (child.geometry.index) {
-					faces += child.geometry.index.count / 3
+					faces += child.geometry.index.count / 3 * copies
 				} else if (child.geometry.attributes.position) {
-					faces += child.geometry.attributes.position.count / 3
+					faces += child.geometry.attributes.position.count / 3 * copies
 				}
 			}
 		} else if (child.isLine) {
@@ -201,54 +211,33 @@ export const getGeometryStats = (object3D) => {
 }
 
 /**
- * Compute surface area, volume, and watertightness for a single mesh.
- * Volume uses the signed tetrahedra method (divergence theorem);
- * watertightness uses edge-pair counting on indexed geometry.
- * @param {THREE.Mesh} mesh - Mesh to analyze
- * @return {object} { surfaceArea, volume, watertight, boundaryEdges, nonManifoldEdges }
+ * @param {THREE.BufferGeometry} geometry - A geometry
+ * @return {number} Its whole triangles, as they are drawn: a file can end in the middle of one
  */
-export const computeMeshStats = (mesh) => {
-	const result = {
-		surfaceArea: 0,
-		volume: 0,
-		watertight: null, // null = unknown (non-indexed or too large)
-		boundaryEdges: 0,
-		nonManifoldEdges: 0,
-	}
+const wholeTriangles = (geometry) => Math.floor((geometry.index ?? geometry.attributes.position).count / 3)
 
-	const geo = mesh.geometry
-	const pos = geo?.attributes?.position
-	if (!pos) return result
-
-	mesh.updateWorldMatrix(true, false)
-	const matrix = mesh.matrixWorld
-
-	const index = geo.index
-	// Whole triangles, as they are drawn: a file can end in the middle of one
-	const triCount = Math.floor((index ? index.count : pos.count) / 3)
-
+/**
+ * The area of a geometry's triangles, and the volume they enclose, once a matrix has moved them.
+ *
+ * @param {THREE.BufferGeometry} geometry - The geometry
+ * @param {THREE.Matrix4} matrix - Where its vertices go
+ * @param {number} [step] - Take one triangle in so many
+ * @return {{area: number, volume: number}} The two; the volume comes out negative for a mirrored one
+ */
+function measureTriangles(geometry, matrix, step = 1) {
+	const pos = geometry.attributes.position
+	const index = geometry.index
+	const triCount = wholeTriangles(geometry)
 	const vA = new THREE.Vector3()
 	const vB = new THREE.Vector3()
 	const vC = new THREE.Vector3()
 	const ab = new THREE.Vector3()
 	const ac = new THREE.Vector3()
 	const cross = new THREE.Vector3()
-
 	let area = 0
-	let signedVolume = 0
+	let volume = 0
 
-	// Edges for watertightness — only meaningful for indexed geometry
-	// and only listed when mesh is below the size cap. One number an edge, the same from
-	// either side: sorted, an edge's uses are neighbours, which counts them several times
-	// faster than a map of a large mesh's edges would.
-	const canCheckWatertight = !!index && triCount <= WATERTIGHT_MAX_TRIANGLES
-	const edges = canCheckWatertight ? new Float64Array(triCount * 3) : null
-	let edgeCount = 0
-	const addEdge = (u, v) => {
-		edges[edgeCount++] = u < v ? u * pos.count + v : v * pos.count + u
-	}
-
-	for (let i = 0; i < triCount; i++) {
+	for (let i = 0; i < triCount; i += step) {
 		let iA, iB, iC
 		if (index) {
 			iA = index.getX(i * 3)
@@ -272,33 +261,91 @@ export const computeMeshStats = (mesh) => {
 		area += ab.cross(ac).length() * 0.5
 
 		cross.crossVectors(vB, vC)
-		signedVolume += vA.dot(cross) / 6
+		volume += vA.dot(cross) / 6
+	}
+	return { area, volume }
+}
 
-		if (edges) {
-			addEdge(iA, iB)
-			addEdge(iB, iC)
-			addEdge(iC, iA)
+/**
+ * How much larger a matrix makes every area, when it scales all directions alike.
+ *
+ * @param {THREE.Matrix4} matrix - The matrix
+ * @return {?number} The scale squared; null when some directions are scaled more than others
+ */
+function evenScaleSquared(matrix) {
+	const [x, y, z] = [0, 1, 2].map((axis) => new THREE.Vector3().setFromMatrixColumn(matrix, axis))
+	const squared = x.lengthSq()
+	const off = [y.lengthSq() - squared, z.lengthSq() - squared, x.dot(y), y.dot(z), z.dot(x)]
+	// The matrices of an InstancedMesh are float32
+	return off.every((value) => Math.abs(value) <= squared * 1e-5) ? squared : null
+}
+
+/**
+ * The area and volume of every copy of a geometry together. It is measured once and each
+ * copy's worked out from its matrix, as a model may hold thousands. Only the area of an
+ * unevenly scaled copy needs the triangles again: all of them, or evenly spread ones when
+ * they are too many in all.
+ *
+ * @param {THREE.BufferGeometry} geometry - The geometry
+ * @param {THREE.Matrix4[]} matrices - Where each copy is
+ * @return {{area: number, volume: number}} The two
+ */
+function measureCopies(geometry, matrices) {
+	const own = new THREE.Matrix4()
+	const base = measureTriangles(geometry, own)
+	const scales = matrices.map(evenScaleSquared)
+	const uneven = scales.filter((scale) => scale === null).length
+	const step = Math.max(1, Math.ceil(uneven * wholeTriangles(geometry) / COPIES_MAX_TRIANGLES))
+	const sampled = uneven && step > 1 ? measureTriangles(geometry, own, step).area : base.area
+	let area = 0
+	let volume = 0
+	matrices.forEach((matrix, i) => {
+		volume += Math.abs(matrix.determinant() * base.volume)
+		if (scales[i] !== null) {
+			area += base.area * scales[i]
+		} else if (sampled > 0) {
+			area += measureTriangles(geometry, matrix, step).area * base.area / sampled
 		}
+	})
+	return { area, volume }
+}
+
+/**
+ * Compute surface area, volume, and watertightness for a single mesh, as it is drawn: in
+ * its pose, and every copy an InstancedMesh draws.
+ * Volume uses the signed tetrahedra method (divergence theorem);
+ * watertightness counts the faces at each edge of indexed geometry, as Print check does:
+ * corners in the same place are one, however many times the file stores them.
+ * @param {THREE.Mesh} mesh - Mesh to analyze
+ * @return {object} { surfaceArea, volume, watertight, boundaryEdges, nonManifoldEdges }
+ */
+export const computeMeshStats = (mesh) => {
+	const result = {
+		surfaceArea: 0,
+		volume: 0,
+		watertight: null, // null = unknown (non-indexed or too large)
+		boundaryEdges: 0,
+		nonManifoldEdges: 0,
 	}
 
-	result.surfaceArea = area
-	result.volume = Math.abs(signedVolume)
+	if (!mesh.geometry?.attributes?.position) return result
 
-	if (edges) {
-		edges.sort()
-		let boundary = 0
-		let nonManifold = 0
-		for (let start = 0, end; start < edgeCount; start = end) {
-			end = start + 1
-			while (end < edgeCount && edges[end] === edges[start]) {
-				end++
-			}
-			if (end - start === 1) boundary++
-			else if (end - start > 2) nonManifold++
-		}
-		result.boundaryEdges = boundary
-		result.nonManifoldEdges = nonManifold
-		result.watertight = boundary === 0 && nonManifold === 0
+	mesh.updateWorldMatrix(true, false)
+	const geo = posedGeometry(mesh)
+
+	const { area, volume } = mesh.isInstancedMesh
+		? measureCopies(geo, copiesOf(mesh).map((copy) => copy.premultiply(mesh.matrixWorld)))
+		: measureTriangles(geo, mesh.matrixWorld)
+	result.surfaceArea = area
+	// A mirrored mesh's comes out negative
+	result.volume = Math.abs(volume)
+
+	// Only meaningful for indexed geometry, and only counted below the size cap
+	if (geo.index && wholeTriangles(geo) <= WATERTIGHT_MAX_TRIANGLES) {
+		const { boundaryEdges, nonManifoldEdges, closed } = edgeReport(surfacePart({ isMesh: true, geometry: geo }))
+		result.boundaryEdges = boundaryEdges
+		result.nonManifoldEdges = nonManifoldEdges
+		result.watertight = closed
 	}
 
 	return result

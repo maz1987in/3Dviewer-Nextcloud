@@ -8,6 +8,7 @@ use OCA\ThreeDViewer\Controller\NotesController;
 use OCA\ThreeDViewer\Db\Note;
 use OCA\ThreeDViewer\Db\NoteReply;
 use OCA\ThreeDViewer\Service\Exception\InvalidNoteException;
+use OCA\ThreeDViewer\Service\Exception\NoteConflictException;
 use OCA\ThreeDViewer\Service\Exception\NoteLimitException;
 use OCA\ThreeDViewer\Service\ModelFileSupport;
 use OCA\ThreeDViewer\Service\NoteAccess;
@@ -202,6 +203,34 @@ class NotesControllerTest extends TestCase
             ->with($file, $after, $this->callback(fn (NoteActor $actor) => $actor->value === 'alice'), 1_000, '');
 
         $this->controller->update(7, 4, ['p']);
+    }
+
+    public function testAnEditOfATextSomebodyElseChangedIs409WithTheNoteAsItIsAndIsNotAnnounced(): void
+    {
+        $this->access->method('forUser')->willReturn(new NoteAccessResult(true));
+        $this->notes->method('find')->willReturn($this->note(4));
+        $this->notes->method('update')->with(7, 4, ['p'], 'Two')->willThrowException(new NoteConflictException($this->note(4)));
+        $this->changes->expects($this->never())->method('changed');
+
+        $response = $this->controller->update(7, 4, ['p'], 'Two');
+
+        $this->assertSame(409, $response->getStatus());
+        // A full model answers 409 too, so the code says which it is
+        $this->assertSame('note_changed', $response->getData()['code']);
+        $this->assertSame(['id' => 4, 'replies' => []], $response->getData()['note']);
+    }
+
+    /** A viewer loaded before the check existed sends no text it started from, and saves as it did. */
+    public function testAnEditThatDoesNotSayWhatItStartedFromIsSaved(): void
+    {
+        $this->access->method('forUser')->willReturn(new NoteAccessResult(true));
+        $before = $this->note(4);
+        $before->setUpdatedAt(1_000);
+        $this->notes->method('find')->willReturn($before);
+        $this->notes->expects($this->exactly(2))->method('update')->with(7, 4, ['p'], null)->willReturn($this->note(4));
+
+        $this->assertSame(200, $this->controller->update(7, 4, ['p'])->getStatus());
+        $this->assertSame(200, $this->controller->update(7, 4, ['p'], ['no text'])->getStatus());
     }
 
     public function testADeletionIsAnnounced(): void

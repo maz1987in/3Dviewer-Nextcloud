@@ -32,6 +32,7 @@
 import { ref, isRef, toRaw } from 'vue'
 import * as THREE from 'three'
 import { createOverlaySet, compileQuietly } from '../printCheck/surfaceOverlay.js'
+import { drawnParts, placedSurface, placeOf } from '../utils/drawnMeshes.js'
 import { measureChanges, measureScanChanges, measureSurfaceChanges } from '../printCheck/printCheckClient.js'
 import { changeTolerance } from '../compare/versionChanges.js'
 import { ADDED_COLOR, REMOVED_COLOR, FAINTEST, STRONGEST } from '../compare/changeColours.js'
@@ -152,27 +153,6 @@ function pixelsAt(camera, height, at, pixels) {
 	const distance = camera.position.distanceTo(at)
 	const fov = THREE.MathUtils.degToRad(camera.fov ?? 50)
 	return ((2 * distance * Math.tan(fov / 2)) / Math.max(height, 1)) * pixels
-}
-
-/**
- * A mesh's geometry as plain arrays, its positions moved by `matrix`.
- *
- * @param {THREE.Mesh} mesh - The mesh
- * @param {THREE.Matrix4} matrix - Where its vertices go
- * @return {{positions: Float32Array, index: ?Uint32Array}} The part
- */
-function partOf(mesh, matrix) {
-	const attribute = mesh.geometry.attributes.position
-	const positions = new Float32Array(attribute.count * 3)
-	const vertex = new THREE.Vector3()
-	for (let i = 0; i < attribute.count; i++) {
-		vertex.fromBufferAttribute(attribute, i).applyMatrix4(matrix)
-		positions[i * 3] = vertex.x
-		positions[i * 3 + 1] = vertex.y
-		positions[i * 3 + 2] = vertex.z
-	}
-	const index = mesh.geometry.index ? Uint32Array.from(mesh.geometry.index.array) : null
-	return { positions, index }
 }
 
 /**
@@ -496,7 +476,7 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 		const surfaces = withPartsTogether(meshRoot, () => {
 			meshRoot.updateMatrixWorld(true)
 			const toSpace = (scanIsOpen ? onward.clone() : new THREE.Matrix4()).multiply(meshRoot.matrixWorld.clone().invert())
-			return meshes.map((mesh) => partOf(mesh, toSpace.clone().multiply(mesh.matrixWorld)))
+			return meshes.flatMap(drawnParts).map((part) => placedSurface(part, toSpace.clone().multiply(placeOf(part))))
 		})
 		const mmPerLocal = unit() * openRoot.matrixWorld.getMaxScaleOnAxis()
 
@@ -575,7 +555,7 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 		}
 
 		const meshes = meshesOf(openRoot)
-		const { current, earlier, diagonal } = withPartsTogether(openRoot, () => {
+		const { parts, current, earlier, diagonal } = withPartsTogether(openRoot, () => {
 			openRoot.updateMatrixWorld(true)
 			comparisonWrapper.updateMatrixWorld(true)
 			// The earlier version's root gets the open model's placing, as Overlay gives it, and
@@ -583,9 +563,11 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 			const toOpen = openRoot.matrixWorld.clone().multiply(placing ?? new THREE.Matrix4()).multiply(earlierRoot.matrixWorld.clone().invert())
 			const box = new THREE.Box3()
 			meshes.forEach((mesh) => box.expandByObject(mesh))
+			const drawn = meshes.flatMap(drawnParts)
 			return {
-				current: meshes.map((mesh) => partOf(mesh, mesh.matrixWorld)),
-				earlier: meshesOf(earlierRoot).map((mesh) => partOf(mesh, toOpen.clone().multiply(mesh.matrixWorld))),
+				parts: drawn,
+				current: drawn.map((part) => placedSurface(part, placeOf(part))),
+				earlier: meshesOf(earlierRoot).flatMap(drawnParts).map((part) => placedSurface(part, toOpen.clone().multiply(placeOf(part)))),
 				diagonal: box.isEmpty() ? 0 : box.getSize(new THREE.Vector3()).length(),
 			}
 		})
@@ -618,16 +600,15 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 				farMm: null,
 				leftOut: 0,
 			}
-			measured = { meshes, distance: result.distance }
+			measured = { parts, distance: result.distance }
 			if (unchanged) {
 				return
 			}
-			const byMesh = new Map(meshes.map((mesh, i) => [mesh, result.distance[i]]))
 			const target = read(scene)
 			const set = createOverlaySet(target, openRoot,
 				(mesh) => createChangeMaterial(tolerance, range, (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material)?.clippingPlanes ?? null),
-				(mesh) => {
-					const values = byMesh.get(mesh)
+				(mesh, copy) => {
+					const values = result.distance[parts.findIndex((part) => part.object === mesh && part.copyIndex === copy)]
 					const data = values ? values.map((value) => (Number.isFinite(value) ? value : FAR)) : new Float32Array(mesh.geometry.attributes.position.count)
 					return { change: new THREE.BufferAttribute(data, 1) }
 				},
@@ -681,15 +662,17 @@ export function useVersionChanges({ scene, camera, renderer, mmPerUnit }) {
 		if (!measured || !hit || !Number.isInteger(hit.faceIndex) || !hit.point) {
 			return null
 		}
-		const part = measured.meshes.indexOf(hit.object)
-		if (part < 0) {
+		const at = measured.parts.findIndex((part) => part.object === hit.object && part.copyIndex === (hit.instanceId ?? 0))
+		if (at < 0) {
 			return null
 		}
-		const values = measured.distance[part]
-		const index = hit.object.geometry.index
+		const part = measured.parts[at]
+		const values = measured.distance[at]
+		const index = part.geometry.index
 		const corners = [0, 1, 2].map((k) => (index ? index.getX(hit.faceIndex * 3 + k) : hit.faceIndex * 3 + k))
-		const position = hit.object.geometry.attributes.position
-		const [a, b, c] = corners.map((v) => new THREE.Vector3().fromBufferAttribute(position, v).applyMatrix4(hit.object.matrixWorld))
+		const position = part.geometry.attributes.position
+		const place = placeOf(part)
+		const [a, b, c] = corners.map((v) => new THREE.Vector3().fromBufferAttribute(position, v).applyMatrix4(place))
 		const weights = THREE.Triangle.getBarycoord(hit.point, a, b, c, new THREE.Vector3())
 		if (!weights) {
 			return null

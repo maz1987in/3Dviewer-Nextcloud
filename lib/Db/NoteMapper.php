@@ -55,6 +55,20 @@ class NoteMapper extends QBMapper
     }
 
     /**
+     * Hold a note's row until the transaction ends, by writing back what it has: nobody else
+     * can change it between its being read and being written. Every database locks a row it
+     * updates, where only some of them can select one for update.
+     */
+    public function hold(int $noteId): void
+    {
+        $qb = $this->db->getQueryBuilder();
+        $qb->update($this->getTableName())
+            ->set('updated_at', 'updated_at')
+            ->where($qb->expr()->eq('id', $qb->createNamedParameter($noteId, IQueryBuilder::PARAM_INT)));
+        $qb->executeStatement();
+    }
+
+    /**
      * The newest notes one author made on a model, newest first.
      *
      * @return Note[]

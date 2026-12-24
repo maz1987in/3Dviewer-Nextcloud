@@ -824,6 +824,9 @@
 									<ViewerIcon class="tool-icon" name="sendToSlicer" :size="17" />
 									<span class="tool-label">{{ t('threedviewer', 'Send to Slicer') }}</span>
 								</button>
+								<p v-if="exportUp === 'z' && !off('export')" class="tdv-secondary export-note">
+									{{ t('threedviewer', 'STL, PLY and 3MF files, and Send to Slicer, have Z up, as chosen in Print check.') }}
+								</p>
 							</div>
 						</section>
 
@@ -1077,6 +1080,8 @@ export default {
 		canSaveExport: { type: Boolean, default: false },
 		// Whether whoever shared the model turned downloading off, which turns Export off
 		downloadOff: { type: Boolean, default: false },
+		// Which way is up in the files made for printing, as chosen in Print check: 'y' or 'z'
+		exportUp: { type: String, default: 'y' },
 
 		// Mobile detection
 		isMobile: { type: Boolean, default: false },
@@ -2073,6 +2078,12 @@ export default {
 	border-radius: 6px;
 	color: var(--tdv-color-text);
 	font-size: 14px;
+}
+
+.export-note {
+	margin: 0;
+	padding: 0 8px;
+	font-size: 12px;
 }
 
 .export-select {

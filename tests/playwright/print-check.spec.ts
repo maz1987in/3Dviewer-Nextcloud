@@ -341,7 +341,7 @@ test('closing print check while it measures stops the worker and leaves nothing 
 	expect(errors).toEqual([])
 })
 
-test('STL export with print check on is byte-identical to export with it off', async ({ page }) => {
+test('STL export with print check on is byte-identical to export with it off, until Z up stands it on its other axis', async ({ page }) => {
 	// Two exports and the check between them: more than the default 30 s on a loaded CI runner
 	test.slow()
 	await page.route('**/apps/threedviewer/settings', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ settings: {} }) }))
@@ -360,9 +360,23 @@ test('STL export with print check on is byte-identical to export with it off', a
 	const off = await exportStl()
 	await panelButton(page).click()
 	await expect(card(page)).toContainText('of the surface overhangs')
-	await card(page).getByRole('button', { name: 'Z up' }).click()
 	const on = await exportStl()
 	expect(on.equals(off)).toBe(true)
+
+	// Stood on Z in the card, it is written standing on Z: each corner (x, −z, y) is (x, y, z)
+	await card(page).getByRole('button', { name: 'Z up' }).click()
+	const zUp = await exportStl()
+	expect(zUp.length).toBe(off.length)
+	for (let triangle = 0; triangle < off.readUInt32LE(80); triangle++) {
+		for (let corner = 0; corner < 3; corner++) {
+			const at = 84 + triangle * 50 + 12 + corner * 12
+			expect(zUp.readFloatLE(at)).toBeCloseTo(off.readFloatLE(at), 3)
+			expect(zUp.readFloatLE(at + 4)).toBeCloseTo(off.readFloatLE(at + 8), 3)
+			expect(zUp.readFloatLE(at + 8)).toBeCloseTo(-off.readFloatLE(at + 4), 3)
+		}
+	}
+	await card(page).getByRole('button', { name: 'Y up' }).click()
+	expect((await exportStl()).equals(off)).toBe(true)
 })
 
 test('turning on comparison closes print check', async ({ page }) => {

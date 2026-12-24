@@ -2177,7 +2177,7 @@ export default {
 				this.controls.update()
 			}
 
-			this.$refs.notes?.onFrame(this.camera)
+			this.$refs.notes?.onFrame({ camera: this.camera, controls: this.controls, renderer: this.renderer })
 			this.renderer.render(this.scene, this.camera)
 		},
 

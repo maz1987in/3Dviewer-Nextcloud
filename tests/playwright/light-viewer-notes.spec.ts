@@ -78,6 +78,39 @@ test('a visitor reads the notes, their states and replies, and can change none',
 	expect(errors).toEqual([])
 })
 
+test('coming near a note shows the model there, not a marker and label as large as it', async ({ page }) => {
+	await openViewer(page, server.url, MODEL, visitor({ notes: [EDGE] }))
+	await button(page).click()
+	await expect(list(page)).toBeVisible()
+	/** The heights of the note's marker and label on the page, in px, with the view this far from it */
+	const heights = (distance: number) => page.evaluate(async (away) => {
+		const mounted = [...document.querySelectorAll('*')].find((element) => (element as any).__vue_app__ && element.querySelector('.threedviewer-canvas')) as any
+		const find = (vnode: any): any => {
+			if (vnode?.component?.proxy?.$refs?.notes) return vnode.component.proxy
+			const inside = [vnode?.component?.subTree, ...(Array.isArray(vnode?.children) ? vnode.children : [])].filter(Boolean)
+			for (const child of inside) {
+				const found = find(child)
+				if (found) return found
+			}
+			return null
+		}
+		const viewer = find(mounted._vnode)
+		const marker = viewer.scene.getObjectByName('annotationPoint')
+		viewer.controls.target.copy(marker.position)
+		viewer.camera.position.copy(marker.position).add({ x: 0, y: 0, z: away })
+		await new Promise((resolve) => { setTimeout(resolve, 600) })
+		let label: any = null
+		viewer.scene.traverse((object: any) => { if (object.userData.isBillboard) label = object })
+		const px = viewer.renderer.domElement.clientHeight / (2 * away * Math.tan(viewer.camera.fov * Math.PI / 360))
+		return [marker.geometry.parameters.radius * 2 * marker.scale.x * px, label.geometry.parameters.height * label.scale.x * px]
+	}, distance)
+
+	const [marker, label] = await heights(1)
+	expect(marker).toBeCloseTo(14, 0)
+	expect(label).toBeGreaterThan(30)
+	expect(label).toBeLessThan(34)
+})
+
 test('a measurement is read in the unit chosen for the file', async ({ page }) => {
 	await openViewer(page, server.url, MODEL, visitor({ unit: 'in' }))
 	await button(page).click()

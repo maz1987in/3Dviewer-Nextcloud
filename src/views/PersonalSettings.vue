@@ -623,12 +623,12 @@ export default {
 							default: VISUAL_SIZING_SETTINGS.measurement.lineThicknessPercent,
 							step: 0.1,
 						},
-						'visualSizing.measurement.labelWidthPercent': {
-							label: this.t('threedviewer', 'Measurement label width'),
-							description: this.t('threedviewer', 'Width of measurement labels as a percentage of model size.'),
+						'visualSizing.measurement.labelHeightPercent': {
+							label: this.t('threedviewer', 'Measurement label height'),
+							description: this.t('threedviewer', 'Height of measurement labels as a percentage of model size.'),
 							type: 'slider',
-							default: VISUAL_SIZING_SETTINGS.measurement.labelWidthPercent,
-							step: 1,
+							default: VISUAL_SIZING_SETTINGS.measurement.labelHeightPercent,
+							step: 0.5,
 						},
 						'visualSizing.annotation.pointSizePercent': {
 							label: this.t('threedviewer', 'Annotation point size'),
@@ -637,12 +637,12 @@ export default {
 							default: VISUAL_SIZING_SETTINGS.annotation.pointSizePercent,
 							step: 0.1,
 						},
-						'visualSizing.annotation.labelWidthPercent': {
-							label: this.t('threedviewer', 'Annotation label width'),
-							description: this.t('threedviewer', 'Width of annotation labels as a percentage of model size.'),
+						'visualSizing.annotation.labelHeightPercent': {
+							label: this.t('threedviewer', 'Annotation label height'),
+							description: this.t('threedviewer', 'Height of annotation labels as a percentage of model size.'),
 							type: 'slider',
-							default: VISUAL_SIZING_SETTINGS.annotation.labelWidthPercent,
-							step: 1,
+							default: VISUAL_SIZING_SETTINGS.annotation.labelHeightPercent,
+							step: 0.5,
 						},
 					},
 				},
