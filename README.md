@@ -79,12 +79,12 @@ A comprehensive 3D model viewer application for Nextcloud that supports multiple
     <td align="center">
       <img src="img/screenshots/11-measuring.png" alt="A STEP bearing flange with its edges drawn, the diameters of its bore and two of its holes measured, and 40 mm between the centres of the two holes" width="400"/><br/>
       <b>Edges and Measuring</b><br/>
-      <sub>CAD files show their edges; measuring snaps to corners, edges and hole centres</sub>
+      CAD files show their edges. Measuring snaps to corners and edges, and reads a hole's diameter and centre
     </td>
     <td align="center">
       <img src="img/screenshots/12-walk.png" alt="Inside the living room of an IFC house: a sofa, a bookcase and garden doors, with the Walk card's direction buttons and speed at the bottom right" width="400"/><br/>
       <b>Walk</b><br/>
-      <sub>Look around a building, a scan or a splat from inside</sub>
+      Look around a building, a scan or a splat from inside
     </td>
   </tr>
 </table>
