@@ -1,7 +1,7 @@
 <template>
 	<div class="drawing-controls">
-		<p v-if="sheets > 0" class="tdv-secondary drawing-note">
-			{{ n('threedviewer', 'This drawing also has %n sheet laid out for printing, which isn\'t shown here.', 'This drawing also has %n sheets laid out for printing, which aren\'t shown here.', sheets) }}
+		<p v-if="note" class="tdv-secondary drawing-note">
+			{{ note }}
 		</p>
 		<!-- What the gated tools elsewhere in the panel point at (aria-describedby) -->
 		<div class="drawing-unavailable">
@@ -16,6 +16,7 @@
 </template>
 
 <script>
+import { sheetsNote } from '../drawings/sheetsNote.js'
 import { DRAWING_UNAVAILABLE } from '../drawings/unavailable.js'
 
 /**
@@ -33,6 +34,12 @@ export default {
 
 	data() {
 		return { unavailable: DRAWING_UNAVAILABLE }
+	},
+
+	computed: {
+		note() {
+			return sheetsNote(this.sheets)
+		},
 	},
 }
 </script>

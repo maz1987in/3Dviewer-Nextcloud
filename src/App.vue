@@ -328,6 +328,7 @@ import { copyText } from './utils/clipboard.js'
 import { buildViewUrl, publicView } from './utils/viewLink.js'
 import { bookmarkParts } from './composables/useBookmarks.js'
 import { offToolsFor } from './utils/offTools.js'
+import { sheetsNote } from './drawings/sheetsNote.js'
 import { listLinkShares, modelPath, pickableShares } from './utils/linkShares.js'
 import { readInitialState } from './utils/initialState.js'
 import { toastMessage } from './utils/error-handler.js'
@@ -1373,7 +1374,10 @@ export default {
 			this.$nextTick(() => {
 				this.updateAnimationState()
 			})
-			this.pushToast({ type: 'success', title: this.tSuccessTitle(), message: this.tLoadedMessage(meta.filename) })
+			// Said here as well: the tools panel may be closed. Longer up, as there is more to read
+			const sheets = sheetsNote(meta.sheets)
+			const loaded = this.tLoadedMessage(meta.filename)
+			this.pushToast({ type: 'success', title: this.tSuccessTitle(), message: sheets ? `${loaded}\n${sheets}` : loaded, timeout: sheets ? 8000 : null })
 		},
 		onAnimationsInitialized(data) {
 			this.hasAnimations = data.hasAnimations || false

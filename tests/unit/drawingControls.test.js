@@ -4,7 +4,10 @@
  */
 const { mountSfc } = require('./helpers/mountSfc.js')
 
-const MODULES = { '../drawings/unavailable.js': require('../../src/drawings/unavailable.js') }
+const MODULES = {
+	'../drawings/sheetsNote.js': require('../../src/drawings/sheetsNote.js'),
+	'../drawings/unavailable.js': require('../../src/drawings/unavailable.js'),
+}
 
 const mount = (props) => mountSfc('DrawingControls', props, MODULES)
 

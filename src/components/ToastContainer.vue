@@ -19,9 +19,8 @@
 					@mouseenter="pauseAutoHide(toast.id)"
 					@mouseleave="resumeAutoHide(toast.id)">
 					<strong class="title">{{ toast.title }}</strong>
-					<div class="msg">
-						{{ toast.message }}
-					</div>
+					<!-- eslint-disable-next-line vue/singleline-html-element-content-newline -- pre-line -->
+					<div class="msg">{{ toast.message }}</div>
 					<div v-if="toast.timeout > 0" class="progress-bar" :style="{ '--progress': (progressValues[toast.id] || 0) + '%' }" />
 					<button type="button"
 						class="close"
@@ -190,6 +189,9 @@ export default {
 .toast.info { border-inline-start: 4px solid var(--tdv-color-primary); }
 .toast.warning { border-inline-start: 4px solid var(--tdv-color-warning); }
 .toast .title { display:block; font-weight:600; margin-bottom:2px; }
+
+/* A message can have a second line of its own (App.vue's sheets of a drawing) */
+.toast .msg { white-space:pre-line; }
 .toast .close { position:absolute; top:4px; inset-inline-end:6px; background:transparent; border:none; color:currentcolor; font-size:16px; cursor:pointer; padding:0; }
 .toast .close:focus-visible { outline:2px solid var(--tdv-color-primary); outline-offset:2px; }
 
