@@ -32,11 +32,12 @@ class FileIndexMarksTest extends TestCase
         return new FileIndexMarks($config, $support);
     }
 
-    private function folder(string $name, ?string $etag): Folder
+    private function folder(string $name, ?string $etag, int $size = 10): Folder
     {
         $folder = $this->createMock(Folder::class);
         $folder->method('getName')->willReturn($name);
         $folder->method('getEtag')->willReturn($etag);
+        $folder->method('getSize')->willReturn($size);
 
         return $folder;
     }
@@ -76,6 +77,13 @@ class FileIndexMarksTest extends TestCase
     public function testAFolderWithNoEtagHasNoMark(): void
     {
         $this->assertSame('', $this->marks()->of($this->folder('lib', '')));
+    }
+
+    /** Nextcloud lists the rest of it later, and its ETag stays as it was. */
+    public function testAFolderNextcloudHasSeenOnlyInPartHasNoMark(): void
+    {
+        $this->assertSame('', $this->marks()->of($this->folder('nas', 'e1', -1)));
+        $this->assertNotSame('', $this->marks()->of($this->folder('empty', 'e1', 0)));
     }
 
     /** The value is loaded with the person's other settings on every page they open. */

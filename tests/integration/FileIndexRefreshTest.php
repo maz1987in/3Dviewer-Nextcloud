@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace OCA\ThreeDViewer\Tests\Integration;
 
+use OCA\Files_External\Service\GlobalStoragesService;
 use OCA\ThreeDViewer\Db\FileIndex;
 use OCA\ThreeDViewer\Db\FileIndexMapper;
 use OCA\ThreeDViewer\Service\FileIndexService;
 use OCP\Constants;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
+use OCP\ITempManager;
 use OCP\IUser;
 use OCP\IUserManager;
 use OCP\IUserSession;
@@ -190,5 +192,99 @@ class FileIndexRefreshTest extends TestCase
         $home->get('b')->delete();
 
         $this->assertSame(['renamed/a.stl'], $this->refreshed($this->user));
+    }
+
+    /**
+     * A model in reach through two folders has one entry, in the folder met first. When
+     * that folder goes, the model is still in the other one, which hasn't changed.
+     */
+    public function testARefreshKeepsAModelThatIsStillThereInAnUnchangedFolder(): void
+    {
+        $colleague = $this->newUser();
+
+        try {
+            $all = $this->home($colleague)->newFolder('team');
+            $parts = $all->newFolder('drawings');
+            $parts->newFile('kept.stl', 'solid');
+            $parts->newFile('gone.stl', 'solid');
+            $this->share($all, $colleague, $this->user);
+            $this->share($parts, $colleague, $this->user);
+            $this->assertSame(['drawings/gone.stl', 'drawings/kept.stl'], $this->refreshed($this->user));
+            $id = $this->listed($this->user)['drawings/kept.stl'];
+
+            $shares = Server::get(IManager::class);
+            foreach ($shares->getSharesBy($colleague->getUID(), IShare::TYPE_USER, $this->home($colleague)->get('team/drawings')) as $share) {
+                $shares->deleteShare($share);
+            }
+
+            $this->assertSame(['team/drawings/gone.stl', 'team/drawings/kept.stl'], $this->refreshed($this->user));
+            $this->assertSame($id, $this->listed($this->user)['team/drawings/kept.stl']);
+
+            $this->home($colleague)->get('team/drawings/gone.stl')->delete();
+            $this->assertSame(['team/drawings/kept.stl'], $this->refreshed($this->user));
+        } finally {
+            $this->index->deleteByUser($colleague->getUID());
+            $colleague->delete();
+        }
+    }
+
+    /** What the other folder leaves out of the list stays out, also when it was not looked in. */
+    public function testARefreshDoesNotListAModelThatIsLeftWhereTheListLeavesItOut(): void
+    {
+        $colleague = $this->newUser();
+
+        try {
+            $all = $this->home($colleague)->newFolder('team');
+            $all->newFolder('old')->newFile('.no3d', '');
+            $parts = $all->get('old')->newFolder('drawings');
+            $parts->newFile('a.stl', 'solid');
+            $this->share($all, $colleague, $this->user);
+            $this->share($parts, $colleague, $this->user);
+            $this->assertSame(['drawings/a.stl'], $this->refreshed($this->user));
+
+            $shares = Server::get(IManager::class);
+            foreach ($shares->getSharesBy($colleague->getUID(), IShare::TYPE_USER, $this->home($colleague)->get('team/old/drawings')) as $share) {
+                $shares->deleteShare($share);
+            }
+
+            $this->assertSame([], $this->refreshed($this->user));
+        } finally {
+            $this->index->deleteByUser($colleague->getUID());
+            $colleague->delete();
+        }
+    }
+
+    /**
+     * Nextcloud lists an external storage folder by folder as people open them, and what
+     * it finds doesn't change the storage's ETag until it has been all through it.
+     */
+    public function testARefreshKeepsLookingInAStorageNextcloudHasListedOnlyInPart(): void
+    {
+        $dir = Server::get(ITempManager::class)->getTemporaryFolder();
+        $this->assertIsString($dir);
+        mkdir($dir . '/cad/deep', 0777, true);
+        foreach (['r.stl', 'cad/e.stl', 'cad/deep/f.stl'] as $file) {
+            file_put_contents($dir . '/' . $file, 'solid');
+        }
+        $storages = Server::get(GlobalStoragesService::class);
+        $storage = $storages->addStorage($storages->createStorage('/Ext', 'local', 'null::null', ['datadir' => $dir], [], [$this->user->getUID()]));
+
+        try {
+            $this->open('Ext');
+            $this->assertSame(['Ext/r.stl'], $this->refreshed($this->user));
+            $this->open('Ext/cad');
+            $this->open('Ext/cad/deep');
+            $this->assertSame(['Ext/cad/deep/f.stl', 'Ext/cad/e.stl', 'Ext/r.stl'], $this->refreshed($this->user));
+        } finally {
+            $storages->removeStorage($storage->getId());
+        }
+    }
+
+    /** Open one of the user's folders, as Files does. */
+    private function open(string $path): void
+    {
+        $folder = $this->home($this->user)->get($path);
+        $this->assertInstanceOf(Folder::class, $folder);
+        $folder->getDirectoryListing();
     }
 }

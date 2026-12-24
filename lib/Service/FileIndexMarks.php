@@ -17,7 +17,8 @@ use OCP\IConfig;
  * upload link, `occ files:scan`. The ETag of a folder with shares or external storages in
  * it covers those too. The desktop clients find what to sync by it, and it costs one
  * look-up. What it can't tell is what Nextcloud doesn't know yet: a file put on an external
- * storage from outside shows once Nextcloud has seen it, as in Files.
+ * storage from outside shows once Nextcloud has seen it, as in Files. A storage it has seen
+ * only in part has no mark, as the rest shows up in it without a new ETag.
  */
 class FileIndexMarks
 {
@@ -46,7 +47,8 @@ class FileIndexMarks
     {
         /** @var ?string $etag Null for an entry of the file cache that has none */
         $etag = $folder->getEtag();
-        if ($etag === null || $etag === '') {
+        // The size is negative until all of the folder is in the file cache
+        if ($etag === null || $etag === '' || $folder->getSize(false) < 0) {
             return '';
         }
 

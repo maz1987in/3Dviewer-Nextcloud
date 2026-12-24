@@ -562,10 +562,42 @@ class FileIndexService
         $pass = new IndexPass($this->fileIndexMapper->getFilesByUser($userId), $home->getPath(), $this->marks, $marksBefore);
         $budget = null;
         $this->indexFolder($home, $userId, $budget, $pass);
+        if ($pass->hasPassedOver()) {
+            foreach ($pass->gone() as $row) {
+                $this->findInPassedOver($home, $row, $pass);
+            }
+        }
         $deleted = $this->fileIndexMapper->deleteStale($pass->gone());
         $this->marks->save($userId, $pass->isComplete() ? $homeMark : '', $pass->folderMarks());
 
         return $pass->hasWritten() || $deleted > 0;
+    }
+
+    /**
+     * List a model that is no longer where its entry says, if it is still in a folder that
+     * wasn't looked in: a shared folder and one in it, shared too, both have it, and it has
+     * one entry.
+     */
+    private function findInPassedOver(Folder $home, FileIndex $row, IndexPass $pass): void
+    {
+        try {
+            foreach ($home->getById($row->getFileId()) as $node) {
+                $folder = trim(dirname($home->getRelativePath($node->getPath()) ?? '/'), '/');
+                if ($node instanceof File && $pass->hasPassedOver($folder) && !$this->isSkippedFolder($home, $folder)) {
+                    $this->indexModel($node, $row->getUserId(), false, $pass);
+
+                    return;
+                }
+            }
+        } catch (\Throwable $e) {
+            // Not proof that the model is gone: its entry stays, and is looked at next time
+            $pass->couldNotRead($home->getPath() . '/' . $row->getFolderPath());
+            $this->logger->error('Failed to look for a model that was moved: ' . $e->getMessage(), [
+                'file_id' => $row->getFileId(),
+                'user_id' => $row->getUserId(),
+                'exception' => $e,
+            ]);
+        }
     }
 
     /**

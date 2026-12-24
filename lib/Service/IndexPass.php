@@ -31,6 +31,9 @@ final class IndexPass
     /** @var array<string, string> The marks of the folders in the home, by name */
     private array $folderMarks = [];
 
+    /** Whether the home has a folder without a mark, which is looked in each time */
+    private bool $hasUnmarked = false;
+
     private bool $changed = false;
 
     /**
@@ -100,6 +103,8 @@ final class IndexPass
         // Before the folder is looked in, so what changes meanwhile is found next time
         $mark = $this->marks->of($folder);
         if ($mark === '') {
+            $this->hasUnmarked = true;
+
             return false;
         }
         $this->folderMarks[$name] = $mark;
@@ -109,6 +114,12 @@ final class IndexPass
         $this->passedOver[$name] = true;
 
         return true;
+    }
+
+    /** Whether any folder was passed over; or whether the one given is, or is in one that is. */
+    public function hasPassedOver(?string $folder = null): bool
+    {
+        return $folder === null ? $this->passedOver !== [] : isset($this->passedOver[explode('/', $folder)[0]]);
     }
 
     /**
@@ -128,15 +139,15 @@ final class IndexPass
     {
         return array_values(array_filter(
             array_diff_key($this->listed, $this->met),
-            fn (FileIndex $row): bool => !isset($this->passedOver[explode('/', $row->getFolderPath())[0]])
+            fn (FileIndex $row): bool => !$this->hasPassedOver($row->getFolderPath())
                 && !$this->isUnread($row->getFolderPath()),
         ));
     }
 
-    /** Whether every folder could be read. */
+    /** Whether every folder could be read, and the home's own mark says when to look again. */
     public function isComplete(): bool
     {
-        return $this->unread === [];
+        return $this->unread === [] && !$this->hasUnmarked;
     }
 
     /**
