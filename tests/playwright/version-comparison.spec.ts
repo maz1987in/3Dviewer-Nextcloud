@@ -899,8 +899,8 @@ const cameraInModel = (page: Page) => page.evaluate(() => {
 })
 
 /**
- * How far the camera is from a place in the open model's own space, at every frame from when the
- * compared model is laid over the open one: what the reader sees.
+ * How far the camera is from a place in the open model's own space, at every frame from when there
+ * is a compared model: what the reader sees.
  * @param page - the page, before it is opened
  * @param from - the place
  */
@@ -909,7 +909,7 @@ async function watchCamera(page: Page, from: number[]) {
 		const seen: number[] = (window as any).__offLink = []
 		const look = () => {
 			const viewer = (window as any).__THREEDVIEWER_APP?.$.subTree?.component?.proxy.$refs.viewer
-			if (viewer?.overlayActive && viewer.modelRoot) {
+			if (viewer?.hasComparisonModel && viewer.modelRoot) {
 				viewer.modelRoot.updateWorldMatrix(true, false)
 				const at = viewer.modelRoot.worldToLocal(viewer.camera.camera.value.position.clone()).toArray()
 				seen.push(at.reduce((sum: number, value: number, axis: number) => sum + Math.abs(value - place[axis]), 0))
@@ -934,6 +934,76 @@ for (const [name, changes] of [['no Changes', {}], ['Changes', { x: 1 }]] as con
 		expect(errors).toEqual([])
 	})
 }
+
+/**
+ * Open a link with Overlay whose question for the pair's saved fit waits for an answer.
+ * @param page - the page
+ * @return `asked`, settled once it is asked, `answer`, which answers that none is saved, and the page's errors
+ */
+async function openLinkWithSlowFit(page: Page) {
+	await mockVersions(page, fixture('owner-two-versions.xml'))
+	let opened = () => {}
+	const routed = new Promise<void>((resolve) => { opened = resolve })
+	// The versions are listed only once the route below is there: the viewer's own come later and win
+	await page.route('**/remote.php/dav/versions/**', async (route) => {
+		await routed
+		await route.fallback()
+	})
+	const view = viewLink({ c: { p: [30, 40, 50], t: [5, 5, 5], z: 1, o: 0 }, v: { s: 'v', i: '1793160498', o: 1 } })
+	const { errors } = await openViewer(page, server.url, MODEL, { user: 'alice', query: `view=${view}` })
+	let answer = () => {}
+	const answered = new Promise<void>((resolve) => { answer = resolve })
+	let ask = () => {}
+	const asked = new Promise<void>((resolve) => { ask = resolve })
+	await page.route(/\/alignments\//, async (route) => {
+		ask()
+		await answered
+		await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ canEdit: true, alignment: null }) })
+	})
+	opened()
+	return { errors, asked, answer }
+}
+
+test('a view link with Overlay shows its sender\'s camera while the answer about a saved fit is slow', async ({ page }) => {
+	const offLink = await watchCamera(page, [30, 40, 50])
+	const { errors, asked, answer } = await openLinkWithSlowFit(page)
+	await asked
+	const before = (await offLink()).length
+	await expect.poll(async () => (await offLink()).length, { timeout: 30000 }).toBeGreaterThan(before + 5)
+	expect(Math.max(...await offLink())).toBeLessThan(1)
+
+	answer()
+	await expect(page.getByRole('button', { name: 'Overlay' })).toHaveAttribute('aria-pressed', 'true', { timeout: 30000 })
+	const laid = (await offLink()).length
+	await expect.poll(async () => (await offLink()).length, { timeout: 30000 }).toBeGreaterThan(laid + 5)
+	expect(Math.max(...await offLink())).toBeLessThan(1)
+	expect(errors).toEqual([])
+})
+
+test('a reader who turns the model while a link asks for a saved fit keeps their view', async ({ page }) => {
+	const { asked, answer } = await openLinkWithSlowFit(page)
+	await asked
+	const canvas = (await page.locator('canvas').first().boundingBox())!
+	const [x, y] = [canvas.x + canvas.width * 0.3, canvas.y + canvas.height * 0.6]
+	await page.mouse.move(x, y)
+	await page.mouse.down()
+	await page.mouse.move(x + 120, y + 20, { steps: 5 })
+	await page.mouse.up()
+	// Until it has come to rest
+	let theirs = await cameraInModel(page)
+	const apart = (a: number[], b: number[]) => a.reduce((sum, value, axis) => sum + Math.abs(value - b[axis]), 0)
+	await expect.poll(async () => {
+		const last = theirs
+		theirs = await cameraInModel(page)
+		return apart(theirs, last)
+	}, { intervals: [300], timeout: 30000 }).toBeLessThan(0.001)
+	expect(apart(theirs, [30, 40, 50])).toBeGreaterThan(5)
+
+	answer()
+	await expect(page.getByRole('button', { name: 'Overlay' })).toHaveAttribute('aria-pressed', 'true', { timeout: 30000 })
+	await page.waitForTimeout(500)
+	expect(apart(await cameraInModel(page), theirs)).toBeLessThan(0.1)
+})
 
 test('Fit Both frames the two models after a link with Overlay has put its camera', async ({ page }) => {
 	await mockVersions(page, fixture('owner-two-versions.xml'))

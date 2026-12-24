@@ -25,6 +25,8 @@ Five loose ends, each small, each something a person meets:
 - `compare/openPlace.js` already knows the shift Compare made, to undo it when Compare is left.
   It now remembers the place per model, and `withOwnPlace(root, fn)` runs one synchronous call
   with the model in its own place and showing. A move made with the transform tool is kept.
+  Its Reset puts the model where it was loaded, off the layout: that is then its own place, for a
+  file and for leaving Compare.
 - `withExportState` runs inside it: STL, OBJ, PLY and Send to Slicer's copies. The 3MF writer and
   the USDZ one (AR Quick Look too) read the model in one synchronous step, which is wrapped. three's GLB
   exporter reads across `await`s, so it gets a copy, as it does for the parts showing.
@@ -45,7 +47,9 @@ read well either way.
   So the camera needs no frames to pass first, and no frame shows Overlay's framing.
 - The fit is made once, in the same step, before the link's camera: a link does not hold how far
   an orthographic camera draws, and the fit sets it.
-- It is set after Overlay and before Changes, which moves no camera.
+- It is set as soon as the compared model is laid out, since the answer about a saved fit may take
+  long, and again after Overlay, unless the reader has moved it meanwhile. Changes, which comes last,
+  moves no camera.
 - A link whose camera cannot be used keeps the fit, as before.
 
 ### 4. The splat formats

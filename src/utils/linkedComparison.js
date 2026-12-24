@@ -67,10 +67,10 @@ export function comparedPath(status) {
 }
 
 /**
- * Put a link's comparison back: load and place it, wait for the fit saved for the pair, then
- * Overlay as the link says and the link's camera, since loading and Overlay fit the camera to
- * the models, and the sizes and Changes last: they move no camera, and measuring may take long
- * enough for the reader to turn the model. A comparison that cannot be opened is said, and
+ * Put a link's comparison back: load and place it, with the link's camera, wait for the fit saved
+ * for the pair, then Overlay as the link says and the camera again, since loading, a saved fit
+ * and Overlay fit it to the models, and the sizes and Changes last: they move no camera. The
+ * wait and the measuring may take long enough for the reader to turn the model. A comparison that cannot be opened is said, and
  * the camera is still put back; one stopped meanwhile (another model) does nothing more.
  *
  * @param {LinkedComparison} linked - From the link
@@ -84,7 +84,8 @@ export function comparedPath(status) {
  * @param {function(): boolean} steps.changesOffered - Whether Changes is offered for the pair
  * @param {function(): Promise<void>} steps.showChanges - Measure and colour what changed
  * @param {function(): (void|Promise<void>)} steps.camera - Put the link's camera back, in place of
- *   the fits that the loads, Overlay and a saved fit asked for
+ *   the fits that the loads, Overlay and a saved fit asked for, unless the reader has moved it
+ *   since it was last put
  * @param {function(Error): void} steps.fail - Say it could not be opened
  * @return {Promise<boolean>} Whether the comparison was opened
  */
@@ -99,6 +100,7 @@ export async function applyLinkedComparison(linked, steps) {
 		await steps.camera()
 		return false
 	}
+	await steps.camera()
 	// A fit that cannot be asked for leaves the pair as Compare placed it
 	await steps.savedFit().catch(() => {})
 	if (linked.overlay && steps.overlayOffered()) {

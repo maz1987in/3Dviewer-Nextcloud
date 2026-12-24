@@ -39,3 +39,22 @@ export function rememberClipping(cameras) {
 		camera.updateProjectionMatrix()
 	})
 }
+
+/**
+ * Where the viewer's camera is now, to tell later whether it was moved since.
+ *
+ * @param {object} view - The viewer's camera (useCamera)
+ * @return {function(): boolean} Whether it has moved, zoomed or been changed for the other one
+ */
+export function cameraMoved(view) {
+	const camera = view.camera.value
+	const { zoom } = camera
+	const position = camera.position.clone()
+	const target = view.controls.value.target.clone()
+	// The controls settle to within rounding of where they were put
+	const still = 1e-4 * position.distanceTo(target)
+	return () => view.camera.value !== camera
+		|| Math.abs(camera.zoom - zoom) > 1e-4 * zoom
+		|| camera.position.distanceTo(position) > still
+		|| view.controls.value.target.distanceTo(target) > still
+}

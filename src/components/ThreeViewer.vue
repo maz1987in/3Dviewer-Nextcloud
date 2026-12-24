@@ -1130,7 +1130,7 @@ import { showVariant, variantsOf } from '../utils/materialVariants.js'
 import { createMetalReflections } from '../utils/metalReflections.js'
 import { buildViewUrl, captureViewState, cameraToScene, isUsableCamera, takeViewFromUrl } from '../utils/viewLink.js'
 import { comparisonFailed } from '../compare/comparisonFailed.js'
-import { framePair, rememberClipping } from '../compare/pairCamera.js'
+import { cameraMoved, framePair, rememberClipping } from '../compare/pairCamera.js'
 import { linkedComparison, comparedPath, applyLinkedComparison } from '../utils/linkedComparison.js'
 import { firstDrawn } from '../utils/modelScaleUtils.js'
 import { useLightingPresets } from '../composables/useLightingPresets.js'
@@ -5264,8 +5264,9 @@ export default {
 		 * Open the comparison a view link names, once its model is shown: an earlier version
 		 * among the file's, or another file where the reader keeps it, if they can read it
 		 * (the status the thumbnails use names only those). Laid where its saved fit puts it,
-		 * Overlay and the link's camera, then Changes with the link's sizes for this comparison
-		 * only. In the full viewer, for someone signed in.
+		 * Overlay as the link says, then Changes with the link's sizes for this comparison only.
+		 * The link's camera is put once it is loaded, and again after Overlay's fit. In the full
+		 * viewer, for someone signed in.
 		 *
 		 * @param {object} view - A ViewState with `comparison`
 		 * @return {?Promise<boolean>} Whether it was opened; null when it cannot be here
@@ -5278,6 +5279,8 @@ export default {
 			}
 			// Whether the link entered comparison mode, which only it then leaves
 			let entered = false
+			// Whether the reader has moved the camera since the link's was put: then it is theirs
+			let linkedCameraMoved = () => false
 			const stillOpen = () => {
 				if (modelRoot.value !== root) {
 					throw new DOMException('Another model was opened', 'AbortError')
@@ -5338,11 +5341,15 @@ export default {
 				changesOffered: () => changesAvailable.value,
 				showChanges: () => toggleChanges(),
 				camera: () => {
-					// The fit first, for what a link does not hold: how far an orthographic camera draws.
 					// Those that loading, Overlay and a saved fit asked for would come a frame later
-					fitCameraToModels(modelRoot.value, comparison.comparisonModel.value, { now: true })
 					linkCameraPlaced++
+					if (linkedCameraMoved()) {
+						return
+					}
+					// The fit first, for what a link does not hold: how far an orthographic camera draws
+					fitCameraToModels(modelRoot.value, comparison.comparisonModel.value, { now: true })
 					applyLinkedCamera(view, new THREE.Box3().setFromObject(modelRoot.value ?? root))
+					linkedCameraMoved = cameraMoved(camera)
 				},
 				fail: (error) => {
 					logger.warn('ThreeViewer', 'Could not open the comparison in a view link', error)
