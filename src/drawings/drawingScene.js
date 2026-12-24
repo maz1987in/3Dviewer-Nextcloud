@@ -73,7 +73,9 @@ export class DrawingScene extends LineTypeScene {
 	 * @yields {object} Its line and its area
 	 */
 	* _DecomposePolyline(entity, blockCtx = null) {
-		yield* super._DecomposePolyline(entity, blockCtx)
+		if (!entity.areaOnly) {
+			yield* super._DecomposePolyline(entity, blockCtx)
+		}
 		if (entity.isPolyfaceMesh || entity.is3dPolygonMesh || entity.is3dPolyline) {
 			return
 		}

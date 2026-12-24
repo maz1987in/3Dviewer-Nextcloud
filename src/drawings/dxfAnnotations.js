@@ -33,7 +33,8 @@ const DEGREES = 180 / Math.PI
 /** What a drawn part takes from the entity it is of. */
 const COMMON = ['handle', 'layer', 'color', 'colorIndex', 'lineType', 'lineTypeScale', 'lineweight', 'hidden', 'inPaperSpace', 'ownerHandle']
 
-const commonOf = (entity) => Object.fromEntries(COMMON.filter((key) => key in entity).map((key) => [key, entity[key]]))
+// `drafting` tells it from a model's own lines and faces (dxfSolidModel.js)
+const commonOf = (entity) => ({ ...Object.fromEntries(COMMON.filter((key) => key in entity).map((key) => [key, entity[key]])), drafting: true })
 
 /**
  * @param {{code: number, value: (string|number|boolean)}[]} groups - Some groups

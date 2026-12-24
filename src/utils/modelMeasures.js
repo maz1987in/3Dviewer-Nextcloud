@@ -17,6 +17,18 @@ import * as THREE from 'three'
 export const WATERTIGHT_MAX_TRIANGLES = 500000
 
 /**
+ * Whether an object of the scene graph is there for something else than the model's shape: a
+ * splat's invisible bounds box (splats/loadSplat.js), or the text and arrowheads lying in a
+ * model that came from a DXF (drawings/buildDrawing.js).
+ *
+ * @param {THREE.Object3D} child - An object of a model
+ * @return {boolean} True for one that is not measured
+ */
+export function isNotMeasured(child) {
+	return Boolean(child.userData?.tdvBoundsProxy || child.userData?.tdvDrafting)
+}
+
+/**
  * Get unique materials from a 3D object
  * @param {THREE.Object3D} object3D - Object to analyze
  * @return {Array} Array of unique materials
@@ -133,8 +145,8 @@ export const getGeometryStats = (object3D) => {
 	let points = 0
 
 	object3D.traverse((child) => {
-		if (child.userData?.tdvBoundsProxy) {
-			// A splat's bounds box: measured for its extent, never counted
+		if (isNotMeasured(child)) {
+			// Measured for its extent, never counted
 		} else if (child.isPoints) {
 			// A scan: points, never faces
 			points += child.geometry?.attributes.position?.count ?? 0

@@ -9,6 +9,7 @@
  * the file holds one (dxfSolidModel.js).
  */
 
+import { broughtToModel, draftingInSpace } from './draftingInSpace.js'
 import { parseDxf } from './dxfEntities.js'
 import { isModel, readModel } from './dxfSolidModel.js'
 import { drawingFonts } from './drawingFonts.js'
@@ -65,9 +66,10 @@ async function layOut(dxf, modelOnly, fonts) {
 
 /**
  * @typedef {object} DxfContent
- * @property {{type: string, layer: string, color: number, vertices: number[][], lineType: ?string}[]} primitives
+ * @property {{type: string, layer: string, color: number, vertices: number[][], lineType: ?string, drafting: (boolean|undefined)}[]} primitives
  *   Points, lines and triangles; vertices of two coordinates in a drawing, three in a model.
- *   A line's `lineType` is null when it is continuous
+ *   A line's `lineType` is null when it is continuous. `drafting` is for what a model has
+ *   beside itself: text, hatches, dimensions, leaders
  * @property {Map<string, number[]>} lineTypes - The pattern of each line type, in the
  *   drawing's units: a dash for each length above zero, a gap below, a dot at zero
  * @property {boolean} flat - True for a drawing, false for a model in space
@@ -94,7 +96,20 @@ export async function readDxf(buffer, loadFont, loadFallback = null) {
 
 	const model = [...readModel(dxf)]
 	if (isModel(dxf, model)) {
-		return { primitives: model, lineTypes: new Map(), flat: false, layers, unit, solids, undrawn: undrawnOf(dxf, true) }
+		const drafting = model.filter(({ type }) => type === 'DRAFTING')
+		const own = model.filter(({ type }) => type !== 'DRAFTING')
+		const laid = drafting.length > 0
+			? await draftingInSpace(drafting, dxf, async (file) => layOut(file, true, await drawingFonts(dxf, loadFont, loadFallback)))
+			: { primitives: [], lineTypes: new Map() }
+		return {
+			primitives: broughtToModel([...own, ...laid.primitives]),
+			lineTypes: laid.lineTypes,
+			flat: false,
+			layers,
+			unit,
+			solids,
+			undrawn: undrawnOf(dxf, true),
+		}
 	}
 	const fonts = await drawingFonts(dxf, loadFont, loadFallback)
 	let modelOnly = true

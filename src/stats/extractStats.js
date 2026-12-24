@@ -20,7 +20,7 @@
  */
 
 import { Box3, Vector3 } from 'three'
-import { computeMeshStats, getGeometryStats, getMaterials, getTextures } from '../utils/modelMeasures.js'
+import { computeMeshStats, getGeometryStats, getMaterials, getTextures, isNotMeasured } from '../utils/modelMeasures.js'
 import { drawingOf } from '../drawings/drawing.js'
 import { withOwnDisplayState } from '../utils/ownDisplayState.js'
 import { isUnitChangeable, millimetresPerFileUnit, viewerScale } from '../utils/sourceUnits.js'
@@ -77,7 +77,7 @@ function surfaceOf(root) {
 	let open = false
 	let unknown = false
 	root.traverse((child) => {
-		if (!child.isMesh || !child.geometry?.attributes?.position || child.userData?.tdvBoundsProxy) {
+		if (!child.isMesh || !child.geometry?.attributes?.position || isNotMeasured(child)) {
 			return
 		}
 		const name = child.name || ''

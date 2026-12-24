@@ -10,7 +10,7 @@ import { getBoundingInfo } from '../utils/three-utils.js'
 import { VIEWER_CONFIG } from '../config/viewer-config.js'
 import { displayLengthFactor, formatLength } from '../utils/sourceUnits.js'
 import { withPartsTogether } from '../utils/viewerTransforms.js'
-import { computeMeshStats, getGeometryStats, getMaterials, getTextures } from '../utils/modelMeasures.js'
+import { computeMeshStats, getGeometryStats, getMaterials, getTextures, isNotMeasured } from '../utils/modelMeasures.js'
 
 // Unit scales from measurement config. A scene unit is however many millimetres the
 // model's format says (setModelScale, from utils/sourceUnits.js).
@@ -48,7 +48,7 @@ export function useModelStats() {
 		const perMesh = []
 
 		object3D.traverse((child) => {
-			if (!child.isMesh || !child.geometry || child.userData?.tdvBoundsProxy) return
+			if (!child.isMesh || !child.geometry || isNotMeasured(child)) return
 			// Skip internal helper meshes (TransformControls, annotation markers, etc.)
 			const name = child.name || ''
 			if (name === 'TransformControlsPlane' || name.startsWith('__helper')) return

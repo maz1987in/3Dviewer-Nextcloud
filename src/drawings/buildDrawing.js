@@ -11,7 +11,7 @@
  * A drawing stands upright, as it would on a screen. Everything in it is in one plane, so
  * depth says nothing about what covers what: it is drawn in the file's order, areas first
  * and lines over them, and writes no depth. A model in space is turned from the Z up of CAD
- * to the Y up of the viewer and is lit like any other.
+ * to the Y up of the viewer and is lit like any other, but for the text and dimensions in it.
  */
 
 import {
@@ -61,11 +61,12 @@ function followBackground(object, rgb) {
  * @param {string} type - POINT, POLYLINE or TRIANGLE
  * @param {number} rgb - The colour in the file
  * @param {boolean} flat - Whether it is in a drawing
+ * @param {boolean} surface - Whether it is a face of a model, to be lit
  * @param {?number[]} [pattern] - A line's line type pattern, when it is not continuous
  * @return {THREE.Material} Its material
  */
-function materialFor(type, rgb, flat, pattern = null) {
-	if (type === 'TRIANGLE' && !flat) {
+function materialFor(type, rgb, flat, surface, pattern = null) {
+	if (surface) {
 		return new MeshStandardMaterial({
 			color: rgb === WHITE ? SURFACE_GREY : rgb,
 			side: DoubleSide,
@@ -84,7 +85,9 @@ function materialFor(type, rgb, flat, pattern = null) {
 		...(flat ? { transparent: true, depthWrite: false } : {}),
 	}
 	if (type === 'TRIANGLE') {
-		return new MeshBasicMaterial({ ...options, side: DoubleSide })
+		// In a model it lies on a face, or on the ground with the grid, and wins over both
+		const above = flat ? {} : { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }
+		return new MeshBasicMaterial({ ...options, ...above, side: DoubleSide })
 	}
 	if (type === 'POINT') {
 		return new PointsMaterial({ ...options, size: 4, sizeAttenuation: false })
@@ -160,7 +163,7 @@ export function buildDrawing({ primitives, lineTypes = new Map(), flat, layers, 
 	const { middle: origin, size } = extentOf(primitives)
 	const byLayer = new Map()
 	let segments = 0
-	for (const { type, layer, color, vertices, lineType = null } of primitives) {
+	for (const { type, layer, color, vertices, lineType = null, drafting = false } of primitives) {
 		const name = layer ?? '0'
 		if (!byLayer.has(name)) {
 			byLayer.set(name, new Map())
@@ -169,9 +172,10 @@ export function buildDrawing({ primitives, lineTypes = new Map(), flat, layers, 
 		// Only a line has a line type
 		const found = type === 'POLYLINE' && lineType !== null ? lineTypes.get(lineType) : null
 		const pattern = canDash(found) ? found : null
-		const key = `${type}:${color}:${pattern ? lineType : ''}`
+		const surface = type === 'TRIANGLE' && !flat && !drafting
+		const key = `${type}:${color}:${pattern ? lineType : ''}:${surface}`
 		if (!kinds.has(key)) {
-			kinds.set(key, { type, color, pattern, runs: [] })
+			kinds.set(key, { type, color, pattern, surface, runs: [] })
 		}
 		kinds.get(key).runs.push(vertices)
 		segments += type === 'POLYLINE' ? vertices.length - 1 : 0
@@ -184,10 +188,10 @@ export function buildDrawing({ primitives, lineTypes = new Map(), flat, layers, 
 		group.name = name
 		// Switched off in the file; the Parts panel switches it on
 		group.visible = layers.get(name) ?? true
-		for (const { type, color, pattern, runs } of kinds.values()) {
+		for (const { type, color, pattern, surface, runs } of kinds.values()) {
 			const geometry = new BufferGeometry()
 			geometry.setAttribute('position', new BufferAttribute(coordinates(runs, type, origin), 3))
-			const material = materialFor(type, color, flat, pattern)
+			const material = materialFor(type, color, flat, surface, pattern)
 			if (material.isLineDashedMaterial) {
 				geometry.setAttribute('lineDistance', lineDistances(runs))
 			}
@@ -201,8 +205,12 @@ export function buildDrawing({ primitives, lineTypes = new Map(), flat, layers, 
 			if (flat) {
 				object.renderOrder = ORDER[type]
 			}
-			if (flat || type !== 'TRIANGLE') {
+			if (!surface) {
 				followBackground(object, color)
+			}
+			if (!flat && type === 'TRIANGLE' && !surface) {
+				// Text and arrowheads: not to be measured with the model (utils/modelMeasures.js)
+				object.userData.tdvDrafting = true
 			}
 			object.userData.tdvDrawn = type
 			if (type === 'POLYLINE') {
