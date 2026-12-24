@@ -84,7 +84,8 @@ it('opens the model when its products cannot be read', async () => {
 	let loaded
 	await jest.isolateModulesAsync(async () => {
 		jest.doMock('../../../src/loaders/stepProducts.js', () => ({
-			attachStepProducts: () => { throw new Error('unreadable') },
+			readProducts: () => { throw new Error('unreadable') },
+			attachStepProducts: jest.requireActual('../../../src/loaders/stepProducts.js').attachStepProducts,
 		}))
 		const { default: Loader } = await import('../../../src/loaders/types/step.js')
 		loaded = await new Loader().loadModel(bytes(STEP), {})

@@ -108,22 +108,3 @@ export function shapeLooks({ types, objects, ownerOf }, viewProviders, entries) 
 		return readLook(viewProviders.get(owner), entries) ?? readLook(viewProviders.get(bodyOf.get(owner)), entries)
 	}
 }
-
-/**
- * Colour what OCCT read from a shape file, which holds no colours.
- *
- * @param {object} result - The result of ReadBrepFile, changed
- * @param {{colour: ?number[], faces: ?number[][]}} look - What it is drawn in
- */
-export function paintResult(result, { colour, faces }) {
-	const drawn = result.meshes.flatMap((mesh) => mesh.brep_faces ?? [])
-	// FreeCAD and OCCT list a shape's faces in the same order; one list of another length
-	// belongs to an older state of the shape, or is the part's one colour
-	const each = faces && faces.length === drawn.length ? faces : null
-	for (const mesh of result.meshes) {
-		mesh.color = colour ?? faces[0]
-	}
-	drawn.forEach((face, i) => {
-		face.color = each ? each[i] : null
-	})
-}

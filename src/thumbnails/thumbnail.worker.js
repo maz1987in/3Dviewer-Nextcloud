@@ -25,9 +25,15 @@
  *
  * In:  { probe: true }, the capability check from probeWorkerRendering()
  * Out: { probe: true, ok, error? }
+ *
+ * In:  { open: 'ifc', appWebRoot }, from the viewer (cad/readCad.js), which has an IFC file
+ *      read here for its shapes: this script has web-ifc, too large to ship once more. The
+ *      messages that follow are answerJobs.js's, and no thumbnail is made
  */
 
 import * as THREE from 'three'
+import { answerJobs } from '../cad/answerJobs.js'
+import { openIfc } from '../cad/ifcReader.js'
 import { setAppWebRoot } from '../loaders/appAssetPath.js'
 import { loadModelByExtension } from '../loaders/registry.js'
 import { extractModelStats } from '../stats/extractStats.js'
@@ -150,6 +156,12 @@ function failedStage(stage, error) {
 self.onmessage = async ({ data }) => {
 	if (data?.probe) {
 		answerProbe()
+		return
+	}
+	if (data?.open) {
+		resources = createWorkerResources({ appWebRoot: data.appWebRoot, baseUrl: self.location.href })
+		self.onmessage = answerJobs(self, { ifc: openIfc })
+		await self.onmessage({ data })
 		return
 	}
 	const { extension, buffer, additionalFiles = [], filePaths = [], appWebRoot, name, measure = false, statsOnly = false } = data

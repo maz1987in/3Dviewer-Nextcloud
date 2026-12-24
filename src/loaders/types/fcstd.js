@@ -4,9 +4,10 @@ import { BaseLoader } from '../BaseLoader.js'
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import { translate as t } from '@nextcloud/l10n'
 import { ERROR_TYPES, modelError, noGeometry, unreadable } from '../../utils/error-handler.js'
-import { getOcct, buildGroupFromOccResult } from '../occt-runtime.js'
+import { withCadReader } from '../../cad/readCad.js'
+import { buildGroupFromOccResult } from '../occt-runtime.js'
 import { setFileProperties } from '../../utils/fileProperties.js'
-import { paintResult, shapeLooks } from '../freecadColours.js'
+import { shapeLooks } from '../freecadColours.js'
 import { drawnByLinks, linkedParts } from '../freecadLinks.js'
 import { containerPlacements } from '../freecadPlacement.js'
 import { CONTAINER_TYPES, childElements, documentObjects, firstElement, membersOf, numbers, propertyValue, readPlacement, viewProvidersOf } from '../freecadXml.js'
@@ -377,6 +378,17 @@ class FcstdLoader extends BaseLoader {
 	}
 
 	async loadModel(arrayBuffer, context) {
+		// One worker reads every shape of the document
+		return withCadReader('occt', { signal: context?.abortController?.signal }, (read) => this.loadDocument(arrayBuffer, context, read))
+	}
+
+	/**
+	 * @param {ArrayBuffer} arrayBuffer - The .fcstd zip
+	 * @param {object} context - Loading context
+	 * @param {(job: object) => Promise<object>} read - Reads a shape with OCCT (readCad.js)
+	 * @return {Promise<object>} Load result
+	 */
+	async loadDocument(arrayBuffer, context, read) {
 		const entries = await this.unzipEntries(arrayBuffer)
 		const brepNames = Object.keys(entries).filter(name => BREP_ENTRY.test(name))
 
@@ -410,21 +422,20 @@ class FcstdLoader extends BaseLoader {
 		const { links, inOtherFiles } = linkedParts(document, shows, placements.above, entries)
 		const visibleNames = shown ? brepNames.filter(name => shown.has(name)) : []
 
-		const occt = await getOcct()
 		const root = new THREE.Group()
 		root.name = 'FCSTD'
 
 		// Each shape is read once, however many links draw it: null for one with nothing to draw
 		const bodies = new Map()
-		const bodyOf = (name) => {
+		const bodyOf = async (name) => {
 			if (!bodies.has(name)) {
-				bodies.set(name, entries[name] ? this.readBody(occt, entries[name], name, lookOf(name)) : null)
+				bodies.set(name, entries[name] ? await this.readBody(read, entries[name], name, lookOf(name)) : null)
 			}
 			// A copy sharing its triangles and colours, as a node stands in one place only
 			return bodies.get(name)?.clone() ?? null
 		}
-		const draw = (name, parent, placement, label) => {
-			const body = bodyOf(name)
+		const draw = async (name, parent, placement, label) => {
+			const body = await bodyOf(name)
 			if (!body) {
 				return
 			}
@@ -438,26 +449,32 @@ class FcstdLoader extends BaseLoader {
 			}
 			parent.add(body)
 		}
-		const drawAll = (names) => names.forEach((name) => draw(name, root, placements.ofFile(name)))
+		const drawAll = async (names) => {
+			for (const name of names) {
+				await draw(name, root, placements.ofFile(name))
+			}
+		}
 
 		const hasLinks = links.length > 0 || inOtherFiles > 0
-		drawAll(visibleNames.length > 0 || (shown && hasLinks) ? visibleNames : brepNames)
+		await drawAll(visibleNames.length > 0 || (shown && hasLinks) ? visibleNames : brepNames)
 		// After the shapes, so what counts a model's parts in order counts those as before
 		for (const { label, parts } of links) {
 			if (parts.length === 1) {
-				draw(parts[0].file, root, parts[0].matrix, label)
+				await draw(parts[0].file, root, parts[0].matrix, label)
 				continue
 			}
 			const group = new THREE.Group()
 			group.name = label
-			parts.forEach(({ file, matrix }) => draw(file, group, matrix))
+			for (const { file, matrix } of parts) {
+				await draw(file, group, matrix)
+			}
 			if (group.children.length > 0) {
 				root.add(group)
 			}
 		}
 		if (root.children.length === 0 && visibleNames.length > 0 && !hasLinks) {
 			// Nothing visible could be tessellated (only sketches are shown, say)
-			drawAll(brepNames.filter(name => !shown.has(name)))
+			await drawAll(brepNames.filter(name => !shown.has(name)))
 		}
 
 		if (root.children.length === 0 && inOtherFiles > 0) {
@@ -483,21 +500,18 @@ class FcstdLoader extends BaseLoader {
 	 * Tessellate one B-Rep entry. A body that fails or has no triangles is logged and left
 	 * out, so one bad body does not take out the document.
 	 *
-	 * @param {object} occt - The OCCT runtime
+	 * @param {(job: object) => Promise<object>} read - Reads a shape with OCCT (readCad.js)
 	 * @param {Uint8Array} bytes - The entry
 	 * @param {string} name - Its name
 	 * @param {object} [look] - What it is drawn in (shapeLooks)
-	 * @return {?THREE.Group} The body, where its `.brp` has it, or null
+	 * @return {Promise<?THREE.Group>} The body, where its `.brp` has it, or null
 	 */
-	readBody(occt, bytes, name, look) {
+	async readBody(read, bytes, name, look) {
 		try {
-			const result = occt.ReadBrepFile(bytes, null)
-			if (!result?.success || !Array.isArray(result.meshes) || result.meshes.length === 0) {
+			const result = await read({ format: 'brep', bytes, look })
+			if (!result.success || result.meshes.length === 0) {
 				this.logWarning('FCSTD: skipped body with no tessellation', { name })
 				return null
-			}
-			if (look) {
-				paintResult(result, look)
 			}
 			const group = buildGroupFromOccResult(result, this.loaderName, 'FCStd')
 			if (look?.opacity < 1) {
@@ -508,6 +522,9 @@ class FcstdLoader extends BaseLoader {
 			}
 			return group
 		} catch (e) {
+			if (e?.name === 'AbortError') {
+				throw e
+			}
 			this.logWarning('FCSTD: body parse failed', { name, error: e.message })
 			return null
 		}

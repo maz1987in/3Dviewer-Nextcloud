@@ -1,7 +1,7 @@
 import * as THREE from 'three'
+import { withCadReader } from '../../cad/readCad.js'
 import { BaseLoader } from '../BaseLoader.js'
 import { noGeometry, unreadable } from '../../utils/error-handler.js'
-import { createIfcApi } from '../ifcRuntime.js'
 
 /**
  * IFC (Industry Foundation Classes) loader.
@@ -14,167 +14,95 @@ import { createIfcApi } from '../ifcRuntime.js'
  *
  * The IFC → Three.js bridge is hand-written because `web-ifc-three` has
  * been deprecated and its modern replacement (`@thatopen/components`) is
- * a heavy framework we don't need just for file loading. The bridge is
- * straightforward: stream all tessellated meshes, deinterleave positions
- * from the `[px,py,pz,nx,ny,nz]` vertex layout, apply the placed-geometry
- * transform, and attach the per-geometry color. One Three.js mesh per
+ * a heavy framework we don't need just for file loading. The bridge has two
+ * halves: `src/cad/ifcReader.js` streams the tessellated meshes out of web-ifc,
+ * in a worker, as cutting the openings into a building's walls takes long, and this
+ * builds the scene of them. One Three.js mesh per
  * (ifc element × geometry) instance, carrying its express ID in `userData.ifc`.
  * A shape the file places many times (a window, a column) is read and held once, and so is
  * each colour; both belong to the one load, since a comparison opens a second model.
  * Nothing else is read about an element here: its name, type, storey and properties are
  * read from the file by the Parts panel when it is first opened (ifcProperties.js), so
  * opening an IFC costs what it did before the panel existed.
- *
- * Memory: IfcAPI holds C++ state internally. We call `CloseModel` and
- * `geometry.delete()` on every emitted geometry to release the WASM-side
- * handle; forgetting either leaks in linear fashion.
  */
 class IfcLoader extends BaseLoader {
 
 	constructor() {
 		super('IFCLoader', ['ifc'])
-		this.ifcApi = null
-		this.shapes = new Map()
-		this.materials = new Map()
 	}
 
 	async loadModel(arrayBuffer, context) {
-		this.ifcApi = await createIfcApi()
-
-		const uint8 = new Uint8Array(arrayBuffer)
-		let modelID
-
-		try {
+		const result = await withCadReader('ifc', { signal: context?.abortController?.signal }, (read) => read({ bytes: new Uint8Array(arrayBuffer) }))
+		if (result.failure !== undefined) {
 			// web-ifc has no error for a file that is no IFC: what it trips over says nothing
-			// to a person. That it could not start, above, is not the file's fault
-			let group
-			try {
-				modelID = this.ifcApi.OpenModel(uint8)
-				group = this.buildGroup(modelID)
-			} catch (error) {
-				throw unreadable('IFC', error)
-			}
-
-			if (group.children.length === 0) {
-				throw noGeometry('IFC', 'IFC file contained no tessellatable geometry')
-			}
-
-			this.logInfo('IFC model loaded successfully', {
-				schemaVersion: this.ifcApi.GetModelSchema ? this.ifcApi.GetModelSchema(modelID) : 'unknown',
-				meshes: group.children.length,
-			})
-
-			return this.processModel(group, context)
-		} finally {
-			// Free the WASM-side model regardless of success/failure.
-			try { this.ifcApi.CloseModel(modelID) } catch { /* already closed */ }
+			// to a person
+			throw unreadable('IFC', result.failure)
 		}
+		const group = this.buildGroup(result)
+
+		if (group.children.length === 0) {
+			throw noGeometry('IFC', 'IFC file contained no tessellatable geometry')
+		}
+
+		this.logInfo('IFC model loaded successfully', {
+			schemaVersion: result.schema,
+			meshes: group.children.length,
+		})
+
+		return this.processModel(group, context)
 	}
 
-	buildGroup(modelID) {
+	/**
+	 * @param {object} result - What readIfc gives
+	 * @param {Map<number, object>} result.shapes - The file's shapes, by their line in it
+	 * @param {object[]} result.colours - Its colours
+	 * @param {object} result.places - Where each shape is drawn, for which element
+	 * @return {THREE.Group} One mesh a place
+	 */
+	buildGroup({ shapes, colours, places }) {
 		const group = new THREE.Group()
-		this.shapes.clear()
-		this.materials.clear()
+		const geometries = new Map([...shapes].map(([id, shape]) => [id, this.geometryOf(shape)]))
+		const materials = colours.map((colour) => this.materialOf(colour))
 
-		// web-ifc's StreamAllMeshes yields a FlatMesh per IFC element; each
-		// FlatMesh can carry multiple PlacedGeometry entries (body + holes
-		// etc.). We create one Three.js mesh per placed geometry.
-		this.ifcApi.StreamAllMeshes(modelID, (flatMesh) => {
-			const placed = flatMesh.geometries
-			const count = placed.size()
-			for (let i = 0; i < count; i++) {
-				const pg = placed.get(i)
-				const mesh = this.buildPlacedMesh(modelID, pg, flatMesh.expressID)
-				if (mesh) group.add(mesh)
-			}
-		})
+		for (let i = 0; i < places.colours.length; i++) {
+			const [expressID, geometryExpressID] = places.ids.subarray(i * 2, i * 2 + 2)
+			const mesh = new THREE.Mesh(geometries.get(geometryExpressID), materials[places.colours[i]])
+
+			// web-ifc's matrix is column-major, as THREE.Matrix4.fromArray expects
+			mesh.applyMatrix4(new THREE.Matrix4().fromArray(places.matrices, i * 16))
+
+			mesh.name = `IFC_${expressID}_${geometryExpressID}`
+			mesh.userData.ifc = { expressID, geometryExpressID }
+			group.add(mesh)
+		}
 
 		return group
 	}
 
-	buildPlacedMesh(modelID, placedGeometry, expressID) {
-		const { geometryExpressID } = placedGeometry
-		const mesh = new THREE.Mesh(this.shapeOf(modelID, geometryExpressID), this.materialOf(placedGeometry.color))
-
-		// flatTransformation is a column-major 4×4 matrix per web-ifc docs.
-		// THREE.Matrix4.fromArray expects column-major, so this maps 1:1.
-		const matrix = new THREE.Matrix4().fromArray(placedGeometry.flatTransformation)
-		mesh.applyMatrix4(matrix)
-
-		mesh.name = `IFC_${expressID}_${geometryExpressID}`
-		mesh.userData.ifc = { expressID, geometryExpressID }
-
-		return mesh
+	/**
+	 * @param {{positions: Float32Array, normals: Float32Array, indices: Uint32Array}} shape - A shape of the file
+	 * @return {THREE.BufferGeometry} It, to draw
+	 */
+	geometryOf({ positions, normals, indices }) {
+		const geometry = new THREE.BufferGeometry()
+		geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+		geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3))
+		geometry.setIndex(new THREE.BufferAttribute(indices, 1))
+		return geometry
 	}
 
 	/**
-	 * @param {number} modelID - The open model
-	 * @param {number} geometryExpressID - A shape's line in the file
-	 * @return {THREE.BufferGeometry} The one geometry for it
+	 * @param {{x: number, y: number, z: number, w: number}} colour - A colour of the file
+	 * @return {THREE.Material} What a part of that colour is drawn with
 	 */
-	shapeOf(modelID, geometryExpressID) {
-		if (!this.shapes.has(geometryExpressID)) {
-			this.shapes.set(geometryExpressID, this.readShape(modelID, geometryExpressID))
-		}
-		return this.shapes.get(geometryExpressID)
-	}
-
-	readShape(modelID, geometryExpressID) {
-		const geometry = this.ifcApi.GetGeometry(modelID, geometryExpressID)
-
-		try {
-			const vertexPtr = geometry.GetVertexData()
-			const vertexSize = geometry.GetVertexDataSize()
-			const indexPtr = geometry.GetIndexData()
-			const indexSize = geometry.GetIndexDataSize()
-
-			// Vertex layout from web-ifc: interleaved [px,py,pz,nx,ny,nz].
-			// GetVertexArray returns a view over WASM memory — copy before
-			// the geometry handle goes out of scope, otherwise the backing
-			// buffer is freed out from under us.
-			const interleaved = this.ifcApi.GetVertexArray(vertexPtr, vertexSize)
-			const indices = new Uint32Array(this.ifcApi.GetIndexArray(indexPtr, indexSize))
-
-			const vertexCount = interleaved.length / 6
-			const positions = new Float32Array(vertexCount * 3)
-			const normals = new Float32Array(vertexCount * 3)
-			for (let v = 0; v < vertexCount; v++) {
-				positions[v * 3] = interleaved[v * 6]
-				positions[v * 3 + 1] = interleaved[v * 6 + 1]
-				positions[v * 3 + 2] = interleaved[v * 6 + 2]
-				normals[v * 3] = interleaved[v * 6 + 3]
-				normals[v * 3 + 1] = interleaved[v * 6 + 4]
-				normals[v * 3 + 2] = interleaved[v * 6 + 5]
-			}
-
-			const threeGeom = new THREE.BufferGeometry()
-			threeGeom.setAttribute('position', new THREE.BufferAttribute(positions, 3))
-			threeGeom.setAttribute('normal', new THREE.BufferAttribute(normals, 3))
-			threeGeom.setIndex(new THREE.BufferAttribute(indices, 1))
-			return threeGeom
-		} finally {
-			// Always release the WASM geometry handle.
-			try { geometry.delete() } catch { /* already freed */ }
-		}
-	}
-
-	/**
-	 * @param {{x: number, y: number, z: number, w: number}} [color] - A colour of the file
-	 * @return {THREE.Material} The one material of that colour
-	 */
-	materialOf(color) {
-		const { x, y, z, w } = color || { x: 0.8, y: 0.8, z: 0.8, w: 1 }
-		const key = `${x},${y},${z},${w}`
-		if (!this.materials.has(key)) {
-			this.materials.set(key, this.createMaterial({
-				// The file's are the colours of a screen, not three.js's linear ones
-				color: new THREE.Color().setRGB(x, y, z, THREE.SRGBColorSpace),
-				transparent: w < 1,
-				opacity: w,
-				side: THREE.DoubleSide,
-			}))
-		}
-		return this.materials.get(key)
+	materialOf({ x, y, z, w }) {
+		return this.createMaterial({
+			// The file's are the colours of a screen, not three.js's linear ones
+			color: new THREE.Color().setRGB(x, y, z, THREE.SRGBColorSpace),
+			transparent: w < 1,
+			opacity: w,
+			side: THREE.DoubleSide,
+		})
 	}
 
 }
