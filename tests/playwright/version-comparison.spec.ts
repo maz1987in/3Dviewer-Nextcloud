@@ -898,21 +898,52 @@ const cameraInModel = (page: Page) => page.evaluate(() => {
 	return model.worldToLocal(viewer.camera.camera.value.position.clone()).toArray() as number[]
 })
 
-test('a view link with Overlay and no Changes keeps its sender\'s camera, not the fit Overlay makes', async ({ page }) => {
+/**
+ * How far the camera is from a place in the open model's own space, at every frame from when the
+ * compared model is laid over the open one: what the reader sees.
+ * @param page - the page, before it is opened
+ * @param from - the place
+ */
+async function watchCamera(page: Page, from: number[]) {
+	await page.addInitScript((place) => {
+		const seen: number[] = (window as any).__offLink = []
+		const look = () => {
+			const viewer = (window as any).__THREEDVIEWER_APP?.$.subTree?.component?.proxy.$refs.viewer
+			if (viewer?.overlayActive && viewer.modelRoot) {
+				viewer.modelRoot.updateWorldMatrix(true, false)
+				const at = viewer.modelRoot.worldToLocal(viewer.camera.camera.value.position.clone()).toArray()
+				seen.push(at.reduce((sum: number, value: number, axis: number) => sum + Math.abs(value - place[axis]), 0))
+			}
+			requestAnimationFrame(look)
+		}
+		requestAnimationFrame(look)
+	}, from)
+	return () => page.evaluate(() => (window as any).__offLink as number[])
+}
+
+for (const [name, changes] of [['no Changes', {}], ['Changes', { x: 1 }]] as const) {
+	test(`a view link with Overlay and ${name} shows its sender's camera from the first frame, not the fit Overlay makes`, async ({ page }) => {
+		await mockVersions(page, fixture('owner-two-versions.xml'))
+		const offLink = await watchCamera(page, [30, 40, 50])
+		const view = viewLink({ c: { p: [30, 40, 50], t: [5, 5, 5], z: 1, o: 0 }, v: { s: 'v', i: '1793160498', o: 1, ...changes } })
+		const { errors } = await openViewer(page, server.url, MODEL, { user: 'alice', query: `view=${view}` })
+		await expect(page.getByRole('button', { name: 'Overlay' })).toHaveAttribute('aria-pressed', 'true', { timeout: 30000 })
+		await expect(page.getByRole('button', { name: /^Changes/ })).toHaveAttribute('aria-pressed', changes.x ? 'true' : 'false', { timeout: 30000 })
+		await expect.poll(async () => (await offLink()).length, { timeout: 30000 }).toBeGreaterThan(5)
+		expect(Math.max(...await offLink())).toBeLessThan(1)
+		expect(errors).toEqual([])
+	})
+}
+
+test('Fit Both frames the two models after a link with Overlay has put its camera', async ({ page }) => {
 	await mockVersions(page, fixture('owner-two-versions.xml'))
 	const view = viewLink({ c: { p: [30, 40, 50], t: [5, 5, 5], z: 1, o: 0 }, v: { s: 'v', i: '1793160498', o: 1 } })
-	const { errors } = await openViewer(page, server.url, MODEL, { user: 'alice', query: `view=${view}` })
+	await openViewer(page, server.url, MODEL, { user: 'alice', query: `view=${view}` })
 	await expect(page.getByRole('button', { name: 'Overlay' })).toHaveAttribute('aria-pressed', 'true', { timeout: 30000 })
-	const offLink = async () => {
-		const [x, y, z] = await cameraInModel(page)
-		return Math.abs(x - 30) + Math.abs(y - 40) + Math.abs(z - 50)
-	}
-	// Put back a couple of frames after Overlay's fit, which on a busy machine take a while
-	await page.waitForTimeout(500)
+	const offLink = async () => (await cameraInModel(page)).reduce((sum, value, axis) => sum + Math.abs(value - [30, 40, 50][axis]), 0)
 	await expect.poll(offLink).toBeLessThan(1)
-	await page.waitForTimeout(300)
-	expect(await offLink()).toBeLessThan(1)
-	expect(errors).toEqual([])
+	await page.getByRole('button', { name: 'Fit Both' }).click()
+	await expect.poll(offLink).toBeGreaterThan(10)
 })
 
 test('a size typed after opening a link is kept, and the link\'s other size is not', async ({ page }) => {

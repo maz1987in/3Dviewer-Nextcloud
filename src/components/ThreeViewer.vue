@@ -4999,17 +4999,21 @@ export default {
 			}
 		}
 
+		// Counts the comparisons view links opened: a fit asked for before a link's camera was put is dropped
+		let linkCameraPlaced = 0
+
 		/**
 		 * Point the camera at two models together: the open one and the comparison model.
 		 * @param {THREE.Object3D} model1 - The open model
 		 * @param {THREE.Object3D} model2 - The comparison model
+		 * @param {object} [options] - Options
+		 * @param {boolean} [options.now] - At once, not after the current render cycle
 		 */
-		const fitCameraToModels = (model1, model2) => {
-			// Fit function callback
-			// Use requestAnimationFrame to defer camera updates until after current render cycle
-			requestAnimationFrame(() => {
+		const fitCameraToModels = (model1, model2, { now = false } = {}) => {
+			const placed = linkCameraPlaced
+			const frame = () => {
 				// Compare left meanwhile: the camera is back where it was
-				if (!comparison.comparisonModel.value) {
+				if (!comparison.comparisonModel.value || placed !== linkCameraPlaced) {
 					return
 				}
 				try {
@@ -5058,7 +5062,13 @@ export default {
 						camera.isPositioningCamera.value = false
 					}
 				}
-			})
+			}
+			// Use requestAnimationFrame to defer camera updates until after current render cycle
+			if (now) {
+				frame()
+			} else {
+				requestAnimationFrame(frame)
+			}
 		}
 
 		// Compare's Align: where the compared model fits the open one. Its progress while it
@@ -5252,8 +5262,8 @@ export default {
 		 * Open the comparison a view link names, once its model is shown: an earlier version
 		 * among the file's, or another file where the reader keeps it, if they can read it
 		 * (the status the thumbnails use names only those). Laid where its saved fit puts it,
-		 * Overlay and Changes as the link says, with the link's sizes for this comparison only,
-		 * and the link's camera last. In the full viewer, for someone signed in.
+		 * Overlay and the link's camera, then Changes with the link's sizes for this comparison
+		 * only. In the full viewer, for someone signed in.
 		 *
 		 * @param {object} view - A ViewState with `comparison`
 		 * @return {?Promise<boolean>} Whether it was opened; null when it cannot be here
@@ -5325,9 +5335,11 @@ export default {
 				},
 				changesOffered: () => changesAvailable.value,
 				showChanges: () => toggleChanges(),
-				camera: async () => {
-					// Overlay and a saved fit fit the camera to the models a frame later
-					await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+				camera: () => {
+					// The fit first, for what a link does not hold: how far an orthographic camera draws.
+					// Those that loading, Overlay and a saved fit asked for would come a frame later
+					fitCameraToModels(modelRoot.value, comparison.comparisonModel.value, { now: true })
+					linkCameraPlaced++
 					applyLinkedCamera(view, new THREE.Box3().setFromObject(modelRoot.value ?? root))
 				},
 				fail: (error) => {

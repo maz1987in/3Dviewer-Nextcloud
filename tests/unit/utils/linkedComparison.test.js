@@ -65,10 +65,10 @@ describe('applyLinkedComparison', () => {
 	}
 	const linked = { source: 'version', id: '1765000000', overlay: true, changes: true, toleranceMm: 0.2, farMm: 20 }
 
-	test('loads and places it, waits for the saved fit, then Overlay, the sizes, Changes, and the link\'s camera last', async () => {
+	test('loads and places it, waits for the saved fit, then Overlay and the link\'s camera, and Changes, which may take long, last', async () => {
 		const { order, steps: s } = steps()
 		await expect(applyLinkedComparison(linked, s)).resolves.toBe(true)
-		expect(order).toEqual([['load', linked], 'savedFit', 'overlay', ['setSizes', { toleranceMm: 0.2, farMm: 20 }], 'showChanges', 'camera'])
+		expect(order).toEqual([['load', linked], 'savedFit', 'overlay', 'camera', ['setSizes', { toleranceMm: 0.2, farMm: 20 }], 'showChanges'])
 	})
 
 	test('without Overlay or Changes, only the comparison and the camera', async () => {
