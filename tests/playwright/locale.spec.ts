@@ -19,15 +19,20 @@ const POINT = { x: 0, y: 0, z: 0 }
 const stlBox = (x: number, y: number, z: number) => stlCube(1)
 	.replace(/vertex (\d) (\d) (\d)/g, (_, a, b, c) => `vertex ${a * x} ${b * y} ${c * z}`)
 
+/** The page as Nextcloud serves it for a region, in a language of its own */
+const inRegion = (page: Page, locale: string, language: string) => page.addInitScript(([region, lang]) => {
+	const setLocale = () => {
+		if (!document.documentElement) return void setTimeout(setLocale)
+		document.documentElement.dataset.locale = region
+		document.documentElement.lang = lang
+	}
+	setLocale()
+}, [locale, language])
+
 /** The page as Nextcloud serves it in German: its locale, and the app's translations */
 async function inGerman(page: Page) {
+	await inRegion(page, 'de_DE', 'de')
 	await page.addInitScript((german) => {
-		const setLocale = () => {
-			if (!document.documentElement) return void setTimeout(setLocale)
-			document.documentElement.dataset.locale = 'de_DE'
-			document.documentElement.lang = 'de'
-		}
-		setLocale()
 		const w = window as any
 		// What @nextcloud/l10n reads, and the page's own t() and n()
 		w._oc_l10n_registry_translations = { threedviewer: german }
@@ -97,4 +102,49 @@ test('sizes, counts, measurements and dates are written the German way', async (
 	await expect(page.locator('.file-browser')).toContainText('1,5 MB')
 	await expect(page.locator('.file-browser')).toContainText('17.12.2025')
 	expect(errors).toEqual([])
+})
+
+test('a download in the light viewer counts its megabytes the German way', async ({ page }) => {
+	await inGerman(page)
+	await page.addInitScript(() => {
+		const seen = new Set<string>()
+		;(window as any).__details = seen
+		new MutationObserver(() => document.querySelectorAll('.threedviewer-progress p').forEach((p) => seen.add(p.textContent!.trim())))
+			.observe(document, { childList: true, subtree: true, characterData: true })
+	})
+	await openViewer(page, server.url, { id: 7804, name: 'cube.stl', body: stlCube(10) + '\n'.repeat(1.5 * 1024 * 1024) }, { user: null, publicToken: 'region', lite: true })
+	const sizes = await page.evaluate(() => [...(window as any).__details].filter((text: string) => text.includes('MB')))
+	expect(sizes.length).toBeGreaterThan(0)
+	expect(sizes.at(-1)).toBe('1,5 MB / 1,5 MB')
+	expect(sizes.join()).not.toContain('.')
+})
+
+test('with an Arabic region and an English interface, coordinates keep their order on screen, in the digits 0-9', async ({ page }) => {
+	await inRegion(page, 'ar_OM', 'en')
+	const measured = { id: 43, type: 'measurement', author: { uid: 'bob', displayName: 'Bob' }, createdAt: 1766000000, updatedAt: 1766000000, payload: { space: 'model', points: [{ x: -4, y: 3, z: 8 }, { x: 5, y: 30, z: -10 }] } }
+	await openViewer(page, server.url, { id: 7805, name: 'box.stl', body: stlBox(10, 20, 30) }, { user: 'alice', notes: [measured], openPanel: false })
+
+	/** An element's characters from left to right as they are drawn, without marks and spaces */
+	const drawn = (selector: string) => page.locator(selector).first().evaluate((element) => {
+		const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+		const found: { x: number, char: string }[] = []
+		for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+			for (let i = 0; i < node.textContent!.length; i++) {
+				const range = document.createRange()
+				range.setStart(node, i)
+				range.setEnd(node, i + 1)
+				const { left, width } = range.getBoundingClientRect()
+				if (width > 0) found.push({ x: left, char: node.textContent![i] })
+			}
+		}
+		return found.sort((a, b) => a.x - b.x).map(({ char }) => char).join('').replace(/\s/g, '')
+	})
+	await page.keyboard.press('m')
+	await expect(page.locator('.measurement-item .point-coords').first()).toBeVisible()
+	const written = (await page.locator('.measurement-item .point-coords').first().textContent())!.replace(/[\s\u061c\u200e\u200f]/g, '')
+	expect(written).toMatch(/^\(-\d+\.\d\d,-?\d+\.\d\d,-?\d+\.\d\d\)$/)
+	expect(await drawn('.measurement-item .point-coords')).toBe(written)
+	await page.keyboard.press('s')
+	await expect(page.locator('.model-stats-overlay')).toBeVisible()
+	expect(await page.locator('body').innerText()).not.toMatch(/[\u0660-\u0669]/)
 })

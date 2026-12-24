@@ -376,15 +376,17 @@ export function fileUnitKey(millimetres) {
  * How the panels write a unit: its suffix, or its size in millimetres for a unit with none.
  *
  * @param {number} millimetres - Millimetres per unit
+ * @param {function(number): string} [writeLength] - How the size is written: displayLength
+ *   (displayNumber.js) for a reader
  * @return {string} `in`, `µm`, `2.000 mm`, …
  */
-export function unitSuffix(millimetres) {
+export function unitSuffix(millimetres, writeLength = formatLength) {
 	const key = fileUnitKey(millimetres)
 	if (key) {
 		return FILE_UNITS[key].suffix
 	}
 	const other = OTHER_SUFFIXES.find(([size]) => Math.abs(size - millimetres) < 1e-9 * size)
-	return other ? other[1] : `${formatLength(millimetres)} mm`
+	return other ? other[1] : `${writeLength(millimetres)} mm`
 }
 
 /**

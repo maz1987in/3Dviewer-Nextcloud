@@ -7,6 +7,10 @@
  * Numbers and dates as the reader writes them, by the region set in Nextcloud: 0,800 mm in
  * German where English has 0.800 mm. For what is shown only. A number that is read again (a
  * field's value, a view link, a file) keeps its point.
+ *
+ * Numbers take the region's separators and always the digits 0-9: Arabic-Indic digits joined by
+ * a comma or "×" are one right-to-left run, so a point would read (z, y, x) and a size height
+ * first on a page that runs left to right.
  */
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import { getCanonicalLocale } from '@nextcloud/l10n'
@@ -35,7 +39,7 @@ function numberFormat(options) {
 	const locale = readerLocale()
 	const key = `${locale} ${options.minimumFractionDigits} ${options.maximumFractionDigits} ${options.useGrouping}`
 	if (!formats.has(key)) {
-		formats.set(key, new Intl.NumberFormat(locale, options))
+		formats.set(key, new Intl.NumberFormat(locale, { ...options, numberingSystem: 'latn' }))
 	}
 	return formats.get(key)
 }
@@ -45,7 +49,7 @@ function numberFormat(options) {
  * thousands separator, as it has none.
  *
  * @param {number|string} written - The number, with a point
- * @return {string} The same digits as the reader writes them; anything else as it is
+ * @return {string} The same digits with the reader's separator; anything else as it is
  */
 export function displayNumber(written) {
 	const [, number, decimals = '', exponent = ''] = /^(-?\d+(?:\.(\d+))?)(e[+-]\d+)?$/.exec(String(written)) ?? []

@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { setLocale } from '@nextcloud/l10n'
 import { useFileUnit } from '../../../src/composables/useFileUnit.js'
 
 /** An API double whose answers the test resolves by hand. */
@@ -127,6 +128,17 @@ describe('useFileUnit', () => {
 
 		expect(await unit.set('in')).toBe(false)
 		expect(api.setUnit).not.toHaveBeenCalled()
+	})
+
+	it('writes the size of a unit without a name with the reader\'s decimal separator', () => {
+		const root = new THREE.Group()
+		root.userData.usdMetersPerUnit = 0.002
+		setLocale('de_DE')
+		const unit = useFileUnit()
+		unit.describe('a.usdz', root)
+		setLocale('en')
+
+		expect(unit.state.value).toMatchObject({ key: null, suffix: '2,000 mm' })
 	})
 
 	it('resets to no file', () => {

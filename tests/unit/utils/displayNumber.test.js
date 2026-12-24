@@ -47,6 +47,20 @@ describe('in German', () => {
 	})
 })
 
+// Arabic-Indic digits joined by "×" or a comma make one right-to-left run: 10 × 20 × 30 reads
+// 30 × 20 × 10 on a page that runs left to right
+describe.each(['ar_OM', 'ar_SA', 'ar_EG', 'fa_IR', 'bn_BD', 'mr_IN'])('in the region %s', (locale) => {
+	beforeEach(() => setLocale(locale))
+	const visible = (text) => text.replace(/[\u061c\u200e\u200f]/g, '').replace('\u2212', '-')
+
+	it('keeps to the digits 0-9, so that numbers in a row keep their order', () => {
+		expect(visible(displayPoint({ x: -4, y: 3, z: 8 }))).toBe('(-4.00, 3.00, 8.00)')
+		expect(displayNumber('9.38e+6')).toBe('9.38e+6')
+		expect(displayLength(10)).toBe(formatLength(10))
+		expect(displayCount(36)).toBe('36')
+	})
+})
+
 it('leaves English as it was', () => {
 	for (const value of [0, 0.0004, 0.05, 1.8, 999.9994, 1800, 1e-12, -2.345]) {
 		expect(displayLength(value)).toBe(formatLength(value))

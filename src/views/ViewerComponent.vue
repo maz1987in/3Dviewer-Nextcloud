@@ -1534,10 +1534,11 @@ export default {
 				const contentLength = response.headers.get('content-length')
 				const total = contentLength ? parseInt(contentLength, 10) : 0
 
+				const megabytes = (bytes) => displayNumber(Math.round(bytes / 1024 / 1024 * 10) / 10)
 				const downloading = (receivedLength) => {
 					// Progress 0-50% for download
 					const downloadProgress = total > 0 ? Math.round((receivedLength / total) * 50) : 0
-					this.updateProgress(true, downloadProgress, this.t('threedviewer', 'Downloading model...'), `${Math.round(receivedLength / 1024 / 1024 * 10) / 10} MB / ${Math.round(total / 1024 / 1024 * 10) / 10} MB`, false)
+					this.updateProgress(true, downloadProgress, this.t('threedviewer', 'Downloading model...'), `${megabytes(receivedLength)} MB / ${megabytes(total)} MB`, false)
 				}
 
 				let arrayBuffer
