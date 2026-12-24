@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { BaseLoader } from '../BaseLoader.js'
-import { noGeometry } from '../../utils/error-handler.js'
+import { noGeometry, unreadable } from '../../utils/error-handler.js'
 import { createIfcApi } from '../ifcRuntime.js'
 
 /**
@@ -38,10 +38,18 @@ class IfcLoader extends BaseLoader {
 		this.ifcApi = await createIfcApi()
 
 		const uint8 = new Uint8Array(arrayBuffer)
-		const modelID = this.ifcApi.OpenModel(uint8)
+		let modelID
 
 		try {
-			const group = this.buildGroup(modelID)
+			// web-ifc has no error for a file that is no IFC: what it trips over says nothing
+			// to a person. That it could not start, above, is not the file's fault
+			let group
+			try {
+				modelID = this.ifcApi.OpenModel(uint8)
+				group = this.buildGroup(modelID)
+			} catch (error) {
+				throw unreadable('IFC', error)
+			}
 
 			if (group.children.length === 0) {
 				throw noGeometry('IFC', 'IFC file contained no tessellatable geometry')

@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { unzip } from 'three/examples/jsm/libs/fflate.module.js'
 import { BaseLoader } from '../BaseLoader.js'
-import { noGeometry } from '../../utils/error-handler.js'
+import { noGeometry, unreadable } from '../../utils/error-handler.js'
 import { getOcct, buildGroupFromOccResult } from '../occt-runtime.js'
 import { setFileProperties } from '../../utils/fileProperties.js'
 import { pushAll } from '../../utils/arrayHelpers.js'
@@ -564,7 +564,7 @@ class FcstdLoader extends BaseLoader {
 		const bytes = new Uint8Array(arrayBuffer)
 		return new Promise((resolve, reject) => {
 			unzip(bytes, (err, unzipped) => {
-				if (err) reject(err)
+				if (err) reject(unreadable('FCStd', err))
 				else resolve(unzipped)
 			})
 		})

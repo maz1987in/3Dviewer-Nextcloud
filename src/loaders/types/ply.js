@@ -2,7 +2,7 @@ import { PLYLoader } from 'three/examples/jsm/loaders/PLYLoader.js'
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import { translate as t } from '@nextcloud/l10n'
 import { BaseLoader } from '../BaseLoader.js'
-import { ERROR_TYPES, modelError, noGeometry } from '../../utils/error-handler.js'
+import { ERROR_TYPES, modelError, noGeometry, unreadable } from '../../utils/error-handler.js'
 import { loadPointCloud } from './pointCloud.js'
 import { loadSplatModel } from './splatModel.js'
 import { isSplatPly } from '../../splats/splatPly.js'
@@ -64,7 +64,12 @@ class PlyLoader extends BaseLoader {
 		this.loader = new PLYLoader()
 
 		// Parse the PLY geometry
-		const geometry = this.loader.parse(arrayBuffer)
+		let geometry
+		try {
+			geometry = this.loader.parse(arrayBuffer)
+		} catch (error) {
+			throw unreadable('PLY', error)
+		}
 
 		if (!geometry || geometry.attributes.position.count === 0) {
 			throw noGeometry('PLY', 'No valid geometry found in PLY file')

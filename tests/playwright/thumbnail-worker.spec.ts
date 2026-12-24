@@ -494,6 +494,9 @@ interface Sample {
   usdKeys?: string[][]
 }
 
+// What a repository checked out without Git LFS holds in place of its models
+const LFS_POINTER = 'version https://git-lfs.github.com/spec/v1\noid sha256:4d7a2146\nsize 12345\n'
+
 const SAMPLES: Sample[] = [
   { name: 'stl', extension: 'stl', files: [`${FIXTURES}triangle.stl`] },
   { name: 'obj + mtl', extension: 'obj', files: [`${FIXTURES}triangle.obj`, `${FIXTURES}triangle.mtl`] },
@@ -1220,6 +1223,42 @@ test.describe('thumbnail worker', () => {
       // The queue skips such a file for its version without counting it against the browser
       expect(outcome, name).toMatchObject({ ok: false, errorName: 'ThumbnailTooLargeError' })
       expect(outcome.error, name).toMatch(/^XML document too large for a background thumbnail/)
+    }
+  })
+
+  // After three failures it can't put down to the file, the queue takes the browser for
+  // broken and stops thumbnails for the page, so each loader has to say the file is at fault
+  test.describe('a file that holds no model is known as one, whatever its format', () => {
+    const appRoot = APP_ROOTS[0]
+    // Nor does it count a file it runs out of time for, as OCCT does over a cut-off BREP
+    const FILES_FAULT = ['EmptyModelError', 'ThumbnailUnreadableError', 'ThumbnailTooLargeError', 'ThumbnailTimeoutError']
+    // One sample of each extension
+    const formats = SAMPLES.filter((sample, i) => SAMPLES.findIndex(({ extension }) => extension === sample.extension) === i)
+    const bytesOf = (file: string) => (file.startsWith(GENERATED)
+      ? generated.get(file.slice(GENERATED.length))!
+      : fs.readFileSync(path.join(PROJECT_ROOT, file)))
+
+    for (const [what, damage] of [
+      ['a Git LFS pointer', () => Buffer.from(LFS_POINTER)],
+      ['an empty file', () => Buffer.alloc(0)],
+      ['random bytes', () => Buffer.from(Array.from({ length: 4000 }, (_, i) => (i * i * 31 + 17 * i + 5) % 251))],
+      ['an upload cut off half-way', (whole: Buffer) => whole.subarray(0, whole.length >> 1)],
+    ] as [string, (whole: Buffer) => Buffer][]) {
+      test(what, async ({ page }) => {
+        test.setTimeout(240000)
+        await openHarness(page, server.origin, appRoot)
+
+        const blamed: string[] = []
+        for (const { extension, files } of formats) {
+          generated.set('damaged', damage(bytesOf(files[0])))
+          const outcome = await renderSample(page, appRoot, { name: what, extension, files: [`${GENERATED}damaged`] }, 15000)
+          // A format that is read from the top may show what is there of a cut-off file
+          if (!outcome.ok && !FILES_FAULT.includes(outcome.errorName ?? '')) {
+            blamed.push(`${extension}: ${outcome.errorName}: ${outcome.error}`)
+          }
+        }
+        expect(blamed).toEqual([])
+      })
     }
   })
 

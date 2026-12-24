@@ -13,19 +13,26 @@ import AmfLoader from '../../../src/loaders/types/amf.js'
 import DaeLoader from '../../../src/loaders/types/dae.js'
 import DotbimLoader from '../../../src/loaders/types/dotbim.js'
 import FbxLoader from '../../../src/loaders/types/fbx.js'
+import FcstdLoader from '../../../src/loaders/types/fcstd.js'
 import { GltfLoader } from '../../../src/loaders/types/gltf.js'
 import GCodeLoader from '../../../src/loaders/types/gcode.js'
+import IfcLoader from '../../../src/loaders/types/ifc.js'
 import ObjLoader from '../../../src/loaders/types/obj.js'
 import OffLoader from '../../../src/loaders/types/off.js'
 import PlyLoader from '../../../src/loaders/types/ply.js'
 import StlLoader from '../../../src/loaders/types/stl.js'
+import ThreeDSLoader from '../../../src/loaders/types/threeDS.js'
 import { ThreeMfLoader as ThreeMFLoader } from '../../../src/loaders/types/threeMF.js'
+import UsdzLoader from '../../../src/loaders/types/usdz.js'
 import VrmlLoader from '../../../src/loaders/types/vrml.js'
 import X3dLoader from '../../../src/loaders/types/x3d.js'
 
 jest.mock('../../../src/utils/logger.js', () => ({
 	logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() },
 }))
+
+const mockCreateIfcApi = jest.fn()
+jest.mock('../../../src/loaders/ifcRuntime.js', () => ({ createIfcApi: () => mockCreateIfcApi() }))
 
 const EMPTY = (format) => `No geometry was found in this ${format} file.`
 const UNREADABLE = (format) => `This ${format} file couldn't be read. It may be damaged or incomplete.`
@@ -99,6 +106,7 @@ describe('a file with no geometry', () => {
 		// A binary STL's 80-byte header and a count of no triangles
 		['STL', StlLoader, new Uint8Array(84)],
 		['PLY', PlyLoader, 'ply\nformat ascii 1.0\nelement vertex 0\nend_header\n'],
+		['PLY', PlyLoader, 'version https://git-lfs.github.com/spec/v1\nsize 12345\n'],
 		['OBJ', ObjLoader, '# nothing but a comment\n'],
 		['OBJ', ObjLoader, '   \n'],
 		['OFF', OffLoader, 'OFF\n0 0 0\n'],
@@ -145,6 +153,10 @@ describe('a file that cannot be read', () => {
 		['DAE', DaeLoader, '<?xml version="1.0"?><notcollada/>'],
 		['AMF', AmfLoader, 'not an AMF file'],
 		['FBX', FbxLoader, 'not an FBX file'],
+		['3DS', ThreeDSLoader, ''],
+		['FCStd', FcstdLoader, 'not a zip archive'],
+		// Starts as the package does, and ends there
+		['USDZ', UsdzLoader, 'PK\x03\x04\x0a\x00\x00\x00'],
 	])('%s: says it could not be read', async (format, Loader, content) => {
 		const error = await thrownBy(Loader, content)
 
@@ -158,6 +170,37 @@ describe('a file that cannot be read', () => {
 			type: ERROR_TYPES.PARSING,
 			message: UNREADABLE(format),
 		}))
+	})
+})
+
+describe('IFC', () => {
+	const api = (more) => ({ OpenModel: () => 0, CloseModel: jest.fn(), StreamAllMeshes: () => {}, ...more })
+
+	it.each([
+		['opening it fails', { OpenModel: () => { throw new TypeError('Cannot read properties of undefined (reading \'arguments\')') } }],
+		['its shapes can\'t be made', { StreamAllMeshes: () => { throw new Error('Passing a number "-1" from JS side to C/C++ side') } }],
+	])('says it could not be read when %s', async (_when, more) => {
+		mockCreateIfcApi.mockResolvedValue(api(more))
+		const error = await thrownBy(IfcLoader, 'not an IFC file')
+
+		expect(error.type).toBe(ERROR_TYPES.PARSING)
+		expect(error.message).toBe(UNREADABLE('IFC'))
+		expect(error.cause).toBeDefined()
+	})
+
+	it('says there is nothing to draw when it has no shapes, and lets go of the model', async () => {
+		const empty = api()
+		mockCreateIfcApi.mockResolvedValue(empty)
+
+		expect(await thrownBy(IfcLoader, 'ISO-10303-21;')).toMatchObject({ type: ERROR_TYPES.EMPTY, message: EMPTY('IFC') })
+		expect(empty.CloseModel).toHaveBeenCalledWith(0)
+	})
+
+	it('keeps a reader that did not start as it is: the file is not at fault', async () => {
+		const blocked = new Error('WebAssembly is blocked')
+		mockCreateIfcApi.mockRejectedValue(blocked)
+
+		expect(await thrownBy(IfcLoader, 'ISO-10303-21;')).toBe(blocked)
 	})
 })
 
