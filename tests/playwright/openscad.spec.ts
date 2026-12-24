@@ -26,6 +26,8 @@ const USES: ViewerModel = { id: 9703, name: 'uses.scad', body: 'use <parts/pin.s
 const FLAT: ViewerModel = { id: 9704, name: 'plate.scad', body: 'n = 2; // [1:5]\nsquare([40, 20]); translate([50, 0]) text(str(n));' }
 const BROKEN: ViewerModel = { id: 9705, name: 'broken.scad', body: 'cube(1);\ncube(;' }
 const FAULTY: ViewerModel = { id: 9706, name: 'faulty.scad', body: 'lid = true;\ncube(10);\nif (lid) rounded_lid(5);\ntranslate([20, 0, 0]) cube([10, 10, heigth]);' }
+// One mistake made 51 times, then five more; and what changes nothing
+const MISTAKES: ViewerModel = { id: 9707, name: 'mistakes.scad', body: `n = 1;\nfor (i = [0:50]) cube([i, 1, zz(i)]);\nsphere(5, center=true);\n${[1, 2, 3, 4, 5].map((i) => `lost${i}();`).join('\n')}` }
 
 const VISITOR: Viewer = { user: null, publicToken: 'scad', lite: true }
 
@@ -119,6 +121,17 @@ test('a design OpenSCAD drew without a part says so, until a setting puts it rig
 	await openViewer(page, server.url, FAULTY, VISITOR)
 	await page.getByRole('button', { name: 'Customize' }).click()
 	await expect(page.locator('#viewer-design-panel').getByRole('listitem')).toHaveCount(3)
+})
+
+test('a mistake in a loop is one problem, and a long list leaves room for the buttons', async ({ page }) => {
+	await openViewer(page, server.url, MISTAKES, { user: 'alice' })
+	await expect(page.getByText(/^OpenSCAD reported 7 problems with this design.*unknown function 'zz'/)).toBeVisible()
+	const panel = page.locator('#panel-section-customize')
+	await expect(panel.getByText(/center/)).toHaveCount(0)
+	await expect(panel.getByText('Ignoring unknown module \'lost3\'')).toBeVisible()
+	await expect(panel.getByText('Ignoring unknown module \'lost4\'')).toBeHidden()
+	await panel.getByText('and 2 more').click()
+	await expect(panel.getByText('Ignoring unknown module \'lost5\'')).toBeVisible()
 })
 
 test('a design without settings has none to show', async ({ page }) => {

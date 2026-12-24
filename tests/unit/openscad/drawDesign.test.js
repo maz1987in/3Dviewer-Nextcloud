@@ -66,7 +66,34 @@ it('leaves out what changes nothing in the model, and what the design says itsel
 	expect((await draw()).problems).toEqual([])
 })
 
-it('stops at a length a person reads', async () => {
-	engineSays(...Array.from({ length: 5000 }, (_, i) => `WARNING: Ignoring unknown variable "v${i}" in file /design/d.scad, line ${i}`))
-	expect((await draw()).problems).toHaveLength(20)
+it('leaves out arguments that change nothing, but not a misspelt one', async () => {
+	engineSays(
+		'WARNING: unexpected argument "center" in file /design/d.scad, line 1',
+		'WARNING: Ignoring radius argument "r" as diameter "d" is defined too. in file /design/d.scad, line 2',
+		'WARNING: unexpected argument "centre" in file /design/d.scad, line 3',
+	)
+	expect((await draw()).problems).toEqual(['unexpected argument "centre" in file d.scad, line 3'])
+})
+
+it('says a mistake in a loop once, not for each turn, and what comes after it', async () => {
+	const turn = (i) => [
+		'WARNING: Ignoring unknown function \'zz\' in file /design/d.scad, line 3',
+		`WARNING: Unable to convert cube(size=[${i}, 1, undef], ...) parameter to a number or a vec3 of numbers in file /design/d.scad, line 3`,
+		`WARNING: Unable to convert cube(size="${i}", ...) parameter to a number or a vec3 of numbers in file /design/d.scad, line 4`,
+	]
+	engineSays(...Array.from({ length: 51 }, (_, i) => turn(i)).flat(), 'WARNING: Ignoring unknown module \'arm1\' in file /design/d.scad, line 5', 'WARNING: Ignoring unknown module \'arm2\' in file /design/d.scad, line 5')
+	expect((await draw()).problems).toEqual([
+		'Ignoring unknown function \'zz\' in file d.scad, line 3',
+		'Unable to convert cube(size=[0, 1, undef], ...) parameter to a number or a vec3 of numbers in file d.scad, line 3',
+		'Unable to convert cube(size="0", ...) parameter to a number or a vec3 of numbers in file d.scad, line 4',
+		'Ignoring unknown module \'arm1\' in file d.scad, line 5',
+		'Ignoring unknown module \'arm2\' in file d.scad, line 5',
+	])
+})
+
+it('counts every mistake, and cuts a long one short', async () => {
+	engineSays(...Array.from({ length: 30 }, (_, i) => `WARNING: Ignoring unknown variable "v" in file /design/d.scad, line ${i}`), `ERROR: ${'x'.repeat(5000)}`)
+	const { problems } = await draw()
+	expect(problems).toHaveLength(31)
+	expect(problems[30]).toHaveLength(300)
 })

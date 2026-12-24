@@ -114,10 +114,18 @@
 					{{ t('threedviewer', 'Parts of the model may be missing or wrong. OpenSCAD reported:') }}
 				</p>
 				<ul class="scad-problems">
-					<li v-for="problem in design.problems" :key="problem">
+					<li v-for="problem in design.problems.slice(0, FIRST_PROBLEMS)" :key="problem">
 						{{ problem }}
 					</li>
 				</ul>
+				<details v-if="design.problems.length > FIRST_PROBLEMS" class="scad-more">
+					<summary>{{ n('threedviewer', 'and %n more', 'and %n more', design.problems.length - FIRST_PROBLEMS) }}</summary>
+					<ul class="scad-problems">
+						<li v-for="problem in design.problems.slice(FIRST_PROBLEMS)" :key="problem">
+							{{ problem }}
+						</li>
+					</ul>
+				</details>
 			</template>
 		</div>
 		<form v-if="naming"
@@ -183,6 +191,9 @@ import { MAX_SET_NAME } from '../openscad/parameterSets.js'
 // The list's place for settings changed by hand, which no name of a set can be
 const CHANGED = '\u0000changed'
 
+// The first mistake often makes the rest, and the buttons are below them
+const FIRST_PROBLEMS = 5
+
 /**
  * The settings an OpenSCAD design offers (composables/useScadDesign.js), in the groups and
  * with the limits it gives them, and the parameter sets saved for it. Its own chunk, loaded
@@ -203,6 +214,7 @@ export default {
 	data() {
 		return {
 			CHANGED,
+			FIRST_PROBLEMS,
 			MAX_SET_NAME,
 			// Whether a name is being typed for a new set
 			naming: false,
@@ -450,6 +462,16 @@ select.scad-field.scad-field {
 	color: var(--tdv-color-text);
 	font-size: var(--tdv-font-size-label);
 	overflow-wrap: anywhere;
+}
+
+.scad-more {
+	margin-top: 4px;
+	color: var(--tdv-color-text-secondary);
+	font-size: var(--tdv-font-size-label);
+}
+
+.scad-more summary {
+	cursor: pointer;
 }
 
 .scad-actions {
