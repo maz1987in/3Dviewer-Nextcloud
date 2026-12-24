@@ -6,7 +6,8 @@
 /**
  * A DXF file's entities, parsed by dxf-viewer, with what it leaves out put into terms it
  * draws: the rows and columns of a polygon mesh, a block placed in rows and columns, a
- * spline given only by the points it passes through, and formatting in a dimension's text.
+ * spline given only by the points it passes through, formatting in a dimension's text, and
+ * leaders, tables and multilines (dxfAnnotations.js). What can't be put so is set apart.
  * Solids can't be read at all; whether there are any is told, so that a file holding nothing
  * else can be told from an empty one.
  */
@@ -14,15 +15,21 @@
 import log from 'loglevel'
 import { MTextFormatParser } from 'dxf-viewer/src/MTextFormatParser.js'
 import DxfParser from 'dxf-viewer/src/parser/DxfParser.js'
+import { COMPOUND, drawnAs } from './dxfAnnotations.js'
 import { declareLayers, settleHeader } from './dxfConventions.js'
-import { DXF_READERS } from './dxfReaders.js'
+import { registerReaders } from './dxfReaders.js'
 import { throughFitPoints } from './splines.js'
+import { ACIS_ENTITIES } from './undrawn.js'
 
 // The parser warns of every entity it has no reader for, thousands in a large drawing
 log.setLevel('error', false)
 
-/** Solids and surfaces kept in ACIS, a modeller's own format that nothing here can read. */
-const ACIS_ENTITIES = ['3DSOLID', 'BODY', 'REGION', 'SURFACE', 'PLANESURFACE', 'EXTRUDEDSURFACE', 'LOFTEDSURFACE', 'REVOLVEDSURFACE', 'SWEPTSURFACE', 'NURBSURFACE']
+/** The entities dxf-viewer draws, or that are left out on purpose (ATTDEF, an attribute's pattern). */
+const DRAWN = new Set(['LINE', 'POLYLINE', 'LWPOLYLINE', 'ARC', 'CIRCLE', 'ELLIPSE', 'POINT', 'SPLINE', 'INSERT', 'TEXT', 'MTEXT',
+	'3DFACE', 'SOLID', 'DIMENSION', 'ATTRIB', 'ATTDEF', 'HATCH'])
+
+/** The kinds of DIMENSION that dxf-viewer draws from their points: linear and aligned. */
+const LINEAR = 1
 
 /** Copies of a block that one insert may place in rows and columns. */
 const MAX_COPIES = 10000
@@ -87,22 +94,41 @@ function plainText(text) {
 }
 
 /**
- * @param {object[]} entities - Entities of the file or of a block
- * @return {object[]} The same, in terms dxf-viewer draws
+ * Put the entities of the file or of a block in terms dxf-viewer draws, and set apart those
+ * that can't be, as its `undrawn`.
+ *
+ * @param {object} holder - The parsed file, or a block of it
+ * @param {object} dxf - The parsed file
  */
-function inDrawnTerms(entities) {
-	return entities.flatMap((entity) => {
+function putInDrawnTerms(holder, dxf) {
+	const undrawn = []
+	holder.entities = holder.entities.flatMap((entity) => {
+		if (COMPOUND.includes(entity.type)) {
+			const drawn = drawnAs(entity, dxf)
+			if (drawn) {
+				return drawn
+			}
+		}
+		if (!DRAWN.has(entity.type)) {
+			undrawn.push(entity)
+			return []
+		}
 		if (entity.type === 'INSERT') {
 			return copiesOf(entity)
 		}
 		if (entity.type === 'SPLINE' && !entity.controlPoints && entity.fitPoints?.length > 1) {
 			return [asPolyline(entity)]
 		}
-		if (entity.type === 'DIMENSION' && typeof entity.text === 'string') {
-			return [{ ...entity, text: plainText(entity.text) }]
+		if (entity.type === 'DIMENSION') {
+			if (((entity.dimensionType ?? 0) & 0xf) > LINEAR && !dxf.blocks[entity.block]) {
+				undrawn.push(entity)
+				return []
+			}
+			return [typeof entity.text === 'string' ? { ...entity, text: plainText(entity.text) } : entity]
 		}
 		return [entity]
 	})
+	holder.undrawn = undrawn
 }
 
 /**
@@ -113,17 +139,17 @@ function inDrawnTerms(entities) {
  */
 export function parseDxf(text) {
 	const parser = new DxfParser()
-	DXF_READERS.forEach((reader) => parser.registerEntityHandler(reader))
+	registerReaders(parser)
 	const dxf = parser.parseSync(text)
 	if (!dxf?.entities && !dxf?.blocks) {
 		throw new Error('No ENTITIES section')
 	}
 	settleHeader(dxf)
-	dxf.entities = inDrawnTerms(dxf.entities ?? [])
+	dxf.entities ??= []
 	dxf.blocks ??= {}
-	for (const block of Object.values(dxf.blocks)) {
-		if (block.entities) {
-			block.entities = inDrawnTerms(block.entities)
+	for (const holder of [dxf, ...Object.values(dxf.blocks)]) {
+		if (holder.entities) {
+			putInDrawnTerms(holder, dxf)
 		}
 	}
 	declareLayers(dxf)

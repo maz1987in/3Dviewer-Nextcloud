@@ -1265,6 +1265,17 @@ OC.L10N.register(
     "Saving the set…" : "جارٍ حفظ المجموعة…",
     "Saved as the set “{name}”." : "حُفظت كمجموعة «{name}».",
     "The JSON file beside the design holds something else, so the set was not saved in it." : "يحتوي ملف JSON المجاور للتصميم على محتوى آخر، لذلك لم تُحفظ المجموعة فيه.",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "تعذّر حفظ المجموعة. تأكد من توفر مساحة كافية ومن أنه يمكنك تغيير الملفات في هذا المجلد، ثم حاول مرة أخرى."
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "تعذّر حفظ المجموعة. تأكد من توفر مساحة كافية ومن أنه يمكنك تغيير الملفات في هذا المجلد، ثم حاول مرة أخرى.",
+    "This file also holds things that aren't shown here:" : "يحتوي هذا الملف أيضًا على عناصر لا تُعرض هنا:",
+    "Other drawings" : "رسومات أخرى",
+    "Images" : "صور",
+    "Underlays" : "ملفات خلفية مرجعية",
+    "Embedded objects" : "كائنات مضمّنة",
+    "Solids and surfaces" : "مجسمات وأسطح",
+    "Dimensions" : "أبعاد",
+    "Tables" : "جداول",
+    "Construction lines" : "خطوط إنشاء",
+    "Tolerances" : "تفاوتات",
+    "Other objects" : "كائنات أخرى"
 },
 "nplurals=6; plural=n==0?0:n==1?1:n==2?2:n%100>=3 && n%100<=10?3:n%100>=11 && n%100<=99?4:5;");

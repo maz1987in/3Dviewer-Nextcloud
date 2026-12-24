@@ -1265,6 +1265,17 @@ OC.L10N.register(
     "Saving the set…" : "Zapisywanie zestawu…",
     "Saved as the set “{name}”." : "Zapisano jako zestaw „{name}”.",
     "The JSON file beside the design holds something else, so the set was not saved in it." : "Plik JSON obok projektu zawiera coś innego, więc zestaw nie został w nim zapisany.",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "Nie udało się zapisać zestawu. Sprawdź, czy masz wolne miejsce i możesz zmieniać pliki w tym folderze, a potem spróbuj ponownie."
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "Nie udało się zapisać zestawu. Sprawdź, czy masz wolne miejsce i możesz zmieniać pliki w tym folderze, a potem spróbuj ponownie.",
+    "This file also holds things that aren't shown here:" : "Ten plik zawiera też elementy, które nie są tu pokazane:",
+    "Other drawings" : "Inne rysunki",
+    "Images" : "Obrazy",
+    "Underlays" : "Podkłady",
+    "Embedded objects" : "Obiekty osadzone",
+    "Solids and surfaces" : "Bryły i powierzchnie",
+    "Dimensions" : "Wymiary",
+    "Tables" : "Tabele",
+    "Construction lines" : "Linie konstrukcyjne",
+    "Tolerances" : "Tolerancje",
+    "Other objects" : "Inne obiekty"
 },
 "nplurals=4; plural=(n==1 ? 0 : (n%10>=2 && n%10<=4) && (n%100<12 || n%100>14) ? 1 : n!=1 && (n%10>=0 && n%10<=1) || (n%10>=5 && n%10<=9) || (n%100>=12 && n%100<=14) ? 2 : 3);");

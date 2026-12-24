@@ -1265,6 +1265,17 @@ OC.L10N.register(
     "Saving the set…" : "Salvataggio del set in corso…",
     "Saved as the set “{name}”." : "Salvato come set «{name}».",
     "The JSON file beside the design holds something else, so the set was not saved in it." : "Il file JSON accanto al progetto contiene altro, quindi il set non è stato salvato al suo interno.",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "Non è stato possibile salvare il set. Controlla di avere spazio e di poter modificare i file in questa cartella, poi riprova."
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "Non è stato possibile salvare il set. Controlla di avere spazio e di poter modificare i file in questa cartella, poi riprova.",
+    "This file also holds things that aren't shown here:" : "Questo file contiene anche elementi che qui non vengono mostrati:",
+    "Other drawings" : "Altri disegni",
+    "Images" : "Immagini",
+    "Underlays" : "Sottofondi",
+    "Embedded objects" : "Oggetti incorporati",
+    "Solids and surfaces" : "Solidi e superfici",
+    "Dimensions" : "Quote",
+    "Tables" : "Tabelle",
+    "Construction lines" : "Linee di costruzione",
+    "Tolerances" : "Tolleranze",
+    "Other objects" : "Altri oggetti"
 },
 "nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;");

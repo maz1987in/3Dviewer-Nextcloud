@@ -46,8 +46,8 @@ export function declareLayers(dxf) {
 	const layers = dxf.tables.layer.layers ??= {}
 	const declared = new Map(Object.values(layers).filter(({ name }) => typeof name === 'string').map(({ name }) => [name.toUpperCase(), name]))
 	const known = new Set(declared.values())
-	for (const { entities } of [dxf, ...Object.values(dxf.blocks ?? {})]) {
-		for (const entity of entities ?? []) {
+	for (const { entities, undrawn } of [dxf, ...Object.values(dxf.blocks ?? {})]) {
+		for (const entity of [...entities ?? [], ...undrawn ?? []]) {
 			const { layer } = entity
 			if (typeof layer !== 'string' || known.has(layer)) {
 				continue

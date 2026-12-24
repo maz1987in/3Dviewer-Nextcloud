@@ -1381,7 +1381,18 @@
     "Saving the set…": "Set wordt opgeslagen…",
     "Saved as the set “{name}”.": "Opgeslagen als set ‘{name}’.",
     "The JSON file beside the design holds something else, so the set was not saved in it.": "Het JSON-bestand naast het ontwerp bevat iets anders, dus de set is er niet in opgeslagen.",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again.": "De set kon niet worden opgeslagen. Controleer of je genoeg ruimte hebt en bestanden in deze map kunt wijzigen, en probeer het dan opnieuw."
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again.": "De set kon niet worden opgeslagen. Controleer of je genoeg ruimte hebt en bestanden in deze map kunt wijzigen, en probeer het dan opnieuw.",
+    "This file also holds things that aren't shown here:": "Dit bestand bevat ook dingen die hier niet worden getoond:",
+    "Other drawings": "Andere tekeningen",
+    "Images": "Afbeeldingen",
+    "Underlays": "Onderlagen",
+    "Embedded objects": "Ingesloten objecten",
+    "Solids and surfaces": "Volumes en oppervlakken",
+    "Dimensions": "Maten",
+    "Tables": "Tabellen",
+    "Construction lines": "Constructielijnen",
+    "Tolerances": "Toleranties",
+    "Other objects": "Andere objecten"
   },
   "pluralForm": "nplurals=2; plural=(n != 1);"
 }

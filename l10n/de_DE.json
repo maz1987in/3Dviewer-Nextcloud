@@ -1381,7 +1381,18 @@
     "Saving the set…": "Satz wird gespeichert …",
     "Saved as the set “{name}”.": "Als Satz „{name}“ gespeichert.",
     "The JSON file beside the design holds something else, so the set was not saved in it.": "Die JSON-Datei neben dem Entwurf enthält etwas anderes, daher wurde der Satz nicht darin gespeichert.",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again.": "Der Satz konnte nicht gespeichert werden. Prüfen Sie, ob Sie genug Speicherplatz haben und Dateien in diesem Ordner ändern dürfen, und versuchen Sie es erneut."
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again.": "Der Satz konnte nicht gespeichert werden. Prüfen Sie, ob Sie genug Speicherplatz haben und Dateien in diesem Ordner ändern dürfen, und versuchen Sie es erneut.",
+    "This file also holds things that aren't shown here:": "Diese Datei enthält auch Dinge, die hier nicht angezeigt werden:",
+    "Other drawings": "Andere Zeichnungen",
+    "Images": "Bilder",
+    "Underlays": "Unterlagen",
+    "Embedded objects": "Eingebettete Objekte",
+    "Solids and surfaces": "Volumenkörper und Flächen",
+    "Dimensions": "Bemaßungen",
+    "Tables": "Tabellen",
+    "Construction lines": "Konstruktionslinien",
+    "Tolerances": "Toleranzen",
+    "Other objects": "Andere Objekte"
   },
   "pluralForm": "nplurals=2; plural=(n != 1);"
 }

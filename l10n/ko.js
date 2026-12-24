@@ -1265,6 +1265,17 @@ OC.L10N.register(
     "Saving the set…" : "세트를 저장하는 중…",
     "Saved as the set “{name}”." : "'{name}' 세트로 저장했습니다.",
     "The JSON file beside the design holds something else, so the set was not saved in it." : "디자인 옆의 JSON 파일에 다른 내용이 들어 있어 세트를 저장하지 않았습니다.",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "세트를 저장할 수 없습니다. 공간이 충분하고 이 폴더의 파일을 변경할 수 있는지 확인한 후 다시 시도하십시오."
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "세트를 저장할 수 없습니다. 공간이 충분하고 이 폴더의 파일을 변경할 수 있는지 확인한 후 다시 시도하십시오.",
+    "This file also holds things that aren't shown here:" : "이 파일에는 여기에 표시되지 않는 항목도 있습니다:",
+    "Other drawings" : "다른 도면",
+    "Images" : "이미지",
+    "Underlays" : "언더레이",
+    "Embedded objects" : "포함된 개체",
+    "Solids and surfaces" : "솔리드 및 표면",
+    "Dimensions" : "치수",
+    "Tables" : "표",
+    "Construction lines" : "구성선",
+    "Tolerances" : "공차",
+    "Other objects" : "기타 개체"
 },
 "nplurals=1; plural=0;");

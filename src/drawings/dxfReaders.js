@@ -5,13 +5,18 @@
 
 /**
  * dxf-viewer's readers of single entities, keeping groups that they pass over. Each is the
- * reader itself, watched as it takes the file's groups one by one.
+ * reader itself, watched as it takes the file's groups one by one. And readers for entities
+ * that it has none for.
  */
 
 import Attribute from 'dxf-viewer/src/parser/entities/attribute.js'
+import Dimension from 'dxf-viewer/src/parser/entities/dimension.js'
 import Hatch from 'dxf-viewer/src/parser/entities/hatch.js'
 import Polyline from 'dxf-viewer/src/parser/entities/polyline.js'
+import Solid from 'dxf-viewer/src/parser/entities/solid.js'
 import Spline from 'dxf-viewer/src/parser/entities/spline.js'
+import { checkCommonEntityProperties } from 'dxf-viewer/src/parser/ParseHelpers.js'
+import { COMPOUND } from './dxfAnnotations.js'
 
 /**
  * Read an entity, seeing every group its reader is given.
@@ -163,5 +168,90 @@ class WeightedHatch {
 }
 WeightedHatch.ForEntityName = 'HATCH'
 
-/** What to register in dxf-viewer's parser over its own. */
-export const DXF_READERS = [MeshPolyline, PlainAttribute, WeightedSpline, WeightedHatch]
+/**
+ * TRACE, which is a SOLID by another name.
+ */
+class Trace {
+
+	constructor() {
+		this.reader = new Solid()
+	}
+
+	parseEntity(scanner, curr) {
+		return { ...this.reader.parseEntity(scanner, curr), type: 'SOLID' }
+	}
+
+}
+Trace.ForEntityName = 'TRACE'
+
+/**
+ * A kind of dimension that dxf-viewer doesn't know, drawn as the file's block of it.
+ *
+ * @param {string} name - The entity's name
+ * @param {number} kind - Its number among the kinds of dimensions, which its own groups say otherwise
+ * @return {Function} Its reader
+ */
+function blockDimension(name, kind) {
+	return class {
+
+		static ForEntityName = name
+
+		constructor() {
+			this.reader = new Dimension()
+		}
+
+		parseEntity(scanner, curr) {
+			return { ...this.reader.parseEntity(scanner, curr), type: 'DIMENSION', dimensionType: kind }
+		}
+
+	}
+}
+
+/**
+ * An entity by what all entities have (its layer, its colour) and, if asked to, its `groups`:
+ * those of its own, in the order they are in the file.
+ */
+class PlainEntity {
+
+	/**
+	 * @param {boolean} keep - Whether to keep its groups
+	 */
+	constructor(keep) {
+		this.keep = keep
+	}
+
+	parseEntity(scanner, curr) {
+		const entity = { type: curr.value }
+		const groups = []
+		// The marks of the classes it is made of: the first is of what all entities have
+		let marks = 0
+		for (curr = scanner.next(); curr.code !== 0; curr = scanner.next()) {
+			marks += curr.code === 100 ? 1 : 0
+			const common = marks < 2 || curr.code >= 1000
+			if (!(common && checkCommonEntityProperties(entity, curr, scanner)) && this.keep) {
+				groups.push(curr)
+			}
+		}
+		return this.keep ? { ...entity, groups } : entity
+	}
+
+}
+
+/** What is between entities, or no entity that is seen, and so not missed. */
+const NOT_SEEN = new Set(['SEQEND', 'VERTEX', 'ENDBLK', 'ENDSEC', 'EOF', 'VIEWPORT', 'LIGHT', 'SUN', 'CAMERA', 'WIPEOUT',
+	'SECTIONOBJECT', 'LAYOUTPRINTCONFIG', 'POSITIONMARKER', 'GEOPOSITIONMARKER'])
+
+/**
+ * Give dxf-viewer's parser these readers over its own, and one for every entity it has none
+ * for: it passes those over without a word.
+ *
+ * @param {object} parser - A DxfParser
+ */
+export function registerReaders(parser) {
+	const readers = [MeshPolyline, PlainAttribute, WeightedSpline, WeightedHatch, Trace, blockDimension('ARC_DIMENSION', 8), blockDimension('LARGE_RADIAL_DIMENSION', 9)]
+	readers.forEach((reader) => parser.registerEntityHandler(reader))
+	const [kept, plain] = [new PlainEntity(true), new PlainEntity(false)]
+	parser._entityHandlers = new Proxy(parser._entityHandlers, {
+		get: (known, name) => known[name] ?? (COMPOUND.includes(name) ? kept : NOT_SEEN.has(name) ? undefined : plain),
+	})
+}

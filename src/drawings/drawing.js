@@ -10,8 +10,9 @@
 
 /**
  * @param {?THREE.Object3D} root - A loaded model
- * @return {?{flat: boolean, unit: ?number, layers: number, segments: number}} A DXF's
- *   account of itself, or null for any other model
+ * @return {?{flat: boolean, unit: ?number, layers: number, segments: number, undrawn: (object[]|undefined)}} A
+ *   DXF's account of itself, with what of it isn't drawn (undrawn.js) if there is any, or
+ *   null for any other model
  */
 export function drawingOf(root) {
 	let found = null

@@ -1265,6 +1265,17 @@ OC.L10N.register(
     "Saving the set…" : "セットを保存中…",
     "Saved as the set “{name}”." : "セット「{name}」として保存しました。",
     "The JSON file beside the design holds something else, so the set was not saved in it." : "デザインの横にある JSON ファイルには別の内容が入っているため、セットは保存されませんでした。",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "セットを保存できませんでした。空き容量と、このフォルダーのファイルを変更する権限があることを確認してから、もう一度お試しください。"
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "セットを保存できませんでした。空き容量と、このフォルダーのファイルを変更する権限があることを確認してから、もう一度お試しください。",
+    "This file also holds things that aren't shown here:" : "このファイルには、ここに表示されないものも含まれています：",
+    "Other drawings" : "他の図面",
+    "Images" : "画像",
+    "Underlays" : "アンダーレイ",
+    "Embedded objects" : "埋め込みオブジェクト",
+    "Solids and surfaces" : "ソリッドとサーフェス",
+    "Dimensions" : "寸法",
+    "Tables" : "表",
+    "Construction lines" : "構築線",
+    "Tolerances" : "公差",
+    "Other objects" : "その他のオブジェクト"
 },
 "nplurals=1; plural=0;");

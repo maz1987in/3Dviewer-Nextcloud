@@ -1265,6 +1265,17 @@ OC.L10N.register(
     "Saving the set…" : "正在儲存參數集…",
     "Saved as the set “{name}”." : "已另存為參數集「{name}」。",
     "The JSON file beside the design holds something else, so the set was not saved in it." : "設計旁的 JSON 檔案包含其他內容，因此未將參數集儲存到其中。",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "無法儲存參數集。請確認您有足夠的空間且可以變更此資料夾中的檔案，然後再試一次。"
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again." : "無法儲存參數集。請確認您有足夠的空間且可以變更此資料夾中的檔案，然後再試一次。",
+    "This file also holds things that aren't shown here:" : "此檔案還包含此處未顯示的內容：",
+    "Other drawings" : "其他圖面",
+    "Images" : "影像",
+    "Underlays" : "參考底圖",
+    "Embedded objects" : "嵌入物件",
+    "Solids and surfaces" : "實體和曲面",
+    "Dimensions" : "標註",
+    "Tables" : "表格",
+    "Construction lines" : "建構線",
+    "Tolerances" : "公差",
+    "Other objects" : "其他物件"
 },
 "nplurals=1; plural=0;");

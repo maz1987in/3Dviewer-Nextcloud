@@ -84,3 +84,14 @@ test('a damaged file, an empty one and one of solids each say what is wrong', as
 	expect(empty.type ?? empty.errorType ?? ERROR_TYPES).toBeDefined()
 	expect(String(solids.cause?.message ?? solids.cause)).toContain('ACIS')
 })
+
+test('a file that only places other drawings names them', async () => {
+	const { block, dxfFile } = require('../helpers/dxfFile.js')
+	const site = block('site', [], { groups: [1, 'C:\\plans\\Site plan.dwg'] }).map((value, i, all) => (all[i - 1] === 70 ? 4 : value))
+	const bytesOf = dxfFile({ blocks: [site], entities: [[0, 'INSERT', 8, '0', 2, 'site', 10, 0, 20, 0, 30, 0]] })
+
+	const error = await new DxfLoader().loadModel(bytesOf, {}).catch((e) => e)
+
+	expect(error.type).toBe(ERROR_TYPES.EMPTY)
+	expect(String(error.cause?.message ?? error.cause)).toContain('other drawings: Site plan.dwg')
+})

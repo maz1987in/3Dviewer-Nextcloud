@@ -186,6 +186,7 @@ export function useModelStats() {
 				splatCount: splat?.count ?? 0,
 				splatTotal: splat?.total ?? 0,
 				drawing: drawing?.flat ? { layers: drawing.layers, segments: drawing.segments } : null,
+				undrawn: drawing?.undrawn ?? null,
 
 				// Materials
 				materials: materials.slice(0, 10), // Limit to 10 for display

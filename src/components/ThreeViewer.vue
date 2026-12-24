@@ -108,6 +108,7 @@
 							<span class="tdv-value stat-value">{{ modelStats.meshes }}</span>
 						</div>
 					</template>
+					<UndrawnStats v-if="modelStats.undrawn" :undrawn="modelStats.undrawn" />
 				</div>
 
 				<!-- Materials Section -->
@@ -1082,6 +1083,7 @@ export default {
 		PointCloudStats: defineAsyncComponent(() => import('./PointCloudStats.vue')),
 		SplatStats: defineAsyncComponent(() => import('./SplatStats.vue')),
 		DrawingStats: defineAsyncComponent(() => import('./DrawingStats.vue')),
+		UndrawnStats: defineAsyncComponent(() => import('./UndrawnStats.vue')),
 		// Loaded the first time someone records a turntable
 		TurntableDialog: defineAsyncComponent(() => import('./TurntableDialog.vue')),
 		// Review of a note — its filter, its thread, and the field that offers people to

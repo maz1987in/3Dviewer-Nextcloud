@@ -1381,7 +1381,18 @@
     "Saving the set…": "Küme kaydediliyor…",
     "Saved as the set “{name}”.": "“{name}” kümesi olarak kaydedildi.",
     "The JSON file beside the design holds something else, so the set was not saved in it.": "Tasarımın yanındaki JSON dosyası başka bir şey içeriyor, bu yüzden küme ona kaydedilmedi.",
-    "The set could not be saved. Check that you have space and can change files in this folder, then try again.": "Küme kaydedilemedi. Boş alanınız olduğunu ve bu klasördeki dosyaları değiştirebildiğinizi denetleyip yeniden deneyin."
+    "The set could not be saved. Check that you have space and can change files in this folder, then try again.": "Küme kaydedilemedi. Boş alanınız olduğunu ve bu klasördeki dosyaları değiştirebildiğinizi denetleyip yeniden deneyin.",
+    "This file also holds things that aren't shown here:": "Bu dosyada burada gösterilmeyen öğeler de var:",
+    "Other drawings": "Diğer çizimler",
+    "Images": "Görüntüler",
+    "Underlays": "Altlıklar",
+    "Embedded objects": "Gömülü nesneler",
+    "Solids and surfaces": "Katılar ve yüzeyler",
+    "Dimensions": "Ölçülendirmeler",
+    "Tables": "Tablolar",
+    "Construction lines": "Yapı çizgileri",
+    "Tolerances": "Toleranslar",
+    "Other objects": "Diğer nesneler"
   },
   "pluralForm": "nplurals=2; plural=(n > 1);"
 }

@@ -156,7 +156,7 @@ const VERTEX_PRECISION = 1e-6
  * @param {import('./readDxf.js').DxfContent} content - What the file holds, not empty
  * @return {THREE.Group} The model, its account of itself in `userData.tdvDrawing`
  */
-export function buildDrawing({ primitives, lineTypes = new Map(), flat, layers, unit }) {
+export function buildDrawing({ primitives, lineTypes = new Map(), flat, layers, unit, undrawn = [] }) {
 	const { middle: origin, size } = extentOf(primitives)
 	const byLayer = new Map()
 	let segments = 0
@@ -220,6 +220,6 @@ export function buildDrawing({ primitives, lineTypes = new Map(), flat, layers, 
 	if (!flat) {
 		root.rotation.x = -Math.PI / 2
 	}
-	root.userData.tdvDrawing = { flat, unit, layers: byLayer.size, segments }
+	root.userData.tdvDrawing = { flat, unit, layers: byLayer.size, segments, ...(undrawn.length ? { undrawn } : {}) }
 	return root
 }

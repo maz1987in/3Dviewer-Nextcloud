@@ -15,6 +15,7 @@ import { drawingFonts } from './drawingFonts.js'
 import { DrawingScene } from './drawingScene.js'
 import { readLineTypedPrimitives } from './lineTypes.js'
 import { readDxfText } from './dxfText.js'
+import { undrawnOf } from './undrawn.js'
 
 /** `$INSUNITS`, in millimetres per unit; a file that names none has 0, or no value. */
 const INSERT_UNITS = Object.freeze({
@@ -73,6 +74,7 @@ async function layOut(dxf, modelOnly, fonts) {
  * @property {Map<string, boolean>} layers - Every layer of the file, and whether it is on
  * @property {?number} unit - Millimetres per unit, or null when the file names none
  * @property {boolean} solids - Whether it holds solids, which can't be read
+ * @property {import('./undrawn.js').Undrawn[]} undrawn - What of it isn't drawn, kind by kind
  */
 
 /**
@@ -92,13 +94,15 @@ export async function readDxf(buffer, loadFont, loadFallback = null) {
 
 	const model = [...readModel(dxf)]
 	if (isModel(dxf, model)) {
-		return { primitives: model, lineTypes: new Map(), flat: false, layers, unit, solids }
+		return { primitives: model, lineTypes: new Map(), flat: false, layers, unit, solids, undrawn: undrawnOf(dxf, true) }
 	}
 	const fonts = await drawingFonts(dxf, loadFont, loadFallback)
-	let drawn = await layOut(dxf, true, fonts)
+	let modelOnly = true
+	let drawn = await layOut(dxf, modelOnly, fonts)
 	if (drawn.primitives.length === 0) {
 		// A file can have everything on its sheets
-		drawn = await layOut(dxf, false, fonts)
+		modelOnly = false
+		drawn = await layOut(dxf, modelOnly, fonts)
 	}
-	return { ...drawn, flat: true, layers, unit, solids }
+	return { ...drawn, flat: true, layers, unit, solids, undrawn: undrawnOf(dxf, modelOnly) }
 }
