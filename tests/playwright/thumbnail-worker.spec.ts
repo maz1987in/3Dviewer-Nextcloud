@@ -4,6 +4,7 @@ import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
 import { png } from './helpers/companions'
+import { bambuProject, boxes } from '../unit/loaders/fixtures/slicerProjects.js'
 
 /*
  * The background thumbnail worker, run for real: the built bundle, a module Worker, an
@@ -124,6 +125,10 @@ async function buildGeneratedSamples() {
   generated.set('top.png', png(64, (x, y) => (y < 32 ? [255, 255, 255] : [0, 0, 0])))
   generated.set('bottom.png', png(64, (x, y) => (y < 32 ? [0, 0, 0] : [255, 255, 255])))
   generated.set('alpha.png', png(64, (x, y) => [10, 30, 10, y < 32 ? 255 : 0]))
+  // A slicer's project of one blue part, with a red one that is only a helper around it
+  generated.set('project.3mf', Buffer.from(bambuProject([{
+    volumes: [{ mesh: boxes([{}]), settings: { extruder: 2 } }, { mesh: boxes([{ at: [-5, -5, -5], size: 20 }]), subtype: 'modifier_part' }],
+  }], { colours: ['#FF0000', '#0000FF'] })))
   generated.set('many.splat', manySplats(520_000))
   generated.set('triangle.glb', gltfToGlb(fs.readFileSync(path.join(PROJECT_ROOT, FIXTURES, 'triangle.gltf'), 'utf8')))
   generated.set('outside.gltf', Buffer.from(JSON.stringify(gltfNamingOutsideFiles())))
@@ -1152,6 +1157,18 @@ test.describe('thumbnail worker', () => {
       expect(withoutMap.error, extension).toBeUndefined()
       expect(withMap.colours, extension).toBeGreaterThan(withoutMap.colours)
     }
+  })
+
+  test('a 3mf slicer project is drawn in its filament, without its helper volume', async ({ page }) => {
+    const appRoot = APP_ROOTS[0]
+    await openHarness(page, server.origin, appRoot)
+
+    const outcome = await renderSample(page, appRoot, { name: 'project', extension: '3mf', files: [`${GENERATED}project.3mf`] })
+
+    expect(outcome.error).toBeUndefined()
+    const [red, green, blue] = outcome.mean
+    expect(blue).toBeGreaterThan(100)
+    expect(Math.max(red, green)).toBeLessThan(40)
   })
 
   test('a dae texture goes through the URL guard, and one not handed fails the job', async ({ page }) => {

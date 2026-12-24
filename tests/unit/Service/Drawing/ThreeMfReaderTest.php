@@ -148,6 +148,23 @@ class ThreeMfReaderTest extends DrawingTestCase
         $this->assertNull(self::readModel($resources, $items));
     }
 
+    /** @return array<string, array{string}> */
+    public static function slicerSettings(): array
+    {
+        return [
+            'the parts of Bambu Studio and OrcaSlicer' => ['Metadata/model_settings.config'],
+            'their filaments' => ['Metadata/project_settings.config'],
+            'the parts of PrusaSlicer' => ['Metadata/Slic3r_PE_model.config'],
+            'its filaments' => ['Metadata/Slic3r_PE.config'],
+        ];
+    }
+
+    #[DataProvider('slicerSettings')]
+    public function testASlicersProjectIsLeftToTheBrowserWhichReadsItsSettings(string $settings): void
+    {
+        $this->assertNull(self::read(['3D/3dmodel.model' => self::model(self::object()), $settings => '']));
+    }
+
     public function testNothingOutsideTheFileIsReadNorEntitiesUnpacked(): void
     {
         $secret = (string) tempnam(sys_get_temp_dir(), 'secret');
