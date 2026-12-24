@@ -197,6 +197,16 @@
 						</NcButton>
 					</div>
 
+					<!-- Otherwise the list shows a theme the viewer does not open in, with no way to choose it -->
+					<div v-if="fieldKey === 'theme.mode' && viewerThemeLabel" class="theme-note">
+						<span class="setting-description">
+							{{ t('threedviewer', 'In this browser, the full 3D Viewer uses another theme, chosen in its tools: {theme}.', { theme: viewerThemeLabel }) }}
+						</span>
+						<NcButton variant="secondary" @click="forgetThemeChoice">
+							{{ t('threedviewer', 'Apply the theme from these settings') }}
+						</NcButton>
+					</div>
+
 					<!-- How far the re-indexing is. Last: a v-if among the rows above ends their chain -->
 					<div v-if="indexProgress && field.type === 'custom-reindex'" class="index-progress-row">
 						<NcProgressBar :value="indexProgress.percent" :max="100" size="medium" />
@@ -301,6 +311,7 @@ export default {
 			cacheInfo: null,
 			userSettings: {}, // Holds the user's overrides
 			changedKeys: [], // Settings changed here since the last save
+			viewerTheme: null, // The theme chosen in the viewer's tools, in this browser
 
 			// Define structure for the UI form
 			configSections: {
@@ -691,7 +702,17 @@ export default {
 			}, // End of configSections
 		}
 	},
+
+	computed: {
+		/** The name of the theme the viewer opens in here, when it is not the one in the list. */
+		viewerThemeLabel() {
+			const { options, default: fallback } = this.configSections.appearance.fields['theme.mode']
+			const chosen = options.find((option) => option.value === this.viewerTheme)
+			return chosen && chosen.value !== this.getValue('appearance', 'theme.mode', fallback) ? chosen.label : null
+		},
+	},
 	mounted() {
+		this.readThemeChoice()
 		this.fetchSettings()
 		this.loadCacheInfo()
 	},
@@ -758,6 +779,10 @@ export default {
 			if (!this.changedKeys.includes(key)) {
 				this.changedKeys.push(key)
 			}
+			if (key === 'theme.mode') {
+				// Save takes the viewer's own choice away
+				this.viewerTheme = null
+			}
 		},
 
 		/**
@@ -799,8 +824,17 @@ export default {
 			}
 		},
 
+		readThemeChoice() {
+			try {
+				this.viewerTheme = localStorage.getItem(THEME_CHOICE_KEY)
+			} catch (e) {
+				// Storage is blocked, for the viewer too
+			}
+		},
+
 		/** A theme chosen earlier in the viewer's tools would win over the one saved here. */
 		forgetThemeChoice() {
+			this.viewerTheme = null
 			try {
 				localStorage.removeItem(THEME_CHOICE_KEY)
 			} catch (e) {
@@ -1092,6 +1126,15 @@ input[type="color"] {
 	display: flex;
 	align-items: center;
 	gap: 12px;
+	margin-top: 8px;
+}
+
+.theme-note {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px 32px;
 	margin-top: 8px;
 }
 

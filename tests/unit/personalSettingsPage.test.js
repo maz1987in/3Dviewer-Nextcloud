@@ -56,7 +56,7 @@ async function toggle(text) {
 }
 
 beforeEach(() => {
-	global.OC = { L10N: { translate: (_app, text) => text } }
+	global.OC = { L10N: { translate: (_app, text, vars) => text.replace(/{(\w+)}/g, (all, name) => vars?.[name] ?? all) } }
 	jest.spyOn(console, 'error').mockImplementation(() => {})
 	saved = {}
 	get = jest.fn(async (url) => (url.endsWith('/settings') ? { data: { settings: JSON.parse(JSON.stringify(saved)) } } : { data: {} }))
@@ -171,6 +171,49 @@ describe('the theme', () => {
 		await toggle('Show Axes')
 		await press('Save settings')
 		expect(localStorage.getItem(KEY)).toBe('light')
+	})
+
+	const note = () => page.host.querySelector('.theme-note')?.textContent
+
+	// Saved here before the viewer's own choice was taken away on save, or chosen in the viewer
+	// since: the list shows the saved theme already, so picking it again changes nothing
+	test.each([
+		['dark', 'light', 'Light'],
+		['dark', 'auto', 'Auto (System)'],
+		[undefined, 'dark', 'Dark'],
+	])('%s saved here and %s in use in the viewer: the page says so, and can end it', async (mode, chosen, label) => {
+		saved = mode ? { theme: { mode } } : {}
+		const before = JSON.parse(JSON.stringify(saved))
+		localStorage.setItem(KEY, chosen)
+		await mount()
+		expect(note()).toContain(`chosen in its tools: ${label}.`)
+		await press('Apply the theme from these settings')
+		expect(localStorage.getItem(KEY)).toBeNull()
+		expect(note()).toBeUndefined()
+		expect(saved).toEqual(before)
+	})
+
+	test.each([
+		['nothing', null],
+		['the same theme', 'dark'],
+		['a value that is no theme', 'sepia'],
+	])('with %s chosen in the viewer, there is nothing to say', async (_label, chosen) => {
+		saved = { theme: { mode: 'dark' } }
+		if (chosen) {
+			localStorage.setItem(KEY, chosen)
+		}
+		await mount()
+		expect(note()).toBeUndefined()
+	})
+
+	test('picked here is taken over by Save, so the note goes', async () => {
+		localStorage.setItem(KEY, 'light')
+		await mount()
+		expect(note()).toBeDefined()
+		await press('Dark')
+		expect(note()).toBeUndefined()
+		await press('Save settings')
+		expect(note()).toBeUndefined()
 	})
 
 	test('is the default again after a reset', async () => {

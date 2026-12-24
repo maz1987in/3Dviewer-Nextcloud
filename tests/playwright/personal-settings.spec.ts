@@ -35,7 +35,7 @@ async function openPage(page: Page, script: string, body: string) {
 			<link rel="stylesheet" href="/css/${script}.css"><style>html, body { margin: 0; height: 100% }</style></head><body>${body}
 			<script>
 				window._oc_webroot = ''
-				window.t = (_app, text) => text
+				window.t = (_app, text, vars) => text.replace(/{(\\w+)}/g, (all, name) => vars?.[name] ?? all)
 				window.n = (_app, one) => one
 				window.OC = { config: { version: 'test' }, webroot: '', requestToken: 't', L10N: { translate: window.t }, filePath: (_app, type, file) => '/' + (type ? type + '/' : '') + file }
 				window.OCA = { Viewer: { registerHandler: (handler) => { window.handler = handler } } }
@@ -124,6 +124,19 @@ test('the viewer\'s tools name the theme it opened in', async ({ page }) => {
 	await openViewer(page, server.url, CUBE)
 	expect(await page.evaluate(`${APP}.$refs.viewer.scene.background.getHexString()`)).toBe('ffffff')
 	expect(await page.evaluate(`${APP}.themeMode`)).toBe('light')
+})
+
+test('a theme chosen in the viewer is named on the settings page, and gives way to the saved one', async ({ page }) => {
+	await page.goto(server.url)
+	await page.evaluate(() => localStorage.setItem('threedviewer:theme', 'light'))
+	await settings(page, { theme: { mode: 'dark' } })
+	await openSettings(page)
+	await expect(page.locator('.theme-note')).toContainText('chosen in its tools: Light.')
+	await page.getByRole('button', { name: 'Apply the theme from these settings' }).click()
+	await expect(page.locator('.theme-note')).toHaveCount(0)
+	await openViewer(page, server.url, CUBE)
+	expect(await page.evaluate(`${APP}.$refs.viewer.scene.background.getHexString()`)).toBe('1a1a1a')
+	expect(await page.evaluate(`${APP}.themeMode`)).toBe('dark')
 })
 
 test('clipping planes saved before do not cut the model in the orthographic view', async ({ page }) => {
