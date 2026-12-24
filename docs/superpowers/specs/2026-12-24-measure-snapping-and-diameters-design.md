@@ -47,11 +47,12 @@ is what a machined or printed part is mostly asked for.
 - **Wall.** Otherwise the triangle clicked and a neighbour that turns from it give an axis and a
   circle; the wall grows over the neighbours that lie on it, and the circle is fitted again as it
   grows. The centre is put at the end of the wall nearer the viewer, so the centres of two holes in
-  one plate are in one plane.
-- **Reach of the search.** Triangles are gathered in a ball round the click that doubles until it
+  one plate are in one plane. A ball is found as well: the band of it that was clicked is nearly a
+  wall, so where the points fit a ball much better than the wall, it is the ball's diameter.
+- **Reach of the search.** Triangles are gathered in a box round the click that doubles until it
   holds the whole feature, or 60,000 triangles.
-- **Refusal.** Fewer than four sides, under 60° of arc, or a point more than 1% of the radius off
-  the circle: the panel says nothing round was found, and nothing is recorded. A polygon of up to
+- **Refusal.** Fewer than four sides, under 60° of arc, or a point more than 0.2% of the radius
+  off the circle: the panel says nothing round was found, and nothing is recorded. A polygon of up to
   seven sides (a hexagon socket) is not round.
 - **Drawings.** A DXF's circle is a run of segments: the run clicked is followed, and
   `curvesInRun` tells whether it is a curve.

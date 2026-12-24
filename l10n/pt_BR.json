@@ -1487,7 +1487,14 @@
     "In this browser, the full 3D Viewer uses another theme, chosen in its tools: {theme}.": "Neste navegador, o 3D Viewer completo usa outro tema, escolhido em suas ferramentas: {theme}.",
     "Only Rhino (.3dm) models have shadows. Without them, large ones draw faster.": "Só os modelos do Rhino (.3dm) têm sombras. Sem elas, os modelos grandes são desenhados mais rápido.",
     "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer.": "A pré-visualização que abre a partir de Arquivos usa seu tema, campo de visão, qualidade de textura, velocidade do zoom e da panorâmica, movimento suave e iluminação. A grade, o controle da câmera, a rotação automática e as demais configurações de visualização se aplicam apenas no 3D Viewer completo.",
-    "Points snap to corners and edges. Hold Shift to place a point freely.": "Os pontos se encaixam nos cantos e nas arestas. Mantenha Shift pressionado para colocar um ponto livremente."
+    "Points snap to corners and edges. Hold Shift to place a point freely.": "Os pontos se encaixam nos cantos e nas arestas. Mantenha Shift pressionado para colocar um ponto livremente.",
+    "Diameter": "Diâmetro",
+    "Diameter {number}": "Diâmetro {number}",
+    "Delete diameter {number}": "Excluir o diâmetro {number}",
+    "Centre": "Centro",
+    "Click the wall or the rim of a round hole or shaft.": "Clique na parede ou na borda de um furo ou eixo redondo.",
+    "No round hole or shaft found there. Click its wall or its rim.": "Nenhum furo ou eixo redondo encontrado ali. Clique na parede ou na borda dele.",
+    "To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre.": "Para ler o tamanho de um furo ou eixo redondo, mude para Diâmetro e clique na parede ou na borda dele. Depois você pode medir a partir do centro dele."
   },
   "pluralForm": "nplurals=3; plural=(n == 0 || n == 1) ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;"
 }

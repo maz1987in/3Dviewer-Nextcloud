@@ -1443,7 +1443,14 @@
     "In this browser, the full 3D Viewer uses another theme, chosen in its tools: {theme}.": "Bu tarayıcıda tam 3D Viewer, kendi araçlarında seçilen başka bir temayı kullanıyor: {theme}.",
     "Only Rhino (.3dm) models have shadows. Without them, large ones draw faster.": "Yalnızca Rhino (.3dm) modellerinin gölgeleri vardır. Gölgeler olmadan büyük modeller daha hızlı çizilir.",
     "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer.": "Dosyalar uygulamasından açılan ön izleme temanızı, görüş alanınızı, doku kalitenizi, yakınlaştırma ve kaydırma hızınızı, yumuşak hareket ve aydınlatma ayarlarınızı kullanır. Izgara, kamera denetleyicisi, otomatik döndürme ve diğer görüntüleme ayarları yalnızca tam 3D Viewer içinde geçerlidir.",
-    "Points snap to corners and edges. Hold Shift to place a point freely.": "Noktalar köşelere ve kenarlara tutunur. Bir noktayı serbestçe yerleştirmek için Shift tuşunu basılı tutun."
+    "Points snap to corners and edges. Hold Shift to place a point freely.": "Noktalar köşelere ve kenarlara tutunur. Bir noktayı serbestçe yerleştirmek için Shift tuşunu basılı tutun.",
+    "Diameter": "Çap",
+    "Diameter {number}": "Çap {number}",
+    "Delete diameter {number}": "{number} numaralı çapı sil",
+    "Centre": "Merkez",
+    "Click the wall or the rim of a round hole or shaft.": "Yuvarlak bir deliğin veya milin duvarına ya da kenarına tıklayın.",
+    "No round hole or shaft found there. Click its wall or its rim.": "Orada yuvarlak bir delik veya mil bulunamadı. Duvarına ya da kenarına tıklayın.",
+    "To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre.": "Yuvarlak bir deliğin veya milin ölçüsünü okumak için Çap’a geçin ve duvarına ya da kenarına tıklayın. Ardından merkezinden ölçüm yapabilirsiniz."
   },
   "pluralForm": "nplurals=2; plural=(n > 1);"
 }

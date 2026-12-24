@@ -1443,6 +1443,13 @@
     "In this browser, the full 3D Viewer uses another theme, chosen in its tools: {theme}.": "In this browser, the full 3D Viewer uses another theme, chosen in its tools: {theme}.",
     "Only Rhino (.3dm) models have shadows. Without them, large ones draw faster.": "Only Rhino (.3dm) models have shadows. Without them, large ones draw faster.",
     "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer.": "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer.",
-    "Points snap to corners and edges. Hold Shift to place a point freely.": "Points snap to corners and edges. Hold Shift to place a point freely."
+    "Points snap to corners and edges. Hold Shift to place a point freely.": "Points snap to corners and edges. Hold Shift to place a point freely.",
+    "Diameter": "Diameter",
+    "Diameter {number}": "Diameter {number}",
+    "Delete diameter {number}": "Delete diameter {number}",
+    "Centre": "Centre",
+    "Click the wall or the rim of a round hole or shaft.": "Click the wall or the rim of a round hole or shaft.",
+    "No round hole or shaft found there. Click its wall or its rim.": "No round hole or shaft found there. Click its wall or its rim.",
+    "To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre.": "To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre."
   }
 }

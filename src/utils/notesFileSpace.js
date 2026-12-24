@@ -21,6 +21,7 @@ const POINT_KEYS = {
 	annotations: ['point'],
 	measurements: ['point1', 'point2'],
 	angles: ['point1', 'vertex', 'point2'],
+	diameters: ['point1', 'point2', 'point3'],
 }
 
 /**
@@ -59,7 +60,7 @@ function mapPoints(doc, convert, known = {}) {
  * @param {object} doc - the file, with the points where the viewer draws them
  * @param {?THREE.Object3D} modelRoot - the open model's root; with none, the file is left
  *   in scene space, unmarked
- * @param {object} [known] - `{ annotations, measurements, angles }`, each entry's place on
+ * @param {object} [known] - `{ annotations, measurements, angles, diameters }`, each entry's place on
  *   the model where it is known (shared notes keep it: the model may have moved since the
  *   marker was drawn, and the marker with it not), else null
  * @return {object} the file to write

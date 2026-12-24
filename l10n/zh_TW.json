@@ -1399,7 +1399,14 @@
     "In this browser, the full 3D Viewer uses another theme, chosen in its tools: {theme}.": "在此瀏覽器中，完整的 3D Viewer 使用在其工具中選擇的另一個佈景主題：{theme}。",
     "Only Rhino (.3dm) models have shadows. Without them, large ones draw faster.": "只有 Rhino（.3dm）模型有陰影。不顯示陰影時，大型模型繪製得更快。",
     "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer.": "從「檔案」開啟的預覽會使用您的佈景主題、視野、紋理品質、縮放和平移速度、平滑移動與光照設定。格線、相機控制器、自動旋轉及其他檢視設定僅在完整的 3D Viewer 中生效。",
-    "Points snap to corners and edges. Hold Shift to place a point freely.": "點會吸附到角點和邊。按住 Shift 可自由放置點。"
+    "Points snap to corners and edges. Hold Shift to place a point freely.": "點會吸附到角點和邊。按住 Shift 可自由放置點。",
+    "Diameter": "直徑",
+    "Diameter {number}": "直徑 {number}",
+    "Delete diameter {number}": "刪除直徑 {number}",
+    "Centre": "中心",
+    "Click the wall or the rim of a round hole or shaft.": "點擊圓孔或圓軸的側壁或邊緣。",
+    "No round hole or shaft found there. Click its wall or its rim.": "此處找不到圓孔或圓軸。請點擊其側壁或邊緣。",
+    "To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre.": "若要讀取圓孔或圓軸的尺寸，請切換到「直徑」，然後點擊其側壁或邊緣。之後可以從其中心開始測量。"
   },
   "pluralForm": "nplurals=1; plural=0;"
 }

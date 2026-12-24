@@ -1399,7 +1399,14 @@
     "In this browser, the full 3D Viewer uses another theme, chosen in its tools: {theme}.": "이 브라우저에서 전체 3D Viewer는 도구에서 선택한 다른 테마를 사용합니다: {theme}",
     "Only Rhino (.3dm) models have shadows. Without them, large ones draw faster.": "Rhino(.3dm) 모델에만 그림자가 있습니다. 그림자가 없으면 큰 모델이 더 빨리 그려집니다.",
     "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer.": "파일에서 열리는 미리보기에는 테마, 시야각, 텍스처 품질, 확대/축소 및 화면 이동 속도, 부드러운 이동, 조명 설정이 적용됩니다. 그리드, 카메라 컨트롤러, 자동 회전 및 기타 보기 설정은 전체 3D Viewer에서만 적용됩니다.",
-    "Points snap to corners and edges. Hold Shift to place a point freely.": "점이 모서리와 가장자리에 맞춰집니다. 점을 자유롭게 놓으려면 Shift 키를 누르고 계십시오."
+    "Points snap to corners and edges. Hold Shift to place a point freely.": "점이 모서리와 가장자리에 맞춰집니다. 점을 자유롭게 놓으려면 Shift 키를 누르고 계십시오.",
+    "Diameter": "지름",
+    "Diameter {number}": "지름 {number}",
+    "Delete diameter {number}": "지름 {number} 삭제",
+    "Centre": "중심",
+    "Click the wall or the rim of a round hole or shaft.": "둥근 구멍이나 축의 벽면 또는 가장자리를 클릭하세요.",
+    "No round hole or shaft found there. Click its wall or its rim.": "그 위치에서 둥근 구멍이나 축을 찾지 못했습니다. 벽면이나 가장자리를 클릭하세요.",
+    "To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre.": "둥근 구멍이나 축의 크기를 읽으려면 지름으로 전환하고 벽면이나 가장자리를 클릭하세요. 그런 다음 중심에서부터 측정할 수 있습니다."
   },
   "pluralForm": "nplurals=1; plural=0;"
 }

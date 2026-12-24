@@ -103,6 +103,59 @@ test('an edge clicked near both its ends reads its real length, its corner marke
 	expect(errors).toEqual([])
 })
 
+/** A place on the wall of a hole that is seen: across the hole from the camera, under the rim. */
+const seenWall = async (page: Page, [cx, cy]: [number, number], r: number) => {
+	const [dx, dy] = await page.evaluate(`(() => {
+		const v = ${viewer}
+		let mesh = null
+		v.modelRoot.traverse((child) => { mesh ??= child.isMesh ? child : null })
+		const eye = mesh.worldToLocal(v.camera.camera.value.position.clone())
+		const away = Math.hypot(${cx} - eye.x, ${cy} - eye.y)
+		return [(${cx} - eye.x) / away, (${cy} - eye.y) / away]
+	})()`) as [number, number]
+	return seenAt(page, [cx + r * dx, cy + r * dy, 3.5])
+}
+
+test('holes read their diameters by the wall or the rim, are saved, and measure centre to centre', async ({ page }, info) => {
+	const { errors } = await openMeasuring(page)
+	const saved: { type: string, payload: { points: object[] } }[] = []
+	page.on('request', (request) => {
+		if (request.method() === 'POST' && /\/notes\b/.test(request.url())) { saved.push(request.postDataJSON()) }
+	})
+	const overlay = page.locator('.measurement-overlay')
+	const readings = overlay.locator('.measurement-distance')
+	await overlay.getByRole('button', { name: 'Diameter', exact: true }).click()
+	const hint = overlay.getByRole('status')
+	await expect(hint).toHaveText('Click the wall or the rim of a round hole or shaft.')
+
+	// The flat of the plate is nothing round, and it says so
+	await page.mouse.click(...await seenAt(page, [30, 15, 5]))
+	await expect(hint).toHaveText('No round hole or shaft found there. Click its wall or its rim.')
+	await expect(readings).toHaveCount(0)
+
+	await page.mouse.click(...await seenWall(page, [15, 15], 5))
+	await expect(readings).toHaveText(['Ø 10.000 mm'])
+	await expect(hint).toHaveText('Click the wall or the rim of a round hole or shaft.')
+	// The rim, clicked a little off it on the plate
+	const [rx, ry] = await seenAt(page, [48, 15, 5])
+	await page.mouse.click(rx + 2, ry)
+	await expect(readings).toHaveText(['Ø 10.000 mm', 'Ø 6.000 mm'])
+	await expect(overlay.locator('.canvas-panel-card-title')).toHaveText(['Diameter 1', 'Diameter 2'])
+	await expect.poll(() => saved.map(({ type, payload }) => [type, payload.points.length])).toEqual([['diameter', 3], ['diameter', 3]])
+	await page.screenshot({ path: info.outputPath('diameters.png') })
+
+	await overlay.getByRole('button', { name: 'Distance', exact: true }).click()
+	const [ax, ay] = await seenAt(page, [15, 15, 5])
+	const [bx, by] = await seenAt(page, [45, 15, 5])
+	await page.mouse.move(ax + 4, ay + 3)
+	await expect.poll(() => marker(page)).toBe('centre')
+	await page.mouse.click(ax + 4, ay + 3)
+	await page.mouse.click(bx - 4, by + 3)
+	await expect(readings).toHaveText(['Ø 10.000 mm', 'Ø 6.000 mm', '30.000 mm'])
+	await page.screenshot({ path: info.outputPath('centres.png') })
+	expect(errors).toEqual([])
+})
+
 test.describe('with a finger', () => {
 	test.use({ hasTouch: true })
 

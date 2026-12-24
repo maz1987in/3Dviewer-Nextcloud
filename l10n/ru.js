@@ -1312,6 +1312,13 @@ OC.L10N.register(
     "In this browser, the full 3D Viewer uses another theme, chosen in its tools: {theme}." : "В этом браузере полный 3D Viewer использует другую тему, выбранную в его инструментах: {theme}.",
     "Only Rhino (.3dm) models have shadows. Without them, large ones draw faster." : "Тени есть только у моделей Rhino (.3dm). Без них большие модели отображаются быстрее.",
     "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer." : "Предпросмотр, который открывается из приложения «Файлы», использует вашу тему, поле зрения, качество текстур, скорость масштабирования и сдвига, плавное движение и освещение. Сетка, контроллер камеры, автовращение и остальные параметры просмотра действуют только в полном 3D Viewer.",
-    "Points snap to corners and edges. Hold Shift to place a point freely." : "Точки привязываются к углам и рёбрам. Удерживайте Shift, чтобы поставить точку свободно."
+    "Points snap to corners and edges. Hold Shift to place a point freely." : "Точки привязываются к углам и рёбрам. Удерживайте Shift, чтобы поставить точку свободно.",
+    "Diameter" : "Диаметр",
+    "Diameter {number}" : "Диаметр {number}",
+    "Delete diameter {number}" : "Удалить диаметр {number}",
+    "Centre" : "Центр",
+    "Click the wall or the rim of a round hole or shaft." : "Щёлкните по стенке или кромке круглого отверстия или вала.",
+    "No round hole or shaft found there. Click its wall or its rim." : "Круглое отверстие или вал там не найдены. Щёлкните по стенке или кромке.",
+    "To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre." : "Чтобы узнать размер круглого отверстия или вала, переключитесь на «Диаметр» и щёлкните по стенке или кромке. После этого можно измерять от центра."
 },
 "nplurals=4; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : n%10==0 || (n%10>=5 && n%10<=9) || (n%100>=11 && n%100<=14)? 2 : 3);");

@@ -1312,6 +1312,13 @@ OC.L10N.register(
     "In this browser, the full 3D Viewer uses another theme, chosen in its tools: {theme}." : "In deze browser gebruikt de volledige 3D Viewer een ander thema, gekozen in het gereedschap van de viewer: {theme}.",
     "Only Rhino (.3dm) models have shadows. Without them, large ones draw faster." : "Alleen Rhino-modellen (.3dm) hebben schaduwen. Zonder schaduwen worden grote modellen sneller getekend.",
     "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer." : "Het voorbeeld dat vanuit Bestanden opent, gebruikt je thema, gezichtsveld, textuurkwaliteit, zoom- en pansnelheid, vloeiende beweging en belichting. Het raster, de camerabediening, automatisch draaien en de andere weergave-instellingen gelden alleen in de volledige 3D Viewer.",
-    "Points snap to corners and edges. Hold Shift to place a point freely." : "Punten klikken vast op hoeken en randen. Houd Shift ingedrukt om een punt vrij te plaatsen."
+    "Points snap to corners and edges. Hold Shift to place a point freely." : "Punten klikken vast op hoeken en randen. Houd Shift ingedrukt om een punt vrij te plaatsen.",
+    "Diameter" : "Diameter",
+    "Diameter {number}" : "Diameter {number}",
+    "Delete diameter {number}" : "Diameter {number} verwijderen",
+    "Centre" : "Middelpunt",
+    "Click the wall or the rim of a round hole or shaft." : "Klik op de wand of de rand van een rond gat of een ronde as.",
+    "No round hole or shaft found there. Click its wall or its rim." : "Daar is geen rond gat of ronde as gevonden. Klik op de wand of de rand ervan.",
+    "To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre." : "Om de maat van een rond gat of een ronde as af te lezen, schakel je over op Diameter en klik je op de wand of de rand ervan. Daarna kun je vanaf het middelpunt meten."
 },
 "nplurals=2; plural=(n != 1);");

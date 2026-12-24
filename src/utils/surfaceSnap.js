@@ -94,12 +94,15 @@ function sideOf(mesh, matrix) {
  *
  * @param {THREE.Mesh[]} meshes - The surfaces drawn
  * @param {number[][]} planes - From planesRound
- * @return {?{patch: object, sides: Int8Array}} The patch, and for each triangle the side it
- *   is drawn from; null for none, too many, or a mesh drawn elsewhere than its vertices say
+ * @return {?{patch: object, sides: number[], taken: number[], from: object[]}} The patch, and
+ *   for each triangle the side it is drawn from, where it begins in its mesh, and that mesh
+ *   with its matrix; null for none, too many, or a mesh drawn elsewhere than its vertices say
  */
 function patchUnder(meshes, planes) {
 	const corners = []
 	const sides = []
+	const taken = []
+	const from = []
 	for (const mesh of meshes) {
 		const reader = readerOf(mesh)
 		for (const matrix of placementsOf(mesh)) {
@@ -108,16 +111,17 @@ function patchUnder(meshes, planes) {
 			if (outside(mesh, own, scale)) {
 				continue
 			}
-			if (!reader || !gather(corners, reader, own, matrix.elements, MOST_TRIANGLES)) {
+			if (!reader || !gather(corners, reader, own, matrix.elements, MOST_TRIANGLES, taken)) {
 				return null
 			}
 			const side = sideOf(mesh, matrix)
 			while (sides.length < corners.length / 9) {
 				sides.push(side)
+				from.push({ mesh, matrix })
 			}
 		}
 	}
-	return corners.length ? { patch: joinTriangles(corners), sides: Int8Array.from(sides) } : null
+	return corners.length ? { patch: joinTriangles(corners), sides, taken, from } : null
 }
 
 /**
@@ -191,21 +195,18 @@ function cornersOf(patch, edges) {
 }
 
 /**
- * The corner, edge or centre a click means.
+ * How the surfaces round the pointer are seen: which points are within reach, and which of
+ * those are not hidden.
  *
  * @param {THREE.Mesh[]} meshes - The surfaces drawn
- * @param {object} view - How they are seen
- * @param {THREE.Camera} view.camera - The camera
- * @param {THREE.Vector2} view.pointer - Where the pointer is, x and y from -1 to 1
- * @param {number} view.width - The picture's width, in CSS px
- * @param {number} view.height - Its height
- * @param {object} [options] - Options
- * @param {{corner: number, edge: number}} [options.reach] - How near counts, in CSS px
- * @param {THREE.Vector3[]} [options.centres] - Points to reach as corners are, marked over the model
- * @return {?{point: THREE.Vector3, kind: 'corner'|'edge'|'centre'}} The nearest corner or
- *   centre within reach, or else the nearest edge; null when there is none
+ * @param {object} view - How they are seen, as for snapOnSurfaces
+ * @param {number} reach - How far round the pointer to look, in CSS px
+ * @return {object} `found` as patchUnder gives it; `nearest(list, most)`, those of a list with
+ *   a `point` seen within so many px, nearest first; and `visible(point, touches)`, whether
+ *   nothing hides a point, given which triangles it is on
  */
-export function snapOnSurfaces(meshes, { camera, pointer, width, height }, { reach = MOUSE_REACH, centres = [] } = {}) {
+function lookRound(meshes, view, reach) {
+	const { camera, pointer, width, height } = view
 	const seen = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
 	const projected = new THREE.Vector3()
 	// How far from the pointer a point is seen, in px; Infinity for one out of the picture's depth
@@ -220,19 +221,12 @@ export function snapOnSurfaces(meshes, { camera, pointer, width, height }, { rea
 		.filter((entry) => entry.away <= most)
 		.sort((one, other) => one.away - other.away)
 
-	const marked = nearest(centres.map((point) => ({ point: point.clone(), kind: 'centre' })), reach.corner)[0] ?? null
-	const found = patchUnder(meshes, planesRound(seen, pointer, 2 * reach.corner / width, 2 * reach.corner / height))
-	if (!found) {
-		return marked && { point: marked.point, kind: marked.kind }
-	}
-
-	const { patch, sides } = found
+	const found = patchUnder(meshes, planesRound(seen, pointer, 2 * reach / width, 2 * reach / height))
 	const planes = cutPlanes()
 	const eye = new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld)
 	const forward = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 2).negate()
 	const from = new THREE.Vector3()
 	const met = new THREE.Vector3()
-	// `touches` says which triangles the point is on: those do not hide it
 	const visible = (point, touches) => {
 		if (planes.length && !keptByCut(point, planes)) {
 			return false
@@ -241,30 +235,94 @@ export function snapOnSurfaces(meshes, { camera, pointer, width, height }, { rea
 		if (camera.isOrthographicCamera) {
 			from.copy(point).addScaledVector(forward, -forward.dot(met.subVectors(point, eye)))
 		}
-		for (let f = 0; f < patch.faces; f++) {
-			if (hides(patch.positions, f, from, point, sides[f], met) && !touches(f) && (!planes.length || keptByCut(met, planes))) {
+		for (let f = 0; f < found.patch.faces; f++) {
+			if (hides(found.patch.positions, f, from, point, found.sides[f], met) && !touches(f) && (!planes.length || keptByCut(met, planes))) {
 				return false
 			}
 		}
 		return true
 	}
-	const vertexAt = (id) => new THREE.Vector3().fromArray(patch.vertices, id * 3)
+	return { found, nearest, visible }
+}
 
-	const edges = [...patch.edges.values()].filter((edge) => bendsAt(patch, edge, BEND))
-	const corners = nearest(cornersOf(patch, edges).map((id) => ({ id, point: vertexAt(id), kind: 'corner' })), reach.corner)
-	const corner = corners.find(({ point, id, away: distance }) => (!marked || distance < marked.away)
-		&& visible(point, (f) => patch.ids[f * 3] === id || patch.ids[f * 3 + 1] === id || patch.ids[f * 3 + 2] === id))
-	const meant = corner ?? marked
-	if (meant) {
-		return { point: meant.point, kind: meant.kind }
-	}
+const vertexAt = (patch, id) => new THREE.Vector3().fromArray(patch.vertices, id * 3)
 
+// The edges a patch bends or ends at
+const bentEdges = (patch) => [...patch.edges.values()].filter((edge) => bendsAt(patch, edge, BEND))
+
+/**
+ * The nearest edge that can be seen.
+ *
+ * @param {object} look - From lookRound
+ * @param {object[]} edges - The edges to choose from
+ * @param {object} view - How they are seen
+ * @param {number} reach - How near counts, in CSS px
+ * @return {?{point: THREE.Vector3, edge: object}} The place on it nearest the pointer, and the edge
+ */
+function nearestEdge(look, edges, view, reach) {
+	const { patch } = look.found
 	const raycaster = new THREE.Raycaster()
-	raycaster.setFromCamera(pointer, camera)
-	const edge = nearest(edges.map(({ a, b, faces }) => {
+	raycaster.setFromCamera(view.pointer, view.camera)
+	return look.nearest(edges.map((edge) => {
 		const point = new THREE.Vector3()
-		raycaster.ray.distanceSqToSegment(vertexAt(a), vertexAt(b), null, point)
-		return { point, faces, kind: 'edge' }
-	}), reach.edge).find(({ point, faces }) => visible(point, (f) => faces.includes(f)))
+		raycaster.ray.distanceSqToSegment(vertexAt(patch, edge.a), vertexAt(patch, edge.b), null, point)
+		return { point, edge }
+	}), reach).find(({ point, edge }) => look.visible(point, (f) => edge.faces.includes(f))) ?? null
+}
+
+/**
+ * The corner, edge or centre a click means.
+ *
+ * @param {THREE.Mesh[]} meshes - The surfaces drawn
+ * @param {object} view - How they are seen
+ * @param {THREE.Camera} view.camera - The camera
+ * @param {THREE.Vector2} view.pointer - Where the pointer is, x and y from -1 to 1
+ * @param {number} view.width - The picture's width, in CSS px
+ * @param {number} view.height - Its height
+ * @param {object} [options] - Options
+ * @param {{corner: number, edge: number}} [options.reach] - How near counts, in CSS px
+ * @param {THREE.Vector3[]} [options.centres] - Points to reach as corners are, marked over the model
+ * @return {?{point: THREE.Vector3, kind: 'corner'|'edge'|'centre'}} The nearest corner or
+ *   centre within reach, or else the nearest edge; null when there is none
+ */
+export function snapOnSurfaces(meshes, view, { reach = MOUSE_REACH, centres = [] } = {}) {
+	const look = lookRound(meshes, view, reach.corner)
+	const [marked] = look.nearest(centres.map((point) => ({ point: point.clone() })), reach.corner)
+	const patch = look.found?.patch
+	const edges = patch ? bentEdges(patch) : []
+	const corner = patch && look.nearest(cornersOf(patch, edges).map((id) => ({ id, point: vertexAt(patch, id) })), marked?.away ?? reach.corner)
+		.find(({ point, id }) => look.visible(point, (f) => patch.ids[f * 3] === id || patch.ids[f * 3 + 1] === id || patch.ids[f * 3 + 2] === id))
+	if (corner) {
+		return { point: corner.point, kind: 'corner' }
+	}
+	if (marked) {
+		return { point: marked.point, kind: 'centre' }
+	}
+	const edge = patch && nearestEdge(look, edges, view, reach.edge)
 	return edge ? { point: edge.point, kind: 'edge' } : null
+}
+
+/**
+ * The edge a click is on, and where it is in its mesh, to be followed from there.
+ *
+ * @param {THREE.Mesh[]} meshes - The surfaces drawn
+ * @param {object} view - How they are seen, as for snapOnSurfaces
+ * @param {number} reach - How near counts, in CSS px
+ * @return {?{mesh: THREE.Mesh, matrix: THREE.Matrix4, at: number, ends: number[], points: THREE.Vector3[]}}
+ *   Its mesh and what that is drawn with; where one of its triangles begins, among the mesh's
+ *   vertices; which two corners of that it runs between, and where those are
+ */
+export function edgeUnder(meshes, view, reach) {
+	const look = lookRound(meshes, view, reach)
+	if (!look.found) {
+		return null
+	}
+	const { patch, taken, from } = look.found
+	const near = nearestEdge(look, bentEdges(patch), view, reach)
+	if (!near) {
+		return null
+	}
+	const { a, b, faces: [face] } = near.edge
+	const corners = [0, 1, 2].map((corner) => patch.ids[face * 3 + corner])
+	return { ...from[face], at: taken[face], ends: [corners.indexOf(a), corners.indexOf(b)], points: [vertexAt(patch, a), vertexAt(patch, b)] }
 }

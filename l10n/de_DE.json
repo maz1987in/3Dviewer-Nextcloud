@@ -1443,7 +1443,14 @@
     "In this browser, the full 3D Viewer uses another theme, chosen in its tools: {theme}.": "In diesem Browser verwendet der vollständige 3D Viewer ein anderes Thema, das in seinen Werkzeugen gewählt wurde: {theme}.",
     "Only Rhino (.3dm) models have shadows. Without them, large ones draw faster.": "Nur Modelle aus Rhino (.3dm) haben Schatten. Ohne sie werden große Modelle schneller dargestellt.",
     "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer.": "Die Vorschau, die sich aus Dateien öffnet, verwendet Ihr Thema, Ihr Sichtfeld, Ihre Texturqualität, Ihre Zoom- und Verschiebegeschwindigkeit, die sanfte Bewegung und Ihre Beleuchtung. Raster, Kamera-Controller, automatische Drehung und die übrigen Anzeigeeinstellungen gelten nur im vollständigen 3D Viewer.",
-    "Points snap to corners and edges. Hold Shift to place a point freely.": "Punkte rasten an Ecken und Kanten ein. Halten Sie die Umschalttaste gedrückt, um einen Punkt frei zu setzen."
+    "Points snap to corners and edges. Hold Shift to place a point freely.": "Punkte rasten an Ecken und Kanten ein. Halten Sie die Umschalttaste gedrückt, um einen Punkt frei zu setzen.",
+    "Diameter": "Durchmesser",
+    "Diameter {number}": "Durchmesser {number}",
+    "Delete diameter {number}": "Durchmesser {number} löschen",
+    "Centre": "Mittelpunkt",
+    "Click the wall or the rim of a round hole or shaft.": "Klicken Sie auf die Wand oder den Rand einer runden Bohrung oder Welle.",
+    "No round hole or shaft found there. Click its wall or its rim.": "Dort wurde keine runde Bohrung oder Welle gefunden. Klicken Sie auf ihre Wand oder ihren Rand.",
+    "To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre.": "Um die Größe einer runden Bohrung oder Welle abzulesen, wechseln Sie zu Durchmesser und klicken Sie auf ihre Wand oder ihren Rand. Danach können Sie von ihrem Mittelpunkt aus messen."
   },
   "pluralForm": "nplurals=2; plural=(n != 1);"
 }

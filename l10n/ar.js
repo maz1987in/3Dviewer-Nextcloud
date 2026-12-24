@@ -1312,6 +1312,13 @@ OC.L10N.register(
     "In this browser, the full 3D Viewer uses another theme, chosen in its tools: {theme}." : "في هذا المتصفح، يستخدم 3D Viewer الكامل سمة أخرى اختيرت من أدواته: {theme}.",
     "Only Rhino (.3dm) models have shadows. Without them, large ones draw faster." : "نماذج Rhino (‎.3dm) وحدها لها ظلال. من دونها تُرسم النماذج الكبيرة بسرعة أكبر.",
     "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer." : "تستخدم المعاينة التي تُفتح من تطبيق الملفات السمة ومجال الرؤية وجودة الخامات وسرعة التكبير والتحريك والحركة السلسة والإضاءة التي اخترتها. أما الشبكة والتحكم في الكاميرا والدوران التلقائي وبقية إعدادات العرض فلا تنطبق إلا في 3D Viewer الكامل.",
-    "Points snap to corners and edges. Hold Shift to place a point freely." : "تنجذب النقاط إلى الزوايا والحواف. اضغط باستمرار على Shift لوضع نقطة بحرية."
+    "Points snap to corners and edges. Hold Shift to place a point freely." : "تنجذب النقاط إلى الزوايا والحواف. اضغط باستمرار على Shift لوضع نقطة بحرية.",
+    "Diameter" : "القطر",
+    "Diameter {number}" : "القطر {number}",
+    "Delete diameter {number}" : "حذف القطر {number}",
+    "Centre" : "المركز",
+    "Click the wall or the rim of a round hole or shaft." : "انقر على جدار ثقب مستدير أو عمود مستدير أو على حافته.",
+    "No round hole or shaft found there. Click its wall or its rim." : "لم يُعثر على ثقب أو عمود مستدير هناك. انقر على جداره أو حافته.",
+    "To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre." : "لقراءة مقاس ثقب أو عمود مستدير، انتقل إلى القطر وانقر على جداره أو حافته. يمكنك بعد ذلك القياس من مركزه."
 },
 "nplurals=6; plural=n==0?0:n==1?1:n==2?2:n%100>=3 && n%100<=10?3:n%100>=11 && n%100<=99?4:5;");

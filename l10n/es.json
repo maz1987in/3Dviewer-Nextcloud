@@ -1443,7 +1443,14 @@
     "In this browser, the full 3D Viewer uses another theme, chosen in its tools: {theme}.": "En este navegador, el 3D Viewer completo usa otro tema, elegido en sus herramientas: {theme}.",
     "Only Rhino (.3dm) models have shadows. Without them, large ones draw faster.": "Solo los modelos de Rhino (.3dm) tienen sombras. Sin ellas, los modelos grandes se dibujan más rápido.",
     "The preview that opens from Files uses your theme, field of view, texture quality, zoom and pan speed, smooth movement and lighting. The grid, the camera controller, auto rotation and the other viewing settings apply only in the full 3D Viewer.": "La vista previa que se abre desde Archivos usa su tema, campo de visión, calidad de texturas, velocidad de zoom y de desplazamiento, movimiento suave e iluminación. La cuadrícula, el controlador de cámara, la rotación automática y los demás ajustes de visualización solo se aplican en el 3D Viewer completo.",
-    "Points snap to corners and edges. Hold Shift to place a point freely.": "Los puntos se ajustan a las esquinas y los bordes. Mantenga pulsada la tecla Mayús para colocar un punto libremente."
+    "Points snap to corners and edges. Hold Shift to place a point freely.": "Los puntos se ajustan a las esquinas y los bordes. Mantenga pulsada la tecla Mayús para colocar un punto libremente.",
+    "Diameter": "Diámetro",
+    "Diameter {number}": "Diámetro {number}",
+    "Delete diameter {number}": "Eliminar el diámetro {number}",
+    "Centre": "Centro",
+    "Click the wall or the rim of a round hole or shaft.": "Haz clic en la pared o el borde de un agujero o eje redondo.",
+    "No round hole or shaft found there. Click its wall or its rim.": "No se encontró ningún agujero o eje redondo ahí. Haz clic en su pared o en su borde.",
+    "To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre.": "Para conocer el tamaño de un agujero o eje redondo, cambia a Diámetro y haz clic en su pared o en su borde. Después puedes medir desde su centro."
   },
   "pluralForm": "nplurals=2; plural=(n != 1);"
 }
