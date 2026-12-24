@@ -21,7 +21,8 @@
  * start or crashes, a network error or a 5xx) never skip a file. A one-time capability
  * probe before the first download, and a breaker after BREAKER_LIMIT failures of that
  * kind in a row, stop background work for the page instead. A refusal is not of that kind
- * and does not count: the file is skipped and the streak is left as it was.
+ * and does not count, nor is a file its loader says is damaged: the file is skipped and the
+ * streak is left as it was. A load that failed without saying why does count.
  *
  * A thumbnail is written once per version and never replaced, so none is made from a
  * load that is missing a declared companion: one left out for the budget ends the visit
@@ -38,14 +39,15 @@ import {
 	ThumbnailRefusedError,
 	ThumbnailTimeoutError,
 	ThumbnailTooLargeError,
+	ThumbnailUnreadableError,
 } from './errors.js'
 // From formats.js rather than workerRenderer.js, which would pull in the worker factory
 import { canRenderInBackground } from './formats.js'
 
 const BYTES_PER_MB = 1048576
-// Consecutive failures that are neither a timeout, a model too large to parse, an empty model nor
-// a refusal, after which the
-// browser is assumed unable to make thumbnails and the page stops trying
+// Consecutive failures that are neither a timeout, a model too large to parse, an empty or
+// unreadable model nor a refusal, after which the browser is assumed unable to make
+// thumbnails and the page stops trying
 const BREAKER_LIMIT = 3
 
 /** @typedef {import('./thumbnailApi.js').ThumbnailStatus} ThumbnailStatus */
@@ -340,6 +342,10 @@ export function createBackgroundQueue(deps) {
 				// not count toward the breaker. Otherwise three crafted models in a folder
 				// would stop background work for everyone who browses it
 				logger.info('backgroundQueue', 'The worker refused a file the model named', { fileId: id, error })
+			} else if (error instanceof ThumbnailUnreadableError) {
+				// The file's too: a folder of cut-off uploads or Git LFS pointers must not
+				// stop the page either
+				logger.info('backgroundQueue', 'The model could not be read', { fileId: id, error })
 			} else if (error instanceof ThumbnailEnvironmentError) {
 				// The worker, not the file: try again next visit
 				logger.warn('backgroundQueue', 'The thumbnail worker failed', { fileId: id, error })

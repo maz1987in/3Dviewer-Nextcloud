@@ -76,7 +76,8 @@ export class ThumbnailRefusedError extends Error {
 
 /**
  * Thrown when a model is too large for the worker to parse safely: its XML is longer
- * than the worker's parser takes (workerDomParser.js). The file is skipped for its
+ * than the worker's parser takes (workerDomParser.js), or its loader ran out of room for
+ * it. The file is skipped for its
  * version, like one that runs out of time, and like a timeout it says nothing about the
  * browser, so it does not count toward the breaker. The viewer still makes its thumbnail.
  */
@@ -88,6 +89,24 @@ export class ThumbnailTooLargeError extends Error {
 	constructor(message) {
 		super(message)
 		this.name = 'ThumbnailTooLargeError'
+	}
+
+}
+
+/**
+ * Thrown when the model's loader found the file damaged, or of a kind it does not read: a
+ * cut-off upload, a Git LFS pointer in place of the model, an FBX version from before 2011.
+ * The file is skipped, and like a refusal it says nothing about the browser, so a folder
+ * of such files does not stop background work.
+ */
+export class ThumbnailUnreadableError extends Error {
+
+	/**
+	 * @param {string} message - What the loader found
+	 */
+	constructor(message) {
+		super(message)
+		this.name = 'ThumbnailUnreadableError'
 	}
 
 }
