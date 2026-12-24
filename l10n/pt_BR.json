@@ -1501,7 +1501,16 @@
     "Press B or Y to leave VR.": "Pressione B ou Y para sair da RV.",
     "Edges": "Arestas",
     "Draw the outlines of each part over its shading. CAD files (STEP, IGES, BREP and FreeCAD) open with them.": "Desenha os contornos de cada peça sobre o sombreamento. Arquivos CAD (STEP, IGES, BREP e FreeCAD) abrem com eles.",
-    "This model is too large for its edges to be drawn.": "Este modelo é grande demais para que suas arestas sejam desenhadas."
+    "This model is too large for its edges to be drawn.": "Este modelo é grande demais para que suas arestas sejam desenhadas.",
+    "Points snap to corners and edges. Hold Shift to place a point freely.": "Os pontos se encaixam nos cantos e nas arestas. Mantenha Shift pressionado para colocar um ponto livremente.",
+    "Diameter": "Diâmetro",
+    "Diameter {number}": "Diâmetro {number}",
+    "Delete diameter {number}": "Excluir o diâmetro {number}",
+    "Centre": "Centro",
+    "Click the wall or the rim of a round hole or shaft.": "Clique na parede ou na borda de um furo ou eixo redondo.",
+    "No round hole or shaft found there. Click its wall or its rim.": "Nenhum furo ou eixo redondo encontrado ali. Clique na parede ou na borda dele.",
+    "To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre.": "Para ler o tamanho de um furo ou eixo redondo, mude para Diâmetro e clique na parede ou na borda dele. Depois você pode medir a partir do centro dele.",
+    "Snap to corners and edges": "Encaixar nos cantos e nas arestas"
   },
   "pluralForm": "nplurals=3; plural=(n == 0 || n == 1) ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;"
 }

@@ -128,6 +128,31 @@ describe('an annotation follows its part', () => {
 })
 
 describe('a measurement follows its parts', () => {
+	test('a diameter goes with the part its circle is on, where its sides leave some of it off the surface', () => {
+		const { scene, root, left } = twoParts()
+		// Nine sides: opposite a corner is the middle of a side, inside the circle
+		const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 9), new THREE.MeshBasicMaterial())
+		shaft.position.set(6, 0, 0)
+		root.add(shaft)
+		scene.updateMatrixWorld(true)
+		const together = { [shaft.uuid]: shaft.matrixWorld.clone() }
+		const points = [[6, 0.5, 1], [6, 0.5, -1], [7, 0.5, 0]].map((p) => new THREE.Vector3(...p))
+		const m = useMeasurement()
+		m.init(scene)
+		m.followModel(() => root)
+		const before = m.addMeasurement('diameter', points)
+		m.followParts(partsOf([left, shaft], together))
+		shaft.position.y = 5
+		m.follow()
+		expect(before.distance).toBeCloseTo(2)
+		close(before.midpoint, { x: 6, y: 5.5, z: 0 })
+		// And one drawn from its note while the parts are apart
+		const stored = m.addDiameterFromNote(points, { noteId: 1, author: null, saveState: 'saved' })
+		expect(stored.distance).toBeCloseTo(2)
+		close(stored.midpoint, { x: 6, y: 5.5, z: 0 })
+		close(scene.getObjectByName(`measurementRing_${stored.id}`).position, { x: 6, y: 5.5, z: 0 })
+	})
+
 	test('a distance from one part to another stretches with them', () => {
 		const { scene, root, left, right } = twoParts()
 		const m = useMeasurement()

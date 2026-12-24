@@ -1322,6 +1322,15 @@ OC.L10N.register(
     "Press B or Y to leave VR." : "Drücken Sie B oder Y, um VR zu beenden.",
     "Edges" : "Kanten",
     "Draw the outlines of each part over its shading. CAD files (STEP, IGES, BREP and FreeCAD) open with them." : "Zeichnet die Umrisse jedes Teils über seine Schattierung. CAD-Dateien (STEP, IGES, BREP und FreeCAD) werden damit geöffnet.",
-    "This model is too large for its edges to be drawn." : "Dieses Modell ist zu groß, um seine Kanten zu zeichnen."
+    "This model is too large for its edges to be drawn." : "Dieses Modell ist zu groß, um seine Kanten zu zeichnen.",
+    "Points snap to corners and edges. Hold Shift to place a point freely." : "Punkte rasten an Ecken und Kanten ein. Halten Sie die Umschalttaste gedrückt, um einen Punkt frei zu setzen.",
+    "Diameter" : "Durchmesser",
+    "Diameter {number}" : "Durchmesser {number}",
+    "Delete diameter {number}" : "Durchmesser {number} löschen",
+    "Centre" : "Mittelpunkt",
+    "Click the wall or the rim of a round hole or shaft." : "Klicken Sie auf die Wand oder den Rand einer runden Bohrung oder Welle.",
+    "No round hole or shaft found there. Click its wall or its rim." : "Dort wurde keine runde Bohrung oder Welle gefunden. Klicken Sie auf ihre Wand oder ihren Rand.",
+    "To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre." : "Um die Größe einer runden Bohrung oder Welle abzulesen, wechseln Sie zu Durchmesser und klicken Sie auf ihre Wand oder ihren Rand. Danach können Sie von ihrem Mittelpunkt aus messen.",
+    "Snap to corners and edges" : "An Ecken und Kanten einrasten"
 },
 "nplurals=2; plural=(n != 1);");

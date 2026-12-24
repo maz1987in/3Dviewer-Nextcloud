@@ -1322,6 +1322,15 @@ OC.L10N.register(
     "Press B or Y to leave VR." : "按 B 或 Y 離開 VR。",
     "Edges" : "邊線",
     "Draw the outlines of each part over its shading. CAD files (STEP, IGES, BREP and FreeCAD) open with them." : "在著色之上繪製每個零件的輪廓線。CAD 檔案（STEP、IGES、BREP 和 FreeCAD）開啟時會顯示輪廓線。",
-    "This model is too large for its edges to be drawn." : "此模型太大，無法繪製其邊線。"
+    "This model is too large for its edges to be drawn." : "此模型太大，無法繪製其邊線。",
+    "Points snap to corners and edges. Hold Shift to place a point freely." : "點會吸附到角點和邊。按住 Shift 可自由放置點。",
+    "Diameter" : "直徑",
+    "Diameter {number}" : "直徑 {number}",
+    "Delete diameter {number}" : "刪除直徑 {number}",
+    "Centre" : "中心",
+    "Click the wall or the rim of a round hole or shaft." : "點擊圓孔或圓軸的側壁或邊緣。",
+    "No round hole or shaft found there. Click its wall or its rim." : "此處找不到圓孔或圓軸。請點擊其側壁或邊緣。",
+    "To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre." : "若要讀取圓孔或圓軸的尺寸，請切換到「直徑」，然後點擊其側壁或邊緣。之後可以從其中心開始測量。",
+    "Snap to corners and edges" : "吸附到角點和邊"
 },
 "nplurals=1; plural=0;");

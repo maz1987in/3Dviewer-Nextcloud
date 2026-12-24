@@ -1456,7 +1456,16 @@
     "Press B or Y to leave VR.": "Pulse B o Y para salir de la RV.",
     "Edges": "Aristas",
     "Draw the outlines of each part over its shading. CAD files (STEP, IGES, BREP and FreeCAD) open with them.": "Dibuja los contornos de cada pieza sobre su sombreado. Los archivos CAD (STEP, IGES, BREP y FreeCAD) se abren con ellos.",
-    "This model is too large for its edges to be drawn.": "Este modelo es demasiado grande para dibujar sus aristas."
+    "This model is too large for its edges to be drawn.": "Este modelo es demasiado grande para dibujar sus aristas.",
+    "Points snap to corners and edges. Hold Shift to place a point freely.": "Los puntos se ajustan a las esquinas y los bordes. Mantenga pulsada la tecla Mayús para colocar un punto libremente.",
+    "Diameter": "Diámetro",
+    "Diameter {number}": "Diámetro {number}",
+    "Delete diameter {number}": "Eliminar el diámetro {number}",
+    "Centre": "Centro",
+    "Click the wall or the rim of a round hole or shaft.": "Haga clic en la pared o el borde de un agujero o eje redondo.",
+    "No round hole or shaft found there. Click its wall or its rim.": "No se encontró ningún agujero o eje redondo ahí. Haga clic en su pared o en su borde.",
+    "To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre.": "Para conocer el tamaño de un agujero o eje redondo, cambie a Diámetro y haga clic en su pared o en su borde. Después puede medir desde su centro.",
+    "Snap to corners and edges": "Ajustar a las esquinas y los bordes"
   },
   "pluralForm": "nplurals=2; plural=(n != 1);"
 }

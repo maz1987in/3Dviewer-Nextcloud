@@ -170,7 +170,7 @@
 								<div class="help-text">
 									<h4>{{ t('threedviewer', 'Measurement') }}</h4>
 									<!-- The first sentence is the one translations already have; angles are a second -->
-									<p>{{ t('threedviewer', 'Click on two points to measure distance. Switch units between mm, cm, m, inches, and feet.') }} {{ t('threedviewer', 'To measure an angle, switch to Angle and click three points; the second is the corner.') }}</p>
+									<p>{{ t('threedviewer', 'Click on two points to measure distance. Switch units between mm, cm, m, inches, and feet.') }} {{ t('threedviewer', 'To measure an angle, switch to Angle and click three points; the second is the corner.') }} {{ t('threedviewer', 'To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre.') }} {{ t('threedviewer', 'Points snap to corners and edges. Hold Shift to place a point freely.') }}</p>
 								</div>
 							</div>
 							<div class="help-item">

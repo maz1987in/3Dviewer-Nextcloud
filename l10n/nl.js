@@ -1322,6 +1322,15 @@ OC.L10N.register(
     "Press B or Y to leave VR." : "Druk op B of Y om VR af te sluiten.",
     "Edges" : "Randen",
     "Draw the outlines of each part over its shading. CAD files (STEP, IGES, BREP and FreeCAD) open with them." : "Tekent de omtrek van elk onderdeel over de schaduwweergave. CAD-bestanden (STEP, IGES, BREP en FreeCAD) worden hiermee geopend.",
-    "This model is too large for its edges to be drawn." : "Dit model is te groot om de randen te tekenen."
+    "This model is too large for its edges to be drawn." : "Dit model is te groot om de randen te tekenen.",
+    "Points snap to corners and edges. Hold Shift to place a point freely." : "Punten klikken vast op hoeken en randen. Houd Shift ingedrukt om een punt vrij te plaatsen.",
+    "Diameter" : "Diameter",
+    "Diameter {number}" : "Diameter {number}",
+    "Delete diameter {number}" : "Diameter {number} verwijderen",
+    "Centre" : "Middelpunt",
+    "Click the wall or the rim of a round hole or shaft." : "Klik op de wand of de rand van een rond gat of een ronde as.",
+    "No round hole or shaft found there. Click its wall or its rim." : "Daar is geen rond gat of ronde as gevonden. Klik op de wand of de rand ervan.",
+    "To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre." : "Om de maat van een rond gat of een ronde as af te lezen, schakel je over op Diameter en klik je op de wand of de rand ervan. Daarna kun je vanaf het middelpunt meten.",
+    "Snap to corners and edges" : "Vastklikken op hoeken en randen"
 },
 "nplurals=2; plural=(n != 1);");

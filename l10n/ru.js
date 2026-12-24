@@ -1322,6 +1322,15 @@ OC.L10N.register(
     "Press B or Y to leave VR." : "Нажмите B или Y, чтобы выйти из VR.",
     "Edges" : "Рёбра",
     "Draw the outlines of each part over its shading. CAD files (STEP, IGES, BREP and FreeCAD) open with them." : "Рисует контуры каждой детали поверх её закраски. Файлы САПР (STEP, IGES, BREP и FreeCAD) открываются с ними.",
-    "This model is too large for its edges to be drawn." : "Эта модель слишком велика, чтобы нарисовать её рёбра."
+    "This model is too large for its edges to be drawn." : "Эта модель слишком велика, чтобы нарисовать её рёбра.",
+    "Points snap to corners and edges. Hold Shift to place a point freely." : "Точки привязываются к углам и рёбрам. Удерживайте Shift, чтобы поставить точку свободно.",
+    "Diameter" : "Диаметр",
+    "Diameter {number}" : "Диаметр {number}",
+    "Delete diameter {number}" : "Удалить диаметр {number}",
+    "Centre" : "Центр",
+    "Click the wall or the rim of a round hole or shaft." : "Щёлкните по стенке или кромке круглого отверстия или вала.",
+    "No round hole or shaft found there. Click its wall or its rim." : "Круглое отверстие или вал там не найдены. Щёлкните по стенке или кромке.",
+    "To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre." : "Чтобы узнать размер круглого отверстия или вала, переключитесь на «Диаметр» и щёлкните по стенке или кромке. После этого можно измерять от центра.",
+    "Snap to corners and edges" : "Привязка к углам и рёбрам"
 },
 "nplurals=4; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : n%10==0 || (n%10>=5 && n%10<=9) || (n%100>=11 && n%100<=14)? 2 : 3);");

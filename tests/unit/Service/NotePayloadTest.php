@@ -36,6 +36,14 @@ class NotePayloadTest extends TestCase
         $this->assertSame(['x' => 0.0, 'y' => 0.0, 'z' => 0.0], $out['points'][1]);
     }
 
+    public function testNormalizesADiameter(): void
+    {
+        $out = NotePayload::validate('diameter', ['space' => 'model', 'points' => [self::POINT, ['x' => 0, 'y' => 0, 'z' => 0], self::POINT]]);
+
+        $this->assertCount(3, $out['points']);
+        $this->assertSame(['x' => 0.0, 'y' => 0.0, 'z' => 0.0], $out['points'][1]);
+    }
+
     public function testSceneSpaceIsOnlyAcceptedWhenAllowed(): void
     {
         $payload = ['space' => 'scene', 'point' => self::POINT, 'text' => ''];
@@ -70,6 +78,8 @@ class NotePayloadTest extends TestCase
             'angle four points' => ['angle', ['space' => 'model', 'points' => [$point, $point, $point, $point]]],
             'angle points not a list' => ['angle', ['space' => 'model', 'points' => ['a' => $point, 'b' => $point, 'c' => $point]]],
             'angle bad corner' => ['angle', ['space' => 'model', 'points' => [$point, ['x' => 0, 'y' => 0], $point]]],
+            'diameter two points' => ['diameter', ['space' => 'model', 'points' => [$point, $point]]],
+            'diameter with a reading' => ['diameter', ['space' => 'model', 'points' => [$point, $point, $point], 'diameter' => 10]],
             'angle scene space' => ['angle', ['space' => 'scene', 'points' => [$point, $point, $point]]],
         ];
     }

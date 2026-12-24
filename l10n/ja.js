@@ -1322,6 +1322,15 @@ OC.L10N.register(
     "Press B or Y to leave VR." : "BまたはYを押すとVRを終了します。",
     "Edges" : "エッジ",
     "Draw the outlines of each part over its shading. CAD files (STEP, IGES, BREP and FreeCAD) open with them." : "各パーツの輪郭線を陰影の上に描画します。CADファイル（STEP、IGES、BREP、FreeCAD）は輪郭線付きで開きます。",
-    "This model is too large for its edges to be drawn." : "このモデルは大きすぎるため、エッジを描画できません。"
+    "This model is too large for its edges to be drawn." : "このモデルは大きすぎるため、エッジを描画できません。",
+    "Points snap to corners and edges. Hold Shift to place a point freely." : "点は角や辺に吸着します。Shift キーを押したままにすると、自由な位置に点を置けます。",
+    "Diameter" : "直径",
+    "Diameter {number}" : "直径 {number}",
+    "Delete diameter {number}" : "直径 {number} を削除",
+    "Centre" : "中心",
+    "Click the wall or the rim of a round hole or shaft." : "丸い穴または軸の壁面か縁をクリックしてください。",
+    "No round hole or shaft found there. Click its wall or its rim." : "そこに丸い穴や軸は見つかりませんでした。壁面か縁をクリックしてください。",
+    "To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre." : "丸い穴や軸の大きさを読み取るには、直径に切り替えて壁面か縁をクリックします。その後、中心から測定できます。",
+    "Snap to corners and edges" : "角や辺に吸着"
 },
 "nplurals=1; plural=0;");

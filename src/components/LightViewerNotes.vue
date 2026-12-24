@@ -88,7 +88,9 @@ export default {
 					kind: 'measurement',
 					title: item.type === 'angle'
 						? t('threedviewer', 'Angle {number}', { number: numbers.get(item.id) })
-						: `${t('threedviewer', 'Measurement')} ${numbers.get(item.id)}`,
+						: item.type === 'diameter'
+							? t('threedviewer', 'Diameter {number}', { number: numbers.get(item.id) })
+							: `${t('threedviewer', 'Measurement')} ${numbers.get(item.id)}`,
 				})),
 			]
 		})

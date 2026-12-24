@@ -21,6 +21,7 @@ const sceneDoc = () => ({
 	annotations: [{ id: 'a1', point: { x: 11, y: 2, z: 3 }, text: 'Hole', timestamp: 't' }],
 	measurements: [{ point1: { x: 10, y: 0, z: 0 }, point2: { x: 10, y: 5, z: 0 } }],
 	angles: [{ point1: { x: 11, y: 0, z: 0 }, vertex: { x: 10, y: 0, z: 0 }, point2: { x: 10, y: 1, z: 0 } }],
+	diameters: [{ point1: { x: 15, y: 0, z: 0 }, point2: { x: 5, y: 0, z: 0 }, point3: { x: 10, y: 5, z: 0 } }],
 })
 
 describe('notesFileInModelSpace', () => {
@@ -31,6 +32,7 @@ describe('notesFileInModelSpace', () => {
 		expect(doc.annotations[0]).toEqual({ id: 'a1', point: { x: 1, y: 2, z: 3 }, text: 'Hole', timestamp: 't' })
 		expect(doc.measurements[0]).toEqual({ point1: { x: 0, y: 0, z: 0 }, point2: { x: 0, y: 5, z: 0 } })
 		expect(doc.angles[0]).toEqual({ point1: { x: 1, y: 0, z: 0 }, vertex: { x: 0, y: 0, z: 0 }, point2: { x: 0, y: 1, z: 0 } })
+		expect(doc.diameters[0]).toEqual({ point1: { x: 5, y: 0, z: 0 }, point2: { x: -5, y: 0, z: 0 }, point3: { x: 0, y: 5, z: 0 } })
 	})
 
 	it('leaves a file as it is with no model to convert through', () => {

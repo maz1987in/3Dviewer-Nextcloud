@@ -1411,7 +1411,16 @@
     "Press B or Y to leave VR.": "VR을 종료하려면 B 또는 Y를 누르십시오.",
     "Edges": "모서리",
     "Draw the outlines of each part over its shading. CAD files (STEP, IGES, BREP and FreeCAD) open with them.": "각 부품의 윤곽선을 음영 위에 그립니다. CAD 파일(STEP, IGES, BREP, FreeCAD)은 윤곽선이 표시된 상태로 열립니다.",
-    "This model is too large for its edges to be drawn.": "이 모델은 너무 커서 모서리를 그릴 수 없습니다."
+    "This model is too large for its edges to be drawn.": "이 모델은 너무 커서 모서리를 그릴 수 없습니다.",
+    "Points snap to corners and edges. Hold Shift to place a point freely.": "점이 모서리와 가장자리에 맞춰집니다. 점을 자유롭게 놓으려면 Shift 키를 누르고 계십시오.",
+    "Diameter": "지름",
+    "Diameter {number}": "지름 {number}",
+    "Delete diameter {number}": "지름 {number} 삭제",
+    "Centre": "중심",
+    "Click the wall or the rim of a round hole or shaft.": "둥근 구멍이나 축의 벽면 또는 가장자리를 클릭하세요.",
+    "No round hole or shaft found there. Click its wall or its rim.": "그 위치에서 둥근 구멍이나 축을 찾지 못했습니다. 벽면이나 가장자리를 클릭하세요.",
+    "To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre.": "둥근 구멍이나 축의 크기를 읽으려면 지름으로 전환하고 벽면이나 가장자리를 클릭하세요. 그런 다음 중심에서부터 측정할 수 있습니다.",
+    "Snap to corners and edges": "모서리와 가장자리에 맞추기"
   },
   "pluralForm": "nplurals=1; plural=0;"
 }

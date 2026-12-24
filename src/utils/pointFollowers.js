@@ -12,7 +12,7 @@ import { closestPart } from './closestPart.js'
  * @return {object} track, change, setParts, snapshot and matchAgain
  */
 export function createPointFollowers(getRoot, getSpace) {
-	// Point (the Vector3 itself) -> { follower, onPart, tried }
+	// Point (the Vector3 itself) -> { follower, mesh, toNow, onPart, tried }
 	const followers = new WeakMap()
 	let getParts = null
 	let partsRoot = null
@@ -70,31 +70,38 @@ export function createPointFollowers(getRoot, getSpace) {
 	 * @param {boolean} [options.together] - the point is placed on the model with the parts together
 	 * @param {boolean} [options.again] - match it again though it is followed already
 	 * @param {?object} [options.parts] - a snapshot() to match against, taken once for many points
+	 * @param {?THREE.Vector3} [options.like] - a point followed already, whose part this one is
+	 *   on as well, though it may be a little off its surface
 	 * @return {boolean} whether it was moved
 	 */
-	const track = (point, { together = false, again = false, parts = undefined } = {}) => {
+	const track = (point, { together = false, again = false, parts = undefined, like = null } = {}) => {
 		const raw = toRaw(point)
 		if (!again && followers.has(raw)) {
 			return false
 		}
 		const list = parts === undefined ? snapshot() : parts
 		let mesh = null
-		let moved = false
-		if (list) {
+		let toNow = null
+		const lead = like && toRaw(like) !== raw ? followers.get(toRaw(like)) : null
+		if (lead) {
+			mesh = lead.mesh
+			toNow = lead.toNow
+		} else if (list) {
 			let found = closestPart(raw, list.now, list.tolerance)
 			if (!found && together) {
 				found = closestPart(raw, list.together, list.tolerance)
-				if (found) {
-					// Through the reactive entry, if it is one, so whatever shows it sees the move
-					point.applyMatrix4(found.toNow)
-					moved = true
-				}
+				toNow = found?.toNow ?? null
 			}
 			mesh = found?.mesh ?? null
 		}
+		const moved = together && toNow !== null
+		if (moved) {
+			// Through the reactive entry, if it is one, so whatever shows it sees the move
+			point.applyMatrix4(toNow)
+		}
 		const follower = createRootFollower(mesh ? () => mesh : getRoot, getSpace)
 		follower.change()
-		followers.set(raw, { follower, onPart: mesh !== null, tried: list ? partsModel : null })
+		followers.set(raw, { follower, mesh, toNow, onPart: mesh !== null, tried: list ? partsModel : null })
 		return moved
 	}
 
@@ -131,14 +138,15 @@ export function createPointFollowers(getRoot, getSpace) {
 	 *
 	 * @param {THREE.Vector3} point - a point drawn before the parts were said
 	 * @param {?object} parts - a snapshot()
+	 * @param {?THREE.Vector3} [like] - as for track()
 	 * @return {boolean} whether it was moved (never: it is where the parts are now)
 	 */
-	const matchAgain = (point, parts) => {
+	const matchAgain = (point, parts, like = null) => {
 		const entry = followers.get(toRaw(point))
 		if (entry && (entry.onPart || entry.tried === partsModel)) {
 			return false
 		}
-		return track(point, { again: true, parts })
+		return track(point, { again: true, parts, like })
 	}
 
 	return { track, change, setParts, snapshot, matchAgain }

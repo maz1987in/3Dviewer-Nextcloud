@@ -1322,6 +1322,15 @@ OC.L10N.register(
     "Press B or Y to leave VR." : "Appuyez sur B ou Y pour quitter la RV.",
     "Edges" : "Arêtes",
     "Draw the outlines of each part over its shading. CAD files (STEP, IGES, BREP and FreeCAD) open with them." : "Dessine les contours de chaque pièce par-dessus son ombrage. Les fichiers CAO (STEP, IGES, BREP et FreeCAD) s’ouvrent avec.",
-    "This model is too large for its edges to be drawn." : "Ce modèle est trop volumineux pour que ses arêtes soient dessinées."
+    "This model is too large for its edges to be drawn." : "Ce modèle est trop volumineux pour que ses arêtes soient dessinées.",
+    "Points snap to corners and edges. Hold Shift to place a point freely." : "Les points s’accrochent aux coins et aux arêtes. Maintenez la touche Maj enfoncée pour placer un point librement.",
+    "Diameter" : "Diamètre",
+    "Diameter {number}" : "Diamètre {number}",
+    "Delete diameter {number}" : "Supprimer le diamètre {number}",
+    "Centre" : "Centre",
+    "Click the wall or the rim of a round hole or shaft." : "Cliquez sur la paroi ou le bord d’un trou ou d’un arbre rond.",
+    "No round hole or shaft found there. Click its wall or its rim." : "Aucun trou ou arbre rond trouvé à cet endroit. Cliquez sur sa paroi ou son bord.",
+    "To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre." : "Pour lire la taille d’un trou ou d’un arbre rond, passez à Diamètre et cliquez sur sa paroi ou son bord. Vous pouvez ensuite mesurer depuis son centre.",
+    "Snap to corners and edges" : "S’accrocher aux coins et aux arêtes"
 },
 "nplurals=3; plural=(n == 0 || n == 1) ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;");

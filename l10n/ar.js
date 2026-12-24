@@ -1322,6 +1322,15 @@ OC.L10N.register(
     "Press B or Y to leave VR." : "اضغط على B أو Y للخروج من الواقع الافتراضي.",
     "Edges" : "الحواف",
     "Draw the outlines of each part over its shading. CAD files (STEP, IGES, BREP and FreeCAD) open with them." : "رسم حدود كل جزء فوق تظليله. تُفتح ملفات CAD (‏STEP وIGES وBREP وFreeCAD) والحواف ظاهرة فيها.",
-    "This model is too large for its edges to be drawn." : "هذا النموذج أكبر من أن تُرسم حوافه."
+    "This model is too large for its edges to be drawn." : "هذا النموذج أكبر من أن تُرسم حوافه.",
+    "Points snap to corners and edges. Hold Shift to place a point freely." : "تنجذب النقاط إلى الزوايا والحواف. اضغط باستمرار على Shift لوضع نقطة بحرية.",
+    "Diameter" : "القطر",
+    "Diameter {number}" : "القطر {number}",
+    "Delete diameter {number}" : "حذف القطر {number}",
+    "Centre" : "المركز",
+    "Click the wall or the rim of a round hole or shaft." : "انقر على جدار ثقب مستدير أو عمود مستدير أو على حافته.",
+    "No round hole or shaft found there. Click its wall or its rim." : "لم يُعثر على ثقب أو عمود مستدير هناك. انقر على جداره أو حافته.",
+    "To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre." : "لقراءة مقاس ثقب أو عمود مستدير، انتقل إلى القطر وانقر على جداره أو حافته. يمكنك بعد ذلك القياس من مركزه.",
+    "Snap to corners and edges" : "الانجذاب إلى الزوايا والحواف"
 },
 "nplurals=6; plural=n==0?0:n==1?1:n==2?2:n%100>=3 && n%100<=10?3:n%100>=11 && n%100<=99?4:5;");

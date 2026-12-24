@@ -1322,6 +1322,15 @@ OC.L10N.register(
     "Press B or Y to leave VR." : "Naciśnij B lub Y, aby wyjść z VR.",
     "Edges" : "Krawędzie",
     "Draw the outlines of each part over its shading. CAD files (STEP, IGES, BREP and FreeCAD) open with them." : "Rysuje kontury każdej części na jej cieniowaniu. Pliki CAD (STEP, IGES, BREP i FreeCAD) otwierają się z konturami.",
-    "This model is too large for its edges to be drawn." : "Ten model jest za duży, aby narysować jego krawędzie."
+    "This model is too large for its edges to be drawn." : "Ten model jest za duży, aby narysować jego krawędzie.",
+    "Points snap to corners and edges. Hold Shift to place a point freely." : "Punkty są przyciągane do narożników i krawędzi. Przytrzymaj Shift, aby umieścić punkt dowolnie.",
+    "Diameter" : "Średnica",
+    "Diameter {number}" : "Średnica {number}",
+    "Delete diameter {number}" : "Usuń średnicę {number}",
+    "Centre" : "Środek",
+    "Click the wall or the rim of a round hole or shaft." : "Kliknij ściankę lub krawędź okrągłego otworu albo wałka.",
+    "No round hole or shaft found there. Click its wall or its rim." : "Nie znaleziono tam okrągłego otworu ani wałka. Kliknij jego ściankę lub krawędź.",
+    "To read the size of a round hole or shaft, switch to Diameter and click its wall or its rim. You can then measure from its centre." : "Aby odczytać wymiar okrągłego otworu lub wałka, przełącz na Średnica i kliknij jego ściankę lub krawędź. Potem możesz mierzyć od jego środka.",
+    "Snap to corners and edges" : "Przyciągaj do narożników i krawędzi"
 },
 "nplurals=4; plural=(n==1 ? 0 : (n%10>=2 && n%10<=4) && (n%100<12 || n%100>14) ? 1 : n!=1 && (n%10>=0 && n%10<=1) || (n%10>=5 && n%10<=9) || (n%100>=12 && n%100<=14) ? 2 : 3);");

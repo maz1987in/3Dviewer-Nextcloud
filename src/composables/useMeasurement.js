@@ -10,6 +10,8 @@ import {
 	isHelperMesh,
 	isDrawingLine,
 	raycastIntersection,
+	roundAt,
+	snapToSurface,
 	updateTextMesh,
 } from '../utils/modelScaleUtils.js'
 import { displayLengthFactor } from '../utils/sourceUnits.js'
@@ -18,6 +20,7 @@ import { unitName, unitText } from '../utils/shownNames.js'
 import { applyMarkerLook } from '../utils/noteReview.js'
 import { createPointFollowers } from '../utils/pointFollowers.js'
 import { labelLimit, lineLimit, pointLimit } from '../utils/markerScale.js'
+import { createSnapMarker } from '../utils/snapMarker.js'
 
 // Unit conversion factors from config
 const UNIT_SCALES = VIEWER_CONFIG.measurement.unitScales
@@ -30,8 +33,23 @@ const MEASUREMENT_SIZING = (VIEWER_CONFIG.visualSizing && VIEWER_CONFIG.visualSi
 	labelHeightPercent: 4,
 }
 
-// Distance takes two clicks; angle takes three, the middle one being the vertex
-export const MEASUREMENT_MODES = ['distance', 'angle']
+// Distance takes two clicks; angle takes three, the middle one being the vertex; diameter
+// takes one, on a round hole or shaft
+export const MEASUREMENT_MODES = ['distance', 'angle', 'diameter']
+
+/**
+ * The points each kind is kept as, in order. A diameter's are on its circle, the first two
+ * opposite each other, so its centre is halfway between them; the third says how it lies.
+ */
+const POINT_KEYS = {
+	distance: ['point1', 'point2'],
+	angle: ['point1', 'vertex', 'point2'],
+	diameter: ['point1', 'point2', 'point3'],
+}
+const pointKeys = (m) => POINT_KEYS[m.type] ?? POINT_KEYS.distance
+
+/** How many sides a diameter's circle is drawn with */
+const RING_SIDES = 96
 
 /**
  * Angle at `vertex` between the legs to `point1` and `point2`, in degrees.
@@ -48,16 +66,17 @@ export function computeAngle(point1, vertex, point2) {
 }
 
 /**
- * Each measurement's number in the panel, counted within its kind: distances 1, 2, 3 and
- * angles 1, 2, so "Angle 2" is the second angle, not the second item of the list.
+ * Each measurement's number in the panel, counted within its kind: distances 1, 2, 3,
+ * angles 1, 2, so "Angle 2" is the second angle, not the second item of the list, and
+ * diameters likewise.
  * @param {Array<{ id: *, type?: string }>} list - the measurements, in panel order
  * @return {Map<*, number>} measurement id -> its number
  */
 export function measurementNumbers(list) {
-	const counts = { distance: 0, angle: 0 }
+	const counts = { distance: 0, angle: 0, diameter: 0 }
 	const numbers = new Map()
 	for (const m of list) {
-		const kind = m.type === 'angle' ? 'angle' : 'distance'
+		const kind = Object.hasOwn(counts, m.type) ? m.type : 'distance'
 		numbers.set(m.id, ++counts[kind])
 	}
 	return numbers
@@ -95,6 +114,47 @@ function angleLabelPosition(point1, vertex, point2) {
 	return vertex.clone().add(bisector.normalize().multiplyScalar(reach))
 }
 
+/**
+ * Draw a diameter's circle where its points say, stretched as they are.
+ *
+ * @param {THREE.LineLoop} ring - the line, of RING_SIDES vertices
+ * @param {{ point1: THREE.Vector3, point3: THREE.Vector3, midpoint: THREE.Vector3 }} m - the diameter
+ */
+function placeRing(ring, { point1, point3, midpoint }) {
+	const out = new THREE.Vector3().subVectors(point1, midpoint)
+	const up = new THREE.Vector3().subVectors(point3, midpoint)
+	const position = ring.geometry.getAttribute('position')
+	const at = new THREE.Vector3()
+	for (let i = 0; i < position.count; i++) {
+		const angle = 2 * Math.PI * i / position.count
+		at.set(0, 0, 0).addScaledVector(out, Math.cos(angle)).addScaledVector(up, Math.sin(angle))
+		position.setXYZ(i, at.x, at.y, at.z)
+	}
+	position.needsUpdate = true
+	ring.geometry.computeBoundingSphere()
+	ring.position.copy(midpoint)
+}
+
+/**
+ * A diameter's circle: a line as thin as WebGL draws one, over the rim it is of.
+ *
+ * @param {object} m - the diameter
+ * @return {THREE.LineLoop} the line
+ */
+function createRing(m) {
+	const geometry = new THREE.BufferGeometry()
+	geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(RING_SIDES * 3), 3))
+	const ring = new THREE.LineLoop(geometry, new THREE.LineBasicMaterial({
+		color: MARKER_COLORS.measurement,
+		transparent: true,
+		depthTest: false,
+	}))
+	placeRing(ring, m)
+	ring.renderOrder = 997
+	ring.name = `measurementRing_${m.id}`
+	return ring
+}
+
 export function useMeasurement() {
 	// Measurement state
 	const isActive = ref(false)
@@ -115,15 +175,22 @@ export function useMeasurement() {
 	// Scene reference
 	const sceneRef = shallowRef(null)
 
-	// Distance or angle
+	// Distance, angle or diameter
 	const mode = ref('distance')
-	const requiredPoints = computed(() => (mode.value === 'angle' ? 3 : 2))
+	const requiredPoints = computed(() => POINT_KEYS[mode.value].length)
+	// The last click for a diameter was on nothing round
+	const roundMissed = ref(false)
+
+	// Whether points go to the corners and edges near them; Shift is not there for a finger
+	const snapping = ref(true)
 
 	// Visual elements. Kept out of reactive state: the scene holds the real objects, and
 	// a proxy of one is a different object as far as `remove` is concerned.
 	const measurementGroup = shallowRef(null)
 	const pendingPointMeshes = [] // markers for points not yet part of a measurement
 	const measurementObjects = new Map() // measurement id -> { points, lines, text }
+	// What a click would pick, marked under the pointer before it is made
+	const snapMarker = createSnapMarker(() => measurementGroup.value)
 
 	let noteHooks = {}
 	const setNoteHooks = (hooks) => { noteHooks = hooks || {} }
@@ -142,7 +209,9 @@ export function useMeasurement() {
 	 */
 	let followers = null
 	const followModel = (getRoot) => { followers = getRoot ? createPointFollowers(getRoot, () => measurementGroup.value) : null }
-	const pointKeys = (m) => (m.type === 'angle' ? ['point1', 'vertex', 'point2'] : ['point1', 'point2'])
+	// What a point's part is taken from: a diameter's circle is on one part, and only its first
+	// point is sure to be on the surface of it
+	const partLead = (m, point) => (m.type === 'diameter' && point !== m.point1 ? m.point1 : null)
 	const placeLeg = (line, start, end) => {
 		const direction = new THREE.Vector3().subVectors(end, start)
 		const length = direction.length()
@@ -163,16 +232,20 @@ export function useMeasurement() {
 			m.midpoint.copy(angleLabelPosition(m.point1, m.vertex, m.point2))
 		} else {
 			m.distance = m.point1.distanceTo(m.point2)
-			Object.assign(m, convertDistance(m.distance))
+			Object.assign(m, lengthReading(m))
 			m.midpoint.addVectors(m.point1, m.point2).multiplyScalar(0.5)
 		}
 		const objects = measurementObjects.get(m.id)
 		if (!objects) {
 			return
 		}
-		// Drawn in the order of its points
-		pointKeys(m).forEach((key, i) => objects.points[i]?.position.copy(m[key]))
+		// Drawn in the order of its points; a diameter's one is its centre
+		const drawn = m.type === 'diameter' ? ['midpoint'] : pointKeys(m)
+		drawn.forEach((key, i) => objects.points[i]?.position.copy(m[key]))
 		for (const line of objects.lines) {
+			if (line.isLineLoop) {
+				placeRing(line, m)
+			}
 			const [a, b] = line.userData.ends ?? []
 			if (a && b) {
 				placeLeg(line, m[a], m[b])
@@ -230,7 +303,7 @@ export function useMeasurement() {
 		}
 		for (const m of measurements.value) {
 			for (const key of pointKeys(m)) {
-				followers.matchAgain(m[key], placed)
+				followers.matchAgain(m[key], placed, partLead(m, m[key]))
 			}
 		}
 	}
@@ -284,6 +357,7 @@ export function useMeasurement() {
 		isActive.value = !isActive.value
 		if (!isActive.value) {
 			clearCurrentMeasurement()
+			snapMarker.hide()
 		}
 	}
 
@@ -300,6 +374,12 @@ export function useMeasurement() {
 		}
 	}
 
+	// A distance's reading, or a diameter's, which says that it is one
+	const lengthReading = ({ type, distance }) => {
+		const reading = convertDistance(distance)
+		return type === 'diameter' ? { ...reading, formatted: `Ø ${reading.formatted}` } : reading
+	}
+
 	/**
 	 * Every distance's reading in the current unit and scale. Each entry is changed in
 	 * place: shared notes know a measurement by its entry, to save it or retry its save.
@@ -307,7 +387,7 @@ export function useMeasurement() {
 	const recalculateReadings = () => {
 		for (const m of measurements.value) {
 			if (m.type !== 'angle') {
-				Object.assign(m, convertDistance(m.distance))
+				Object.assign(m, lengthReading(m))
 			}
 		}
 	}
@@ -394,7 +474,7 @@ export function useMeasurement() {
 				const textMesh = measurementObjects.get(measurement.id)?.text
 				if (!textMesh) return
 
-				const displayText = measurement.formatted || convertDistance(measurement.distance).formatted
+				const displayText = measurement.formatted || lengthReading(measurement).formatted
 
 				// One updater, shared with the annotation labels: it re-measures the text,
 				// so a reading that gets longer when the unit changes is redrawn rather than
@@ -418,8 +498,29 @@ export function useMeasurement() {
 		}))
 	}
 
-	// Handle mouse click for point selection
-	const handleClick = (event, camera) => {
+	/*
+	 * The model, and nothing else the viewer put in the scene. Filtering only by
+	 * name and visibility let the click land on TransformControls' picker — an
+	 * invisible material on a visible object, sized so a drag cannot run off it —
+	 * so a point clicked on the model was placed on a plane in front of it and the
+	 * marker floated clear of the surface.
+	 */
+	const isMeasurable = (mesh) => (mesh.isMesh || mesh.isPoints || isDrawingLine(mesh)) && mesh.visible && !isHelperMesh(mesh)
+
+	// The centres of the diameters drawn, to measure from
+	const markedCentres = () => measurements.value
+		.filter(({ id, type }) => type === 'diameter' && measurementObjects.get(id)?.points[0]?.visible)
+		.map(({ midpoint }) => toRaw(midpoint))
+
+	/**
+	 * Handle mouse click for point selection: the corner or edge near it, or the centre of a
+	 * diameter, unless Shift, or snapping turned off, asks for the point itself. For a diameter, one click is all.
+	 *
+	 * @param {MouseEvent} event - the click
+	 * @param {THREE.Camera} camera - what the model is seen through
+	 * @param {boolean} [touch] - whether a finger made the click, which reaches further
+	 */
+	const handleClick = (event, camera, touch = false) => {
 		if (!isActive.value) {
 			return
 		}
@@ -429,16 +530,17 @@ export function useMeasurement() {
 		}
 
 		try {
-			// Use shared raycasting utility with custom filter
-			/*
-			 * The model, and nothing else the viewer put in the scene. Filtering only by
-			 * name and visibility let the click land on TransformControls' picker — an
-			 * invisible material on a visible object, sized so a drag cannot run off it —
-			 * so a point clicked on the model was placed on a plane in front of it and the
-			 * marker floated clear of the surface.
-			 */
-			const point = raycastIntersection(event, camera, sceneRef.value, {
-				filterMesh: (mesh) => (mesh.isMesh || mesh.isPoints || isDrawingLine(mesh)) && mesh.visible && !isHelperMesh(mesh),
+			if (mode.value === 'diameter') {
+				const round = roundAt(event, camera, sceneRef.value, { filterMesh: isMeasurable, touch })
+				roundMissed.value = !round
+				if (round) {
+					addMeasurement('diameter', round)
+				}
+				return
+			}
+			const snapped = event.shiftKey || !snapping.value ? null : snapToSurface(event, camera, sceneRef.value, { filterMesh: isMeasurable, touch, centres: markedCentres() })
+			const point = snapped?.point ?? raycastIntersection(event, camera, sceneRef.value, {
+				filterMesh: isMeasurable,
 				recursive: true,
 			})
 
@@ -479,8 +581,8 @@ export function useMeasurement() {
 	 * Record a finished measurement from its points, whatever mode the panel is in: an
 	 * import, or a stored note. A point the user had already clicked is dropped with its
 	 * marker first, so a half-picked measurement never takes these points as its next.
-	 * @param {'distance'|'angle'} type
-	 * @param {THREE.Vector3[]} measured - two points, or point, corner, point
+	 * @param {'distance'|'angle'|'diameter'} type
+	 * @param {THREE.Vector3[]} measured - two points; point, corner, point; or three on a circle
 	 * @param {object} [options]
 	 * @param {boolean} [options.silent] - true for a stored note: no hook fires, so
 	 *   loading notes never saves them back
@@ -491,16 +593,18 @@ export function useMeasurement() {
 		if (!MEASUREMENT_MODES.includes(type)) {
 			throw new Error(`Invalid measurement type: ${type}`)
 		}
-		if (measured.length !== (type === 'angle' ? 3 : 2)) {
-			throw new Error(`A ${type} measurement needs ${type === 'angle' ? 3 : 2} points`)
+		const needed = POINT_KEYS[type].length
+		if (measured.length !== needed) {
+			throw new Error(`A ${type} measurement needs ${needed} points`)
 		}
 		// Placed through the root as it is now: what came before has to catch up first
 		follow()
 		cancelPendingPoint()
 		const placed = measured.map(p => p.clone())
 		// On a part of an exploded model, a point is drawn on that part where the part is now
-		placed.forEach(point => followers?.track(point, { together: true }))
-		const markers = placed.map(createPointIndicator)
+		placed.forEach(point => followers?.track(point, { together: true, like: type === 'diameter' ? placed[0] : null }))
+		const marked = type === 'diameter' ? [new THREE.Vector3().addVectors(placed[0], placed[1]).multiplyScalar(0.5)] : placed
+		const markers = marked.map(createPointIndicator)
 		return finishMeasurement(type, placed, markers, { silent, meta })
 	}
 
@@ -522,6 +626,15 @@ export function useMeasurement() {
 	 * @return {object} the measurement as listed
 	 */
 	const addAngleFromNote = (point1, vertex, point2, meta) => addMeasurement('angle', [point1, vertex, point2], { silent: true, meta })
+
+	/**
+	 * Draw a diameter that came from the server.
+	 *
+	 * @param {THREE.Vector3[]} onCircle - three points of its circle, the first two opposite each other
+	 * @param {object} meta - the note's id, author and save state
+	 * @return {object} the measurement as listed
+	 */
+	const addDiameterFromNote = (onCircle, meta) => addMeasurement('diameter', onCircle, { silent: true, meta })
 
 	// Remove a scene object and free what it holds on the GPU
 	const disposeObject = (object) => {
@@ -548,6 +661,37 @@ export function useMeasurement() {
 		const min = modelMaxDim * ((basePercent * minFactor) / 100)
 		const max = modelMaxDim * ((basePercent * maxFactor) / 100)
 		return Math.min(Math.max(target, min), max)
+	}
+
+	/**
+	 * Mark the corner or edge a click here would pick, or nothing when it would pick the
+	 * point itself.
+	 *
+	 * @param {MouseEvent} event - the pointer, over the canvas
+	 * @param {THREE.Camera} camera - what the model is seen through
+	 */
+	const previewSnap = (event, camera) => {
+		const snapped = isActive.value && snapping.value && mode.value !== 'diameter' && sceneRef.value && !event.shiftKey
+			? snapToSurface(event, camera, sceneRef.value, { filterMesh: isMeasurable, centres: markedCentres() })
+			: null
+		if (snapped) {
+			// Larger than a point: it is there only while the pointer is
+			snapMarker.show(snapped, () => markerSize(MEASUREMENT_SIZING.pointSizePercent, 1.5, 0.666, 2) * 4)
+		} else {
+			snapMarker.hide()
+		}
+	}
+
+	/**
+	 * Turn snapping to corners and edges on or off.
+	 *
+	 * @param {boolean} on - whether points snap
+	 */
+	const setSnapping = (on) => {
+		snapping.value = on
+		if (!on) {
+			snapMarker.hide()
+		}
 	}
 
 	// Create visual indicator for a point
@@ -586,8 +730,8 @@ export function useMeasurement() {
 
 	/**
 	 * Record a measurement and draw its legs and label.
-	 * @param {'distance'|'angle'} type
-	 * @param {THREE.Vector3[]} picked - two points, or point, corner, point
+	 * @param {'distance'|'angle'|'diameter'} type
+	 * @param {THREE.Vector3[]} picked - two points; point, corner, point; or three on a circle
 	 * @param {Array<?THREE.Mesh>} markers - the point markers already drawn for them
 	 * @param {object} options
 	 * @param {boolean} options.silent - true when drawing a stored note: no hook fires
@@ -614,21 +758,22 @@ export function useMeasurement() {
 				midpoint: angleLabelPosition(point1, vertex, point2),
 			}
 		} else {
-			const [point1, point2] = picked
+			const [point1, point2, point3] = picked
 			const distance = point1.distanceTo(point2)
 			measurement = {
 				id,
-				type: 'distance',
+				type,
 				point1,
 				point2,
+				...(point3 && { point3 }),
 				distance, // Raw Three.js distance
-				...convertDistance(distance), // Add value, formatted, unit, suffix
+				...lengthReading({ type, distance }), // Add value, formatted, unit, suffix
 				midpoint: new THREE.Vector3().addVectors(point1, point2).multiplyScalar(0.5),
 			}
 		}
 		measurement.meta = meta ?? { noteId: null, author: null, saveState: 'new' }
 
-		// Legs: one for a distance, two meeting at the vertex for an angle
+		// Legs: one for a distance, or across a diameter; two meeting at the vertex for an angle
 		const legs = type === 'angle'
 			? [['vertex', 'point1'], ['vertex', 'point2']]
 			: [['point1', 'point2']]
@@ -639,9 +784,14 @@ export function useMeasurement() {
 			return line
 		}
 
+		const ring = type === 'diameter' ? createRing(measurement) : null
+		if (ring) {
+			measurementGroup.value?.add(ring)
+		}
+
 		measurementObjects.set(id, {
 			points: markers.filter(Boolean),
-			lines: legs.map(drawLeg).filter(Boolean),
+			lines: [...legs.map(drawLeg), ring].filter(Boolean),
 			text: createMeasurementText(measurement.formatted, measurement.midpoint),
 		})
 
@@ -747,12 +897,13 @@ export function useMeasurement() {
 		pendingPointMeshes.splice(0).forEach(disposeObject)
 		points.value = []
 		currentMeasurement.value = null
+		roundMissed.value = false
 	}
 
 	// Drop a half-finished measurement: its pending points and their markers
 	const cancelPendingPoint = clearCurrentMeasurement
 
-	// Switch between distance (two clicks) and angle (three clicks)
+	// Switch between distance (two clicks), angle (three clicks) and diameter (one)
 	const setMode = (newMode) => {
 		if (!MEASUREMENT_MODES.includes(newMode)) {
 			throw new Error(`Invalid measurement mode: ${newMode}. Available modes: ${MEASUREMENT_MODES.join(', ')}`)
@@ -799,6 +950,7 @@ export function useMeasurement() {
 		measurementObjects.forEach(({ points: p, lines, text }) => [...p, ...lines, text].forEach(disposeObject))
 		measurementObjects.clear()
 		pendingPointMeshes.splice(0).forEach(disposeObject)
+		snapMarker.hide()
 
 		// Anything else left in the group
 		if (measurementGroup.value) {
@@ -853,6 +1005,8 @@ export function useMeasurement() {
 		currentUnit: readonly(currentUnit),
 		unitChosen: readonly(unitChosen),
 		mode: readonly(mode),
+		roundMissed: readonly(roundMissed),
+		snapping: readonly(snapping),
 		modelScale: readonly(modelScale),
 		visualScale: readonly(visualScale),
 
@@ -870,12 +1024,16 @@ export function useMeasurement() {
 		updateVisualScale,
 		toggleMeasurement,
 		handleClick,
+		previewSnap,
+		setSnapping,
+		clearSnapPreview: snapMarker.hide,
 		setNoteHooks,
 		setMarkerLook,
 		addMeasurementPoint,
 		addMeasurement,
 		addMeasurementFromNote,
 		addAngleFromNote,
+		addDiameterFromNote,
 		createMeasurement,
 		clearCurrentMeasurement,
 		cancelPendingPoint,
