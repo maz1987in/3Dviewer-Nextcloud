@@ -70,3 +70,31 @@ test('a model a colleague adds shows in the open folder', async ({ page }) => {
 	await expect(page.locator('.file-name')).toHaveText(['axle.stl', 'gear.stl'])
 	await expect(page.locator('.file-browser-header h2')).toHaveText('team')
 })
+
+for (const [mode, background, text] of [['dark', '#ffffff', '#222222'], ['light', '#181818', '#ebebeb']] as const) {
+	test(`the folder's name in the path can be read in the viewer's ${mode} theme on the other Nextcloud theme`, async ({ page }) => {
+		// The path is made of Nextcloud's buttons, which take the page's text colour
+		await page.addInitScript(([chosen, background, main]) => {
+			localStorage.setItem('threedviewer:theme', chosen)
+			document.addEventListener('DOMContentLoaded', () => {
+				const style = document.createElement('style')
+				style.textContent = `:root { --color-main-background: ${background}; --color-main-text: ${main}; }`
+				document.head.prepend(style)
+			})
+		}, [mode, background, text])
+		await browse(page, () => ['gear.stl'])
+		await page.locator('.folder-card', { hasText: 'team' }).click()
+		const name = page.locator('.breadcrumbs-wrapper').getByText('team', { exact: true }).last()
+		await expect(name).toBeVisible()
+
+		const contrast = await name.evaluate((el) => {
+			const luminance = (colour: string) => {
+				const [r, g, b] = colour.match(/[\d.]+/g)!.slice(0, 3).map((v) => Number(v) / 255 <= 0.03928 ? Number(v) / 255 / 12.92 : ((Number(v) / 255 + 0.055) / 1.055) ** 2.4)
+				return 0.2126 * r + 0.7152 * g + 0.0722 * b
+			}
+			const [hi, lo] = [getComputedStyle(el).color, getComputedStyle(el.closest('.breadcrumbs-wrapper')!).backgroundColor].map(luminance).sort((a, b) => b - a)
+			return (hi + 0.05) / (lo + 0.05)
+		})
+		expect(contrast).toBeGreaterThan(4.5)
+	})
+}

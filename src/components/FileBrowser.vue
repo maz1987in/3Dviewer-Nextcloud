@@ -1316,6 +1316,11 @@ export default {
 }
 
 .breadcrumbs-wrapper {
+	/* The path is Nextcloud's own buttons, in the page's colours: with the viewer's theme set
+	   to the other one, the folder's name was as dark as what it lies on */
+	--color-main-text: var(--tdv-color-text);
+	--color-background-hover: var(--tdv-color-hover-bg);
+
 	border-bottom: 1px solid var(--tdv-color-border);
 	background: var(--tdv-color-surface-sunken);
 }
