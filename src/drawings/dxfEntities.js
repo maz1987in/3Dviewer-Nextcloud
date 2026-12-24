@@ -16,6 +16,7 @@ import log from 'loglevel'
 import { MTextFormatParser } from 'dxf-viewer/src/MTextFormatParser.js'
 import DxfParser from 'dxf-viewer/src/parser/DxfParser.js'
 import Polyline from 'dxf-viewer/src/parser/entities/polyline.js'
+import { settleHeader } from './dxfConventions.js'
 
 // The parser warns of every entity it has no reader for, thousands in a large drawing
 log.setLevel('error', false)
@@ -161,6 +162,7 @@ export function parseDxf(text) {
 	if (!dxf?.entities && !dxf?.blocks) {
 		throw new Error('No ENTITIES section')
 	}
+	settleHeader(dxf)
 	dxf.entities = inDrawnTerms(dxf.entities ?? [])
 	dxf.blocks ??= {}
 	for (const block of Object.values(dxf.blocks)) {
