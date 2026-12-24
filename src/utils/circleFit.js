@@ -16,6 +16,9 @@ import { Matrix3, Vector3 } from 'three'
  */
 export const OFF = 0.002
 
+/** The coarsest rounding that still leaves a hole its shape, as a part of its radius */
+const COARSE = 0.03
+
 /** The most one side turns from the last: eight sides are round, a hexagon socket is not */
 export const MOST_TURN = 46 * Math.PI / 180
 
@@ -105,14 +108,53 @@ export function fitBall(points) {
 }
 
 /**
+ * The step a file rounded its numbers to, where that is coarse enough to put points off their
+ * circle: a glTF made small keeps 11 to 14 bits of each, counted over the whole part, and some
+ * programs write few decimals. No file says so; but all its numbers are whole steps apart.
+ *
+ * @param {Vector3[]} points - Points as they are in the file
+ * @param {number} radius - The radius of their circle there
+ * @return {number} The step; 0 when they are on no such grid
+ */
+export function grainOf(points, radius) {
+	const gaps = ['x', 'y', 'z'].flatMap((axis) => points.map((point) => point[axis])
+		.sort((a, b) => a - b)
+		.map((value, i, sorted) => value - sorted[i - 1])
+		.filter((gap) => gap > 1e-4 * radius)).sort((a, b) => a - b)
+		.filter((gap, i, sorted) => !i || gap - sorted[i - 1] > 1e-4 * radius)
+	// Fewer different ones may be whole steps by chance
+	if (gaps.length < 6) {
+		return 0
+	}
+	// The least gap may be more steps than one
+	for (let parts = 1; parts <= 4; parts++) {
+		let step = gaps[0] / parts
+		const whole = gaps.every((gap) => {
+			const steps = Math.round(gap / step)
+			if (steps < 1 || Math.abs(gap - steps * step) > 0.15 * step) {
+				return false
+			}
+			// A wider gap says the step more exactly
+			step = gap / steps
+			return true
+		})
+		if (whole) {
+			return step <= COARSE * radius ? step : 0
+		}
+	}
+	return 0
+}
+
+/**
  * Whether points go round a circle, near enough to it and far enough round.
  *
  * @param {Vector3[]} points - The points, in any order
  * @param {{centre: Vector3, radius: number}} circle - The circle
  * @param {Vector3} normal - The axis it turns about
+ * @param {number} [grain] - How far off the file's own rounding may put them besides
  * @return {boolean} Whether they do
  */
-export function goesRound(points, { centre, radius }, normal) {
+export function goesRound(points, { centre, radius }, normal, grain = 0) {
 	const [u, v] = across(normal)
 	const offset = new Vector3()
 	const angles = []
@@ -120,7 +162,7 @@ export function goesRound(points, { centre, radius }, normal) {
 		offset.subVectors(point, centre)
 		const x = offset.dot(u)
 		const y = offset.dot(v)
-		if (Math.abs(Math.hypot(x, y) - radius) > OFF * radius) {
+		if (Math.abs(Math.hypot(x, y) - radius) > OFF * radius + grain) {
 			return false
 		}
 		angles.push(Math.atan2(y, x))

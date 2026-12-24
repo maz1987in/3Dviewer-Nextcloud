@@ -24,6 +24,9 @@ export const TOUCH_REACH = { corner: 16, edge: 10 }
 /** What an edge bends by at least, and a corner turns: more than the sides of a round hole do */
 const BEND = Math.cos(35 * Math.PI / 180)
 
+/** What a rim bends by at least: a chamfer may lean little, and a circle tells a rim from a side */
+export const RIM_BEND = Math.cos(20 * Math.PI / 180)
+
 /** More triangles than this within reach are finer than a pointer tells apart */
 const MOST_TRIANGLES = 6000
 
@@ -248,26 +251,37 @@ function lookRound(meshes, view, reach) {
 const vertexAt = (patch, id) => new THREE.Vector3().fromArray(patch.vertices, id * 3)
 
 // The edges a patch bends or ends at
-const bentEdges = (patch) => [...patch.edges.values()].filter((edge) => bendsAt(patch, edge, BEND))
+const bentEdges = (patch, bend = BEND) => [...patch.edges.values()].filter((edge) => bendsAt(patch, edge, bend))
 
 /**
- * The nearest edge that can be seen.
+ * The nearest edges that can be seen.
  *
  * @param {object} look - From lookRound
  * @param {object[]} edges - The edges to choose from
  * @param {object} view - How they are seen
  * @param {number} reach - How near counts, in CSS px
- * @return {?{point: THREE.Vector3, edge: object}} The place on it nearest the pointer, and the edge
+ * @param {number} most - How many are wanted
+ * @return {Array<{point: THREE.Vector3, edge: object}>} The place on each nearest the pointer,
+ *   and the edge, nearest first
  */
-function nearestEdge(look, edges, view, reach) {
+function nearestEdges(look, edges, view, reach, most) {
 	const { patch } = look.found
 	const raycaster = new THREE.Raycaster()
 	raycaster.setFromCamera(view.pointer, view.camera)
-	return look.nearest(edges.map((edge) => {
+	const seen = []
+	for (const { point, edge } of look.nearest(edges.map((edge) => {
 		const point = new THREE.Vector3()
 		raycaster.ray.distanceSqToSegment(vertexAt(patch, edge.a), vertexAt(patch, edge.b), null, point)
 		return { point, edge }
-	}), reach).find(({ point, edge }) => look.visible(point, (f) => edge.faces.includes(f))) ?? null
+	}), reach)) {
+		if (seen.length === most) {
+			break
+		}
+		if (look.visible(point, (f) => edge.faces.includes(f))) {
+			seen.push({ point, edge })
+		}
+	}
+	return seen
 }
 
 /**
@@ -298,31 +312,39 @@ export function snapOnSurfaces(meshes, view, { reach = MOUSE_REACH, centres = []
 	if (marked) {
 		return { point: marked.point, kind: 'centre' }
 	}
-	const edge = patch && nearestEdge(look, edges, view, reach.edge)
+	const [edge] = patch ? nearestEdges(look, edges, view, reach.edge, 1) : []
 	return edge ? { point: edge.point, kind: 'edge' } : null
 }
 
 /**
- * The edge a click is on, and where it is in its mesh, to be followed from there.
+ * The edges a click is on, and where each is in its mesh, to be followed from there.
  *
  * @param {THREE.Mesh[]} meshes - The surfaces drawn
  * @param {object} view - How they are seen, as for snapOnSurfaces
  * @param {number} reach - How near counts, in CSS px
- * @return {?{mesh: THREE.Mesh, matrix: THREE.Matrix4, at: number, ends: number[], points: THREE.Vector3[]}}
- *   Its mesh and what that is drawn with; where one of its triangles begins, among the mesh's
- *   vertices; which two corners of that it runs between, and where those are
+ * @param {object} [options] - Options
+ * @param {number} [options.most] - How many are wanted
+ * @param {number} [options.bend] - The cosine of what they bend by at least
+ * @return {Array<{mesh: THREE.Mesh, matrix: THREE.Matrix4, at: number, ends: number[], points: THREE.Vector3[], normals: THREE.Vector3[]}>}
+ *   The nearest first. For each its mesh and what that is drawn with; where one of its
+ *   triangles begins, among the mesh's vertices; which two corners of that it runs between, and
+ *   where those are; and which way each triangle at it faces
  */
-export function edgeUnder(meshes, view, reach) {
+export function edgesUnder(meshes, view, reach, { most = 1, bend = BEND } = {}) {
 	const look = lookRound(meshes, view, reach)
 	if (!look.found) {
-		return null
+		return []
 	}
 	const { patch, taken, from } = look.found
-	const near = nearestEdge(look, bentEdges(patch), view, reach)
-	if (!near) {
-		return null
-	}
-	const { a, b, faces: [face] } = near.edge
-	const corners = [0, 1, 2].map((corner) => patch.ids[face * 3 + corner])
-	return { ...from[face], at: taken[face], ends: [corners.indexOf(a), corners.indexOf(b)], points: [vertexAt(patch, a), vertexAt(patch, b)] }
+	return nearestEdges(look, bentEdges(patch, bend), view, reach, most).map(({ edge: { a, b, faces } }) => {
+		const [face] = faces
+		const corners = [0, 1, 2].map((corner) => patch.ids[face * 3 + corner])
+		return {
+			...from[face],
+			at: taken[face],
+			ends: [corners.indexOf(a), corners.indexOf(b)],
+			points: [vertexAt(patch, a), vertexAt(patch, b)],
+			normals: faces.map((f) => new THREE.Vector3().fromArray(patch.normals, f * 3)),
+		}
+	})
 }

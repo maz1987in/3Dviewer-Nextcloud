@@ -12,8 +12,9 @@
  */
 
 import * as THREE from 'three'
-import { MOST_TURN, OFF, across, fitBall, fitCircle, goesRound } from './circleFit.js'
-import { bendsAt, gather, joinTriangles, planesBefore, readerOf } from './surfacePatch.js'
+import { MOST_TURN, OFF, across, fitBall, fitCircle, goesRound, grainOf } from './circleFit.js'
+import { bendsAt, eachTriangle, gather, joinTriangles, planesBefore, readerOf } from './surfacePatch.js'
+import { RIM_BEND } from './surfaceSnap.js'
 import { curvesInRun } from '../drawings/curveCentres.js'
 
 /** The most triangles joined for one click; a larger face is fitted by what is near it */
@@ -29,6 +30,8 @@ const LEAN = 0.02
  * through the first few sides is a rough one. goesRound has the last word.
  */
 const NEXT = 0.04
+/** And off the circle found, further along its axis: the other side of a thin pipe is no nearer */
+const NEAR = 0.01
 /** The most ways a wall may turn from one of its sides that are tried */
 const MOST_TURNS = 8
 
@@ -89,7 +92,8 @@ function patchInBox(on, middle, reach) {
  * @param {THREE.Vector3} middle - The point clicked
  * @param {number} size - About how large one of its sides is
  * @param {function(object): {complete: boolean}} follow - Follows it in a patch
- * @return {?object} What `follow` found in the largest box that could be joined
+ * @return {?object} What `follow` found in the largest box that could be joined, with `cut` set
+ *   where the feature goes on past it
  */
 function followAll(on, middle, size, follow) {
 	let found = null
@@ -98,7 +102,8 @@ function followAll(on, middle, size, follow) {
 		if (!patch) {
 			// As far round as there is room for: the last box may have shown little of the bend
 			const last = found && patchInBox(on, middle, reach * 0.7)
-			return last ? follow(last) : found
+			const most = last ? follow(last) : found
+			return most && { ...most, cut: !most.complete }
 		}
 		found = follow(patch)
 		if (found.complete || patch.all) {
@@ -131,23 +136,36 @@ function circleAlong(points) {
 }
 
 /**
- * Follow a rim both ways from one of its edges.
+ * The edges a rim may go along.
  *
  * @param {object} patch - From patchInBox
- * @param {number} a - One end of the edge, as a joined vertex
- * @param {number} b - The other
- * @return {{points: THREE.Vector3[], complete: boolean}} The points of the rim in order, and
- *   whether it was followed to its ends
+ * @param {number} bend - The cosine of what the surface bends by at least there
+ * @return {Map<number, number[]>} For each joined vertex, those it goes on to
  */
-function followRim(patch, a, b) {
+function rimsIn(patch, bend) {
 	const next = new Map()
 	for (const edge of patch.edges.values()) {
-		if (bendsAt(patch, edge, TURN)) {
+		if (bendsAt(patch, edge, bend)) {
 			next.set(edge.a, [...next.get(edge.a) ?? [], edge.b])
 			next.set(edge.b, [...next.get(edge.b) ?? [], edge.a])
 		}
 	}
-	const ids = [a, b]
+	return next
+}
+
+/**
+ * Follow a rim both ways from one of its edges, past the second of its ends first.
+ *
+ * @param {object} patch - From patchInBox
+ * @param {Map<number, number[]>} next - From rimsIn
+ * @param {number[]} ends - The edge's ends, as joined vertices
+ * @param {boolean} loose - Whether it may leave the circle its first sides are on: where the
+ *   file's rounding bends those, only all of it together shows one
+ * @return {{points: THREE.Vector3[], complete: boolean}} The points of the rim in order, and
+ *   whether it was followed to its ends
+ */
+function followRim(patch, next, ends, loose) {
+	const ids = [...ends]
 	const points = ids.map((id) => vertexOf(patch, id))
 	let complete = true
 	const way = new THREE.Vector3()
@@ -155,7 +173,7 @@ function followRim(patch, a, b) {
 	// The next vertex on from the end of the rim, the one that turns least from the last side
 	const further = (from, to) => {
 		way.subVectors(points[to], points[from]).normalize()
-		const circle = points.length > 2 ? circleAlong(points) : null
+		const circle = points.length > 2 && !loose ? circleAlong(points) : null
 		let best = null
 		for (const id of next.get(ids[to]) ?? []) {
 			if (id === ids[from]) {
@@ -201,21 +219,15 @@ function followRim(patch, a, b) {
 }
 
 /**
- * The rim an edge is part of.
+ * The circle that the points of a rim are on.
  *
- * @param {object} edge - From surfaceSnap's edgeUnder: `mesh`, `matrix`, `at`, and `ends`, which
- *   corners of the triangle there it runs between
+ * @param {THREE.Vector3[]} points - The points, in order
+ * @param {?THREE.Matrix4} rounded - What the part is drawn with, where the rounding of its file
+ *   is to be allowed for
  * @return {?{centre: THREE.Vector3, radius: number, normal: THREE.Vector3, points: THREE.Vector3[]}}
- *   The circle, and points on it; null when it is no rim of anything round
+ *   The circle; null when they are not on one
  */
-export function rimOf(edge) {
-	const start = new THREE.Vector3()
-	const [from, to] = edge.points
-	const found = followAll(edge, start.lerpVectors(from, to, 0.5), Math.max(from.distanceTo(to), Number.MIN_VALUE), (patch) => {
-		const [a, b] = edge.ends.map((corner) => patch.ids[patch.face * 3 + corner])
-		return a === b ? { points: [], complete: true } : followRim(patch, a, b)
-	})
-	const points = found?.points ?? []
+function circleOf(points, rounded) {
 	if (points.length < 5) {
 		return null
 	}
@@ -231,19 +243,69 @@ export function rimOf(edge) {
 	}
 	normal.normalize()
 	const circle = fitCircle(points, normal)
-	const flat = circle && points.every((point) => Math.abs(normal.dot(new THREE.Vector3().subVectors(point, circle.centre))) <= circle.radius * OFF)
-	return flat && goesRound(points, circle, normal) ? { ...circle, normal, points } : null
+	const grain = circle && rounded ? grainDrawn(points, circle.radius, rounded) : 0
+	const flat = circle && points.every((point) => Math.abs(normal.dot(new THREE.Vector3().subVectors(point, circle.centre))) <= circle.radius * OFF + grain)
+	return flat && goesRound(points, circle, normal, grain) ? { ...circle, normal, points } : null
+}
+
+/**
+ * How far off the rounding of a file may put points of it, as they are drawn.
+ *
+ * @param {THREE.Vector3[]} points - The points
+ * @param {number} radius - The radius of their circle
+ * @param {THREE.Matrix4} matrix - What they are drawn with
+ * @return {number} How far
+ */
+function grainDrawn(points, radius, matrix) {
+	const scale = matrix.getMaxScaleOnAxis()
+	const back = matrix.clone().invert()
+	return grainOf(points.map((point) => point.clone().applyMatrix4(back)), radius / scale) * scale
+}
+
+/**
+ * The rim an edge is part of.
+ *
+ * @param {object} edge - From surfaceSnap's edgesUnder: `mesh`, `matrix`, `at`, and `ends`, which
+ *   corners of the triangle there it runs between
+ * @param {number} [bend] - The cosine of what the surface bends by at least along it
+ * @return {?{centre: THREE.Vector3, radius: number, normal: THREE.Vector3, points: THREE.Vector3[]}}
+ *   The circle, and points on it; null when it is no rim of anything round
+ */
+export function rimOf(edge, bend = TURN) {
+	const start = new THREE.Vector3()
+	const [from, to] = edge.points
+	const found = followAll(edge, start.lerpVectors(from, to, 0.5), Math.max(from.distanceTo(to), Number.MIN_VALUE), (patch) => {
+		const [a, b] = edge.ends.map((corner) => patch.ids[patch.face * 3 + corner])
+		if (a === b) {
+			return { round: null, complete: true }
+		}
+		const next = rimsIn(patch, bend)
+		let complete = true
+		// The last side of an arc goes on into a straight edge as gently as round the arc: from
+		// its other end the arc comes first, and tells that edge from it
+		for (const [ends, loose] of [[[a, b], false], [[b, a], false], [[a, b], true]]) {
+			const rim = followRim(patch, next, ends, loose)
+			const round = circleOf(rim.points, loose ? edge.matrix : null)
+			if (round) {
+				return { round, complete: rim.complete }
+			}
+			complete &&= rim.complete
+		}
+		return { round: null, complete }
+	})
+	return found?.round ?? null
 }
 
 /**
  * Grow a wall from one of its triangles.
  *
  * @param {object} patch - From patchInBox
+ * @param {THREE.Matrix4} matrix - What it is drawn with
  * @return {{points: THREE.Vector3[], axis: ?THREE.Vector3, circle: ?object, round: boolean, complete: boolean}}
  *   The best of what it may be: the wall's corners, its axis and the circle round it, and
  *   whether it is round
  */
-function followWall(patch) {
+function followWall(patch, matrix) {
 	// Each triangle's neighbours, over edges the surface goes on across
 	const beside = Array.from({ length: patch.faces }, () => [])
 	const open = new Uint8Array(patch.faces)
@@ -290,7 +352,8 @@ function followWall(patch) {
 
 	let best = { points: [], axis: null, circle: null, round: false }
 	let complete = !side.some((face) => open[face])
-	for (const turn of turns) {
+	// Loose as a rim is followed loose: its first sides may not show the circle it is on
+	const follow = (turn, loose) => {
 		let { axis } = turn
 		let faces = [...side, turn.face]
 		let points = cornersOf(faces)
@@ -300,9 +363,9 @@ function followWall(patch) {
 			from.fromArray(patch.vertices, id * 3).sub(circle.centre)
 			return Math.abs(from.addScaledVector(axis, -from.dot(axis)).length() - circle.radius) <= NEXT * circle.radius
 		}
-		for (let round = 0; circle && round < 16; round++) {
+		for (let round = 0; (circle || loose) && round < 16; round++) {
 			const grown = grow((face) => Math.abs(normalOf(patch, face).dot(axis)) < LEAN
-				&& onCircle(patch.ids[face * 3]) && onCircle(patch.ids[face * 3 + 1]) && onCircle(patch.ids[face * 3 + 2]))
+				&& (loose || (onCircle(patch.ids[face * 3]) && onCircle(patch.ids[face * 3 + 1]) && onCircle(patch.ids[face * 3 + 2]))))
 			if (grown.length <= faces.length) {
 				break
 			}
@@ -317,10 +380,14 @@ function followWall(patch) {
 			circle = fitCircle(points, axis)
 		}
 		complete &&= !faces.some((face) => open[face])
-		const round = circle !== null && goesRound(points, circle, axis)
+		const round = circle !== null && goesRound(points, circle, axis, loose ? grainDrawn(points, circle.radius, matrix) : 0)
 		if (round > best.round || (round === best.round && points.length > best.points.length)) {
 			best = { points, axis, circle, round }
 		}
+	}
+	turns.forEach((turn) => follow(turn, false))
+	if (!best.round) {
+		turns.forEach((turn) => follow(turn, true))
 	}
 	return { ...best, complete }
 }
@@ -354,6 +421,75 @@ function threeSided(points, axis) {
 const bounds = (numbers) => numbers.reduce(([least, most], value) => [Math.min(least, value), Math.max(most, value)], [Infinity, -Infinity])
 
 /**
+ * The rim of a chamfer, which bends less than others do. The lines where a
+ * rounding was cut into bands go round as well and bend as much, so one side of it has to be
+ * flat across the axis, or straight along it.
+ *
+ * @param {object[]} edges - Edges near a click, from surfaceSnap's edgesUnder
+ * @return {?object} The circle, as rimOf gives it; null when none is a rim
+ */
+export function softRimOf(edges) {
+	for (const edge of edges) {
+		const rim = rimOf(edge, RIM_BEND)
+		if (rim && edge.normals.some((normal) => {
+			const along = Math.abs(normal.dot(rim.normal))
+			return along < LEAN || along > Math.sqrt(1 - LEAN * LEAN)
+		})) {
+			return rim
+		}
+	}
+	return null
+}
+
+/**
+ * How far along its axis a wall goes that was too finely cut to be joined whole: as far as
+ * triangles on its circle follow each other without a gap.
+ *
+ * @param {object} on - Where the click is, as for patchInBox
+ * @param {{axis: THREE.Vector3, circle: object}} wall - What the joined part of it shows
+ * @param {number[]} joined - The ends of that part, along the axis from the circle's centre
+ * @return {number[]} The wall's ends
+ */
+function wallEnds(on, { axis, circle }, [least, most]) {
+	const starts = []
+	const ends = []
+	const corner = new THREE.Vector3()
+	const normal = new THREE.Vector3()
+	const side = new THREE.Vector3()
+	eachTriangle(readerOf(on.mesh), on.matrix, (p) => {
+		let [start, end] = [Infinity, -Infinity]
+		for (let i = 0; i < 9; i += 3) {
+			corner.fromArray(p, i).sub(circle.centre)
+			const at = corner.dot(axis)
+			if (Math.abs(corner.addScaledVector(axis, -at).length() - circle.radius) > NEAR * circle.radius) {
+				return
+			}
+			start = Math.min(start, at)
+			end = Math.max(end, at)
+		}
+		normal.set(p[3] - p[0], p[4] - p[1], p[5] - p[2]).cross(side.set(p[6] - p[0], p[7] - p[1], p[8] - p[2]))
+		if (Math.abs(normal.dot(axis)) < LEAN * normal.length()) {
+			starts.push(start)
+			ends.push(end)
+		}
+	})
+	// Sorted apart, the last of the first few to end is before the next to start only at a gap
+	const [from, to] = [starts, ends].map((list) => Float64Array.from(list).sort())
+	const touch = OFF * circle.radius
+	const middle = (least + most) / 2
+	let first = 0
+	for (let i = 0; i < from.length; i++) {
+		if (i + 1 === from.length || from[i + 1] > to[i] + touch) {
+			if (from[first] <= middle && middle <= to[i]) {
+				return [from[first], to[i]]
+			}
+			first = i + 1
+		}
+	}
+	return [least, most]
+}
+
+/**
  * The round wall a click is on.
  *
  * @param {object} hit - A raycaster's hit on a mesh
@@ -376,14 +512,14 @@ export function wallOf(hit, eye) {
 	const sides = [p.distanceTo(q), q.distanceTo(r), r.distanceTo(p)]
 	// From one side's width up: a box as large as a long hole would hold much else
 	const size = Math.max(Math.min(...sides), Math.max(...sides) / 1000)
-	const found = size > 0 ? followAll(on, hit.point, size, followWall) : null
+	const found = size > 0 ? followAll(on, hit.point, size, (patch) => followWall(patch, matrix)) : null
 	if (!found?.round) {
 		return null
 	}
 	const { points, axis, circle } = found
 	const offset = new THREE.Vector3()
 	const along = points.map((point) => axis.dot(offset.subVectors(point, circle.centre)))
-	const [least, most] = bounds(along)
+	let [least, most] = bounds(along)
 	// A band round a ball is nearly a wall: its corners are all as far from one point, and only
 	// about as far from an axis. So are those of a wall one side high, but the band narrows
 	const middle = (least + most) / 2
@@ -396,6 +532,9 @@ export function wallOf(hit, eye) {
 		if (ball && off(ball.centre, ball.radius, false) < off(circle.centre, circle.radius, true) / 5) {
 			return { ...ball, normal: axis, points }
 		}
+	}
+	if (found.cut) {
+		[least, most] = wallEnds(on, found, [least, most])
 	}
 	const [near] = [least, most]
 		.map((at) => circle.centre.clone().addScaledVector(axis, at))

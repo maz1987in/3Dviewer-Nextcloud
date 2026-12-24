@@ -87,6 +87,24 @@ function pushTriangle(into, reader, t, m) {
 }
 
 /**
+ * Go through a mesh's triangles one at a time, where they are drawn: for what is asked of so
+ * many that there is no room to keep them.
+ *
+ * @param {object} reader - readerOf the mesh
+ * @param {THREE.Matrix4} matrix - What it is drawn with
+ * @param {function(number[]): void} visit - Given the nine numbers of each, in one array used
+ *   again for the next
+ */
+export function eachTriangle(reader, matrix, visit) {
+	const corners = []
+	for (let t = reader.start; t + 2 < reader.end; t += 3) {
+		corners.length = 0
+		pushTriangle(corners, reader, t, matrix.elements)
+		visit(corners)
+	}
+}
+
+/**
  * Planes of the scene, for the numbers of a mesh not yet placed by its matrix: a triangle is
  * then tested as it is in the file, and only those wanted are placed.
  *

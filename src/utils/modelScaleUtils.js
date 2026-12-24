@@ -8,8 +8,8 @@ import { logError } from './error-handler.js'
 import { MARKER_COLORS } from '../config/viewer-config.js'
 import { cutPlanes, keptByCut } from './cutPlanes.js'
 import { curvesOf } from '../drawings/curveCentres.js'
-import { MOUSE_REACH, TOUCH_REACH, edgeUnder, snapOnSurfaces } from './surfaceSnap.js'
-import { curveOf, pointsRound, rimOf, wallOf } from './roundFeature.js'
+import { MOUSE_REACH, RIM_BEND, TOUCH_REACH, edgesUnder, snapOnSurfaces } from './surfaceSnap.js'
+import { curveOf, pointsRound, rimOf, softRimOf, wallOf } from './roundFeature.js'
 
 /**
  * True if an object is viewer furniture — a gizmo, a picker, a helper, or one of the
@@ -881,7 +881,8 @@ export function roundAt(event, camera, scene, { filterMesh, touch = false }) {
 			// Seen from everywhere alike: from far away is the same
 			eye.addScaledVector(new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 2), camera.far * 1000)
 		}
-		const edge = drawing ? null : edgeUnder(meshes, view, (touch ? TOUCH_REACH : MOUSE_REACH).edge)
+		const reach = (touch ? TOUCH_REACH : MOUSE_REACH).edge
+		const [edge] = drawing ? [] : edgesUnder(meshes, view, reach)
 		let round = edge && rimOf(edge)
 		if (!round) {
 			const hit = raycastHit(event, camera, scene, { filterMesh, ends: false })
@@ -890,6 +891,10 @@ export function roundAt(event, camera, scene, { filterMesh, touch = false }) {
 			} else if (hit?.object.isMesh) {
 				round = wallOf(hit, eye)
 			}
+		}
+		if (!round && !drawing) {
+			// After the wall, whose sides bend as much where it is cut into few
+			round = softRimOf(edgesUnder(meshes, view, reach, { most: 3, bend: RIM_BEND }))
 		}
 		return round && pointsRound(round, eye)
 	} catch (error) {

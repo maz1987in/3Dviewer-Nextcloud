@@ -132,7 +132,85 @@ describe('a round hole or shaft', () => {
 
 	it('finds a large round face cut into very many triangles', () => {
 		const shaft = new THREE.Mesh(new THREE.CylinderGeometry(4, 4, 30, 400, 400).toNonIndexed(), new THREE.MeshBasicMaterial())
-		expect(setup(shaft).read([0, 2, 4], camera([0, 20, 60])).distance).toBeCloseTo(8, 3)
+		const m = setup(shaft).read([0, 2, 4], camera([0, 20, 60]))
+		expect(m.distance).toBeCloseTo(8, 3)
+		close(centreOf(m), [0, 15, 0], 3)
+	})
+
+	it('gives the end of a wall too finely cut to follow, wherever on it the click is', () => {
+		// Two of one size in line, a gap between them: the end is that of the one clicked
+		const shaft = (y) => {
+			const mesh = new THREE.CylinderGeometry(10, 10, 40, 300, 300)
+			return mesh.translate(0, y, 0)
+		}
+		const both = [shaft(0), shaft(41)].map((geometry) => geometry.toNonIndexed().getAttribute('position').array)
+		const geometry = new THREE.BufferGeometry()
+		geometry.setAttribute('position', new THREE.BufferAttribute(Float32Array.from([...both[0], ...both[1]]), 3))
+		const part = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial())
+		part.rotation.set(0.3, 0, 0.2)
+		part.updateMatrixWorld(true)
+		const end = part.localToWorld(new THREE.Vector3(0, 20, 0)).toArray()
+		for (const y of [16, 0, -16]) {
+			const at = part.localToWorld(new THREE.Vector3(0, y, 10)).toArray()
+			const m = setup(part).read(at, camera([0, 60, 90]))
+			expect(m.distance).toBeCloseTo(20, 3)
+			close(centreOf(m), end, 3)
+		}
+	})
+
+	it.each([4, 6, 12])('gives a rounded corner\'s by each edge of its rim, its %i sides running into straight ones', (sides) => {
+		const outline = [[15, 7], [-15, 7], [-15, -7], [15, -7]].flatMap(([x, y], corner) => Array.from({ length: sides + 1 }, (_, i) => {
+			const angle = (corner + i / sides) * Math.PI / 2
+			return [x + 5 * Math.cos(angle), y + 5 * Math.sin(angle)]
+		}))
+		// From above, where only the rim of the wall is seen
+		const cam = camera([0, 0, 70])
+		const { read } = setup(wallAlong(outline))
+		const found = Array.from({ length: sides }, (_, i) => {
+			const [[ax, ay], [bx, by]] = [outline[i], outline[i + 1]]
+			return read([(ax + bx) / 2, (ay + by) / 2, 10], cam)?.distance.toFixed(3)
+		})
+		expect(found).toEqual(Array(sides).fill('10.000'))
+		expect(read([0, 12, 10], cam)).toBeNull()
+	})
+
+	it.each([[30, 60], [45, 32], [60, 48], [30, 12]])('gives the rims\' of a chamfer that leans %i degrees, cut into %i sides', (lean, sides) => {
+		const top = 10 + 2 / Math.tan(lean * Math.PI / 180)
+		const profile = [[0, -10], [10, -10], [10, 10], [8, top], [0, top]].map(([x, y]) => new THREE.Vector2(x, y))
+		const part = new THREE.Mesh(new THREE.LatheGeometry(profile, sides), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }))
+		const cam = camera([0, 60, 40])
+		const { read } = setup(part)
+		// From beside each rim, on the flat, on the lean, and on the wall
+		for (const [down, y, diameter] of [[-4, top, 16], [2, top, 16], [-2, 10, 20], [4, 10, 20]]) {
+			const m = read([0, y, diameter / 2], cam, 0, down)
+			expect(m?.distance).toBeCloseTo(diameter, 3)
+			close(centreOf(m), [0, y, 0], 3)
+		}
+	})
+
+	it('gives none for a line between two bands of a rounded edge, which is only where it was cut', () => {
+		const profile = [[0, 0], [6, 0], [8, -0.7], [9.3, -1.9], [10, -4], [10, -20]].map(([x, y]) => new THREE.Vector2(x, y))
+		const part = new THREE.Mesh(new THREE.LatheGeometry(profile, 48), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }))
+		const { read } = setup(part)
+		for (const { x, y } of profile.slice(2, 4)) {
+			expect(read([0, y, x], camera([0, 50, 50]))).toBeNull()
+		}
+	})
+
+	it.each([[11, 5], [12, 5], [12, 2], [14, 5], [14, 2]])('gives a hole\'s in a file that keeps %i bits of each number, of a radius of %i', (bits, radius) => {
+		const part = plateWith({ radius, sides: 48 })
+		const position = part.geometry.getAttribute('position')
+		// As Draco does: whole steps from the least number, as many as the bits count over 100
+		const step = 100 / (2 ** bits - 1)
+		for (let i = 0; i < position.array.length; i++) {
+			position.array[i] = -50 + Math.round((position.array[i] + 50) / step) * step
+		}
+		const { read } = setup(part)
+		for (const at of [[0, radius, 5], [0.05 * radius, radius * 0.99, 5 - radius / 3]]) {
+			const m = read(at, camera())
+			expect(Math.abs(m?.distance - 2 * radius)).toBeLessThan(step)
+			close(centreOf(m), [0, 0, 5], 1)
+		}
 	})
 })
 
