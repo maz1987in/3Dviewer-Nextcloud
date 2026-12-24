@@ -689,6 +689,7 @@
     "Part list": "Part list",
     "Part number": "Part number",
     "Parts": "Parts",
+    "Parts of the model may be missing or wrong. OpenSCAD reported:": "Parts of the model may be missing or wrong. OpenSCAD reported:",
     "Parts, in the tools panel, lists them and can show them all again.": "Parts, in the tools panel, lists them and can show them all again.",
     "Paste it into the page that shows the model.": "Paste it into the page that shows the model.",
     "Pause": "Pause",
@@ -1008,6 +1009,7 @@
     "This side already has the least overhang": "This side already has the least overhang",
     "This splat couldn't be read.": "This splat couldn't be read.",
     "This splat is {size}. The viewer opens splats up to {limit} on this device.": "This splat is {size}. The viewer opens splats up to {limit} on this device.",
+    "This splat takes {size} once unpacked. The viewer opens splats up to {limit} on this device.": "This splat takes {size} once unpacked. The viewer opens splats up to {limit} on this device.",
     "This version": "This version",
     "This {format} file couldn't be read. It may be damaged or incomplete.": "This {format} file couldn't be read. It may be damaged or incomplete.",
     "Thumbnails": "Thumbnails",
@@ -1222,6 +1224,10 @@
     "_Needs a closed model: %n part has holes_::_Needs a closed model: %n parts have holes_": [
       "Needs a closed model: %n part has holes",
       "Needs a closed model: %n parts have holes"
+    ],
+    "_OpenSCAD reported a problem with this design, so part of it may be missing or wrong: {problem}_::_OpenSCAD reported %n problems with this design, so parts of it may be missing or wrong. The first: {problem}_": [
+      "OpenSCAD reported a problem with this design, so part of it may be missing or wrong: {problem}",
+      "OpenSCAD reported %n problems with this design, so parts of it may be missing or wrong. The first: {problem}"
     ],
     "_Removed {count} duplicate face_::_Removed {count} duplicate faces_": [
       "Removed {count} duplicate face",

@@ -149,7 +149,7 @@ class FileSettingsServiceTest extends TestCase
 
         $this->assertSame('-y', $this->service->set(7, 'capture.splat', ['up' => '-y'], 'alice')['up']);
         $this->assertSame('cm', $this->service->set(8, 'capture.spz', ['unit' => 'cm'], 'alice')['unit']);
-        foreach (['splat', 'spz'] as $ext) {
+        foreach (['splat', 'spz', 'ksplat', 'sog'] as $ext) {
             $this->assertContains($ext, FileSettingsService::UP_FORMATS, $ext);
             $this->assertContains($ext, FileSettingsService::UNITLESS_FORMATS, $ext);
         }

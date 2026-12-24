@@ -9,6 +9,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import zlib from 'node:zlib'
 import { plyHeader } from '../../../src/pointclouds/readers/plyPoints.js'
+import { unzipSync } from 'three/examples/jsm/libs/fflate.module.js'
 import { isSplatPly } from '../../../src/splats/splatPly.js'
 
 const DIR = path.join(__dirname, '../../fixtures/splats')
@@ -55,4 +56,26 @@ test('grid.spz is a gzipped SPZ version 2 of 1000 splats, degree 0', () => {
 	expect(raw[12]).toBe(0)
 	// Header, then positions (9), alphas (1), colours (3), scales (3), rotations (3) a splat
 	expect(raw.byteLength).toBe(16 + 1000 * 19)
+})
+
+test('grid.ksplat is one section of 1000 whole splats, the first at the grid\'s corner', () => {
+	const file = bytes('grid.ksplat')
+	const view = new DataView(file.buffer, file.byteOffset, file.byteLength)
+
+	expect([...file.subarray(0, 2)]).toEqual([0, 1])
+	expect([8, 16].map((at) => view.getUint32(at, true))).toEqual([1, 1000])
+	expect(file.byteLength).toBe(4096 + 1024 + 1000 * 44)
+	expect([0, 4, 8].map((at) => view.getFloat32(5120 + at, true))).toEqual([-1, 0, -0.25])
+})
+
+test('grid.sog is a zip of a version 2 meta.json and the pictures it names', () => {
+	const files = unzipSync(bytes('grid.sog'))
+	const meta = JSON.parse(Buffer.from(files['meta.json']).toString())
+
+	expect(meta).toMatchObject({ version: 2, count: 1000 })
+	const named = [meta.means, meta.scales, meta.quats, meta.sh0].flatMap(({ files: names }) => names)
+	expect(Object.keys(files).sort()).toEqual([...named, 'meta.json'].sort())
+	for (const name of named) {
+		expect(Buffer.from(files[name].subarray(8, 16)).toString()).toBe('WEBPVP8L')
+	}
 })

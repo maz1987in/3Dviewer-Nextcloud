@@ -42,6 +42,8 @@
     "e57": "model/e57",
     "splat": "model/x-gaussian-splat",
     "spz": "model/x-spz",
+    "ksplat": "model/x-ksplat",
+    "sog": "model/x-sog",
     "dwg": "application/acad",
     "dxf": "application/dxf",
     "scad": "application/x-openscad",

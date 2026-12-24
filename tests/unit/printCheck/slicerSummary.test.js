@@ -61,6 +61,14 @@ test('Cura: seconds and metres, no weight', () => {
 	expect(parseSlicerSummary(text)).toEqual({ slicer: 'Cura 5.7.1', printSeconds: 3723, filamentMm: 1520.35, filamentGrams: null })
 })
 
+test.each([
+	['2.5m, 4.0m', 6500],
+	['0m, 4.0m', 4000],
+	['5.60737m,0m', 5607.37],
+])('Cura: %s, a length for each extruder, is their sum', (lengths, filamentMm) => {
+	expect(parseSlicerSummary(`;Filament used: ${lengths}\n${MOVES}`).filamentMm).toBe(filamentMm)
+})
+
 test('no comments: every field is null', () => {
 	expect(parseSlicerSummary(MOVES)).toEqual({ slicer: null, printSeconds: null, filamentMm: null, filamentGrams: null })
 })

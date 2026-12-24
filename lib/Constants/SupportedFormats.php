@@ -68,6 +68,8 @@ class SupportedFormats
         'e57' => ['model/e57'], // ASTM E57 laser scan
         'splat' => ['model/x-gaussian-splat'], // Gaussian splat, antimatter15's layout
         'spz' => ['model/x-spz'], // Gaussian splat, Niantic's compressed SPZ
+        'ksplat' => ['model/x-ksplat'], // Gaussian splat, GaussianSplats3D's KSPLAT
+        'sog' => ['model/x-sog'], // Gaussian splat, PlayCanvas's SOG (ZIP of WebP pictures)
         'dwg' => ['application/acad', 'image/vnd.dwg', 'image/x-dwg', 'application/x-acad'], // AutoCAD drawing, as AutoCAD names its type; image/vnd.dwg is registered, but apps for pictures would take it for one
         'dxf' => ['application/dxf', 'image/vnd.dxf', 'image/x-dxf'], // CAD drawing; the registered type is image/vnd.dxf, which apps for pictures would take for one
         'scad' => ['application/x-openscad'], // OpenSCAD design, a program that makes a model
@@ -129,6 +131,8 @@ class SupportedFormats
         'e57' => 'model/e57',
         'splat' => 'model/x-gaussian-splat',
         'spz' => 'model/x-spz',
+        'ksplat' => 'model/x-ksplat',
+        'sog' => 'model/x-sog',
         'dwg' => 'application/acad',
         'dxf' => 'application/dxf',
         'scad' => 'application/x-openscad',
@@ -177,7 +181,7 @@ class SupportedFormats
      * (src/splats/limits.js), so they stop at SPLAT_MAX_BYTES. A splat PLY is a PLY, and
      * keeps the scan limit; the viewer refuses one over SPLAT_MAX_BYTES itself.
      */
-    public const SPLAT_EXTENSIONS = ['splat', 'spz'];
+    public const SPLAT_EXTENSIONS = ['splat', 'spz', 'ksplat', 'sog'];
 
     /** The largest splat the viewer opens; the viewer's SPLAT_CEILING_BYTES. */
     public const SPLAT_MAX_BYTES = 1024 * 1024 * 1024;

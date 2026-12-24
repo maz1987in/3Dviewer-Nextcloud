@@ -1280,6 +1280,9 @@ OC.L10N.register(
     "Tables" : "表",
     "Construction lines" : "構築線",
     "Tolerances" : "公差",
-    "Other objects" : "その他のオブジェクト"
+    "Other objects" : "その他のオブジェクト",
+    "Parts of the model may be missing or wrong. OpenSCAD reported:" : "モデルの一部が欠けているか、正しくない可能性があります。OpenSCAD の報告:",
+    "_OpenSCAD reported a problem with this design, so part of it may be missing or wrong: {problem}_::_OpenSCAD reported %n problems with this design, so parts of it may be missing or wrong. The first: {problem}_" : ["OpenSCAD がこのデザインについて%n件の問題を報告しました。一部が欠けているか、正しくない可能性があります。最初の問題: {problem}"],
+    "This splat takes {size} once unpacked. The viewer opens splats up to {limit} on this device." : "このスプラットは展開すると{size}になります。このデバイスでビューアーが開けるスプラットは最大{limit}です。"
 },
 "nplurals=1; plural=0;");

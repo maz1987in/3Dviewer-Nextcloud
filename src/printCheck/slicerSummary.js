@@ -115,8 +115,8 @@ export function parseSlicerSummary(text) {
 			// A multi-extruder print lists one value per extruder
 			if ((match = /^;\s*(?:filament used|total filament length) \[mm\]\s*[=:]\s*([\d.]+(?:\s*,\s*[\d.]+)*)/.exec(line))) {
 				summary.filamentMm = sumOf(match[1])
-			} else if ((match = /^;Filament used:\s*([\d.]+)m\b/.exec(line))) {
-				const metres = numberOf(match[1])
+			} else if ((match = /^;Filament used:\s*([\d.]+m(?:\s*,\s*[\d.]+m)*)\b/.exec(line))) {
+				const metres = sumOf(match[1])
 				summary.filamentMm = metres === null ? null : Math.round(metres * 1e6) / 1e3
 			}
 		}

@@ -1280,6 +1280,9 @@ OC.L10N.register(
     "Tables" : "Tabellen",
     "Construction lines" : "Constructielijnen",
     "Tolerances" : "Toleranties",
-    "Other objects" : "Andere objecten"
+    "Other objects" : "Andere objecten",
+    "Parts of the model may be missing or wrong. OpenSCAD reported:" : "Delen van het model kunnen ontbreken of verkeerd zijn. OpenSCAD meldde:",
+    "_OpenSCAD reported a problem with this design, so part of it may be missing or wrong: {problem}_::_OpenSCAD reported %n problems with this design, so parts of it may be missing or wrong. The first: {problem}_" : ["OpenSCAD meldde een probleem met dit ontwerp, dus een deel ervan kan ontbreken of verkeerd zijn: {problem}","OpenSCAD meldde %n problemen met dit ontwerp, dus delen ervan kunnen ontbreken of verkeerd zijn. Het eerste: {problem}"],
+    "This splat takes {size} once unpacked. The viewer opens splats up to {limit} on this device." : "Deze splat is uitgepakt {size}. De viewer opent op dit apparaat splats tot {limit}."
 },
 "nplurals=2; plural=(n != 1);");

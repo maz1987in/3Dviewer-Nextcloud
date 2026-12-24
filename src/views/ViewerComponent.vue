@@ -284,6 +284,8 @@ import '../css/design-system.css'
 import ViewerIcon from '../components/ViewerIcon.vue'
 import VariantSelect from '../components/VariantSelect.vue'
 import { useScadDesign } from '../composables/useScadDesign.js'
+import { reportOf } from '../openscad/designs.js'
+import { problemsToast } from '../openscad/problemsToast.js'
 import { NcProgressBar, NcButton } from '@nextcloud/vue'
 import { generateUrl } from '@nextcloud/router'
 import { buildFileUrl, getPublicShareContext, isPublicShare, mayDownload } from '../composables/usePublicShare.js'
@@ -1507,6 +1509,10 @@ export default {
 						})
 
 						warnings.push(missingFilesToast(missingFiles, context.missingTextures))
+					}
+					const problems = problemsToast(reportOf(modelResult.object3D).problems)
+					if (problems) {
+						warnings.push(problems)
 					}
 					// Named, but more than the viewer fetches: not looked for, so not called missing
 					const skipped = skippedFilesToast(result.skippedFiles)

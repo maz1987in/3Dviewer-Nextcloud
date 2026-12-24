@@ -84,7 +84,7 @@ async function sparkWait(ready, signal) {
  * @param {Blob|Uint8Array} input - The file: a download, streamed to Spark, or the
  *   thumbnailer's bytes
  * @param {object} options - How to read it
- * @param {string} options.format - 'splat', 'spz' or 'ply'
+ * @param {string} options.format - 'splat', 'spz', 'ksplat', 'sog' or 'ply'
  * @param {number} options.budget - Splats drawn at most
  * @param {AbortSignal} [options.signal] - Cancels the load
  * @return {Promise<THREE.Group>} The model root, with userData.tdvSplat
@@ -97,7 +97,8 @@ export async function loadSplat(input, { format, budget, signal }) {
 	if (signal?.aborted) {
 		throw abortError()
 	}
-	// Spark can't tell a .splat from its bytes; it recognises .spz and .ply
+	// Spark can't tell a .splat or a .ksplat from its bytes; it goes by the name for the
+	// second, and recognises .spz, .sog and .ply
 	const read = new PackedSplats({
 		...(input instanceof Blob ? { stream: input.stream(), streamLength: input.size } : { fileBytes: input }),
 		fileType: format === 'splat' ? SplatFileType.SPLAT : undefined,

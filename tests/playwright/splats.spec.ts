@@ -15,6 +15,8 @@ const GRID = {
 	splat: { id: 7701, name: 'grid.splat', body: fixture('splats', 'grid.splat') },
 	spz: { id: 7702, name: 'grid.spz', body: fixture('splats', 'grid.spz') },
 	ply: { id: 7703, name: 'grid.ply', body: fixture('splats', 'grid.ply') },
+	ksplat: { id: 7704, name: 'grid.ksplat', body: fixture('splats', 'grid.ksplat') },
+	sog: { id: 7705, name: 'grid.sog', body: fixture('splats', 'grid.sog') },
 }
 
 let server: { url: string, close: () => Promise<void> }
@@ -103,7 +105,7 @@ const drawn = async (page: Page) => {
 	await expect.poll(() => splatPixels(page), { timeout: 20000 }).toBeGreaterThan(10)
 }
 
-for (const kind of ['splat', 'spz', 'ply'] as const) {
+for (const kind of ['splat', 'spz', 'ply', 'ksplat', 'sog'] as const) {
 	test(`a .${kind} opens as a splat and is drawn`, async ({ page }) => {
 		const { errors } = await openViewer(page, server.url, GRID[kind], { user: 'alice', openPanel: false })
 
@@ -152,6 +154,17 @@ test('a damaged splat says it couldn\'t be read', async ({ page }) => {
 	expect(await held(page)).toMatchObject({ splat: null, spark: false })
 	expect(errors).toEqual([])
 })
+
+for (const [id, kind] of [[7722, 'sog'], [7723, 'ksplat']] as const) {
+	test(`a .${kind} cut short says it couldn't be read`, async ({ page }) => {
+		const cut = GRID[kind].body.subarray(0, 4000)
+		const { errors } = await openViewer(page, server.url, { id, name: `cut.${kind}`, body: cut }, { user: 'alice', loads: false })
+
+		await expect(page.locator('.error-display')).toContainText('This splat couldn\'t be read.', { timeout: 20000 })
+		expect(await held(page)).toMatchObject({ splat: null, spark: false })
+		expect(errors).toEqual([])
+	})
+}
 
 test('cancel while a splat downloads leaves no model and no error', async ({ page }) => {
 	let release = () => {}

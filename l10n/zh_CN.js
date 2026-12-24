@@ -1280,6 +1280,9 @@ OC.L10N.register(
     "Tables" : "表格",
     "Construction lines" : "构造线",
     "Tolerances" : "公差",
-    "Other objects" : "其他对象"
+    "Other objects" : "其他对象",
+    "Parts of the model may be missing or wrong. OpenSCAD reported:" : "模型的某些部分可能缺失或有误。OpenSCAD 报告：",
+    "_OpenSCAD reported a problem with this design, so part of it may be missing or wrong: {problem}_::_OpenSCAD reported %n problems with this design, so parts of it may be missing or wrong. The first: {problem}_" : ["OpenSCAD 报告此设计有 %n 个问题，某些部分可能缺失或有误。第一个：{problem}"],
+    "This splat takes {size} once unpacked. The viewer opens splats up to {limit} on this device." : "此泼溅解压后大小为 {size}。在此设备上，查看器最多可打开 {limit} 的泼溅。"
 },
 "nplurals=1; plural=0;");

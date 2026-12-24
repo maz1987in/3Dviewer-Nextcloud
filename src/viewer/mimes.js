@@ -41,6 +41,8 @@ export const SUPPORTED_MIMES = [
 	'model/e57', // .e57 — laser scan
 	'model/x-gaussian-splat', // .splat — Gaussian splat
 	'model/x-spz', // .spz — compressed Gaussian splat
+	'model/x-ksplat', // .ksplat — Gaussian splat
+	'model/x-sog', // .sog — Gaussian splat in pictures
 	'application/dxf', // .dxf — CAD drawing
 	'image/vnd.dxf', // .dxf registered MIME
 	'application/acad', // .dwg — AutoCAD drawing

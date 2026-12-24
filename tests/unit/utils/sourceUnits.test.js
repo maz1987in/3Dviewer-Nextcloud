@@ -202,7 +202,7 @@ describe('splats', () => {
 	}
 
 	it('default to metres, and a unit can be chosen', () => {
-		for (const name of ['room.splat', 'room.spz', 'room.ply']) {
+		for (const name of ['room.splat', 'room.spz', 'room.ksplat', 'room.sog', 'room.ply']) {
 			const root = splat(name.split('.').pop())
 			expect(millimetresPerFileUnit(name, root)).toBe(1000)
 			expect(isUnitChangeable(name, root)).toBe(true)

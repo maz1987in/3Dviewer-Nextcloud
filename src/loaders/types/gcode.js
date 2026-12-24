@@ -110,20 +110,18 @@ class GCodeLoader extends BaseLoader {
 
 		let globalVertexIndex = 0
 
+		// One for every layer: a print has thousands, and they are all drawn alike
+		const material = new THREE.LineBasicMaterial({
+			// Gradient mode: vertex colours, for smooth transitions across the entire model
+			...(colorMode === 'single' ? { color: new THREE.Color(singleColor) } : { vertexColors: true }),
+			linewidth: 2,
+			transparent: true,
+			opacity: 0.9,
+		})
+
 		// Add each layer with appropriate coloring
 		geometries.forEach((geometry, index) => {
-			let material
-
-			if (colorMode === 'single') {
-				// Single color mode: use uniform material color
-				material = new THREE.LineBasicMaterial({
-					color: new THREE.Color(singleColor),
-					linewidth: 2,
-					transparent: true,
-					opacity: 0.9,
-				})
-			} else {
-				// Gradient mode: use vertex colors for smooth transitions across entire model
+			if (colorMode !== 'single') {
 				const posCount = geometry.attributes.position?.count || 0
 				const colors = new Float32Array(posCount * 3)
 
@@ -138,12 +136,6 @@ class GCodeLoader extends BaseLoader {
 				}
 
 				geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3))
-				material = new THREE.LineBasicMaterial({
-					vertexColors: true,
-					linewidth: 2,
-					transparent: true,
-					opacity: 0.9,
-				})
 			}
 
 			// Positions are stored as start/end pairs, one pair per move. A `Line` would join
@@ -169,9 +161,9 @@ class GCodeLoader extends BaseLoader {
 	}
 
 	/**
-	 * Parse G-code text into geometry, one for each run of moves at a height
+	 * Parse G-code text into geometry, one for each layer
 	 * @param {string} text - G-code content
-	 * @return {{ geometries: THREE.BufferGeometry[], layers: Array<{ z: number, points: number, kinds: number[] }>, named: boolean }} Parsed geometries and layer information
+	 * @return {{ geometries: THREE.BufferGeometry[], layers: Array<{ z: number|null, points: number, kinds: number[] }>, named: boolean }} Parsed geometries and layer information
 	 */
 	parseGCode(text) {
 		const { layers, named } = readToolpath(text)

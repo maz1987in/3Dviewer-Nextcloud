@@ -49,6 +49,14 @@ describe('G-code toolpath layers', () => {
 		expect(layers.map((l) => l.z)).toEqual([0.2, 0.4])
 	})
 
+	it('draws every layer with one material, in either colour mode', async () => {
+		for (const gcodeOptions of [undefined, { colorMode: 'single', singleColor: '#00ff00' }]) {
+			const { object3D } = await new GCodeLoader().loadModel(new TextEncoder().encode(GCODE).buffer, { gcodeOptions })
+			expect(new Set(object3D.children.map(({ material }) => material)).size).toBe(1)
+			expect(object3D.children[0].material.vertexColors).toBe(!gcodeOptions)
+		}
+	})
+
 	it('draws no travel move', async () => {
 		const group = await load(GCODE)
 		const first = group.children[0].geometry.attributes.position

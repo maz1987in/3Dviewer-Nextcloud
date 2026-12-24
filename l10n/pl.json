@@ -1484,7 +1484,15 @@
     "Tables": "Tabele",
     "Construction lines": "Linie konstrukcyjne",
     "Tolerances": "Tolerancje",
-    "Other objects": "Inne obiekty"
+    "Other objects": "Inne obiekty",
+    "Parts of the model may be missing or wrong. OpenSCAD reported:": "Niektórych części modelu może brakować lub mogą być błędne. OpenSCAD zgłosił:",
+    "_OpenSCAD reported a problem with this design, so part of it may be missing or wrong: {problem}_::_OpenSCAD reported %n problems with this design, so parts of it may be missing or wrong. The first: {problem}_": [
+      "OpenSCAD zgłosił problem z tym projektem, więc jego części może brakować lub może być błędna: {problem}",
+      "OpenSCAD zgłosił %n problemy z tym projektem, więc niektórych jego części może brakować lub mogą być błędne. Pierwszy: {problem}",
+      "OpenSCAD zgłosił %n problemów z tym projektem, więc niektórych jego części może brakować lub mogą być błędne. Pierwszy: {problem}",
+      "OpenSCAD zgłosił %n problemów z tym projektem, więc niektórych jego części może brakować lub mogą być błędne. Pierwszy: {problem}"
+    ],
+    "This splat takes {size} once unpacked. The viewer opens splats up to {limit} on this device.": "Rozmiar splatu po rozpakowaniu: {size}. Na tym urządzeniu przeglądarka 3D otwiera splaty do {limit}."
   },
   "pluralForm": "nplurals=4; plural=(n==1 ? 0 : (n%10>=2 && n%10<=4) && (n%100<12 || n%100>14) ? 1 : n!=1 && (n%10>=0 && n%10<=1) || (n%10>=5 && n%10<=9) || (n%100>=12 && n%100<=14) ? 2 : 3);"
 }

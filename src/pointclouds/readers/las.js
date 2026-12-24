@@ -24,8 +24,14 @@ const RGB_OFFSET = { 2: 20, 3: 28, 5: 28, 7: 30, 8: 30, 10: 30 }
 /** The shortest record of each format. */
 const MIN_RECORD = { 0: 20, 1: 28, 2: 26, 3: 34, 4: 57, 5: 63, 6: 30, 7: 36, 8: 38, 9: 59, 10: 67 }
 
-/** Records looked at first, to decide the attributes and the colour depth. */
-const SAMPLE = 1000
+/**
+ * What a sink keeps of a format's fields. Every format has an intensity and a class and many
+ * a colour, which a writer with none leaves zero throughout: that says nothing.
+ *
+ * @param {object} layout - From recordLayout
+ * @return {object} The sink's attributes
+ */
+const attributesOf = (layout) => ({ color: layout.rgb !== undefined && 'found', intensity: 'found', classification: 'found' })
 
 function text(view, at, length) {
 	let s = ''
@@ -138,40 +144,6 @@ export function recordLayout(header) {
 }
 
 /**
- * Decides, from the first records, what the points record: colours (and whether they are
- * 16-bit, as the specification says, or 8-bit values in 16-bit fields, as some writers
- * leave them), intensities and classes. Fields that are zero throughout say nothing.
- *
- * @param {DataView} view - The first records
- * @param {number} records - How many
- * @param {object} header - From lasHeader
- * @param {object} layout - From recordLayout
- * @return {{color: boolean, colorShift: number, intensity: boolean, classification: boolean}}
- */
-function attributesOf(view, records, header, layout) {
-	let colourMax = 0
-	let intensityMax = 0
-	let classMax = 0
-	for (let r = 0; r < records; r++) {
-		const base = r * header.recordLength
-		intensityMax = Math.max(intensityMax, view.getUint16(base + 12, true))
-		classMax = Math.max(classMax, view.getUint8(base + layout.classAt) & layout.classMask)
-		if (layout.rgb !== undefined) {
-			for (let c = 0; c < 3; c++) {
-				colourMax = Math.max(colourMax, view.getUint16(base + layout.rgb + c * 2, true))
-			}
-		}
-	}
-	return {
-		// A format with colour fields that a writer left blank has no colours
-		color: layout.rgb !== undefined && colourMax > 0,
-		colorShift: colourMax > 255 ? 8 : 0,
-		intensity: intensityMax > 0,
-		classification: classMax > 0,
-	}
-}
-
-/**
  * Where to re-centre: the header's minimum, unless it can't be right for these points (a
  * writer that left the bounds at zero, or wrote garbage), when the first point is used.
  *
@@ -188,31 +160,37 @@ function originFor(header, first) {
 }
 
 /**
- * What adds one point record to the sink.
+ * What adds one point record to the sink. Colours are 16-bit, as the specification says, or
+ * 8-bit values in the 16-bit fields, as some writers leave them: they are taken for 8-bit
+ * until one is larger. Those stored by then were all but black, and are made so.
  *
  * @param {object} header - From lasHeader
  * @param {object} layout - From recordLayout
- * @param {object} attributes - From attributesOf
  * @param {PointSink} sink - Where they go
  * @return {function(DataView, number): void} Adds one record, at a byte offset, to the sink
  */
-export function recordReader(header, layout, attributes, sink) {
+function recordReader(header, layout, sink) {
 	const [sx, sy, sz] = header.scale
 	const [ox, oy, oz] = header.offset
+	let shift = 0
 	return (view, base) => {
 		let r = 0
 		let g = 0
 		let b = 0
-		if (attributes.color) {
-			r = view.getUint16(base + layout.rgb, true) >> attributes.colorShift
-			g = view.getUint16(base + layout.rgb + 2, true) >> attributes.colorShift
-			b = view.getUint16(base + layout.rgb + 4, true) >> attributes.colorShift
+		if (layout.rgb !== undefined) {
+			r = view.getUint16(base + layout.rgb, true)
+			g = view.getUint16(base + layout.rgb + 2, true)
+			b = view.getUint16(base + layout.rgb + 4, true)
+			if (shift === 0 && (r > 255 || g > 255 || b > 255)) {
+				shift = 8
+				sink.rescale('colors', 256)
+			}
 		}
 		sink.add(
 			view.getInt32(base, true) * sx + ox,
 			view.getInt32(base + 4, true) * sy + oy,
 			view.getInt32(base + 8, true) * sz + oz,
-			r, g, b,
+			r >> shift, g >> shift, b >> shift,
 			view.getUint16(base + 12, true),
 			view.getUint8(base + layout.classAt) & layout.classMask,
 		)
@@ -244,10 +222,9 @@ export async function read(blob, { budget, onProgress = () => {}, signal }) {
 	const pointCount = Math.min(header.pointCount, Math.floor((blob.size - offsetToPoints) / recordLength))
 	const end = offsetToPoints + pointCount * recordLength
 
-	const sample = await readRange(blob, offsetToPoints, Math.min(SAMPLE, pointCount) * recordLength)
-	const attributes = attributesOf(sample, Math.floor(sample.byteLength / recordLength), header, layout)
-	const sink = new PointSink({ total: pointCount, budget, origin: originFor(header, sample), attributes })
-	const add = recordReader(header, layout, attributes, sink)
+	const firstRecord = await readRange(blob, offsetToPoints, Math.min(1, pointCount) * recordLength)
+	const sink = new PointSink({ total: pointCount, budget, origin: originFor(header, firstRecord), attributes: attributesOf(layout) })
+	const add = recordReader(header, layout, sink)
 
 	const windowBytes = Math.max(1, Math.floor((16 * 1024 ** 2) / recordLength)) * recordLength
 	for await (const { offset, bytes } of readWindows(blob.slice(0, end), { start: offsetToPoints, windowBytes, signal })) {
@@ -290,20 +267,13 @@ async function readLaz(blob, header, { budget, onProgress, signal }) {
 	const lazPerf = await getLazPerf()
 	const { recordLength } = header
 	const point = lazPerf._malloc(recordLength)
-	// The first records, kept to decide the attributes; every point after goes straight
-	// from the decoder to the sink, so no chunk is ever held uncompressed
-	const sample = new Uint8Array(Math.min(SAMPLE, header.pointCount) * recordLength)
-	let sampled = 0
+	// Every point goes straight from the decoder to the sink, so no chunk is ever held
+	// uncompressed. The first says where to re-centre
 	let sink = null
 	let add = null
-	const begin = () => {
-		const attributes = attributesOf(new DataView(sample.buffer, 0, sampled * recordLength), sampled, header, layout)
-		sink = new PointSink({ total: chunks.reduce((n, c) => n + c.pointCount, 0), budget, origin: originFor(header, new DataView(sample.buffer, 0, sampled * recordLength)), attributes })
-		add = recordReader(header, layout, attributes, sink)
-		const view = new DataView(sample.buffer)
-		for (let r = 0; r < sampled; r++) {
-			add(view, r * recordLength)
-		}
+	const begin = (firstRecord) => {
+		sink = new PointSink({ total: chunks.reduce((n, c) => n + c.pointCount, 0), budget, origin: originFor(header, firstRecord), attributes: attributesOf(layout) })
+		add = recordReader(header, layout, sink)
 	}
 	try {
 		for (let c = 0; c < chunks.length; c++) {
@@ -313,19 +283,15 @@ async function readLaz(blob, header, { budget, onProgress, signal }) {
 			const { start, byteCount, pointCount } = chunks[c]
 			const bytes = new Uint8Array(await blob.slice(start, start + byteCount).arrayBuffer())
 			decodeChunk(lazPerf, header, bytes, pointCount, point, (record) => {
-				if (sink) {
-					add(record, 0)
-				} else {
-					sample.set(new Uint8Array(record.buffer, record.byteOffset, recordLength), sampled * recordLength)
-					if (++sampled === sample.length / recordLength) {
-						begin()
-					}
+				if (!sink) {
+					begin(record)
 				}
+				add(record, 0)
 			})
 			onProgress((c + 1) / chunks.length)
 		}
 		if (!sink) {
-			begin()
+			begin(new DataView(new ArrayBuffer(0)))
 		}
 	} finally {
 		lazPerf._free(point)

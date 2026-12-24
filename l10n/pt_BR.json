@@ -1443,7 +1443,14 @@
     "Tables": "Tabelas",
     "Construction lines": "Linhas de construção",
     "Tolerances": "Tolerâncias",
-    "Other objects": "Outros objetos"
+    "Other objects": "Outros objetos",
+    "Parts of the model may be missing or wrong. OpenSCAD reported:": "Partes do modelo podem estar faltando ou erradas. O OpenSCAD informou:",
+    "_OpenSCAD reported a problem with this design, so part of it may be missing or wrong: {problem}_::_OpenSCAD reported %n problems with this design, so parts of it may be missing or wrong. The first: {problem}_": [
+      "O OpenSCAD informou um problema neste projeto, então uma parte pode estar faltando ou errada: {problem}",
+      "O OpenSCAD informou %n problemas neste projeto, então algumas partes podem estar faltando ou erradas. O primeiro: {problem}",
+      "O OpenSCAD informou %n problemas neste projeto, então algumas partes podem estar faltando ou erradas. O primeiro: {problem}"
+    ],
+    "This splat takes {size} once unpacked. The viewer opens splats up to {limit} on this device.": "Este splat ocupa {size} depois de descompactado. O visualizador abre splats de até {limit} neste dispositivo."
   },
   "pluralForm": "nplurals=3; plural=(n == 0 || n == 1) ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;"
 }

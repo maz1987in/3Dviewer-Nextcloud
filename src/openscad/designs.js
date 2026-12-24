@@ -16,16 +16,33 @@
  * @property {ScadParameter[]} parameters - The settings it offers (parameters.js)
  */
 
+/**
+ * @typedef {object} ScadReport
+ * @property {string[]} missing - The files the design names that were not found
+ * @property {string[]} problems - What else OpenSCAD reported as it drew it, in its own words
+ */
+
 const designs = new WeakMap()
+const reports = new WeakMap()
 
 /**
  * @param {THREE.Object3D} object - A model
  * @param {ScadDesign} design - What it was drawn from
+ * @param {ScadReport} [report] - What OpenSCAD said of this drawing
  */
-export const recordDesign = (object, design) => designs.set(object, design)
+export const recordDesign = (object, design, report) => {
+	designs.set(object, design)
+	reports.set(object, report)
+}
 
 /**
  * @param {?THREE.Object3D} object - A model
  * @return {?ScadDesign} What it was drawn from; null for any other model
  */
 export const designOf = (object) => designs.get(object) ?? null
+
+/**
+ * @param {?THREE.Object3D} object - A model
+ * @return {ScadReport} What OpenSCAD said as it drew it; nothing for any other model
+ */
+export const reportOf = (object) => reports.get(object) ?? { missing: [], problems: [] }

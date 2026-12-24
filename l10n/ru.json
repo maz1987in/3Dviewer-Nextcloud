@@ -1484,7 +1484,15 @@
     "Tables": "Таблицы",
     "Construction lines": "Вспомогательные линии",
     "Tolerances": "Допуски",
-    "Other objects": "Другие объекты"
+    "Other objects": "Другие объекты",
+    "Parts of the model may be missing or wrong. OpenSCAD reported:": "Части модели могут отсутствовать или быть неверными. OpenSCAD сообщил:",
+    "_OpenSCAD reported a problem with this design, so part of it may be missing or wrong: {problem}_::_OpenSCAD reported %n problems with this design, so parts of it may be missing or wrong. The first: {problem}_": [
+      "OpenSCAD сообщил о проблеме в этой модели, поэтому часть её может отсутствовать или быть неверной: {problem}",
+      "OpenSCAD сообщил о %n проблемах в этой модели, поэтому её части могут отсутствовать или быть неверными. Первая: {problem}",
+      "OpenSCAD сообщил о %n проблемах в этой модели, поэтому её части могут отсутствовать или быть неверными. Первая: {problem}",
+      "OpenSCAD сообщил о %n проблемах в этой модели, поэтому её части могут отсутствовать или быть неверными. Первая: {problem}"
+    ],
+    "This splat takes {size} once unpacked. The viewer opens splats up to {limit} on this device.": "Размер этого сплата после распаковки — {size}. На этом устройстве просмотрщик открывает сплаты размером до {limit}."
   },
   "pluralForm": "nplurals=4; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : n%10==0 || (n%10>=5 && n%10<=9) || (n%100>=11 && n%100<=14)? 2 : 3);"
 }

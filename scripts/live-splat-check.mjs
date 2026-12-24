@@ -23,7 +23,7 @@ const FOLDER = `tdv-splat-check-${Date.now()}`
 const FIXTURES = path.resolve('tests/fixtures/splats')
 
 /** Each splat fixture; every one is the same grid of 1000. */
-const SPLATS = ['grid.splat', 'grid.spz', 'grid.ply', 'grid-sh3.ply']
+const SPLATS = ['grid.splat', 'grid.spz', 'grid.ksplat', 'grid.sog', 'grid.ply', 'grid-sh3.ply']
 const COUNT = 1000
 
 if (!BASE || !USER || !PASSWORD) {

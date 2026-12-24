@@ -1361,7 +1361,12 @@
     "Tables": "表格",
     "Construction lines": "建構線",
     "Tolerances": "公差",
-    "Other objects": "其他物件"
+    "Other objects": "其他物件",
+    "Parts of the model may be missing or wrong. OpenSCAD reported:": "模型的某些部分可能遺漏或有誤。OpenSCAD 回報：",
+    "_OpenSCAD reported a problem with this design, so part of it may be missing or wrong: {problem}_::_OpenSCAD reported %n problems with this design, so parts of it may be missing or wrong. The first: {problem}_": [
+      "OpenSCAD 回報此設計有 %n 個問題，某些部分可能遺漏或有誤。第一個：{problem}"
+    ],
+    "This splat takes {size} once unpacked. The viewer opens splats up to {limit} on this device.": "此潑濺解壓縮後大小為 {size}。在此裝置上，檢視器最多可開啟 {limit} 的潑濺。"
   },
   "pluralForm": "nplurals=1; plural=0;"
 }

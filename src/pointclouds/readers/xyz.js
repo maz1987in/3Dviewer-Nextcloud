@@ -1,7 +1,9 @@
 /**
  * XYZ: a point per line of text, as x y z, then r g b (0–255, or 0–1) or an intensity.
- * Separators are whatever the exporter chose: spaces, tabs, commas or semicolons. Lines
- * that aren't numbers (a count, a column header, # comments) are skipped.
+ * Separators are whatever the exporter chose: spaces, tabs, commas or semicolons; with
+ * another separator between the numbers, a comma may be their decimal point. Lines that
+ * aren't numbers (a count, a column header, # comments) are skipped. Three columns after
+ * the position may also be a normal, which is no colour (xyzColours.js).
  *
  * The same extension is a chemistry format: an atom count, a comment, then `C 0.1 0.2 0.3`
  * per atom. Such a file is refused as not a scan rather than drawn as a few dots.
@@ -11,21 +13,27 @@
 import { checkLineLength, readWindows } from '../blobReader.js'
 import { PointSink } from '../pointSink.js'
 import { NotAScanError, ScanError } from '../scanFormats.js'
+import { colourColumns } from './xyzColours.js'
 
 const SEPARATORS = /[\s,;]+/
+/** Those of a file whose commas are decimal points. */
+const NOT_COMMAS = /[\s;]+/
+/** A whole number, or one with a decimal comma. */
+const DECIMAL_COMMA = /^[+-]?\d+(?:,\d+)?(?:[eE][+-]?\d+)?$/
 /** Lines looked at to decide the columns. */
 const SNIFF_LINES = 50
 
 /**
  * @param {string} line - One line
+ * @param {boolean} [decimalCommas] - Whether its commas are decimal points
  * @return {?number[]} Its numbers, or null when any token isn't one
  */
-function numbers(line) {
+function numbers(line, decimalCommas = false) {
 	const trimmed = line.trim()
 	if (trimmed === '' || trimmed[0] === '#' || trimmed[0] === '/') {
 		return null
 	}
-	const tokens = trimmed.split(SEPARATORS)
+	const tokens = decimalCommas ? trimmed.replaceAll(',', '.').split(NOT_COMMAS) : trimmed.split(SEPARATORS)
 	const values = new Array(tokens.length)
 	for (let i = 0; i < tokens.length; i++) {
 		const v = Number(tokens[i])
@@ -35,6 +43,20 @@ function numbers(line) {
 		values[i] = v
 	}
 	return values
+}
+
+/**
+ * Whether a file's commas are decimal points: something else parts the numbers, and no
+ * number has two. `1, 2, 3` and `1,2,3 200,100,50` have commas as separators.
+ *
+ * @param {string[]} lines - Numeric lines from the start of the file
+ * @return {boolean} Whether they are
+ */
+function hasDecimalCommas(lines) {
+	return lines.some((line) => line.includes(',')) && lines.every((line) => {
+		const groups = line.trim().split(NOT_COMMAS)
+		return groups.length >= 3 && groups.every((group) => DECIMAL_COMMA.test(group))
+	})
 }
 
 /**
@@ -56,7 +78,8 @@ function isChemistry(lines) {
  * How to read each line, from the first numeric ones: the most common column count wins.
  *
  * @param {number[][]} rows - Numeric lines from the start of the file
- * @return {{columns: number, color: boolean, colorScale: number, intensity: boolean, intensityScale: number}} The layout
+ * @return {{columns: number, colorAt: ?number, colorScale: number, intensity: boolean, intensityScale: number}} The layout;
+ *   `colorAt` is the column of the red
  */
 function layoutOf(rows) {
 	const counts = new Map()
@@ -68,20 +91,24 @@ function layoutOf(rows) {
 		throw new ScanError('its lines have fewer than three numbers')
 	}
 	const same = rows.filter((row) => row.length === columns)
-	const color = columns >= 6
+	// Seven columns are x y z r g b intensity, or a scanner's x y z intensity r g b, whose
+	// intensity is seldom a value a colour or a normal can have (-2048 to 2047)
+	const intensityFirst = columns === 7 && same.some((row) => row[3] < -1.01 || row[3] > 255)
+	const colorAt = columns >= 6 ? 3 + Number(intensityFirst) : null
 	const intensity = columns === 4 || columns === 5
 	const maxOf = (from, to) => Math.max(...same.flatMap((row) => row.slice(from, to)))
 	return {
 		columns,
-		color,
+		colorAt,
 		// 0–1 floats when every colour seen is
-		colorScale: color && maxOf(3, 6) <= 1 ? 255 : 1,
+		colorScale: colorAt !== null && maxOf(colorAt, colorAt + 3) <= 1 ? 255 : 1,
 		intensity,
 		intensityScale: intensity && maxOf(3, 4) <= 1 ? 65535 : 1,
 	}
 }
 
 const clamp = (v, max) => Math.min(max, Math.max(0, Math.round(v)))
+const NO_COLOUR = [0, 0, 0]
 
 /**
  * @param {Blob} blob - The file
@@ -98,12 +125,21 @@ export async function read(blob, { budget, onProgress = () => {}, signal, window
 	let sink = null
 	let layout = null
 	const head = []
+	let decimalCommas = false
+	let colours = null
+	// Whether every intensity so far is 0 or 1, which says nothing of their scale
+	let intensityUnsure = false
 	const pending = []
 
 	const addRow = (row) => {
-		const r = layout.color ? clamp(row[3] * layout.colorScale, 255) : 0
-		const g = layout.color ? clamp(row[4] * layout.colorScale, 255) : 0
-		const b = layout.color ? clamp(row[5] * layout.colorScale, 255) : 0
+		const [r, g, b] = colours ? colours.read(row) : NO_COLOUR
+		if (intensityUnsure && row[3] !== 0 && row[3] !== 1) {
+			intensityUnsure = false
+			if (row[3] > 1) {
+				layout.intensityScale = 1
+				sink.rescale('intensity', 65535)
+			}
+		}
 		const i = layout.intensity ? clamp(row[3] * layout.intensityScale, 65535) : 0
 		sink.add(row[0], row[1], row[2], r, g, b, i)
 	}
@@ -111,9 +147,13 @@ export async function read(blob, { budget, onProgress = () => {}, signal, window
 		if (isChemistry(head)) {
 			throw new NotAScanError()
 		}
-		layout = layoutOf(pending)
-		sink = new PointSink({ budget, attributes: { color: layout.color, intensity: layout.intensity } })
-		for (const row of pending) {
+		decimalCommas = hasDecimalCommas(pending)
+		const rows = pending.map((text) => numbers(text, decimalCommas))
+		layout = layoutOf(rows)
+		sink = new PointSink({ budget, attributes: { color: layout.colorAt !== null, intensity: layout.intensity } })
+		colours = layout.colorAt === null ? null : colourColumns(layout.colorAt, layout.colorScale, sink)
+		intensityUnsure = layout.intensity && layout.intensityScale !== 1
+		for (const row of rows) {
 			if (row.length >= layout.columns) {
 				addRow(row)
 			}
@@ -124,13 +164,13 @@ export async function read(blob, { budget, onProgress = () => {}, signal, window
 		if (head.length < 3 && text.trim() !== '') {
 			head.push(text)
 		}
-		const row = numbers(text)
+		const row = numbers(text, decimalCommas)
 		// A lone integer is a count header, not a point
 		if (row === null || row.length < 3) {
 			return
 		}
 		if (layout === null) {
-			pending.push(row)
+			pending.push(text)
 			if (pending.length >= SNIFF_LINES) {
 				start()
 			}
@@ -158,6 +198,9 @@ export async function read(blob, { budget, onProgress = () => {}, signal, window
 			throw new ScanError('it has no points')
 		}
 		start()
+	}
+	if (colours?.areNormals()) {
+		sink.colors = undefined
 	}
 	if (blob.size === 0) {
 		onProgress(1)

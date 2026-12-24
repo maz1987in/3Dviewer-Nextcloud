@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 /**
  * Writes the splat fixtures in tests/fixtures/splats/, deterministically, so they can be
- * checked in and remade: the same grid of 1000 splats as .splat, .ply (degree 0 and 3)
- * and .spz. See tests/fixtures/splats/SOURCES.md.
+ * checked in and remade: the same grid of 1000 splats as .splat, .ply (degree 0 and 3),
+ * .spz, .ksplat and .sog. See tests/fixtures/splats/SOURCES.md.
  *
  * Usage: node scripts/make-splat-fixtures.mjs
  */
 import fs from 'node:fs'
 import path from 'node:path'
-import { splatFile, splatPly, spzFile } from './splatFixtureWriters.mjs'
+import { ksplatFile, sogFile, splatFile, splatPly, spzFile } from './splatFixtureWriters.mjs'
 
 const OUT = path.resolve('tests/fixtures/splats')
 fs.mkdirSync(OUT, { recursive: true })
@@ -42,3 +42,5 @@ fs.writeFileSync(path.join(OUT, 'grid.splat'), splatFile(splats))
 fs.writeFileSync(path.join(OUT, 'grid.ply'), splatPly(splats))
 fs.writeFileSync(path.join(OUT, 'grid-sh3.ply'), splatPly(splats, { sh: 3 }))
 fs.writeFileSync(path.join(OUT, 'grid.spz'), spzFile(splats))
+fs.writeFileSync(path.join(OUT, 'grid.ksplat'), ksplatFile(splats))
+fs.writeFileSync(path.join(OUT, 'grid.sog'), sogFile(splats))

@@ -1280,6 +1280,9 @@ OC.L10N.register(
     "Tables" : "Tablas",
     "Construction lines" : "Líneas auxiliares",
     "Tolerances" : "Tolerancias",
-    "Other objects" : "Otros objetos"
+    "Other objects" : "Otros objetos",
+    "Parts of the model may be missing or wrong. OpenSCAD reported:" : "Puede que falten partes del modelo o que estén mal. OpenSCAD informó:",
+    "_OpenSCAD reported a problem with this design, so part of it may be missing or wrong: {problem}_::_OpenSCAD reported %n problems with this design, so parts of it may be missing or wrong. The first: {problem}_" : ["OpenSCAD informó de un problema en este diseño, así que puede que falte una parte o que esté mal: {problem}","OpenSCAD informó de %n problemas en este diseño, así que puede que falten partes o que estén mal. El primero: {problem}"],
+    "This splat takes {size} once unpacked. The viewer opens splats up to {limit} on this device." : "Este splat ocupa {size} una vez descomprimido. El visor admite splats de hasta {limit} en este dispositivo."
 },
 "nplurals=2; plural=(n != 1);");
