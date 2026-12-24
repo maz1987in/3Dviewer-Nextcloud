@@ -5,8 +5,7 @@ declare(strict_types=1);
 namespace OCA\ThreeDViewer\Preview;
 
 use OCA\ThreeDViewer\Constants\SupportedFormats;
-use OCA\ThreeDViewer\Service\EmbeddedThumbnailService;
-use OCA\ThreeDViewer\Service\ModelDrawingService;
+use OCA\ThreeDViewer\Service\ServerThumbnails;
 use OCA\ThreeDViewer\Service\ThumbnailService;
 use OCP\Files\File;
 use OCP\Files\FileInfo;
@@ -25,7 +24,7 @@ use Psr\Log\LoggerInterface;
  *
  * A file with none yet may carry a picture of itself, as G-code, 3MF and FreeCAD files do
  * (EmbeddedThumbnailService), and a model in plain colours is drawn here
- * (ModelDrawingService). Either is stored as the version's thumbnail the first time it is
+ * (ModelDrawingService); see ServerThumbnails. Either is stored as the version's thumbnail the first time it is
  * asked for, so clients without a browser, such as the mobile apps, see it too.
  *
  * This provider can be enabled/disabled by Nextcloud admins via the
@@ -45,8 +44,7 @@ class ModelPreviewProvider implements IProviderV2
 {
     public function __construct(
         private readonly ThumbnailService $thumbnailService,
-        private readonly EmbeddedThumbnailService $embedded,
-        private readonly ModelDrawingService $drawing,
+        private readonly ServerThumbnails $serverThumbnails,
         private readonly LoggerInterface $logger,
     ) {
     }
@@ -85,7 +83,7 @@ class ModelPreviewProvider implements IProviderV2
         if ($key === null) {
             return false;
         }
-        if ($this->embedded->mayHold(pathinfo($file->getName(), PATHINFO_EXTENSION)) || $this->drawing->mayDraw($file->getName(), (int) $file->getSize())) {
+        if ($this->serverThumbnails->mayMake($file->getName(), (int) $file->getSize())) {
             return true;
         }
 
@@ -150,7 +148,7 @@ class ModelPreviewProvider implements IProviderV2
      */
     private function make(File $file, int $fileId, string $etag): ?string
     {
-        $png = $this->embedded->extract($file) ?? $this->drawing->draw($file);
+        $png = $this->serverThumbnails->make($file);
         if ($png === null) {
             return null;
         }

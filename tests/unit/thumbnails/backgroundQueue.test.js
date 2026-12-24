@@ -493,6 +493,116 @@ describe('createBackgroundQueue', () => {
 		})
 	})
 
+	describe('models the server draws meanwhile', () => {
+		// The Files app asks the server for a preview of every row it shows, and the server
+		// draws many formats itself: what was missing when the folder opened may not be now
+
+		it('a model the server drew while another was processed is not downloaded', async () => {
+			const { queue, deps, table, state } = setup({ statuses: { 1: status(1), 2: status(2), 3: status(3), 4: status(4) } })
+			deps.load.mockImplementationOnce(async () => {
+				state.clock += 5000
+				table.set(2, status(2, { hasThumbnail: true }))
+				table.set(3, status(3, { hasThumbnail: true }))
+				return { mainFile: fakeFile(MB) }
+			})
+
+			queue.setFolder('/models', [1, 2, 3, 4], new Set())
+			await queue.idle()
+
+			expect(loadedIds(deps.load)).toEqual([1, 4])
+			// One more question for all that wait, not one per file
+			expect(deps.api.fetchStatus.mock.calls).toEqual([[[1, 2, 3, 4]], [[2, 3, 4]]])
+		})
+
+		it('asks again about at most 20 at a time, and not about those that need nothing', async () => {
+			const ids = Array.from({ length: 40 }, (_, i) => i + 1)
+			const { queue, deps, table, state } = setup({
+				statuses: Object.fromEntries(ids.map((id) => [id, status(id, { canEdit: id !== 3 })])),
+			})
+			deps.load.mockImplementationOnce(async () => {
+				state.clock += 5000
+				ids.forEach((id) => table.set(id, status(id, { hasThumbnail: true })))
+				return { mainFile: fakeFile(MB) }
+			})
+
+			queue.setFolder('/models', ids, new Set())
+			await queue.idle()
+
+			expect(loadedIds(deps.load)).toEqual([1])
+			expect(deps.api.fetchStatus.mock.calls.map(([asked]) => asked)).toEqual([
+				ids,
+				[2, ...ids.slice(3, 22)],
+				ids.slice(22),
+			])
+		})
+
+		it('a new version found by asking again is uploaded under its own etag', async () => {
+			const { queue, deps, table, state } = setup({ statuses: { 1: status(1), 2: status(2) } })
+			deps.load.mockImplementationOnce(async () => {
+				state.clock += 5000
+				table.set(2, status(2, { etag: 'etag-2-edited' }))
+				return { mainFile: fakeFile(MB) }
+			})
+
+			queue.setFolder('/models', [1, 2], new Set())
+			await queue.idle()
+
+			expect(deps.api.uploadThumbnail).toHaveBeenLastCalledWith(2, 'etag-2-edited', PNG)
+		})
+
+		it('a file deleted meanwhile is left out', async () => {
+			const { queue, deps, table, state } = setup({ statuses: { 1: status(1), 2: status(2) } })
+			deps.load.mockImplementationOnce(async () => {
+				state.clock += 5000
+				table.delete(2)
+				return { mainFile: fakeFile(MB) }
+			})
+
+			queue.setFolder('/models', [1, 2], new Set())
+			await queue.idle()
+
+			expect(loadedIds(deps.load)).toEqual([1])
+			expect(deps.skips.markSkipped).not.toHaveBeenCalled()
+		})
+
+		it('a model drawn meanwhile does not end the visit for being over the budget left', async () => {
+			const { queue, deps, table, state } = setup({
+				settings: { folderBudgetMB: 50 },
+				statuses: { 1: status(1, { size: 30 * MB }), 2: status(2, { size: 30 * MB }), 3: status(3) },
+			})
+			deps.load.mockImplementationOnce(async () => {
+				state.clock += 5000
+				table.set(2, status(2, { size: 30 * MB, hasThumbnail: true }))
+				return { mainFile: fakeFile(30 * MB) }
+			})
+
+			queue.setFolder('/models', [1, 2, 3], new Set())
+			await queue.idle()
+
+			expect(loadedIds(deps.load)).toEqual([1, 3])
+		})
+
+		it('files only the browser can draw go before those the server may draw', async () => {
+			const byServer = { serverDraws: true, size: 20 * MB }
+			const { queue, deps } = setup({
+				settings: { folderBudgetMB: 50 },
+				statuses: {
+					1: status(1, { name: 'a.stl', ...byServer }),
+					2: status(2, { name: 'b.stl', ...byServer }),
+					3: status(3, { name: 'c.stl', ...byServer }),
+					4: status(4, { name: 'd.step', size: 5 * MB, serverDraws: false }),
+					5: status(5, { name: 'e.ifc', size: 5 * MB, serverDraws: false }),
+				},
+			})
+
+			queue.setFolder('/models', [1, 2, 3, 4, 5], new Set([2, 5]))
+			await queue.idle()
+
+			// On screen first in each group; the budget runs out on the server's
+			expect(loadedIds(deps.load)).toEqual([5, 4, 2, 1])
+		})
+	})
+
 	describe('time limit', () => {
 		it('passes the time left after loading to render', async () => {
 			const { queue, deps, state } = setup({ settings: { timeoutSeconds: 30 }, statuses: { 1: status(1) } })

@@ -10,6 +10,7 @@ use OCA\ThreeDViewer\Service\ModelStatsService;
 use OCA\ThreeDViewer\Service\NoteAccess;
 use OCA\ThreeDViewer\Service\NoteAccessResult;
 use OCA\ThreeDViewer\Service\ResponseBuilder;
+use OCA\ThreeDViewer\Service\ServerThumbnails;
 use OCA\ThreeDViewer\Service\ThumbnailService;
 use OCA\ThreeDViewer\Service\ThumbnailStoreResult;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -40,6 +41,7 @@ class ThumbnailControllerTest extends TestCase
     private LoggerInterface&MockObject $logger;
     private IReferenceManager&MockObject $references;
     private ModelStatsService&MockObject $modelStats;
+    private ServerThumbnails&MockObject $serverThumbnails;
     private IUserSession&MockObject $session;
     private ThumbnailController $controller;
 
@@ -55,6 +57,8 @@ class ThumbnailControllerTest extends TestCase
         $this->references = $this->createMock(IReferenceManager::class);
         $this->modelStats = $this->createMock(ModelStatsService::class);
         $this->modelStats->method('measured')->willReturn([]);
+        $this->serverThumbnails = $this->createMock(ServerThumbnails::class);
+        $this->serverThumbnails->method('mayMake')->willReturnCallback(static fn (string $name, int $size): bool => $name === 'b.stl' && $size === 1234);
 
         $this->home = $this->createMock(IUserFolder::class);
         $this->home->method('getRelativePath')->willReturnCallback(static fn (string $p): string => preg_replace('#^/alice/files#', '', $p));
@@ -75,7 +79,7 @@ class ThumbnailControllerTest extends TestCase
         $cacheFactory = $this->createMock(ICacheFactory::class);
         $cacheFactory->method('createDistributed')->willReturn($this->createMock(ICache::class));
 
-        return new class ('threedviewer', $this->request, $rootFolder, $this->session, $this->thumbnails, $this->access, new ResponseBuilder($this->createMock(ModelFileSupport::class)), $this->createMock(ModelFileSupport::class), $this->logger, $cacheFactory, $this->references, $this->modelStats, $body) extends ThumbnailController {
+        return new class ('threedviewer', $this->request, $rootFolder, $this->session, $this->thumbnails, $this->access, new ResponseBuilder($this->createMock(ModelFileSupport::class)), $this->createMock(ModelFileSupport::class), $this->logger, $cacheFactory, $this->references, $this->modelStats, $this->serverThumbnails, $body) extends ThumbnailController {
             public function __construct(
                 string $appName,
                 IRequest $request,
@@ -89,9 +93,10 @@ class ThumbnailControllerTest extends TestCase
                 ICacheFactory $cacheFactory,
                 IReferenceManager $referenceManager,
                 ModelStatsService $modelStats,
+                ServerThumbnails $serverThumbnails,
                 private readonly string $body,
             ) {
-                parent::__construct($appName, $request, $rootFolder, $userSession, $thumbnailService, $noteAccess, $responseBuilder, $modelFileSupport, $logger, $cacheFactory, $referenceManager, $modelStats);
+                parent::__construct($appName, $request, $rootFolder, $userSession, $thumbnailService, $noteAccess, $responseBuilder, $modelFileSupport, $logger, $cacheFactory, $referenceManager, $modelStats, $serverThumbnails);
             }
 
             protected function readBody(): string
@@ -331,8 +336,8 @@ class ThumbnailControllerTest extends TestCase
         $this->assertSame(200, $response->getStatus());
         $this->assertEquals([
             'files' => [
-                '3' => ['name' => 'a.glb', 'dir' => '/models', 'size' => 1234, 'etag' => '"e1"', 'canEdit' => true, 'hasThumbnail' => true, 'hasStats' => true],
-                '4' => ['name' => 'b.stl', 'dir' => '/', 'size' => 1234, 'etag' => '"e2"', 'canEdit' => false, 'hasThumbnail' => false, 'hasStats' => false],
+                '3' => ['name' => 'a.glb', 'dir' => '/models', 'size' => 1234, 'etag' => '"e1"', 'canEdit' => true, 'hasThumbnail' => true, 'serverDraws' => false, 'hasStats' => true],
+                '4' => ['name' => 'b.stl', 'dir' => '/', 'size' => 1234, 'etag' => '"e2"', 'canEdit' => false, 'hasThumbnail' => false, 'serverDraws' => true, 'hasStats' => false],
             ],
         ], json_decode((string) json_encode($response->getData()), true));
     }
@@ -406,7 +411,7 @@ class ThumbnailControllerTest extends TestCase
 
         $files = (array) $this->controller->status('3')->getData()['files'];
 
-        $this->assertSame(['name' => 'a.glb', 'dir' => '/models', 'size' => 1234, 'etag' => '"e1"', 'canEdit' => true, 'hasThumbnail' => true, 'hasStats' => false], $files[3]);
+        $this->assertSame(['name' => 'a.glb', 'dir' => '/models', 'size' => 1234, 'etag' => '"e1"', 'canEdit' => true, 'hasThumbnail' => true, 'serverDraws' => false, 'hasStats' => false], $files[3]);
     }
 
     public function testStatusWithNothingReadableEncodesAsJsonObject(): void

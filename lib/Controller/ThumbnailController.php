@@ -10,6 +10,7 @@ use OCA\ThreeDViewer\Service\ModelFileSupport;
 use OCA\ThreeDViewer\Service\ModelStatsService;
 use OCA\ThreeDViewer\Service\NoteAccess;
 use OCA\ThreeDViewer\Service\ResponseBuilder;
+use OCA\ThreeDViewer\Service\ServerThumbnails;
 use OCA\ThreeDViewer\Service\ThumbnailService;
 use OCA\ThreeDViewer\Service\ThumbnailStoreResult;
 use OCP\AppFramework\Http;
@@ -56,6 +57,7 @@ class ThumbnailController extends BaseController
         ICacheFactory $cacheFactory,
         private readonly IReferenceManager $referenceManager,
         private readonly ModelStatsService $modelStats,
+        private readonly ServerThumbnails $serverThumbnails,
     ) {
         parent::__construct($appName, $request, $responseBuilder, $modelFileSupport, $logger, $cacheFactory);
         $this->rootFolder = $rootFolder;
@@ -135,7 +137,9 @@ class ThumbnailController extends BaseController
      * Report, for up to 200 files, what the browser needs to thumbnail the ones that lack one.
      *
      * Files the user cannot read, folders and non-model files are left out, so the answer
-     * says nothing about whether such an id exists. `hasStats` says whether the current
+     * says nothing about whether such an id exists. `serverDraws` says the server may make the
+     * file's thumbnail itself when its preview is asked for, so the browser leaves it to last.
+     * `hasStats` says whether the current
      * version was measured (ModelStatsService), which the browser does as it renders.
      *
      * @param string $ids Comma-separated file ids
@@ -179,6 +183,7 @@ class ThumbnailController extends BaseController
                     'etag' => $etag,
                     'canEdit' => $access->canEdit,
                     'hasThumbnail' => $this->thumbnailService->has($id, $etag),
+                    'serverDraws' => $this->serverThumbnails->mayMake($file->getName(), (int) $file->getSize()),
                     'hasStats' => false,
                 ];
                 $etags[$id] = $etag;

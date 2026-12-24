@@ -24,6 +24,10 @@
  * and does not count, nor is a file its loader says is damaged: the file is skipped and the
  * streak is left as it was. A load that failed without saying why does count.
  *
+ * The server draws many formats itself when the Files app asks for a row's preview, at the
+ * same time as this works through the folder. So the files only a browser can draw go
+ * first, and a status that is not fresh is asked for again before a download is spent on it.
+ *
  * A thumbnail is written once per version and never replaced, so none is made from a
  * load that is missing a declared companion: one left out for the budget ends the visit
  * and is tried again with the next visit's fresh budget; one that is not there skips the
@@ -49,6 +53,12 @@ const BYTES_PER_MB = 1048576
 // unreadable model nor a refusal, after which the browser is assumed unable to make
 // thumbnails and the page stops trying
 const BREAKER_LIMIT = 3
+// How long a status is trusted. The server draws a folder's models at the rate of about one
+// a second, so an older one may offer a file that has its picture by now
+const STATUS_MAX_AGE_MS = 2000
+// How many files are asked about again at once: those next in line, since the answer for one
+// far down would be old again by its turn
+const RECHECK_BATCH = 20
 
 /** @typedef {import('./thumbnailApi.js').ThumbnailStatus} ThumbnailStatus */
 
@@ -171,7 +181,8 @@ export function createBackgroundQueue(deps) {
 	 * @property {Set<number>} known - Every id given for this visit
 	 * @property {number[]} unfetched - Ids whose status has not been asked for yet
 	 * @property {number[]} pending - Ids waiting to be processed, in order
-	 * @property {Map<number, ThumbnailStatus>} statuses - Status by id, fetched once
+	 * @property {Map<number, ThumbnailStatus>} statuses - Status by id, as last fetched
+	 * @property {Map<number, number>} askedAt - When each status was asked for
 	 * @property {number} budget - Bytes this visit may still download
 	 * @property {boolean} ended - No more work will be done for this visit
 	 * @property {boolean} running - A loop is working on this visit
@@ -251,6 +262,85 @@ export function createBackgroundQueue(deps) {
 	}
 
 	/**
+	 * Ask for the status of some files and keep the answers. A file the answer leaves out is
+	 * gone, and so is what was known of it.
+	 *
+	 * @param {Visit} v - The visit
+	 * @param {number[]} ids - File ids
+	 */
+	async function updateStatuses(v, ids) {
+		const askedAt = now()
+		const statuses = await untilAborted(api.fetchStatus(ids), v.controller.signal)
+		if (!isCurrent(v)) {
+			return
+		}
+		for (const id of ids) {
+			const status = statuses?.get(id)
+			if (status) {
+				v.statuses.set(id, status)
+				v.askedAt.set(id, askedAt)
+			} else {
+				v.statuses.delete(id)
+			}
+		}
+	}
+
+	/**
+	 * Take the next file from the visit's list: first those only a browser can draw, so the
+	 * budget is not spent on models the server is drawing.
+	 *
+	 * @param {Visit} v - The visit, with a file pending
+	 * @return {number} Its id
+	 */
+	const takeNext = (v) => {
+		const index = v.pending.findIndex((id) => !v.statuses.get(id)?.serverDraws)
+		return v.pending.splice(Math.max(index, 0), 1)[0]
+	}
+
+	/**
+	 * Whether a file is one to make a thumbnail for, whatever is left of the budget.
+	 *
+	 * @param {Visit} v - The visit
+	 * @param {number} id - File id
+	 * @return {boolean} False when it has one, was skipped before, or can't be done here
+	 */
+	const needsThumbnail = (v, id) => {
+		const status = v.statuses.get(id)
+		return Boolean(status)
+			&& canRenderInBackground(extensionOf(status.name))
+			&& status.canEdit
+			&& !status.hasThumbnail
+			&& !skips.isSkipped(id, status.etag)
+			&& status.size <= settings.maxFileSizeMB * BYTES_PER_MB
+	}
+
+	/**
+	 * Before a file is downloaded, make sure its status is fresh: the server may have drawn
+	 * it since. The next files in line are asked about with it.
+	 *
+	 * @param {Visit} v - The visit
+	 * @param {number} id - The file about to be processed
+	 */
+	async function recheck(v, id) {
+		const isOld = (each) => now() - v.askedAt.get(each) > STATUS_MAX_AGE_MS
+		if (!isOld(id)) {
+			return
+		}
+		const ids = [id]
+		for (const next of v.pending) {
+			if (ids.length === RECHECK_BATCH) {
+				break
+			}
+			// Those the server may draw wait until the others are done (takeNext)
+			const inLine = v.statuses.get(next)?.serverDraws === v.statuses.get(id)?.serverDraws
+			if (inLine && isOld(next) && needsThumbnail(v, next)) {
+				ids.push(next)
+			}
+		}
+		await updateStatuses(v, ids)
+	}
+
+	/**
 	 * Decide, before anything is downloaded, whether a file gets a thumbnail now. A file
 	 * that does not fit what is left of the budget ends the visit: nothing more is
 	 * downloaded, and the file is not skipped. One larger than a whole folder budget can
@@ -261,15 +351,10 @@ export function createBackgroundQueue(deps) {
 	 * @return {?ThumbnailStatus} The file's status when it should be processed, else null
 	 */
 	function eligibleStatus(v, id) {
-		const status = v.statuses.get(id)
-		if (!status
-			|| !canRenderInBackground(extensionOf(status.name))
-			|| !status.canEdit
-			|| status.hasThumbnail
-			|| skips.isSkipped(id, status.etag)
-			|| !(status.size <= settings.maxFileSizeMB * BYTES_PER_MB)) {
+		if (!needsThumbnail(v, id)) {
 			return null
 		}
+		const status = v.statuses.get(id)
 		if (status.size > settings.folderBudgetMB * BYTES_PER_MB) {
 			// No visit's budget can hold it; ending the visit would stop every visit here
 			logger.info('backgroundQueue', 'Model is larger than a whole folder budget', { fileId: id, size: status.size })
@@ -512,23 +597,19 @@ export function createBackgroundQueue(deps) {
 		try {
 			while (isCurrent(v) && !v.ended && v.pending.length > 0) {
 				if (v.unfetched.length > 0) {
-					const ids = v.unfetched.splice(0)
-					const statuses = await untilAborted(api.fetchStatus(ids), v.controller.signal)
+					await updateStatuses(v, v.unfetched.splice(0))
 					if (!isCurrent(v)) {
 						break
 					}
-					statuses?.forEach((entry, id) => v.statuses.set(id, entry))
 				}
 
-				const id = v.pending.shift()
-				let status
+				const id = takeNext(v)
 				try {
-					status = eligibleStatus(v, id)
+					if (!needsThumbnail(v, id)) {
+						continue
+					}
 				} catch (error) {
 					logger.warn('backgroundQueue', 'Could not check the file', { fileId: id, error })
-					continue
-				}
-				if (!status) {
 					continue
 				}
 
@@ -545,9 +626,16 @@ export function createBackgroundQueue(deps) {
 					halt('This browser cannot render thumbnails in a worker')
 					break
 				}
+				await recheck(v, id)
+				if (!isCurrent(v)) {
+					break
+				}
 
 				try {
-					await processFile(v, id, status)
+					const status = eligibleStatus(v, id)
+					if (status) {
+						await processFile(v, id, status)
+					}
 				} catch (error) {
 					// A dependency failed in a way none of the rules cover; move on
 					logger.warn('backgroundQueue', 'Background thumbnail failed', { fileId: id, error })
@@ -599,6 +687,7 @@ export function createBackgroundQueue(deps) {
 					unfetched: [],
 					pending: [],
 					statuses: new Map(),
+					askedAt: new Map(),
 					budget: settings.folderBudgetMB * BYTES_PER_MB,
 					ended: false,
 					running: false,

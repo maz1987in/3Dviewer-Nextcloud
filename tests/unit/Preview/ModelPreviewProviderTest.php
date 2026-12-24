@@ -10,6 +10,7 @@ use OCA\ThreeDViewer\Service\EmbeddedThumbnailService;
 use OCA\ThreeDViewer\Service\ModelDependencyResolver;
 use OCA\ThreeDViewer\Service\ModelDrawingService;
 use OCA\ThreeDViewer\Service\PathLocator;
+use OCA\ThreeDViewer\Service\ServerThumbnails;
 use OCA\ThreeDViewer\Service\ThumbnailService;
 use OCP\Files\File;
 use OCP\Files\FileInfo;
@@ -46,7 +47,7 @@ class ModelPreviewProviderTest extends TestCase
 
     private function provider(?IImage $image = null): RecordingProvider
     {
-        $provider = new RecordingProvider($this->thumbnails, $this->embedded, new ModelDrawingService(new ModelDependencyResolver(new PathLocator())), $this->logger);
+        $provider = new RecordingProvider($this->thumbnails, new ServerThumbnails($this->embedded, new ModelDrawingService(new ModelDependencyResolver(new PathLocator()))), $this->logger);
         $provider->image = $image;
 
         return $provider;
