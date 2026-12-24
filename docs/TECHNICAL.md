@@ -350,13 +350,14 @@ export default defineConfig({
 });
 ```
 
-#### CAD files are read in a worker (`src/cad/`)
+#### CAD and IFC files are read in a worker (`src/cad/`)
 
-STEP, IGES, BREP and the shapes of a FreeCAD document are read by OpenCascade (`occt-import-js`), which reads a file in one WebAssembly call. On the page's thread a 14 MB STEP file froze the page for half a minute, Cancel loading with it. So the loaders read through `withCadReader` (`readCad.js`):
+STEP, IGES, BREP and the shapes of a FreeCAD document are read by OpenCascade (`occt-import-js`), and IFC files by `web-ifc`, each of which reads a file in one WebAssembly call. On the page's thread a 14 MB STEP file froze the page for half a minute, Cancel loading with it, and so did an IFC with thousands of openings to cut into its walls. So the loaders read through `withCadReader` (`readCad.js`):
 
 - the first read starts a dedicated worker (`cad.worker.js`), whose engine is made ready before anything is sent to it; it then answers one job at a time (`answerJobs.js`), and is ended when the load is over. A FreeCAD document has all its shapes read by one worker;
 - Cancel loading (the context's `abortController`) ends the worker, since nothing can interrupt the call, and the load ends in an `AbortError`;
 - `readOcct` (`occtReader.js`) turns OCCT's lists of numbers into typed arrays, its triangles sorted by colour, and these are transferred. A list would be copied number by number and block the page again. STEP products are read there too, from the same bytes. The page only builds three.js objects (`buildGroupFromOccResult`), and the worker bundles no three.js;
+- an IFC file is read by the thumbnail worker's script, asked with an `open` message instead of a thumbnail job: a worker is bundled on its own, and web-ifc's 3.6 MB of JavaScript would be in the package a third time. `readIfc` (`ifcReader.js`) gives each shape and colour once, and for each place an element is drawn its express ID, its shape, its colour and its matrix; `types/ifc.js` builds the meshes. The page loads web-ifc itself only when the Parts panel reads storeys and properties;
 - when the worker never became ready (no `Worker`, a script that does not load, a policy that forbids it, an engine that does not start), the file is read on the page as before, with a warning in the console. An error while reading is the file's: it is shown, and the file is not read a second time;
 - the thumbnail worker reads in its own thread (`inline`).
 

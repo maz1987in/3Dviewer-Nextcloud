@@ -25,11 +25,50 @@ function manyCubes(count: number): string {
 	return `${head}DATA;\n${cubes.join('')}ENDSEC;\nEND-ISO-10303-21;\n`
 }
 
+/**
+ * An IFC file of many walls, two openings cut through each: seconds of web-ifc's work,
+ * which cuts them one by one
+ */
+function manyWalls(count: number): string {
+	const lines: string[] = []
+	for (let i = 0; i < count; i++) {
+		const at = 1000 + i * 60
+		const guid = (kind: string) => `'${kind}${i.toString(36).toUpperCase().padStart(20, '0')}'`
+		const outline = Array.from({ length: 24 }, (_, k) => `#${at + 30 + k}`)
+		outline.forEach((ref, k) => {
+			const angle = k / 12 * Math.PI
+			lines.push(`${ref}=IFCCARTESIANPOINT((${(Math.cos(angle) * (1 + i % 7 / 10)).toFixed(5)},${Math.sin(angle).toFixed(5)}));`)
+		})
+		lines.push(
+			`#${at}=IFCPOLYLINE((${[...outline, outline[0]].join(',')}));`,
+			`#${at + 1}=IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,$,#${at});`,
+			`#${at + 2}=IFCEXTRUDEDAREASOLID(#${at + 1},#9,#7,3.);`,
+			`#${at + 3}=IFCSHAPEREPRESENTATION(#10,'Body','SweptSolid',(#${at + 2}));`,
+			`#${at + 4}=IFCPRODUCTDEFINITIONSHAPE($,$,(#${at + 3}));`,
+			`#${at + 5}=IFCCARTESIANPOINT((${i % 50 * 3}.,${10 + Math.floor(i / 50) * 3}.,0.));`,
+			`#${at + 6}=IFCAXIS2PLACEMENT3D(#${at + 5},#7,#8);`,
+			`#${at + 7}=IFCLOCALPLACEMENT(#16,#${at + 6});`,
+			`#${at + 8}=IFCWALL(${guid('WA')},#5,'Wall ${i}',$,$,#${at + 7},#${at + 4},$,$);`,
+		)
+		for (const [opening, height] of [[at + 10, 1], [at + 20, 1.2]]) {
+			lines.push(
+				`#${opening}=IFCCARTESIANPOINT((0.,${height - 1.3},${height}));`,
+				`#${opening + 1}=IFCAXIS2PLACEMENT3D(#${opening},#7,#8);`,
+				`#${opening + 2}=IFCLOCALPLACEMENT(#${at + 7},#${opening + 1});`,
+				`#${opening + 3}=IFCEXTRUDEDAREASOLID(#22,#9,#7,1.);`,
+				`#${opening + 4}=IFCSHAPEREPRESENTATION(#10,'Body','SweptSolid',(#${opening + 3}));`,
+				`#${opening + 5}=IFCPRODUCTDEFINITIONSHAPE($,$,(#${opening + 4}));`,
+				`#${opening + 6}=IFCOPENINGELEMENT(${guid(`O${height > 1 ? 1 : 0}`)},#5,$,$,$,#${opening + 2},#${opening + 5},$,$);`,
+				`#${opening + 7}=IFCRELVOIDSELEMENT(${guid(`R${height > 1 ? 1 : 0}`)},#5,$,$,#${at + 8},#${opening + 6});`,
+			)
+		}
+	}
+	return fs.readFileSync(path.join(FIXTURES, 'two-walls.ifc'), 'utf8').replace('ENDSEC;\nEND-ISO', `${lines.join('\n')}\nENDSEC;\nEND-ISO`)
+}
+
 let server: { url: string, close: () => Promise<void> }
-let large: ViewerModel
 test.beforeAll(async () => {
 	server = await startServer()
-	large = { id: 9801, name: 'large.step', body: manyCubes(1500) }
 })
 test.afterAll(async () => { await server.close() })
 
@@ -44,17 +83,19 @@ function workersOf(page: Page): string[] {
 async function watchPage(page: Page) {
 	await page.evaluate(() => {
 		const w = window as any
-		w.__longestGap = 0
+		let longest = 0
 		let last = performance.now()
+		// The gap still open too: this may be asked before the timer it held up runs
+		w.__longestGap = () => Math.max(longest, performance.now() - last)
 		const beat = () => {
 			const now = performance.now()
-			w.__longestGap = Math.max(w.__longestGap, now - last)
+			longest = Math.max(longest, now - last)
 			last = now
 			setTimeout(beat, 10)
 		}
 		beat()
 	})
-	return () => page.evaluate(() => (window as any).__longestGap as number)
+	return () => page.evaluate(() => (window as any).__longestGap() as number)
 }
 
 /** What the full viewer holds: each mesh's name, colours and size, and how many triangles */
@@ -76,19 +117,22 @@ const modelOf = (page: Page) => page.evaluate(() => {
 	return meshes
 })
 
-test('Cancel loading ends a large STEP file while it is being read, and the page answers meanwhile', async ({ page }) => {
+for (const { kind, script, large } of [
+	{ kind: 'STEP', script: /^cad-worker-/, large: (): ViewerModel => ({ id: 9801, name: 'large.step', body: manyCubes(1500) }) },
+	{ kind: 'IFC', script: /^thumbnail-worker-/, large: (): ViewerModel => ({ id: 9801, name: 'large.ifc', body: manyWalls(3000) }) },
+]) test(`Cancel loading ends a large ${kind} file while it is being read, and the page answers meanwhile`, async ({ page }) => {
 	const scripts = workersOf(page)
 	let send = () => {}
 	const fileGate = new Promise<void>((resolve) => { send = resolve })
 	const requested = page.waitForRequest(/\/api\/file\/9801/)
-	const { errors } = await openViewer(page, server.url, large, { user: 'alice', loads: false, fileGate })
+	const { errors } = await openViewer(page, server.url, large(), { user: 'alice', loads: false, fileGate })
 	await requested
 	const longestGap = await watchPage(page)
 	send()
-	// Into the read, which takes this many cubes ten seconds or more
+	// Into the read, which takes ten seconds or more
 	await page.waitForTimeout(3000)
 	expect(await longestGap()).toBeLessThan(2000)
-	expect(scripts).toEqual([expect.stringMatching(/^cad-worker-/)])
+	expect(scripts).toEqual([expect.stringMatching(script)])
 	const [worker] = page.workers()
 	const ended = new Promise<void>((resolve) => { worker.once('close', () => resolve()) })
 
@@ -141,6 +185,20 @@ test.describe('what a worker reads is the model it was', () => {
 		expect(errors).toEqual([])
 	})
 
+	test('an IFC, each element with its number and its place', async ({ page }) => {
+		const scripts = workersOf(page)
+		const served: string[] = []
+		page.on('response', (response) => served.push(new URL(response.url()).pathname))
+		const { errors } = await openViewer(page, server.url, { id: 9814, name: 'two-walls.ifc', body: fs.readFileSync(path.join(FIXTURES, 'two-walls.ifc')) })
+		const wall = { colours: ['ffffff'], size: [4, 0.2, 3], triangles: 12 }
+		expect(await modelOf(page)).toEqual([26, 30, 41].map((element) => ({ ...wall, name: expect.stringMatching(new RegExp(`^IFC_${element}_`)), element })))
+		expect(scripts).toEqual([expect.stringMatching(/^thumbnail-worker-/)])
+		expect(page.workers()).toEqual([])
+		// web-ifc's 3.6 MB of JavaScript is not loaded a second time to open the file
+		expect(served.filter((file) => /\/ifcRuntime-/.test(file))).toEqual([])
+		expect(errors).toEqual([])
+	})
+
 	test('in the light viewer of a public link', async ({ page }) => {
 		const scripts = workersOf(page)
 		const served: string[] = []
@@ -156,6 +214,13 @@ test.describe('what a worker reads is the model it was', () => {
 
 test.describe('a page that can start no worker reads the file itself', () => {
 	const STEP = { id: 9820, name: 'cube.step', body: fs.readFileSync(path.join(FIXTURES, 'cube.step')) }
+
+	test('an IFC\'s worker does not load', async ({ page }) => {
+		await page.route(/thumbnail-worker-[\w-]+\.mjs/, (route) => route.fulfill({ status: 404, body: '' }))
+		const { errors } = await openViewer(page, server.url, { id: 9821, name: 'two-walls.ifc', body: fs.readFileSync(path.join(FIXTURES, 'two-walls.ifc')) })
+		expect((await modelOf(page)).map(({ element }) => element)).toEqual([26, 30, 41])
+		expect(errors).toEqual([])
+	})
 
 	test('its script does not load', async ({ page }) => {
 		await page.route(/cad-worker-[\w-]+\.mjs/, (route) => route.fulfill({ status: 404, body: '' }))

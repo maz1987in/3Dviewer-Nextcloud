@@ -5,6 +5,7 @@
  */
 import { generateFilePath } from '@nextcloud/router'
 import { logger } from '../utils/logger.js'
+import { openIfc } from './ifcReader.js'
 import { readOcct } from './occtReader.js'
 
 /** By engine: its worker, and what reads a job with it in this thread */
@@ -17,13 +18,19 @@ const ENGINES = {
 			return (job) => readOcct(occt, job)
 		},
 	},
+	ifc: {
+		// The thumbnail worker's script, which has web-ifc: its 3.6 MB of JavaScript in a
+		// worker of its own would be shipped a third time
+		startWorker: async () => (await import('../thumbnails/createThumbnailWorker.js')).createThumbnailWorker(),
+		openHere: openIfc,
+	},
 }
 
 /** @return {DOMException} What a cancelled read ends with */
 const abortError = () => new DOMException('Aborted', 'AbortError')
 
 /**
- * @param {'occt'} engine - What reads the file
+ * @param {'occt'|'ifc'} engine - What reads the file
  * @param {object} options - Options
  * @param {AbortSignal} [options.signal] - Cancel loading: ends the worker, however far it is
  * @param {boolean} [options.inline] - Read here rather than in a new worker

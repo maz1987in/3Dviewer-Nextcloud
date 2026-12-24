@@ -5,8 +5,10 @@
 import { createCadWorker } from '../../../src/cad/createCadWorker.js'
 import { withCadReader } from '../../../src/cad/readCad.js'
 import { getOcct } from '../../../src/loaders/occt-runtime.js'
+import { createThumbnailWorker } from '../../../src/thumbnails/createThumbnailWorker.js'
 
 jest.mock('../../../src/cad/createCadWorker.js', () => ({ createCadWorker: jest.fn() }))
+jest.mock('../../../src/thumbnails/createThumbnailWorker.js', () => ({ createThumbnailWorker: jest.fn() }))
 jest.mock('../../../src/loaders/occt-runtime.js', () => ({ getOcct: jest.fn() }))
 jest.mock('../../../src/utils/logger.js', () => ({
 	logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() },
@@ -60,6 +62,17 @@ test('one worker reads every job of a file, and is ended after the last', async 
 	expect(worker.posted).toHaveLength(3)
 	expect(worker.terminate).toHaveBeenCalled()
 	expect(getOcct).not.toHaveBeenCalled()
+})
+
+test('an IFC file is read by the thumbnail worker\'s script, which has web-ifc', async () => {
+	const worker = fakeWorker((message) => ({ result: message.open ? null : 'shapes' }))
+	createThumbnailWorker.mockReturnValue(worker)
+
+	await expect(withCadReader('ifc', {}, (read) => read({ bytes: JOB.bytes }))).resolves.toBe('shapes')
+
+	expect(worker.posted[0]).toEqual({ open: 'ifc', appWebRoot: expect.any(String) })
+	expect(worker.terminate).toHaveBeenCalled()
+	expect(createCadWorker).not.toHaveBeenCalled()
 })
 
 test('abort ends the worker in the middle of a file, and nothing is read on the page', async () => {
