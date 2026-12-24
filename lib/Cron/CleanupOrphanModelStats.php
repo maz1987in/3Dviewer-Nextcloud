@@ -6,6 +6,7 @@ namespace OCA\ThreeDViewer\Cron;
 
 use OCA\ThreeDViewer\Db\FileIndexMapper;
 use OCA\ThreeDViewer\Db\ModelStatMapper;
+use OCA\ThreeDViewer\Service\OrphanThumbnails;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\BackgroundJob\TimedJob;
 use Psr\Log\LoggerInterface;
@@ -16,7 +17,7 @@ use Psr\Log\LoggerInterface;
  * did not run through the file system hooks, or a row left by a failed cleanup.
  *
  * What else the app stores of such models goes in the same run: their entries in the users'
- * lists of models.
+ * lists of models, and their thumbnails.
  *
  * @psalm-suppress UnusedClass Registered via info.xml background-jobs at runtime.
  */
@@ -27,6 +28,7 @@ class CleanupOrphanModelStats extends TimedJob
         ITimeFactory $time,
         private readonly ModelStatMapper $mapper,
         private readonly FileIndexMapper $index,
+        private readonly OrphanThumbnails $thumbnails,
         private readonly LoggerInterface $logger,
     ) {
         parent::__construct($time);
@@ -38,6 +40,7 @@ class CleanupOrphanModelStats extends TimedJob
     {
         $this->clean('statistics', $this->mapper->deleteOrphans(...));
         $this->clean('list entries', $this->index->deleteOrphans(...));
+        $this->clean('thumbnails', $this->thumbnails->delete(...));
     }
 
     /**

@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace OCA\ThreeDViewer\Tests\Integration;
 
+use OCA\Files_Trashbin\Trash\ITrashManager;
 use OCA\ThreeDViewer\Cron\CleanupOrphanModelStats;
 use OCA\ThreeDViewer\Db\FileIndex;
 use OCA\ThreeDViewer\Db\FileIndexMapper;
+use OCA\ThreeDViewer\Service\ThumbnailService;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
 use OCP\IUser;
@@ -50,6 +52,14 @@ class OrphanCleanupTest extends TestCase
         (new \ReflectionMethod($job, 'run'))->invoke($job, null);
     }
 
+    private function emptyTheTrash(): void
+    {
+        $trash = Server::get(ITrashManager::class);
+        foreach ($trash->listTrashRoot($this->user) as $item) {
+            $trash->removeItem($item);
+        }
+    }
+
     /** @return list<string> */
     private function listed(string $userId): array
     {
@@ -90,5 +100,34 @@ class OrphanCleanupTest extends TestCase
         $this->runTheDailyJob();
 
         $this->assertSame(['here.stl'], $this->listed($this->user->getUID()));
+    }
+
+    public function testTheThumbnailsOfADeletedFolderGoOnceTheTrashIsEmptied(): void
+    {
+        $image = imagecreatetruecolor(32, 32);
+        $this->assertNotFalse($image);
+        ob_start();
+        imagepng($image);
+        $png = (string) ob_get_clean();
+        $thumbnails = Server::get(ThumbnailService::class);
+        $folder = $this->home->newFolder('library');
+        $deleted = $folder->newFile('deleted.stl', 'solid');
+        $kept = $this->home->newFile('kept.stl', 'solid');
+        $has = [];
+        foreach ([$deleted, $kept] as $file) {
+            $id = $file->getId();
+            $etag = $file->getEtag();
+            $thumbnails->store($id, $etag, $png);
+            $has[] = static fn (): bool => $thumbnails->has($id, $etag);
+        }
+        $folder->delete();
+
+        // From the trash the model can come back, with its thumbnail
+        $this->runTheDailyJob();
+        $this->assertSame([true, true], [$has[0](), $has[1]()]);
+
+        $this->emptyTheTrash();
+        $this->runTheDailyJob();
+        $this->assertSame([false, true], [$has[0](), $has[1]()]);
     }
 }

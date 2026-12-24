@@ -7,6 +7,7 @@ namespace OCA\ThreeDViewer\Tests\Unit\Cron;
 use OCA\ThreeDViewer\Cron\CleanupOrphanModelStats;
 use OCA\ThreeDViewer\Db\FileIndexMapper;
 use OCA\ThreeDViewer\Db\ModelStatMapper;
+use OCA\ThreeDViewer\Service\OrphanThumbnails;
 use OCP\AppFramework\Utility\ITimeFactory;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -18,6 +19,8 @@ class CleanupOrphanModelStatsTest extends TestCase
     private $stats;
     /** @var FileIndexMapper&MockObject */
     private $index;
+    /** @var OrphanThumbnails&MockObject */
+    private $thumbnails;
     /** @var LoggerInterface&MockObject */
     private $logger;
 
@@ -25,12 +28,13 @@ class CleanupOrphanModelStatsTest extends TestCase
     {
         $this->stats = $this->createMock(ModelStatMapper::class);
         $this->index = $this->createMock(FileIndexMapper::class);
+        $this->thumbnails = $this->createMock(OrphanThumbnails::class);
         $this->logger = $this->createMock(LoggerInterface::class);
     }
 
     private function job(): CleanupOrphanModelStats
     {
-        return new CleanupOrphanModelStats($this->createMock(ITimeFactory::class), $this->stats, $this->index, $this->logger);
+        return new CleanupOrphanModelStats($this->createMock(ITimeFactory::class), $this->stats, $this->index, $this->thumbnails, $this->logger);
     }
 
     private function runNow(): void
@@ -52,6 +56,7 @@ class CleanupOrphanModelStatsTest extends TestCase
     {
         $this->stats->method('deleteOrphans')->willThrowException(new \RuntimeException('database is locked'));
         $this->index->expects($this->once())->method('deleteOrphans')->willReturn(0);
+        $this->thumbnails->expects($this->once())->method('delete')->willReturn(0);
         $this->logger->expects($this->once())->method('error');
 
         $this->runNow();

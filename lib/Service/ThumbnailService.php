@@ -21,7 +21,7 @@ class ThumbnailService
 {
     public const MAX_BYTES = 1048576;
 
-    private const ROOT_FOLDER = 'thumbnails-v2';
+    public const ROOT_FOLDER = 'thumbnails-v2';
     private const MIN_SIDE = 16;
     private const MAX_SIDE = 1024;
 

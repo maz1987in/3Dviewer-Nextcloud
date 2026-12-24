@@ -1086,6 +1086,12 @@
       <code><![CDATA[(int) $file->getId()]]></code>
     </RedundantCastGivenDocblockType>
   </file>
+  <file src="lib/Service/OrphanThumbnails.php">
+    <MissingDependency>
+      <code><![CDATA[$this->rootFolder]]></code>
+      <code><![CDATA[private]]></code>
+    </MissingDependency>
+  </file>
   <file src="lib/Service/ResponseBuilder.php">
     <ArgumentTypeCoercion>
       <code><![CDATA[$code]]></code>
