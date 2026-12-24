@@ -10,6 +10,7 @@
 
 import { Entity } from 'dxf-viewer/src/DxfScene.js'
 import { ParseSpecialChars } from 'dxf-viewer/src/TextRenderer.js'
+import { DrawingTextRenderer } from './drawingText.js'
 import { LineTypeScene } from './lineTypes.js'
 import { alongSpline, throughFitPoints } from './splines.js'
 import { wideArea } from './widePolyline.js'
@@ -22,6 +23,17 @@ const SPLINE_EDGE = 4
  * The scene a DXF drawing is laid out in.
  */
 export class DrawingScene extends LineTypeScene {
+
+	/**
+	 * Called as the scene is built, once it has a text renderer and before that has any font.
+	 *
+	 * @param {object} dxf - The parsed file
+	 * @return {Promise<void>}
+	 */
+	_FetchFonts(dxf) {
+		this.textRenderer = new DrawingTextRenderer(this.textRenderer.fontFetchers, this.options.textOptions)
+		return super._FetchFonts(dxf)
+	}
 
 	/**
 	 * A block's attribute: dxf-viewer scales its height by its width factor, and gives it its
