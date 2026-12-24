@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace OCA\ThreeDViewer\Cron;
 
+use OCA\ThreeDViewer\Db\SlicerTempFolders;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\BackgroundJob\TimedJob;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
 use OCP\Files\Node;
 use OCP\Files\NotFoundException;
-use OCP\IUserManager;
 use OCP\Share\IManager as ShareManager;
 use OCP\Share\IShare;
 use Psr\Log\LoggerInterface;
@@ -19,7 +19,6 @@ class CleanupTempFiles extends TimedJob
 {
     private const TEMP_FOLDER = '.3dviewer_temp';
     private const MAX_TEMP_FILE_AGE = 86400; // 24 hours
-    private const PROGRESS_LOG_INTERVAL = 100; // Log progress every N users
 
     private int $totalFilesDeleted = 0;
     private int $totalSharesDeleted = 0;
@@ -29,7 +28,7 @@ class CleanupTempFiles extends TimedJob
     public function __construct(
         ITimeFactory $time,
         private IRootFolder $rootFolder,
-        private IUserManager $userManager,
+        private SlicerTempFolders $tempFolders,
         private ShareManager $shareManager,
         private LoggerInterface $logger
     ) {
@@ -48,24 +47,10 @@ class CleanupTempFiles extends TimedJob
         $this->totalUsersProcessed = 0;
         $this->totalErrors = 0;
 
-        // Iterate over all users
-        // note: searching all users might be slow on large instances,
-        // but it's the only way to access user-specific folders
-        $this->userManager->callForAllUsers(function ($user) {
-            $userId = $user->getUID();
+        foreach ($this->tempFolders->ownersOfFilesBefore(time() - self::MAX_TEMP_FILE_AGE) as $userId) {
             $this->cleanupUserTempFiles($userId);
             $this->totalUsersProcessed++;
-
-            // Log progress periodically for large instances
-            if ($this->totalUsersProcessed % self::PROGRESS_LOG_INTERVAL === 0) {
-                $this->logger->info('3D Viewer cleanup progress', [
-                    'users_processed' => $this->totalUsersProcessed,
-                    'files_deleted' => $this->totalFilesDeleted,
-                    'shares_deleted' => $this->totalSharesDeleted,
-                    'errors' => $this->totalErrors,
-                ]);
-            }
-        });
+        }
 
         $this->logger->info('Finished 3D Viewer temp file cleanup job', [
             'users_processed' => $this->totalUsersProcessed,

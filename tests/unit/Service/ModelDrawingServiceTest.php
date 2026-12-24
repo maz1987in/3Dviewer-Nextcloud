@@ -245,6 +245,58 @@ class ModelDrawingServiceTest extends TestCase
 
         $this->assertNull($this->service()->draw($file));
     }
+
+    /** Whether a model that wasn't drawn would not be at the next visit either */
+    private function settled(File $file): bool
+    {
+        $settled = true;
+        $this->assertNull($this->service()->draw($file, $settled));
+
+        return $settled;
+    }
+
+    public function testWhatIsWrongWithTheModelItselfStays(): void
+    {
+        $this->assertTrue($this->settled($this->file('part.stl', 'this is no model')));
+        // Past the beginning that is looked at first
+        $this->assertTrue($this->settled($this->file('part.obj', str_repeat("# a comment that goes on\n", 20000) . "curv 0 1 1 2\nvt\nend\n")));
+        $this->assertTrue($this->settled($this->file('part.3mf', 'this is no package')));
+    }
+
+    public function testWhatIsNotTheModelsDoingMayPass(): void
+    {
+        $library = $this->withLibrary(self::TEXTURED, "newmtl wood\nmap_Kd wood.png\n");
+        $this->assertFalse($this->settled($library), 'a texture that is not there yet');
+
+        $closed = $this->createMock(File::class);
+        $closed->method('getName')->willReturn('part.stl');
+        $closed->method('getSize')->willReturn(500);
+        $closed->method('fopen')->willReturn(false);
+        $this->assertFalse($this->settled($closed), 'a storage that does not open it');
+        $this->assertFalse($this->settled($this->file('part.stl', 'cut off', 500)), 'a storage that gives a part of it');
+
+        ini_set('memory_limit', (string) (memory_get_usage() + 80 * 1048576));
+        $this->assertFalse($this->settled($this->file('part.ply', 'ply', 20 * 1048576)), 'no memory for it now');
+    }
+
+    /** Its header names a chunk that takes more memory than is left */
+    public function testMemoryThatRunsShortWhileItIsReadMayPass(): void
+    {
+        $json = str_pad('{"asset":{"version":"2.0"}}', 1048576);
+        $glb = pack('VVV', 0x46546C67, 2, 20 + strlen($json)) . pack('VV', strlen($json), 0x4E4F534A) . $json;
+        $file = $this->file('part.glb', $glb);
+        ini_set('memory_limit', (string) (memory_get_usage() + 72 * 1048576));
+
+        $this->assertFalse($this->settled($file));
+    }
+
+    public function testADrawnModelIsNotSettled(): void
+    {
+        $settled = true;
+
+        $this->assertNotNull($this->service()->draw($this->file('part.obj', self::OBJ), $settled));
+        $this->assertFalse($settled);
+    }
 }
 
 /** Counts what is read of a stream. */

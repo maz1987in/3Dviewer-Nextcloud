@@ -1424,6 +1424,7 @@ An exported file is stored in the user's Nextcloud storage (`.3dviewer_temp/`) a
 | **File expiry** | 24 hours, checked on every access and upload | Files older than `MAX_TEMP_FILE_AGE` are deleted |
 | **Background cleanup** | Cron job every 6 hours | `CleanupTempFiles` deletes expired files + shares |
 | **Frontend cleanup** | Auto-delete one hour after a send, or two minutes after the next one; not once its link was copied | `src/utils/tempFiles.js` |
+| **No trash** | A deleted copy does not go to Deleted files | `SlicerTempTrashListener`, for `<time>_<name>` in `.3dviewer_temp` only |
 | **Unique filenames** | Timestamp prefix prevents collision | `time() . '_' . $filename` |
 | **Logging** | All operations logged with user, size, MIME, errors | Via `LoggerInterface` |
 
@@ -1443,7 +1444,7 @@ Delete (DELETE /api/slicer/temp/{fileId})
   → Authenticate → Verify file in temp folder → Delete shares → Delete file
 
 Cleanup (cron, every 6h)
-  → For each user → Scan .3dviewer_temp/ → Delete files > 24h old + their shares
+  → Find the users with a file > 24h old in .3dviewer_temp/ (file cache) → Delete those files + their shares
 ```
 
 ### CORS
@@ -2027,7 +2028,7 @@ The browser renders most models and uploads a PNG that the app's preview provide
 - One PNG per file version, shared by every reader, in the app data (`IAppData`), never in user files: `thumbnails-v2/<fileId>/<sha1(etag)>.png`.
 - The ETag identifies the version. The first thumbnail stored for a version is kept; a later upload for it gets 409.
 - An upload names the ETag of the version that was rendered. The server compares it with the file's current ETag and answers 412 (`stale`) when they differ, so a thumbnail of old bytes is never filed under a newer version. The storage key is always the server's ETag.
-- `ThumbnailInvalidationListener` deletes a file's folder on `NodeWrittenEvent` and `NodeDeletedEvent`, alongside Nextcloud clearing its own preview cache.
+- `ThumbnailInvalidationListener` deletes a file's folder on `NodeWrittenEvent` and `NodeDeletedEvent`, alongside Nextcloud clearing its own preview cache. A deleted folder or account sends no event for the models in it: `OrphanThumbnails` deletes those of files gone from `filecache`, up to 1,000 a day, in the daily `CleanupOrphanModelStats` job. A model in the trash keeps its thumbnail.
 - The `RemoveLegacyThumbnails` repair step removes the per-user store (`thumbnails/<userId>/`) that earlier versions used.
 - Accepted images: PNG, 16 to 1024 px per side, at most 1 MB (`ThumbnailService::MAX_BYTES`).
 
@@ -2046,6 +2047,8 @@ The shares are looked up once per folder, and only for formats that name files. 
 **Preview provider** (`ModelPreviewProvider`, registered with `SupportedFormats::getPreviewMimeRegex()`, which covers every thumbnail format's MIME type, including `application/x-step`, `application/x-fcstd` and `text/x-gcode`): `isAvailable()` is true when a thumbnail exists for the file's current ETag, or when the file is of a kind that may carry its own picture, and `getThumbnail()` returns it, scaled down to the requested size. For a file without a stored one, `EmbeddedThumbnailService` reads the picture a slicer or FreeCAD saved in it (`; thumbnail begin` comments in G-code, the thumbnail blocks of `.bgcode`, PNG entries of 3MF and FCStd), in PHP and without a browser, and stores it for that ETag. PNG is kept as it is and Prusa's QOI is converted by `QoiDecoder`; entries are read by `ZipEntryReader` with size limits, since the files come from users. Other files up to `ModelDrawingService::MAX_BYTES` may be drawn by the server (next paragraph). It does not depend on the session, so share recipients and public links get the same image. Files without one fall back to the MIME icon.
 
 **Drawn by the server** (`ModelDrawingService`, `lib/Service/Drawing/`): a reader for each format (`StlReader`, `ObjReader`, `PlyReader`, `GlbReader`, `ThreeMfReader`) turns the file into a `Mesh` of packed triangles with a `Surface`, and `MeshRenderer`, a small software rasteriser in PHP, draws it with the camera, lights and materials of `renderThumbnail.js`: keep the two alike. Most colours come out within a few levels of 255 of the browser's, and the tests in `tests/unit/Service/Drawing/` expect the colours the browser gives a cube in each format.
+
+Nextcloud keeps no record of a preview that wasn't there: it asks for it again at every visit to the folder, by everyone. So a model the server can't draw is noted beside its thumbnails (`<sha1(etag)>.none`, `ThumbnailService::noteRefusal()`) and not opened again for a day. Only when that would come out the same: the server is too slow for it (`Deadline::missed()`), or the model has something the readers don't know. A shortage of memory, a storage that doesn't answer, and an OBJ whose material library or textures aren't there yet are tried again at once. The note is no thumbnail: browsers still draw the model and store what they draw, which comes first.
 
 **An OBJ with materials.** The browser draws an OBJ's materials with the app's own MTL parser (`parseMtlManually` in `src/loaders/types/obj.js`): three's `MTLLoader` makes its materials only when asked for one, so the loader never finds any and always falls back. `MtlReader` reads a library as that parser does. Each material is a double-sided Phong one, and `Kd` and `Ks` are linear colours as written (`mtlColor`). `Ns` is the shininess, 30 when it is 0, and numbers are read as `parseFloat` reads them. `ObjReader` then puts each face in its material as three's `OBJLoader` does:
 - faces before an object's first `usemtl` are in that material;
@@ -2176,8 +2179,10 @@ The integrated File Browser allows users to navigate and manage 3D models direct
 **Architecture:**
 - **Frontend**: `FileBrowser.vue` serves as the main container, managing state for current path, filter mode (folder, type, date), and selection.
 - **Backend**: `FileController` provides specialized endpoints:
-  - `GET /api/files/list`: Returns files and folders for a specific path or filter.
+  - `GET /api/files/list`: Returns files and folders for a specific path or filter. `sort=folders` answers the tree of folders alone; with `home=1`, `{folders, files}`, where `files` are the models that lie in the home folder itself and so in none of the folders.
   - `GET /api/files/find`: Searches for files based on criteria.
+  - `POST /api/files/index`: Re-indexes the user's files. With `onlyChanges=true` it looks only where something changed, and answers `changed`: whether the list is another now.
+- **Keeping the index right** (`FileIndexService`): the user's own changes are followed as they are made, by file events. What others change (a colleague in a shared folder, a new share, a public upload, `occ files:scan`) sends no event of the user's, so the browser asks for a refresh (`refreshUser`) once its list is on screen, at most every five minutes, and reads the list again only if it changed (`FileNavigation.refresh`, `utils/browserPlace.js`). `FileIndexMarks` keeps a mark of the home and of each folder in it (up to 200), made of their ETags, which Nextcloud changes with anything in them, shares and external storages included. An unchanged home costs one look-up; otherwise only the changed folders of the home are looked in. Files put on an external storage from outside show once Nextcloud itself has seen them. A folder whose size in the file cache is negative has been seen only in part, and its ETag needn't change with the rest: it gets no mark and is looked in each time. A re-index and a refresh leave what was listed in place while they run and take out at the end what they found gone (`IndexPass`): a model has one entry, so one that is gone from its folder is first looked for, by its id, in the folders that weren't looked in; what is in a folder that can't be read stays.
 - **Navigation**: Implements a breadcrumb-based navigation system similar to Nextcloud Files.
 - **Filtering**:
   - **Folders**: Hierarchical navigation.
@@ -2466,7 +2471,7 @@ The entry takes the legacy path when `OCA.Files.Sidebar` has `registerTab` and `
 - `GET /api/stats/{fileId}` (`ModelStatsController::show`): for anyone who can read the model, `{ fileId, name, size, etag, canEdit, stats, companions, settings: {unit, up}, notes: {count, open, firstId} }`. `stats` is null when this version has none.
 - `POST /api/stats/{fileId}` with `{ etag, stats }` (`store`): stored by someone who can edit the file, like a thumbnail (`NoteAccess::forUser(...)->canEdit`), because what is stored is shown to everyone who can open that version. 201 stored, 403 for someone who can only read (nothing is stored), 409 exists, 412 when the ETag is not the file's current one, 400 for what `ModelStatsService::normalize` does not accept, 413 over 8 KB, 404 for a file the user cannot read or a file that is not a model (the same answer for each). Rate limited to 120 requests a minute per user; the request token is required.
 - What is stored is never the request: `normalize` accepts exactly the fields it names (`v`, `kind`, `size`, `unit`, `up`, the counts, `area`, `volume`, `watertight`, `layers`, `printSeconds`), type by type and within bounds (lengths up to 1e12, counts up to 1e12, a unit between 1e-6 and 1e9 mm), rejects any other key, and rebuilds the array; the stored JSON is checked again on read. Even an editor cannot store an absurd value or a large payload: every number is finite, non-negative and bounded, the first write for a version is kept, and the numbers are only ever drawn as numbers (`Intl.NumberFormat`), never as markup.
-- Cleanup: `ModelStatsInvalidationListener` drops the row on `NodeWrittenEvent` and `NodeDeletedEvent` of a model file, `CleanupOrphanModelStats` (daily) drops rows whose file is gone from `filecache`, as `CleanupOrphanFileSettings` does.
+- Cleanup: `ModelStatsInvalidationListener` drops the row on `NodeWrittenEvent` and `NodeDeletedEvent` of a model file, `CleanupOrphanModelStats` (daily) drops rows whose file is gone from `filecache`, as `CleanupOrphanFileSettings` does. The same job takes such files out of the users' lists of models and deletes their thumbnails; `UserDeletedListener` deletes the list of a deleted account.
 - `GET /api/thumbnails/status` gained `hasStats`, one query for all of up to 200 files (`ModelStatMapper::findEtags`).
 
 **Tests.** `tests/unit/stats/*` (extraction, wording, the tab's states, the measuring limits, the entry for both sidebars, the registry), `tests/unit/Service/ModelStatsServiceTest.php` and `tests/unit/Controller/ModelStatsControllerTest.php` (validation, permissions, versions), `tests/integration/ModelStatsStoreTest.php` (the database, version keying, listener, orphan cleanup; SQLite, MySQL and PostgreSQL in CI), `tests/http/ModelStatsHttpTest.php` (real middleware: a stranger gets 404, a read-only recipient is refused and an editing one may store, the request token, WebDAV writes and deletes drop the row), `tests/playwright/thumbnail-worker.spec.ts` (every format is measured in a real worker), `tests/e2e-nextcloud/files-sidebar.spec.ts` (the tab in a real Files app).

@@ -127,6 +127,11 @@ if (!class_exists('OCA\\Files\\Event\\LoadSidebar')) {
     require_once __DIR__ . '/stubs/Files_Event_LoadSidebar.php';
 }
 
+// The trash's event, for the same reason: `files_trashbin` is a shipped app too.
+if (!class_exists('OCA\\Files_Trashbin\\Events\\MoveToTrashEvent')) {
+    require_once __DIR__ . '/stubs/Files_Trashbin_MoveToTrashEvent.php';
+}
+
 // AddContentSecurityPolicyEvent is public API whose constructor takes a private server
 // class. Without this stub the event cannot be built outside a full server, and the CSP
 // listener would go untested.

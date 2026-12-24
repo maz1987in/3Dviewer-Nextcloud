@@ -1,0 +1,72 @@
+/**
+ * The app's own file browser, over a server that answers for the index: what lies in the
+ * home folder itself is shown beside the folders, and what others change while the browser
+ * is open shows without a reload, at the place the person is at.
+ */
+import { test, expect, type Page } from '@playwright/test'
+import { startServer, openViewer, stlCube } from './helpers/viewerServer'
+
+let server: Awaited<ReturnType<typeof startServer>>
+
+test.beforeAll(async () => {
+	server = await startServer()
+})
+
+test.afterAll(async () => {
+	await server.close()
+})
+
+const file = (id: number, path: string) => ({
+	id,
+	name: path.split('/').at(-1),
+	path,
+	folder_path: path.split('/').slice(0, -1).join('/'),
+	extension: 'stl',
+	size: 20480,
+	mtime: 1760000000,
+})
+
+/**
+ * Open the browser's By Folders view, over an index with these models of the team's folder.
+ * @param page - the page
+ * @param team - names of the models in the shared folder, read at each request
+ */
+async function browse(page: Page, team: () => string[]) {
+	const tree = () => [{ type: 'folder', name: 'team', path: 'team', children: [], files: team().map((name, i) => file(20 + i, `team/${name}`)) }]
+	let refreshed = () => {}
+	const refresh = new Promise<void>((resolve) => { refreshed = resolve })
+	await page.route('**/apps/threedviewer/api/files/list*', (route) => {
+		const folder = new URL(route.request().url()).searchParams.get('folder')
+		return route.fulfill({ json: folder ? { files: tree()[0].files, folders: [] } : { folders: tree(), files: [file(10, 'bracket.stl'), file(11, 'housing.stl')] } })
+	})
+	await page.route('**/apps/threedviewer/api/files/index', async (route) => {
+		await refresh
+		await route.fulfill({ json: { status: 'success', changed: true } })
+	})
+	await page.route('**/apps/threedviewer/settings', (route) => route.fulfill({ json: { settings: {} } }))
+	await openViewer(page, server.url, { id: 7101, name: 'cube.stl', body: stlCube(10) }, { user: 'alice', openPanel: false })
+	await page.getByText('By Folders', { exact: true }).click()
+	return refreshed
+}
+
+test('By Folders shows the models of the home folder beside its folders', async ({ page }) => {
+	await browse(page, () => ['gear.stl'])
+
+	await expect(page.locator('.folder-name')).toHaveText(['team'])
+	await expect(page.locator('.file-card .file-name')).toHaveText(['bracket.stl', 'housing.stl'])
+	await page.getByRole('searchbox').fill('brack')
+	await expect(page.locator('.file-name')).toHaveText(['bracket.stl'])
+})
+
+test('a model a colleague adds shows in the open folder', async ({ page }) => {
+	let team = ['gear.stl']
+	const refreshed = await browse(page, () => team)
+	await page.locator('.folder-card', { hasText: 'team' }).click()
+	await expect(page.locator('.file-name')).toHaveText(['gear.stl'])
+
+	team = ['axle.stl', 'gear.stl']
+	refreshed()
+
+	await expect(page.locator('.file-name')).toHaveText(['axle.stl', 'gear.stl'])
+	await expect(page.locator('.file-browser-header h2')).toHaveText('team')
+})

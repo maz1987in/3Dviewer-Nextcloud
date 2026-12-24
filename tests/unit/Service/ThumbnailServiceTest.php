@@ -24,6 +24,9 @@ class ThumbnailServiceTest extends TestCase
      */
     private array $tree = [];
 
+    /** @var array<string, int> When files were written, by folder and name; now for the others */
+    private array $written = [];
+
     private ThumbnailService $service;
 
     /** When set, creating a folder loses a race: the other request creates it first, then ours throws. */
@@ -181,6 +184,31 @@ class ThumbnailServiceTest extends TestCase
         $this->assertSame([sha1($etag) . '.png'], array_keys($this->tree['thumbnails-v2']['7']));
     }
 
+    public function testARefusalIsRememberedForItsVersionAndIsNoThumbnail(): void
+    {
+        $this->assertFalse($this->service->isRefused(7, '"abc"'));
+
+        $this->service->noteRefusal(7, '"abc"');
+
+        $this->assertTrue($this->service->isRefused(7, '"abc"'));
+        $this->assertFalse($this->service->isRefused(7, '"def"'));
+        // The browser is still asked to draw it, and what it draws is shown
+        $this->assertFalse($this->service->has(7, '"abc"'));
+        $this->assertSame(ThumbnailStoreResult::Stored, $this->service->store(7, '"abc"', $this->fixture('64x64.png')));
+        $this->assertSame($this->fixture('64x64.png'), $this->service->get(7, '"abc"'));
+    }
+
+    public function testARefusalIsForgottenAfterADayAndCanBeNotedAgain(): void
+    {
+        $this->service->noteRefusal(7, '"abc"');
+        $this->written['7/' . sha1('"abc"') . '.none'] = time() - 86401;
+
+        $this->assertFalse($this->service->isRefused(7, '"abc"'));
+
+        $this->service->noteRefusal(7, '"abc"');
+        $this->assertTrue($this->service->isRefused(7, '"abc"'));
+    }
+
     private static function fixture(string $name): string
     {
         $bytes = file_get_contents(__DIR__ . '/../../fixtures/thumbnails/' . $name);
@@ -274,7 +302,9 @@ class ThumbnailServiceTest extends TestCase
         $file->method('getContent')->willReturnCallback(fn (): string => $this->tree[$top][$child][$name]);
         $file->method('putContent')->willReturnCallback(function ($data) use ($top, $child, $name): void {
             $this->tree[$top][$child][$name] = (string) $data;
+            unset($this->written[$child . '/' . $name]);
         });
+        $file->method('getMTime')->willReturnCallback(fn (): int => $this->written[$child . '/' . $name] ?? time());
 
         return $file;
     }

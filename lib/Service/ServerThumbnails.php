@@ -29,11 +29,13 @@ class ServerThumbnails
     }
 
     /**
+     * @param bool $settled Set to whether one that wasn't made wouldn't be the next time either
+     *   (ModelDrawingService::draw())
      * @return ?string A PNG that ThumbnailService accepts, or null when the browser has to make it
      * @throws \Throwable If the storage can't be read
      */
-    public function make(File $file): ?string
+    public function make(File $file, bool &$settled = false): ?string
     {
-        return $this->embedded->extract($file) ?? $this->drawing->draw($file);
+        return $this->embedded->extract($file) ?? $this->drawing->draw($file, $settled);
     }
 }

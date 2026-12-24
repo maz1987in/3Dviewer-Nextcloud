@@ -317,10 +317,14 @@ class FileController extends BaseController
 
     /**
      * Trigger indexing of all 3D files for the current user.
+     *
+     * @param bool $onlyChanges Look only where something changed since the last time, as the
+     *                          browser asks for when it opens; `changed` says whether the
+     *                          list is another now
      */
     #[NoAdminRequired]
     #[FrontpageRoute(verb: 'POST', url: '/api/files/index')]
-    public function indexFiles(): JSONResponse
+    public function indexFiles(bool $onlyChanges = false): JSONResponse
     {
         try {
             $user = $this->userSession->getUser();
@@ -329,6 +333,13 @@ class FileController extends BaseController
             }
 
             $userId = $user->getUID();
+            if ($onlyChanges) {
+                return new JSONResponse([
+                    'status' => 'success',
+                    'changed' => $this->fileIndexService->refreshUser($userId),
+                ]);
+            }
+
             $this->logger->info('Starting file indexing', ['user_id' => $userId]);
 
             $this->fileIndexService->reindexUser($userId);
@@ -437,6 +448,15 @@ class FileController extends BaseController
 
             // Build hierarchical structure based on sort mode
             $response = $this->buildHierarchicalResponse($files, $sort, $userId, $favoriteFileIds);
+
+            // The tree has folders only, and the models of the home itself are in none of
+            // them. Asked for by the app's browser: without it, the answer is the list alone.
+            if ($sort === 'folders' && filter_var($this->request->getParam('home'), FILTER_VALIDATE_BOOLEAN)) {
+                return new JSONResponse([
+                    'folders' => $response,
+                    'files' => $this->homeFiles($files, $favoriteFileIds),
+                ]);
+            }
 
             return new JSONResponse($response);
         } catch (\Throwable $e) {
@@ -620,8 +640,8 @@ class FileController extends BaseController
         // First, add all folders that contain files
         foreach ($files as $file) {
             $folderPath = $file->getFolderPath();
-            if (empty($folderPath)) {
-                // Root level files - we don't show root as a folder
+            if ($folderPath === '') {
+                // Root level files - we don't show root as a folder (see homeFiles)
                 continue;
             } else {
                 // Build the folder path structure
@@ -630,7 +650,7 @@ class FileController extends BaseController
                 $currentPath = '';
 
                 foreach ($pathParts as $part) {
-                    if (empty($part)) {
+                    if ($part === '') {
                         continue;
                     }
                     $currentPath = $currentPath === '' ? $part : $currentPath . '/' . $part;
@@ -657,7 +677,7 @@ class FileController extends BaseController
             }
 
             $folderPath = $file->getFolderPath();
-            if (empty($folderPath)) {
+            if ($folderPath === '') {
                 // Root level files - skip (we don't show root as a folder)
                 continue;
             } else {
@@ -676,11 +696,28 @@ class FileController extends BaseController
     }
 
     /**
+     * The models of the home itself, which the folder tree leaves out.
+     *
+     * @param \OCA\ThreeDViewer\Db\FileIndex[] $files
+     */
+    private function homeFiles(array $files, array $favoriteFileIds): array
+    {
+        $home = [];
+        foreach ($files as $file) {
+            if ($file->getFolderPath() === '' && $this->modelFileSupport->isModel($file->getExtension())) {
+                $home[] = $this->formatFileIndex($file, $favoriteFileIds);
+            }
+        }
+
+        return $home;
+    }
+
+    /**
      * Add file to folder in tree.
      */
     private function addFileToFolder(array &$tree, string $folderPath, array $file): void
     {
-        if (empty($folderPath)) {
+        if ($folderPath === '') {
             // Root files - we don't add them to tree anymore
             return;
         }
@@ -691,7 +728,7 @@ class FileController extends BaseController
         $index = 0;
 
         foreach ($pathParts as $part) {
-            if (empty($part)) {
+            if ($part === '') {
                 $index++;
                 continue;
             }

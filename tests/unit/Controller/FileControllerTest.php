@@ -430,4 +430,112 @@ class FileControllerTest extends TestCase
         sort($names);
         $this->assertSame($names, $shown);
     }
+
+    private static function indexed(int $id, string $folder, string $name): \OCA\ThreeDViewer\Db\FileIndex
+    {
+        $file = new \OCA\ThreeDViewer\Db\FileIndex();
+        $file->setFileId($id);
+        $file->setName($name);
+        $file->setPath($folder === '' ? $name : $folder . '/' . $name);
+        $file->setFolderPath($folder);
+        $file->setExtension(pathinfo($name, PATHINFO_EXTENSION));
+        $file->setMtime(1700000000);
+        $file->setSize(10);
+        $file->setYear(2023);
+        $file->setMonth(11);
+
+        return $file;
+    }
+
+    /** @param array<string, string> $params */
+    private function listing(array $params, \OCA\ThreeDViewer\Db\FileIndex ...$more): mixed
+    {
+        $this->request->method('getParam')->willReturnCallback(static fn (string $key, mixed $default = null): mixed => $params[$key] ?? $default);
+        $this->fileIndexMapper->method('getFilesByUser')->willReturn([
+            self::indexed(1, '', 'home.stl'),
+            self::indexed(2, 'parts', 'gear.stl'),
+            self::indexed(3, '', 'home.png'),
+            ...$more,
+        ]);
+
+        return (new FileController(
+            'threedviewer',
+            $this->request,
+            $this->rootFolder,
+            $this->userSession,
+            $this->fileIndexMapper,
+            $this->fileIndexService,
+            $this->createMock(ITagManager::class),
+            new ModelFileSupport(),
+            $this->responseBuilder,
+            $this->logger,
+            $this->cacheFactory,
+            new PathLocator(),
+            new ModelDependencyResolver(new PathLocator()),
+        ))->listFiles()->getData();
+    }
+
+    /** They are in no folder's card, so the folder view showed them nowhere. */
+    public function testTheFolderViewHasTheModelsOfTheHomeItself(): void
+    {
+        $data = $this->listing(['sort' => 'folders', 'home' => '1']);
+
+        $this->assertSame(['parts'], array_column($data['folders'], 'path'));
+        $this->assertSame(['home.stl'], array_column($data['files'], 'name'));
+        $this->assertSame('', $data['files'][0]['folder_path']);
+    }
+
+    /** PHP takes the name for nothing at all. */
+    public function testAFolderNamedZeroIsInTheTree(): void
+    {
+        $folders = $this->listing(['sort' => 'folders'], self::indexed(4, '0', 'zero.stl'), self::indexed(5, '0/0', 'deep.stl'));
+
+        $this->assertSame(['parts', '0'], array_column($folders, 'path'));
+        $this->assertSame(['zero.stl'], array_column($folders[1]['files'], 'name'));
+        $this->assertSame(['0/0'], array_column($folders[1]['children'], 'path'));
+        $this->assertSame(['deep.stl'], array_column($folders[1]['children'][0]['files'], 'name'));
+    }
+
+    /** What other clients read since the first version */
+    public function testTheFolderTreeAloneIsStillAList(): void
+    {
+        $this->assertSame(['parts'], array_column($this->listing(['sort' => 'folders']), 'path'));
+    }
+
+    private function indexing(): FileController
+    {
+        return new FileController(
+            'threedviewer',
+            $this->request,
+            $this->rootFolder,
+            $this->userSession,
+            $this->fileIndexMapper,
+            $this->fileIndexService,
+            $this->createMock(ITagManager::class),
+            $this->modelFileSupport,
+            $this->responseBuilder,
+            $this->logger,
+            $this->cacheFactory,
+            new PathLocator(),
+            new ModelDependencyResolver(new PathLocator()),
+        );
+    }
+
+    /** The browser asks for this as it opens, and reads its list again only when it is another. */
+    public function testARefreshLooksForChangesOnlyAndSaysWhetherThereWereAny(): void
+    {
+        $this->fileIndexService->expects($this->never())->method('reindexUser');
+        $this->fileIndexService->expects($this->exactly(2))->method('refreshUser')->with('testuser')->willReturnOnConsecutiveCalls(true, false);
+
+        $this->assertTrue($this->indexing()->indexFiles(true)->getData()['changed']);
+        $this->assertFalse($this->indexing()->indexFiles(true)->getData()['changed']);
+    }
+
+    public function testAskedForIndexingLooksEverywhere(): void
+    {
+        $this->fileIndexService->expects($this->once())->method('reindexUser')->with('testuser');
+        $this->fileIndexService->expects($this->never())->method('refreshUser');
+
+        $this->assertSame('success', $this->indexing()->indexFiles()->getData()['status']);
+    }
 }

@@ -148,15 +148,27 @@ class ModelPreviewProvider implements IProviderV2
 
     /**
      * The picture the file carries, or one drawn here, kept as its thumbnail from now on.
+     *
+     * Nextcloud asks for a preview that wasn't there again at every visit to the folder, so
+     * a model that can't be drawn is not read again for a day.
      */
     private function make(File $file, int $fileId, string $etag): ?string
     {
-        $png = $this->serverThumbnails->make($file);
-        if ($png === null) {
+        if ($this->thumbnailService->isRefused($fileId, $etag)) {
             return null;
         }
 
+        $settled = false;
+        $png = $this->serverThumbnails->make($file, $settled);
+
         try {
+            if ($png === null) {
+                if ($settled) {
+                    $this->thumbnailService->noteRefusal($fileId, $etag);
+                }
+
+                return null;
+            }
             $stored = $this->thumbnailService->store($fileId, $etag, $png);
         } catch (\Throwable $e) {
             // Shown all the same; it is made again next time

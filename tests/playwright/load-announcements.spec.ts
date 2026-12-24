@@ -114,7 +114,7 @@ test('another file opens after a first one that did not', async ({ page }) => {
 })
 
 test('the viewer with no file open shows its scene without saying a model was loaded', async ({ page }) => {
-	await page.route('**/apps/threedviewer/api/files/list*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '[{"name":"Models","path":"Models","files":[],"children":[]}]' }))
+	await page.route('**/apps/threedviewer/api/files/list*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"folders":[{"name":"Models","path":"Models","files":[],"children":[]}],"files":[]}' }))
 	await openViewer(page, server.url, { id: 7984, name: 'cube.stl', body: stlCube(10) }, { user: 'alice', openPanel: false })
 	const go = (name: string) => page.locator('.app-navigation').getByRole('link', { name, exact: true }).click()
 	await go('By Folders')

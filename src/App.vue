@@ -22,6 +22,7 @@
 			@navigate-date="onNavigateDate"
 			@navigate-viewer="onNavigateViewer"
 			@navigate-all="onNavigateAll"
+			@list-refreshed="onListRefreshed"
 			@open-sample="onRequestSample" />
 		<NcAppContent>
 			<!-- File Browser View -->
@@ -327,6 +328,7 @@ import axios from '@nextcloud/axios'
 import { generateUrl } from '@nextcloud/router'
 import { VIEWER_CONFIG, SLICER_SETTINGS, usableSettings } from './config/viewer-config.js'
 import { applyCacheConfig } from './utils/dependencyCache.js'
+import { refreshPlace } from './utils/browserPlace.js'
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import { getCurrentUser } from '@nextcloud/auth'
 import { isPublicShare } from './composables/usePublicShare.js'
@@ -1636,8 +1638,8 @@ export default {
 				this.browserTypes = null
 				this.browserDates = null
 			} else {
-				// Show folders/types/dates structure, not files
-				this.browserFiles = []
+				// Show folders/types/dates structure, and the files in no folder: the home's own
+				this.browserFiles = Array.isArray(data.files) ? data.files : []
 				// If folders/types/dates are not provided OR this is from a breadcrumb click,
 				// trigger FileNavigation to reload
 				// This happens when navigating from breadcrumb click in FileBrowser
@@ -1656,6 +1658,27 @@ export default {
 				}
 			}
 			this.saveBrowserStateSnapshot()
+		},
+		// The server found changes others made: the same place, with what is in it now. While
+		// a model is open, only what going back to the browser will show
+		onListRefreshed(list) {
+			if (this.lastSortState?.sort !== list.sort) {
+				return
+			}
+			const place = refreshPlace(this.lastSortState, list)
+			this.lastSortState = place
+			if (this.showFileBrowser && this.browserSort === list.sort) {
+				this.browserPath = place.browserPath
+				this.browserType = place.browserType
+				// Left alone where it stays: the browser clears its search for another one
+				if (!place.browserDate) {
+					this.browserDate = null
+				}
+				this.browserFolders = place.browserFolders
+				this.browserFiles = place.browserFiles
+				this.browserTypes = place.browserTypes
+				this.browserDates = place.browserDates
+			}
 		},
 		saveBrowserStateSnapshot() {
 			if (!this.showFileBrowser || !this.browserSort) {

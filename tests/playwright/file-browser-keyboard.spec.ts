@@ -30,7 +30,7 @@ async function openApp(page: Page, view: 'grid' | 'list') {
 			return route.fulfill(json({ files: [BRACKET, GEAR], folders: [PRINT] }))
 		}
 		return route.fulfill(json({
-			folders: [{ name: 'Models', path: 'Models', files: [BRACKET, GEAR], children: [PRINT] }],
+			folders: { folders: [{ name: 'Models', path: 'Models', files: [BRACKET, GEAR], children: [PRINT] }], files: [] },
 			type: [{ type: 'type', name: 'STL', extension: 'stl', files: [BRACKET, GEAR, PART] }],
 			date: [{ type: 'year', name: '2026', year: 2026, months: [{ type: 'month', name: 'December 2026', year: 2026, month: 12, files: [BRACKET, GEAR, PART] }] }],
 			favorites: { type: 'list', files: [GEAR] },

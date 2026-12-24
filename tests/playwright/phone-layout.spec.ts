@@ -407,7 +407,7 @@ test.describe('the top bar', () => {
 test.describe('the navigation', () => {
 	const navigation = (page: Page) => page.locator('.app-navigation')
 	const files = (page: Page) => page.route('**/apps/threedviewer/api/files/list*', (route) => route.fulfill({
-		status: 200, contentType: 'application/json', body: JSON.stringify([{ name: 'Models', path: '/Models', count: 1, files: [], children: [] }]),
+		status: 200, contentType: 'application/json', body: JSON.stringify({ folders: [{ name: 'Models', path: '/Models', count: 1, files: [], children: [] }], files: [] }),
 	}))
 
 	test('closes on a phone once a list is chosen', async ({ page }) => {

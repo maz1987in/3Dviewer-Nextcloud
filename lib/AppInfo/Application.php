@@ -16,7 +16,9 @@ use OCA\ThreeDViewer\Listener\LoadViewerListener;
 use OCA\ThreeDViewer\Listener\ModelStatsInvalidationListener;
 use OCA\ThreeDViewer\Listener\ReferenceInvalidationListener;
 use OCA\ThreeDViewer\Listener\RenderReferenceListener;
+use OCA\ThreeDViewer\Listener\SlicerTempTrashListener;
 use OCA\ThreeDViewer\Listener\ThumbnailInvalidationListener;
+use OCA\ThreeDViewer\Listener\UserDeletedListener;
 use OCA\ThreeDViewer\Listener\ViewerInitListener;
 use OCA\ThreeDViewer\Notification\Notifier;
 use OCA\ThreeDViewer\Preview\ModelPreviewProvider;
@@ -39,6 +41,7 @@ use OCP\Files\Events\Node\NodeWrittenEvent;
 use OCP\IL10N;
 use OCP\IURLGenerator;
 use OCP\Security\CSP\AddContentSecurityPolicyEvent;
+use OCP\User\Events\UserDeletedEvent;
 
 class Application extends App implements IBootstrap
 {
@@ -101,6 +104,12 @@ class Application extends App implements IBootstrap
         $context->registerEventListener(NodeCopiedEvent::class, FileIndexListener::class);
         // By name: the trash is an app of its own, which can be turned off
         $context->registerEventListener('OCA\\Files_Trashbin\\Events\\NodeRestoredEvent', FileIndexListener::class);
+
+        // Deleting an account sends no event for its files, whose names the index has
+        $context->registerEventListener(UserDeletedEvent::class, UserDeletedListener::class);
+
+        // The copies made for a slicer are deleted for good, not into the user's trash
+        $context->registerEventListener('OCA\\Files_Trashbin\\Events\\MoveToTrashEvent', SlicerTempTrashListener::class);
 
         // Thumbnails are stored per file version; drop them when the file changes or goes
         $context->registerEventListener(NodeWrittenEvent::class, ThumbnailInvalidationListener::class);

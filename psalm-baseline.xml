@@ -1086,6 +1086,12 @@
       <code><![CDATA[(int) $file->getId()]]></code>
     </RedundantCastGivenDocblockType>
   </file>
+  <file src="lib/Service/OrphanThumbnails.php">
+    <MissingDependency>
+      <code><![CDATA[$this->rootFolder]]></code>
+      <code><![CDATA[private]]></code>
+    </MissingDependency>
+  </file>
   <file src="lib/Service/ResponseBuilder.php">
     <ArgumentTypeCoercion>
       <code><![CDATA[$code]]></code>
@@ -1283,6 +1289,14 @@
       <code><![CDATA[FileIndexFollowsMovesTest]]></code>
     </UnusedClass>
   </file>
+  <file src="tests/integration/FileIndexRefreshTest.php">
+    <UndefinedClass>
+      <code><![CDATA[TestCase]]></code>
+    </UndefinedClass>
+    <UnusedClass>
+      <code><![CDATA[FileIndexRefreshTest]]></code>
+    </UnusedClass>
+  </file>
   <file src="tests/integration/FileIndexSkipsHiddenTest.php">
     <UndefinedClass>
       <code><![CDATA[TestCase]]></code>
@@ -1363,6 +1377,14 @@
       <code><![CDATA[NoteReplyMapperTest]]></code>
     </UnusedClass>
   </file>
+  <file src="tests/integration/OrphanCleanupTest.php">
+    <UndefinedClass>
+      <code><![CDATA[TestCase]]></code>
+    </UndefinedClass>
+    <UnusedClass>
+      <code><![CDATA[OrphanCleanupTest]]></code>
+    </UnusedClass>
+  </file>
   <file src="tests/integration/ServerEnvironmentTest.php">
     <UndefinedClass>
       <code><![CDATA[TestCase]]></code>
@@ -1377,6 +1399,22 @@
     </UndefinedClass>
     <UnusedClass>
       <code><![CDATA[SharedFolderLookupTest]]></code>
+    </UnusedClass>
+  </file>
+  <file src="tests/integration/SlicerTempFilesTest.php">
+    <UndefinedClass>
+      <code><![CDATA[TestCase]]></code>
+    </UndefinedClass>
+    <UnusedClass>
+      <code><![CDATA[SlicerTempFilesTest]]></code>
+    </UnusedClass>
+  </file>
+  <file src="tests/integration/ThumbnailRefusalTest.php">
+    <UndefinedClass>
+      <code><![CDATA[TestCase]]></code>
+    </UndefinedClass>
+    <UnusedClass>
+      <code><![CDATA[ThumbnailRefusalTest]]></code>
     </UnusedClass>
   </file>
   <file src="tests/integration/ThumbnailStatusQueriesTest.php">
@@ -1395,6 +1433,12 @@
   <file src="tests/stubs/Files_Sharing_BeforeTemplateRenderedEvent.php">
     <PossiblyUnusedMethod>
       <code><![CDATA[__construct]]></code>
+    </PossiblyUnusedMethod>
+  </file>
+  <file src="tests/stubs/Files_Trashbin_MoveToTrashEvent.php">
+    <PossiblyUnusedMethod>
+      <code><![CDATA[__construct]]></code>
+      <code><![CDATA[shouldMoveToTrashBin]]></code>
     </PossiblyUnusedMethod>
   </file>
   <file src="tests/unit/Activity/NoteActivityPublisherTest.php">
@@ -1661,12 +1705,28 @@
       <code><![CDATA[RenderReferenceListenerTest]]></code>
     </UnusedClass>
   </file>
+  <file src="tests/unit/Listener/SlicerTempTrashListenerTest.php">
+    <UndefinedClass>
+      <code><![CDATA[TestCase]]></code>
+    </UndefinedClass>
+    <UnusedClass>
+      <code><![CDATA[SlicerTempTrashListenerTest]]></code>
+    </UnusedClass>
+  </file>
   <file src="tests/unit/Listener/ThumbnailInvalidationListenerTest.php">
     <UndefinedClass>
       <code><![CDATA[TestCase]]></code>
     </UndefinedClass>
     <UnusedClass>
       <code><![CDATA[ThumbnailInvalidationListenerTest]]></code>
+    </UnusedClass>
+  </file>
+  <file src="tests/unit/Listener/UserDeletedListenerTest.php">
+    <UndefinedClass>
+      <code><![CDATA[TestCase]]></code>
+    </UndefinedClass>
+    <UnusedClass>
+      <code><![CDATA[UserDeletedListenerTest]]></code>
     </UnusedClass>
   </file>
   <file src="tests/unit/Listener/ViewerInitListenerTest.php">
@@ -1814,6 +1874,14 @@
       <code><![CDATA[AlignmentServiceTest]]></code>
     </UnusedClass>
   </file>
+  <file src="tests/unit/Service/Drawing/DeadlineTest.php">
+    <UndefinedClass>
+      <code><![CDATA[TestCase]]></code>
+    </UndefinedClass>
+    <UnusedClass>
+      <code><![CDATA[DeadlineTest]]></code>
+    </UnusedClass>
+  </file>
   <file src="tests/unit/Service/Drawing/DrawingTestCase.php">
     <PossiblyUnusedMethod>
       <code><![CDATA[assertColor]]></code>
@@ -1946,6 +2014,14 @@
     </UndefinedClass>
     <UnusedClass>
       <code><![CDATA[EmbeddedThumbnailServiceTest]]></code>
+    </UnusedClass>
+  </file>
+  <file src="tests/unit/Service/FileIndexMarksTest.php">
+    <UndefinedClass>
+      <code><![CDATA[TestCase]]></code>
+    </UndefinedClass>
+    <UnusedClass>
+      <code><![CDATA[FileIndexMarksTest]]></code>
     </UnusedClass>
   </file>
   <file src="tests/unit/Service/FileIndexServiceTest.php">
