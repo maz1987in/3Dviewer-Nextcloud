@@ -7,8 +7,8 @@ namespace OCA\ThreeDViewer\Service\Drawing;
 /**
  * How long one picture may take.
  *
- * A picture that can't be made is asked for again each time its folder is opened, so a
- * server too slow for a model has to find out early, not at the deadline every time.
+ * A server too slow for a model has to find out early, not at the deadline: others wait for
+ * their previews, and it is tried again another day (ThumbnailService::noteRefusal()).
  */
 final class Deadline
 {
@@ -16,6 +16,8 @@ final class Deadline
     private const FIRST_LOOK = 0.15;
 
     private readonly float $start;
+
+    private bool $missed = false;
 
     public function __construct(
         private readonly float $seconds,
@@ -25,7 +27,21 @@ final class Deadline
 
     public function passed(): bool
     {
-        return $this->left() < 0;
+        if ($this->left() < 0) {
+            $this->missed = true;
+
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether a step was told it is, or would be, too late: the picture was given up for that.
+     */
+    public function missed(): bool
+    {
+        return $this->missed;
     }
 
     /**
@@ -46,6 +62,11 @@ final class Deadline
     {
         $spent = microtime(true) - $this->start;
 
-        return $spent < self::FIRST_LOOK || $spent <= $this->seconds * $share * max($done, 1e-6);
+        if ($spent < self::FIRST_LOOK || $spent <= $this->seconds * $share * max($done, 1e-6)) {
+            return true;
+        }
+        $this->missed = true;
+
+        return false;
     }
 }

@@ -16,6 +16,17 @@ final class Memory
     /** What is left of that once what is seen of a model is known and only its colours aren't. */
     public const TO_COLOR = 25165824;
 
+    private static int $shortages = 0;
+
+    /**
+     * How often there wasn't enough, in this process: whether a picture was given up for that
+     * shows in the difference.
+     */
+    public static function shortages(): int
+    {
+        return self::$shortages;
+    }
+
     /**
      * @param int|float $bytes What the step takes
      * @param int $base What drawing takes on top of it
@@ -31,6 +42,11 @@ final class Memory
             default => 1,
         };
 
-        return $limit <= 0 || $bytes + $base < $limit - memory_get_usage();
+        if ($limit <= 0 || $bytes + $base < $limit - memory_get_usage()) {
+            return true;
+        }
+        self::$shortages++;
+
+        return false;
     }
 }

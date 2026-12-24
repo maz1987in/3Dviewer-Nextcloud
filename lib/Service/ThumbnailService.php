@@ -16,6 +16,8 @@ use Psr\Log\LoggerInterface;
  * file list or in recents. Layout: `thumbnails-v2/<fileId>/<sha1(etag)>.png`. The ETag
  * changes whenever the file's content does, so a stale thumbnail can never be served for
  * a new version; the first thumbnail stored for a version is kept.
+ *
+ * Beside them, `<sha1(etag)>.none` notes that the server could not make one of the version.
  */
 class ThumbnailService
 {
@@ -24,6 +26,9 @@ class ThumbnailService
     public const ROOT_FOLDER = 'thumbnails-v2';
     private const MIN_SIDE = 16;
     private const MAX_SIDE = 1024;
+
+    /** Seconds; not for ever, as a less busy server or a later version of the app may manage it. */
+    private const REFUSED_FOR = 86400;
 
     public function __construct(
         private readonly IAppData $appData,
@@ -100,6 +105,32 @@ class ThumbnailService
     }
 
     /**
+     * Note that the server could not make a thumbnail of this version, and why was not
+     * something that passes. A browser may still store one.
+     *
+     * @throws \Throwable If the app data is not writable
+     */
+    public function noteRefusal(int $fileId, string $etag): void
+    {
+        $folder = $this->ensureFileFolder($fileId);
+        $name = $this->refusalName($etag);
+        if ($folder->fileExists($name)) {
+            $folder->getFile($name)->putContent('1');
+        } else {
+            $folder->newFile($name, '1');
+        }
+    }
+
+    public function isRefused(int $fileId, string $etag): bool
+    {
+        try {
+            return $this->findFileFolder($fileId)?->getFile($this->refusalName($etag))->getMTime() > time() - self::REFUSED_FOR;
+        } catch (NotFoundException) {
+            return false;
+        }
+    }
+
+    /**
      * Delete every stored version of a file's thumbnail.
      */
     public function deleteAll(int $fileId): void
@@ -117,6 +148,11 @@ class ThumbnailService
     private function fileName(string $etag): string
     {
         return sha1($etag) . '.png';
+    }
+
+    private function refusalName(string $etag): string
+    {
+        return sha1($etag) . '.none';
     }
 
     /**

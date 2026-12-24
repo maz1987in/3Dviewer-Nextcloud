@@ -87,17 +87,35 @@ class ModelDrawingService
     }
 
     /**
+     * @param bool $settled Set to whether one that wasn't drawn wouldn't be the next time
+     *   either: this server is too slow for it, or it has something the readers don't know.
+     *   Not so when memory was short, or the storage or a file it needs was the reason.
      * @return ?string A transparent PNG, or null when the browser has to draw it
      * @throws \Throwable If the storage can't be read
      */
-    public function draw(File $file): ?string
+    public function draw(File $file, bool &$settled = false): ?string
+    {
+        $settled = false;
+        $deadline = new Deadline(self::MAX_SECONDS);
+        $shortages = Memory::shortages();
+        $ownDoing = false;
+        $png = $this->drawInTime($file, $deadline, $ownDoing);
+        $settled = $png === null && ($deadline->missed() || ($ownDoing && Memory::shortages() === $shortages));
+
+        return $png;
+    }
+
+    /**
+     * @param bool $ownDoing Set to whether nothing but the file itself decides: it was read
+     *   as far as was asked, and needs no other
+     */
+    private function drawInTime(File $file, Deadline $deadline, bool &$ownDoing): ?string
     {
         $size = (int) $file->getSize();
         $extension = strtolower(pathinfo($file->getName(), PATHINFO_EXTENSION));
         if (!$this->mayDraw($file->getName(), $size) || !self::hasMemoryFor($extension, $size)) {
             return null;
         }
-        $deadline = new Deadline(self::MAX_SECONDS);
         $stream = $file->fopen('rb');
         if (!is_resource($stream)) {
             return null;
@@ -105,9 +123,12 @@ class ModelDrawingService
 
         try {
             if ($extension === self::PACKAGE) {
+                $ownDoing = true;
                 $mesh = ThreeMfReader::read(new ZipEntryReader($stream), $deadline);
             } else {
                 $bytes = (string) stream_get_contents($stream, IMeshReader::HEAD_BYTES);
+                $alone = $extension !== 'obj' || preg_match(self::MTLLIB, $bytes) !== 1;
+                $ownDoing = $alone && strlen($bytes) === min($size, IMeshReader::HEAD_BYTES);
                 $textured = false;
                 $reader = $extension === 'obj' ? $this->objReader($file, $bytes, $deadline, $textured) : new (self::READERS[$extension])();
                 // Its textures are kept while it is read and drawn
@@ -115,6 +136,7 @@ class ModelDrawingService
                     return null;
                 }
                 $bytes .= (string) stream_get_contents($stream, self::MAX_BYTES);
+                $ownDoing = $alone && strlen($bytes) === $size;
                 $mesh = $reader->read($bytes, $deadline);
                 unset($bytes);
             }

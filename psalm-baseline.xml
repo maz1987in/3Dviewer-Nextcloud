@@ -1385,6 +1385,14 @@
       <code><![CDATA[SlicerTempFilesTest]]></code>
     </UnusedClass>
   </file>
+  <file src="tests/integration/ThumbnailRefusalTest.php">
+    <UndefinedClass>
+      <code><![CDATA[TestCase]]></code>
+    </UndefinedClass>
+    <UnusedClass>
+      <code><![CDATA[ThumbnailRefusalTest]]></code>
+    </UnusedClass>
+  </file>
   <file src="tests/integration/ThumbnailStatusQueriesTest.php">
     <UndefinedClass>
       <code><![CDATA[TestCase]]></code>
@@ -1840,6 +1848,14 @@
     </UndefinedClass>
     <UnusedClass>
       <code><![CDATA[AlignmentServiceTest]]></code>
+    </UnusedClass>
+  </file>
+  <file src="tests/unit/Service/Drawing/DeadlineTest.php">
+    <UndefinedClass>
+      <code><![CDATA[TestCase]]></code>
+    </UndefinedClass>
+    <UnusedClass>
+      <code><![CDATA[DeadlineTest]]></code>
     </UnusedClass>
   </file>
   <file src="tests/unit/Service/Drawing/DrawingTestCase.php">

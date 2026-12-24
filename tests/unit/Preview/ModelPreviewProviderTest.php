@@ -149,6 +149,49 @@ class ModelPreviewProviderTest extends TestCase
         $this->assertSame($image, $this->provider($image)->getThumbnail($file, 256, 256));
     }
 
+    /** Every visit to a folder asks for the previews that weren't there on the last */
+    public function testAModelTheServerCannotDrawIsNotReadAgainAtTheNextVisit(): void
+    {
+        $refused = [];
+        $this->thumbnails->method('get')->willReturn(null);
+        $this->thumbnails->method('noteRefusal')->willReturnCallback(static function (int $id, string $etag) use (&$refused): void {
+            $refused[] = [$id, $etag];
+        });
+        $this->thumbnails->method('isRefused')->willReturnCallback(static function (int $id, string $etag) use (&$refused): bool {
+            return in_array([$id, $etag], $refused, true);
+        });
+        $file = $this->file('part.stl', 7, '"e1"');
+        $file->method('getSize')->willReturn(16);
+        $file->expects($this->once())->method('fopen')->willReturnCallback(static fn () => fopen('data:,this is no model', 'rb'));
+
+        $this->assertNull($this->provider()->getThumbnail($file, 256, 256));
+        $this->assertNull($this->provider()->getThumbnail($file, 256, 256));
+        $this->assertSame([[7, '"e1"']], $refused);
+    }
+
+    public function testAModelNotDrawnForAnotherReasonIsTriedAgain(): void
+    {
+        $this->thumbnails->method('get')->willReturn(null);
+        $this->thumbnails->expects($this->never())->method('noteRefusal');
+        $file = $this->file('part.stl', 7, '"e1"');
+        $file->method('getSize')->willReturn(16);
+        $file->expects($this->exactly(2))->method('fopen')->willReturn(false);
+
+        $this->assertNull($this->provider()->getThumbnail($file, 256, 256));
+        $this->assertNull($this->provider()->getThumbnail($file, 256, 256));
+    }
+
+    public function testARefusalThatCannotBeKeptIsNoError(): void
+    {
+        $this->thumbnails->method('get')->willReturn(null);
+        $this->thumbnails->method('noteRefusal')->willThrowException(new \RuntimeException('read-only'));
+        $file = $this->file('part.stl', 7, '"e1"');
+        $file->method('getSize')->willReturn(16);
+        $file->method('fopen')->willReturn(fopen('data:,this is no model', 'rb'));
+
+        $this->assertNull($this->provider()->getThumbnail($file, 256, 256));
+    }
+
     public function testAFilesOwnPictureComesBeforeADrawnOne(): void
     {
         $this->thumbnails->method('get')->willReturn(null);
