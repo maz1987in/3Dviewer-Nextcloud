@@ -321,6 +321,7 @@ import { applyCacheConfig } from './utils/dependencyCache.js'
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import { getCurrentUser } from '@nextcloud/auth'
 import { isPublicShare } from './composables/usePublicShare.js'
+import { savedThemeMode } from './composables/useTheme.js'
 import { canRecordVideo } from './utils/turntable.js'
 import { copyText } from './utils/clipboard.js'
 import { buildViewUrl, publicView } from './utils/viewLink.js'
@@ -731,9 +732,6 @@ export default {
 						if (typeof settings.animation.autoRotate.enabled === 'boolean') this.autoRotate = settings.animation.autoRotate.enabled
 						if (typeof settings.animation.autoRotate.speed === 'number') this.autoRotateSpeed = settings.animation.autoRotate.speed
 					}
-					if (settings.theme && settings.theme.mode) {
-						this.themeMode = settings.theme.mode
-					}
 					// Lighting
 					if (settings.lighting) {
 						if (settings.lighting.ambient && typeof settings.lighting.ambient.intensity === 'number') {
@@ -766,6 +764,8 @@ export default {
 			} catch (e) {
 				console.error('App: Failed to load settings', e)
 			} finally {
+				// What the viewer opens in, which may not be the setting's
+				this.themeMode = savedThemeMode()
 				this.prefsLoaded = true
 			}
 		},

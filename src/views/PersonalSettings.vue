@@ -259,6 +259,7 @@ import {
 	PERFORMANCE_SETTINGS,
 	CONTROLLER_SETTINGS,
 	THEME_SETTINGS,
+	THEME_CHOICE_KEY,
 	LIGHTING_SETTINGS,
 	ANIMATION_SETTINGS,
 	INTERACTION_SETTINGS,
@@ -785,6 +786,9 @@ export default {
 				await axios.put(generateUrl('/apps/threedviewer/settings'), {
 					settings: this.userSettings,
 				})
+				if (changed.includes('theme.mode')) {
+					this.forgetThemeChoice()
+				}
 				showSuccess(this.t('threedviewer', 'Settings saved'))
 			} catch (e) {
 				console.error('Error saving settings', e)
@@ -792,6 +796,15 @@ export default {
 				showError(this.t('threedviewer', 'Could not save settings'))
 			} finally {
 				this.saving = false
+			}
+		},
+
+		/** A theme chosen earlier in the viewer's tools would win over the one saved here. */
+		forgetThemeChoice() {
+			try {
+				localStorage.removeItem(THEME_CHOICE_KEY)
+			} catch (e) {
+				// Storage is blocked, so there was no choice to keep
 			}
 		},
 
@@ -876,6 +889,7 @@ export default {
 				await axios.delete(generateUrl('/apps/threedviewer/settings'))
 				this.userSettings = {}
 				this.changedKeys = []
+				this.forgetThemeChoice()
 				showSuccess(this.t('threedviewer', 'Settings reset to defaults'))
 			} catch (e) {
 				console.error('Error resetting settings', e)

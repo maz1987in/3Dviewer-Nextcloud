@@ -151,3 +151,33 @@ test('the page offers no setting the viewer has no use for', async () => {
 	await mount()
 	expect(page.host.textContent).not.toContain('Clipping Plane')
 })
+
+describe('the theme', () => {
+	const KEY = 'threedviewer:theme'
+
+	test('chosen here wins over one chosen in the viewer before', async () => {
+		localStorage.setItem(KEY, 'light')
+		await mount()
+		await press('Dark')
+		expect(localStorage.getItem(KEY)).toBe('light')
+		await press('Save settings')
+		expect(localStorage.getItem(KEY)).toBeNull()
+		expect(saved).toEqual({ theme: { mode: 'dark' } })
+	})
+
+	test('chosen in the viewer stays when something else is saved here', async () => {
+		localStorage.setItem(KEY, 'light')
+		await mount()
+		await toggle('Show Axes')
+		await press('Save settings')
+		expect(localStorage.getItem(KEY)).toBe('light')
+	})
+
+	test('is the default again after a reset', async () => {
+		localStorage.setItem(KEY, 'light')
+		window.confirm = () => true
+		await mount()
+		await press('Reset to defaults')
+		expect(localStorage.getItem(KEY)).toBeNull()
+	})
+})

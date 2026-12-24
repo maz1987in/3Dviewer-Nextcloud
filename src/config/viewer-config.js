@@ -275,6 +275,12 @@ export const THEME_SETTINGS = {
 }
 
 /**
+ * Where the browser keeps the theme last chosen in the viewer's tools. It wins over the
+ * setting, so choosing a theme in the personal settings takes it away.
+ */
+export const THEME_CHOICE_KEY = 'threedviewer:theme'
+
+/**
  * Comparison settings
  */
 export const COMPARISON_SETTINGS = {
