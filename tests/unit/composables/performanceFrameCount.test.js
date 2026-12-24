@@ -76,6 +76,17 @@ describe('the first count after a load', () => {
 		expect(monitor.counting()).toBe(false)
 	})
 
+	it('comes in on a device that stalls again and again', () => {
+		monitor.countAfresh()
+		for (let i = 0; i < 8; i++) {
+			draw(1, 600)
+			draw(20, 20)
+		}
+		expect(monitor.counting()).toBe(false)
+		expect(monitor.currentFPS.value).toBeGreaterThan(15)
+		expect(monitor.currentFPS.value).toBeLessThan(30)
+	})
+
 	it('is asked for again by a single long frame later, as when edges are worked out', () => {
 		monitor.countAfresh()
 		draw(62)

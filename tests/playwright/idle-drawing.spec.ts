@@ -63,6 +63,35 @@ for (const lite of [false, true]) {
 	})
 }
 
+test('the frame rate shown after a slow load is the model\'s, with nobody touching it', async ({ page }) => {
+	// A frame now and then while the model loads. Soon after its first picture something takes
+	// longer than the time a picture stands still before it rests
+	await page.addInitScript(() => {
+		const busy = (ms: number) => { for (const end = performance.now() + ms; performance.now() < end;); }
+		let drawn = false
+		const { clear, drawArrays } = WebGL2RenderingContext.prototype
+		WebGL2RenderingContext.prototype.clear = function(mask) {
+			if (!drawn) busy(300)
+			return clear.call(this, mask)
+		}
+		WebGL2RenderingContext.prototype.drawArrays = function(mode, first, count) {
+			if (!drawn && count === 36) {
+				drawn = true
+				;(window as any).__modelDrawn = true
+				setTimeout(() => busy(3000), 400)
+			}
+			return drawArrays.call(this, mode, first, count)
+		}
+	})
+	await openViewer(page, server.url, CUBE, { user: 'alice', openPanel: false })
+	expect(await page.evaluate(() => (window as any).__modelDrawn)).toBe(true)
+	const shown = async () => Number.parseInt(await page.locator('.fps-value').innerText()) || 0
+	await expect.poll(shown, { timeout: 20000 }).toBeGreaterThan(6)
+	// It keeps that number while it rests
+	await page.waitForTimeout(4000)
+	expect(await shown()).toBeGreaterThan(6)
+})
+
 test('a splat rests too, once it is sorted', async ({ page }) => {
 	await countPictures(page)
 	await openViewer(page, server.url, { id: 8502, name: 'grid.splat', body: fs.readFileSync('tests/fixtures/splats/grid.splat') }, { user: 'alice', openPanel: false })

@@ -44,6 +44,9 @@ export function usePerformance() {
 /** From how long on a frame is no part of a rate, unless the next one is as long. */
 const LONG_FRAME_MS = 500
 
+/** How many of them one count leaves out: with more, they are how the device draws. */
+const MAX_LONG_FRAMES_LEFT_OUT = 3
+
 	const MEMORY_PRESSURE_COOLDOWN_MS = 5000
 	const MEMORY_PRESSURE_RATIO = 0.85
 
@@ -54,6 +57,7 @@ const LONG_FRAME_MS = 500
 	let lastFrameAt = 0
 	let lastFrameLong = false
 	let awaitingCount = false
+	let longFramesLeftOut = 0
 	const performanceHistory = ref([])
 	const maxHistorySize = ref(100)
 
@@ -407,6 +411,7 @@ const LONG_FRAME_MS = 500
 	const countAfresh = () => {
 		restartFrameCount()
 		lastFrameLong = false
+		longFramesLeftOut = 0
 		awaitingCount = true
 	}
 
@@ -429,10 +434,15 @@ const LONG_FRAME_MS = 500
 		const currentTime = performance.now()
 		const isLong = currentTime - lastFrameAt >= LONG_FRAME_MS
 		lastFrameAt = currentTime
-		if (isLong && !lastFrameLong) {
+		if (!awaitingCount) {
+			longFramesLeftOut = 0
+		}
+		if (isLong && !lastFrameLong && longFramesLeftOut < MAX_LONG_FRAMES_LEFT_OUT) {
 			// One long frame is work done once, such as a model's first picture or its edges.
-			// A slow device has the next one long too, and that is counted
-			countAfresh()
+			// A slow device has the next one long too, or more of them, and those are counted
+			restartFrameCount()
+			longFramesLeftOut++
+			awaitingCount = true
 		} else {
 			frameCount.value++
 		}

@@ -59,6 +59,9 @@ test('the preview reaches the bottom of the window, and the arrows beside it can
 	expect(top).toBeGreaterThanOrEqual(header - 1)
 	expect(top).toBeLessThan(header + 20)
 
+	// Nor is any of it cut off: what is seen right above the window's bottom edge is the picture
+	expect(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.className, [window.width / 3, window.height - 5])).toContain('threedviewer-canvas')
+
 	const arrow = page.locator('.modal-mask').locator('.prev, .next').locator('.button-vue__icon').first()
 	await expect(arrow).toHaveCSS('background-color', 'rgba(0, 0, 0, 0.55)')
 })
