@@ -31,13 +31,10 @@ const BUDGETS = [
   // 6200 raw since .scad: one more MIME type, to 6,115 B.
   // 6500 raw since Nextcloud 36's viewer: the MIME list and the Viewer app's registration
   // became modules shared with the viewer-init entry, which main imports (6,278 B).
-  // 6700 raw since a public link shows a model's notes: what draws them became chunks both
-  // viewers use, two more names in the list of chunks to load ahead (6,579 B).
-  // 6900 raw since numbers and dates are written for the reader's region: one more chunk both
-  // viewers use, and its name in that list (6,724 B).
-  // 7100 raw since models are drawn with their edges: two more chunks both viewers use, and
-  // their names in that list (6,895 B).
-  { pattern: /^threedviewer-main\.mjs$/, name: 'main', maxRaw: 7100, maxGzip: 2200 },
+  // 6900 raw since numbers and dates are written for the reader's region, and models are drawn
+  // with their edges: three more chunks both viewers use, and their names in the list of chunks
+  // to load ahead (6,739 B raw, 2,085 B gzip).
+  { pattern: /^threedviewer-main\.mjs$/, name: 'main', maxRaw: 6900, maxGzip: 2200 },
   // The embed page's entry: the token, one request, then the light viewer the share page
   // mounts. No more than main's, which does the same and more.
   { pattern: /^threedviewer-embed\.mjs$/, name: 'embed', maxRaw: 5800, maxGzip: 2100 },
@@ -186,7 +183,11 @@ const BUDGETS = [
   // the panel's controls and the STL are chunks of their own; what stays here is the panel's
   // section, when to draw again (useScadDesign.js) and putting the new model in the old one's
   // place: 456.1 KB raw, 129.9 KB gzip here.
-  { pattern: /^App-.*\.chunk\.mjs$/, name: 'app', maxRaw: 460000, maxGzip: 131500 },
+  // Raw 460 KB → 495 KB, gzip 131.5 KB → 144 KB for 3.28.0: snapping and diameters, the edges'
+  // switch, keeping unsaved notes, Compare in either camera and unit, and the phone layout.
+  // Walking, the edges and reading CAD files are chunks or workers of their own: 485.4 KB raw,
+  // 140.4 KB gzip here.
+  { pattern: /^App-.*\.chunk\.mjs$/, name: 'app', maxRaw: 495000, maxGzip: 144000 },
   { pattern: /^three-core-.*\.chunk\.mjs$/, name: 'three-core', maxRaw: 800000, maxGzip: 210000 }, // Three.js core
   // Three chunks are named index-<hash>: the main one, a ~280 KB one and a 250-byte one.
   // This used to separate them with /^index-[A-Z][a-z]/, written to exclude one specific
