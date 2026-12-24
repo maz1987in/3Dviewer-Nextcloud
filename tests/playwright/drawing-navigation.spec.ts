@@ -124,7 +124,8 @@ test('the controller slides a drawing: no Rotate mode, and its keys and zoom kee
 	const ring = page.getByRole('application', { name: /^Pan the view/ })
 	await ring.focus()
 	await page.keyboard.down('ArrowRight')
-	await page.waitForTimeout(300)
+	// It slides a little with each frame, and a busy machine draws few of them
+	await expect.poll(async () => Math.abs((await view(page)).target[0] - before.target[0])).toBeGreaterThan(0.1)
 	await page.keyboard.up('ArrowRight')
 	await page.getByRole('button', { name: 'Zoom in' }).click()
 	await page.waitForTimeout(300)

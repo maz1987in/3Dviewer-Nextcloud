@@ -31,6 +31,22 @@ export function propsFromNode(node) {
 }
 
 /**
+ * The room the viewer gives a file, which follows the window and the sidebar. In its window
+ * it leaves as much below the file as its title bar takes above it, and the model has that
+ * too; inline in a page (`embedded`) there is neither.
+ *
+ * @param {{maxWidth: number, maxHeight: number, embedded: boolean}} props - The element's
+ * @return {object} The style of the box the view is in
+ */
+function boxStyle({ maxWidth, maxHeight, embedded }) {
+	const width = maxWidth > 0 ? `${maxWidth}px` : '100%'
+	if (embedded || maxHeight <= 0) {
+		return { width, height: maxHeight > 0 ? `${maxHeight}px` : '100vh' }
+	}
+	return { position: 'absolute', top: '0', insetInlineStart: '0', width, height: `calc(${maxHeight}px + var(--header-height, 0px))` }
+}
+
+/**
  * @param {() => Promise<object>} loadView - Imports the view's module
  * @return {object} The element's component
  */
@@ -72,11 +88,7 @@ function viewerElement(loadView) {
 		return () => (view.value && props.file
 			? h('div', {
 				class: 'threedviewer-viewer-element',
-				// The room the viewer gives a file, which follows the window and the sidebar
-				style: {
-					width: props.maxWidth > 0 ? `${props.maxWidth}px` : '100%',
-					height: props.maxHeight > 0 ? `${props.maxHeight}px` : '100vh',
-				},
+				style: boxStyle(props),
 			}, [
 				h(view.value, {
 					...propsFromNode(props.file),

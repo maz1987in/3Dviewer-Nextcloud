@@ -120,7 +120,7 @@ describe('the element the viewer shows a model in', () => {
 		expect(el.querySelector('.viewer-component-stub')).not.toBeNull()
 	})
 
-	test('fills the room the viewer gives it', async () => {
+	test('fills the room the viewer gives it, and what it leaves empty below', async () => {
 		const el = document.createElement(tagName)
 		el.file = node
 		el.maxWidth = 1200
@@ -131,11 +131,18 @@ describe('the element the viewer shows a model in', () => {
 		}
 		const box = el.querySelector('.threedviewer-viewer-element')
 		expect(box.style.width).toBe('1200px')
-		expect(box.style.height).toBe('640px')
+		expect(box.style.height).toBe('calc(640px + var(--header-height, 0px))')
+		expect(box.style.position).toBe('absolute')
 
 		el.maxHeight = 500
 		await new Promise((resolve) => setTimeout(resolve, 0))
+		expect(box.style.height).toBe('calc(500px + var(--header-height, 0px))')
+
+		// Inline in a page there is no title bar, and what follows comes right below
+		el.embedded = true
+		await new Promise((resolve) => setTimeout(resolve, 0))
 		expect(box.style.height).toBe('500px')
+		expect(box.style.position).toBe('')
 	})
 
 	test('keeps a swipe on the model for turning it, not for the next file', async () => {

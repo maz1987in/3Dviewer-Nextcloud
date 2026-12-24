@@ -3110,3 +3110,31 @@ a.viewer-action-btn.viewer-action-btn {
 	opacity: 0.75;
 }
 </style>
+
+<!-- Not scoped: these parts are the Viewer's, around the file -->
+<style>
+/* stylelint-disable selector-class-pattern -- the Viewer's own class names */
+
+/*
+ * The arrows to the files beside this one are white, for the Viewer's dark page, and a model is
+ * shown on a light one: each gets a disc like the buttons on the model. Only while a model is
+ * shown (Nextcloud 31-35 keep the ones beside the file shown on the page too).
+ */
+.modal-mask:has(.viewer__file--active .threedviewer-wrapper, .threedviewer-viewer-element) :is(.prev, .next) .button-vue__icon {
+	border-radius: 50%;
+	background: rgb(0, 0, 0, 0.55);
+	color: #fff;
+}
+
+.modal-mask:has(.viewer__file--active .threedviewer-wrapper, .threedviewer-viewer-element) :is(.prev, .next):hover .button-vue__icon {
+	background: rgb(0, 0, 0, 0.75);
+}
+
+/*
+ * Nextcloud 36's viewer cuts off what is below the room it gives a file, where the model
+ * reaches down to (viewer/element.js). The Viewer app of 31-35 shows it.
+ */
+.modal-mask:has(.threedviewer-viewer-element) .modal-container {
+	overflow: visible !important;
+}
+</style>

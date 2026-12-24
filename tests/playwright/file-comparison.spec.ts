@@ -268,7 +268,8 @@ test('with Edges on, the compared model has its edges too, but not as Overlay\'s
 	// Laid on this one, the other file is shown as Overlay's ghost
 	await page.getByRole('button', { name: 'Align' }).click()
 	const overlay = page.getByRole('button', { name: 'Overlay' })
-	await expect(overlay).toHaveAttribute('aria-pressed', 'true', { timeout: 15000 })
+	// Working out the fit takes a CI machine most of 15 seconds
+	await expect(overlay).toHaveAttribute('aria-pressed', 'true', { timeout: 30000 })
 	await expect.poll(() => outlined(page)).toBe(1)
 	await overlay.click()
 	await expect.poll(() => outlined(page)).toBe(2)

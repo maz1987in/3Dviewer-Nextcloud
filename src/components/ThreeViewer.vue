@@ -2623,6 +2623,8 @@ export default {
 			|| Boolean(splatHost?.busy)
 			// A frame left out on purpose would read as a slow one
 			|| slowModel.measuring()
+			// The frame rate shown would stay the one from before
+			|| performance.counting()
 		const animate = (time) => {
 			// Asked for by a load or a session that ended after the viewer was closed
 			if (unmounted) {
@@ -5931,6 +5933,9 @@ export default {
 		// Emit loading state changes
 		watch(() => modelLoading.isLoading.value, (loading) => {
 			emit('loading-state-changed', loading)
+			if (!loading) {
+				performance.countAfresh()
+			}
 		})
 
 		// Emit FPS updates (throttled)

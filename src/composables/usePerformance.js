@@ -41,12 +41,23 @@ export function usePerformance() {
 	const memoryPressureActive = ref(false)
 	const memoryPressureAutoApplied = ref(false)
 	const memoryPressureLastAction = ref(0)
+/** From how long on a frame is no part of a rate, unless the next one is as long. */
+const LONG_FRAME_MS = 500
+
+/** How many of them one count leaves out: with more, they are how the device draws. */
+const MAX_LONG_FRAMES_LEFT_OUT = 3
+
 	const MEMORY_PRESSURE_COOLDOWN_MS = 5000
 	const MEMORY_PRESSURE_RATIO = 0.85
 
 	// Performance monitoring
 	const frameCount = ref(0)
 	const lastTime = ref(0)
+	// When the last frame was drawn, whether it took long, and whether a count is waited for
+	let lastFrameAt = 0
+	let lastFrameLong = false
+	let awaitingCount = false
+	let longFramesLeftOut = 0
 	const performanceHistory = ref([])
 	const maxHistorySize = ref(100)
 
@@ -389,8 +400,28 @@ export function usePerformance() {
 	 */
 	const restartFrameCount = () => {
 		lastTime.value = performance.now()
+		lastFrameAt = lastTime.value
 		frameCount.value = 0
+		lastFrameLong = false
+		longFramesLeftOut = 0
 	}
+
+	/**
+	 * Ask for a count of the frames from now on, as the last one says nothing any more: a
+	 * model has loaded, and the page drew little meanwhile.
+	 */
+	const countAfresh = () => {
+		restartFrameCount()
+		awaitingCount = true
+	}
+
+	/**
+	 * Whether a count is asked for and not in yet. A viewer standing still draws at full rate
+	 * until it is, or the last count would stay shown for as long as nothing moves.
+	 *
+	 * @return {boolean} True until the count is in
+	 */
+	const counting = () => awaitingCount
 
 	/**
 	 * Update performance metrics
@@ -401,9 +432,19 @@ export function usePerformance() {
 		if (!renderer || !scene) return
 
 		const currentTime = performance.now()
+		const isLong = currentTime - lastFrameAt >= LONG_FRAME_MS
+		lastFrameAt = currentTime
+		if (isLong && !lastFrameLong && longFramesLeftOut < MAX_LONG_FRAMES_LEFT_OUT) {
+			// One long frame is work done once, such as a model's first picture or its edges.
+			// A slow device has the next one long too, or more of them, and those are counted
+			lastTime.value = currentTime
+			frameCount.value = 0
+			longFramesLeftOut++
+		} else {
+			frameCount.value++
+		}
+		lastFrameLong = isLong
 		const deltaTime = currentTime - lastTime.value
-
-		frameCount.value++
 
 		// Update FPS
 		if (deltaTime >= 1000) {
@@ -428,6 +469,8 @@ export function usePerformance() {
 			// Reset counters
 			frameCount.value = 0
 			lastTime.value = currentTime
+			longFramesLeftOut = 0
+			awaitingCount = false
 		}
 
 		// Update memory usage
@@ -782,6 +825,8 @@ export function usePerformance() {
 		startPerformanceMonitoring,
 		updatePerformanceMetrics,
 		restartFrameCount,
+		countAfresh,
+		counting,
 		optimizeLOD,
 		simplifyGeometry,
 		calculatePerformanceScore,
