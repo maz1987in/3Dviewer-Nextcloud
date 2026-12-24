@@ -45,9 +45,10 @@ function poseAt(x, y, z, yaw = 0) {
  * @param {object} [options] - What is open
  * @param {number} [options.side] - The side of the cube, in scene units
  * @param {number} [options.millimetresPerUnit] - Millimetres a scene unit is
+ * @param {number} [options.gridSize] - How wide the viewer's grid is, in scene units
  * @return {Promise<object>} The viewer's parts, and `tick` to run a frame of the headset
  */
-async function enterVR({ side = 100, millimetresPerUnit = 1 } = {}) {
+async function enterVR({ side = 100, millimetresPerUnit = 1, gridSize = 10 } = {}) {
 	const scene = new THREE.Scene()
 	const cube = (size) => {
 		const mesh = new THREE.Mesh(new THREE.BoxGeometry(size, size, size))
@@ -56,12 +57,15 @@ async function enterVR({ side = 100, millimetresPerUnit = 1 } = {}) {
 		return mesh
 	}
 	const open = { model: cube(side), millimetresPerUnit }
+	const guides = [new THREE.GridHelper(gridSize, 10), new THREE.AxesHelper(5)]
+	scene.add(...guides)
 	const camera = new THREE.PerspectiveCamera(45, 1.5, 1.23, 12300)
 	camera.position.set(80, 60, 70)
 
 	const sessionListeners = []
 	const session = {
 		inputSources: [],
+		visibilityState: 'visible',
 		addEventListener: (type, fn) => sessionListeners.push(fn),
 		removeEventListener: () => {},
 		end: jest.fn(async () => {
@@ -85,7 +89,7 @@ async function enterVR({ side = 100, millimetresPerUnit = 1 } = {}) {
 			renderer.loop = fn
 		},
 	}
-	const viewer = { scene, open, camera, session, space, eyes, cube, onEnd: jest.fn(), drawn: null, draws: 0, time: 1000 }
+	const viewer = { scene, open, camera, session, space, eyes, cube, guides, onEnd: jest.fn(), drawn: null, draws: 0, time: 1000 }
 
 	/** What the viewer draws in a frame, as big as it looks to someone whose eyes are 64 mm apart. */
 	const frame = () => {
@@ -100,6 +104,7 @@ async function enterVR({ side = 100, millimetresPerUnit = 1 } = {}) {
 			eyes: seen,
 			near: camera.near,
 			far: camera.far,
+			guides: guides.map((guide) => guide.visible),
 		}
 	}
 	/** Run a frame of the headset, 10 ms after the last, with the head at this pose. */
@@ -121,7 +126,7 @@ async function enterVR({ side = 100, millimetresPerUnit = 1 } = {}) {
 		xr: { requestSession: async () => session },
 		frame,
 		camera,
-		view: { scene, model: () => open.model, millimetresPerUnit: () => open.millimetresPerUnit },
+		view: { scene, model: () => open.model, millimetresPerUnit: () => open.millimetresPerUnit, guides: () => [...guides, null] },
 		onEnd: viewer.onEnd,
 	})
 	return viewer
@@ -182,6 +187,24 @@ describe('the model in VR', () => {
 		expect(middle(viewer.drawn.box).z).toBeCloseTo(-0.7, 6)
 	})
 
+	it('is in front of the person again once they have the headset on, and not each time after', async () => {
+		const viewer = await enterVR()
+		// VR was started with the mouse, the headset still on the desk
+		viewer.session.visibilityState = 'visible-blurred'
+		viewer.tick(poseAt(0.6, 0.75, -0.8, 2))
+		viewer.session.visibilityState = 'visible'
+		viewer.tick(poseAt(0, 1.6, 0.5))
+		expect(middle(viewer.drawn.box).x).toBeCloseTo(0.032, 6)
+		expect(middle(viewer.drawn.box).z).toBeCloseTo(-0.7, 6)
+
+		// The headset's menu, opened and closed
+		viewer.session.visibilityState = 'visible-blurred'
+		viewer.tick(poseAt(0, 1.6, 0.5))
+		viewer.session.visibilityState = 'visible'
+		viewer.tick(poseAt(0, 1.6, 0.3))
+		expect(middle(viewer.drawn.box).z).toBeCloseTo(-0.5, 6)
+	})
+
 	it('is placed once it is in, when VR starts while it loads', async () => {
 		const viewer = await enterVR()
 		const { model } = viewer.open
@@ -205,6 +228,39 @@ describe('the model in VR', () => {
 		viewer.tick()
 		expect(longest(viewer.drawn.box)).toBeCloseTo(2, 6)
 		expect(viewer.drawn.box.max.z).toBeCloseTo(-1.5, 6)
+	})
+})
+
+describe('the grid and the axes in VR', () => {
+	it('are not drawn round someone at table height, and are the viewer\'s own between frames', async () => {
+		// A 10 cm mug in metres: the grid is 10 m wide, the axes 5 m long
+		const viewer = await enterVR({ side: 0.1, millimetresPerUnit: 1000 })
+		viewer.guides[1].visible = false
+		viewer.tick()
+		expect(viewer.drawn.guides).toEqual([false, false])
+		expect(viewer.guides.map((guide) => guide.visible)).toEqual([true, false])
+	})
+
+	it('are drawn on the table when they end short of the person', async () => {
+		const viewer = await enterVR({ side: 100, millimetresPerUnit: 1, gridSize: 150 })
+		viewer.tick()
+		expect(viewer.drawn.guides).toEqual([true, true])
+	})
+
+	it('are judged at the scale the model is shown at', async () => {
+		// 4 mm at 100:1, on a grid of 10 mm and one of 20 mm: 1 m and 2 m wide
+		const near = await enterVR({ side: 4, gridSize: 20 })
+		near.tick()
+		expect(near.drawn.guides).toEqual([false, true])
+		const short = await enterVR({ side: 4, gridSize: 10 })
+		short.tick()
+		expect(short.drawn.guides).toEqual([true, true])
+	})
+
+	it('are the floor under a larger model', async () => {
+		const viewer = await enterVR({ side: 1, millimetresPerUnit: 1000 })
+		viewer.tick()
+		expect(viewer.drawn.guides).toEqual([true, true])
 	})
 })
 

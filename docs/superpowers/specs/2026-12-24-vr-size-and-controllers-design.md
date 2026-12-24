@@ -24,7 +24,9 @@ Sizes are of the model's longest side, in metres.
 - **Up to 50 cm as shown:** its bottom is 90 cm above the floor and its middle 70 cm away, like something on a table. On the floor a 100 mm part would be out of reach of someone sitting, and the sticks move a person along the floor, not down to it.
 - **Larger:** on the floor, its nearest side 1.5 m away, or three quarters of its longest side if that is more, so all of a house is in view before walking into it.
 
-"In front" is from where the head is, and the way it faces, on the first frame that has one: the headset's own origin can be the middle of a room. Recentring the headset (the reference space's `reset`) puts the person back at the start.
+"In front" is from where the head is, and the way it faces, on the first frame that has one: the headset's own origin can be the middle of a room. A session that starts blurred or hidden, as when the headset is not on yet, has it again on its first visible frame. A browser that calls the session visible with the headset on a desk cannot be told from one that is worn; there, recentring helps. Recentring the headset (the reference space's `reset`) puts the person back at the start.
+
+The viewer's grid and axes are sized in units, at least 10 and 5 of them, so under a small model in metres they are 10 m and 5 m: a floor through the waist of someone at the table. At table height each is left out of the frame when it would reach the person, 70 cm from its middle. Under a model in millimetres they are a patch on the table, and under a larger model the floor, and stay.
 
 ## Approaches
 

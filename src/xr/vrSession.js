@@ -22,7 +22,7 @@ import { createVrView } from './vrView.js'
  * @param {() => void} options.onEnd - Called once the session has ended
  * @param {THREE.Camera} [options.camera] - The viewer's camera, put back where it was once the session ends
  * @param {object} [options.view] - What the person sees and walks round: the viewer's `scene`,
- *   and `model()` and `millimetresPerUnit()` (vrView.js)
+ *   and `model()`, `millimetresPerUnit()` and `guides()` (vrView.js)
  * @return {Promise<{session: XRSession}|{failed: string}>} The running session, or what to tell the person
  */
 export async function startVrSession({ renderer, xr, frame, onEnd, camera = null, view = null }) {

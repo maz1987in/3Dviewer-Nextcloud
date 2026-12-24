@@ -7,7 +7,7 @@
 import { Box3, Matrix4 } from 'three'
 import { metresPerUnit } from '../ar/limits.js'
 import { createControllers } from './vrControllers.js'
-import { createPerson, placeModel } from './vrPlace.js'
+import { createPerson, placeModel, reachesPerson } from './vrPlace.js'
 import { createSign, SIGN_PLACE, signLines } from './vrSign.js'
 
 /** How near and how far a session draws, in metres. The far end grows with a larger model. */
@@ -29,11 +29,12 @@ const LONGEST_FRAME = 0.1
  * @param {THREE.Scene} options.scene - The viewer's scene; only the sign is added to it
  * @param {() => ?THREE.Object3D} options.model - The open model, or null while one is loading
  * @param {() => number} options.millimetresPerUnit - Millimetres a scene unit is
+ * @param {() => Array<?THREE.Object3D>} [options.guides] - The viewer's grid and axes
  * @param {() => void} options.leave - Called when the person asks to leave
  * @return {object} `frame(time, xrFrame, draw)` draws a frame of the
  *   headset with `draw`; `end()` takes away what the session added
  */
-export function createVrView({ renderer, camera, scene, model, millimetresPerUnit, leave }) {
+export function createVrView({ renderer, camera, scene, model, millimetresPerUnit, guides = () => [], leave }) {
 	const head = new Matrix4()
 	const readControllers = createControllers()
 	let shown = null
@@ -43,6 +44,7 @@ export function createVrView({ renderer, camera, scene, model, millimetresPerUni
 	let last = null
 	let space = null
 	let seated = false
+	let worn = false
 
 	// The headset was recentred: the model is in front of the person again
 	const unseat = () => {
@@ -117,9 +119,13 @@ export function createVrView({ renderer, camera, scene, model, millimetresPerUni
 			return false
 		}
 		place()
-		if (!seated) {
+		// Someone at a computer starts VR with the mouse, then puts the headset on: until then
+		// the browser may give the pose of a headset on a desk
+		const putOn = !worn && xrFrame.session.visibilityState === 'visible'
+		if (!seated || putOn) {
 			person.seat(head)
 			seated = true
+			worn ||= putOn
 		}
 		if (asked.forward || asked.right) {
 			person.walk({ forward: asked.forward * SPEED * seconds, right: asked.right * SPEED * seconds }, head)
@@ -147,11 +153,15 @@ export function createVrView({ renderer, camera, scene, model, millimetresPerUni
 			const { near, far } = camera
 			camera.near = SIGHT.near
 			camera.far = Math.max(SIGHT.far, (shown?.size ?? 0) * SIGHT.modelLengths)
+			// Likewise only for the frame, as the switches for them may be used meanwhile
+			const hidden = shown ? guides().filter((guide) => guide?.visible && reachesPerson(guide, shown)) : []
+			hidden.forEach((guide) => { guide.visible = false })
 			try {
 				draw(time)
 			} finally {
 				camera.near = near
 				camera.far = far
+				hidden.forEach((guide) => { guide.visible = true })
 			}
 		},
 

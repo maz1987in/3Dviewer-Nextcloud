@@ -57,6 +57,7 @@ async function withHeadset(page: Page) {
 		}
 		class Session extends EventTarget {
 			inputSources = headset.controllers
+			visibilityState = 'visible'
 			requestReferenceSpace = async () => new EventTarget()
 			updateRenderState(state: any) {
 				Object.assign(headset.state, state)
@@ -108,9 +109,28 @@ async function frames(page: Page, count = 5) {
 	await page.waitForFunction((to) => (window as any).__headset.frames >= to, from + count)
 }
 
-/** What the left eye sees: a picture, and where across its middle something is drawn. */
+/** A glTF box of 10 x 12 x 10 cm, in metres as every glTF is. */
+function mug(): string {
+	const [x, y] = [0.05, 0.12]
+	const corners = [[-x, 0, -x], [x, 0, -x], [x, y, -x], [-x, y, -x], [-x, 0, x], [x, 0, x], [x, y, x], [-x, y, x]]
+	const quads = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]]
+	const points = quads.flatMap(([a, b, c, d]) => [a, b, c, a, c, d]).flatMap((i) => corners[i])
+	const bytes = Buffer.from(new Float32Array(points).buffer)
+	return JSON.stringify({
+		asset: { version: '2.0' },
+		scenes: [{ nodes: [0] }],
+		nodes: [{ mesh: 0 }],
+		meshes: [{ primitives: [{ attributes: { POSITION: 0 }, material: 0 }] }],
+		materials: [{ pbrMetallicRoughness: { baseColorFactor: [0.3, 0.05, 0.02, 1], metallicFactor: 0 } }],
+		accessors: [{ bufferView: 0, componentType: 5126, count: points.length / 3, type: 'VEC3', min: [-x, 0, -x], max: [x, y, x] }],
+		bufferViews: [{ buffer: 0, byteLength: bytes.length }],
+		buffers: [{ byteLength: bytes.length, uri: `data:application/octet-stream;base64,${bytes.toString('base64')}` }],
+	})
+}
+
+/** What the left eye sees: a picture, where across its middle something is drawn, and how much in its right third. */
 async function leftEye(page: Page) {
-	return page.evaluate((size) => new Promise<{ row: boolean[], picture: string }>((resolve) => {
+	return page.evaluate((size) => new Promise<{ row: boolean[], right: number, picture: string }>((resolve) => {
 		const headset = (window as any).__headset
 		headset.look = () => {
 			headset.look = null
@@ -121,7 +141,9 @@ async function leftEye(page: Page) {
 			// The background is white; the row across the middle, where something is drawn
 			const { data } = context.getImageData(0, size.height / 2, size.width, 1)
 			const row = Array.from({ length: size.width }, (_, x) => data[x * 4] < 200)
-			resolve({ row, picture: canvas.toDataURL() })
+			const side = context.getImageData(size.width * 2 / 3, 0, size.width / 3, size.height).data
+			const right = side.filter((value, i) => i % 4 === 0 && value < 250).length
+			resolve({ row, right, picture: canvas.toDataURL() })
 		}
 	}), EYE)
 }
@@ -169,6 +191,19 @@ test('a part in millimetres is in front of the person, at its size, and the stic
 		(window as any).__headset.controllers[0].gamepad.axes[3] = 0
 	})
 	expect(await widthInTheMiddle(page, 'walked back')).toBeLessThan(near / 2)
+	expect(errors).toEqual([])
+})
+
+test('a mug in metres stands there without the viewer\'s 10 m grid and axes through the person', async ({ page }) => {
+	await withHeadset(page)
+	const { errors } = await openViewer(page, server.url, { id: 8303, name: 'mug.gltf', body: mug() }, { user: 'alice', openPanel: false })
+	await page.getByRole('button', { name: 'Enter VR' }).click()
+	await page.evaluate(() => {
+		(window as any).__headset.pitch = -Math.atan2(0.65, 0.7)
+	})
+	expect(await widthInTheMiddle(page, 'mug')).toBeGreaterThan(20)
+	// The sign is to the left, and nothing is to the right
+	expect((await leftEye(page)).right).toBe(0)
 	expect(errors).toEqual([])
 })
 

@@ -3718,6 +3718,7 @@ export default {
 					scene: scene.value,
 					model: () => isLoading.value ? null : modelRoot.value,
 					millimetresPerUnit: () => modelMillimetresPerUnit.value,
+					guides: () => [grid.value, axes.value],
 				},
 				onEnd: () => {
 					if (unmounted) return

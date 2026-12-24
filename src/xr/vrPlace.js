@@ -44,9 +44,9 @@ function roundScale(ratio, up = false) {
  *
  * @param {THREE.Box3} box - The model's bounds in the scene; may be empty
  * @param {number} metresPerUnit - Metres a scene unit is
- * @return {{unitsPerMetre: number, scale: ?string, size: number, spot: THREE.Vector3, anchor: THREE.Vector3}}
+ * @return {{unitsPerMetre: number, scale: ?string, size: number, onTable: boolean, spot: THREE.Vector3, anchor: THREE.Vector3}}
  *   Scene units a metre of the room is; the scale it is shown at, such as '1:20', or null at
- *   its real size; its longest side as shown, in metres; and the spot in the room, in
+ *   its real size; its longest side as shown, in metres; whether it stands at table height; and the spot in the room, in
  *   metres, where the middle of its bottom, `anchor` in the scene, is
  */
 export function placeModel(box, metresPerUnit) {
@@ -74,9 +74,28 @@ export function placeModel(box, metresPerUnit) {
 		unitsPerMetre: 1 / (metresPerUnit * shown),
 		scale,
 		size,
+		onTable,
 		spot: new Vector3(0, onTable ? TABLE.height : 0, -away),
 		anchor: new Vector3(middle.x, box.isEmpty() ? 0 : box.min.y, middle.z),
 	}
+}
+
+/**
+ * Whether the viewer's grid or its axes would run through someone looking at the model. Their
+ * size is a number of units whatever the unit is: under a mug in metres, a 10 m grid at the
+ * height of the person's waist. Round a larger model, which stands on the floor, they are the floor.
+ *
+ * @param {THREE.GridHelper|THREE.AxesHelper} guide - The grid or the axes
+ * @param {object} place - From placeModel
+ * @return {boolean} True for one not to draw
+ */
+export function reachesPerson(guide, place) {
+	const { geometry } = guide
+	if (!geometry.boundingBox) {
+		geometry.computeBoundingBox()
+	}
+	// Both are drawn from their middle, and lie along x
+	return place.onTable && geometry.boundingBox.max.x / place.unitsPerMetre >= TABLE.distance
 }
 
 /**
