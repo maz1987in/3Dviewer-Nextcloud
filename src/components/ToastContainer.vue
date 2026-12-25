@@ -9,7 +9,7 @@
 	<Teleport to="body">
 		<div ref="container"
 			class="toast-container"
-			:style="{ translate: `${shift.x}px ${shift.y}px` }"
+			:style="{ translate: `${shift.x}px ${shift.y}px`, maxWidth: `${maxWidth}px` }"
 			role="status"
 			aria-live="polite">
 			<transition-group name="toast-fade" tag="div">
@@ -45,6 +45,12 @@ import { coveredBy, freePlace } from '../utils/freePlace.js'
 /** What stands over the model, or beside it, and has a title, buttons or numbers of its own. */
 const STANDING = '.slide-out-panel, .tdv-panel--floating, .tdv-panel--hud, .tdv-hud, .tdv-nudge, .circular-controller, .view-cube-container, .error-display, .app-navigation'
 
+/**
+ * How wide a message may be, in pixels: the first where it covers nothing. The gap between a
+ * card at each side of a 1280px window has room for the second only.
+ */
+const WIDTHS = [320, 272]
+
 /** Milliseconds between two looks at what stands there, while a message is up. */
 const LOOK_EVERY = 250
 
@@ -61,6 +67,7 @@ export default {
 			progressValues: {}, // { [toastId]: number } — local state, avoids mutating prop
 			pausedState: {}, // { [toastId]: boolean }
 			shift: { x: 0, y: 0 }, // Pixels from the place the styles give
+			maxWidth: WIDTHS[0],
 		}
 	},
 	watch: {
@@ -112,12 +119,18 @@ export default {
 		keepClear(on) {
 			clearInterval(this._looking)
 			if (!on) {
-				this.shift = { x: 0, y: 0 }
+				this.backInPlace()
 				return
 			}
 			// Before the message is painted, so it does not come up in one place and jump to another
 			this.$nextTick(this.moveClear)
 			this._looking = setInterval(this.moveClear, LOOK_EVERY)
+		},
+
+		/** Where, and as wide as, the styles have the messages. */
+		backInPlace() {
+			this.shift = { x: 0, y: 0 }
+			this.maxWidth = WIDTHS[0]
 		},
 
 		/** Move the messages to a free place, unless they are in one. */
@@ -127,20 +140,40 @@ export default {
 				return
 			}
 			if (!this.stepAside) {
-				this.shift = { x: 0, y: 0 }
+				this.backInPlace()
 				return
 			}
-			const now = container.getBoundingClientRect()
 			const { x, y } = this.shift
-			const box = { left: now.left - x, right: now.right - x, top: now.top - y, bottom: now.bottom - y }
-			const room = { left: 0, right: document.documentElement.clientWidth, top: box.top, bottom: window.innerHeight }
+			const unmoved = () => {
+				const { left, right, top, bottom } = container.getBoundingClientRect()
+				return { left: left - x, right: right - x, top: top - y, bottom: bottom - y }
+			}
+			const now = container.getBoundingClientRect()
 			const taken = [...document.querySelectorAll(STANDING)]
 				.filter((element) => element.checkVisibility?.({ opacityProperty: true, visibilityProperty: true }) ?? true)
 				.map((element) => element.getBoundingClientRect())
+			const room = { left: 0, right: document.documentElement.clientWidth, top: unmoved().top, bottom: window.innerHeight }
 			const isInside = now.left >= room.left && now.right <= room.right && now.bottom <= room.bottom
 			// Where it is does, unless its own place at the end of the window is free again
-			if (!isInside || coveredBy(now, taken) > 0 || coveredBy(box, taken) === 0) {
-				this.shift = freePlace(box, taken, room)
+			if (isInside && coveredBy(now, taken) === 0 && coveredBy(unmoved(), taken) > 0) {
+				return
+			}
+			let best = null
+			for (const width of WIDTHS) {
+				// Measured as it would be: a narrower message has more lines
+				container.style.maxWidth = `${width}px`
+				const place = freePlace(unmoved(), taken, room)
+				if (!best || place.covers < best.covers) {
+					best = { ...place, width }
+				}
+				if (best.covers === 0) {
+					break
+				}
+			}
+			container.style.maxWidth = `${best.width}px`
+			this.maxWidth = best.width
+			if (best.x !== x || best.y !== y) {
+				this.shift = { x: best.x, y: best.y }
 			}
 		},
 
@@ -223,7 +256,6 @@ export default {
 	top: calc(var(--tdv-nc-header-height) + var(--tdv-topbar-height) + 8px);
 	inset-inline-end: 12px; /* Moved from here by `shift` while something stands there */
 	z-index: 10000;
-	max-width: 320px;
 }
 .toast + .toast { margin-top: 8px; }
 .toast-fade-enter-active, .toast-fade-leave-active { transition: all .25s ease; }

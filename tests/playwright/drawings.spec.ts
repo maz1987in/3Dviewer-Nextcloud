@@ -287,6 +287,8 @@ test('measuring snaps to the centres of holes and arcs', async ({ page }) => {
 	const at = (x: number, y: number, off: number) => [box.x + box.width / 2 + (x - 20) * px + off, box.y + box.height / 2 - (y - 50) * px + off] as const
 
 	await page.keyboard.press('m')
+	// "Model loaded" comes up beside the measurements, over the arc
+	await page.locator('.toast .close').click()
 	// Near each hole's middle, where no line is
 	await page.mouse.click(...at(10, 30, 4))
 	await page.mouse.click(...at(30, 30, -4))

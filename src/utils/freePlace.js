@@ -31,7 +31,8 @@ export const coveredBy = (box, taken) => taken.reduce((sum, other) => sum + shar
  * @param {Box} box - Where it would be
  * @param {Box[]} taken - What stands on the page
  * @param {Box} room - What it has to stay in
- * @return {{x: number, y: number}} Pixels to the right and down
+ * @return {{x: number, y: number, covers: number}} Pixels to the right and down, and how much
+ *   it still covers there
  */
 export function freePlace(box, taken, room) {
 	const xs = [0, ...taken.flatMap((other) => [other.left - GAP - box.right, other.right + GAP - box.left])]
@@ -50,5 +51,5 @@ export function freePlace(box, taken, room) {
 			}
 		}
 	}
-	return { x: best.x, y: best.y }
+	return { x: best.x, y: best.y, covers: best.covers }
 }

@@ -80,6 +80,8 @@ for (const width of [1280, 1440]) {
 		await open(page, width)
 		await page.evaluate(`${app}.onTogglePrintCheck()`)
 		await expect(page.locator('.print-check-card')).toBeVisible()
+		// As long as a card gets, so there is no place under it either
+		await page.addStyleTag({ content: '.print-check-card { height: 90%; }' })
 		await say(page)
 		await clear(page)
 	})
