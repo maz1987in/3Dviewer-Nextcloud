@@ -36,8 +36,9 @@ as the owner decided on 2026-12-25: the page opens as it did, and one button lea
   the measurements stay on the model, so it can be seen without the panel over it. The button is
   filled while any is there. Each tab has the way back: Clear all, the switch, Show all.
 - **Which tabs**: those of the tools that are on for what is open (`utils/offTools.js`). Parts
-  only for a model of more than one part, and Cross-section not for a flat drawing. With no tab
-  left (a splat), there is no button.
+  only for a model of more than one part, Cross-section not for a flat drawing, and Measure not
+  for a toolpath, whose lines are no surface to click. With no tab left (a splat), there is no
+  button.
 - **One panel at a time**: Tools, Model info and Customize share a place, and opening one closes
   the others.
 - **On a phone** the panel takes the lower part of the picture and scrolls, so the model stays in
@@ -68,6 +69,11 @@ as the owner decided on 2026-12-25: the page opens as it did, and one button lea
 - `src/components/ClippingControls.vue`: the cross-section's controls, taken out of
   `SlideOutToolPanel.vue`, for both.
 - `src/views/ViewerComponent.vue`: the button, and telling the tools of the model, frames and links.
+
+## Known limits
+
+- A cut is held as a share of the model's size. A public link made of a view that is exploded or
+  compared as well leaves those out, so its cut is at the same share of a smaller model.
 
 ## Out of scope
 
