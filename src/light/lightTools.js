@@ -12,11 +12,12 @@
  * and goes when the viewer moves on to another file.
  */
 
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { Box3 } from 'three'
 import { useClippingPlane } from '../composables/useClippingPlane.js'
 import { useMeasurement } from '../composables/useMeasurement.js'
 import { usePartsTree } from '../composables/usePartsTree.js'
+import { isFlatDrawing } from '../drawings/drawing.js'
 import { createCanvasPress } from '../utils/canvasPress.js'
 import { readyMarkers } from '../utils/markerScale.js'
 import { clearRaycastCache } from '../utils/modelScaleUtils.js'
@@ -33,9 +34,13 @@ import { cutInView } from '../utils/viewLink.js'
  * @param {function(): {scale: number, perFileUnit: number, unit: string}} viewer.units -
  *   Millimetres per scene unit and per unit of the file, and the unit sizes are shown in
  * @param {function(): ?Blob} [viewer.sourceFile] - An IFC model's own file, for its names
+ * @param {function(): ?{count: number, runs: number[]}} [viewer.linkedParts] - Shows what the
+ *   viewer hid for a view link, and says which parts the link shows, for the list to hide the
+ *   rest instead; null when it hid nothing
+ * @param {function(): void} [viewer.partsChanged] - Told when other parts may be drawn
  * @return {object} The tools
  */
-export function createLightTools({ scene, renderer, model, camera, controls, units, sourceFile = () => null }) {
+export function createLightTools({ scene, renderer, model, camera, controls, units, sourceFile = () => null, linkedParts = () => null, partsChanged = () => {} }) {
 	const canvas = renderer.domElement
 	const measurement = useMeasurement()
 	const clipping = useClippingPlane()
@@ -86,10 +91,20 @@ export function createLightTools({ scene, renderer, model, camera, controls, uni
 		measurement.suggestUnit(unit)
 	}
 
+	/** Hide in the list what a view link hid without one (utils/partsInView.js). */
+	const takeLinkedParts = () => {
+		const shown = linkedParts()
+		if (shown) {
+			parts.applyParts(shown)
+		}
+	}
+
 	const listParts = () => {
 		if (listed !== root) {
 			listed = root
-			parts.init(root, scene)
+			// The list remembers what each part is without it, so what a link hid is shown for
+			// the moment it is made; an IFC file is read first, and it stays hidden meanwhile
+			parts.init(root, scene, takeLinkedParts)
 		}
 	}
 
@@ -142,6 +157,8 @@ export function createLightTools({ scene, renderer, model, camera, controls, uni
 		blocked: () => tab.value !== 'measure',
 	})
 
+	const stopWatching = watch(() => parts.summary, () => partsChanged())
+
 	/** What was made and is still on the model */
 	const kept = computed(() => ({
 		measurements: measurement.measurementCount.value > 0,
@@ -183,22 +200,19 @@ export function createLightTools({ scene, renderer, model, camera, controls, uni
 				clipping.aroundMaterialSwap(() => {})
 				setTab(tab.value)
 			}
+			if (clipping.isActive.value && isFlatDrawing(root)) {
+				// It has no tab to turn the cut off in
+				clipping.toggle()
+			}
 			measureCut()
 			unitsChanged()
 		},
 
-		/**
-		 * Hide in the list what a view link hid without one (utils/partsInView.js).
-		 *
-		 * @param {{count: number, runs: number[]}} shown - The link's parts
-		 * @param {function(): void} showAll - Undoes what hid them
-		 * @return {Promise<void>}
-		 */
-		async takeLinkedParts(shown, showAll) {
-			// The list remembers what each part is without it, so they are shown for that moment
-			showAll()
-			listParts()
-			await parts.applyParts(shown)
+		/** A view link hid some parts: hide them in the list instead, if there is one by now. */
+		takeLinkedParts() {
+			if (parts.summary.loaded) {
+				takeLinkedParts()
+			}
 		},
 
 		/** @return {?object} Which parts are drawn, for a view link; null with none hidden */
@@ -222,6 +236,7 @@ export function createLightTools({ scene, renderer, model, camera, controls, uni
 		/** Let go of everything, and put the model back as it was. */
 		dispose() {
 			cancelAnimationFrame(gliding)
+			stopWatching()
 			snapHover.dispose()
 			canvas.removeEventListener('pointerdown', onPointerDown)
 			canvas.removeEventListener('pointermove', press.move)

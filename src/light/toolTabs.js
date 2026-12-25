@@ -20,13 +20,15 @@ export function toolTabs(model, pieces) {
 	}
 	const { tdvPointCloud: pointCloud, tdvSplat: splat } = model.userData ?? {}
 	const flat = isFlatDrawing(model)
+	const toolpath = model.name === 'GCodeToolpath'
 	const off = offToolsFor({ pointCloud, splat, drawing: flat })
 	const offered = {
-		measure: true,
+		// A toolpath is lines, with no surface to click
+		measure: !toolpath,
 		// Lines on a sheet have no inside
 		crossSection: !flat,
 		// A toolpath's pieces are its layers, and one part is no list
-		parts: pieces > 1 && model.name !== 'GCodeToolpath',
+		parts: pieces > 1 && !toolpath,
 	}
 	return Object.keys(offered).filter((tool) => offered[tool] && !off.includes(tool))
 }

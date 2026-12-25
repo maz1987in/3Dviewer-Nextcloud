@@ -18,8 +18,8 @@ it('offers a flat drawing its layers and measuring, and no cut', () => {
 	expect(toolTabs(model({ tdvDrawing: { flat: true } }), 5)).toEqual(['measure', 'parts'])
 })
 
-it('offers no list for a toolpath, whose parts are its layers', () => {
-	expect(toolTabs(model({}, 'GCodeToolpath'), 90)).toEqual(['measure', 'crossSection'])
+it('offers a toolpath the cut alone: its lines are no surface to measure, and its parts are its layers', () => {
+	expect(toolTabs(model({}, 'GCodeToolpath'), 90)).toEqual(['crossSection'])
 })
 
 it('offers nothing with no model', () => {

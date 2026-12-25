@@ -118,6 +118,26 @@ test('shares its place with Model info: opening one closes the other', async ({ 
 	await expect(panel(page)).toHaveCount(0)
 })
 
+test('Customize, Model info and Tools close one another', async ({ page }) => {
+	await openViewer(page, server.url, { id: 8107, name: 'box.scad', body: 'width = 10; // [5:20]\ncube([width, 10, 10]);' }, visitor(8107))
+	const button = (name: string) => page.locator('.viewer-bottom-actions').getByRole('button', { name })
+	const open = { Customize: page.locator('#viewer-design-panel'), 'Model info': page.locator('.viewer-stats-panel'), Tools: panel(page) }
+	for (const name of ['Customize', 'Model info', 'Tools', 'Customize', 'Tools', 'Model info'] as const) {
+		if (await button(name).getAttribute('aria-expanded') !== 'true') await button(name).click()
+		for (const [other, at] of Object.entries(open)) await expect(at).toBeVisible({ visible: other === name })
+	}
+})
+
+test('a Collada scene without a name opens', async ({ page }) => {
+	const body = `<?xml version="1.0"?><COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1"><asset><up_axis>Y_UP</up_axis></asset>
+		<library_geometries><geometry id="g"><mesh><source id="p"><float_array id="pa" count="9">0 0 0 1 0 0 0 1 0</float_array><technique_common><accessor source="#pa" count="3" stride="3"><param name="X" type="float"/><param name="Y" type="float"/><param name="Z" type="float"/></accessor></technique_common></source>
+		<vertices id="v"><input semantic="POSITION" source="#p"/></vertices><triangles count="1"><input semantic="VERTEX" source="#v" offset="0"/><p>0 1 2</p></triangles></mesh></geometry></library_geometries>
+		<library_visual_scenes><visual_scene id="s"><node id="n"><instance_geometry url="#g"/></node></visual_scene></library_visual_scenes><scene><instance_visual_scene url="#s"/></scene></COLLADA>`
+	await openViewer(page, server.url, { id: 8108, name: 'part.dae', body }, visitor(8108))
+	await expect(toolsButton(page)).toBeVisible()
+	await expect(page.locator('.threedviewer-error')).toHaveCount(0)
+})
+
 test('on a phone the panel leaves the model in view above it', async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 780 })
 	await openViewer(page, server.url, cube(8105), visitor(8105))
@@ -127,6 +147,16 @@ test('on a phone the panel leaves the model in view above it', async ({ page }) 
 	expect(box.x + box.width).toBeLessThanOrEqual(390)
 	expect(box.y).toBeGreaterThan(780 * 0.4)
 	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+
+	// Narrower, or in a language with longer words, the buttons take two rows
+	const actions = page.locator('.viewer-bottom-actions')
+	const oneRow = (await actions.boundingBox())!.height
+	await page.setViewportSize({ width: 200, height: 780 })
+	await expect.poll(async () => (await actions.boundingBox())!.height).toBeGreaterThan(oneRow)
+	await expect.poll(async () => {
+		const above = (await panel(page).boundingBox())!
+		return (await actions.boundingBox())!.y - above.y - above.height
+	}).toBeGreaterThanOrEqual(0)
 })
 
 test('a frame on another site has no tools, and still shows a cut a link gives it', async ({ page }) => {

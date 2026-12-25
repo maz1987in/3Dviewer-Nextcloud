@@ -144,6 +144,12 @@ export default {
 		const { measurement, clipping } = props.tools
 		const tab = ref(props.tabs.includes(props.tools.lastTab.value) ? props.tools.lastTab.value : props.tabs[0])
 		watch(tab, (name) => props.tools.setTab(name), { immediate: true })
+		// A design drawn with other settings may have other tools
+		watch(() => props.tabs, (names) => {
+			if (!names.includes(tab.value)) {
+				tab.value = names[0]
+			}
+		})
 		onBeforeUnmount(() => props.tools.setTab(null))
 
 		const mode = measurement.mode

@@ -110,7 +110,7 @@
 		</NcButton>
 
 		<!-- Bottom-right action buttons; an embed has its own few -->
-		<div v-if="hasLoaded" class="viewer-bottom-actions">
+		<div v-if="hasLoaded" ref="actions" class="viewer-bottom-actions">
 			<!-- The looks the file itself offers, such as a product's colours -->
 			<VariantSelect v-if="variants"
 				class="viewer-variant-select"
@@ -720,6 +720,16 @@ export default {
 	},
 
 	watch: {
+		// The buttons are there from now on, and their row may grow with a button or a word
+		hasLoaded: {
+			flush: 'post',
+			handler(loaded) {
+				if (loaded && this.$refs.actions) {
+					this.sizeObserver?.observe(this.$refs.actions)
+				}
+			},
+		},
+
 		// Watch for active prop changes from Viewer
 		active(newActive, oldActive) {
 			logger.info('ViewerComponent', 'Active prop changed', { newActive, oldActive, filename: this.filename })
@@ -1066,6 +1076,7 @@ export default {
 		toggleDesign() {
 			this.showDesign = !this.showDesign
 			if (this.showDesign) {
+				this.showStats = false
 				this.showTools = false
 			}
 		},
@@ -1073,6 +1084,7 @@ export default {
 		toggleStats() {
 			this.showStats = !this.showStats
 			if (this.showStats) {
+				this.showDesign = false
 				this.showTools = false
 			}
 		},
@@ -1115,13 +1127,15 @@ export default {
 					controls: () => this.controls,
 					units: () => this.sceneUnits(),
 					sourceFile: () => this.sourceFile ?? null,
+					linkedParts: () => {
+						const { linkParts, showLinkedParts } = this
+						showLinkedParts?.()
+						this.forgetLinkedParts()
+						return linkParts
+					},
+					// An AR file that waits for its tap shows the parts there were
+					partsChanged: () => this.viewInAR.dropReady(),
 				}))
-				// What a link hid, from the note's own way of hiding to the list's
-				if (this.partsHidden) {
-					const { linkParts, showLinkedParts } = this
-					this.forgetLinkedParts()
-					await this.tools.takeLinkedParts(linkParts, showLinkedParts)
-				}
 			} catch (error) {
 				logger.error('ViewerComponent', 'Could not load the tools', error)
 				this.$emit('push-toast', { type: 'error', title: this.t('threedviewer', 'Tools'), message: this.t('threedviewer', 'Network error. Please check your connection and try again.') })
@@ -1162,9 +1176,11 @@ export default {
 			const box = new this._THREE.Box3()
 			let hasGeometry = false
 
-			this.scene.traverse((child) => {
-				// A tool's marks on the model, and its edges
-				if (child.name.startsWith('measurement') || child.userData?.tdvHelper) {
+			// Without the marks measuring leaves in the scene
+			const shown = this.scene.children.filter((child) => child.name !== 'measurementGroup')
+			shown.forEach((top) => top.traverse((child) => {
+				// A tool's highlight, or the model's edges
+				if (child.userData?.tdvHelper) {
 					return
 				}
 				if (child.geometry && (child.isMesh || child.isLine || child.isPoints)) {
@@ -1196,7 +1212,7 @@ export default {
 					box.expandByObject(child)
 					hasGeometry = true
 				}
-			})
+			}))
 
 			this.modelSize = null
 			if (hasGeometry && !box.isEmpty()) {
@@ -2094,8 +2110,19 @@ export default {
 		followSize() {
 			this.sizeObserver?.disconnect()
 			if (typeof ResizeObserver === 'undefined') return
-			this.sizeObserver = markRaw(new ResizeObserver(() => this.takeSize()))
+			this.sizeObserver = markRaw(new ResizeObserver(() => {
+				this.takeSize()
+				this.placeAboveActions()
+			}))
 			this.sizeObserver.observe(this.$refs.canvas.parentElement)
+		},
+
+		/** Keep the panels and notes clear of the buttons, which take two rows on a narrow phone. */
+		placeAboveActions() {
+			const height = this.$refs.actions?.offsetHeight
+			if (height) {
+				this.$el.style.setProperty('--viewer-actions-height', `${height}px`)
+			}
 		},
 
 		/** Draw at the size of the room there is now; a View in AR session has a size of its own. */
@@ -2203,12 +2230,18 @@ export default {
 			this.linkEdges = view?.edges ?? null
 			if (!view || !this.linkModel) return
 			if (view.variant !== undefined) this.selectVariant(view.variant)
-			if (view.design) {
-				this.applyLinkedDesign(view).catch((error) => logger.warn('ViewerComponent', 'Could not draw the design with a view link\'s settings', error))
-			}
+			// The model may be another one once it is drawn: flat, or not
+			const drawn = view.design
+				? this.applyLinkedDesign(view).catch((error) => logger.warn('ViewerComponent', 'Could not draw the design with a view link\'s settings', error))
+				: Promise.resolve()
 			if (view.parts) this.applyLinkedParts(view.parts)
-			if (view.clipping && toolTabs(this.linkModel, 0).includes('crossSection')) {
-				this.loadTools().then((tools) => tools?.showCut(view.clipping))
+			if (view.clipping) {
+				const load = this.loadSerial
+				drawn.then(async () => {
+					if (load === this.loadSerial && toolTabs(this.linkModel, 0).includes('crossSection')) {
+						(await this.loadTools())?.showCut(view.clipping)
+					}
+				})
 			}
 			this.applyLinkedCamera(view, box)
 		},
@@ -2283,6 +2316,7 @@ export default {
 				this.showLinkedParts = showAll
 				this.linkParts = parts
 				this.partsHidden = true
+				this.tools?.takeLinkedParts()
 			} catch (error) {
 				logger.warn('ViewerComponent', 'Could not hide the parts a view link hides', error)
 			}
@@ -3099,7 +3133,7 @@ a.viewer-action-btn.viewer-action-btn {
 /* Above the buttons in the other corner, where there is no room beside them */
 @media (max-width: 768px) {
 	.viewer-notes {
-		bottom: calc(var(--threedviewer-overlay-bottom, 56px) + 52px);
+		bottom: calc(var(--threedviewer-overlay-bottom, 56px) + var(--viewer-actions-height, 40px) + 12px);
 	}
 }
 
@@ -3159,7 +3193,7 @@ a.viewer-action-btn.viewer-action-btn {
 /* What View in AR is doing, or why not, above the buttons */
 .viewer-ar-messages {
 	position: absolute;
-	bottom: calc(var(--threedviewer-overlay-bottom, 56px) + 48px);
+	bottom: calc(var(--threedviewer-overlay-bottom, 56px) + var(--viewer-actions-height, 40px) + 8px);
 	inset-inline-end: 16px;
 	z-index: 1000;
 	display: flex;
@@ -3220,7 +3254,7 @@ a.viewer-action-btn.viewer-action-btn {
 /* Stats panel — positioned above action buttons */
 .viewer-stats-panel {
 	position: absolute;
-	bottom: calc(var(--threedviewer-overlay-bottom, 56px) + 52px);
+	bottom: calc(var(--threedviewer-overlay-bottom, 56px) + var(--viewer-actions-height, 40px) + 12px);
 	inset-inline-end: 16px;
 	background: rgb(0, 0, 0, 0.75);
 	color: #fff;
@@ -3236,7 +3270,7 @@ a.viewer-action-btn.viewer-action-btn {
 /* What an OpenSCAD design offers to change, in the same place */
 .viewer-design-panel {
 	position: absolute;
-	bottom: calc(var(--threedviewer-overlay-bottom, 56px) + 52px);
+	bottom: calc(var(--threedviewer-overlay-bottom, 56px) + var(--viewer-actions-height, 40px) + 12px);
 	inset-inline-end: 16px;
 	z-index: 999;
 	box-sizing: border-box;
@@ -3256,7 +3290,7 @@ a.viewer-action-btn.viewer-action-btn {
 /* Measuring, the cut and the parts, in the same place */
 .viewer-tools-panel {
 	position: absolute;
-	bottom: calc(var(--threedviewer-overlay-bottom, 56px) + 52px);
+	bottom: calc(var(--threedviewer-overlay-bottom, 56px) + var(--viewer-actions-height, 40px) + 12px);
 	inset-inline-end: 16px;
 	z-index: 999;
 	box-sizing: border-box;

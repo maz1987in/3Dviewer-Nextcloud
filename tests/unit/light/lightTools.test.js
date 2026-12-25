@@ -7,9 +7,20 @@ import * as THREE from 'three'
 import { createLightTools } from '../../../src/light/lightTools.js'
 import { clearRaycastCache } from '../../../src/utils/modelScaleUtils.js'
 import { cutPlanes, setCutPlanes } from '../../../src/utils/cutPlanes.js'
+import { openIfcProperties } from '../../../src/loaders/ifcProperties.js'
 import { capturePartsShown, hidePartsOf } from '../../../src/utils/partsInView.js'
 
+jest.mock('../../../src/loaders/ifcProperties.js', () => ({ openIfcProperties: jest.fn() }))
+
 const SIZE = 800
+
+const flushPromises = () => new Promise((resolve) => { setTimeout(resolve) })
+async function waitFor(done) {
+	for (let i = 0; i < 200 && !done(); i++) {
+		await flushPromises()
+	}
+	expect(Boolean(done())).toBe(true)
+}
 
 beforeAll(() => {
 	window.HTMLCanvasElement.prototype.getContext = function getContext() {
@@ -176,17 +187,83 @@ describe('parts', () => {
 		expect(tools.partsInView()).toBeNull()
 	})
 
-	it('take over what a link hid', async () => {
-		const { tools, root, right } = setup()
-		right.visible = false
-		const shown = capturePartsShown(root)
-		right.visible = true
-		const showAll = hidePartsOf(root, shown)
-		await tools.takeLinkedParts(shown, showAll)
+	/** What the viewer hides for a link before there is a list, as ViewerComponent does */
+	function linked() {
+		const link = { shown: null, showAll: null }
+		return {
+			link,
+			hide(root, part) {
+				part.visible = false
+				link.shown = capturePartsShown(root)
+				part.visible = true
+				link.showAll = hidePartsOf(root, link.shown)
+			},
+			linkedParts() {
+				const { shown, showAll } = link
+				showAll?.()
+				link.shown = link.showAll = null
+				return shown
+			},
+		}
+	}
+
+	it('take over what a link hid once they are listed, and not before', async () => {
+		const { link, hide, linkedParts } = linked()
+		const { tools, root, right } = setup({ linkedParts })
+		hide(root, right)
+		tools.setTab('measure')
+		expect(link.shown).not.toBeNull()
+		tools.setTab('parts')
+		await flushPromises()
+		expect(link.shown).toBeNull()
 		expect(right.visible).toBe(false)
 		expect(tools.kept.value.parts).toBe(true)
 		tools.parts.showAll()
 		expect(right.visible).toBe(true)
+	})
+
+	it('take over what a link hides after they are listed', async () => {
+		const { hide, linkedParts } = linked()
+		const { tools, root, right } = setup({ linkedParts })
+		tools.setTab('parts')
+		await flushPromises()
+		hide(root, right)
+		tools.takeLinkedParts()
+		await flushPromises()
+		expect(right.visible).toBe(false)
+		expect(tools.parts.summary.hidden).toBe(1)
+		expect(tools.partsInView()).toEqual({ count: 2, runs: [1, 1] })
+	})
+
+	it('leave what a link hid hidden while an IFC file is read for their names', async () => {
+		const { link, hide, linkedParts } = linked()
+		let giveUp
+		openIfcProperties.mockReturnValue(new Promise((resolve, reject) => { giveUp = reject }))
+		const { tools, root, left, right } = setup({ linkedParts, sourceFile: () => new Blob(['ISO-10303-21;']) })
+		left.userData.ifc = { expressID: 1 }
+		right.userData.ifc = { expressID: 2 }
+		hide(root, right)
+		tools.setTab('parts')
+		await flushPromises()
+		expect(tools.parts.summary.loaded).toBe(false)
+		expect(right.visible).toBe(false)
+		expect(link.shown).not.toBeNull()
+		giveUp(new Error('unreadable'))
+		await waitFor(() => tools.parts.summary.loaded)
+		await flushPromises()
+		expect(right.visible).toBe(false)
+		expect(tools.kept.value.parts).toBe(true)
+	})
+
+	it('say when what is drawn changes', async () => {
+		const partsChanged = jest.fn()
+		const { tools } = setup({ partsChanged })
+		tools.setTab('parts')
+		await nextTick()
+		partsChanged.mockClear()
+		tools.parts.toggleHidden(tools.parts.rows[0].id)
+		await nextTick()
+		expect(partsChanged).toHaveBeenCalled()
 	})
 
 	it('move the camera to the one asked for, at once for whoever wants less motion', () => {
@@ -226,6 +303,17 @@ it('goes on with a redrawn design: the cut stays, and what was of the old shape 
 	expect(tools.measurement.measurements.value).toHaveLength(0)
 	expect(renderer.clippingPlanes[0].constant).toBeCloseTo(-100, 5)
 	expect(mesh.material.side).toBe(THREE.DoubleSide)
+})
+
+it('ends a cut on a design redrawn as a flat drawing, which has none', async () => {
+	const { tools, renderer } = setup()
+	tools.clipping.toggle()
+	const flat = new THREE.Group()
+	flat.userData.tdvDrawing = { flat: true }
+	flat.add(new THREE.LineSegments(new THREE.PlaneGeometry(5, 5), new THREE.LineBasicMaterial()))
+	tools.takeModel(flat)
+	expect(tools.kept.value.cut).toBe(false)
+	expect(renderer.clippingPlanes).toHaveLength(0)
 })
 
 it('leaves the model and the page as they were when it is let go', () => {
