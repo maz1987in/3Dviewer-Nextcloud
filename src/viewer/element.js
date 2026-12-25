@@ -13,8 +13,8 @@
 
 // eslint-disable-next-line n/no-extraneous-import -- Provided by @nextcloud/vue transitive dependency
 import { translate, translatePlural } from '@nextcloud/l10n'
-import { defineCustomElement, h, markRaw, nextTick, onMounted, shallowRef, watch } from 'vue'
-import { showViewerToast } from '../utils/viewerToasts.js'
+import { defineCustomElement, h, markRaw, nextTick, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
+import { fileToasts } from '../utils/viewerToasts.js'
 
 /**
  * @param {object} node - The file, as a `@nextcloud/files` node
@@ -65,12 +65,15 @@ function viewerElement(loadView) {
 	emits: ['loaded', 'errored', 'update:canSwipe'],
 	setup(props, { emit }) {
 		const view = shallowRef(null)
+		const toasts = fileToasts()
 
 		// A drag across the model turns it: the viewer would take it for a swipe to the next
 		// file, as it would for a picture. The viewer listens from a tick after the element
 		// mounts, so this is said with `loaded` and again each time the file is shown.
 		const keepSwipes = () => emit('update:canSwipe', false)
-		watch(() => props.shown, (shown) => shown && keepSwipes())
+		watch(() => props.shown, (shown) => shown ? keepSwipes() : toasts.clear())
+		watch(() => props.file?.fileid, toasts.clear)
+		onBeforeUnmount(toasts.clear)
 
 		onMounted(async () => {
 			try {
@@ -94,7 +97,7 @@ function viewerElement(loadView) {
 					...propsFromNode(props.file),
 					active: true,
 					// The viewer listens to none of the view's warnings, so they are shown here
-					'onPush-toast': showViewerToast,
+					'onPush-toast': toasts.show,
 				}),
 			])
 			: null)

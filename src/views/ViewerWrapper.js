@@ -14,7 +14,7 @@
  * Props are bridged via a Vue 3 reactive() object that the Vue 3
  * render function tracks. A Vue 2 watcher syncs prop changes into it.
  */
-import { showViewerToast } from '../utils/viewerToasts.js'
+import { fileToasts } from '../utils/viewerToasts.js'
 
 export default {
 	// Vue 2 render function — receives h (createElement) from Vue 2 runtime
@@ -53,6 +53,7 @@ export default {
 		return {
 			_vue3App: null,
 			_bridge: null,
+			_toasts: null,
 		}
 	},
 
@@ -67,11 +68,16 @@ export default {
 		filename(v) { if (this._bridge) this._bridge.filename = v },
 		basename(v) { if (this._bridge) this._bridge.basename = v },
 		mime(v) { if (this._bridge) this._bridge.mime = v },
-		fileid(v) { if (this._bridge) this._bridge.fileid = v },
+		fileid(v) {
+			this._toasts?.clear()
+			if (this._bridge) this._bridge.fileid = v
+		},
 		active(v) {
 			if (this._bridge) this._bridge.active = v
 			if (v) {
 				this.$emit('update:canSwipe', false)
+			} else {
+				this._toasts?.clear()
 			}
 		},
 		files(v) { if (this._bridge) this._bridge.files = v },
@@ -92,6 +98,7 @@ export default {
 		if (this.active) {
 			this.$emit('update:canSwipe', true)
 		}
+		this._toasts?.clear()
 		if (this._vue3App) {
 			this._vue3App.unmount()
 			this._vue3App = null
@@ -123,6 +130,8 @@ export default {
 					files: this.files,
 				})
 				this._bridge = bridge
+				const toasts = fileToasts()
+				this._toasts = toasts
 
 				const self = this
 				const app = createApp({
@@ -139,7 +148,7 @@ export default {
 							'onUpdate:loaded': (val) => self.$emit('update:loaded', val),
 							onError: (err) => self.$emit('error', err),
 							// The Viewer listens to none of the viewer's warnings, so they are shown here
-							'onPush-toast': showViewerToast,
+							'onPush-toast': toasts.show,
 							'onModel-loaded': (meta) => self.$emit('model-loaded', meta),
 						})
 					},

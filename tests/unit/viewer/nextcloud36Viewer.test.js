@@ -5,6 +5,8 @@
  * old registration for 31-35, which must not run where it cannot.
  */
 
+jest.mock('@nextcloud/dialogs/toast', () => ({ showWarning: jest.fn() }), { virtual: true })
+
 jest.mock('../../../src/views/ViewerComponent.vue', () => {
 	const { h } = require('vue')
 	return {
@@ -12,8 +14,10 @@ jest.mock('../../../src/views/ViewerComponent.vue', () => {
 		default: {
 			name: 'ViewerComponentStub',
 			props: ['fileid', 'filename', 'basename', 'mime', 'davPath', 'active'],
-			setup(props) {
+			emits: ['push-toast'],
+			setup(props, { emit }) {
 				globalThis.__viewerProps = props
+				globalThis.__raise = (toast) => emit('push-toast', toast)
 				return () => h('div', { class: 'viewer-component-stub' })
 			},
 		},
@@ -169,6 +173,31 @@ describe('the element the viewer shows a model in', () => {
 		await new Promise((resolve) => setTimeout(resolve, 0))
 		expect(canSwipe).toHaveBeenCalledTimes(1)
 		expect(canSwipe.mock.calls[0][0].detail).toEqual([false])
+	})
+
+	test.each([
+		['the next file is shown', (el) => { el.shown = false }],
+		['another file takes its place', (el) => { el.file = { ...node, fileid: 8 } }],
+		['the viewer closes', (el) => { el.remove() }],
+	])('takes its warning down once %s', async (when, leave) => {
+		const { showWarning } = require('@nextcloud/dialogs/toast')
+		const toast = { hideToast: jest.fn() }
+		showWarning.mockReturnValueOnce(toast)
+		const { el } = await show()
+		el.shown = true
+		globalThis.__raise({ type: 'warning', message: '3 textures could not be loaded' })
+		const settled = async () => {
+			for (let i = 0; i < 5; i++) {
+				await new Promise((resolve) => setTimeout(resolve, 0))
+			}
+		}
+		await settled()
+		expect(showWarning).toHaveBeenCalledWith('3 textures could not be loaded')
+		expect(toast.hideToast).not.toHaveBeenCalled()
+
+		leave(el)
+		await settled()
+		expect(toast.hideToast).toHaveBeenCalledTimes(1)
 	})
 
 	test('gives the view the translation functions it reads from the page', () => {

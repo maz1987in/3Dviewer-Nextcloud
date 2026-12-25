@@ -7,7 +7,10 @@
 		66px below the bar where the rule asks for 16.
 	-->
 	<Teleport to="body">
-		<div class="toast-container" role="status" aria-live="polite">
+		<div class="toast-container"
+			:style="{ '--panels-beside': panelsBeside }"
+			role="status"
+			aria-live="polite">
 			<transition-group name="toast-fade" tag="div">
 				<div
 					v-for="toast in toasts"
@@ -40,6 +43,8 @@ export default {
 	name: 'ToastContainer',
 	props: {
 		toasts: { type: Array, required: true },
+		/** How many panels stand side by side where the toasts come up: they step aside for them */
+		panelsBeside: { type: Number, default: 0 },
 	},
 	emits: ['dismiss'],
 	data() {
@@ -163,13 +168,14 @@ export default {
 	 * primary action and swallowed clicks meant for it until the toast timed out.
 	 */
 	top: calc(var(--tdv-nc-header-height) + var(--tdv-topbar-height) + 8px);
-	inset-inline-end: 12px;
+
+	/* Clear of the tools panel and of the card beside it, each 320px and 16px apart: a toast
+	   covered their titles and close buttons. Never out of a window too narrow for all of them. */
+	inset-inline-end: min(12px + var(--panels-beside, 0) * 336px, max(12px, 100% - 332px));
 	z-index: 10000;
 	max-width: 320px;
-	display: flex;
-	flex-direction: column;
-	gap: 8px;
 }
+.toast + .toast { margin-top: 8px; }
 .toast-fade-enter-active, .toast-fade-leave-active { transition: all .25s ease; }
 .toast-fade-enter-from, .toast-fade-leave-to { opacity:0; transform: translateY(-6px); }
 

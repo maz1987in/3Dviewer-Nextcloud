@@ -50,7 +50,7 @@
 				ref="viewerWrapper"
 				key="viewer-wrapper"
 				tabindex="-1">
-				<ToastContainer :toasts="toasts" @dismiss="dismissToast" />
+				<ToastContainer :toasts="toasts" :panels-beside="panelsAtTheEnd" @dismiss="dismissToast" />
 
 				<!-- With no model open, a sample to try; after a few models, an admin is asked to rate -->
 				<ViewerNudges v-if="signedIn"
@@ -566,6 +566,16 @@ export default {
 		}
 	},
 	computed: {
+		// How many panels stand side by side at the end of the window, where messages come up:
+		// the tools panel, and the card of a tool beside it. On a phone they are sheets.
+		panelsAtTheEnd() {
+			if (this.isMobile) {
+				return 0
+			}
+			const card = this.measurementMode || this.annotationMode || this.comparisonMode
+			return (this.toolsPanelOpen ? 1 : 0) + (card ? 1 : 0)
+		},
+
 		// The file open now, which the props name only until another one is picked
 		openFileId() {
 			return Number(this.currentFileId) || null

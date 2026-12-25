@@ -136,3 +136,55 @@ it('reaches from the title bar to the bottom of the window, below the room the V
 		position: 'absolute', top: '0', width: '100%', height: 'calc(100% + var(--header-height, 0px))',
 	})
 })
+
+describe('a warning about a file that is left', () => {
+	const warning = { type: 'warning', message: '3 textures could not be loaded' }
+	const raised = async () => {
+		const toast = { hideToast: jest.fn() }
+		showWarning.mockReturnValueOnce(toast)
+		const wrapper = await mounted()
+		raise(warning)
+		await settled()
+		return { toast, wrapper }
+	}
+
+	it('goes when the reader pages to the next file, which it says nothing about', async () => {
+		const { toast, wrapper } = await raised()
+
+		ViewerWrapper.watch.active.call(wrapper, true)
+		await settled()
+		expect(toast.hideToast).not.toHaveBeenCalled()
+
+		ViewerWrapper.watch.active.call(wrapper, false)
+		await settled()
+		expect(toast.hideToast).toHaveBeenCalledTimes(1)
+	})
+
+	it('goes when another file is shown in its place, and when the Viewer closes', async () => {
+		const first = await raised()
+		ViewerWrapper.watch.fileid.call(first.wrapper, 8)
+		await settled()
+		expect(first.toast.hideToast).toHaveBeenCalledTimes(1)
+
+		const second = await raised()
+		ViewerWrapper.beforeDestroy.call(second.wrapper)
+		await settled()
+		expect(second.toast.hideToast).toHaveBeenCalledTimes(1)
+	})
+
+	it('goes too when it was not up yet, and leaves the next file\'s own', async () => {
+		const { toast, wrapper } = await raised()
+		const other = await raised()
+		const late = { hideToast: jest.fn() }
+		showWarning.mockReturnValueOnce(late)
+		const wrapperOfLate = await mounted()
+		raise(warning)
+		ViewerWrapper.watch.active.call(wrapperOfLate, false)
+		await settled()
+
+		expect(late.hideToast).toHaveBeenCalledTimes(1)
+		expect(toast.hideToast).not.toHaveBeenCalled()
+		expect(other.toast.hideToast).not.toHaveBeenCalled()
+		expect(wrapper).toBeDefined()
+	})
+})
