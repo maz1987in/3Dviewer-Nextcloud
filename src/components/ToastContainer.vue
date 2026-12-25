@@ -7,8 +7,9 @@
 		66px below the bar where the rule asks for 16.
 	-->
 	<Teleport to="body">
-		<div class="toast-container"
-			:style="{ '--panels-beside': panelsBeside }"
+		<div ref="container"
+			class="toast-container"
+			:style="{ translate: `${shift.x}px ${shift.y}px` }"
 			role="status"
 			aria-live="polite">
 			<transition-group name="toast-fade" tag="div">
@@ -39,18 +40,27 @@
 </template>
 
 <script>
+import { coveredBy, freePlace } from '../utils/freePlace.js'
+
+/** What stands over the model, or beside it, and has a title, buttons or numbers of its own. */
+const STANDING = '.slide-out-panel, .tdv-panel--floating, .tdv-panel--hud, .tdv-hud, .tdv-nudge, .circular-controller, .view-cube-container, .error-display, .app-navigation'
+
+/** Milliseconds between two looks at what stands there, while a message is up. */
+const LOOK_EVERY = 250
+
 export default {
 	name: 'ToastContainer',
 	props: {
 		toasts: { type: Array, required: true },
-		/** How many panels stand side by side where the toasts come up: they step aside for them */
-		panelsBeside: { type: Number, default: 0 },
+		/** Go to a place where nothing stands; on a phone the panels are sheets, and there is none */
+		stepAside: { type: Boolean, default: false },
 	},
 	emits: ['dismiss'],
 	data() {
 		return {
 			progressValues: {}, // { [toastId]: number } — local state, avoids mutating prop
 			pausedState: {}, // { [toastId]: boolean }
+			shift: { x: 0, y: 0 }, // Pixels from the place the styles give
 		}
 	},
 	watch: {
@@ -65,6 +75,8 @@ export default {
 						}
 					})
 				}
+
+				this.keepClear(newToasts.length > 0)
 
 				// Set up auto-hide for new toasts
 				newToasts.forEach(toast => {
@@ -87,10 +99,51 @@ export default {
 	},
 	beforeUnmount() {
 		// Clean up all timers
+		clearInterval(this._looking)
 		this._timers.forEach(timer => clearTimeout(timer))
 		this._progressIntervals.forEach(interval => clearInterval(interval))
 	},
 	methods: {
+		/**
+		 * Panels open, close and grow while a message is up, so it looks again now and then.
+		 *
+		 * @param {boolean} on - Whether a message is up
+		 */
+		keepClear(on) {
+			clearInterval(this._looking)
+			if (!on) {
+				this.shift = { x: 0, y: 0 }
+				return
+			}
+			// Before the message is painted, so it does not come up in one place and jump to another
+			this.$nextTick(this.moveClear)
+			this._looking = setInterval(this.moveClear, LOOK_EVERY)
+		},
+
+		/** Move the messages to a free place, unless they are in one. */
+		moveClear() {
+			const container = this.$refs.container
+			if (!container) {
+				return
+			}
+			if (!this.stepAside) {
+				this.shift = { x: 0, y: 0 }
+				return
+			}
+			const now = container.getBoundingClientRect()
+			const { x, y } = this.shift
+			const box = { left: now.left - x, right: now.right - x, top: now.top - y, bottom: now.bottom - y }
+			const room = { left: 0, right: document.documentElement.clientWidth, top: box.top, bottom: window.innerHeight }
+			const taken = [...document.querySelectorAll(STANDING)]
+				.filter((element) => element.checkVisibility?.({ opacityProperty: true, visibilityProperty: true }) ?? true)
+				.map((element) => element.getBoundingClientRect())
+			const isInside = now.left >= room.left && now.right <= room.right && now.bottom <= room.bottom
+			// Where it is does, unless its own place at the end of the window is free again
+			if (!isInside || coveredBy(now, taken) > 0 || coveredBy(box, taken) === 0) {
+				this.shift = freePlace(box, taken, room)
+			}
+		},
+
 		setupAutoHide(toast) {
 			const duration = toast.timeout || 5000 // Default 5 seconds
 			let remaining = duration
@@ -168,10 +221,7 @@ export default {
 	 * primary action and swallowed clicks meant for it until the toast timed out.
 	 */
 	top: calc(var(--tdv-nc-header-height) + var(--tdv-topbar-height) + 8px);
-
-	/* Clear of the tools panel and of the card beside it, each 320px and 16px apart: a toast
-	   covered their titles and close buttons. Never out of a window too narrow for all of them. */
-	inset-inline-end: min(12px + var(--panels-beside, 0) * 336px, max(12px, 100% - 332px));
+	inset-inline-end: 12px; /* Moved from here by `shift` while something stands there */
 	z-index: 10000;
 	max-width: 320px;
 }
