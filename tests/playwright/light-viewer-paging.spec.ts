@@ -89,3 +89,22 @@ for (const name of ['cube.stl', 'cube.obj']) test(`the download of a file moved 
 	await expect(fileOf(page, 1).locator('.threedviewer-error')).toHaveCount(0)
 	download.release()
 })
+
+test('a warning about one file is gone once the next is shown', async ({ page }) => {
+	const withoutItsTexture = JSON.stringify({
+		asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
+		meshes: [{ primitives: [{ attributes: { POSITION: 0 }, material: 0 }] }],
+		materials: [{ pbrMetallicRoughness: { baseColorTexture: { index: 0 } } }],
+		textures: [{ source: 0 }], images: [{ uri: 'not-there.png' }],
+		accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3', min: [0, 0, 0], max: [1, 1, 0] }],
+		bufferViews: [{ buffer: 0, byteLength: 36 }],
+		buffers: [{ byteLength: 36, uri: `data:application/octet-stream;base64,${Buffer.from(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]).buffer).toString('base64')}` }],
+	})
+	await openInFilesViewer(page, server.url, [{ id: 1, name: 'chair.gltf', body: withoutItsTexture }, cube(2)])
+	const warning = page.getByText('A texture could not be loaded: not-there.png', { exact: true })
+	await expect(warning).toBeVisible({ timeout: 20000 })
+
+	await showFile(page, 2)
+	await expect(warning).toHaveCount(0, { timeout: 3000 })
+	await expect(fileOf(page, 2).locator('.viewer-bottom-actions')).toBeVisible({ timeout: 20000 })
+})

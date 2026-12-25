@@ -11,10 +11,12 @@
 const { readFileSync } = require('fs')
 const { join } = require('path')
 const { createApp } = require('vue')
+const { coveredBy, freePlace } = require('../../src/utils/freePlace.js')
 
 const SOURCE = readFileSync(join(__dirname, '..', '..', 'src', 'components', 'ToastContainer.vue'), 'utf8')
-// The script is a plain `export default {…}` with no imports, so it can be read as a value
-const OPTIONS = new Function(`return ${/export default (\{[\s\S]*?\n\})\n<\/script>/.exec(SOURCE)[1]}`)()
+// The script's one import is handed to it, and the rest is a plain `export default {…}`
+const SCRIPT = /<script>\n([\s\S]*?)<\/script>/.exec(SOURCE)[1]
+const OPTIONS = new Function('coveredBy', 'freePlace', SCRIPT.replace(/^import .*$/m, '').replace('export default', 'return'))(coveredBy, freePlace)
 
 beforeEach(() => jest.useFakeTimers())
 afterEach(() => jest.useRealTimers())

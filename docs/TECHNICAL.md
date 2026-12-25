@@ -1518,6 +1518,7 @@ Successfully implemented **TODO #2**: Wire up the advanced viewer (App.vue) to l
 **Query Parameter Fallback:**
 - **Pattern**: `/apps/threedviewer/?fileId={fileId}&filename={name}&dir={path}`
 - **Example**: `/apps/threedviewer/?fileId=123&filename=model.glb&dir=/models`
+- **Without a name**: `/apps/threedviewer/?fileId=123` opens the file by the name it has, which the server looks up
 - **Benefits**: Flexible, supports legacy links, easy to construct programmatically
 
 **Index Route:**

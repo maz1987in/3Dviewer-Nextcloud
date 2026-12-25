@@ -50,7 +50,7 @@
 				ref="viewerWrapper"
 				key="viewer-wrapper"
 				tabindex="-1">
-				<ToastContainer :toasts="toasts" @dismiss="dismissToast" />
+				<ToastContainer :toasts="toasts" :step-aside="!isMobile" @dismiss="dismissToast" />
 
 				<!-- With no model open, a sample to try; after a few models, an admin is asked to rate -->
 				<ViewerNudges v-if="signedIn"

@@ -14,6 +14,7 @@ use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
 use OCP\AppFramework\Http\Attribute\OpenAPI;
 use OCP\AppFramework\Http\TemplateResponse;
 use OCP\AppFramework\Services\IInitialState;
+use OCP\Files\File;
 use OCP\Files\IRootFolder;
 use OCP\IConfig;
 use OCP\IRequest;
@@ -63,9 +64,15 @@ class PageController extends Controller
         $this->initialState->provideInitialState('navigation-initial-state', $initialState);
         $this->provideEmbedState();
 
+        // A link that names its file by the id alone: the viewer reads the format from the name
+        /** @var mixed $fileId */
+        $fileId = $this->request->getParam('fileId');
+        $isNameless = is_string($fileId) && preg_match('/^\d{1,18}$/D', $fileId) === 1 && !$this->request->getParam('filename');
+
         $response = new TemplateResponse(
             Application::APP_ID,
             'index',
+            $isNameless ? $this->fileParams($fileId) : [],
         );
 
         // Add CSP headers for 3D viewer compatibility
@@ -96,36 +103,6 @@ class PageController extends Controller
         // Get default sort preference
         $defaultSort = $this->config->getUserValue($userId ?? '', Application::APP_ID, 'file_sort', 'folders');
 
-        // Try to fetch file information to get filename and directory path
-        $filename = null;
-        $dir = null;
-        if ($user) {
-            try {
-                $userFolder = $this->rootFolder->getUserFolder($user->getUID());
-                $files = $userFolder->getById((int) $fileId);
-                if (!empty($files) && $files[0] instanceof \OCP\Files\File) {
-                    $file = $files[0];
-                    $filename = $file->getName();
-                    // Extract directory path from file path
-                    $filePath = $file->getPath();
-                    $userPath = $userFolder->getPath();
-                    // Remove user folder path prefix to get relative path
-                    if (strpos($filePath, $userPath) === 0) {
-                        $relativePath = substr($filePath, strlen($userPath));
-                        $dir = dirname($relativePath);
-                        // Normalize: remove leading slash and handle root
-                        $dir = ltrim($dir, '/');
-                        if ($dir === '.' || $dir === '') {
-                            $dir = null;
-                        }
-                    }
-                }
-            } catch (\Throwable $e) {
-                // If file lookup fails, continue without filename - App.vue will handle gracefully
-                // This allows the route to work even if file is deleted or inaccessible
-            }
-        }
-
         // Provide initial state
         $initialState = [
             'defaultSort' => $defaultSort,
@@ -139,17 +116,48 @@ class PageController extends Controller
         $response = new TemplateResponse(
             Application::APP_ID,
             'index',
-            [
-                'fileId' => $fileId,
-                'filename' => $filename,
-                'dir' => $dir,
-            ]
+            $this->fileParams($fileId),
         );
 
         // Add CSP headers for 3D viewer compatibility
         $this->responseBuilder->addCspHeaders($response);
 
         return $response;
+    }
+
+    /**
+     * What the page says about the file it opens. The name and the folder are null for a file
+     * that is gone or not the user's: the page opens all the same, and says so itself.
+     *
+     * @return array{fileId: string, filename: ?string, dir: ?string}
+     */
+    private function fileParams(string $fileId): array
+    {
+        $params = ['fileId' => $fileId, 'filename' => null, 'dir' => null];
+        $user = $this->userSession?->getUser();
+        if (!$user) {
+            return $params;
+        }
+
+        try {
+            $userFolder = $this->rootFolder->getUserFolder($user->getUID());
+            $file = $userFolder->getById((int) $fileId)[0] ?? null;
+            if (!$file instanceof File) {
+                return $params;
+            }
+            $params['filename'] = $file->getName();
+            $filePath = $file->getPath();
+            $userPath = $userFolder->getPath();
+            if (str_starts_with($filePath, $userPath)) {
+                // Within the user's files, without the slash; null for their top folder
+                $dir = ltrim(dirname(substr($filePath, strlen($userPath))), '/');
+                $params['dir'] = $dir === '.' || $dir === '' ? null : $dir;
+            }
+        } catch (\Throwable) {
+            // As for a file that is gone
+        }
+
+        return $params;
     }
 
     /** Whether "Copy embed code" can be offered: some site is allowed to embed. */

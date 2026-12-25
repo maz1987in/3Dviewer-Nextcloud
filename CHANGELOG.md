@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The preview in Files reaches the bottom of the window. Nextcloud's viewer leaves room below a file, which showed as a dark strip under a model.
 - The arrows to the previous and next file can be seen on a model. They are white, and so was nearly everything behind them; they have a dark disc now, like the buttons on the model.
 - The frame rate shown is the one the model is drawn at. After loading a large model it could stay at a few frames a second, in red, until the model was moved.
+- A warning about one file, such as a texture that could not be loaded, no longer stays over the next one when you page through a folder in Files. It also goes when the preview is closed.
+- Messages such as "Model loaded" no longer cover the title and close button of the tools panel, or the notes, measurements or buttons beside it. They come up in the nearest place where nothing stands.
+- A link to the app that has a file's id but not its name (`?fileId=123`) opens CAD files and every other format, not just GLB.
 
 ## [3.28.0] - 2026-12-24
 

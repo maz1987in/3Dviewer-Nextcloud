@@ -17,12 +17,12 @@ let toasts = null
  * long as the person's own toast setting says.
  *
  * @param {{type?: string, title?: string, message?: string}} [toast] - What the viewer raised
- * @return {Promise<void>} Settles once it is shown, or could not be
+ * @return {Promise<?{hideToast: () => void}>} The toast once it is shown; nothing if it could not be
  */
 export function showViewerToast({ type, title, message } = {}) {
 	const text = message || title
 	if (!text) {
-		return Promise.resolve()
+		return Promise.resolve(null)
 	}
 	toasts ??= import('@nextcloud/dialogs/toast')
 	return toasts.then((dialogs) => {
@@ -30,10 +30,31 @@ export function showViewerToast({ type, title, message } = {}) {
 		const show = shows[type] ?? shows.info
 		// The toast reads its text as HTML and shows what that keeps, so a file name with `<` or
 		// `&` in it lost part of itself; escaped, what it keeps is the text as written
-		show(String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'))
+		return show(String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'))
 	}).catch((error) => {
 		// Tried again with the next toast
 		toasts = null
 		logger.warn('viewerToasts', 'A toast could not be shown', { text, error: error?.message })
+		return null
 	})
+}
+
+/**
+ * The toasts of one file in a viewer that shows several: they say something about that file,
+ * so they go when the reader leaves it.
+ *
+ * @return {{show: (toast: object) => void, clear: () => void}} To show one, and to take all of them down
+ */
+export function fileToasts() {
+	let shown = []
+	return {
+		show(toast) {
+			shown.push(showViewerToast(toast))
+		},
+		clear() {
+			// One still on its way is taken down as it arrives
+			shown.forEach((showing) => showing.then((toast) => toast?.hideToast?.()))
+			shown = []
+		},
+	}
 }
