@@ -125,7 +125,7 @@
 				:class="{ active: showDesign }"
 				:aria-expanded="showDesign ? 'true' : 'false'"
 				aria-controls="viewer-design-panel"
-				@click.prevent="showDesign = !showDesign">
+				@click.prevent="toggleDesign">
 				{{ t('threedviewer', 'Customize') }}
 			</button>
 			<button
@@ -166,6 +166,19 @@
 				<span>{{ arLabel }}</span>
 			</button>
 			<span v-if="showAr && arOff" :id="arOffId" class="viewer-link-status">{{ arOffNote }}</span>
+			<!-- Measuring, a cut and the parts, for whoever has no full viewer to go to; in words, as
+				nobody looks for them behind an icon -->
+			<button v-if="offersTools"
+				ref="toolsButton"
+				type="button"
+				class="viewer-action-btn viewer-ar-btn"
+				:class="{ active: showTools || toolsKept }"
+				:aria-expanded="showTools ? 'true' : 'false'"
+				aria-controls="viewer-tools-panel"
+				@click.prevent="showTools ? closeTools() : openTools()">
+				<ViewerIcon name="tools" :size="18" />
+				<span>{{ t('threedviewer', 'Tools') }}</span>
+			</button>
 			<button
 				v-if="!embed"
 				class="viewer-action-btn"
@@ -182,7 +195,7 @@
 				:aria-expanded="showStats"
 				aria-controls="viewer-stats-panel"
 				:title="t('threedviewer', 'Model info')"
-				@click.prevent="showStats = !showStats">
+				@click.prevent="toggleStats">
 				<ViewerIcon name="statistics" :size="18" />
 			</button>
 			<button
@@ -198,15 +211,22 @@
 		</div>
 
 		<!--
-			A view link that hides some parts says so: this viewer has no Parts panel to show
-			what is hidden, so the note is the way back to the whole model. A drawing says that
-			it has sheets as well, so that a title block isn't looked for in vain.
+			A view that hides some parts or is cut says so, whether a link or the Tools panel made
+			it so: with the panel closed, or in a frame, which has none, the note is the way back to
+			the whole model. A drawing says that it has sheets as well, so that a title block isn't
+			looked for in vain.
 		-->
 		<div class="viewer-notes">
-			<div v-if="hasLoaded && partsHidden" class="viewer-parts-note" role="status">
+			<div v-if="hasLoaded && somePartsHidden && !showTools" class="viewer-parts-note" role="status">
 				<span>{{ t('threedviewer', 'Some parts are hidden in this view') }}</span>
 				<button type="button" class="viewer-parts-show-all" @click.prevent="showAllParts">
 					{{ t('threedviewer', 'Show all') }}
+				</button>
+			</div>
+			<div v-if="hasLoaded && tools?.kept.value.cut && !showTools" class="viewer-parts-note viewer-cut-note" role="status">
+				<span>{{ t('threedviewer', 'The model is cut open in this view') }}</span>
+				<button type="button" class="viewer-parts-show-all" @click.prevent="tools.clipping.toggle()">
+					{{ t('threedviewer', 'Remove cut') }}
 				</button>
 			</div>
 			<div v-if="hasLoaded && sheetsNote && !sheetsNoteDismissed" class="viewer-sheets-note" role="status">
@@ -256,6 +276,15 @@
 				@save-set="designControls.saveSet"
 				@download="downloadDesign" />
 		</div>
+
+		<LightTools v-if="hasLoaded && showTools && tools"
+			id="viewer-tools-panel"
+			class="viewer-tools-panel"
+			:tools="tools"
+			:tabs="toolTabs"
+			:scan="Boolean(linkModel?.userData?.tdvPointCloud)"
+			:snaps="!drawingOpen"
+			@close="closeTools" />
 
 		<!-- Stats panel overlay -->
 		<div v-if="showStats && modelStats && !(scadDesign && showDesign)"
@@ -342,6 +371,7 @@ import { MULTI_FILE_FORMATS, VIEWER_CONFIG } from '../config/viewer-config.js'
 import { useViewInAR } from '../composables/useViewInAR.js'
 import { AR_PATH, arButtonLabel, isArBusy, lightViewerOffersAr } from '../utils/viewInAr.js'
 import { offToolsFor } from '../utils/offTools.js'
+import { toolTabs } from '../light/toolTabs.js'
 import { skippedFilesToast } from '../utils/skippedFilesToast.js'
 import { missingFilesToast } from '../utils/missingFilesToast.js'
 import { leftOutToast } from '../utils/leftOutToast.js'
@@ -349,6 +379,8 @@ import { applyPreviewSettings } from '../utils/previewSettings.js'
 
 // Only an OpenSCAD design with settings needs these, so they load with the first one
 const ScadControls = defineAsyncComponent(() => import('../components/ScadControls.vue'))
+// Its code loads with the first press of the button that opens it
+const LightTools = defineAsyncComponent(() => import('../components/LightTools.vue'))
 
 /** How long a View in AR message stays, in ms; an error stays longer, to be read */
 const AR_MESSAGE_MS = { status: 6000, alert: 10000 }
@@ -361,6 +393,7 @@ export default {
 		ViewerIcon,
 		VariantSelect,
 		ScadControls,
+		LightTools,
 		NcProgressBar,
 		NcButton,
 	},
@@ -457,6 +490,9 @@ export default {
 			partsHidden: false,
 			linkParts: null,
 			showLinkedParts: null,
+			// Measuring, the cut and the parts (light/lightTools.js), once asked for
+			tools: null,
+			showTools: false,
 			sheetsNoteDismissed: false,
 			linkCopied: false,
 			linkStatus: '',
@@ -598,6 +634,29 @@ export default {
 			return offToolsFor({ pointCloud: data?.tdvPointCloud, splat: data?.tdvSplat, drawing: isFlatDrawing(this.linkModel) }).includes('ar')
 		},
 
+		drawingOpen() {
+			return isFlatDrawing(this.linkModel)
+		},
+
+		/** The tabs of the Tools panel for what is open; its numbers are in once the model is */
+		toolTabs() {
+			return toolTabs(this.linkModel, this.modelStats?.pieces ?? 0)
+		},
+
+		/** Not in a frame on another site, which may be small */
+		offersTools() {
+			return !this.embed && this.toolTabs.length > 0
+		},
+
+		/** Something made with the tools is still on the model */
+		toolsKept() {
+			return Object.values(this.tools?.kept.value ?? {}).includes(true)
+		},
+
+		somePartsHidden() {
+			return this.partsHidden || Boolean(this.tools?.kept.value.parts)
+		},
+
 		/** What there is to say of a drawing's sheets, if it has any that aren't shown */
 		sheetsNote() {
 			return sheetsNote(sheetsNotShown(this.linkModel))
@@ -687,6 +746,7 @@ export default {
 					this.loadController?.abort()
 				}
 				this.isActive = false
+				this.dropTools()
 				this.pauseDrawing()
 			}
 		},
@@ -1003,6 +1063,85 @@ export default {
 			window.open(this.fullViewerUrl, '_blank', 'noopener,noreferrer')
 		},
 
+		toggleDesign() {
+			this.showDesign = !this.showDesign
+			if (this.showDesign) {
+				this.showTools = false
+			}
+		},
+
+		toggleStats() {
+			this.showStats = !this.showStats
+			if (this.showStats) {
+				this.showTools = false
+			}
+		},
+
+		/** Show the Tools panel, in the place Model info and an OpenSCAD design's settings have. */
+		async openTools() {
+			this.showStats = false
+			this.showDesign = false
+			this.showTools = true
+			const tools = await this.loadTools()
+			if (!tools) {
+				this.showTools = false
+			}
+		},
+
+		/** Put the panel away; what was made with it stays on the model. */
+		closeTools() {
+			this.showTools = false
+			this.$refs.toolsButton?.focus()
+		},
+
+		/**
+		 * Load the tools for the model on screen, once.
+		 *
+		 * @return {Promise<?object>} The tools (light/lightTools.js); null when the model has
+		 *   gone meanwhile, or they could not be loaded
+		 */
+		async loadTools() {
+			const load = this.loadSerial
+			try {
+				const { createLightTools } = await import('../light/lightTools.js')
+				if (this.tools || load !== this.loadSerial || !this.isActive || !this.linkModel || !this.renderer) {
+					return this.tools
+				}
+				this.tools = markRaw(createLightTools({
+					scene: this.scene,
+					renderer: toRaw(this.renderer),
+					model: this.linkModel,
+					camera: () => this.camera,
+					controls: () => this.controls,
+					units: () => this.sceneUnits(),
+					sourceFile: () => this.sourceFile ?? null,
+				}))
+				// What a link hid, from the note's own way of hiding to the list's
+				if (this.partsHidden) {
+					const { linkParts, showLinkedParts } = this
+					this.forgetLinkedParts()
+					await this.tools.takeLinkedParts(linkParts, showLinkedParts)
+				}
+			} catch (error) {
+				logger.error('ViewerComponent', 'Could not load the tools', error)
+				this.$emit('push-toast', { type: 'error', title: this.t('threedviewer', 'Tools'), message: this.t('threedviewer', 'Network error. Please check your connection and try again.') })
+			}
+			return this.tools
+		},
+
+		/** Let go of the tools, with what was made with them, for a model that is going. */
+		dropTools() {
+			this.showTools = false
+			this.tools?.dispose()
+			this.tools = null
+		},
+
+		/** @return {{scale: number, perFileUnit: number, unit: string}} The model's units, for the tools */
+		sceneUnits() {
+			const of = [this.effectiveFilename, this.linkModel, this.chosenUnit]
+			return { scale: millimetresPerUnit(...of), perFileUnit: millimetresPerFileUnit(...of), unit: defaultDisplayUnit(...of) }
+		},
+
 		captureScreenshot() {
 			if (!this.renderer) return
 			const name = this.basename?.replace(/\.[^.]+$/, '') || 'model'
@@ -1018,10 +1157,19 @@ export default {
 			let vertices = 0
 			let faces = 0
 			let splats = 0
+			// What the list of parts would list
+			let pieces = 0
 			const box = new this._THREE.Box3()
 			let hasGeometry = false
 
 			this.scene.traverse((child) => {
+				// A tool's marks on the model, and its edges
+				if (child.name.startsWith('measurement') || child.userData?.tdvHelper) {
+					return
+				}
+				if (child.geometry && (child.isMesh || child.isLine || child.isPoints)) {
+					pieces++
+				}
 				// A splat: its splats, and its size from the box that measures it
 				// (splats/loadSplat.js); Spark's renderer in the scene is no part of it
 				if (child.userData?.tdvSplat) {
@@ -1057,7 +1205,7 @@ export default {
 				this.modelSize = { x: size.x, y: size.y, z: size.z }
 			}
 
-			this.modelStats = { meshes, vertices: Math.round(vertices), faces: Math.round(faces), splats }
+			this.modelStats = { meshes, vertices: Math.round(vertices), faces: Math.round(faces), splats, pieces }
 			this.loadChosenUnit()
 			this.loadArOffNote()
 		},
@@ -1154,6 +1302,7 @@ export default {
 				object: model,
 				millimetresPerUnit: millimetresPerUnit(this.effectiveFilename, model, this.chosenUnit),
 				triangles: this.modelStats?.faces ?? 0,
+				hold: () => this.tools?.hold() ?? (() => {}),
 				notify: (type, message) => this.showArMessage(type, message),
 				xr: {
 					renderer,
@@ -1229,6 +1378,7 @@ export default {
 				const { unit } = await createFileSettingsApi({ fileId, shareToken: share?.token ?? null }).get()
 				if (fileId === this.settingsFileId) {
 					this.chosenUnit = unit
+					this.tools?.unitsChanged()
 				}
 			} catch (error) {
 				logger.warn('ViewerComponent', 'Could not read the file\'s unit', error)
@@ -1777,6 +1927,9 @@ export default {
 					hasKtx2: true, // KTX2 transcoders available
 				}
 
+				// The list of parts reads an IFC model's names and properties from its file
+				this.sourceFile = extension === 'ifc' && !this.embed ? markRaw(new Blob([arrayBuffer])) : null
+
 				// Load model using registry
 				this.updateProgress(true, 60, this.t('threedviewer', 'Parsing 3D model...'), extension.toUpperCase(), false)
 				const result = await loadModelByExtension(extension, arrayBuffer, context)
@@ -2008,6 +2161,7 @@ export default {
 					this.forgetLinkedParts()
 				}
 				this.linkModel = markRaw(object)
+				this.tools?.takeModel(object)
 				this.variants = variantsOf(object)
 				this.designControls.describe(object, this.designPlace())
 				this.designModel.show = (drawn) => this.showRedrawn(drawn, THREE)
@@ -2034,10 +2188,10 @@ export default {
 
 		/**
 		 * Put the camera where a view link says, the first time this page shows a model
-		 * (utils/viewLink.js), show its variant and its edges, hide the parts it hides and draw a design
-		 * with its settings. This viewer has
-		 * no shading modes, cut or exploded view, so these are all of a link it applies; and it draws in perspective only, so an orthographic link's zoom is left
-		 * out. The link holds the camera relative to the
+		 * (utils/viewLink.js), show its variant and its edges, cut it as it is cut, hide the
+		 * parts it hides and draw a design with its settings. This viewer has no shading modes
+		 * or exploded view, so these are all of a link it applies; and it draws in perspective
+		 * only, so an orthographic link's zoom is left out. The link holds the camera relative to the
 		 * model; an older `cam=` link was in the full viewer's scene, which this viewer
 		 * doesn't share, so it is left alone, as it always was here. A camera that no
 		 * longer frames the model keeps the usual framing.
@@ -2053,6 +2207,9 @@ export default {
 				this.applyLinkedDesign(view).catch((error) => logger.warn('ViewerComponent', 'Could not draw the design with a view link\'s settings', error))
 			}
 			if (view.parts) this.applyLinkedParts(view.parts)
+			if (view.clipping && toolTabs(this.linkModel, 0).includes('crossSection')) {
+				this.loadTools().then((tools) => tools?.showCut(view.clipping))
+			}
 			this.applyLinkedCamera(view, box)
 		},
 
@@ -2139,7 +2296,12 @@ export default {
 		selectVariant(variant) {
 			// An AR file that waits for its tap shows the variant before
 			this.viewInAR.dropReady()
-			showVariant(this.linkModel, variant)
+			const change = () => showVariant(this.linkModel, variant)
+			if (this.tools) {
+				this.tools.clipping.aroundMaterialSwap(change)
+			} else {
+				change()
+			}
 			this.variants = variantsOf(this.linkModel)
 		},
 
@@ -2169,6 +2331,7 @@ export default {
 			this.linkModel = markRaw(object)
 			this.scene.add(object)
 			this.metalReflections.apply(object)
+			this.tools?.takeModel(object)
 			this.fittedBox = markRaw(new THREE.Box3().setFromObject(object))
 			this.steerFor(object)
 			const grown = sizeOf(object) / oldSize
@@ -2187,8 +2350,9 @@ export default {
 			}
 		},
 
-		/** Show every part a view link hid. */
+		/** Show every part a view link or the tools hid. */
 		showAllParts() {
+			this.tools?.parts.showAll()
 			this.showLinkedParts?.()
 			this.forgetLinkedParts()
 		},
@@ -2201,14 +2365,21 @@ export default {
 		},
 
 		/**
-		 * Copy a link to this model with the camera and the variant as they are now, and the parts a view link
-		 * hid while they are hidden: the share link for a visitor, the full viewer for a
+		 * Copy a link to this model with the camera, the variant, the cut and the hidden parts as
+		 * they are now: the share link for a visitor, the full viewer for a
 		 * logged-in user.
 		 */
 		async copyViewLink() {
 			if (!this.camera || !this.controls) return
 			const view = { camera: cameraFromScene(this.camera, this.controls, this.linkModel) }
-			if (this.linkParts) view.parts = this.linkParts
+			const parts = this.linkParts ?? this.tools?.partsInView()
+			if (parts) {
+				view.parts = parts
+			}
+			const cut = this.tools?.cutInView()
+			if (cut) {
+				view.clipping = cut
+			}
 			if (this.linkEdges !== null) {
 				view.edges = this.linkEdges
 			}
@@ -2316,6 +2487,7 @@ export default {
 				this.controls.update()
 			}
 
+			this.tools?.beforeFrame()
 			this.renderer.render(this.scene, this.camera)
 		},
 
@@ -2366,6 +2538,8 @@ export default {
 		},
 
 		cleanupWebGLContext() {
+			this.dropTools()
+
 			// Restore original WebGL getError method
 			if (this.renderer && this.renderer.getContext && this.originalGetError) {
 				const context = this.renderer.getContext()
@@ -3077,6 +3251,30 @@ a.viewer-action-btn.viewer-action-btn {
 	background: var(--tdv-color-surface);
 	color: var(--tdv-color-text);
 	box-shadow: var(--tdv-shadow-floating);
+}
+
+/* Measuring, the cut and the parts, in the same place */
+.viewer-tools-panel {
+	position: absolute;
+	bottom: calc(var(--threedviewer-overlay-bottom, 56px) + 52px);
+	inset-inline-end: 16px;
+	z-index: 999;
+	box-sizing: border-box;
+	width: 380px;
+	max-width: calc(100% - 32px);
+
+	/* Clear of "Open in 3D Viewer" above */
+	max-height: calc(100% - 220px);
+}
+
+/* Across the lower part of a phone, with the model in view above it */
+@media (max-width: 768px) {
+	.viewer-tools-panel {
+		inset-inline: 8px;
+		width: auto;
+		max-width: none;
+		max-height: 45%;
+	}
 }
 
 .is-embed .viewer-design-panel {

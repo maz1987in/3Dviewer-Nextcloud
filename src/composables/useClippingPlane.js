@@ -350,6 +350,49 @@ export function useClippingPlane() {
 		}
 	}
 
+	/**
+	 * Cut as a view link says (utils/viewLink.js, its `clipping`).
+	 *
+	 * @param {{mode: string, axis: string, position: number, flipped: boolean, offsets: object}} cut -
+	 *   A plane's axis, position and side, or a box's offsets by face
+	 */
+	const show = (cut) => {
+		setMode(cut.mode)
+		if (cut.mode === 'box') {
+			for (const [face, value] of Object.entries(cut.offsets)) {
+				setBoxOffset(face, value)
+			}
+		} else {
+			setAxis(cut.axis)
+			setPosition(cut.position)
+			if (flipped.value !== cut.flipped) {
+				toggleFlip()
+			}
+		}
+		if (!isActive.value) {
+			toggle()
+		}
+	}
+
+	/**
+	 * Draw the model whole for a while, with the cut kept as it is set: View in AR scales and
+	 * moves the scene, and the planes, which are in the world, would cut it somewhere else.
+	 *
+	 * @return {function(): void} Puts the cut back
+	 */
+	const suspend = () => {
+		if (!isActive.value || !rendererRef.value) {
+			return () => {}
+		}
+		rendererRef.value.clippingPlanes = []
+		restoreSides()
+		return () => {
+			if (isActive.value) {
+				applyClipping()
+			}
+		}
+	}
+
 	return {
 		// State
 		isActive,
@@ -373,6 +416,8 @@ export function useClippingPlane() {
 		setBoxOffset,
 		resetBoxOffsets,
 		aroundMaterialSwap,
+		show,
+		suspend,
 		dispose,
 	}
 }

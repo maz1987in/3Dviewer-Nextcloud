@@ -1344,6 +1344,8 @@ OC.L10N.register(
     "Look around from inside, and move through the model" : "Mirar alrededor desde dentro y moverse por el modelo",
     "Drag with one finger to look around, and with two to move." : "Arrastre con un dedo para mirar alrededor y con dos para moverse.",
     "Drag to look around. Move with {keys} or the arrow keys, {down} and {up} go down and up, and Shift is faster. Esc stops." : "Arrastre para mirar alrededor. Muévase con {keys} o las teclas de flecha; {down} y {up} bajan y suben, y Mayús va más rápido. Esc termina.",
-    "For buildings, scans and splats: look around from inside. Drag to look around, and move with W A S D or the arrow keys, Q and E for down and up, and Shift for faster. On a touch screen, one finger looks around and two fingers move. Esc stops." : "Para edificios, escaneos y splats: mire alrededor desde dentro. Arrastre para mirar alrededor y muévase con W A S D o las teclas de flecha, Q y E para bajar y subir, y Mayús para ir más rápido. En una pantalla táctil, un dedo mira alrededor y dos dedos mueven. Esc termina."
+    "For buildings, scans and splats: look around from inside. Drag to look around, and move with W A S D or the arrow keys, Q and E for down and up, and Shift for faster. On a touch screen, one finger looks around and two fingers move. Esc stops." : "Para edificios, escaneos y splats: mire alrededor desde dentro. Arrastre para mirar alrededor y muévase con W A S D o las teclas de flecha, Q y E para bajar y subir, y Mayús para ir más rápido. En una pantalla táctil, un dedo mira alrededor y dos dedos mueven. Esc termina.",
+    "The model is cut open in this view" : "El modelo está cortado en esta vista",
+    "Remove cut" : "Quitar el corte"
 },
 "nplurals=2; plural=(n != 1);");

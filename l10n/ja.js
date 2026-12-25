@@ -1344,6 +1344,8 @@ OC.L10N.register(
     "Look around from inside, and move through the model" : "内側から見回し、モデルの中を移動します",
     "Drag with one finger to look around, and with two to move." : "1 本指でドラッグすると見回し、2 本指でドラッグすると移動します。",
     "Drag to look around. Move with {keys} or the arrow keys, {down} and {up} go down and up, and Shift is faster. Esc stops." : "ドラッグで見回します。{keys} または矢印キーで移動、{down} と {up} で下と上へ、Shift で速くなります。Esc で終了します。",
-    "For buildings, scans and splats: look around from inside. Drag to look around, and move with W A S D or the arrow keys, Q and E for down and up, and Shift for faster. On a touch screen, one finger looks around and two fingers move. Esc stops." : "建物、スキャン、スプラット向け: 内側から見回せます。ドラッグで見回し、W A S D または矢印キーで移動、Q と E で下と上へ、Shift で速くなります。タッチスクリーンでは 1 本指で見回し、2 本指で移動します。Esc で終了します。"
+    "For buildings, scans and splats: look around from inside. Drag to look around, and move with W A S D or the arrow keys, Q and E for down and up, and Shift for faster. On a touch screen, one finger looks around and two fingers move. Esc stops." : "建物、スキャン、スプラット向け: 内側から見回せます。ドラッグで見回し、W A S D または矢印キーで移動、Q と E で下と上へ、Shift で速くなります。タッチスクリーンでは 1 本指で見回し、2 本指で移動します。Esc で終了します。",
+    "The model is cut open in this view" : "このビューではモデルが断面で切り取られています",
+    "Remove cut" : "断面を解除"
 },
 "nplurals=1; plural=0;");

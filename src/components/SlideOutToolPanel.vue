@@ -373,93 +373,19 @@
 									<span class="tool-label">{{ t('threedviewer', 'Print check') }}</span>
 									<span v-if="printCheckActive" class="active-badge">{{ t('threedviewer', 'Active') }}</span>
 								</button>
-								<div v-if="clippingActive" class="clipping-controls">
-									<!-- Mode switch: single plane vs 6-plane box -->
-									<div class="axis-buttons clipping-mode-switch">
-										<button class="axis-btn"
-											:class="{ 'active': clippingMode === 'plane' }"
-											:aria-pressed="clippingMode === 'plane' ? 'true' : 'false'"
-											:title="t('threedviewer', 'Single cross-section plane')"
-											@click="emit('set-clipping-mode', 'plane')">
-											{{ t('threedviewer', 'Plane') }}
-										</button>
-										<button class="axis-btn"
-											:class="{ 'active': clippingMode === 'box' }"
-											:aria-pressed="clippingMode === 'box' ? 'true' : 'false'"
-											:title="t('threedviewer', '6-plane clipping box')"
-											@click="emit('set-clipping-mode', 'box')">
-											{{ t('threedviewer', 'Box') }}
-										</button>
-									</div>
-
-									<!-- Plane mode: single axis + position slider -->
-									<template v-if="clippingMode === 'plane'">
-										<div class="axis-buttons">
-											<button v-for="a in ['x','y','z']"
-												:key="a"
-												class="axis-btn"
-												:class="{ 'active': clippingAxis === a }"
-												:aria-pressed="clippingAxis === a ? 'true' : 'false'"
-												@click="emit('set-clipping-axis', a)">
-												{{ a.toUpperCase() }}
-											</button>
-											<button class="axis-btn"
-												:class="{ 'active': clippingFlipped }"
-												:aria-pressed="clippingFlipped ? 'true' : 'false'"
-												:title="t('threedviewer', 'Flip direction')"
-												@click="emit('toggle-clipping-flip')">
-												<ViewerIcon name="flipDirection" :size="16" />
-											</button>
-										</div>
-										<input type="range"
-											class="clipping-slider"
-											min="-1"
-											max="1"
-											step="0.01"
-											:aria-label="t('threedviewer', 'Position')"
-											:value="clippingPosition"
-											@input="emit('set-clipping-position', parseFloat($event.target.value))">
-									</template>
-
-									<!-- Box mode: three axis rows, each with a −/+ pair of sliders
-									     representing the offset inward from the min/max face. -->
-									<template v-else>
-										<div class="clipping-box-grid">
-											<div v-for="axis in ['x', 'y', 'z']" :key="axis" class="clipping-box-row">
-												<div class="clipping-box-label">
-													{{ axis.toUpperCase() }}
-												</div>
-												<div class="clipping-box-pair">
-													<span class="clipping-box-sublabel">−</span>
-													<input type="range"
-														class="clipping-slider clipping-slider-box"
-														min="0"
-														max="1"
-														step="0.01"
-														:value="clippingBoxOffsets[axis + 'Min']"
-														:aria-label="t('threedviewer', '{axis} min face offset', { axis: axis.toUpperCase() })"
-														@input="emit('set-clipping-box-offset', { face: axis + 'Min', value: parseFloat($event.target.value) })">
-												</div>
-												<div class="clipping-box-pair">
-													<span class="clipping-box-sublabel">+</span>
-													<input type="range"
-														class="clipping-slider clipping-slider-box"
-														min="0"
-														max="1"
-														step="0.01"
-														:value="clippingBoxOffsets[axis + 'Max']"
-														:aria-label="t('threedviewer', '{axis} max face offset', { axis: axis.toUpperCase() })"
-														@input="emit('set-clipping-box-offset', { face: axis + 'Max', value: parseFloat($event.target.value) })">
-												</div>
-											</div>
-										</div>
-										<button class="axis-btn clipping-box-reset"
-											:title="t('threedviewer', 'Reset all 6 box faces')"
-											@click="emit('reset-clipping-box')">
-											{{ t('threedviewer', 'Reset box') }}
-										</button>
-									</template>
-								</div>
+								<ClippingControls v-if="clippingActive"
+									class="clipping-controls"
+									:mode="clippingMode"
+									:axis="clippingAxis"
+									:position="clippingPosition"
+									:flipped="clippingFlipped"
+									:box-offsets="clippingBoxOffsets"
+									@set-mode="emit('set-clipping-mode', $event)"
+									@set-axis="emit('set-clipping-axis', $event)"
+									@set-position="emit('set-clipping-position', $event)"
+									@flip="emit('toggle-clipping-flip')"
+									@set-box-offset="emit('set-clipping-box-offset', $event)"
+									@reset-box="emit('reset-clipping-box')" />
 								<!-- Exploded View -->
 								<button v-if="explodedViewAvailable"
 									class="tool-btn feature-btn"
@@ -949,6 +875,7 @@
 <script>
 import { ref, computed, watch, onMounted, onBeforeUnmount, defineAsyncComponent } from 'vue'
 import ViewerIcon from './ViewerIcon.vue'
+import ClippingControls from './ClippingControls.vue'
 import ToggleSwitchRow from './ToggleSwitchRow.vue'
 import VariantSelect from './VariantSelect.vue'
 import { isShortcutBlocked, shortcutFor, shortcutKey, hasOpenModal } from '../utils/toolShortcuts.js'
@@ -981,6 +908,7 @@ export default {
 		PointCloudControls,
 		SplatControls,
 		DrawingControls,
+		ClippingControls,
 		PartsTree,
 	},
 
@@ -1923,56 +1851,6 @@ export default {
 	width: 100%;
 	accent-color: var(--tdv-color-primary);
 	cursor: pointer;
-}
-
-.clipping-mode-switch {
-	margin-bottom: 4px;
-}
-
-.clipping-box-grid {
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
-	margin-top: 2px;
-}
-
-.clipping-box-row {
-	display: grid;
-	grid-template-columns: 16px 1fr 1fr;
-	align-items: center;
-	gap: 6px;
-}
-
-.clipping-box-label {
-	font-size: 11px;
-	font-weight: 600;
-	text-align: center;
-	color: var(--tdv-color-text-secondary);
-}
-
-.clipping-box-pair {
-	display: flex;
-	align-items: center;
-	gap: 4px;
-	min-width: 0;
-}
-
-.clipping-box-sublabel {
-	font-size: 10px;
-	color: var(--tdv-color-text-secondary);
-	width: 10px;
-	text-align: center;
-	font-weight: 700;
-}
-
-.clipping-slider-box {
-	flex: 1;
-	min-width: 0;
-}
-
-.clipping-box-reset {
-	margin-top: 4px;
-	font-size: 11px !important;
 }
 
 /* Lighting preset buttons */

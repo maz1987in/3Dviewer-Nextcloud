@@ -1344,6 +1344,8 @@ OC.L10N.register(
     "Look around from inside, and move through the model" : "İçeriden etrafa bakın ve modelin içinde ilerleyin",
     "Drag with one finger to look around, and with two to move." : "Etrafa bakmak için tek parmakla, ilerlemek için iki parmakla sürükleyin.",
     "Drag to look around. Move with {keys} or the arrow keys, {down} and {up} go down and up, and Shift is faster. Esc stops." : "Etrafa bakmak için sürükleyin. {keys} veya ok tuşlarıyla ilerleyin; {down} ve {up} aşağı iner ve yukarı çıkar, Shift hızlandırır. Esc bitirir.",
-    "For buildings, scans and splats: look around from inside. Drag to look around, and move with W A S D or the arrow keys, Q and E for down and up, and Shift for faster. On a touch screen, one finger looks around and two fingers move. Esc stops." : "Binalar, taramalar ve splatlar için: içeriden etrafa bakın. Etrafa bakmak için sürükleyin; W A S D veya ok tuşlarıyla ilerleyin, aşağı inip yukarı çıkmak için Q ve E, hızlanmak için Shift tuşunu kullanın. Dokunmatik ekranda tek parmak etrafa bakar, iki parmak ilerletir. Esc bitirir."
+    "For buildings, scans and splats: look around from inside. Drag to look around, and move with W A S D or the arrow keys, Q and E for down and up, and Shift for faster. On a touch screen, one finger looks around and two fingers move. Esc stops." : "Binalar, taramalar ve splatlar için: içeriden etrafa bakın. Etrafa bakmak için sürükleyin; W A S D veya ok tuşlarıyla ilerleyin, aşağı inip yukarı çıkmak için Q ve E, hızlanmak için Shift tuşunu kullanın. Dokunmatik ekranda tek parmak etrafa bakar, iki parmak ilerletir. Esc bitirir.",
+    "The model is cut open in this view" : "Bu görünümde model kesilmiş durumda",
+    "Remove cut" : "Kesiti kaldır"
 },
 "nplurals=2; plural=(n > 1);");

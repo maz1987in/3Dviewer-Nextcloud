@@ -530,10 +530,9 @@ export function captureViewState({ camera, controls, model, renderMode, wirefram
 		view.edges = edges
 	}
 	if (variant !== null) view.variant = variant
-	if (clipping?.isActive) {
-		view.clipping = clipping.mode === 'box'
-			? { mode: 'box', offsets: { ...clipping.boxOffsets } }
-			: { mode: 'plane', axis: clipping.axis, position: clipping.position, flipped: !!clipping.flipped }
+	const cut = cutInView(clipping)
+	if (cut) {
+		view.clipping = cut
 	}
 	if (exploded?.isActive) view.exploded = exploded.factor
 	if (highlightedNoteId) view.note = highlightedNoteId
@@ -555,15 +554,31 @@ export function captureViewState({ camera, controls, model, renderMode, wirefram
 }
 
 /**
+ * The cross-section as a view holds it.
+ *
+ * @param {?{isActive: boolean, mode: string, axis: string, position: number, flipped: boolean, boxOffsets: object}} clipping -
+ *   its state, as plain values
+ * @return {?object} null while nothing is cut
+ */
+export function cutInView(clipping) {
+	if (!clipping?.isActive) {
+		return null
+	}
+	return clipping.mode === 'box'
+		? { mode: 'box', offsets: { ...clipping.boxOffsets } }
+		: { mode: 'plane', axis: clipping.axis, position: clipping.position, flipped: !!clipping.flipped }
+}
+
+/**
  * What of a view a public page shows: it has the light viewer, without the tools the rest
  * of a view is about.
  *
  * @param {ViewState} view
- * @return {ViewState} its camera, its edges, its variant, its hidden parts and a design's settings,
- *   which a public page has a Customize panel for
+ * @return {ViewState} its camera, its edges, its variant, its cut, its hidden parts and a design's
+ *   settings, which a public page has a Customize panel for
  */
-export function publicView({ camera, edges, variant, parts, design }) {
-	return { camera, ...(edges !== undefined ? { edges } : {}), ...(variant !== undefined ? { variant } : {}), ...(parts ? { parts } : {}), ...(design ? { design } : {}) }
+export function publicView({ camera, edges, variant, clipping, parts, design }) {
+	return { camera, ...(clipping ? { clipping } : {}), ...(edges !== undefined ? { edges } : {}), ...(variant !== undefined ? { variant } : {}), ...(parts ? { parts } : {}), ...(design ? { design } : {}) }
 }
 
 /**
