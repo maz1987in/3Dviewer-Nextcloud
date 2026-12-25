@@ -1,6 +1,6 @@
 # 3D Viewer for Nextcloud
 
-[![Version](https://img.shields.io/badge/version-3.28.0-blue)](https://github.com/maz1987in/3Dviewer-Nextcloud/releases)
+[![Version](https://img.shields.io/badge/version-3.28.1-blue)](https://github.com/maz1987in/3Dviewer-Nextcloud/releases)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-orange)](LICENSE)
 [![Nextcloud](https://img.shields.io/badge/Nextcloud-31--36-0082c9)](https://nextcloud.com)
 [![Update nextcloud/ocp](https://github.com/maz1987in/3Dviewer-Nextcloud/actions/workflows/update-nextcloud-ocp-matrix.yml/badge.svg)](https://github.com/maz1987in/3Dviewer-Nextcloud/actions/workflows/update-nextcloud-ocp-matrix.yml)
@@ -313,9 +313,16 @@ This project is licensed under the **AGPL-3.0 License**. See [LICENSE](LICENSE) 
 
 ## 📊 Version
 
-**Current Version**: 3.28.0
-**Released**: December 24, 2026
+**Current Version**: 3.28.1
+**Released**: December 25, 2026
 **Requires**: Nextcloud 31 -- 36
+
+### What's New in 3.28.1
+
+- The preview in Files fills the window, its previous and next arrows can be seen, and a warning about one file goes when you move on to the next
+- Messages such as "Model loaded" come up where they cover no panel or button
+- The frame rate no longer stays on a low number after a large model has loaded
+- A link with only a file's id opens every format, CAD files included
 
 ### What's New in 3.28.0
 

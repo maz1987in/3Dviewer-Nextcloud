@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.28.1] - 2026-12-25
+
+Small fixes to the preview in Files, the messages in the viewer and links to a file.
+
 ### Fixed
 - The preview in Files reaches the bottom of the window. Nextcloud's viewer leaves room below a file, which showed as a dark strip under a model.
 - The arrows to the previous and next file can be seen on a model. They are white, and so was nearly everything behind them; they have a dark disc now, like the buttons on the model.
