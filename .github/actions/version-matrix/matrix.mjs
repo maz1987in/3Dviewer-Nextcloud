@@ -22,7 +22,8 @@ const RAW = 'https://raw.githubusercontent.com'
  * @return {{min: number, max: number}} The Nextcloud versions it supports
  */
 export function supportedRange(infoXml) {
-	const tag = infoXml.replace(/<!--[\s\S]*?-->/g, '').match(/<nextcloud\s[^>]*>/)?.[0] ?? ''
+	// Comments are matched too, to be passed over with what is in them
+	const tag = infoXml.match(/<!--[\s\S]*?-->|<nextcloud\s[^>]*>/g)?.find((match) => match.startsWith('<nextcloud')) ?? ''
 	const read = (name) => Number(tag.match(new RegExp(`\\s${name}="(\\d+)`))?.[1])
 	const range = { min: read('min-version'), max: read('max-version') }
 	if (!(range.min <= range.max)) {
