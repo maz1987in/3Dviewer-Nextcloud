@@ -1344,6 +1344,8 @@ OC.L10N.register(
     "Look around from inside, and move through the model" : "Dich von innen umsehen und durch das Modell bewegen",
     "Drag with one finger to look around, and with two to move." : "Ziehe mit einem Finger, um dich umzusehen, und mit zweien, um dich zu bewegen.",
     "Drag to look around. Move with {keys} or the arrow keys, {down} and {up} go down and up, and Shift is faster. Esc stops." : "Ziehe, um dich umzusehen. Bewege dich mit {keys} oder den Pfeiltasten, mit {down} und {up} geht es nach unten und oben, mit Umschalt schneller. Esc beendet es.",
-    "For buildings, scans and splats: look around from inside. Drag to look around, and move with W A S D or the arrow keys, Q and E for down and up, and Shift for faster. On a touch screen, one finger looks around and two fingers move. Esc stops." : "Für Gebäude, Scans und Splats: Sieh dich von innen um. Ziehe, um dich umzusehen, und bewege dich mit W A S D oder den Pfeiltasten, mit Q und E nach unten und oben und mit Umschalt schneller. Auf einem Touchscreen siehst du dich mit einem Finger um und bewegst dich mit zwei. Esc beendet es."
+    "For buildings, scans and splats: look around from inside. Drag to look around, and move with W A S D or the arrow keys, Q and E for down and up, and Shift for faster. On a touch screen, one finger looks around and two fingers move. Esc stops." : "Für Gebäude, Scans und Splats: Sieh dich von innen um. Ziehe, um dich umzusehen, und bewege dich mit W A S D oder den Pfeiltasten, mit Q und E nach unten und oben und mit Umschalt schneller. Auf einem Touchscreen siehst du dich mit einem Finger um und bewegst dich mit zwei. Esc beendet es.",
+    "The model is cut open in this view" : "In dieser Ansicht ist das Modell aufgeschnitten",
+    "Remove cut" : "Schnitt entfernen"
 },
 "nplurals=2; plural=(n != 1);");

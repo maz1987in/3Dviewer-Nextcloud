@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Public links and the preview in Files have a **Tools** button. It opens a small panel to measure (distance, angle and diameter, with snapping, in a unit you choose), cut the model open with a plane or a box, and list its parts to hide, isolate, zoom to or read their properties. Nothing a visitor does there is saved or sent, and the tools load only when the button is pressed. Embeds don't have them.
+- A link to a view that is cut open keeps the cut on public links and in embeds too, with a note that says so and a **Remove cut** button. "Copy link to this view" in the preview and on public links now carries the cut and the parts you hid.
+
+### Fixed
+- View in AR shows the whole model when the cross-section is on. It was cut in the wrong place, as AR draws the model at another scale.
+
 ## [3.28.1] - 2026-12-25
 
 Small fixes to the preview in Files, the messages in the viewer and links to a file.

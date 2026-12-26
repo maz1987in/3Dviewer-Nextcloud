@@ -117,6 +117,7 @@ A comprehensive 3D model viewer application for Nextcloud that supports multiple
 - **Measurement & Annotation Visual Controls** - Customizable sizing controls (point size, line thickness, label height) for measurements and annotations
 - **Animation Controls** - Play/pause, loop toggle, timeline scrubber with frame stepping for animated models
 - **Cross-Section Tool** - Interactive clipping plane to slice models along X/Y/Z axes for interior inspection
+- **Tools on Public Links** - Whoever opens a public link, or the preview in Files, can measure the model, cut it open, and hide, isolate or look up its parts with the Tools button; nothing they do is saved
 - **Lighting Presets** - Quick-switch between Default, Studio, Outdoor, Dramatic, and Flat lighting setups
 - **View Bookmarks** - Save and restore camera positions with display state (grid, axes, wireframe, background)
 - **Exploded View** - Animate multi-mesh models outward from centroid with adjustable factor slider for assembly inspection

@@ -93,6 +93,13 @@ describe('a view in a link', () => {
 		expect(decodeView(encodeView({ ...full, clipping: { mode: 'box', offsets: { xMin: 'a' } } })).clipping).toBeUndefined()
 	})
 
+	it.each([
+		[{ mode: 'plane', axis: 'z', position: 0.25, flipped: true }],
+		[{ mode: 'box', offsets: { xMin: 0.1, xMax: 0, yMin: 0, yMax: 0.5, zMin: 0, zMax: 0 } }],
+	])('keeps the cut for a public page, which draws it (%o)', (clipping) => {
+		expect(publicView({ camera: full.camera, renderMode: 'clay', clipping })).toEqual({ camera: full.camera, clipping })
+	})
+
 	it('clamps the cut position and zoom', () => {
 		const view = decodeView(encodeView({ ...full, clipping: { ...full.clipping, position: 7 }, camera: { ...full.camera, zoom: 1e9 } }))
 		expect(view.clipping.position).toBe(1)

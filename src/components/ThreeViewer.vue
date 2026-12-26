@@ -3074,15 +3074,7 @@ export default {
 			if (view.variant !== undefined) selectVariant(view.variant)
 			if (view.lighting) lightingPresets.applyPreset(view.lighting)
 			if (view.clipping && !splat.value) {
-				clippingPlane.setMode(view.clipping.mode)
-				if (view.clipping.mode === 'box') {
-					for (const [face, value] of Object.entries(view.clipping.offsets)) clippingPlane.setBoxOffset(face, value)
-				} else {
-					clippingPlane.setAxis(view.clipping.axis)
-					clippingPlane.setPosition(view.clipping.position)
-					if (clippingPlane.flipped.value !== view.clipping.flipped) clippingPlane.toggleFlip()
-				}
-				if (!clippingPlane.isActive.value) clippingPlane.toggle()
+				clippingPlane.show(view.clipping)
 			}
 			if (view.exploded !== undefined && explodedView.hasMeshes.value && !splat.value) {
 				if (!explodedView.isActive.value) explodedView.toggle()
@@ -3944,15 +3936,18 @@ export default {
 		}
 
 		/**
-		 * Set the viewer's own shading and exploded view aside, as an export does, so
-		 * View in AR shows the model's own materials with its parts together.
+		 * Set the viewer's own shading and exploded view aside, as an export does, and the
+		 * cross-section, whose planes are in this scene's units, so View in AR shows the
+		 * whole model in its own materials with its parts together.
 		 * @return {Function} Puts them back; safe to call once
 		 */
 		const holdModelAsExported = () => {
 			const modeToken = clippingPlane.aroundMaterialSwap(() => renderMode.suspend())
 			const explosionToken = explodedView.suspend()
+			const putCutBack = clippingPlane.suspend()
 			return () => {
 				clippingPlane.aroundMaterialSwap(() => renderMode.resume(modeToken))
+				putCutBack()
 				explodedView.resume(explosionToken)
 			}
 		}

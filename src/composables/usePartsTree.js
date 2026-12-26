@@ -743,8 +743,10 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 	 *
 	 * @param {THREE.Object3D} root - The model
 	 * @param {THREE.Scene} scene - Where the tint is drawn
+	 * @param {?function(): void} [beforeList] - Called just before the list is made, which is
+	 *   after an IFC model's file is read
 	 */
-	const init = (root, scene) => {
+	const init = (root, scene, beforeList = null) => {
 		clear()
 		if (!root) {
 			return
@@ -769,11 +771,13 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 				.finally(() => {
 					if (token === generation) {
 						preparing.value = false
+						beforeList?.()
 						startModel(root, scene)
 					}
 				})
 			return
 		}
+		beforeList?.()
 		startModel(root, scene)
 	}
 

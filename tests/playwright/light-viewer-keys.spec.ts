@@ -124,7 +124,7 @@ test('in Files the arrows still change the file, except from a picture reached w
 	expect(await heard()).toEqual(['ArrowRight'])
 
 	await page.evaluate(() => (document.activeElement as HTMLElement).blur())
-	for (let i = 0; i < 8 && !(await canvas.evaluate((c) => c === document.activeElement)); i++) await page.keyboard.press('Tab')
+	for (let i = 0; i < 12 && !(await canvas.evaluate((c) => c === document.activeElement)); i++) await page.keyboard.press('Tab')
 	await heard()
 	for (const key of ['ArrowRight', 'Escape', 'Alt+ArrowLeft', 'x']) await page.keyboard.press(key)
 	expect(await heard()).toEqual(['Escape', 'Alt', 'ArrowLeft', 'x'])
