@@ -77,11 +77,20 @@ async function persist(ask, wait) {
  *   Each server version's branch and PHP, oldest first, and the PHP versions they span
  */
 export async function findVersions({ range, table, get, warn, wait }) {
+	// The branches whose PHP versions came, but could not be made out
+	const unread = new Set()
 	// null when there is no such branch, undefined when there is no answer
 	const versionCheck = (branch, isKnown) => persist(async () => {
 		const { status, body } = await get(`${RAW}/nextcloud/server/${branch}/lib/versioncheck.php`)
 		// A branch the list has does not go away, so then "not found" is no answer
-		return status === 404 && !isKnown ? null : (status === 200 && phpRange(body)) || undefined
+		if (status === 404 && !isKnown) {
+			return null
+		}
+		const php = status === 200 ? phpRange(body) : null
+		if (status === 200 && !php) {
+			unread.add(branch)
+		}
+		return php ?? undefined
 	}, wait)
 	const lookUp = async (version, known) => {
 		const own = await versionCheck(`stable${version}`, known?.branch === `stable${version}`)
@@ -98,11 +107,14 @@ export async function findVersions({ range, table, get, warn, wait }) {
 		const known = table.nextcloud[version]
 		const say = ({ branch, phpMin, phpMax }) => `${branch}, PHP ${phpMin} to ${phpMax}`
 		const found = await lookUp(version, known)
+		const why = unread.has(`stable${version}`) || (unread.has('master') && known?.branch !== `stable${version}`)
+			? `The PHP versions in lib/versioncheck.php of Nextcloud ${version} can't be read (see phpRange in matrix.mjs)`
+			: `GitHub did not say which branch and PHP versions Nextcloud ${version} has`
 		if (!found && !known) {
-			throw new Error(`Could not find out the branch and PHP versions of Nextcloud ${version}, and versions.json does not have it. Run this again, or add it there.`)
+			throw new Error(`${why}, and versions.json does not have it. Run this again, or add it there.`)
 		}
 		if (!found) {
-			warn(`GitHub did not say which branch Nextcloud ${version} is on, so versions.json was used: ${say(known)}.`)
+			warn(`${why}, so versions.json was used: ${say(known)}.`)
 		} else if (!known || say(found) !== say(known)) {
 			warn(`versions.json is out of date: Nextcloud ${version} is ${say(found)}. This run uses that; please update the file.`)
 		}

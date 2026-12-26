@@ -7,7 +7,20 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { findVersions, newestPackaged, outputsOf, supportedRange } from './matrix.mjs'
 
-const table = JSON.parse(readFileSync(new URL('./versions.json', import.meta.url), 'utf8'))
+// Not named *.test.mjs, which Jest would take for one of the app's
+const listed = JSON.parse(readFileSync(new URL('./versions.json', import.meta.url), 'utf8'))
+// A list of the tests' own, so that bringing versions.json up to date breaks none of them
+const table = {
+	nextcloud: {
+		31: { branch: 'stable31', phpMin: '8.1', phpMax: '8.4' },
+		32: { branch: 'stable32', phpMin: '8.1', phpMax: '8.4' },
+		33: { branch: 'stable33', phpMin: '8.2', phpMax: '8.5' },
+		34: { branch: 'stable34', phpMin: '8.2', phpMax: '8.5' },
+		35: { branch: 'stable35', phpMin: '8.3', phpMax: '8.5' },
+		36: { branch: 'master', phpMin: '8.3', phpMax: '8.6' },
+	},
+	php: ['8.1', '8.2', '8.3', '8.4', '8.5', '8.6'],
+}
 const infoXml = readFileSync(new URL('../../../appinfo/info.xml', import.meta.url), 'utf8')
 
 const check = (min, below) => `<?php\nif (PHP_VERSION_ID < ${min}) {\n\texit(1);\n}\nif (PHP_VERSION_ID >= ${below}) {\n\texit(1);\n}\n`
@@ -90,6 +103,16 @@ test('uses the list in the repository when GitHub does not answer, and says so f
 	assert.match(warnings[0], /Nextcloud 31.*versions\.json.*stable31.*8\.1.*8\.4/)
 })
 
+test('says when it is the server that it cannot read, as with a limit of "below 9.0"', async () => {
+	const servers = { ...SERVERS, master: check(80300, 90000) }
+	const { outputs, warnings } = await find({ get: github({ servers }).get })
+	assert.deepEqual(outputs, TODAY)
+	assert.equal(warnings.length, 1)
+	assert.match(warnings[0], /versioncheck\.php.*Nextcloud 36.*can't be read/)
+	const range = { min: 31, max: 37 }
+	await assert.rejects(find({ range, get: github({ servers: { ...servers, stable36: SERVERS.master } }).get }), /versioncheck\.php.*Nextcloud 37.*can't be read.*versions\.json/)
+})
+
 test('does not take a branch that cannot be found for one that never was: no stable version turns into master', async () => {
 	const { stable33, ...servers } = SERVERS
 	const { outputs, warnings } = await find({ get: github({ servers }).get })
@@ -127,7 +150,7 @@ test('lists a newer PHP once it is released, and fails when that cannot be found
 })
 
 test('reads the range the app supports, and fails without one', () => {
-	assert.deepEqual(supportedRange(infoXml), { min: 31, max: 36 })
+	assert.deepEqual(supportedRange('<nextcloud min-version="31" max-version="36"/>'), { min: 31, max: 36 })
 	assert.deepEqual(supportedRange('<nextcloud max-version="33"\n min-version="32" />'), { min: 32, max: 33 })
 	assert.throws(() => supportedRange('<info><!-- <nextcloud min-version="1" max-version="2"/> --></info>'), /info\.xml/)
 	assert.throws(() => supportedRange('<nextcloud min-version="33" max-version="32"/>'), /info\.xml/)
@@ -136,7 +159,9 @@ test('reads the range the app supports, and fails without one', () => {
 test('the list in the repository has every version the app supports', () => {
 	const { min, max } = supportedRange(infoXml)
 	for (let version = min; version <= max; version++) {
-		assert.ok(table.nextcloud[version], `Nextcloud ${version} is missing from versions.json`)
+		const { branch, phpMin, phpMax } = listed.nextcloud[version] ?? {}
+		assert.ok(branch, `Nextcloud ${version} is missing from versions.json`)
+		assert.ok(listed.php.includes(phpMin) && listed.php.includes(phpMax), `versions.json does not list every PHP of Nextcloud ${version}`)
 	}
 })
 
