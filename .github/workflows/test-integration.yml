@@ -45,7 +45,7 @@ jobs:
       # what the app claims to support.
       - name: Get version matrix
         id: versions
-        uses: icewind1991/nextcloud-version-matrix@58becf3b4bb6dc6cef677b15e2fd8e7d48c0908f # v1.3.1
+        uses: ./.github/actions/version-matrix
 
       # An output that is renamed upstream, or misspelled here, arrives as an empty
       # string — and a job that checks out an empty ref fails somewhere further down

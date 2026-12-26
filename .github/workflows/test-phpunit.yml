@@ -39,7 +39,7 @@ jobs:
       # cannot drift away from what the app claims to support.
       - name: Get version matrix
         id: versions
-        uses: icewind1991/nextcloud-version-matrix@58becf3b4bb6dc6cef677b15e2fd8e7d48c0908f # v1.3.1
+        uses: ./.github/actions/version-matrix
 
   unit-tests:
     runs-on: ubuntu-latest
