@@ -1,0 +1,11 @@
+{
+  "nextcloud": {
+    "31": { "branch": "stable31", "phpMin": "8.1", "phpMax": "8.4" },
+    "32": { "branch": "stable32", "phpMin": "8.1", "phpMax": "8.4" },
+    "33": { "branch": "stable33", "phpMin": "8.2", "phpMax": "8.5" },
+    "34": { "branch": "stable34", "phpMin": "8.2", "phpMax": "8.5" },
+    "35": { "branch": "stable35", "phpMin": "8.3", "phpMax": "8.5" },
+    "36": { "branch": "master", "phpMin": "8.3", "phpMax": "8.6" }
+  },
+  "php": ["8.1", "8.2", "8.3", "8.4", "8.5", "8.6"]
+}

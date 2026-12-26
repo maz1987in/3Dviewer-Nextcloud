@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Nextcloud contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+name: Version matrix
+description: >-
+  The Nextcloud branches and PHP versions to test, from the range in appinfo/info.xml. Asks
+  GitHub, a few times if need be, and uses versions.json, with a warning, when it does not
+  answer. Needs the app checked out in the workspace.
+outputs:
+  ocp-matrix:
+    description: A row for each Nextcloud version, with its nextcloud/ocp branch and newest PHP
+  php-versions:
+    description: Every PHP version to test, as a JSON list
+  php-min:
+    description: The oldest PHP version
+  php-max:
+    description: The newest PHP version
+  php-available:
+    description: The newest PHP version the runner's distribution has a package of
+  branches-max:
+    description: The branch of the newest Nextcloud version
+runs:
+  using: node24
+  main: index.mjs
