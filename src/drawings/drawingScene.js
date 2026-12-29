@@ -17,7 +17,7 @@ import { DrawingTextRenderer } from './drawingText.js'
 import { inDrawOrder } from './drawOrder.js'
 import { BY_BLOCK, BY_LAYER } from './dxfReaders.js'
 import { BACKGROUND } from './legibleColor.js'
-import { boundsOf, Levels, MAX_LEVEL } from './levels.js'
+import { boundsOf, Levels, MAX_LEVEL, startOf } from './levels.js'
 import { LineTypeScene } from './lineTypes.js'
 import { alongSpline, throughFitPoints } from './splines.js'
 import { hasWidth, wideArea } from './widePolyline.js'
@@ -138,7 +138,8 @@ export class DrawingScene extends LineTypeScene {
 	 * @return {?object} Where most of them are, masks aside; null when nothing says
 	 */
 	tdvBoundsOf(entities) {
-		return boundsOf(entities.filter((entity) => this._FilterEntity(entity)), (entity) => this.tdvCornersOf(entity))
+		// What places a block that draws nothing is nowhere, whatever its position says
+		return boundsOf(entities.filter((entity) => this._FilterEntity(entity)), (entity) => (entity.type === 'INSERT' ? this.tdvCornersOf(entity) ?? [] : null))
 	}
 
 	/**
@@ -153,15 +154,16 @@ export class DrawingScene extends LineTypeScene {
 		if (block ? block.offset !== null : this.origin !== null) {
 			return
 		}
-		const bounds = this.tdvBoundsOf(block?.data.entities ?? this.tdvEntities)
-		if (!bounds) {
+		const entities = (block?.data.entities ?? this.tdvEntities).filter((entity) => this._FilterEntity(entity))
+		const start = startOf(entities, (entity) => this.tdvCornersOf(entity))
+		if (!start) {
 			return
 		}
-		const middle = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 }
 		if (block) {
-			block.offset = new Vector2(middle.x - (block.data.position?.x ?? 0), middle.y - (block.data.position?.y ?? 0))
+			// In the block's own coordinates: placing it takes its base point off
+			block.offset = new Vector2(start.x, start.y)
 		} else {
-			this.origin = middle
+			this.origin = { x: start.x, y: start.y }
 		}
 	}
 

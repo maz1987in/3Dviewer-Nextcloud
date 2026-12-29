@@ -89,6 +89,24 @@ export function boundsOf(entities, cornersOf = () => null) {
 }
 
 /**
+ * @param {object[]} entities - A drawing's entities, or a block's
+ * @param {function(object): ?object[]} cornersOf - The corners of what an entity places
+ * @return {?{x: number, y: number}} A point of the first one that isn't a mask; with only
+ *   masks, one amid them, as one of them can lie far from the others; null when nothing says
+ */
+export function startOf(entities, cornersOf) {
+	for (const entity of entities) {
+		const [point] = entity.type === 'INSERT' ? cornersOf(entity) ?? [] : pointsOf(entity)
+		if (point) {
+			return point
+		}
+	}
+	const corners = entities.flatMap((entity) => (entity.type === 'WIPEOUT' ? entity.corners.filter(isPoint) : []))
+	const amid = (values) => values.sort((a, b) => a - b)[Math.floor(values.length / 2)]
+	return corners.length > 0 ? { x: amid(corners.map(({ x }) => x)), y: amid(corners.map(({ y }) => y)) } : null
+}
+
+/**
  * The levels of a drawing, or of a block.
  */
 export class Levels {

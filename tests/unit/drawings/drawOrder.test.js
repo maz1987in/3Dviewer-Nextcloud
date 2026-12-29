@@ -472,7 +472,7 @@ test('a mask too far away to draw is left out, and none makes the drawing larger
 })
 
 describe('a mask far from the drawing', () => {
-	const [X, Y] = [500000, 4000000]
+	const [X, Y] = [500000.123, 4000000.457]
 	const ends = (content) => ofType(content.primitives, 'POLYLINE').flatMap(({ vertices }) => vertices)
 	const near = (found) => {
 		expect(found.length).toBeGreaterThan(0)
@@ -486,8 +486,38 @@ describe('a mask far from the drawing', () => {
 		near(ends(await read([mask([at, 0, 10, 10]), stroke('A', blue, [X, Y], [X + 100.25, Y])])))
 	})
 
+	test('nor in a block whose base point is as far from zero as what is in it', async () => {
+		const plan = block('PLAN', [mask([X, Y, 10, 10]), stroke('A', blue, [X, Y], [X + 100.25, Y])])
+		plan[plan.indexOf(10) + 1] = X
+		plan[plan.indexOf(20) + 1] = Y
+
+		near(ends(await read([insert('PLAN', X, Y)], { blocks: [plan] })))
+	})
+
+	test('nor where there are leftovers near zero', async () => {
+		const site = Array.from({ length: 300 }, () => stroke('A', blue, [X, Y], [X + 100.25, Y]))
+		const leftovers = Array.from({ length: 10 }, () => stroke('Z', red, [0, 0], [5, 5]))
+		const far = async (entities, blocks) => near(ends(await read([...entities, ...site, ...leftovers], { blocks })).filter(([x]) => x > 100))
+
+		await far([mask([0, 0, 10, 10])], [])
+		await far([insert('DOT', X, Y)], [block('DOT', [stroke('A', blue, [0, 0], [100.25, 0])]), block('UNUSED', [mask([0, 0, 1, 1])])])
+	})
+
+	test('nor where the first block draws nothing but a mask', async () => {
+		const blocks = [block('EMPTY', []), block('NOTHING', [insert('EMPTY', 3, 4), mask([0, 0, 5, 5])])]
+
+		near(ends(await read([insert('NOTHING', 90, 50), stroke('A', blue, [X, Y], [X + 100.25, Y])], { blocks })))
+	})
+
+	test('nor does one far mask move the others of a block with nothing else', async () => {
+		const { primitives } = await read([insert('MASKS')], { blocks: [block('MASKS', [mask([1e12, 0, 5, 5]), mask([10, 0, 5, 5]), mask([20, 0, 5, 5])])] })
+		const xs = primitives.flatMap(({ vertices }) => vertices.map(([x]) => x)).filter((x) => x < 1e6)
+
+		expect([...new Set(xs)].sort((a, b) => a - b)).toEqual([10, 15, 20, 25])
+	})
+
 	test.each([1, 400])('nor in a block, placed %s times', async (times) => {
-		const inserts = Array.from({ length: times }, (_, i) => insert('B', X + i * 100.25, Y))
+		const inserts = Array.from({ length: times }, (_, i) => insert('B', X + (i % 4) * 100.25, Y))
 		near(ends(await read(inserts, { blocks: [block('B', [mask([1e9, 0, 10, 10]), stroke('A', blue, [0, 0], [100.25, 0])])] })))
 	})
 })

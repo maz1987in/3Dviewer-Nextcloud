@@ -35,7 +35,7 @@ The grid gets coarser when a drawing has thousands of fills as large as itself, 
 
 - At most 64 levels. Beyond them things are painted as before: fills, text, lines.
 - A layer with nothing but masks has no row in Parts, so they can't be switched off there.
-- Transparency of lines and text is not read: they are solid.
+- Transparency of lines and text is not read: they are solid. A fill in a block in a block that takes its transparency from where it is placed takes it from the outermost one, as it does its layer.
 - Text with a background of its own (MTEXT's "background mask") gets none.
 - Lines don't cover each other in order; they are a pixel wide.
 - Models in space are not affected: there depth decides.
