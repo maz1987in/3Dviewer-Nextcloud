@@ -41,6 +41,13 @@ test('a visitor measures an edge, and nothing is sent or loaded before it is ask
 	// One solid has no parts to list
 	await expect(panel(page).getByRole('button', { name: 'Parts' })).toHaveCount(0)
 
+	// Nextcloud draws the list's arrow, and leaves it at the top left, over the unit
+	const arrow = () => panel(page).getByRole('combobox', { name: 'Display unit' }).evaluate((list) => getComputedStyle(list).backgroundPosition)
+	expect(await arrow()).toBe('calc(100% - 10px) 50%')
+	await page.evaluate(() => { document.documentElement.dir = 'rtl' })
+	expect(await arrow()).toBe('10px 50%')
+	await page.evaluate(() => { document.documentElement.dir = 'ltr' })
+
 	await clickModel(page, [0.1, 9.9, 10])
 	await clickModel(page, [9.9, 9.9, 10])
 	await expect(panel(page).getByRole('listitem')).toContainText('10.000 mm')
