@@ -21,11 +21,15 @@ export const MAX_LEVEL = 64
 /** The share of a drawing's points that may be strays, at each end of an axis. */
 const STRAYS = 0.02
 
-/** Points looked at to place the grid. */
+/** Things looked at to place the grid, and points of each. */
 const MAX_SAMPLES = 20000
+const MAX_POINTS = 8
 
 /** Cells looked at, some tenths of a second's worth, before the grid is made coarser. */
 const MAX_WORK = 4000000
+
+/** What a row of cells costs in a triangle, in cells. */
+const ROW_WORK = 4
 
 /** How many cells along each axis become one then, and the fewest that are left. */
 const COARSER = 4
@@ -52,14 +56,19 @@ function* pointsOf(entity) {
 
 /**
  * @param {object[]} entities - A drawing's entities, or a block's
+ * @param {function(object): ?object[]} [cornersOf] - The corners of what an entity places
  * @return {{x: number, y: number, width: number, height: number}} Where most of it is
  */
-function boundsOf(entities) {
+export function boundsOf(entities, cornersOf = () => null) {
 	const xs = []
 	const ys = []
 	const step = Math.max(1, Math.floor(entities.length / MAX_SAMPLES))
-	for (let i = 0; i < entities.length && xs.length < 4 * MAX_SAMPLES; i += step) {
-		for (const { x, y } of pointsOf(entities[i])) {
+	for (let i = 0; i < entities.length; i += step) {
+		const points = cornersOf(entities[i]) ?? [...pointsOf(entities[i])]
+		// Spread along it, so that one with thousands of points doesn't outweigh the rest
+		const every = Math.max(1, points.length / MAX_POINTS)
+		for (let at = 0; at < points.length; at += every) {
+			const { x, y } = points[Math.floor(at)]
 			xs.push(x)
 			ys.push(y)
 		}
@@ -84,9 +93,10 @@ export class Levels {
 	/**
 	 * @param {object[]} entities - What it holds
 	 * @param {number} size - Cells along each axis
+	 * @param {function(object): ?object[]} [cornersOf] - The corners of what an entity places
 	 */
-	constructor(entities, size) {
-		const { x, y, width, height } = boundsOf(entities)
+	constructor(entities, size, cornersOf) {
+		const { x, y, width, height } = boundsOf(entities, cornersOf)
 		this.size = size
 		this.x = x
 		this.y = y
@@ -99,6 +109,7 @@ export class Levels {
 		this.turn = 0
 		this.cells = []
 		this.work = 0
+		this.workBefore = 0
 		/** The highest level given */
 		this.top = 0
 	}
@@ -139,6 +150,12 @@ export class Levels {
 		}
 		this.cells.length = 0
 		this.turn++
+		this.workBefore = this.work
+	}
+
+	/** Whether one thing alone has taken so much work that its box has to do. */
+	get overspent() {
+		return this.work - this.workBefore > MAX_WORK
 	}
 
 	/**
@@ -158,6 +175,7 @@ export class Levels {
 	addCells(minX, minY, maxX, maxY) {
 		const [left, right] = [this.within(minX), this.within(maxX)]
 		for (let row = this.within(minY), last = this.within(maxY); row <= last; row++) {
+			this.work += right - left + 1
 			for (let cell = row * this.size + left, end = row * this.size + right; cell <= end; cell++) {
 				if (this.seen[cell] !== this.turn) {
 					this.seen[cell] = this.turn
@@ -201,29 +219,32 @@ export class Levels {
 	/**
 	 * @param {{x: number, y: number}[]} corners - A triangle
 	 */
-	addTriangle(corners) {
-		const points = corners.map(({ x, y }) => ({ x: (x - this.x) * this.perX, y: (y - this.y) * this.perY }))
-		const ys = points.map(({ y }) => y)
-		const [first, last] = [this.within(Math.min(...ys)), this.within(Math.max(...ys))]
+	addTriangle([a, b, c]) {
+		const [ax, ay] = [(a.x - this.x) * this.perX, (a.y - this.y) * this.perY]
+		const [bx, by] = [(b.x - this.x) * this.perX, (b.y - this.y) * this.perY]
+		const [cx, cy] = [(c.x - this.x) * this.perX, (c.y - this.y) * this.perY]
+		const [first, last] = [this.within(Math.min(ay, by, cy)), this.within(Math.max(ay, by, cy))]
+		this.work += ROW_WORK * (last - first + 1)
+		// For each row of cells the part of the triangle in it: the reach of its sides there.
+		// Plain numbers, as a hatch can have thousands of long triangles
 		for (let row = first; row <= last; row++) {
-			// Its part in this row of cells; the outermost rows go on for ever
-			const [low, high] = [row === 0 ? -Infinity : row, row === this.size - 1 ? Infinity : row + 1]
-			let [minX, maxX] = [Infinity, -Infinity]
-			const reach = (x) => {
-				minX = Math.min(minX, x)
-				maxX = Math.max(maxX, x)
+			// The outermost rows go on for ever
+			const low = row === 0 ? -Infinity : row
+			const high = row === this.size - 1 ? Infinity : row + 1
+			let minX = Infinity
+			let maxX = -Infinity
+			for (let side = 0; side < 3; side++) {
+				const [x1, y1, x2, y2] = side === 0 ? [ax, ay, bx, by] : side === 1 ? [bx, by, cx, cy] : [cx, cy, ax, ay]
+				const [bottom, top] = y1 < y2 ? [y1, y2] : [y2, y1]
+				if (top < low || bottom > high) {
+					continue
+				}
+				const slope = y2 === y1 ? 0 : (x2 - x1) / (y2 - y1)
+				const from = y2 === y1 ? x1 : x1 + (Math.max(bottom, low) - y1) * slope
+				const to = y2 === y1 ? x2 : x1 + (Math.min(top, high) - y1) * slope
+				minX = Math.min(minX, from, to)
+				maxX = Math.max(maxX, from, to)
 			}
-			points.forEach((a, i) => {
-				const b = points[(i + 1) % 3]
-				if (a.y >= low && a.y <= high) {
-					reach(a.x)
-				}
-				for (const edge of [low, high]) {
-					if ((a.y < edge) !== (b.y < edge) && Number.isFinite(edge)) {
-						reach(a.x + (b.x - a.x) * (edge - a.y) / (b.y - a.y))
-					}
-				}
-			})
 			if (minX <= maxX) {
 				this.addCells(minX, row, maxX, row)
 			}
@@ -240,18 +261,23 @@ export class Levels {
 	 */
 	place(covers, color, depth = 0) {
 		const { fills, others, cells } = this
-		this.work += cells.length
 		const own = color ?? MIXED
 		let level = 0
-		for (const cell of cells) {
-			if (!covers) {
-				level = Math.max(level, fills.level[cell])
-				continue
-			}
-			for (const { level: levels, color: colors } of [fills, others]) {
-				if (levels[cell] >= 0) {
-					level = Math.max(level, levels[cell] + (own !== MIXED && colors[cell] === own ? 0 : 1))
+		/** @param {object} what - What is there: it goes above that, unless that is of its own colour */
+		const above = ({ level: levels, color: colors }) => {
+			for (let i = 0; i < cells.length; i++) {
+				const there = levels[cells[i]]
+				if (there >= level) {
+					level = own !== MIXED && colors[cells[i]] === own ? there : there + 1
 				}
+			}
+		}
+		if (covers) {
+			above(fills)
+			above(others)
+		} else {
+			for (let i = 0; i < cells.length; i++) {
+				level = Math.max(level, fills.level[cells[i]])
 			}
 		}
 		level = Math.min(level, MAX_LEVEL)

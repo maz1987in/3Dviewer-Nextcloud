@@ -16,6 +16,7 @@
 
 import {
 	BufferAttribute,
+	Box3,
 	BufferGeometry,
 	Color,
 	DoubleSide,
@@ -72,6 +73,8 @@ function hideBehind(mask) {
 	mask.userData.tdvWithPart = true
 	// Nothing is seen there, so there is nothing to pick or to snap to
 	mask.raycast = () => {}
+	// Nor does it make the drawing any larger
+	mask.geometry.boundingBox = new Box3()
 	mask.onBeforeRender = (renderer, scene, camera, geometry, material) => {
 		if (material === own) {
 			const background = scene.background?.isColor ? scene.background : null
@@ -164,16 +167,16 @@ const VERTEX_PRECISION = 1e-6
  * @return {THREE.Group} The model, its account of itself in `userData.tdvDrawing`
  */
 export function buildDrawing({ primitives, lineTypes = new Map(), flat, layers, unit, undrawn = [], origin = null }) {
-	const { middle, size } = extentOf(primitives)
+	const masks = primitives.filter(({ color }) => color === BACKGROUND)
+	const seen = masks.length > 0 ? primitives.filter(({ color }) => color !== BACKGROUND) : primitives
+	const { middle, size } = extentOf(seen.length > 0 ? seen : masks)
 	// Everything saved with the drawing is measured from here
 	const from = origin ?? middle
 	const byLayer = new Map()
 	let segments = 0
-	for (const { type, layer, color, vertices, lineType = null, drafting = false, level = 0, isText = false } of primitives) {
-		if (color === BACKGROUND && !flat) {
-			// Depth says what covers what in a model
-			continue
-		}
+	// Masks after the rest, so that the layers are in the order they have without them; and none
+	// in a model, where depth says what covers what
+	for (const { type, layer, color, vertices, lineType = null, drafting = false, level = 0, isText = false, opacity = 1 } of flat ? [...seen, ...masks] : seen) {
 		const name = layer ?? '0'
 		if (!byLayer.has(name)) {
 			byLayer.set(name, new Map())
@@ -186,9 +189,9 @@ export function buildDrawing({ primitives, lineTypes = new Map(), flat, layers, 
 		const beside = !flat && (drafting || type === 'POINT')
 		const order = flat ? level * Object.keys(ORDER).length + ORDER[isText ? 'TEXT' : type] : 0
 		const kind = `${type}:${color}:${pattern ? lineType : ''}:${beside}`
-		const key = `${kind}:${order}`
+		const key = `${kind}:${order}:${opacity}`
 		if (!kinds.has(key)) {
-			kinds.set(key, { kind, type, color, pattern, beside, order, runs: [] })
+			kinds.set(key, { kind, type, color, pattern, beside, order, opacity, runs: [] })
 		}
 		kinds.get(key).runs.push(vertices)
 		segments += type === 'POLYLINE' ? vertices.length - 1 : 0
@@ -203,7 +206,7 @@ export function buildDrawing({ primitives, lineTypes = new Map(), flat, layers, 
 		group.visible = layers.get(name) ?? true
 		// The first object of each kind; those on its other levels are under it, and with it in Parts
 		const firsts = new Map()
-		for (const { kind, type, color, pattern, beside, order, runs } of kinds.values()) {
+		for (const { kind, type, color, pattern, beside, order, opacity, runs } of kinds.values()) {
 			const surface = type === 'TRIANGLE' && !flat && !beside
 			const geometry = new BufferGeometry()
 			geometry.setAttribute('position', new BufferAttribute(coordinates(runs, type, from), 3))
@@ -220,6 +223,8 @@ export function buildDrawing({ primitives, lineTypes = new Map(), flat, layers, 
 			}
 			if (flat) {
 				object.renderOrder = order
+				material.opacity = opacity
+				object.userData.tdvFill = order % Object.keys(ORDER).length === ORDER.TRIANGLE
 			}
 			if (color === BACKGROUND) {
 				hideBehind(object)

@@ -68,3 +68,25 @@ test('thousands of fills as large as the drawing make it coarser', () => {
 	expect(levels.size).toBe(64)
 	expect(fill(levels, GREEN, box(0, 0, 1000, 1000))).toBe(1)
 })
+
+test('one thing with thousands of long triangles is given up on, and counts as its box', () => {
+	const levels = new Levels(FRAME, 256)
+	levels.begin()
+	let drawn = 0
+	while (!levels.overspent && drawn < 50000) {
+		levels.addTriangle([at(drawn % 1000, 0), at(drawn % 1000 + 1, 0), at(drawn % 1000, 1000)])
+		drawn++
+	}
+
+	expect(drawn).toBeLessThan(50000)
+	levels.begin()
+	expect(levels.overspent).toBe(false)
+	expect(levels.size).toBe(64)
+})
+
+test('the grid is laid over all of a drawing, however long its first things are', () => {
+	const long = Array.from({ length: 300 }, () => ({ vertices: Array.from({ length: 1000 }, (_, i) => at(i / 1000, 0)) }))
+	const levels = new Levels([...long, ...Array.from({ length: 300 }, (_, i) => ({ vertices: [at(i, i), at(i + 1, i + 1)] }))], 64)
+
+	expect(levels.within((250 - levels.x) * levels.perX)).toBeLessThan(63)
+})

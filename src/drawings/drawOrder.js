@@ -61,10 +61,11 @@ function sorted(entities, handles) {
 	}
 	let last = 0
 	const keyed = entities.map((entity) => {
-		// An attribute goes with the block it is of
-		const handle = own(entity.type === 'ATTRIB' && entity.ownerHandle ? entity.ownerHandle : entity.handle)
+		// An attribute goes with the block it is of, which it comes after; not all files say
+		// by their handles whose it is
+		const handle = entity.type === 'ATTRIB' ? '' : own(entity.handle)
 		const key = handles.get(handle) ?? parseInt(handle, 16)
-		// One without a handle stays with what it comes after
+		// So does one without a handle
 		last = Number.isFinite(key) ? key : last
 		return { entity, key: last }
 	})
@@ -143,7 +144,10 @@ function outlinesLast(entities) {
 		const [first, ...rest] = edgeOf(entity).map((corner) => fills.get(corner)?.slice(-MAX_SHARED) ?? [])
 		const fill = first?.findLast((one) => one > at && rest.every((others) => others.includes(one)))
 		if (fill !== undefined) {
-			after.set(fill, [...after.get(fill) ?? [], entity])
+			if (!after.has(fill)) {
+				after.set(fill, [])
+			}
+			after.get(fill).push(entity)
 			moved.add(entity)
 		}
 	})
@@ -156,6 +160,15 @@ function outlinesLast(entities) {
  */
 export function inDrawOrder(dxf) {
 	const handles = dxf.sortHandles ?? new Map()
-	const ordered = (holder) => (holder.entities ? { ...holder, entities: sorted(holder.entities, handles) ?? outlinesLast(holder.entities) } : holder)
+	const inOrder = (entities) => sorted(entities, handles) ?? outlinesLast(entities)
+	const ordered = (holder) => {
+		if (!holder.entities) {
+			return holder
+		}
+		// The model and the sheets have a table each, or none
+		const sheets = holder.entities.filter(({ inPaperSpace }) => inPaperSpace)
+		const model = sheets.length > 0 ? holder.entities.filter(({ inPaperSpace }) => !inPaperSpace) : holder.entities
+		return { ...holder, entities: [...inOrder(model), ...inOrder(sheets)] }
+	}
 	return { ...ordered(dxf), blocks: Object.fromEntries(Object.entries(dxf.blocks ?? {}).map(([name, block]) => [name, ordered(block)])) }
 }

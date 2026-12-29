@@ -362,3 +362,27 @@ test('metals have a room to reflect while the model is drawn, and the viewer\'s 
 	expect(model.material.envMap).toBe(viewerRoom)
 	expect(mockRoomGone).toHaveBeenCalled()
 })
+
+test('draws a drawing in its order: a fill once, and what is on it nine times, for wider lines', async () => {
+	const fill = (order) => {
+		const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial())
+		mesh.renderOrder = order
+		mesh.userData.tdvFill = true
+		return mesh
+	}
+	const line = new THREE.LineSegments(new THREE.PlaneGeometry(2, 2), new THREE.LineBasicMaterial())
+	line.renderOrder = 3
+	line.layers.mask = 5
+	const drawing = new THREE.Group().add(fill(5), line, fill(1))
+	drawing.userData.tdvDrawing = { flat: true }
+	const turns = []
+	THREE.WebGLRenderer.mockImplementationOnce(() => ({
+		setClearColor() {}, setPixelRatio() {}, setSize() {}, clear() {}, dispose() {}, forceContextLoss() {},
+		render: (scene, camera) => scene.traverse((object) => { if (object.geometry && object.layers.test(camera.layers)) turns.push(object.renderOrder) }),
+	}))
+
+	await renderThumbnail(drawing, { canvas: domCanvas() })
+
+	expect(turns).toEqual([1, ...Array(9).fill(3), 5])
+	expect(line.layers.mask).toBe(5)
+})

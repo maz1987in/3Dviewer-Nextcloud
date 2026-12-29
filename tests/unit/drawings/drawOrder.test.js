@@ -1,7 +1,7 @@
 /**
  * What lies on top of what in a drawing: its own order, layer names aside.
  */
-import { Color, Scene } from 'three'
+import { Box3, Color, Scene, Vector3 } from 'three'
 import { buildDrawing } from '../../../src/drawings/buildDrawing.js'
 import { createPartHighlight } from '../../../src/utils/partHighlight.js'
 import { hidePartsOf, partNumbers } from '../../../src/utils/partsInView.js'
@@ -291,4 +291,155 @@ describe('the levels are the drawing\'s own business', () => {
 
 		expect(root.children[0].children).toHaveLength(1)
 	})
+})
+
+describe('a see-through fill', () => {
+	const see = (hatch, group440) => [...hatch.slice(0, 4), 440, group440, ...hatch.slice(4)]
+	const HALF = 0x02000080
+	const zone = (color, box) => see(fill('0', color, box), HALF)
+	const objectIn = (root, color) => {
+		let found = null
+		root.traverse((object) => { found = object.geometry && !object.userData.tdvMask && painted(object) === color ? object : found })
+		return found
+	}
+
+	test('lets what is under it be seen, and keeps its place in the order', async () => {
+		const drawn = await paintedIn([stroke('A', blue, [-10, 5], [50, 5]), zone(red, [0, 0, 40, 10])])
+
+		expect(isOver(drawn, RED, BLUE)).toBe(true)
+		expect(objectIn(drawn.root, RED).material.opacity).toBeCloseTo(0.5, 1)
+		expect(objectIn(drawn.root, BLUE).material.opacity).toBe(1)
+	})
+
+	test('takes how much from its layer when it has none of its own', async () => {
+		const zones = [...layer('ZONES'), 100, 'AcDbLayerTableRecord', 1001, 'AcCmTransparency', 1071, 0x02000080]
+		const { root } = await paintedIn([fill('ZONES', red, [0, 0, 40, 10]), fill('A', green, [50, 0, 40, 10])], { layers: [...LAYERS, zones] })
+
+		expect(objectIn(root, RED).material.opacity).toBeCloseTo(0.5, 1)
+		expect(objectIn(root, GREEN).material.opacity).toBe(1)
+	})
+
+	test('in a block too, and one that is solid says so itself', async () => {
+		const blocks = [block('ZONE', [zone(red, [0, 0, 40, 10])])]
+		const placed = await paintedIn([insert('ZONE')], { blocks })
+		const many = await paintedIn(Array.from({ length: 400 }, (_, i) => insert('ZONE', i * 100)), { blocks })
+		const solid = await paintedIn([see(fill('0', red, [0, 0, 40, 10]), 0x020000FF)])
+
+		expect(objectIn(placed.root, RED).material.opacity).toBeCloseTo(0.5, 1)
+		expect(objectIn(many.root, RED).material.opacity).toBeCloseTo(0.5, 1)
+		expect(objectIn(solid.root, RED).material.opacity).toBe(1)
+	})
+
+	test('has the row and the number a solid one has', async () => {
+		const { root } = await paintedIn([zone(red, [0, 0, 40, 10]), fill('0', red, [50, 0, 40, 10])])
+
+		expect(partNumbers(root)).toHaveLength(1)
+	})
+})
+
+describe('links made before masks were drawn know the parts by number', () => {
+	const names = (root) => partNumbers(root).map((object) => `${object.parent.name}:${object.type}:${painted(object)}`)
+	const both = async (entities, inBlock) => {
+		const parts = (extra) => ({ layers: [...LAYERS, layer('M')], blocks: [block('B', [...extra, ...inBlock])] })
+		const without = await paintedIn(entities, parts([]))
+		const withMask = await paintedIn(entities, parts([[...mask([0, 0, 5, 5]).slice(0, 2), 8, 'A', ...mask([0, 0, 5, 5]).slice(4)]]))
+		return [names(without.root), names(withMask.root)]
+	}
+
+	test('the layers stay in their order', async () => {
+		const inserts = Array.from({ length: 300 }, (_, i) => insert('B', i * 100))
+		const [without, withMask] = await both([...inserts, stroke('A', red, [0, 50], [10, 50])], [stroke('M', green, [0, 0], [10, 0]), stroke('M', green, [0, 5], [10, 5])])
+
+		expect(withMask).toEqual(without)
+	})
+
+	test('and a block is drawn as copies, or not, as it was', async () => {
+		const inserts = Array.from({ length: 260 }, (_, i) => insert('B', i * 100))
+		const [without, withMask] = await both([...inserts, fill('M', red, [0, 50, 10, 10])], [stroke('M', green, [0, 0], [10, 0])])
+
+		expect(withMask).toEqual(without)
+	})
+})
+
+describe('when a drawing is more than the levels and the grid are made for', () => {
+	const far = 5e6
+	/** Fills on fills, red last or green last by turns, each pair in a place of its own; returns those painted wrong. */
+	const wrongIn = (content, places) => places.filter(([x, y, last]) => {
+		const at = content.primitives.filter(({ type, vertices }) => type === 'TRIANGLE' && vertices.some(([vx]) => vx >= x - 1 && vx <= x + 21) && vertices.some(([, vy]) => vy >= y - 1 && vy <= y + 21))
+		const level = (color) => Math.max(...at.filter((one) => one.color === color).map((one) => one.level ?? 0))
+		return level(last) <= level(last === RED ? GREEN : RED)
+	})
+	const pairs = (count, left = 0, bottom = 0) => {
+		const places = Array.from({ length: count }, (_, i) => [left + (i % 10) * 30, bottom + Math.floor(i / 10) * 30, i % 2 ? RED : GREEN])
+		return { places, fills: places.flatMap(([x, y, last]) => [fill('0', last === RED ? green : red, [x, y, 20, 20]), fill('0', last === RED ? red : green, [x, y, 20, 20])]) }
+	}
+
+	test('touching blocks with levels of their own don\'t rise over what is on top of them', async () => {
+		const seat = block('SEAT', [fill('0', red, [0, 0, 10, 10]), fill('0', green, [2, 2, 6, 6]), text('0', red, 3, 3)])
+		const row = Array.from({ length: 60 }, (_, i) => insert('SEAT', i * 10, 0))
+		const drawn = await paintedIn([...row, stroke('A', blue, [0, 5], [600, 5])], { blocks: [seat] })
+
+		expect(isOver(drawn, BLUE, RED)).toBe(true)
+		expect(isOver(drawn, BLUE, GREEN)).toBe(true)
+	})
+
+	test('a sheet\'s frame far from the model doesn\'t stretch the grid', async () => {
+		const { places, fills } = pairs(100, far, far)
+		const frame = Array.from({ length: 40 }, (_, i) => [...stroke('0', blue, [0, i], [400, i]), 67, 1])
+
+		expect(wrongIn(await read([...fills, ...frame]), places)).toEqual([])
+	})
+
+	test('a block counts as large as it is, not as the point it is placed at', async () => {
+		const { places, fills } = pairs(100)
+
+		expect(wrongIn(await read([insert('OUTER')], { blocks: [block('INNER', fills), block('OUTER', [insert('INNER')])] }), places)).toEqual([])
+	})
+})
+
+describe('what an order table is about', () => {
+	const objects = (...pairs) => ['0', 'SECTION', '2', 'OBJECTS', '0', 'SORTENTSTABLE', '5', 'F0', ...pairs.flatMap(([entity, sort]) => ['331', entity, '5', sort]), '0', 'ENDSEC']
+	const withTable = (entities, blocks, ...pairs) => {
+		const file = new TextDecoder().decode(dxfFile({ layers: LAYERS, blocks, entities })).replace(/0\nEOF\n$/, `${objects(...pairs).join('\n')}\n0\nEOF\n`)
+		return readDxf(new TextEncoder().encode(file).buffer, font)
+	}
+
+	test('one for a sheet leaves the model as it is', async () => {
+		const BOX = [0, 0, 40, 10]
+		const sheet = [...stroke('0', green, [0, 0], [1, 0], 'B1'), 67, 1]
+		const { primitives } = await withTable([[0, 'LWPOLYLINE', 5, 'A1', ...outline(blue, BOX).slice(2)], fill('A', red, BOX, 'A2'), sheet], [], ['B1', 'B1'])
+
+		expect(primitives.find(({ color }) => color === BLUE).level ?? 0).toBe(primitives.find(({ color }) => color === RED).level ?? 0)
+	})
+
+	test('an attribute stays with its block, whoever the file says owns it', async () => {
+		const tag = block('TAG', [stroke('0', blue, [0, 0], [1, 0])])
+		const placed = [0, 'INSERT', 5, 'A3', 8, '0', 66, 1, 2, 'TAG', 10, 2, 20, 2, 30, 0]
+		const attribute = [0, 'ATTRIB', 5, 'A4', 330, '1F', 8, '0', 62, green, 10, 2, 20, 2, 30, 0, 40, 5, 1, 'E12', 2, 'NO', 70, 0]
+		const { primitives } = await withTable([fill('0', red, [0, 0, 40, 10], 'A1'), placed, attribute, [0, 'SEQEND', 5, 'A5']], [tag], ['A3', 'A3'], ['A1', 'A1'])
+		const level = (color) => primitives.find((one) => one.color === color).level ?? 0
+
+		expect(level(GREEN)).toBe(level(RED))
+	})
+})
+
+test('a face covers nothing: CAD draws its edges', async () => {
+	const face = [0, '3DFACE', 8, '0', 62, red, 10, 0, 20, 0, 30, 0, 11, 40, 21, 0, 31, 0, 12, 40, 22, 10, 32, 0, 13, 0, 23, 10, 33, 0]
+	const { order } = await paintedIn([stroke('A', blue, [0, 5], [40, 5]), face])
+
+	expect(order.get(BLUE)).toBeGreaterThan(order.get(RED))
+})
+
+test('points shown as shapes after a text are no text', async () => {
+	const { content } = await paintedIn([text('0', green, 0, 0), [0, 'POINT', 8, '0', 62, red, 10, 50, 20, 50, 30, 0]], { header: [9, '$PDMODE', 70, 34, 9, '$PDSIZE', 40, 5] })
+
+	expect(content.primitives.filter(({ color }) => color === RED).some(({ isText }) => isText)).toBe(false)
+})
+
+test('a mask too far away to draw is left out, and none makes the drawing larger', async () => {
+	const lines = [stroke('A', blue, [0, 0], [50, 0]), stroke('A', blue, [0, 0], [0, 20])]
+	const size = async (entities) => new Box3().setFromObject((await paintedIn(entities)).root).getSize(new Vector3()).toArray()
+
+	expect(await size([...lines, mask([1e40, 0, 10, 10])])).toEqual([50, 20, 0])
+	expect(await size([...lines, mask([1000, 0, 10, 10])])).toEqual([50, 20, 0])
 })

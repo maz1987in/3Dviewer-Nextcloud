@@ -25,7 +25,7 @@ import {
 import { DEFAULT_CAMERA_FOV } from '../config/cameraDefaults.js'
 import { LIGHT_LAYOUT, THUMBNAIL_LIGHTS } from '../config/lightingPresets.js'
 import { createMetalReflections } from '../utils/metalReflections.js'
-import { isFlatDrawing } from '../drawings/drawing.js'
+import { isFill, isFlatDrawing } from '../drawings/drawing.js'
 import { withOwnDisplayState } from '../utils/ownDisplayState.js'
 import { computeCameraFit } from './cameraFit.js'
 import { EmptyModelError } from './errors.js'
@@ -86,7 +86,9 @@ function encodePng(canvas) {
 /**
  * Draw a drawing with lines three pixels wide. WebGL draws them one wide, which is lost when
  * the picture is shown at a fraction of its size, so the same view is drawn again a pixel to
- * every side of itself.
+ * every side of itself. What is painted first goes first all nine times, or a mask or a
+ * fill would take away the width of the lines on it; and fills are drawn once, or those
+ * that can be seen through would be solid.
  *
  * @param {THREE.WebGLRenderer} renderer - The thumbnail's renderer
  * @param {THREE.Scene} scene - The scene holding the drawing
@@ -96,13 +98,31 @@ function encodePng(canvas) {
 function renderBold(renderer, scene, camera, size) {
 	renderer.autoClear = false
 	renderer.clear()
-	for (let x = -1; x <= 1; x++) {
-		for (let y = -1; y <= 1; y++) {
-			camera.setViewOffset(size, size, x, y, size, size)
-			renderer.render(scene, camera)
+	const layers = new Map()
+	scene.traverse((object) => {
+		if (object.isMesh || object.isLine || object.isPoints) {
+			layers.set(object, object.layers.mask)
+			object.layers.mask = 0
 		}
+	})
+	const turns = [...new Set([...layers.keys()].map(({ renderOrder }) => renderOrder))].sort((a, b) => a - b)
+		.map((order) => [...layers.keys()].filter(({ renderOrder }) => renderOrder === order))
+	try {
+		for (const objects of turns) {
+			objects.forEach((object) => { object.layers.mask = layers.get(object) })
+			const reach = objects.every(isFill) ? 0 : 1
+			for (let x = -reach; x <= reach; x++) {
+				for (let y = -reach; y <= reach; y++) {
+					camera.setViewOffset(size, size, x, y, size, size)
+					renderer.render(scene, camera)
+				}
+			}
+			objects.forEach((object) => { object.layers.mask = 0 })
+		}
+	} finally {
+		layers.forEach((mask, object) => { object.layers.mask = mask })
+		camera.clearViewOffset()
 	}
-	camera.clearViewOffset()
 }
 
 /**

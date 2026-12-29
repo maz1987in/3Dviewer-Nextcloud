@@ -304,6 +304,41 @@ class Wipeout {
 }
 Wipeout.ForEntityName = 'WIPEOUT'
 
+/**
+ * How much of what is under it a transparency lets be seen. CAD programs stop at 90%.
+ *
+ * @param {number} value - A transparency as a DXF has it: whose it is in its highest byte (2
+ *   is its own; else the layer's or the block's), and how solid in its lowest
+ * @return {number|undefined} How solid that is, from 0.1 to 1; undefined when it isn't its own
+ */
+export function opacityOf(value) {
+	return (value >>> 24) === 2 ? Math.max(0.1, (value & 0xFF) / 255) : undefined
+}
+
+/** The entities that can be fills, whose transparency is kept. */
+const FILLS = new Set(['HATCH', 'SOLID', 'TRACE', 'LWPOLYLINE', 'POLYLINE'])
+
+/**
+ * @param {object} reader - The reader of one of those
+ * @return {object} One that keeps its transparency too, as `opacity`
+ */
+function withOpacity(reader) {
+	return {
+		parseEntity(scanner, curr) {
+			let opacity
+			const entity = readSeeing(reader, scanner, curr, ({ code, value }) => {
+				if (code === 440) {
+					opacity ??= opacityOf(value)
+				}
+			})
+			if (entity && opacity !== undefined) {
+				entity.opacity = opacity
+			}
+			return entity
+		},
+	}
+}
+
 /** What is between entities, or no entity that is seen, and so not missed. */
 const NOT_SEEN = new Set(['SEQEND', 'VERTEX', 'ENDBLK', 'ENDSEC', 'EOF', 'LIGHT', 'SUN', 'CAMERA',
 	'SECTIONOBJECT', 'LAYOUTPRINTCONFIG', 'POSITIONMARKER', 'GEOPOSITIONMARKER'])
@@ -317,6 +352,11 @@ const NOT_SEEN = new Set(['SEQEND', 'VERTEX', 'ENDBLK', 'ENDSEC', 'EOF', 'LIGHT'
 export function registerReaders(parser) {
 	const readers = [MeshPolyline, PlainAttribute, WeightedSpline, WeightedHatch, Trace, Viewport, Wipeout, blockDimension('ARC_DIMENSION', 8), blockDimension('LARGE_RADIAL_DIMENSION', 9)]
 	readers.forEach((reader) => parser.registerEntityHandler(reader))
+	for (const name of FILLS) {
+		if (parser._entityHandlers[name]) {
+			parser._entityHandlers[name] = withOpacity(parser._entityHandlers[name])
+		}
+	}
 	const [kept, plain] = [new PlainEntity(true), new PlainEntity(false)]
 	parser._entityHandlers = new Proxy(parser._entityHandlers, {
 		get: (known, name) => known[name] ?? (COMPOUND.includes(name) ? kept : NOT_SEEN.has(name) ? undefined : plain),

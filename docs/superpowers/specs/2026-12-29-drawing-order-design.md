@@ -10,7 +10,8 @@ Things are painted in the drawing's order: as they come in the file, or as its S
 
 - A mask is painted in the colour of the background. Without a background (a thumbnail) it clears what is under it.
 - The outline of a fill stays visible. Files without an order table often have the outline first and its fill after it, which would cover half of the line. The outline is moved to just after its fill: a line, polyline, arc or circle whose corners are all corners of the fill.
-- The arrowheads and text of a dimension are not fills.
+- The arrowheads and text of a dimension are not fills. Neither are 3D faces, of which CAD draws the edges.
+- A fill that is see-through in the CAD program (its own transparency or its layer's) is see-through here, or it would now hide the plan under it.
 
 ## How
 
@@ -34,6 +35,7 @@ The grid gets coarser when a drawing has thousands of fills as large as itself, 
 
 - At most 64 levels. Beyond them things are painted as before: fills, text, lines.
 - A layer with nothing but masks has no row in Parts, so they can't be switched off there.
+- Transparency of lines and text, and one taken from the block (BYBLOCK) or from the layer a block is placed on, is not read: those are solid.
 - Text with a background of its own (MTEXT's "background mask") gets none.
 - Lines don't cover each other in order; they are a pixel wide.
 - Models in space are not affected: there depth decides.

@@ -1791,7 +1791,9 @@ export function useComparison() {
 			placeOver(wrapper, toRaw(originalRoot))
 
 			const meshGhost = new THREE.MeshBasicMaterial({ color: GHOST_COLOR, transparent: true, opacity: GHOST_OPACITY, depthWrite: false })
-			ghostMaterials = [meshGhost]
+			// A drawing's masks are the colour of the background: nothing to show of a ghost
+			const noGhost = new THREE.MeshBasicMaterial({ visible: false })
+			ghostMaterials = [meshGhost, noGhost]
 			wrapper.traverse((child) => {
 				if (child.isPoints) {
 					// A scan's ghost: its points in one colour, at its own size
@@ -1806,7 +1808,7 @@ export function useComparison() {
 					ghostMaterials.push(pointsGhost)
 					showStandIn(child, pointsGhost)
 				} else if (child.isMesh && !isHelperMesh(child)) {
-					showStandIn(child, meshGhost)
+					showStandIn(child, child.userData.tdvMask ? noGhost : meshGhost)
 				}
 			})
 			overlayActive.value = true

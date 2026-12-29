@@ -16,7 +16,7 @@ import { Vector2 } from 'three'
 import { DrawingTextRenderer } from './drawingText.js'
 import { inDrawOrder } from './drawOrder.js'
 import { BACKGROUND } from './legibleColor.js'
-import { Levels } from './levels.js'
+import { boundsOf, Levels, MAX_LEVEL } from './levels.js'
 import { LineTypeScene } from './lineTypes.js'
 import { alongSpline, throughFitPoints } from './splines.js'
 import { hasWidth, wideArea } from './widePolyline.js'
@@ -29,14 +29,21 @@ const SPLINE_EDGE = 4
 const CELLS = 256
 const BLOCK_CELLS = 48
 
+/** Cells looked at in blocks before the rest of them get fewer, for a drawing with thousands. */
+const BLOCK_WORK = 4000000
+const FEWER_CELLS = 16
+
 /** The blocks that CAD programs draw dimensions as. */
 const DIMENSION_BLOCK = /^\*D\d/i
 
 /** The entities whose triangles are letters or arrowheads, and lie on fills as lines do. */
 const TEXTS = new Set(['TEXT', 'MTEXT', 'ATTRIB', 'DIMENSION'])
 
+/** Those whose triangles are fills, and can be seen through. */
+const FILLS = new Set(['HATCH', 'SOLID', 'LWPOLYLINE', 'POLYLINE'])
+
 /**
- * A batch's key, with the level its content is painted on and whether that is text.
+ * A batch's key, with the level its content is painted on, whether that is text, and how solid.
  */
 class LevelKey extends BatchingKey {
 
@@ -44,11 +51,13 @@ class LevelKey extends BatchingKey {
 	 * @param {BatchingKey} key - The key without them
 	 * @param {number} level - The level; in a block, above the one the block is placed on
 	 * @param {boolean} isText - Whether it is text
+	 * @param {number} opacity - How solid it is; 1 is wholly
 	 */
-	constructor(key, level, isText) {
+	constructor(key, level, isText, opacity) {
 		super(key.layerName, key.blockName, key.geometryType, key.color, key.lineType)
 		this.level = level
 		this.isText = isText
+		this.opacity = opacity
 	}
 
 	/**
@@ -56,7 +65,7 @@ class LevelKey extends BatchingKey {
 	 * @return {number} Below 0 when this one is first, above when the other is
 	 */
 	Compare(other) {
-		return super.Compare(other) || this.level - other.level || Number(this.isText) - Number(other.isText)
+		return super.Compare(other) || this.level - other.level || Number(this.isText) - Number(other.isText) || other.opacity - this.opacity
 	}
 
 }
@@ -75,13 +84,78 @@ export class DrawingScene extends LineTypeScene {
 		const ordered = inDrawOrder(dxf)
 		this.tdvLevel = 0
 		this.tdvIsText = false
+		this.tdvOpacity = 1
+		this.tdvLayerOpacities = dxf.layerOpacities ?? new Map()
 		this.tdvCovering = new Map()
-		// By the block's name; the drawing's own under null. Only what has fills has levels
-		this.tdvLevels = new Map([[null, this.tdvCovers(ordered, ordered) ? new Levels(ordered.entities, CELLS) : null]])
-		for (const block of Object.values(ordered.blocks)) {
-			this.tdvLevels.set(block.name, this.tdvCovers(block, ordered) ? new Levels(block.entities, BLOCK_CELLS) : null)
-		}
+		this.tdvBounds = new Map()
+		// What has levels, only that which has fills: by the block's name, the drawing under null
+		this.tdvHolders = new Map([ordered, ...Object.values(ordered.blocks)]
+			.filter((holder) => this.tdvCovers(holder, ordered))
+			.map((holder) => [holder === ordered ? null : holder.name, holder]))
+		this.tdvCurrent = null
+		this.tdvBlockWork = 0
+		this.tdvTops = new Map()
 		return super.Build(ordered, fontFetchers)
+	}
+
+	/**
+	 * The levels of what is being read: the blocks one by one, then the drawing. Only the one
+	 * grid is kept, as a drawing can have thousands of blocks.
+	 *
+	 * @param {?string} name - The block's name, or null for the drawing
+	 * @return {?Levels} Its levels; null when nothing in it covers anything
+	 */
+	tdvLevelsOf(name) {
+		if (!this.tdvHolders.has(name)) {
+			return null
+		}
+		if (this.tdvCurrent?.name !== name) {
+			if (this.tdvCurrent) {
+				this.tdvTops.set(this.tdvCurrent.name, this.tdvCurrent.levels.top)
+				this.tdvBlockWork += this.tdvCurrent.levels.work
+			}
+			const entities = this.tdvHolders.get(name).entities.filter((entity) => this._FilterEntity(entity))
+			let cells = CELLS
+			if (name !== null) {
+				cells = this.tdvBlockWork > BLOCK_WORK ? FEWER_CELLS : BLOCK_CELLS
+				if (entities.length === 1 && !entities[0].name && !entities[0].block) {
+					// It places nothing else, so there is nothing to tell apart
+					cells = 1
+				}
+			}
+			this.tdvCurrent = { name, levels: new Levels(entities, cells, (entity) => this.tdvCornersOf(entity)) }
+		}
+		return this.tdvCurrent.levels
+	}
+
+	/**
+	 * @param {object} entity - An entity
+	 * @return {?object[]} The corners of the block it places, about; null when it places none
+	 */
+	tdvCornersOf(entity) {
+		const block = entity.type === 'INSERT' ? this.blocks.get(entity.name)?.data : null
+		if (!block?.entities || !entity.position) {
+			return null
+		}
+		if (!this.tdvBounds.has(block)) {
+			// So that a block placed in itself ends here
+			this.tdvBounds.set(block, null)
+			this.tdvBounds.set(block, boundsOf(block.entities, (inner) => this.tdvCornersOf(inner)))
+		}
+		const bounds = this.tdvBounds.get(block)
+		if (!bounds) {
+			return null
+		}
+		const { x, y, width, height } = bounds
+		const angle = (entity.rotation || 0) * Math.PI / 180
+		const mirrored = entity.extrusionDirection?.z < 0 ? -1 : 1
+		return [[x, y], [x + width, y], [x + width, y + height], [x, y + height]].map(([cornerX, cornerY]) => {
+			const [right, up] = [(cornerX - (block.position?.x ?? 0)) * (entity.xScale || 1), (cornerY - (block.position?.y ?? 0)) * (entity.yScale || 1)]
+			return {
+				x: mirrored * (entity.position.x + right * Math.cos(angle) - up * Math.sin(angle)),
+				y: entity.position.y + right * Math.sin(angle) + up * Math.cos(angle),
+			}
+		}).filter(({ x: cornerX, y: cornerY }) => Number.isFinite(cornerX) && Number.isFinite(cornerY))
 	}
 
 	/**
@@ -97,7 +171,6 @@ export class DrawingScene extends LineTypeScene {
 			this.tdvCovering.set(holder, (holder.entities ?? []).some((entity) => {
 				switch (entity.type) {
 				case 'WIPEOUT':
-				case '3DFACE':
 					return true
 				case 'HATCH':
 					return Boolean(entity.isSolid)
@@ -105,7 +178,7 @@ export class DrawingScene extends LineTypeScene {
 					return !inDimension
 				case 'LWPOLYLINE':
 				case 'POLYLINE':
-					return hasWidth(entity) || Boolean(entity.isPolyfaceMesh || entity.is3dPolygonMesh)
+					return hasWidth(entity)
 				case 'INSERT':
 				case 'DIMENSION': {
 					const block = dxf.blocks?.[entity.name ?? entity.block]
@@ -132,11 +205,19 @@ export class DrawingScene extends LineTypeScene {
 		}
 		if (entity.type === 'POINT' && !blockCtx) {
 			// One shown as a shape is put in its batch at once
+			this.tdvIsText = false
+			this.tdvOpacity = 1
 			this.tdvPlace([entity.position], null, (levels) => levels.addBox([entity.position]))
 		}
 		const drawn = super._DecomposeDxfEntity(entity, blockCtx)
 		if (TEXTS.has(entity.type) || (entity.type === 'SOLID' && blockCtx?.blockPath.some((name) => DIMENSION_BLOCK.test(name)))) {
 			drawn.forEach((one) => { one.tdvIsText = one.type === Entity.Type.TRIANGLES })
+		} else if (entity.type === '3DFACE' || entity.isPolyfaceMesh || entity.is3dPolygonMesh) {
+			// CAD draws the edges of these
+			drawn.forEach((one) => { one.tdvIsFace = true })
+		} else if (FILLS.has(entity.type)) {
+			const opacity = entity.opacity ?? this.tdvLayerOpacities.get(this._GetEntityLayer(entity, blockCtx)) ?? 1
+			drawn.forEach((one) => { one.tdvOpacity = one.type === Entity.Type.TRIANGLES ? opacity : 1 })
 		}
 		return drawn
 	}
@@ -148,7 +229,8 @@ export class DrawingScene extends LineTypeScene {
 	 */
 	* tdvMask(entity, blockCtx) {
 		const vertices = entity.corners
-		const indices = vertices.every(({ x, y }) => Number.isFinite(x) && Number.isFinite(y)) ? earcut(vertices.flatMap(({ x, y }) => [x, y])) : []
+		// As the graphics card will hold them, or one far out of its range would be drawn nowhere
+		const indices = vertices.every(({ x, y }) => Number.isFinite(Math.fround(x)) && Number.isFinite(Math.fround(y))) ? earcut(vertices.flatMap(({ x, y }) => [x, y])) : []
 		if (indices.length > 0) {
 			yield new Entity({ type: Entity.Type.TRIANGLES, vertices, indices, layer: this._GetEntityLayer(entity, blockCtx), color: BACKGROUND })
 		}
@@ -165,7 +247,7 @@ export class DrawingScene extends LineTypeScene {
 	 * @param {function(Levels): void} collect - Tells the cells it is in
 	 */
 	tdvPlace({ covers = false, color = null, depth = 0 }, blockCtx, collect) {
-		const levels = this.tdvLevels.get(blockCtx?.name ?? null)
+		const levels = this.tdvLevelsOf(blockCtx?.name ?? null)
 		if (!levels) {
 			this.tdvLevel = 0
 			return
@@ -182,27 +264,37 @@ export class DrawingScene extends LineTypeScene {
 	_ProcessEntity(entity, blockCtx = null) {
 		const isArea = entity.type === Entity.Type.TRIANGLES
 		this.tdvIsText = Boolean(entity.tdvIsText)
-		this.tdvPlace({ covers: isArea && !entity.tdvIsText, color: entity.color }, blockCtx, (levels) => {
+		this.tdvOpacity = entity.tdvOpacity ?? 1
+		this.tdvPlace({ covers: isArea && !entity.tdvIsText && !entity.tdvIsFace, color: entity.color }, blockCtx, (levels) => {
 			const at = blockCtx ? entity.vertices.map(({ x, y }) => new Vector2(x, y).applyMatrix3(blockCtx.transform)) : entity.vertices
 			if (entity.tdvIsText) {
 				levels.addBox(at)
 			} else if (isArea) {
-				for (let i = 0; i + 2 < entity.indices.length; i += 3) {
+				for (let i = 0; i + 2 < entity.indices.length && !levels.overspent; i += 3) {
 					levels.addTriangle([at[entity.indices[i]], at[entity.indices[i + 1]], at[entity.indices[i + 2]]])
 				}
 			} else if (entity.type === Entity.Type.POINTS) {
 				at.forEach((point) => levels.addLine(point, point))
 			} else {
 				const step = entity.type === Entity.Type.LINE_SEGMENTS ? 2 : 1
-				for (let i = 1; i < at.length; i += step) {
+				for (let i = 1; i < at.length && !levels.overspent; i += step) {
 					levels.addLine(at[i - 1], at[i])
 				}
 				if (entity.shape && at.length > 2) {
 					levels.addLine(at[at.length - 1], at[0])
 				}
 			}
+			if (levels.overspent) {
+				levels.addBox(at)
+			}
 		})
+		const block = entity.color === BACKGROUND ? blockCtx?.block : null
+		const vertices = block?.verticesCount
 		super._ProcessEntity(entity, blockCtx)
+		if (block) {
+			// They decide whether a block is drawn as copies, which numbers the parts in links
+			block.verticesCount = vertices
+		}
 	}
 
 	/**
@@ -214,13 +306,14 @@ export class DrawingScene extends LineTypeScene {
 	_ProcessInsert(entity, blockCtx = null) {
 		const block = this.blocks.get(entity.name)
 		if (!blockCtx && block?.HasGeometry()) {
-			const own = this.tdvLevels.get(block.data.name)
+			const top = this.tdvCurrent?.name === block.data.name ? this.tdvCurrent.levels.top : this.tdvTops.get(block.data.name)
 			const transform = block.InstantiationContext().GetInsertionTransform(entity)
 			const { minX, minY, maxX, maxY } = block.bounds
-			this.tdvPlace({ covers: Boolean(own), depth: own?.top ?? 0 }, null, (levels) => {
+			this.tdvPlace({ covers: top !== undefined, depth: top ?? 0 }, null, (levels) => {
 				levels.addBox([[minX, minY], [maxX, minY], [maxX, maxY], [minX, maxY]].map(([x, y]) => new Vector2(x, y).applyMatrix3(transform)))
 			})
 			this.tdvIsText = false
+			this.tdvOpacity = 1
 		}
 		super._ProcessInsert(entity, blockCtx)
 	}
@@ -231,8 +324,9 @@ export class DrawingScene extends LineTypeScene {
 	 */
 	_FlattenBatch(blockBatch, ...placing) {
 		const level = this.tdvLevel
-		this.tdvLevel = level + blockBatch.key.level
+		this.tdvLevel = Math.min(level + blockBatch.key.level, MAX_LEVEL)
 		this.tdvIsText = blockBatch.key.isText
+		this.tdvOpacity = blockBatch.key.opacity
 		super._FlattenBatch(blockBatch, ...placing)
 		this.tdvLevel = level
 	}
@@ -242,7 +336,7 @@ export class DrawingScene extends LineTypeScene {
 	 * @return {object} The batch, of what is on the same level
 	 */
 	_GetBatch(key) {
-		return super._GetBatch(new LevelKey(key, this.tdvLevel, this.tdvIsText))
+		return super._GetBatch(new LevelKey(key, this.tdvLevel, this.tdvIsText, this.tdvOpacity))
 	}
 
 	/**

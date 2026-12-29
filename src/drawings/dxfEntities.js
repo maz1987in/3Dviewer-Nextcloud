@@ -17,7 +17,7 @@ import { MTextFormatParser } from 'dxf-viewer/src/MTextFormatParser.js'
 import DxfParser from 'dxf-viewer/src/parser/DxfParser.js'
 import { COMPOUND, drawnAs, handleOf } from './dxfAnnotations.js'
 import { declareLayers, settleHeader } from './dxfConventions.js'
-import { registerReaders } from './dxfReaders.js'
+import { opacityOf, registerReaders } from './dxfReaders.js'
 import { sortHandles } from './drawOrder.js'
 import { throughFitPoints } from './splines.js'
 import { ACIS_ENTITIES } from './undrawn.js'
@@ -141,6 +141,27 @@ function putInDrawnTerms(holder, dxf) {
 
 /**
  * @param {string} text - A DXF file's groups
+ * @return {Map<string, number>} How solid each layer is that isn't wholly, by its name: that is
+ *   in its extended data, which the parser drops
+ */
+function layerOpacities(text) {
+	const found = new Map()
+	const groups = /1001[ \t]*\r?\nAcCmTransparency[ \t]*\r?\n[ \t]*1071[ \t]*\r?\n[ \t]*(-?\d+)/g
+	for (let match = groups.exec(text); match; match = groups.exec(text)) {
+		// The record it is in: the last to start before it, which has to be a layer's. After a 0
+		// that is no group code comes one, never a name
+		const record = text.slice(Math.max(0, match.index - 4096), match.index).split(/\n[ \t]*0[ \t]*\r?\n(?=[A-Z])/).pop()
+		const name = /^LAYER[ \t]*\r?\n(?:[^\n]*\n[^\n]*\n)*?[ \t]*2[ \t]*\r?\n([^\r\n]*)/.exec(record)?.[1]
+		const opacity = opacityOf(Number(match[1]))
+		if (name !== undefined && opacity < 1) {
+			found.set(name, opacity)
+		}
+	}
+	return found
+}
+
+/**
+ * @param {string} text - A DXF file's groups
  * @return {{dxf: object, solids: boolean}} The parsed file, and whether it holds solids
  *   that can't be read
  * @throws {Error} When it is not a DXF, or is damaged
@@ -157,6 +178,7 @@ export function parseDxf(text) {
 	dxf.blocks ??= {}
 	dxf.viewportOutlines = new Set()
 	dxf.sortHandles = sortHandles(text)
+	dxf.layerOpacities = layerOpacities(text)
 	for (const holder of [dxf, ...Object.values(dxf.blocks)]) {
 		if (holder.entities) {
 			putInDrawnTerms(holder, dxf)

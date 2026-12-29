@@ -52,3 +52,9 @@ export function holdsDrafting(root) {
 	})
 	return found
 }
+
+/**
+ * @param {THREE.Object3D} object - An object of a drawing
+ * @return {boolean} Whether it is a fill or a mask, not text, lines or points (buildDrawing.js)
+ */
+export const isFill = (object) => object.userData?.tdvFill === true

@@ -20,6 +20,7 @@ import { BatchingKey } from 'dxf-viewer/src/BatchingKey.js'
 import { DxfScene } from 'dxf-viewer/src/DxfScene.js'
 import { SceneReader } from 'dxf-viewer/src/SceneReader.js'
 import { isPattern } from './dashedLines.js'
+import { MAX_LEVEL } from './levels.js'
 
 const BY_LAYER = 'BYLAYER'
 const BY_BLOCK = 'BYBLOCK'
@@ -226,9 +227,9 @@ function isDefinition(key) {
  * line type, so that each comes with its own.
  *
  * @param {LineTypeScene} scene - A built scene
- * @yields {{type: string, layer: ?string, color: number, vertices: number[][], lineType: number, level: (number|undefined), isText: (boolean|undefined)}}
- *   In the order SceneReader gives them. The last two are drawingScene.js's, where they are
- *   above 0 and true
+ * @yields {{type: string, layer: ?string, color: number, vertices: number[][], lineType: number, level: (number|undefined), isText: (boolean|undefined), opacity: (number|undefined)}}
+ *   In the order SceneReader gives them. The last three are drawingScene.js's, where they are
+ *   above 0, true and below 1
  */
 export function* readLineTypedPrimitives(scene) {
 	const data = scene.scene
@@ -244,8 +245,8 @@ export function* readLineTypedPrimitives(scene) {
 	 * @yields {object} Its primitives
 	 */
 	function* read(batch, definitions, lineType, options = {}, placed = null) {
-		const level = (batch.key.level ?? 0) + (placed?.level ?? 0)
-		const { isText } = placed ?? batch.key
+		const level = Math.min((batch.key.level ?? 0) + (placed?.level ?? 0), MAX_LEVEL)
+		const { isText, opacity = 1 } = placed ?? batch.key
 		reader.scene = { ...data, ...options, batches: [batch] }
 		reader.blocks = definitions
 		for (const primitive of reader.ReadPrimitives()) {
@@ -255,6 +256,9 @@ export function* readLineTypedPrimitives(scene) {
 			}
 			if (isText) {
 				primitive.isText = true
+			}
+			if (opacity < 1) {
+				primitive.opacity = opacity
 			}
 			yield primitive
 		}
