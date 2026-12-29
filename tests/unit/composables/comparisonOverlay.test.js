@@ -238,3 +238,16 @@ test('another model opened during a comparison is shown, and the one hidden befo
 	comparison.clearComparison()
 	expect(hidden.visible).toBe(false)
 })
+
+test('a drawing\'s mask is no part of the ghost, and has its own material again after', async () => {
+	const mask = cube('mask', [0, 0, 0])
+	mask.userData.tdvMask = true
+	const own = mask.material
+	const openModel = loadedModel(cube('a', [0, 0, 0]))
+	const { scene, comparison, fit } = await sideBySide(openModel, loadedModel(cube('a', [0, 0, 0]), mask))
+
+	comparison.setOverlay(true, openModel, fit, scene)
+	expect(mask.material.visible).toBe(false)
+	comparison.setOverlay(false, openModel, fit, scene)
+	expect(mask.material).toBe(own)
+})

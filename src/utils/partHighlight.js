@@ -38,6 +38,7 @@ import {
 	MeshBasicMaterial,
 } from 'three'
 import { logger } from './logger.js'
+import { isWithPart } from './partsTree.js'
 
 /** More meshes than this and the tint is one batch rather than a copy of each mesh. */
 export const MAX_TINTED = 400
@@ -168,7 +169,7 @@ export function createPartHighlight(scene, { maxBatchedBytes = MAX_BATCHED_BYTES
 		batch.perObjectFrustumCulled = false
 		batch.sortObjects = false
 		batch.frustumCulled = false
-		batch.renderOrder = 1
+		batch.renderOrder = meshes.reduce((highest, { renderOrder }) => Math.max(highest, renderOrder), 1)
 		batch.raycast = () => {}
 		for (const geometry of shapes.keys()) {
 			const shape = batchable(geometry)
@@ -264,7 +265,9 @@ export function createPartHighlight(scene, { maxBatchedBytes = MAX_BATCHED_BYTES
 				})
 			}
 			material.color.copy(accentColour())
-			const meshes = nodes.filter((node) => node.isMesh && !node.isSkinnedMesh && !node.isInstancedMesh && node.geometry?.getAttribute('position'))
+			// What a drawing's colour has on other levels is under the one that is the part
+			const drawn = nodes.flatMap((node) => [node, ...node.children.filter(isWithPart)])
+			const meshes = drawn.filter((node) => node.isMesh && !node.isSkinnedMesh && !node.isInstancedMesh && node.geometry?.getAttribute('position'))
 			if (meshes.length > MAX_TINTED) {
 				if (!showBatch(meshes)) {
 					showBox(meshes)
@@ -282,7 +285,8 @@ export function createPartHighlight(scene, { maxBatchedBytes = MAX_BATCHED_BYTES
 					overlay.matrixWorldAutoUpdate = false
 					overlay.matrixWorld.copy(source.matrixWorld)
 					overlay.frustumCulled = false
-					overlay.renderOrder = 1
+					// A drawing's fills are painted level by level: over its own, under the next
+					overlay.renderOrder = Math.max(1, source.renderOrder)
 					overlay.raycast = () => {}
 					overlay.onBeforeRender = () => {
 						overlay.matrixWorld.copy(source.matrixWorld)

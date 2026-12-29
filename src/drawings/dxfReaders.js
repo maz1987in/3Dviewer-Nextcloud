@@ -264,8 +264,97 @@ class Viewport {
 }
 Viewport.ForEntityName = 'VIEWPORT'
 
+/**
+ * WIPEOUT, a mask, by its `corners`. It is an image's frame with nothing in it: a place, the
+ * two sides of a pixel, how many of those it has, and the outline it is cut to, in pixels
+ * from the middle of the first one, downwards.
+ */
+class Wipeout {
+
+	constructor() {
+		this.reader = new PlainEntity(true)
+	}
+
+	parseEntity(scanner, curr) {
+		const { groups, ...entity } = this.reader.parseEntity(scanner, curr)
+		const first = (code) => groups.find((group) => group.code === code)?.value ?? 0
+		const all = (code) => groups.filter((group) => group.code === code).map(({ value }) => value)
+		const [width, height] = [first(13) || 1, first(23) || 1]
+		const ys = all(24)
+		const clip = all(14).map((x, i) => [x, ys[i] ?? 0])
+		let outline = [[-0.5, -0.5], [width - 0.5, height - 0.5]]
+		if (first(280) !== 0 && clip.length > 1) {
+			outline = clip
+		}
+		if (outline.length === 2) {
+			const [[x1, y1], [x2, y2]] = outline
+			outline = [[x1, y1], [x2, y1], [x2, y2], [x1, y2]]
+		}
+		return {
+			...entity,
+			corners: outline.map(([x, y]) => {
+				const [right, up] = [x + 0.5, height - y - 0.5]
+				return { x: first(10) + first(11) * right + first(12) * up, y: first(20) + first(21) * right + first(22) * up }
+			}),
+			// See asBefore.js
+			later: true,
+		}
+	}
+
+}
+Wipeout.ForEntityName = 'WIPEOUT'
+
+/** How solid a fill is that takes it from its layer, or from the INSERT it is placed by; the rest is above 0. */
+export const BY_LAYER = 0
+export const BY_BLOCK = -1
+
+/**
+ * How much of what is under it a transparency lets be seen. CAD programs stop at 90%.
+ *
+ * @param {number} value - A transparency as a DXF has it: whose it is in its highest byte (2
+ *   is its own; else the layer's or the block's), and how solid in its lowest
+ * @return {number} How solid that is, from 0.1 to 1, or BY_LAYER or BY_BLOCK
+ */
+export function opacityOf(value) {
+	switch (value >>> 24) {
+	case 2:
+		return Math.max(0.1, (value & 0xFF) / 255)
+	case 1:
+		return BY_BLOCK
+	default:
+		return BY_LAYER
+	}
+}
+
+/** The entities whose transparency is kept: those that can be fills, and what places a block of them. */
+const SEEN_THROUGH = new Set(['INSERT', 'HATCH', 'SOLID', 'TRACE', 'LWPOLYLINE', 'POLYLINE'])
+
+/**
+ * @param {object} reader - The reader of one of those
+ * @return {object} One that keeps its transparency too, as `opacity`
+ */
+function withOpacity(reader) {
+	return {
+		parseEntity(scanner, curr) {
+			let opacity
+			let isOwn = true
+			const entity = readSeeing(reader, scanner, curr, ({ code, value }) => {
+				// A polyline's vertices come after it, each with groups of its own
+				isOwn &&= code !== 0
+				if (isOwn && code === 440) {
+					opacity ??= opacityOf(value)
+				}
+			})
+			if (entity && opacity !== undefined) {
+				entity.opacity = opacity
+			}
+			return entity
+		},
+	}
+}
+
 /** What is between entities, or no entity that is seen, and so not missed. */
-const NOT_SEEN = new Set(['SEQEND', 'VERTEX', 'ENDBLK', 'ENDSEC', 'EOF', 'LIGHT', 'SUN', 'CAMERA', 'WIPEOUT',
+const NOT_SEEN = new Set(['SEQEND', 'VERTEX', 'ENDBLK', 'ENDSEC', 'EOF', 'LIGHT', 'SUN', 'CAMERA',
 	'SECTIONOBJECT', 'LAYOUTPRINTCONFIG', 'POSITIONMARKER', 'GEOPOSITIONMARKER'])
 
 /**
@@ -275,8 +364,13 @@ const NOT_SEEN = new Set(['SEQEND', 'VERTEX', 'ENDBLK', 'ENDSEC', 'EOF', 'LIGHT'
  * @param {object} parser - A DxfParser
  */
 export function registerReaders(parser) {
-	const readers = [MeshPolyline, PlainAttribute, WeightedSpline, WeightedHatch, Trace, Viewport, blockDimension('ARC_DIMENSION', 8), blockDimension('LARGE_RADIAL_DIMENSION', 9)]
+	const readers = [MeshPolyline, PlainAttribute, WeightedSpline, WeightedHatch, Trace, Viewport, Wipeout, blockDimension('ARC_DIMENSION', 8), blockDimension('LARGE_RADIAL_DIMENSION', 9)]
 	readers.forEach((reader) => parser.registerEntityHandler(reader))
+	for (const name of SEEN_THROUGH) {
+		if (parser._entityHandlers[name]) {
+			parser._entityHandlers[name] = withOpacity(parser._entityHandlers[name])
+		}
+	}
 	const [kept, plain] = [new PlainEntity(true), new PlainEntity(false)]
 	parser._entityHandlers = new Proxy(parser._entityHandlers, {
 		get: (known, name) => known[name] ?? (COMPOUND.includes(name) ? kept : NOT_SEEN.has(name) ? undefined : plain),

@@ -12,6 +12,9 @@
 
 import { Color } from 'three'
 
+/** The colour of a mask: that of what is behind the drawing. No colour in a file has more than 24 bits. */
+export const BACKGROUND = 0x1000000
+
 /** Black and white: the colour of plain lines, which is whichever the background is not. */
 const PLAIN = new Set([0x000000, 0xffffff])
 

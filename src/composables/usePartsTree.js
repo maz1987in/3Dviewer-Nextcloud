@@ -25,7 +25,7 @@ import { logger } from '../utils/logger.js'
 import { VIEWER_CONFIG } from '../config/viewer-config.js'
 import { clearRaycastCache, isHelperMesh, raycastObject } from '../utils/modelScaleUtils.js'
 import { createPartHighlight } from '../utils/partHighlight.js'
-import { createPartsModel, createPartsVisibility, ifcElementOf, ifcTypesOf, isRenderable, needsIfcName, rhinoLayersOf } from '../utils/partsTree.js'
+import { createPartsModel, createPartsVisibility, ifcElementOf, ifcTypesOf, isRenderable, isWithPart, needsIfcName, rhinoLayersOf } from '../utils/partsTree.js'
 import { applyPartsShown, captureChosen as chosenAsLinked, capturePartsShown, partNumbers, rowsChosen } from '../utils/partsInView.js'
 import { partPropertiesOf } from '../utils/partProperties.js'
 import { searchable, searchParts } from '../utils/partSearch.js'
@@ -870,7 +870,7 @@ export function usePartsTree({ camera = null, animateCamera = null, sourceFile =
 			return false
 		}
 		const hit = raycastObject(event, camera, sceneRef, {
-			filterMesh: (mesh) => isRenderable(mesh) && !isHelperMesh(mesh) && isInside(mesh, model.root),
+			filterMesh: (mesh) => (isRenderable(mesh) || isWithPart(mesh)) && !isHelperMesh(mesh) && isInside(mesh, model.root),
 			recursive: false,
 			useCache: false,
 			maxDistance: Infinity,

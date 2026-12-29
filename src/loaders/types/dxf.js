@@ -7,6 +7,7 @@ import opentype from 'opentype.js'
 import { appAssetPath } from '../appAssetPath.js'
 import { BaseLoader } from '../BaseLoader.js'
 import { buildDrawing } from '../../drawings/buildDrawing.js'
+import { BACKGROUND } from '../../drawings/legibleColor.js'
 import { readDxf } from '../../drawings/readDxf.js'
 import { noGeometry, onlySheets, unreadable } from '../../utils/error-handler.js'
 import { logger } from '../../utils/logger.js'
@@ -78,7 +79,8 @@ export class DxfLoader extends BaseLoader {
 		} catch (error) {
 			throw unreadable(this.format, error.message)
 		}
-		if (content.primitives.length === 0) {
+		// Masks alone show nothing
+		if (content.primitives.every(({ color }) => color === BACKGROUND)) {
 			const others = content.undrawn.find(({ kind }) => kind === 'external')
 			const sheets = content.undrawn.find(({ kind }) => kind === 'sheets')
 			if (sheets && !content.solids && !others) {

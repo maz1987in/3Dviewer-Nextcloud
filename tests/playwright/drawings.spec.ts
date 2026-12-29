@@ -316,6 +316,48 @@ test('a damaged file says so', async ({ page }) => {
 	await expect(page.locator('body')).toContainText('This DXF file couldn\'t be read. It may be damaged or incomplete.', { timeout: 30000 })
 })
 
+/** A red line cleared in its middle by a mask, and green text on a blue fill whose layer sorts after the text's. */
+function layered() {
+	const groups = [
+		[0, 'SECTION', 2, 'ENTITIES'],
+		[0, 'LINE', 8, 'A-LINE', 62, 1, 10, 0, 20, 80, 11, 90, 21, 80],
+		[0, 'WIPEOUT', 8, 'A-LINE', 100, 'AcDbEntity', 100, 'AcDbWipeout', 90, 0, 10, 30, 20, 70, 30, 0, 11, 30, 21, 0, 31, 0, 12, 0, 22, 20, 32, 0,
+			13, 1, 23, 1, 70, 7, 280, 1, 71, 1, 91, 2, 14, -0.5, 24, -0.5, 14, 0.5, 24, 0.5],
+		[0, 'HATCH', 8, 'Z-FILL', 62, 5, 10, 0, 20, 0, 30, 0, 210, 0, 220, 0, 230, 1, 2, 'SOLID', 70, 1, 71, 0, 91, 1, 92, 3, 72, 0, 73, 1, 93, 4,
+			10, 0, 20, 0, 10, 90, 20, 0, 10, 90, 20, 50, 10, 0, 20, 50, 97, 0, 75, 0, 76, 1, 98, 0],
+		[0, 'TEXT', 8, 'A-TEXT', 62, 3, 10, 10, 20, 10, 40, 30, 1, 'HH'],
+		// Half see-through, over the start of the line
+		[0, 'HATCH', 8, 'Z-ZONE', 62, 2, 440, 0x02000080, 10, 0, 20, 0, 30, 0, 210, 0, 220, 0, 230, 1, 2, 'SOLID', 70, 1, 71, 0, 91, 1, 92, 3, 72, 0, 73, 1, 93, 4,
+			10, 0, 20, 70, 10, 15, 20, 70, 10, 15, 20, 90, 10, 0, 20, 90, 97, 0, 75, 0, 76, 1, 98, 0],
+		[0, 'ENDSEC', 0, 'EOF'],
+	]
+	return groups.flat().join('\n') + '\n'
+}
+
+test('text on a fill is seen whatever their layers are called, and a mask hides the line under it', async ({ page }) => {
+	const { errors } = await open(page, { id: 8809, name: 'layered.dxf', body: layered() })
+
+	// Both ends of the line, and nothing between them
+	await expect.poll(async () => Math.max(0, ...await redRuns(page))).toBe(2)
+	const green = await page.evaluate(() => {
+		const viewer = (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer
+		const canvas = viewer.renderer.domElement as HTMLCanvasElement
+		const copy = document.createElement('canvas')
+		copy.width = canvas.width
+		copy.height = canvas.height
+		const ctx = copy.getContext('2d')!
+		ctx.drawImage(canvas, 0, 0)
+		const { data } = ctx.getImageData(0, 0, copy.width, copy.height)
+		let count = 0
+		for (let i = 0; i < data.length; i += 4) {
+			count += Number(data[i + 1] > 100 && data[i] < data[i + 1] * 0.5 && data[i + 2] < data[i + 1] * 0.5)
+		}
+		return count
+	})
+	expect(green).toBeGreaterThan(500)
+	expect(errors).toEqual([])
+})
+
 test('a DWG opens as the drawing it is, with LibreDWG fetched under the CSP, and its layers in Parts', async ({ page }) => {
 	const wasm: number[] = []
 	page.on('response', (response) => {

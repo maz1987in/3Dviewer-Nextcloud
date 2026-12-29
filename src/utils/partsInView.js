@@ -24,7 +24,7 @@
  * Plain module, no Vue and no DOM.
  */
 
-import { isRenderable, NOT_DRAWN_LAYER } from './partsTree.js'
+import { isRenderable, isWithPart, NOT_DRAWN_LAYER } from './partsTree.js'
 import { setHiddenByViewer } from './viewerHidden.js'
 
 // model's root -> its parts, in the order they were numbered
@@ -177,6 +177,10 @@ export function hidePartsOf(root, shown) {
 	const stack = [root]
 	while (stack.length > 0) {
 		const node = stack.pop()
+		if (!want.has(node) && node.children.length > 0 && node.children.every(isWithPart)) {
+			// A drawing's layer of masks alone, which has no part a link could name
+			continue
+		}
 		if (keep.get(node) === 0) {
 			if (node.visible) {
 				setHiddenByViewer(node, true)
@@ -190,7 +194,10 @@ export function hidePartsOf(root, shown) {
 		}
 		// One at a time: a group can hold more parts than a call takes arguments
 		for (const child of node.children) {
-			stack.push(child)
+			// What has no number is shown and hidden with what it is under
+			if (!isWithPart(child)) {
+				stack.push(child)
+			}
 		}
 	}
 

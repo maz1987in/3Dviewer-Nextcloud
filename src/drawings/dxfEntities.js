@@ -17,7 +17,8 @@ import { MTextFormatParser } from 'dxf-viewer/src/MTextFormatParser.js'
 import DxfParser from 'dxf-viewer/src/parser/DxfParser.js'
 import { COMPOUND, drawnAs, handleOf } from './dxfAnnotations.js'
 import { declareLayers, settleHeader } from './dxfConventions.js'
-import { registerReaders } from './dxfReaders.js'
+import { opacityOf, registerReaders } from './dxfReaders.js'
+import { sortHandles } from './drawOrder.js'
 import { throughFitPoints } from './splines.js'
 import { ACIS_ENTITIES } from './undrawn.js'
 
@@ -26,7 +27,7 @@ log.setLevel('error', false)
 
 /** The entities dxf-viewer draws, or that are left out on purpose (ATTDEF, an attribute's pattern). */
 const DRAWN = new Set(['LINE', 'POLYLINE', 'LWPOLYLINE', 'ARC', 'CIRCLE', 'ELLIPSE', 'POINT', 'SPLINE', 'INSERT', 'TEXT', 'MTEXT',
-	'3DFACE', 'SOLID', 'DIMENSION', 'ATTRIB', 'ATTDEF', 'HATCH'])
+	'3DFACE', 'SOLID', 'DIMENSION', 'ATTRIB', 'ATTDEF', 'HATCH', 'WIPEOUT'])
 
 /** The kinds of DIMENSION that dxf-viewer draws from their points: linear and aligned. */
 const LINEAR = 1
@@ -138,6 +139,36 @@ function putInDrawnTerms(holder, dxf) {
 	holder.undrawn = undrawn
 }
 
+/** Characters looked back for the start of a layer's record: most often, and with all the extended data it may have. */
+const NEAR = 4096
+const FAR = 131072
+
+/**
+ * @param {string} text - A DXF file's groups
+ * @return {Map<string, number>} How solid each layer is that isn't wholly, by its name: that is
+ *   in its extended data, which the parser drops
+ */
+function layerOpacities(text) {
+	const found = new Map()
+	const groups = /1001[ \t]*\r?\nAcCmTransparency[ \t]*\r?\n[ \t]*1071[ \t]*\r?\n[ \t]*(-?\d+)/g
+	for (let match = groups.exec(text); match; match = groups.exec(text)) {
+		// The record it is in: the last to start before it, which has to be a layer's. After a 0
+		// that is no group code comes one, never a name
+		const recordIn = (length) => text.slice(Math.max(0, match.index - length), match.index).split(/\n[ \t]*0[ \t]*\r?\n(?=[A-Z])/)
+		let parts = recordIn(NEAR)
+		if (parts.length === 1) {
+			parts = recordIn(FAR)
+		}
+		const record = parts.pop()
+		const name = /^LAYER[ \t]*\r?\n(?:[^\n]*\n[^\n]*\n)*?[ \t]*2[ \t]*\r?\n([^\r\n]*)/.exec(record)?.[1]
+		const opacity = opacityOf(Number(match[1]))
+		if (name !== undefined && opacity > 0 && opacity < 1) {
+			found.set(name, opacity)
+		}
+	}
+	return found
+}
+
 /**
  * @param {string} text - A DXF file's groups
  * @return {{dxf: object, solids: boolean}} The parsed file, and whether it holds solids
@@ -155,6 +186,8 @@ export function parseDxf(text) {
 	dxf.entities ??= []
 	dxf.blocks ??= {}
 	dxf.viewportOutlines = new Set()
+	dxf.sortHandles = sortHandles(text)
+	dxf.layerOpacities = layerOpacities(text)
 	for (const holder of [dxf, ...Object.values(dxf.blocks)]) {
 		if (holder.entities) {
 			putInDrawnTerms(holder, dxf)
