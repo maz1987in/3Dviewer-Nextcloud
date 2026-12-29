@@ -17,11 +17,25 @@ const toast = (page: Page) => page.locator('.toast', { hasText: 'A message long 
 /** What stands on the page, and does not only lie over all of it, that the message covers some of. */
 const covered = (page: Page) => page.evaluate(() => {
 	const message = document.querySelector('.toast-container')!.getBoundingClientRect()
+	// A panel that scrolls shows only some of its buttons: the rest lie outside it, unseen
+	const seen = (element: Element) => {
+		let { left, right, top, bottom } = element.getBoundingClientRect()
+		for (let around = element.parentElement; around; around = around.parentElement) {
+			if (getComputedStyle(around).overflowY !== 'visible') {
+				const edge = around.getBoundingClientRect()
+				left = Math.max(left, edge.left)
+				right = Math.min(right, edge.right)
+				top = Math.max(top, edge.top)
+				bottom = Math.min(bottom, edge.bottom)
+			}
+		}
+		return { left, right, top, bottom, width: right - left }
+	}
 	return [...document.querySelectorAll('button, input, select, a, h2, h3')]
 		.filter((element) => !element.closest('.toast-container') && element.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
 		.filter((element) => {
-			const box = element.getBoundingClientRect()
-			return box.width > 1 && box.left < message.right && message.left < box.right && box.top < message.bottom && message.top < box.bottom
+			const box = seen(element)
+			return box.width > 1 && box.bottom > box.top && box.left < message.right && message.left < box.right && box.top < message.bottom && message.top < box.bottom
 		})
 		.map((element) => element.getAttribute('aria-label') || element.textContent!.trim())
 })
