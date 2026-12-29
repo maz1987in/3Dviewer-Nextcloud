@@ -1,6 +1,6 @@
 # 3D Viewer for Nextcloud
 
-[![Version](https://img.shields.io/badge/version-3.28.1-blue)](https://github.com/maz1987in/3Dviewer-Nextcloud/releases)
+[![Version](https://img.shields.io/badge/version-3.29.0-blue)](https://github.com/maz1987in/3Dviewer-Nextcloud/releases)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-orange)](LICENSE)
 [![Nextcloud](https://img.shields.io/badge/Nextcloud-31--36-0082c9)](https://nextcloud.com)
 [![Update nextcloud/ocp](https://github.com/maz1987in/3Dviewer-Nextcloud/actions/workflows/update-nextcloud-ocp-matrix.yml/badge.svg)](https://github.com/maz1987in/3Dviewer-Nextcloud/actions/workflows/update-nextcloud-ocp-matrix.yml)
@@ -105,7 +105,7 @@ A comprehensive 3D model viewer application for Nextcloud that supports multiple
 - **3D tab in Files** - Open a model's details in the Files sidebar and the 3D tab shows its size in the file's own unit (and says when the unit is a guess), triangles, vertices, parts, materials, textures, notes and an Open in 3D Viewer button. The numbers are measured in your browser, within your size and time limits, and, when you can edit the file, kept per file version for everyone who can open it
 - **Multi-Format Support** - 50 extensions across 36 formats: GLB, GLTF, OBJ (+MTL), STL, PLY, FBX, 3MF, 3DS, DAE, X3D, VRML, OFF, AMF, USDZ (phone captures and AR models), USD (`.usd`, `.usda`, `.usdc`, with the layers and textures beside them), 3DM (Rhino), BIM (dotbim), IFC, STEP, IGES, BREP, FCSTD (FreeCAD), G-code (`.gcode`, `.bgcode`, `.gco`, `.nc`, `.acode`, `.g`, `.gx`, `.g3drem`, `.makerbot`, `.thing`), DXF and DWG drawings, OpenSCAD designs (`.scad`), the scan formats LAS, LAZ, E57, PCD and XYZ, and the Gaussian splat formats SPLAT, SPZ, KSPLAT and SOG (and splat PLY)
 - **OpenSCAD Designs, with a Customizer** - `.scad` files are drawn by OpenSCAD itself, in the browser. The settings a design offers show as sliders, lists and switches: change one, see the model, and download the STL, also on public links and in embeds. The design's parameter sets, saved beside it in OpenSCAD's own JSON file, can be chosen from a list, and the settings saved as a new set. A view link carries the settings you changed, so whoever opens it sees the design as you made it. The BOSL2 and MCAD libraries come with the app
-- **DXF Drawings** - The files laser cutters, CNC shops and CAD programs exchange open from the front, like the sheet they are: lines, arcs, splines, text, dimensions, hatches and blocks, in the file's colours on a light or a dark background. Its layers are in Parts, to show or hide, measuring snaps to corners, the ends of lines and the centres of circles and arcs, and sizes are in the unit the file names. A DXF that holds a 3D model opens as one. AutoCAD's own DWG files open the same way, converted by LibreDWG
+- **DXF Drawings** - The files laser cutters, CNC shops and CAD programs exchange open from the front, like the sheet they are: lines, arcs, splines, text, dimensions, hatches and blocks, in the file's colours and its own drawing order, on a light or a dark background. Its layers are in Parts, to show or hide, measuring snaps to corners, the ends of lines and the centres of circles and arcs, and sizes are in the unit the file names. A DXF that holds a 3D model opens as one. AutoCAD's own DWG files open the same way, converted by LibreDWG
 - **Model Variants** - A glTF file that comes in several looks, such as a product's colours or fabrics (`KHR_materials_variants`), has a picker for them in both viewers; links, public links and embeds open in the one chosen
 - **Point Clouds** - Laser, drone and phone scans open as points: coloured by the file's colours, height, intensity or classification, with a point size slider. Large scans are thinned to what the device can draw (a note says how much is shown), survey coordinates keep their millimetres, and "Which way is up" is saved with the file. Measurement snaps to points, and the cross-section cuts them
 - **Gaussian Splats** - The photo-real captures phone apps make (`.splat`, `.spz`, `.ksplat`, `.sog` and splat `.ply`) open as they were captured, drawn by [Spark](https://sparkjs.dev/). Orbit, bookmarks, view links, snapshots, turntable videos, thumbnails, public links and embedding all work; large captures are thinned to what the device can draw, with a note, and "Which way is up" is saved with the file. The tools that need a surface are off for a splat, each saying why
@@ -314,9 +314,17 @@ This project is licensed under the **AGPL-3.0 License**. See [LICENSE](LICENSE) 
 
 ## 📊 Version
 
-**Current Version**: 3.28.1
-**Released**: December 25, 2026
+**Current Version**: 3.29.0
+**Released**: December 29, 2026
 **Requires**: Nextcloud 31 -- 36
+
+### What's New in 3.29.0
+
+- A Tools button on public links and in the preview in Files: measure the model, cut it open, and hide, isolate or look up its parts, with nothing saved or sent
+- A link to a view that is cut open keeps the cut on public links and in embeds too
+- DXF and DWG drawings are painted in the order the CAD program shows them, masks hide what is under them, and see-through fills stay see-through
+- A column break in a drawing's text starts a new line
+- View in AR shows the whole model when the cross-section is on
 
 ### What's New in 3.28.1
 
