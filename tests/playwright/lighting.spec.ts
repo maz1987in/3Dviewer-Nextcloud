@@ -51,10 +51,14 @@ const greys = (page: Page, canvas: string) => page.locator(canvas).first().evalu
 	return faces
 })
 
-/** Take the full viewer's grid and axes off, whose lines are grey too. */
-const hideLines = (page: Page) => page.evaluate(() => {
+/** Take the full viewer's grid and axes off, whose lines are grey too, and wait until they are gone from the picture. */
+const hideLines = (page: Page) => page.evaluate(async () => {
 	const { scene } = (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer
 	scene.traverse((object: any) => { if (object.isLine) object.visible = false })
+	// The viewer draws once in each: the first may have been asked for before the lines went
+	for (let frame = 0; frame < 3; frame++) {
+		await new Promise((resolve) => { requestAnimationFrame(resolve) })
+	}
 })
 
 /** Each face a grey of its own, and none of them near black */
