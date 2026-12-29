@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - DXF and DWG drawings are painted in their own order, including the one set with "Bring to front" in the CAD program. Text could disappear under a solid fill on another layer, depending on what the layers were called, and a fill never covered the lines under it. Masks (wipeouts) now hide what is under them, and fills that are see-through in the CAD program are see-through here.
+- A column break in the text of a DXF or DWG drawing starts a new line. It was drawn as the letters "\N".
 - View in AR shows the whole model when the cross-section is on. It was cut in the wrong place, as AR draws the model at another scale.
 
 ## [3.28.1] - 2026-12-25
