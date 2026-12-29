@@ -82,6 +82,26 @@ function asPolyline({ fitPoints, closed, ...common }) {
 }
 
 /**
+ * A text's column breaks (\N), which dxf-viewer would draw as letters. Its columns are drawn
+ * as one, so each is a new line, but for those at the end, which nothing comes after.
+ *
+ * @param {string} text - A text with MTEXT's formatting codes
+ * @return {string} The text without column breaks
+ */
+function inOneColumn(text) {
+	if (!text.includes('\\N')) {
+		return text
+	}
+	// Each code by its first two characters, so that the second backslash of \\ starts none
+	const parts = text.match(/\\[\s\S]|[^\\]+|\\$/g)
+	let last = parts.length
+	while (last > 0 && (parts[last - 1] === '\\N' || /^[\s}]+$/.test(parts[last - 1]))) {
+		last--
+	}
+	return parts.map((part, i) => (part !== '\\N' ? part : i < last ? '\\P' : '')).join('')
+}
+
+/**
  * @param {string} text - A dimension's own text, with MTEXT's formatting codes
  * @return {string} The text alone; a tolerance stacked as \S+0.1^-0.1; becomes "+0.1 -0.1"
  */
@@ -90,7 +110,7 @@ function plainText(text) {
 		return text
 	}
 	const parser = new MTextFormatParser()
-	parser.Parse(text)
+	parser.Parse(inOneColumn(text))
 	return [...parser.GetText()].map((part) => part?.trim()).filter(Boolean).join(' ')
 }
 
@@ -135,7 +155,7 @@ function putInDrawnTerms(holder, dxf) {
 			return [typeof entity.text === 'string' ? { ...entity, text: plainText(entity.text) } : entity]
 		}
 		return [entity]
-	})
+	}).map((entity) => (entity.type === 'MTEXT' && typeof entity.text === 'string' ? { ...entity, text: inOneColumn(entity.text) } : entity))
 	holder.undrawn = undrawn
 }
 
