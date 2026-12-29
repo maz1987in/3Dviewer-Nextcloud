@@ -9,8 +9,8 @@
  * colour and line type (dashedLines.js).
  *
  * A drawing stands upright, as it would on a screen. Everything in it is in one plane, so
- * depth says nothing about what covers what: it is drawn in the file's order, areas first
- * and lines over them, and writes no depth. A model in space is turned from the Z up of CAD
+ * depth says nothing about what covers what: it is painted level by level (levels.js), on
+ * each the areas first and lines over them, and writes no depth. A model in space is turned from the Z up of CAD
  * to the Y up of the viewer and is lit like any other, but for the text and dimensions in it.
  */
 
@@ -25,18 +25,19 @@ import {
 	Mesh,
 	MeshBasicMaterial,
 	MeshStandardMaterial,
+	NoBlending,
 	Points,
 	PointsMaterial,
 } from 'three'
 import { drawingCurves, recordCurves } from './curveCentres.js'
 import { canDash, dashedMaterial, lineDistances } from './dashedLines.js'
 import { extentOf } from './extent.js'
-import { legibleColor, luminanceOf } from './legibleColor.js'
+import { BACKGROUND, legibleColor, luminanceOf } from './legibleColor.js'
 
 const WHITE = 0xffffff
 
-/** Drawn after the grid, which is at 0, and in this order among themselves. */
-const ORDER = Object.freeze({ TRIANGLE: 1, POLYLINE: 2, POINT: 3 })
+/** Drawn after the grid, which is at 0, and on each level (levels.js) in this order among themselves. */
+const ORDER = Object.freeze({ TRIANGLE: 1, TEXT: 2, POLYLINE: 3, POINT: 4 })
 
 /** What a surface of a model is drawn in when its colour is "white". */
 const SURFACE_GREY = 0xc8c8c8
@@ -54,6 +55,28 @@ function followBackground(object, rgb) {
 		// A render mode (Clay, X-ray) draws with a material of its own
 		if (material === own) {
 			legibleColor(rgb, scene.background?.isColor ? luminanceOf(scene.background) : null, own.color)
+		}
+	}
+}
+
+/**
+ * A mask is painted as the background is, whenever it is drawn. Where there is none, as in a
+ * thumbnail, it takes away what is under it. It is no part of the drawing: it has no row in
+ * Parts, and no number that would shift those links know the parts by.
+ *
+ * @param {THREE.Mesh} mask - Its object
+ */
+function hideBehind(mask) {
+	const own = mask.material
+	mask.userData.tdvMask = true
+	mask.userData.tdvWithPart = true
+	// Nothing is seen there, so there is nothing to pick or to snap to
+	mask.raycast = () => {}
+	mask.onBeforeRender = (renderer, scene, camera, geometry, material) => {
+		if (material === own) {
+			const background = scene.background?.isColor ? scene.background : null
+			own.color.set(background ?? 0x000000)
+			own.opacity = background ? 1 : 0
 		}
 	}
 }
@@ -78,6 +101,9 @@ function materialFor(type, rgb, flat, surface, pattern = null) {
 			polygonOffsetFactor: 1,
 			polygonOffsetUnits: 1,
 		})
+	}
+	if (rgb === BACKGROUND) {
+		return new MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false, side: DoubleSide, blending: NoBlending, fog: false })
 	}
 	const options = {
 		color: legibleColor(rgb, null, new Color()),
@@ -143,7 +169,11 @@ export function buildDrawing({ primitives, lineTypes = new Map(), flat, layers, 
 	const from = origin ?? middle
 	const byLayer = new Map()
 	let segments = 0
-	for (const { type, layer, color, vertices, lineType = null, drafting = false } of primitives) {
+	for (const { type, layer, color, vertices, lineType = null, drafting = false, level = 0, isText = false } of primitives) {
+		if (color === BACKGROUND && !flat) {
+			// Depth says what covers what in a model
+			continue
+		}
 		const name = layer ?? '0'
 		if (!byLayer.has(name)) {
 			byLayer.set(name, new Map())
@@ -154,9 +184,11 @@ export function buildDrawing({ primitives, lineTypes = new Map(), flat, layers, 
 		const pattern = canDash(found) ? found : null
 		// Of a model's text, dimensions and survey points, which are no part of its shape
 		const beside = !flat && (drafting || type === 'POINT')
-		const key = `${type}:${color}:${pattern ? lineType : ''}:${beside}`
+		const order = flat ? level * Object.keys(ORDER).length + ORDER[isText ? 'TEXT' : type] : 0
+		const kind = `${type}:${color}:${pattern ? lineType : ''}:${beside}`
+		const key = `${kind}:${order}`
 		if (!kinds.has(key)) {
-			kinds.set(key, { type, color, pattern, beside, runs: [] })
+			kinds.set(key, { kind, type, color, pattern, beside, order, runs: [] })
 		}
 		kinds.get(key).runs.push(vertices)
 		segments += type === 'POLYLINE' ? vertices.length - 1 : 0
@@ -169,7 +201,9 @@ export function buildDrawing({ primitives, lineTypes = new Map(), flat, layers, 
 		group.name = name
 		// Switched off in the file; the Parts panel switches it on
 		group.visible = layers.get(name) ?? true
-		for (const { type, color, pattern, beside, runs } of kinds.values()) {
+		// The first object of each kind; those on its other levels are under it, and with it in Parts
+		const firsts = new Map()
+		for (const { kind, type, color, pattern, beside, order, runs } of kinds.values()) {
 			const surface = type === 'TRIANGLE' && !flat && !beside
 			const geometry = new BufferGeometry()
 			geometry.setAttribute('position', new BufferAttribute(coordinates(runs, type, from), 3))
@@ -185,9 +219,11 @@ export function buildDrawing({ primitives, lineTypes = new Map(), flat, layers, 
 				object = type === 'POINT' ? new Points(geometry, material) : new LineSegments(geometry, material)
 			}
 			if (flat) {
-				object.renderOrder = ORDER[type]
+				object.renderOrder = order
 			}
-			if (!surface) {
+			if (color === BACKGROUND) {
+				hideBehind(object)
+			} else if (!surface) {
 				followBackground(object, color)
 			}
 			if (beside) {
@@ -203,7 +239,13 @@ export function buildDrawing({ primitives, lineTypes = new Map(), flat, layers, 
 					recordCurves(object, { centres: coordinates(centres.map((centre) => [centre]), 'POINT', from), inner })
 				}
 			}
-			group.add(object)
+			if (firsts.has(kind)) {
+				object.userData.tdvWithPart = true
+				firsts.get(kind).add(object)
+			} else {
+				firsts.set(kind, object)
+				group.add(object)
+			}
 		}
 		root.add(group)
 	}

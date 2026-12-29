@@ -59,10 +59,19 @@ export function isGenericName(name) {
 
 /**
  * @param {THREE.Object3D} object - A node
- * @return {boolean} Whether it draws something: a mesh, a line or points
+ * @return {boolean} Whether it is drawn with the part it is under and is none itself: what a
+ *   drawing's colour has on another level, or a mask (drawings/buildDrawing.js)
+ */
+export function isWithPart(object) {
+	return object.userData?.tdvWithPart === true
+}
+
+/**
+ * @param {THREE.Object3D} object - A node
+ * @return {boolean} Whether it is a part that draws something: a mesh, a line or points
  */
 export function isRenderable(object) {
-	return Boolean(object.isMesh || object.isLine || object.isPoints)
+	return Boolean(object.isMesh || object.isLine || object.isPoints) && !isWithPart(object)
 }
 
 /**

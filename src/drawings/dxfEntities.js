@@ -18,6 +18,7 @@ import DxfParser from 'dxf-viewer/src/parser/DxfParser.js'
 import { COMPOUND, drawnAs, handleOf } from './dxfAnnotations.js'
 import { declareLayers, settleHeader } from './dxfConventions.js'
 import { registerReaders } from './dxfReaders.js'
+import { sortHandles } from './drawOrder.js'
 import { throughFitPoints } from './splines.js'
 import { ACIS_ENTITIES } from './undrawn.js'
 
@@ -26,7 +27,7 @@ log.setLevel('error', false)
 
 /** The entities dxf-viewer draws, or that are left out on purpose (ATTDEF, an attribute's pattern). */
 const DRAWN = new Set(['LINE', 'POLYLINE', 'LWPOLYLINE', 'ARC', 'CIRCLE', 'ELLIPSE', 'POINT', 'SPLINE', 'INSERT', 'TEXT', 'MTEXT',
-	'3DFACE', 'SOLID', 'DIMENSION', 'ATTRIB', 'ATTDEF', 'HATCH'])
+	'3DFACE', 'SOLID', 'DIMENSION', 'ATTRIB', 'ATTDEF', 'HATCH', 'WIPEOUT'])
 
 /** The kinds of DIMENSION that dxf-viewer draws from their points: linear and aligned. */
 const LINEAR = 1
@@ -155,6 +156,7 @@ export function parseDxf(text) {
 	dxf.entities ??= []
 	dxf.blocks ??= {}
 	dxf.viewportOutlines = new Set()
+	dxf.sortHandles = sortHandles(text)
 	for (const holder of [dxf, ...Object.values(dxf.blocks)]) {
 		if (holder.entities) {
 			putInDrawnTerms(holder, dxf)

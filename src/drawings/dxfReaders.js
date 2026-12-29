@@ -264,8 +264,48 @@ class Viewport {
 }
 Viewport.ForEntityName = 'VIEWPORT'
 
+/**
+ * WIPEOUT, a mask, by its `corners`. It is an image's frame with nothing in it: a place, the
+ * two sides of a pixel, how many of those it has, and the outline it is cut to, in pixels
+ * from the middle of the first one, downwards.
+ */
+class Wipeout {
+
+	constructor() {
+		this.reader = new PlainEntity(true)
+	}
+
+	parseEntity(scanner, curr) {
+		const { groups, ...entity } = this.reader.parseEntity(scanner, curr)
+		const first = (code) => groups.find((group) => group.code === code)?.value ?? 0
+		const all = (code) => groups.filter((group) => group.code === code).map(({ value }) => value)
+		const [width, height] = [first(13) || 1, first(23) || 1]
+		const ys = all(24)
+		const clip = all(14).map((x, i) => [x, ys[i] ?? 0])
+		let outline = [[-0.5, -0.5], [width - 0.5, height - 0.5]]
+		if (first(280) !== 0 && clip.length > 1) {
+			outline = clip
+		}
+		if (outline.length === 2) {
+			const [[x1, y1], [x2, y2]] = outline
+			outline = [[x1, y1], [x2, y1], [x2, y2], [x1, y2]]
+		}
+		return {
+			...entity,
+			corners: outline.map(([x, y]) => {
+				const [right, up] = [x + 0.5, height - y - 0.5]
+				return { x: first(10) + first(11) * right + first(12) * up, y: first(20) + first(21) * right + first(22) * up }
+			}),
+			// See asBefore.js
+			later: true,
+		}
+	}
+
+}
+Wipeout.ForEntityName = 'WIPEOUT'
+
 /** What is between entities, or no entity that is seen, and so not missed. */
-const NOT_SEEN = new Set(['SEQEND', 'VERTEX', 'ENDBLK', 'ENDSEC', 'EOF', 'LIGHT', 'SUN', 'CAMERA', 'WIPEOUT',
+const NOT_SEEN = new Set(['SEQEND', 'VERTEX', 'ENDBLK', 'ENDSEC', 'EOF', 'LIGHT', 'SUN', 'CAMERA',
 	'SECTIONOBJECT', 'LAYOUTPRINTCONFIG', 'POSITIONMARKER', 'GEOPOSITIONMARKER'])
 
 /**
@@ -275,7 +315,7 @@ const NOT_SEEN = new Set(['SEQEND', 'VERTEX', 'ENDBLK', 'ENDSEC', 'EOF', 'LIGHT'
  * @param {object} parser - A DxfParser
  */
 export function registerReaders(parser) {
-	const readers = [MeshPolyline, PlainAttribute, WeightedSpline, WeightedHatch, Trace, Viewport, blockDimension('ARC_DIMENSION', 8), blockDimension('LARGE_RADIAL_DIMENSION', 9)]
+	const readers = [MeshPolyline, PlainAttribute, WeightedSpline, WeightedHatch, Trace, Viewport, Wipeout, blockDimension('ARC_DIMENSION', 8), blockDimension('LARGE_RADIAL_DIMENSION', 9)]
 	readers.forEach((reader) => parser.registerEntityHandler(reader))
 	const [kept, plain] = [new PlainEntity(true), new PlainEntity(false)]
 	parser._entityHandlers = new Proxy(parser._entityHandlers, {

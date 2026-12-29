@@ -226,8 +226,9 @@ function isDefinition(key) {
  * line type, so that each comes with its own.
  *
  * @param {LineTypeScene} scene - A built scene
- * @yields {{type: string, layer: ?string, color: number, vertices: number[][], lineType: number}}
- *   In the order SceneReader gives them
+ * @yields {{type: string, layer: ?string, color: number, vertices: number[][], lineType: number, level: (number|undefined), isText: (boolean|undefined)}}
+ *   In the order SceneReader gives them. The last two are drawingScene.js's, where they are
+ *   above 0 and true
  */
 export function* readLineTypedPrimitives(scene) {
 	const data = scene.scene
@@ -239,13 +240,22 @@ export function* readLineTypedPrimitives(scene) {
 	 * @param {Map<string, object[]>} definitions - The block definitions it may place
 	 * @param {number} lineType - The key its primitives are drawn in
 	 * @param {object} [options] - What to change in the scene for it
+	 * @param {?BatchingKey} [placed] - The key of the definition it places
 	 * @yields {object} Its primitives
 	 */
-	function* read(batch, definitions, lineType, options = {}) {
+	function* read(batch, definitions, lineType, options = {}, placed = null) {
+		const level = (batch.key.level ?? 0) + (placed?.level ?? 0)
+		const { isText } = placed ?? batch.key
 		reader.scene = { ...data, ...options, batches: [batch] }
 		reader.blocks = definitions
 		for (const primitive of reader.ReadPrimitives()) {
 			primitive.lineType = lineType
+			if (level > 0) {
+				primitive.level = level
+			}
+			if (isText) {
+				primitive.isText = true
+			}
 			yield primitive
 		}
 	}
@@ -265,13 +275,13 @@ export function* readLineTypedPrimitives(scene) {
 			const options = { pointShapeHasDot: false }
 			const placed = (scale) => scene.tdvPlaced(definition.key.lineType, batch.key.lineType, batch.key.layerName ?? definition.key.layerName, scale)
 			if (!isBlock || !scene.tdvParts(definition.key.lineType)) {
-				yield* read(batch, only, placed(1), options)
+				yield* read(batch, only, placed(1), options, definition.key)
 				continue
 			}
 			// Each INSERT scales the pattern by its own scale
 			for (let at = 0; at < batch.transformsSize; at += 6) {
 				const [a, b, , c, d] = new Float32Array(data.transforms, (batch.transformsOffset + at) * Float32Array.BYTES_PER_ELEMENT, 6)
-				yield* read({ ...batch, transformsOffset: batch.transformsOffset + at, transformsSize: 6 }, only, placed(scaleOf(a, b, c, d)), options)
+				yield* read({ ...batch, transformsOffset: batch.transformsOffset + at, transformsSize: 6 }, only, placed(scaleOf(a, b, c, d)), options, definition.key)
 			}
 		}
 		if (batch.key.geometryType === BatchingKey.GeometryType.POINT_INSTANCE && data.pointShapeHasDot) {
