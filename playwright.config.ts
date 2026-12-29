@@ -22,6 +22,8 @@ export default defineConfig({
   retries: 0,
   reporter: [['list']],
   use: {
+    // For test-playwright.yml, which keeps test-results/ when a test fails
+    screenshot: 'only-on-failure',
     headless: true,
     viewport: { width: 1280, height: 800 },
     ignoreHTTPSErrors: true,
