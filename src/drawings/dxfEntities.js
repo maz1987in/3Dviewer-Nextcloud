@@ -139,6 +139,10 @@ function putInDrawnTerms(holder, dxf) {
 	holder.undrawn = undrawn
 }
 
+/** Characters looked back for the start of a layer's record: most often, and with all the extended data it may have. */
+const NEAR = 4096
+const FAR = 131072
+
 /**
  * @param {string} text - A DXF file's groups
  * @return {Map<string, number>} How solid each layer is that isn't wholly, by its name: that is
@@ -150,10 +154,15 @@ function layerOpacities(text) {
 	for (let match = groups.exec(text); match; match = groups.exec(text)) {
 		// The record it is in: the last to start before it, which has to be a layer's. After a 0
 		// that is no group code comes one, never a name
-		const record = text.slice(Math.max(0, match.index - 4096), match.index).split(/\n[ \t]*0[ \t]*\r?\n(?=[A-Z])/).pop()
+		const recordIn = (length) => text.slice(Math.max(0, match.index - length), match.index).split(/\n[ \t]*0[ \t]*\r?\n(?=[A-Z])/)
+		let parts = recordIn(NEAR)
+		if (parts.length === 1) {
+			parts = recordIn(FAR)
+		}
+		const record = parts.pop()
 		const name = /^LAYER[ \t]*\r?\n(?:[^\n]*\n[^\n]*\n)*?[ \t]*2[ \t]*\r?\n([^\r\n]*)/.exec(record)?.[1]
 		const opacity = opacityOf(Number(match[1]))
-		if (name !== undefined && opacity < 1) {
+		if (name !== undefined && opacity > 0 && opacity < 1) {
 			found.set(name, opacity)
 		}
 	}

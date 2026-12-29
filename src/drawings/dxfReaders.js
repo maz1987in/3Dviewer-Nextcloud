@@ -304,19 +304,30 @@ class Wipeout {
 }
 Wipeout.ForEntityName = 'WIPEOUT'
 
+/** How solid a fill is that takes it from its layer, or from the INSERT it is placed by; the rest is above 0. */
+export const BY_LAYER = 0
+export const BY_BLOCK = -1
+
 /**
  * How much of what is under it a transparency lets be seen. CAD programs stop at 90%.
  *
  * @param {number} value - A transparency as a DXF has it: whose it is in its highest byte (2
  *   is its own; else the layer's or the block's), and how solid in its lowest
- * @return {number|undefined} How solid that is, from 0.1 to 1; undefined when it isn't its own
+ * @return {number} How solid that is, from 0.1 to 1, or BY_LAYER or BY_BLOCK
  */
 export function opacityOf(value) {
-	return (value >>> 24) === 2 ? Math.max(0.1, (value & 0xFF) / 255) : undefined
+	switch (value >>> 24) {
+	case 2:
+		return Math.max(0.1, (value & 0xFF) / 255)
+	case 1:
+		return BY_BLOCK
+	default:
+		return BY_LAYER
+	}
 }
 
-/** The entities that can be fills, whose transparency is kept. */
-const FILLS = new Set(['HATCH', 'SOLID', 'TRACE', 'LWPOLYLINE', 'POLYLINE'])
+/** The entities whose transparency is kept: those that can be fills, and what places a block of them. */
+const SEEN_THROUGH = new Set(['INSERT', 'HATCH', 'SOLID', 'TRACE', 'LWPOLYLINE', 'POLYLINE'])
 
 /**
  * @param {object} reader - The reader of one of those
@@ -326,8 +337,11 @@ function withOpacity(reader) {
 	return {
 		parseEntity(scanner, curr) {
 			let opacity
+			let isOwn = true
 			const entity = readSeeing(reader, scanner, curr, ({ code, value }) => {
-				if (code === 440) {
+				// A polyline's vertices come after it, each with groups of its own
+				isOwn &&= code !== 0
+				if (isOwn && code === 440) {
 					opacity ??= opacityOf(value)
 				}
 			})
@@ -352,7 +366,7 @@ const NOT_SEEN = new Set(['SEQEND', 'VERTEX', 'ENDBLK', 'ENDSEC', 'EOF', 'LIGHT'
 export function registerReaders(parser) {
 	const readers = [MeshPolyline, PlainAttribute, WeightedSpline, WeightedHatch, Trace, Viewport, Wipeout, blockDimension('ARC_DIMENSION', 8), blockDimension('LARGE_RADIAL_DIMENSION', 9)]
 	readers.forEach((reader) => parser.registerEntityHandler(reader))
-	for (const name of FILLS) {
+	for (const name of SEEN_THROUGH) {
 		if (parser._entityHandlers[name]) {
 			parser._entityHandlers[name] = withOpacity(parser._entityHandlers[name])
 		}

@@ -15,6 +15,7 @@ import earcut from 'earcut'
 import { Vector2 } from 'three'
 import { DrawingTextRenderer } from './drawingText.js'
 import { inDrawOrder } from './drawOrder.js'
+import { BY_BLOCK, BY_LAYER } from './dxfReaders.js'
 import { BACKGROUND } from './legibleColor.js'
 import { boundsOf, Levels, MAX_LEVEL } from './levels.js'
 import { LineTypeScene } from './lineTypes.js'
@@ -29,9 +30,10 @@ const SPLINE_EDGE = 4
 const CELLS = 256
 const BLOCK_CELLS = 48
 
-/** Cells looked at in blocks before the rest of them get fewer, for a drawing with thousands. */
+/** Cells looked at in blocks before the small ones among the rest get fewer, for a drawing with thousands. */
 const BLOCK_WORK = 4000000
 const FEWER_CELLS = 16
+const SMALL_BLOCK = 50
 
 /** The blocks that CAD programs draw dimensions as. */
 const DIMENSION_BLOCK = /^\*D\d/i
@@ -82,6 +84,7 @@ export class DrawingScene extends LineTypeScene {
 	 */
 	async Build(dxf, fontFetchers) {
 		const ordered = inDrawOrder(dxf)
+		this.tdvEntities = ordered.entities
 		this.tdvLevel = 0
 		this.tdvIsText = false
 		this.tdvOpacity = 1
@@ -92,6 +95,7 @@ export class DrawingScene extends LineTypeScene {
 		this.tdvHolders = new Map([ordered, ...Object.values(ordered.blocks)]
 			.filter((holder) => this.tdvCovers(holder, ordered))
 			.map((holder) => [holder === ordered ? null : holder.name, holder]))
+		this.tdvHasMasks = [ordered, ...Object.values(ordered.blocks)].some(({ entities }) => entities?.some(({ type }) => type === 'WIPEOUT'))
 		this.tdvCurrent = null
 		this.tdvBlockWork = 0
 		this.tdvTops = new Map()
@@ -117,8 +121,9 @@ export class DrawingScene extends LineTypeScene {
 			const entities = this.tdvHolders.get(name).entities.filter((entity) => this._FilterEntity(entity))
 			let cells = CELLS
 			if (name !== null) {
-				cells = this.tdvBlockWork > BLOCK_WORK ? FEWER_CELLS : BLOCK_CELLS
-				if (entities.length === 1 && !entities[0].name && !entities[0].block) {
+				const placesNone = entities.every(({ type }) => type !== 'INSERT' && type !== 'DIMENSION')
+				cells = this.tdvBlockWork > BLOCK_WORK && placesNone && entities.length <= SMALL_BLOCK ? FEWER_CELLS : BLOCK_CELLS
+				if (entities.length === 1 && placesNone) {
 					// It places nothing else, so there is nothing to tell apart
 					cells = 1
 				}
@@ -126,6 +131,69 @@ export class DrawingScene extends LineTypeScene {
 			this.tdvCurrent = { name, levels: new Levels(entities, cells, (entity) => this.tdvCornersOf(entity)) }
 		}
 		return this.tdvCurrent.levels
+	}
+
+	/**
+	 * @param {object[]} entities - The drawing's, or a block's
+	 * @return {?object} Where most of them are, masks aside; null when nothing says
+	 */
+	tdvBoundsOf(entities) {
+		return boundsOf(entities.filter((entity) => this._FilterEntity(entity)), (entity) => this.tdvCornersOf(entity))
+	}
+
+	/**
+	 * Choose the point that vertices are kept from, as 32-bit numbers: dxf-viewer takes the
+	 * first one, which could be that of a mask far from everything else. Called as one is
+	 * written: what has a start is taken to have something in it.
+	 *
+	 * @param {?object} blockCtx - The block that is being read, or null
+	 */
+	tdvStartFrom(blockCtx) {
+		const block = blockCtx?.block
+		if (block ? block.offset !== null : this.origin !== null) {
+			return
+		}
+		const bounds = this.tdvBoundsOf(block?.data.entities ?? this.tdvEntities)
+		if (!bounds) {
+			return
+		}
+		const middle = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 }
+		if (block) {
+			block.offset = new Vector2(middle.x - (block.data.position?.x ?? 0), middle.y - (block.data.position?.y ?? 0))
+		} else {
+			this.origin = middle
+		}
+	}
+
+	/**
+	 * @param {number} opacity - How solid a fill in a block is
+	 * @param {?string} layerName - The layer the block is placed on
+	 * @param {number} own - How solid the INSERT is
+	 * @return {number} How solid the fill is there, from 0.1 to 1
+	 */
+	tdvOpacityPlaced(opacity, layerName, own) {
+		if (opacity === BY_LAYER) {
+			return this.tdvLayerOpacities.get(layerName) ?? 1
+		}
+		return opacity === BY_BLOCK ? own : opacity
+	}
+
+	/**
+	 * @param {object} entity - An entity
+	 * @param {?object} blockCtx - The block it is in
+	 * @return {number} How solid it is, from 0.1 to 1; or in a block, BY_LAYER or BY_BLOCK
+	 *   when that is known only where the block is placed
+	 */
+	tdvOpacityOf(entity, blockCtx) {
+		const own = entity.opacity ?? BY_LAYER
+		if (own === BY_BLOCK) {
+			return blockCtx ? BY_BLOCK : 1
+		}
+		if (own !== BY_LAYER) {
+			return own
+		}
+		const layer = this._GetEntityLayer(entity, blockCtx)
+		return blockCtx && (layer === null || layer === '0') ? BY_LAYER : this.tdvLayerOpacities.get(layer) ?? 1
 	}
 
 	/**
@@ -140,7 +208,7 @@ export class DrawingScene extends LineTypeScene {
 		if (!this.tdvBounds.has(block)) {
 			// So that a block placed in itself ends here
 			this.tdvBounds.set(block, null)
-			this.tdvBounds.set(block, boundsOf(block.entities, (inner) => this.tdvCornersOf(inner)))
+			this.tdvBounds.set(block, this.tdvBoundsOf(block.entities))
 		}
 		const bounds = this.tdvBounds.get(block)
 		if (!bounds) {
@@ -216,7 +284,7 @@ export class DrawingScene extends LineTypeScene {
 			// CAD draws the edges of these
 			drawn.forEach((one) => { one.tdvIsFace = true })
 		} else if (FILLS.has(entity.type)) {
-			const opacity = entity.opacity ?? this.tdvLayerOpacities.get(this._GetEntityLayer(entity, blockCtx)) ?? 1
+			const opacity = this.tdvOpacityOf(entity, blockCtx)
 			drawn.forEach((one) => { one.tdvOpacity = one.type === Entity.Type.TRIANGLES ? opacity : 1 })
 		}
 		return drawn
@@ -290,6 +358,9 @@ export class DrawingScene extends LineTypeScene {
 		})
 		const block = entity.color === BACKGROUND ? blockCtx?.block : null
 		const vertices = block?.verticesCount
+		if (entity.color === BACKGROUND) {
+			this.tdvStartFrom(blockCtx)
+		}
 		super._ProcessEntity(entity, blockCtx)
 		if (block) {
 			// They decide whether a block is drawn as copies, which numbers the parts in links
@@ -313,7 +384,10 @@ export class DrawingScene extends LineTypeScene {
 				levels.addBox([[minX, minY], [maxX, minY], [maxX, maxY], [minX, maxY]].map(([x, y]) => new Vector2(x, y).applyMatrix3(transform)))
 			})
 			this.tdvIsText = false
-			this.tdvOpacity = 1
+			this.tdvOpacity = this.tdvOpacityOf(entity, null)
+			if (this.tdvHasMasks) {
+				this.tdvStartFrom(null)
+			}
 		}
 		super._ProcessInsert(entity, blockCtx)
 	}
@@ -323,12 +397,13 @@ export class DrawingScene extends LineTypeScene {
 	 * @param {...*} placing - As LineTypeScene takes them
 	 */
 	_FlattenBatch(blockBatch, ...placing) {
-		const level = this.tdvLevel
+		const [level, opacity] = [this.tdvLevel, this.tdvOpacity]
 		this.tdvLevel = Math.min(level + blockBatch.key.level, MAX_LEVEL)
 		this.tdvIsText = blockBatch.key.isText
-		this.tdvOpacity = blockBatch.key.opacity
+		this.tdvOpacity = this.tdvOpacityPlaced(blockBatch.key.opacity, placing[0], opacity)
 		super._FlattenBatch(blockBatch, ...placing)
 		this.tdvLevel = level
+		this.tdvOpacity = opacity
 	}
 
 	/**

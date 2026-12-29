@@ -330,6 +330,33 @@ describe('a see-through fill', () => {
 		expect(objectIn(solid.root, RED).material.opacity).toBe(1)
 	})
 
+	test('in a block takes it from the layer the block is on, or from the block, as its colour', async () => {
+		const zones = [...layer('ZONES'), 1001, 'AcCmTransparency', 1071, HALF]
+		const placed = (inside, more) => Promise.all([1, 400].map((times) => paintedIn(Array.from({ length: times }, (_, i) => [...insert('ZONE', i * 100), ...more]), { layers: [...LAYERS, zones], blocks: [block('ZONE', [inside])] })))
+		const opacities = (drawings) => drawings.map(({ root }) => objectIn(root, RED).material.opacity.toFixed(1))
+		const onZones = [8, 'ZONES']
+
+		expect(opacities(await placed(fill('0', red, [0, 0, 40, 10]), onZones))).toEqual(['0.5', '0.5'])
+		expect(opacities(await placed(fill('0', red, [0, 0, 40, 10]), []))).toEqual(['1.0', '1.0'])
+		expect(opacities(await placed(see(fill('0', red, [0, 0, 40, 10]), 0x01000000), [440, HALF]))).toEqual(['0.5', '0.5'])
+		expect(opacities(await placed(see(fill('0', red, [0, 0, 40, 10]), 0x01000000), []))).toEqual(['1.0', '1.0'])
+		expect(opacities(await placed(fill('A', red, [0, 0, 40, 10]), [440, HALF]))).toEqual(['1.0', '1.0'])
+	})
+
+	test('takes it from its layer after a lot of extended data too', async () => {
+		const zones = [...layer('ZONES'), 1001, 'OTHER', ...Array.from({ length: 60 }, () => [1000, 'x'.repeat(200)]).flat(), 1001, 'AcCmTransparency', 1071, HALF]
+		const { root } = await paintedIn([fill('ZONES', red, [0, 0, 40, 10])], { layers: [...LAYERS, zones] })
+
+		expect(objectIn(root, RED).material.opacity).toBeCloseTo(0.5, 1)
+	})
+
+	test('that is a wide polyline doesn\'t take that of a vertex', async () => {
+		const wide = [0, 'POLYLINE', 8, '0', 62, red, 66, 1, 70, 0, 40, 4, 41, 4, ...[[0, 0], [50, 0]].flatMap(([x, y]) => [0, 'VERTEX', 8, '0', 440, HALF, 10, x, 20, y]), 0, 'SEQEND']
+		const { root } = await paintedIn([wide])
+
+		expect(objectIn(root, RED).material.opacity).toBe(1)
+	})
+
 	test('has the row and the number a solid one has', async () => {
 		const { root } = await paintedIn([zone(red, [0, 0, 40, 10]), fill('0', red, [50, 0, 40, 10])])
 
@@ -442,4 +469,45 @@ test('a mask too far away to draw is left out, and none makes the drawing larger
 
 	expect(await size([...lines, mask([1e40, 0, 10, 10])])).toEqual([50, 20, 0])
 	expect(await size([...lines, mask([1000, 0, 10, 10])])).toEqual([50, 20, 0])
+})
+
+describe('a mask far from the drawing', () => {
+	const [X, Y] = [500000, 4000000]
+	const ends = (content) => ofType(content.primitives, 'POLYLINE').flatMap(({ vertices }) => vertices)
+	const near = (found) => {
+		expect(found.length).toBeGreaterThan(0)
+		found.forEach(([x, y]) => {
+			expect(Math.abs(x - X - Math.round((x - X) / 100.25) * 100.25)).toBeLessThan(1e-4)
+			expect(Math.abs(y - Y)).toBeLessThan(1e-4)
+		})
+	}
+
+	test.each([0, 1e9, 1e12])('doesn\'t cost the lines their digits, at %s and first in the file', async (at) => {
+		near(ends(await read([mask([at, 0, 10, 10]), stroke('A', blue, [X, Y], [X + 100.25, Y])])))
+	})
+
+	test.each([1, 400])('nor in a block, placed %s times', async (times) => {
+		const inserts = Array.from({ length: times }, (_, i) => insert('B', X + i * 100.25, Y))
+		near(ends(await read(inserts, { blocks: [block('B', [mask([1e9, 0, 10, 10]), stroke('A', blue, [0, 0], [100.25, 0])])] })))
+	})
+})
+
+test('a large block after many others still has its order', async () => {
+	const pile = Array.from({ length: 60 }, (_, i) => fill('0', i % 2 ? red : green, [0, 0, 100, 100]))
+	const places = Array.from({ length: 2500 }, (_, i) => [(i % 50) * 30, Math.floor(i / 50) * 30])
+	const large = places.flatMap(([x, y]) => [fill('0', green, [x, y, 20, 20]), fill('0', red, [x, y, 20, 20])])
+	const names = Array.from({ length: 80 }, (_, i) => `P${i}`)
+	const { primitives } = await read([insert('LARGE')], { blocks: [...names.map((name) => block(name, pile)), block('LARGE', large)] })
+	const level = (color) => new Map(ofType(primitives, 'TRIANGLE').filter((one) => one.color === color).map((one) => [`${Math.floor(Math.min(...one.vertices.map(([x]) => x)) / 30 + 0.01)},${Math.floor(Math.min(...one.vertices.map(([, y]) => y)) / 30 + 0.01)}`, one.level ?? 0]))
+	const [top, below] = [level(RED), level(GREEN)]
+
+	expect(top.size).toBe(2500)
+	expect([...top].filter(([place, high]) => high <= below.get(place))).toEqual([])
+})
+
+test('a block with a mask and things that draw nothing opens', async () => {
+	const nothing = [0, 'LWPOLYLINE', 8, '0', 90, 1, 70, 0, 10, 5, 20, 5]
+	const blocks = [block('NOTHING', [nothing, mask([NaN, 0, 5, 5])]), block('MASKS', Array.from({ length: 3 }, () => mask([0, 0, 5, 5])))]
+
+	expect(ofType((await read([insert('NOTHING'), insert('MASKS'), stroke('A', blue, [0, 0], [10, 0])], { blocks })).primitives, 'POLYLINE')).toHaveLength(1)
 })

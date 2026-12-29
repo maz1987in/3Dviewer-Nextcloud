@@ -246,7 +246,8 @@ export function* readLineTypedPrimitives(scene) {
 	 */
 	function* read(batch, definitions, lineType, options = {}, placed = null) {
 		const level = Math.min((batch.key.level ?? 0) + (placed?.level ?? 0), MAX_LEVEL)
-		const { isText, opacity = 1 } = placed ?? batch.key
+		const { isText } = placed ?? batch.key
+		const opacity = (placed ? scene.tdvOpacityPlaced?.(placed.opacity, batch.key.layerName, batch.key.opacity) : batch.key.opacity) ?? 1
 		reader.scene = { ...data, ...options, batches: [batch] }
 		reader.blocks = definitions
 		for (const primitive of reader.ReadPrimitives()) {

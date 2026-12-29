@@ -106,3 +106,10 @@ test('a file with nothing but sheets that can\'t be shown says so', async () => 
 	expect(error.message).toBe('This drawing has no model to show, only sheets laid out for printing, which can\'t be shown here.')
 	expect(String(error.cause?.message ?? error.cause)).toContain('Only sheets laid out for printing, which can\'t be shown (2)')
 })
+
+test('a file with nothing but masks has nothing to draw', async () => {
+	const mask = [0, 'WIPEOUT', 8, 0, 10, 0, 20, 0, 11, 5, 21, 0, 12, 0, 22, 5, 13, 1, 23, 1, 280, 1, 71, 1, 91, 2, 14, -0.5, 24, -0.5, 14, 0.5, 24, 0.5]
+	const file = text([0, 'SECTION', 2, 'ENTITIES', ...mask, 0, 'ENDSEC', 0, 'EOF', ''].join('\n'))
+
+	await expect(new DxfLoader().loadModel(file, {})).rejects.toMatchObject({ type: ERROR_TYPES.EMPTY })
+})

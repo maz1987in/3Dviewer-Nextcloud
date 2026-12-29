@@ -42,12 +42,12 @@ const isPoint = (value) => Number.isFinite(value?.x) && Number.isFinite(value?.y
 
 /**
  * @param {object} entity - A parsed DXF entity
- * @yields {{x: number, y: number}} Some points of it
+ * @yields {{x: number, y: number}} Some points of it; none of a mask, which can lie anywhere
  */
 function* pointsOf(entity) {
-	const { startPoint, endPoint, position, center, anchorPoint, vertices, points, corners, controlPoints, boundaryLoops } = entity
+	const { startPoint, endPoint, position, center, anchorPoint, vertices, points, controlPoints, boundaryLoops } = entity
 	yield* [startPoint, endPoint, position, center, anchorPoint].filter(isPoint)
-	yield* [vertices, points, corners, controlPoints].flatMap((list) => (Array.isArray(list) ? list.filter(isPoint) : []))
+	yield* [vertices, points, controlPoints].flatMap((list) => (Array.isArray(list) ? list.filter(isPoint) : []))
 	for (const { polyline, edges } of boundaryLoops ?? []) {
 		yield* (polyline?.vertices ?? []).filter(isPoint)
 		yield* (edges ?? []).flatMap(({ start, end }) => [start, end].filter(isPoint))
@@ -57,7 +57,7 @@ function* pointsOf(entity) {
 /**
  * @param {object[]} entities - A drawing's entities, or a block's
  * @param {function(object): ?object[]} [cornersOf] - The corners of what an entity places
- * @return {{x: number, y: number, width: number, height: number}} Where most of it is
+ * @return {?{x: number, y: number, width: number, height: number}} Where most of it is; null when nothing says
  */
 export function boundsOf(entities, cornersOf = () => null) {
 	const xs = []
@@ -73,10 +73,13 @@ export function boundsOf(entities, cornersOf = () => null) {
 			ys.push(y)
 		}
 	}
+	if (xs.length === 0) {
+		return null
+	}
 	const range = (values) => {
 		values.sort((a, b) => a - b)
 		const stray = Math.floor(values.length * STRAYS)
-		const [low, high] = [values[stray] ?? 0, values[values.length - 1 - stray] ?? 0]
+		const [low, high] = [values[stray], values[values.length - 1 - stray]]
 		const margin = (high - low) * 0.05 || 1
 		return [low - margin, high - low + 2 * margin]
 	}
@@ -96,7 +99,7 @@ export class Levels {
 	 * @param {function(object): ?object[]} [cornersOf] - The corners of what an entity places
 	 */
 	constructor(entities, size, cornersOf) {
-		const { x, y, width, height } = boundsOf(entities, cornersOf)
+		const { x, y, width, height } = boundsOf(entities, cornersOf) ?? { x: 0, y: 0, width: 1, height: 1 }
 		this.size = size
 		this.x = x
 		this.y = y
