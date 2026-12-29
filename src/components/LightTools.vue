@@ -329,6 +329,14 @@ export default {
 	min-width: 0;
 	min-height: 34px;
 	margin: 0;
+
+	/* The arrow's place, which Nextcloud doesn't give it */
+	background-repeat: no-repeat;
+	background-position: right 10px center;
+}
+
+[dir='rtl'] .light-tools-unit.light-tools-unit {
+	background-position-x: 10px;
 }
 
 /* Lined up with the rest of the panel: its own padding is for a full-width row */
