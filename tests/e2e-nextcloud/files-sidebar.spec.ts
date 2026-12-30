@@ -4,8 +4,7 @@
  * model, measuring a model nobody measured, and reading the stored numbers the next time.
  *
  * The tab registers differently on each server version (the legacy `OCA.Files.Sidebar` of 31
- * and 32, web components from 33); this suite runs against the newest one the app supports,
- * so what it proves is that version's, and the other path is held by tests/unit/stats.
+ * and 32, web components from 33); CI runs this suite on each of them.
  *
  * Every test runs under the guard in helpers.ts: no CSP violation, and no 404 for the app's own
  * files, which is where a tab chunk or the measuring worker loaded from a wrong path would show.

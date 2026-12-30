@@ -65,7 +65,7 @@ async function find(options = {}) {
 	return { found, outputs: outputsOf(found), warnings, waits }
 }
 
-/** What icewind1991/nextcloud-version-matrix gave on 2026-12-26 */
+/** What icewind1991/nextcloud-version-matrix gave on 2026-12-26, and the server matrix, which is this action's own */
 const TODAY = {
 	'ocp-matrix': { include: [
 		{ 'php-versions': '8.4', 'ocp-version': 'dev-stable31' },
@@ -74,6 +74,14 @@ const TODAY = {
 		{ 'php-versions': '8.5', 'ocp-version': 'dev-stable34' },
 		{ 'php-versions': '8.5', 'ocp-version': 'dev-stable35' },
 		{ 'php-versions': '8.6', 'ocp-version': 'dev-master' },
+	] },
+	'server-matrix': { include: [
+		{ server: 'stable31', php: '8.4' },
+		{ server: 'stable32', php: '8.4' },
+		{ server: 'stable33', php: '8.5' },
+		{ server: 'stable34', php: '8.5' },
+		{ server: 'stable35', php: '8.5' },
+		{ server: 'master', php: '8.6' },
 	] },
 	'php-versions': ['8.1', '8.2', '8.3', '8.4', '8.5', '8.6'],
 	'php-min': '8.1',

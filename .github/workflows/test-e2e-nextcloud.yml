@@ -12,8 +12,11 @@
 # apps/ and never loads the frontend. This workflow is the one that can.
 #
 # It is a workflow of its own rather than a job of test-integration.yml: it needs Node, PHP,
-# a browser and a built bundle in one job, and it runs a single server version, where that
-# one fans out over the supported range.
+# a browser and a built bundle in one job.
+#
+# Every Nextcloud the app supports is run, since what the frontend meets differs between them:
+# the Viewer app up to 35 and the server's own viewer from 36, the old Files sidebar on 31 and
+# 32 and web components from 33, and each version's policy, page layout and components.
 #
 # The app is packed by scripts/package-app.sh, as release.yml packs it: the point is to run what
 # users get, and to hear here, not at the release, that it outgrew what the App Store accepts.
@@ -38,15 +41,14 @@ jobs:
   matrix:
     runs-on: ubuntu-latest
     outputs:
-      branch-max: ${{ steps.versions.outputs.branches-max }}
-      php-max: ${{ steps.versions.outputs.php-max }}
+      server-matrix: ${{ steps.versions.outputs.server-matrix }}
     steps:
       - name: Checkout app
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
 
-      # Derived from info.xml, as in test-integration.yml, so this tracks the newest server
+      # Derived from info.xml, as in test-integration.yml, so this tracks the servers
       # the app claims to support.
       - name: Get version matrix
         id: versions
@@ -54,12 +56,11 @@ jobs:
 
       - name: Check the derived versions are not empty
         env:
-          BRANCH_MAX: ${{ steps.versions.outputs.branches-max }}
-          PHP_MAX: ${{ steps.versions.outputs.php-max }}
+          SERVER_MATRIX: ${{ steps.versions.outputs.server-matrix }}
         run: |
-          test -n "$BRANCH_MAX" || { echo "branches-max is empty"; exit 1; }
-          test -n "$PHP_MAX" || { echo "php-max is empty"; exit 1; }
-          echo "newest supported server: $BRANCH_MAX on php $PHP_MAX"
+          test -n "$SERVER_MATRIX" || { echo "server-matrix is empty"; exit 1; }
+          echo "$SERVER_MATRIX" | jq -e '.include | length > 0'
+          echo "$SERVER_MATRIX" | jq -r '.include[] | "\(.server) on php \(.php)"'
 
   e2e:
     runs-on: ubuntu-latest
@@ -68,16 +69,7 @@ jobs:
 
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - server: ${{ needs.matrix.outputs.branch-max }}
-            php: ${{ needs.matrix.outputs.php-max }}
-          # The last Nextcloud with the Viewer app, whose handler the app registers on 31 to
-          # 35; the newest server (36 and later) opens models in a viewer of its own. Named
-          # rather than derived: it stays the last one with that app until 35 is out of
-          # support, when this entry goes.
-          - server: stable35
-            php: '8.4'
+      matrix: ${{ fromJson(needs.matrix.outputs.server-matrix) }}
 
     name: e2e ${{ matrix.server }}
 
