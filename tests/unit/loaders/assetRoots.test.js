@@ -17,11 +17,16 @@ jest.mock('occt-import-js', () => jest.fn(() => Promise.resolve({})))
 
 jest.mock('web-ifc', () => {
 	const wasmPaths = []
+	const inits = []
 	return {
 		wasmPaths,
+		inits,
 		IfcAPI: class {
 			SetWasmPath(path, absolute) { wasmPaths.push({ path, absolute }) }
-			Init() { return Promise.reject(new Error('stop after configuring')) }
+			Init(...args) {
+				inits.push(args)
+				return Promise.reject(new Error('stop after configuring'))
+			}
 		},
 	}
 })
@@ -81,12 +86,14 @@ test('OCCT (STEP/IGES/BREP/FCSTD) loads its wasm from the app web root', async (
 })
 
 test('IFC loads web-ifc from the app web root', async () => {
-	const { wasmPaths } = await import('web-ifc')
+	const { inits, wasmPaths } = await import('web-ifc')
 	const IfcLoader = (await import('../../../src/loaders/types/ifc.js')).default
 
 	await expect(new IfcLoader().loadModel(new ArrayBuffer(0), {})).rejects.toThrow()
 
 	expect(wasmPaths).toEqual([{ path: `${APP_ROOT}/web-ifc/`, absolute: true }])
+	// On a page isolated from other origins too: the build with threads is not shipped
+	expect(inits).toEqual([[undefined, true]])
 })
 
 test('3DM loads rhino3dm from the app web root', async () => {

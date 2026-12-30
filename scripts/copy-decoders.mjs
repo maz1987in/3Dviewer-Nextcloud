@@ -25,10 +25,10 @@ const sources = {
   // Rhino3dmLoader downloads both from the path we hand it via
   // setLibraryPath(). three.js no longer ships a copy under examples/.
   rhino3dm: path.join(root, 'node_modules/rhino3dm'),
-  // web-ifc WASM for the IFC format. ThatOpen's `web-ifc` package ships
-  // both single-threaded and multi-threaded WASM builds; IfcAPI picks the
-  // variant that matches the runtime. SetWasmPath(...) points at the copy
-  // served by our app so air-gapped deploys still work.
+  // web-ifc WASM for the IFC format. SetWasmPath(...) points at the copy
+  // served by our app so air-gapped deploys still work. The package's build
+  // with threads needs a page isolated from other origins, which Nextcloud's
+  // are not; ifcRuntime.js asks for this one always.
   'web-ifc': path.join(root, 'node_modules/web-ifc'),
   // OpenCascade WASM used by the STEP/IGES/BREP/FCSTD loaders. One WASM
   // file, one JS glue — shared across all four loaders via occt-runtime.js.
@@ -64,8 +64,6 @@ const fileGlobs = {
   ],
   'web-ifc': [
     'web-ifc.wasm',
-    // Multi-threaded variant; IfcAPI auto-selects based on runtime features.
-    'web-ifc-mt.wasm',
   ],
   occt: [
     'occt-import-js.wasm',

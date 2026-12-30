@@ -12,7 +12,9 @@
  * Fontsource cuts each font into the slices Google Fonts serves, in the regular weight.
  * A character is taken from the first font in FONTS that has it, and a slice is kept only
  * when it is the first to have some character. opentype.js can't inflate Fontsource's WOFF
- * tables, so each table is inflated and deflated again with Node's zlib.
+ * tables, so each table is inflated and deflated again with Node's zlib. A slice then loses
+ * the characters it is not asked for, because an earlier one has them: half of the Japanese
+ * font's and a quarter of the Korean one's.
  *
  * Run by hand: `node scripts/update-cjk-fonts.mjs`. It downloads the packages with
  * `npm pack` into a temporary folder, checks each against its pinned integrity, and
@@ -20,14 +22,13 @@
  * fonts-cjk/README.md records.
  */
 
-import { Buffer } from 'node:buffer'
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import zlib from 'node:zlib'
 import opentype from 'opentype.js'
+import { redeflateWoff, trimWoff } from './woff-lib.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const OUT = path.join(root, 'fonts-cjk')
@@ -44,8 +45,12 @@ const FONTS = [
 	{ key: 'jp', pkg: '@fontsource/noto-sans-jp@5.3.2', integrity: 'sha512-u0L7ctzYPVNcNXSgnclPMaf/VTTmT5bE4FucRZFpQKnezCx9Q2HNFBgMGy6U6FfYkxdymu5WWstp3dxicyRsnA==' },
 	{ key: 'kr', pkg: '@fontsource/noto-sans-kr@5.3.2', integrity: 'sha512-gCoLi2nOiym9pniPK9UQXMHZmRu8ZNJgn72DU7hfOXPtTmiz81cBUWZkxCJtbpU5zPiHXzoLmjRRsrgUXPUtCg==' },
 ]
-/** Below this, DejaVu has every character these fonts have (Latin, Greek, Cyrillic). */
+/**
+ * Below this (Latin, Greek, Cyrillic), only what DejaVu lacks is taken: two Bopomofo tone
+ * marks. DejaVu is asked first for the rest, too, but has little of it.
+ */
 const FIRST = 0x1100
+const DEJAVU = path.join(root, 'node_modules/dejavu-fonts-ttf/ttf/DejaVuSansCondensed.ttf')
 
 /**
  * @param {string} list - A CSS unicode-range, such as `U+4e00-4e01,U+4e03`
@@ -56,42 +61,6 @@ function parseRange(list) {
 		const [first, last = first] = part.trim().replace(/^U\+/i, '').split('-')
 		return [parseInt(first, 16), parseInt(last, 16)]
 	})
-}
-
-/**
- * The same WOFF with each table deflated by zlib, and no metadata or private data.
- *
- * @param {Buffer} woff - A WOFF 1 file
- * @return {Buffer} One opentype.js reads
- */
-export function redeflateWoff(woff) {
-	const count = woff.readUInt16BE(12)
-	const tables = []
-	for (let i = 0; i < count; i++) {
-		const entry = 44 + i * 20
-		const offset = woff.readUInt32BE(entry + 4)
-		const compressed = woff.readUInt32BE(entry + 8)
-		const original = woff.readUInt32BE(entry + 12)
-		const stored = woff.subarray(offset, offset + compressed)
-		const data = compressed < original ? zlib.inflateSync(stored) : Buffer.from(stored)
-		const deflated = zlib.deflateSync(data, { level: 9 })
-		tables.push({ entry: woff.subarray(entry, entry + 20), data: deflated.length < data.length ? deflated : data })
-	}
-	const size = tables.reduce((sum, { data }) => sum + ((data.length + 3) & ~3), 44 + 20 * count)
-	const out = Buffer.alloc(size)
-	woff.copy(out, 0, 0, 44)
-	out.writeUInt32BE(size, 8)
-	out.fill(0, 24, 44) // metadata and private data: none
-	let offset = 44 + 20 * count
-	tables.forEach(({ entry, data }, i) => {
-		const at = 44 + i * 20
-		entry.copy(out, at)
-		out.writeUInt32BE(offset, at + 4)
-		out.writeUInt32BE(data.length, at + 8)
-		data.copy(out, offset)
-		offset += (data.length + 3) & ~3
-	})
-	return out
 }
 
 /**
@@ -128,6 +97,7 @@ function main() {
 		const staged = path.join(temp, 'out')
 		fs.mkdirSync(staged)
 		const owner = new Map()
+		const dejavu = opentype.loadSync(DEJAVU).tables.cmap.glyphIndexMap
 		const names = []
 		const report = []
 		for (const { key, pkg, integrity } of FONTS) {
@@ -153,8 +123,8 @@ function main() {
 				const glyphs = opentype.parse(new Uint8Array(woff).buffer).tables.cmap.glyphIndexMap
 				const index = names.push(name) - 1
 				for (const [first, last] of ranges) {
-					for (let point = Math.max(first, FIRST); point <= last; point++) {
-						if (glyphs[point] && !owner.has(point)) {
+					for (let point = first; point <= last; point++) {
+						if (glyphs[point] && (point >= FIRST || !dejavu[point]) && !owner.has(point)) {
 							owner.set(point, index)
 						}
 					}
@@ -179,8 +149,8 @@ function main() {
 		for (const file of fs.readdirSync(OUT).filter((name) => name.endsWith('.woff') || name === 'LICENSE')) {
 			fs.rmSync(path.join(OUT, file))
 		}
-		for (const { name } of kept) {
-			fs.copyFileSync(path.join(staged, `${name}.woff`), path.join(OUT, `${name}.woff`))
+		for (const { name, points: own } of kept) {
+			fs.writeFileSync(path.join(OUT, `${name}.woff`), trimWoff(fs.readFileSync(path.join(staged, `${name}.woff`)), own))
 		}
 		fs.copyFileSync(path.join(staged, 'LICENSE'), path.join(OUT, 'LICENSE'))
 		fs.writeFileSync(DATA, `/*!

@@ -20,7 +20,8 @@ describe('slicesFor', () => {
 	test('finds what the Chinese font lacks in the Japanese and Korean ones', () => {
 		// Half-width katakana (ﾅｯﾄ, a nut), kanji such as 楕 (楕円, an ellipse), Korean Hanja
 		// as EUC-KR decodes them, and unit symbols
-		for (const char of ['ﾅ', 'ﾈ', '楕', '罫', '糎', '豈', '㎥', '㎾', 'ヸ']) {
+		// (and two Bopomofo tone marks, the only characters below Hangul that DejaVu lacks)
+		for (const char of ['ﾅ', 'ﾈ', '楕', '罫', '糎', '豈', '㎥', '㎾', 'ヸ', '˪', '˫']) {
 			expect([char, slicesFor([char]).length]).toEqual([char, 1])
 		}
 	})
@@ -51,12 +52,15 @@ describe('the map', () => {
 		}
 	})
 
-	test('gives a slice only characters its font has', () => {
+	test('gives a slice the characters its font has, all of them', () => {
 		const wrong = []
 		for (const name of NAMES) {
 			const font = opentype.parse(new Uint8Array(fs.readFileSync(path.join(FONTS, `${name}.woff`))).buffer)
 			const map = font.tables.cmap.glyphIndexMap
-			wrong.push(...sliceCodePoints(name).filter((point) => !map[point]).map((point) => `${name} U+${point.toString(16)}`))
+			const own = new Set(sliceCodePoints(name))
+			wrong.push(...[...own].filter((point) => !map[point]).map((point) => `${name} lacks U+${point.toString(16)}`))
+			// One it has and is never asked for is only in the package's way
+			wrong.push(...Object.keys(map).filter((point) => !own.has(Number(point))).map((point) => `${name} has U+${Number(point).toString(16)}`))
 		}
 
 		expect(wrong).toEqual([])
