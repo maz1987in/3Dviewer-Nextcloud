@@ -141,6 +141,9 @@ test('colour by and point size change the cloud', async ({ page }) => {
 test('measurement snaps to a point', async ({ page }) => {
 	await openViewer(page, server.url, CUBE_RGB)
 	await panel(page).getByText('Measurement', { exact: true }).click()
+	// The message that the scan is loaded slides over the picture, and would take a click
+	await page.locator('.toast .close').click()
+	await expect(page.locator('.toast')).toHaveCount(0)
 
 	// Two points of the cloud, each clicked a little off
 	const [a, b] = await twoOnScreen(page, 2)
