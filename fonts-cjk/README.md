@@ -8,9 +8,12 @@ What DXF text falls back to for the characters DejaVu Sans lacks (`src/drawings/
 | `jp-<n>.woff` (76) | [Noto Sans JP](https://fonts.google.com/noto/specimen/Noto+Sans+JP) Regular: its slices with kanji and half-width katakana SC lacks | `@fontsource/noto-sans-jp` 5.3.2 | OFL-1.1 (`LICENSE`) |
 | `kr-<n>.woff` (105) | [Noto Sans KR](https://fonts.google.com/noto/specimen/Noto+Sans+KR) Regular: its slices with Hangul, and Hanja and symbols the others lack | `@fontsource/noto-sans-kr` 5.3.2 | OFL-1.1 (`LICENSE`) |
 
-Each file is one of the slices Google Fonts cuts the font into, by how often characters are used, numbered as [Fontsource](https://fontsource.org) numbers them. A drawing downloads only the slices its text needs, 3 to 62 KB each. A character is taken from SC, else JP, else KR, and a slice is kept only when it is the first to have some character.
+Each file is one of the slices Google Fonts cuts the font into, by how often characters are used, numbered as [Fontsource](https://fontsource.org) numbers them. A drawing downloads only the slices its text needs, 2 to 56 KB each. A character is taken from SC, else JP, else KR, and a slice is kept only when it is the first to have some character.
 
-The files differ from Fontsource's in one way: each table is inflated and deflated again with Node's zlib, because opentype.js 1.3.4 can't inflate Fontsource's. The fonts themselves are unchanged.
+The files differ from Fontsource's in two ways (`scripts/woff-lib.mjs`):
+
+- Each table is inflated and deflated again with Node's zlib, because opentype.js 1.3.4 can't inflate Fontsource's.
+- A slice has only the characters the map gives it. Those an earlier slice is asked for instead are taken out of its character map, and their outlines are emptied: half of the characters of the JP slices and a quarter of those of the KR ones. The others are drawn and spaced exactly as before. This makes the folder 2.3 MB smaller.
 
 The packages, as `npm pack` downloaded them:
 
@@ -23,8 +26,8 @@ The packages, as `npm pack` downloaded them:
 What the script wrote from them (SHA-256 of `shasum -a 256 *.woff`, run in this folder, and of the map):
 
 ```
-f59ce3ece6d1d2b8060cfc7b3f6dc2abf5bf99db1d3ea1deb10de2eb3aef0d6f  shasum -a 256 *.woff
-7125aab9c4aff77a6e66f50d389f7620b6d7cf6315e72282c636d7157a4a1161  src/drawings/cjkSlices.data.js
+91914fb06f2acbe6f4e6af8425c23931c82109817e7be36ed3bb29fd4c03a53e  shasum -a 256 *.woff
+92d516ab16d2c8493fea9dbc48a8729c1a9ccf74fa13fc9687f966896023498d  src/drawings/cjkSlices.data.js
 ```
 
 ## Updating

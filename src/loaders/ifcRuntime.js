@@ -11,7 +11,9 @@ export async function createIfcApi() {
 	const api = new WebIFC.IfcAPI()
 	// `true` as 2nd arg = use path as absolute (don't prepend script URL).
 	api.SetWasmPath(appAssetPath('web-ifc'), true)
-	await api.Init()
+	// One thread, also on a page isolated from other origins, where web-ifc would look for its
+	// build with threads: Nextcloud's pages are not, so the app doesn't ship it
+	await api.Init(undefined, true)
 	return api
 }
 

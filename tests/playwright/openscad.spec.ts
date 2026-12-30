@@ -29,6 +29,8 @@ const FAULTY: ViewerModel = { id: 9706, name: 'faulty.scad', body: 'lid = true;\
 // One mistake made 51 times, then five more; and what changes nothing
 const MISTAKES: ViewerModel = { id: 9707, name: 'mistakes.scad', body: `n = 1;\nfor (i = [0:50]) cube([i, 1, zz(i)]);\nsphere(5, center=true);\n${[1, 2, 3, 4, 5].map((i) => `lost${i}();`).join('\n')}` }
 
+const LIBRARY: ViewerModel = { id: 9708, name: 'library.scad', body: 'long = 16; // [10:30]\ninclude <BOSL2/std.scad>\ninclude <BOSL2/screws.scad>\ncuboid([30, 20, 10], rounding=3, anchor=BOTTOM) attach(TOP) cyl(d=6, h=8);\nright(40) screw("M6", length=long, anchor=TOP);' }
+
 const VISITOR: Viewer = { user: null, publicToken: 'scad', lite: true }
 
 let server: { url: string, close: () => Promise<void> }
@@ -61,6 +63,15 @@ async function drawn(page: Page) {
 	await expect(page.getByText('Drawing the design…')).toBeVisible()
 	await expect(page.getByText('Drawing the design…')).toHaveCount(0)
 }
+
+test('a design is drawn with the BOSL2 library the app brings', async ({ page }) => {
+	const { errors } = await openViewer(page, server.url, LIBRARY, { user: 'alice' })
+
+	// The box with its peg, half of it inside, and beside it the screw, hanging down, whose
+	// thread is a little under 6 across
+	expect((await stl(page)).extent).toEqual([57.94, 20, 30])
+	expect(errors).toEqual([])
+})
 
 test('the full viewer draws a design, again with each setting changed', async ({ page }) => {
 	const { errors } = await openViewer(page, server.url, BOX, { user: 'alice' })
