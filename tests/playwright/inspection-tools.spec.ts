@@ -323,6 +323,15 @@ async function twoPointsOnTheCube(page: Page): Promise<{ points: number[][], sce
 }
 
 /**
+ * Close the message that the model is loaded: it slides over the picture, and would take a click
+ * @param page - the page, with a model just loaded
+ */
+async function closeMessage(page: Page) {
+	await page.locator('.toast .close').click()
+	await expect(page.locator('.toast')).toHaveCount(0)
+}
+
+/**
  * Take a distance measurement between two points on the cube, and read it.
  * @param page - the page, with a model loaded and the tools panel open
  * @return the reading's number and unit, and the distance in scene units
@@ -331,6 +340,7 @@ async function measureAcrossTheCube(page: Page) {
 	await page.locator('.slide-out-panel').getByText('Measurement', { exact: true }).click()
 	const overlay = page.locator('.measurement-overlay')
 	await expect(overlay).toBeVisible()
+	await closeMessage(page)
 	const { points, sceneDistance } = await twoPointsOnTheCube(page)
 	for (const [x, y] of points) {
 		await page.mouse.click(x, y)
@@ -638,6 +648,7 @@ test.describe('Inspection tools', () => {
 		await page.locator('.slide-out-panel').getByText('Measurement', { exact: true }).click()
 		const overlay = page.locator('.measurement-overlay')
 		await overlay.getByRole('button', { name: 'Angle' }).click()
+		await closeMessage(page)
 
 		// Three points on the cube, found through the camera rather than fixed pixels:
 		for (const [x, y] of await pointsOnTheCube(page)) {
