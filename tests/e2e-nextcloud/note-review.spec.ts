@@ -111,7 +111,9 @@ test('resolving a note, replying with a mention, and who is told', async ({ page
 	expect(mention.link).toMatch(new RegExp(`/apps/threedviewer/f/${fileId}\\?note=${noteId}$`))
 	expect(JSON.stringify(mention)).not.toContain(secret)
 
-	await page.goto(`${INDEX}/apps/files/`)
+	// Wait for the file list: Files still changes its own address while it starts, which cancels the link's navigation
+	await page.goto(`${INDEX}/apps/files/files`)
+	await expect(page.locator('[data-cy-files-list-row-name]').first()).toBeVisible()
 	await page.getByRole('button', { name: 'Notifications' }).click()
 	const line = page.locator('#header-menu-notifications a.full-subject-link', { hasText: 'mentioned you' }).filter({ hasText: name })
 	await expect(line).toBeVisible()
