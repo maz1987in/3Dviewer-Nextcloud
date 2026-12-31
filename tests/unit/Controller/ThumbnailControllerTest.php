@@ -138,9 +138,7 @@ class ThumbnailControllerTest extends TestCase
      */
     private function accessById(callable $judge): void
     {
-        $this->access->method('forNodes')->willReturnCallback(function ($home, array $nodes) use ($judge): ?NoteAccessResult {
-            $this->assertSame($this->home, $home);
-
+        $this->access->method('forNodes')->willReturnCallback(function (array $nodes) use ($judge): ?NoteAccessResult {
             return $judge((int) array_search($nodes, $this->byId, true));
         });
     }

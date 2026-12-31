@@ -49,7 +49,7 @@ class NotifierTest extends TestCase
         $this->users->method('getDisplayName')->willReturnCallback(fn (string $uid) => $uid === 'sara' ? 'Sara Ahmed' : null);
 
         $this->access = $this->createMock(NoteAccess::class);
-        $this->access->method('forUser')->willReturn(new NoteAccessResult(false, 'bracket.step', null, 'Models/bracket.step'));
+        $this->access->method('forUser')->willReturn(new NoteAccessResult(false, 'bracket.step'));
 
         $this->notifier = new Notifier($factory, $urls, $this->users, $this->access, new NoteLinks($urls));
     }

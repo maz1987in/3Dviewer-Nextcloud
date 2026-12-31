@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace OCA\ThreeDViewer\Service;
 
 use OCP\Files\File;
-use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
 use OCP\Files\Node;
 use OCP\Files\NotPermittedException;
@@ -39,7 +38,7 @@ class NoteAccess
             return null;
         }
 
-        return $this->forNodes($home, $home->getById($fileId));
+        return $this->forNodes($home->getById($fileId));
     }
 
     /**
@@ -47,7 +46,7 @@ class NoteAccess
      *
      * @param array<Node> $nodes What `$home->getById()` returned for the file
      */
-    public function forNodes(Folder $home, array $nodes): ?NoteAccessResult
+    public function forNodes(array $nodes): ?NoteAccessResult
     {
         $files = array_values(array_filter($nodes, static fn (Node $node): bool => $node instanceof File));
         if ($files === []) {
@@ -56,16 +55,16 @@ class NoteAccess
 
         foreach ($files as $file) {
             if ($file->isUpdateable()) {
-                return $this->result($home, true, $file, $files);
+                return $this->result(true, $file, $files);
             }
         }
 
-        return $this->result($home, false, $files[0], $files);
+        return $this->result(false, $files[0], $files);
     }
 
     /** @param list<File> $files */
-    private function result(Folder $home, bool $canEdit, File $file, array $files): NoteAccessResult
+    private function result(bool $canEdit, File $file, array $files): NoteAccessResult
     {
-        return new NoteAccessResult($canEdit, $file->getName(), $file, ltrim((string) $home->getRelativePath($file->getPath()), '/'), $files);
+        return new NoteAccessResult($canEdit, $file->getName(), $file, $files);
     }
 }
