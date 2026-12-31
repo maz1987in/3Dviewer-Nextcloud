@@ -88,15 +88,15 @@ class Notifier implements INotifier
             ? $this->mentionSentence($l, $actor)
             : $this->sentence($l, $actor, $count);
 
-        // The file carries no link of its own. The Notifications app turns the whole line
-        // into the notification's link only when no object in it has one, and that link is
-        // the one that opens the model at the note; a file link would take the click instead.
+        // The file is a highlight, not a file object. The Notifications app draws a file object
+        // as a link inside the line's own link, and up to Nextcloud 33 one without an address
+        // reloads the page when it is clicked. An address of its own would not do either: the
+        // whole line links to the note only when no object in it has a link.
         $rich = [
             'file' => [
-                'type' => 'file',
+                'type' => 'highlight',
                 'id' => (string) $fileId,
                 'name' => $access->fileName,
-                'path' => $access->path !== '' ? $access->path : $access->fileName,
             ],
         ];
         $plain = ['file' => $access->fileName];

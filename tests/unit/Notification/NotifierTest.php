@@ -49,7 +49,7 @@ class NotifierTest extends TestCase
         $this->users->method('getDisplayName')->willReturnCallback(fn (string $uid) => $uid === 'sara' ? 'Sara Ahmed' : null);
 
         $this->access = $this->createMock(NoteAccess::class);
-        $this->access->method('forUser')->willReturn(new NoteAccessResult(false, 'bracket.step', null, 'Models/bracket.step'));
+        $this->access->method('forUser')->willReturn(new NoteAccessResult(false, 'bracket.step'));
 
         $this->notifier = new Notifier($factory, $urls, $this->users, $this->access, new NoteLinks($urls));
     }
@@ -111,13 +111,10 @@ class NotifierTest extends TestCase
 
         $rich = $this->set['setRichSubject'][1];
         $this->assertSame(['type' => 'user', 'id' => 'sara', 'name' => 'Sara Ahmed'], $rich['user']);
-        $this->assertSame('file', $rich['file']['type']);
-        $this->assertSame('7', $rich['file']['id']);
-        $this->assertSame('bracket.step', $rich['file']['name']);
-        $this->assertSame('Models/bracket.step', $rich['file']['path']);
-        // No link of its own: the Notifications app makes the whole line a link to the
-        // note only when none of the objects in it has one
-        $this->assertArrayNotHasKey('link', $rich['file']);
+        // Not a file object: up to Nextcloud 33 the Notifications app draws one as a link with
+        // an empty address, and a click on the name reloads the page. And no link of its own:
+        // the whole line is a link to the note only when none of the objects in it has one
+        $this->assertSame(['type' => 'highlight', 'id' => '7', 'name' => 'bracket.step'], $rich['file']);
         // The rich object validator accepts strings only
         foreach ($rich as $object) {
             $this->assertContainsOnly('string', $object);

@@ -96,7 +96,7 @@ class ModelStatsControllerTest extends TestCase
     public function testShowSaysWhichCompanionsMayCountForNumbersStillToBeStored(): void
     {
         $file = $this->file();
-        $this->access->method('forUser')->willReturn(new NoteAccessResult(true, 'a.obj', $file, 'a.obj', [$file]));
+        $this->access->method('forUser')->willReturn(new NoteAccessResult(true, 'a.obj', $file, [$file]));
         $this->stats->method('get')->willReturn(null);
         $this->audience->method('reach')->with([$file])->willReturn(CompanionReach::Folder);
 

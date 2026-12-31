@@ -178,6 +178,7 @@ async function phpVersions(from, to, { table, get, warn, wait }) {
 export function outputsOf({ servers, php }) {
 	return {
 		'ocp-matrix': { include: servers.map(({ branch, phpMax }) => ({ 'php-versions': phpMax, 'ocp-version': `dev-${branch}` })) },
+		'server-matrix': { include: servers.map(({ branch, phpMax }) => ({ server: branch, php: phpMax })) },
 		'php-versions': php,
 		'php-min': php[0],
 		'php-max': php.at(-1),

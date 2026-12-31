@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - The app package is about 3.6 MB smaller, with nothing taken out that was used. The fonts for Chinese, Japanese and Korean text in drawings no longer carry characters another of them already draws, the BOSL2 library for OpenSCAD designs comes without the manual in its comments, and the IFC reader's second build, for pages isolated from other websites, is gone: Nextcloud's pages are not.
 
+### Fixed
+- Clicking the model's name in a notification about a note opens the model at the note on Nextcloud 31, 32 and 33 too. It only reloaded the page; the rest of the line worked.
+
 ## [3.29.0] - 2026-12-29
 
 ### Added

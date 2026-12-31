@@ -115,7 +115,8 @@ test('resolving a note, replying with a mention, and who is told', async ({ page
 	await page.getByRole('button', { name: 'Notifications' }).click()
 	const line = page.locator('#header-menu-notifications a.full-subject-link', { hasText: 'mentioned you' }).filter({ hasText: name })
 	await expect(line).toBeVisible()
-	await line.click()
+	// On the file's name, which is where the line could reload the page instead
+	await line.getByText(name).click()
 
 	// The note opens with its thread: the reply names the owner, not their id
 	await page.waitForURL(new RegExp(`/apps/threedviewer/f/${fileId}\\?note=${noteId}$`))

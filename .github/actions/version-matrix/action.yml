@@ -8,6 +8,8 @@ description: >-
 outputs:
   ocp-matrix:
     description: A row for each Nextcloud version, with its nextcloud/ocp branch and newest PHP
+  server-matrix:
+    description: A row for each Nextcloud version, with its server branch and newest PHP
   php-versions:
     description: Every PHP version to test, as a JSON list
   php-min:

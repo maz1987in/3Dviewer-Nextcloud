@@ -165,8 +165,8 @@ What it does:
   to it, that someone who cannot open a model is neither notified nor offered, and that a public link
   shows state and replies with no name or account id in the response.
 
-CI runs it as `.github/workflows/test-e2e-nextcloud.yml`: it checks out `nextcloud/server` at the
-newest branch `info.xml` supports, adds the Viewer, Notifications and Activity apps (separate
+CI runs it as `.github/workflows/test-e2e-nextcloud.yml`: for each Nextcloud
+version `info.xml` supports, on its newest PHP, it checks out `nextcloud/server`, adds the Viewer, Notifications and Activity apps (separate
 repositories, bundled with releases), installs on SQLite with `custom_apps/` as the writable apps root, serves with
 `php -S`, and uploads Playwright's report and the server logs as an artifact when a test fails.
 

@@ -176,7 +176,7 @@ class ThumbnailController extends BaseController
                 $home = $this->rootFolder->getUserFolder($uid);
                 $nodes = $home->getById($id);
                 $file = $this->thumbnailableFile($nodes);
-                $access = $file === null ? null : $this->noteAccess->forNodes($home, $nodes);
+                $access = $file === null ? null : $this->noteAccess->forNodes($nodes);
                 if ($file === null || $access === null) {
                     continue;
                 }

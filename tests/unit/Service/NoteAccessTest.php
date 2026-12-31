@@ -87,12 +87,10 @@ class NoteAccessTest extends TestCase
     public function testJudgesNodesAlreadyFoundAsItJudgesAnId(): void
     {
         $nodes = [$this->createMock(Folder::class), $this->file(false, 'a.stl'), $this->file(true, 'b.stl')];
-        $home = $this->createMock(IUserFolder::class);
-        $home->expects($this->never())->method('getById');
         $root = $this->createMock(IRootFolder::class);
         $root->expects($this->never())->method('getUserFolder');
 
-        $result = (new NoteAccess($root))->forNodes($home, $nodes);
+        $result = (new NoteAccess($root))->forNodes($nodes);
 
         $this->assertEquals($this->access($nodes)->forUser(7, 'alice'), $result);
         $this->assertTrue($result?->canEdit);
@@ -102,8 +100,8 @@ class NoteAccessTest extends TestCase
     {
         $access = new NoteAccess($this->createMock(IRootFolder::class));
 
-        $this->assertNull($access->forNodes($this->createMock(IUserFolder::class), []));
-        $this->assertNull($access->forNodes($this->createMock(IUserFolder::class), [$this->createMock(Folder::class)]));
+        $this->assertNull($access->forNodes([]));
+        $this->assertNull($access->forNodes([$this->createMock(Folder::class)]));
     }
 
     /** @param list<object> $nodes */
