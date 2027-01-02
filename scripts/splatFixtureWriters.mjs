@@ -227,7 +227,7 @@ function axisBytes([w, x, y, z]) {
 }
 
 /**
- * @param {object[]} splats - The splats, with an identity rotation
+ * @param {object[]} splats - The splats, for version 2 with an identity rotation
  * @param {object} [options] - How to write it
  * @param {2|3} [options.version] - The version of SOG, which keep rotation and opacity each their way
  * @return {Uint8Array} A bundled .sog file, degree 0

@@ -137,6 +137,16 @@ describe('the outline of a fill', () => {
 		expect(isOver(await paintedIn([outline(blue, nearly(survey(BOX))), fill('A', red, survey(BOX))]), BLUE, RED)).toBe(true)
 	})
 
+	test('with fewer decimals than the fill has', async () => {
+		for (const at of [131.123456789, 517.987654321, 1033.456789012]) {
+			const [x, y, w, h] = [at, at + 7.000000444, 40, 10]
+			const short = ([cx, cy]) => [Number(cx.toPrecision(9)), Number(cy.toPrecision(9))]
+			const edge = [0, 'LWPOLYLINE', 8, '0', 62, blue, 90, 4, 70, 1, ...corners(x, y, w, h).map(short).flatMap(([cx, cy]) => [10, cx, 20, cy])]
+
+			expect(isOver(await paintedIn([edge, fill('A', red, [x, y, w, h])]), BLUE, RED)).toBe(true)
+		}
+	})
+
 	test('but not a line that leaves it, or one between two fills', async () => {
 		const open = [0, 'LWPOLYLINE', 8, '0', 62, blue, 90, 3, 70, 0, 10, 0, 20, 0, 10, 40, 20, 0, 10, 70, 20, 5]
 		expect(isOver(await paintedIn([open, fill('A', red, BOX)]), BLUE, RED)).toBe(false)

@@ -37,6 +37,9 @@ function grid() {
 	return splats
 }
 
+/** 100 degrees about an axis that leans three ways, each another: w x y z. */
+const TURNED = [Math.cos(50 * Math.PI / 180), ...[0.48, -0.6, 0.64].map((v) => v * Math.sin(50 * Math.PI / 180))]
+
 const splats = grid()
 fs.writeFileSync(path.join(OUT, 'grid.splat'), splatFile(splats))
 fs.writeFileSync(path.join(OUT, 'grid.ply'), splatPly(splats))
@@ -44,4 +47,4 @@ fs.writeFileSync(path.join(OUT, 'grid-sh3.ply'), splatPly(splats, { sh: 3 }))
 fs.writeFileSync(path.join(OUT, 'grid.spz'), spzFile(splats))
 fs.writeFileSync(path.join(OUT, 'grid.ksplat'), ksplatFile(splats))
 fs.writeFileSync(path.join(OUT, 'grid.sog'), sogFile(splats))
-fs.writeFileSync(path.join(OUT, 'grid-v3.sog'), sogFile(splats, { version: 3 }))
+fs.writeFileSync(path.join(OUT, 'grid-v3.sog'), sogFile(splats.map((splat) => ({ ...splat, rotation: TURNED })), { version: 3 }))

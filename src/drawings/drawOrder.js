@@ -74,27 +74,33 @@ function sorted(entities, handles) {
 
 const NONE = Object.freeze([])
 
-/** Takes a number's last digits off, in `rounded`: 29 of its 53 bits stay. */
-const SPLITTER = 2 ** 24 + 1
+/** Digits that count in a coordinate; what is after them differs from program to program. */
+const DIGITS = 9
+
+/** What to multiply by, for numbers from 1 up: a table, as working out a power takes longer than all the rest. */
+const TENS = Array.from({ length: DIGITS }, (_, before) => 10 ** (DIGITS - 1 - before))
 
 /**
  * @param {number} value - A coordinate
- * @return {number} It to some nine digits: the same for those that differ in their last ones
+ * @return {number} It to that many digits. In decimal, as files are written: a fill's corner
+ *   and its outline's are often the same number with more and with fewer decimals
  */
 function rounded(value) {
-	if (Math.abs(value) < 1e-9) {
+	const size = Math.abs(value)
+	if (size < 1e-9) {
 		return 0
 	}
-	const wide = value * SPLITTER
-	return wide - (wide - value)
+	const before = Math.floor(Math.log10(size))
+	const scale = TENS[before] ?? 10 ** (DIGITS - 1 - before)
+	return Math.round(value * scale) / scale
 }
 
 /**
  * @param {number} x - A corner, or the centre of a circle
  * @param {number} y - Its other coordinate
  * @param {number} radius - The circle's, or -1
- * @return {number} One number for the place. Two places that share one would be a chance in
- *   millions, and an outline is one only when all its corners are a fill's
+ * @return {number} One number for the place, NaN for what is no place. Two places that share
+ *   one would be a chance in millions, and an outline is one only when all its corners are a fill's
  */
 const placeKey = (x, y, radius) => rounded(x) * 0.8191725133961645 + rounded(y) * 0.6710436067037893 + rounded(radius) * 0.5497004779019703
 
@@ -115,6 +121,9 @@ class FillCorners {
 	 */
 	add(at, x, y, radius = -1) {
 		const key = placeKey(x, y, radius)
+		if (Number.isNaN(key)) {
+			return
+		}
 		const fills = this.places.get(key)
 		if (!fills) {
 			this.places.set(key, [at])
@@ -153,7 +162,7 @@ class FillCorners {
 			vertices.forEach(({ x, y }) => this.add(at, x, y))
 			for (const { type, start, end, radius } of edges ?? []) {
 				if (type === ARC_EDGE) {
-					this.add(at, start?.x, start?.y, radius)
+					this.add(at, start?.x, start?.y, radius ?? NaN)
 				} else {
 					[start, end].filter(Boolean).forEach(({ x, y }) => this.add(at, x, y))
 				}
@@ -169,7 +178,7 @@ class FillCorners {
 	outlinedBy(entity, at) {
 		const { type, center, radius } = entity
 		if (type === 'CIRCLE' || type === 'ARC') {
-			return center ? this.of(center.x, center.y, radius).findLast((fill) => fill > at) : undefined
+			return center ? this.of(center.x, center.y, radius ?? NaN).findLast((fill) => fill > at) : undefined
 		}
 		if (type !== 'LINE' && type !== 'LWPOLYLINE' && type !== 'POLYLINE') {
 			return undefined
