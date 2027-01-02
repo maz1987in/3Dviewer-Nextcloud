@@ -25,9 +25,9 @@ const NAMES = {
 }
 
 describe('the Spark this app is built against', () => {
-	it('is pinned at exactly 2.4.0', () => {
+	it('is pinned at exactly 2.5.0', () => {
 		const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../package.json'), 'utf8'))
-		expect(pkg.dependencies['@sparkjsdev/spark']).toBe('2.4.0')
+		expect(pkg.dependencies['@sparkjsdev/spark']).toBe('2.5.0')
 	})
 
 	for (const [file, patterns] of Object.entries(NAMES)) {

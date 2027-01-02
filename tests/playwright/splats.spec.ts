@@ -17,6 +17,7 @@ const GRID = {
 	ply: { id: 7703, name: 'grid.ply', body: fixture('splats', 'grid.ply') },
 	ksplat: { id: 7704, name: 'grid.ksplat', body: fixture('splats', 'grid.ksplat') },
 	sog: { id: 7705, name: 'grid.sog', body: fixture('splats', 'grid.sog') },
+	sog3: { id: 7706, name: 'grid-v3.sog', body: fixture('splats', 'grid-v3.sog') },
 }
 
 let server: { url: string, close: () => Promise<void> }
@@ -114,6 +115,28 @@ for (const kind of ['splat', 'spz', 'ply', 'ksplat', 'sog'] as const) {
 		expect(errors).toEqual([])
 	})
 }
+
+// Version 3 keeps the opacity and the rotation another way, which a reader of version 2 takes wrong
+test('a .sog of version 3 holds the same splats as one of version 2', async ({ page }) => {
+	const splats = () => page.evaluate(() => {
+		let packed: any = null
+		const viewer = (window as any).__THREEDVIEWER_APP.$.subTree.component.proxy.$refs.viewer
+		viewer.modelRoot.traverse((o: any) => { packed = o.packedSplats ?? packed })
+		return [0, 437, 999].map((i) => {
+			const { center, scales, quaternion, opacity, color } = packed.getSplat(i)
+			return [...center.toArray(), ...scales.toArray(), ...quaternion.toArray(), opacity, color.r, color.g, color.b]
+		})
+	})
+	await openViewer(page, server.url, GRID.sog, { user: 'alice', openPanel: false })
+	const before = await splats()
+	expect(before[0][10]).toBeCloseTo(0.9, 1)
+	const { errors } = await openViewer(page, server.url, GRID.sog3, { user: 'alice', openPanel: false })
+	const after = await splats()
+
+	after.forEach((splat, i) => splat.forEach((value, k) => expect(Math.abs(value - before[i][k]), `value ${k} of splat ${i}`).toBeLessThan(0.02)))
+	await drawn(page)
+	expect(errors).toEqual([])
+})
 
 // A phone or laptop that slept, or a graphics driver that restarted
 test('a splat is drawn again after the browser gets its graphics back, with the view left alone', async ({ page }) => {

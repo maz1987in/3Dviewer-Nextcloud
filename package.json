@@ -53,7 +53,7 @@
     "@nextcloud/router": "^3.1.0",
     "@nextcloud/viewer": "2.0.0-beta.22",
     "@nextcloud/vue": "^9.15.0",
-    "@sparkjsdev/spark": "2.4.0",
+    "@sparkjsdev/spark": "2.5.0",
     "@xmldom/xmldom": "^0.9.12",
     "dejavu-fonts-ttf": "2.37.3",
     "dxf-viewer": "1.0.51",

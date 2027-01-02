@@ -2,7 +2,7 @@
 /**
  * Writes the splat fixtures in tests/fixtures/splats/, deterministically, so they can be
  * checked in and remade: the same grid of 1000 splats as .splat, .ply (degree 0 and 3),
- * .spz, .ksplat and .sog. See tests/fixtures/splats/SOURCES.md.
+ * .spz, .ksplat and .sog (version 2 and 3). See tests/fixtures/splats/SOURCES.md.
  *
  * Usage: node scripts/make-splat-fixtures.mjs
  */
@@ -44,3 +44,4 @@ fs.writeFileSync(path.join(OUT, 'grid-sh3.ply'), splatPly(splats, { sh: 3 }))
 fs.writeFileSync(path.join(OUT, 'grid.spz'), spzFile(splats))
 fs.writeFileSync(path.join(OUT, 'grid.ksplat'), ksplatFile(splats))
 fs.writeFileSync(path.join(OUT, 'grid.sog'), sogFile(splats))
+fs.writeFileSync(path.join(OUT, 'grid-v3.sog'), sogFile(splats, { version: 3 }))
