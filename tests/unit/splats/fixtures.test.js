@@ -68,14 +68,14 @@ test('grid.ksplat is one section of 1000 whole splats, the first at the grid\'s 
 	expect([0, 4, 8].map((at) => view.getFloat32(5120 + at, true))).toEqual([-1, 0, -0.25])
 })
 
-test('grid.sog is a zip of a version 2 meta.json and the pictures it names', () => {
-	const files = unzipSync(bytes('grid.sog'))
+test.each([['grid.sog', 2], ['grid-v3.sog', 3]])('%s is a zip of a version %d meta.json and the pictures it names', (name, version) => {
+	const files = unzipSync(bytes(name))
 	const meta = JSON.parse(Buffer.from(files['meta.json']).toString())
 
-	expect(meta).toMatchObject({ version: 2, count: 1000 })
+	expect(meta).toMatchObject({ version, count: 1000 })
 	const named = [meta.means, meta.scales, meta.quats, meta.sh0].flatMap(({ files: names }) => names)
 	expect(Object.keys(files).sort()).toEqual([...named, 'meta.json'].sort())
-	for (const name of named) {
-		expect(Buffer.from(files[name].subarray(8, 16)).toString()).toBe('WEBPVP8L')
+	for (const picture of named) {
+		expect(Buffer.from(files[picture].subarray(8, 16)).toString()).toBe('WEBPVP8L')
 	}
 })

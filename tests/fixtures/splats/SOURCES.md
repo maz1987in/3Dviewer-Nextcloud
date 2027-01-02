@@ -15,3 +15,4 @@ opacity 0.9, size 0.02 m and no rotation.
 | `grid.spz` | SPZ version 2, degree 0, 12 fractional bits, gzipped | [nianticlabs/spz](https://github.com/nianticlabs/spz) (MIT) |
 | `grid.ksplat` | KSPLAT version 0.1, one section, compression level 0, spherical-harmonic degree 0 | [mkkellogg/GaussianSplats3D](https://github.com/mkkellogg/GaussianSplats3D) (MIT) |
 | `grid.sog` | SOG version 2, bundled: a zip of `meta.json` and lossless WebP pictures, degree 0 | [PlayCanvas's SOG format](https://developer.playcanvas.com/user-manual/gaussian-splatting/formats/sog/) |
+| `grid-v3.sog` | The same in SOG version 3, which keeps rotation and opacity another way, each splat turned 100° about (0.48, −0.6, 0.64) | as above |

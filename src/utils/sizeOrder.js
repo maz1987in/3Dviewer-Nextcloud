@@ -16,6 +16,23 @@ import { translate as t } from '@nextcloud/l10n'
  */
 export const sidesOf = ({ x, y, z }, flat = false) => (flat ? [x, y] : [x, z, y])
 
+// How far apart two 32-bit coordinates must be to be told from each other, for a coordinate of 1
+const NOISE = 2 ** -23
+
+/**
+ * A model's size without the rounding errors of the sums behind it: a sheet that was turned
+ * lies 2e-16 mm high, and is 0 high. A side goes when it is smaller than the coordinates of
+ * the longest side can tell, a ten-millionth of it, which no real thickness is.
+ *
+ * @param {{x: number, y: number, z: number}} size - The sides of its box
+ * @return {{x: number, y: number, z: number}} The same, with such a side as 0
+ */
+export function withoutNoise({ x, y, z }) {
+	const least = Math.max(x, y, z) * NOISE
+	const side = (length) => (length < least ? 0 : length)
+	return { x: side(x), y: side(y), z: side(z) }
+}
+
 /**
  * What the numbers of a size are, in their order, and where their unit comes from.
  *

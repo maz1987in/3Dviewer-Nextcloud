@@ -233,13 +233,13 @@ const BUDGETS = [
   // The worker that finds a model's edges: src/edges/featureEdges.js and what it welds
   // vertices with, and nothing of three.js.
   { pattern: /^edges-worker-[\w-]+\.mjs$/, name: 'edges-worker', maxRaw: 6000, maxGzip: 3000 },
-  // Spark (@sparkjsdev/spark 2.4.0), the Gaussian splat renderer, with its WebAssembly and
+  // Spark (@sparkjsdev/spark 2.5.0), the Gaussian splat renderer, with its WebAssembly and
   // workers inlined. Loaded only when a splat opens, and by the thumbnail worker for one.
   // 2,698,993 B raw / 950,652 B gzip (page) and 2,672,666 / 944,150 (worker) when added,
   // budgeted at that plus 5 percent.
   { pattern: /^spark-[\w-]+\.chunk\.mjs$/, name: 'spark', maxRaw: 2834000, maxGzip: 999000 },
   { pattern: /^thumbnail-worker-spark\.module-[\w-]+\.chunk\.mjs$/, name: 'thumbnail-worker-spark', maxRaw: 2807000, maxGzip: 992000 },
-  // LibreDWG's glue (@mlightcad/libredwg-web 0.9.16), which turns a DWG into DXF; its 7.9 MB
+  // LibreDWG's glue (@mlightcad/libredwg-web 0.10.4), which turns a DWG into DXF; its 7.9 MB
   // of WebAssembly is served from libredwg/ and not counted here. Loaded only when a DWG
   // opens, and by the thumbnail worker for one. 66,091 B raw / 22,670 B gzip (page) and
   // 66,150 / 22,686 (worker) when added, budgeted at that plus 5 percent.

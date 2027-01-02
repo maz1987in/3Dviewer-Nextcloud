@@ -90,3 +90,16 @@ test('the grid is laid over all of a drawing, however long its first things are'
 
 	expect(levels.within((250 - levels.x) * levels.perX)).toBeLessThan(63)
 })
+
+test('a grid taken over from a block that is done knows nothing of it', () => {
+	const block = new Levels(FRAME, 64)
+	for (const color of [RED, GREEN, BLUE, RED]) {
+		fill(block, color, box(0, 0, 1000, 1000))
+	}
+	const next = new Levels(FRAME, 64, undefined, block)
+
+	expect(next.top).toBe(0)
+	expect(line(next, BLUE, at(0, 0), at(1000, 1000))).toBe(0)
+	expect(fill(next, GREEN, box(0, 0, 1000, 1000))).toBe(1)
+	expect(fill(next, GREEN, box(0, 0, 1000, 1000))).toBe(1)
+})

@@ -5,7 +5,7 @@
 
 import { ref, computed, readonly } from 'vue'
 import { drawingOf } from '../drawings/drawing.js'
-import { sidesOf } from '../utils/sizeOrder.js'
+import { sidesOf, withoutNoise } from '../utils/sizeOrder.js'
 import { logger } from '../utils/logger.js'
 import { getBoundingInfo } from '../utils/three-utils.js'
 import { VIEWER_CONFIG } from '../config/viewer-config.js'
@@ -140,7 +140,8 @@ export function useModelStats() {
 
 			// Get bounding box
 			const boundingInfo = getBoundingInfo(object3D, measuredBox(object3D))
-			const volume = calculateVolume(boundingInfo.size)
+			const size = withoutNoise(boundingInfo.size)
+			const volume = calculateVolume(size)
 
 			// Compute per-mesh stats, then aggregate
 			const perMesh = computePerMeshStats(object3D)
@@ -207,11 +208,7 @@ export function useModelStats() {
 				textureMemoryMB: textureInfo.memoryMB,
 
 				// Dimensions
-				boundingBox: {
-					x: boundingInfo.size.x,
-					y: boundingInfo.size.y,
-					z: boundingInfo.size.z,
-				},
+				boundingBox: size,
 				center: {
 					x: boundingInfo.center.x,
 					y: boundingInfo.center.y,

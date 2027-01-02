@@ -7,11 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.30.0] - 2027-01-02
+
+Large drawings open faster, the app package is smaller, and the newest kind of splat file opens as it should.
+
+### Added
+- Gaussian splats in version 3 of the SOG format open as they were captured. They were read as version 2, which turned each splat the wrong way and made it too see-through.
+
 ### Changed
 - The app package is about 3.6 MB smaller, with nothing taken out that was used. The fonts for Chinese, Japanese and Korean text in drawings no longer carry characters another of them already draws, the BOSL2 library for OpenSCAD designs comes without the manual in its comments, and the IFC reader's second build, for pages isolated from other websites, is gone: Nextcloud's pages are not.
+- Large DXF and DWG drawings open faster, about as fast as before 3.29.0 and without a change in how they look. Working out what lies on top of what had made those with many fills or long lines take up to twice as long.
 
 ### Fixed
 - Clicking the model's name in a notification about a note opens the model at the note on Nextcloud 31, 32 and 33 too. It only reloaded the page; the rest of the line worked.
+- A model that is completely flat shows 0 for its thickness. It could show a rounding error, such as 2.2e-16 mm.
 
 ## [3.29.0] - 2026-12-29
 

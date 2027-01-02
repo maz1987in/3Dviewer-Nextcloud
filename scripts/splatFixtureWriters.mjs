@@ -8,7 +8,7 @@
  * - `.ply`: the 3D Gaussian Splatting layout (graphdeco-inria), as its training writes it.
  * - `.spz`: Niantic's spz (MIT), version 2, gzipped.
  * - `.ksplat`: mkkellogg/GaussianSplats3D (MIT), version 0.1, uncompressed (level 0).
- * - `.sog`: PlayCanvas's SOG, version 2, bundled: a zip of meta.json and lossless WebP pictures.
+ * - `.sog`: PlayCanvas's SOG, version 2 or 3, bundled: a zip of meta.json and lossless WebP pictures.
  */
 import zlib from 'node:zlib'
 import { strToU8, zipSync } from 'three/examples/jsm/libs/fflate.module.js'
@@ -216,10 +216,23 @@ export function losslessWebp(width, height, rgba) {
 }
 
 /**
- * @param {object[]} splats - The splats, with an identity rotation
- * @return {Uint8Array} A bundled .sog file: version 2, degree 0
+ * @param {number[]} rotation - A unit quaternion, w x y z
+ * @return {number[]} It as SOG version 3 has it, in three bytes
  */
-export function sogFile(splats) {
+function axisBytes([w, x, y, z]) {
+	const sign = w < 0 ? -1 : 1
+	const half = Math.acos(Math.min(1, Math.abs(w)))
+	const length = half === 0 ? 0 : half / (Math.PI / 2) / Math.sin(half)
+	return [x, y, z].map((v) => clampByte(128 + 127 * sign * v * length))
+}
+
+/**
+ * @param {object[]} splats - The splats, for version 2 with an identity rotation
+ * @param {object} [options] - How to write it
+ * @param {2|3} [options.version] - The version of SOG, which keep rotation and opacity each their way
+ * @return {Uint8Array} A bundled .sog file, degree 0
+ */
+export function sogFile(splats, { version = 2 } = {}) {
 	const n = splats.length
 	const width = Math.ceil(Math.sqrt(n) / 4) * 4
 	const height = Math.ceil(n / width)
@@ -242,7 +255,7 @@ export function sogFile(splats) {
 	const scales = codebook(splats.map((s) => Math.log(s.scale)))
 	const colours = codebook(splats.flatMap((s) => s.colour.map((c) => (c - 0.5) / SH_C0)))
 	const meta = {
-		version: 2,
+		version,
 		count: n,
 		antialias: false,
 		means: { mins, maxs, files: ['means_l.webp', 'means_u.webp'] },
@@ -254,9 +267,10 @@ export function sogFile(splats) {
 		'means_l.webp': picture((s) => [0, 1, 2].map((k) => step(s, k) & 255).concat(255)),
 		'means_u.webp': picture((s) => [0, 1, 2].map((k) => step(s, k) >> 8).concat(255)),
 		'scales.webp': picture((s) => [...new Array(3).fill(scales.indexOf(Math.log(s.scale))), 255]),
-		// The largest part is w (252 + 0) and left out; the rest, x y z, are 0
-		'quats.webp': picture(() => [128, 128, 128, 252]),
-		'sh0.webp': picture((s) => [...s.colour.map((c) => colours.indexOf((c - 0.5) / SH_C0)), clampByte(s.opacity * 255)]),
+		// Version 2: the largest part is w (252 + 0) and left out; the rest, x y z, are 0.
+		// Version 3: the axis, as long as half the angle is of a quarter turn
+		'quats.webp': picture((s) => (version === 2 ? [128, 128, 128, 252] : [...axisBytes(s.rotation), 255])),
+		'sh0.webp': picture((s) => [...s.colour.map((c) => colours.indexOf((c - 0.5) / SH_C0)), version === 2 ? clampByte(s.opacity * 255) : clampByte(Math.sqrt(s.opacity) * 204)]),
 		'meta.json': strToU8(JSON.stringify(meta)),
 	}, { mtime: new Date(2026, 0, 1) })
 }

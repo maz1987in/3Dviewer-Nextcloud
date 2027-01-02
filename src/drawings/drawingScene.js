@@ -128,7 +128,7 @@ export class DrawingScene extends LineTypeScene {
 					cells = 1
 				}
 			}
-			this.tdvCurrent = { name, levels: new Levels(entities, cells, (entity) => this.tdvCornersOf(entity)) }
+			this.tdvCurrent = { name, levels: new Levels(entities, cells, (entity) => this.tdvCornersOf(entity), this.tdvCurrent?.levels) }
 		}
 		return this.tdvCurrent.levels
 	}

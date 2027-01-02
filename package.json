@@ -1,6 +1,6 @@
 {
   "name": "threedviewer",
-  "version": "3.29.0",
+  "version": "3.30.0",
   "license": "AGPL-3.0-or-later",
   "engines": {
     "node": "^22.18.0",
@@ -47,13 +47,13 @@
     "extends @nextcloud/browserslist-config"
   ],
   "dependencies": {
-    "@mlightcad/libredwg-web": "0.9.17",
+    "@mlightcad/libredwg-web": "0.10.4",
     "@nextcloud/axios": "^2.6.0",
     "@nextcloud/dialogs": "^8.0.0",
     "@nextcloud/router": "^3.1.0",
     "@nextcloud/viewer": "2.0.0-beta.22",
     "@nextcloud/vue": "^9.15.0",
-    "@sparkjsdev/spark": "2.4.0",
+    "@sparkjsdev/spark": "2.5.0",
     "@xmldom/xmldom": "^0.9.12",
     "dejavu-fonts-ttf": "2.37.3",
     "dxf-viewer": "1.0.51",
@@ -91,7 +91,7 @@
     "stylelint": "^17.16.0",
     "stylelint-config-standard-scss": "^17.0.0",
     "stylelint-order": "^9.0.0",
-    "stylelint-scss": "^7.5.0",
+    "stylelint-scss": "^7.6.1",
     "vite": "^7.3.1"
   },
   "overrides": {

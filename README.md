@@ -1,6 +1,6 @@
 # 3D Viewer for Nextcloud
 
-[![Version](https://img.shields.io/badge/version-3.29.0-blue)](https://github.com/maz1987in/3Dviewer-Nextcloud/releases)
+[![Version](https://img.shields.io/badge/version-3.30.0-blue)](https://github.com/maz1987in/3Dviewer-Nextcloud/releases)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-orange)](LICENSE)
 [![Nextcloud](https://img.shields.io/badge/Nextcloud-31--36-0082c9)](https://nextcloud.com)
 [![Update nextcloud/ocp](https://github.com/maz1987in/3Dviewer-Nextcloud/actions/workflows/update-nextcloud-ocp-matrix.yml/badge.svg)](https://github.com/maz1987in/3Dviewer-Nextcloud/actions/workflows/update-nextcloud-ocp-matrix.yml)
@@ -314,9 +314,16 @@ This project is licensed under the **AGPL-3.0 License**. See [LICENSE](LICENSE) 
 
 ## 📊 Version
 
-**Current Version**: 3.29.0
-**Released**: December 29, 2026
+**Current Version**: 3.30.0
+**Released**: January 2, 2027
 **Requires**: Nextcloud 31 -- 36
+
+### What's New in 3.30.0
+
+- Large DXF and DWG drawings open faster, about as fast as before 3.29.0, and look the same
+- Gaussian splats in version 3 of the SOG format open as they were captured
+- On Nextcloud 31 to 33, clicking a model's name in a notification about a note opens the model at the note
+- The app package is about 3.6 MB smaller
 
 ### What's New in 3.29.0
 

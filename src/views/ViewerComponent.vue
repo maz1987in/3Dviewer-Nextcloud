@@ -362,11 +362,11 @@ import { isScanExtension } from '../pointclouds/scanExtensions.js'
 import { isSplatExtension } from '../splats/splatExtensions.js'
 import { disposeObject } from '../utils/three-utils.js'
 import { disposeSplat } from '../splats/disposeSplat.js'
-import { sidesOf, sizeNote } from '../utils/sizeOrder.js'
+import { sidesOf, sizeNote, withoutNoise } from '../utils/sizeOrder.js'
 import { steerByKey } from '../utils/viewKeys.js'
 import { shareScrolling, shareSwipes } from '../utils/framedScrolling.js'
 import { defaultDisplayUnit, displayLengthFactor, isUnitChangeable, millimetresPerFileUnit, millimetresPerUnit } from '../utils/sourceUnits.js'
-import { displayCount, displayNumber } from '../utils/displayNumber.js'
+import { displayCount, displayNumber, displayShortLength } from '../utils/displayNumber.js'
 import { MULTI_FILE_FORMATS, VIEWER_CONFIG } from '../config/viewer-config.js'
 import { useViewInAR } from '../composables/useViewInAR.js'
 import { AR_PATH, arButtonLabel, isArBusy, lightViewerOffersAr } from '../utils/viewInAr.js'
@@ -568,8 +568,7 @@ export default {
 			const root = this.linkModel
 			const display = VIEWER_CONFIG.measurement.unitScales[defaultDisplayUnit(name, root, this.chosenUnit)]
 			const factor = displayLengthFactor(display, millimetresPerUnit(name, root, this.chosenUnit), millimetresPerFileUnit(name, root, this.chosenUnit))
-			const fmt = (v) => displayNumber(v < 0.01 ? v.toExponential(1) : v.toFixed(2))
-			return `${sidesOf(this.modelSize, isFlatDrawing(root)).map((side) => fmt(side * factor)).join(' × ')} ${display.suffix}`
+			return `${sidesOf(this.modelSize, isFlatDrawing(root)).map((side) => displayShortLength(side * factor)).join(' × ')} ${display.suffix}`
 		},
 
 		keysHelp() {
@@ -1218,7 +1217,7 @@ export default {
 			if (hasGeometry && !box.isEmpty()) {
 				const size = new this._THREE.Vector3()
 				box.getSize(size)
-				this.modelSize = { x: size.x, y: size.y, z: size.z }
+				this.modelSize = withoutNoise(size)
 			}
 
 			this.modelStats = { meshes, vertices: Math.round(vertices), faces: Math.round(faces), splats, pieces }

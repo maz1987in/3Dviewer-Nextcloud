@@ -174,9 +174,17 @@ export function buildDrawing({ primitives, lineTypes = new Map(), flat, layers, 
 	const from = origin ?? middle
 	const byLayer = new Map()
 	let segments = 0
+	// Most come after one of their own kind, and a drawing can have a million
+	let last = null
 	// Masks after the rest, so that the layers are in the order they have without them; and none
 	// in a model, where depth says what covers what
 	for (const { type, layer, color, vertices, lineType = null, drafting = false, level = 0, isText = false, opacity = 1 } of flat ? [...seen, ...masks] : seen) {
+		segments += type === 'POLYLINE' ? vertices.length - 1 : 0
+		if (last && last.type === type && last.layer === layer && last.color === color && last.lineType === lineType
+			&& last.drafting === drafting && last.level === level && last.isText === isText && last.opacity === opacity) {
+			last.runs.push(vertices)
+			continue
+		}
 		const name = layer ?? '0'
 		if (!byLayer.has(name)) {
 			byLayer.set(name, new Map())
@@ -193,8 +201,9 @@ export function buildDrawing({ primitives, lineTypes = new Map(), flat, layers, 
 		if (!kinds.has(key)) {
 			kinds.set(key, { kind, type, color, pattern, beside, order, opacity, runs: [] })
 		}
-		kinds.get(key).runs.push(vertices)
-		segments += type === 'POLYLINE' ? vertices.length - 1 : 0
+		const { runs } = kinds.get(key)
+		runs.push(vertices)
+		last = { type, layer, color, lineType, drafting, level, isText, opacity, runs }
 	}
 
 	const root = new Group()
