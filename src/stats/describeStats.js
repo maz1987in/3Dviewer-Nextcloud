@@ -13,6 +13,7 @@
  */
 
 import { displayLength } from '../utils/displayNumber.js'
+import { withoutNoise } from '../utils/sizeOrder.js'
 import { FILE_UNITS, unitSuffix } from '../utils/sourceUnits.js'
 
 /** Survey formats are Z up, everything else Y up; the viewer's `defaultUp` (pointclouds/upAxis.js). */
@@ -79,7 +80,8 @@ const standsOnZ = (up) => up === '+z' || up === '-z'
  * @return {{width: number, depth: ?number, height: number}} In the file's unit
  */
 export function dimensionsOf(stats, chosenUp, extension) {
-	const [x, y, z] = stats.size
+	const [width, height, depth] = stats.size
+	const { x, y, z } = withoutNoise({ x: width, y: height, z: depth })
 	const scan = stats.kind === 'points' || stats.kind === 'splats'
 	if (scan) {
 		const measuredUp = stats.up ?? defaultUpOf(extension)

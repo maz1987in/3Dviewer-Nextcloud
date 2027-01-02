@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - Clicking the model's name in a notification about a note opens the model at the note on Nextcloud 31, 32 and 33 too. It only reloaded the page; the rest of the line worked.
+- A model that is completely flat shows 0 for its thickness. It could show a rounding error, such as 2.2e-16 mm.
 
 ## [3.29.0] - 2026-12-29
 

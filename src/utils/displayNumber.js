@@ -70,6 +70,14 @@ export function displayLength(value, minDecimals) {
 }
 
 /**
+ * @param {number} value - A length, in its display unit
+ * @return {string} It with two decimals, or one and an exponent below 0.01, for the reader
+ */
+export function displayShortLength(value) {
+	return displayNumber(value !== 0 && value < 0.01 ? value.toExponential(1) : value.toFixed(2))
+}
+
+/**
  * @param {number} value - A count, or a value large enough to need its thousands apart
  * @param {number} [decimals] - At most this many decimals
  * @return {string} It with the reader's thousands separator: 1,204
