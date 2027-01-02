@@ -31,14 +31,16 @@ import { COMPOUND } from './dxfAnnotations.js'
  */
 function readSeeing(reader, scanner, curr, see) {
 	const next = scanner.next
-	scanner.next = function() {
-		const group = next.call(this)
-		return see(group, this._pointer, () => next.call(this)) ?? group
+	const following = () => next.call(scanner)
+	scanner.next = () => {
+		const group = next.call(scanner)
+		return see(group, scanner._pointer, following) ?? group
 	}
 	try {
 		return reader.parseEntity(scanner, curr)
 	} finally {
-		delete scanner.next
+		// Not deleted, which makes a scanner slow to read from for the rest of the file
+		scanner.next = next
 	}
 }
 
